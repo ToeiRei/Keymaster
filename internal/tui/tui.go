@@ -534,7 +534,7 @@ func refreshDashboardCmd() tea.Cmd {
 		data.systemKeySerial = coreData.SystemKeySerial
 		data.recentLogs = coreData.RecentLogs
 
-		// Format algorithm breakdown with UI styles
+		// Format algorithm breakdown as plain text (no UI styles)
 		var sortedAlgos []string
 		for algo := range coreData.AlgoCounts {
 			sortedAlgos = append(sortedAlgos, algo)
@@ -543,11 +543,7 @@ func refreshDashboardCmd() tea.Cmd {
 		var algoParts []string
 		for _, algo := range sortedAlgos {
 			count := coreData.AlgoCounts[algo]
-			style := successStyle
-			if algo == "ssh-rsa" || algo == "ssh-dss" {
-				style = specialStyle
-			}
-			algoParts = append(algoParts, style.Render(fmt.Sprintf("%s: %d", algo, count)))
+			algoParts = append(algoParts, fmt.Sprintf("%s: %d", algo, count))
 		}
 		data.keyAlgoBreakdown = strings.Join(algoParts, ", ")
 

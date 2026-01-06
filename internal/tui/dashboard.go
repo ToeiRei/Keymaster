@@ -73,39 +73,57 @@ func renderDashboard(data dashboardData, width, height int, menuChoices []string
 	// viewport content to avoid Pane's extra separator line.
 	bodyPane := frame.NewPane()
 
-	// Build body content: status lines then recent logs
+	// Build body content in plain text sections: System status, Deployment
+	// status, Security posture, Recent activity.
 	var bLines []string
-	bLines = append(bLines, "-- "+i18n.T("dashboard.system_status")+" --")
-	bLines = append(bLines, "")
-	if data.systemKeySerial > 0 {
-		bLines = append(bLines, i18n.T("dashboard.system_key.active", data.systemKeySerial))
-	} else {
-		bLines = append(bLines, i18n.T("dashboard.system_key.not_generated"))
-	}
-	bLines = append(bLines, fmt.Sprintf(i18n.T("dashboard.accounts")+": %d (%d active)", data.accountCount, data.activeAccountCount))
-	bLines = append(bLines, fmt.Sprintf(i18n.T("dashboard.public_keys")+": %d (%d global)", data.publicKeyCount, data.globalKeyCount))
-	bLines = append(bLines, "", "-- "+i18n.T("dashboard.recent_activity")+" --", "")
 
+	// System Status
+	bLines = append(bLines, "📊 System status:")
+	bLines = append(bLines, "")
+	bLines = append(bLines, fmt.Sprintf("  Managed accounts: %d (active: %d)", data.accountCount, data.activeAccountCount))
+	bLines = append(bLines, fmt.Sprintf("  Public keys: %d (global: %d)", data.publicKeyCount, data.globalKeyCount))
+	if data.systemKeySerial > 0 {
+		bLines = append(bLines, fmt.Sprintf("  System key serial: %d", data.systemKeySerial))
+	} else {
+		bLines = append(bLines, "  System key serial: (none)")
+	}
+
+	// Deployment Status
+	bLines = append(bLines, "", "🚚 Deployment status:")
+	bLines = append(bLines, "")
+	bLines = append(bLines, fmt.Sprintf("  Hosts using current key: %d", data.hostsUpToDate))
+	bLines = append(bLines, fmt.Sprintf("  Hosts running older keys: %d", data.hostsOutdated))
+
+	// Security Posture
+	bLines = append(bLines, "", "🔐 Security posture:")
+	bLines = append(bLines, "")
+	if data.keyAlgoBreakdown != "" {
+		bLines = append(bLines, fmt.Sprintf("  Key type spread: %s", data.keyAlgoBreakdown))
+	} else {
+		bLines = append(bLines, "  Key type spread: (none)")
+	}
+
+	// Recent Activity
+	bLines = append(bLines, "", "📝 Recent activity:")
+	bLines = append(bLines, "")
 	if len(data.recentLogs) == 0 {
-		bLines = append(bLines, i18n.T("dashboard.no_recent_activity"))
+		bLines = append(bLines, "  (no recent activity)")
 	} else {
 		for _, log := range data.recentLogs {
-			// Render a compact timestamp and message
 			ts := ""
 			if len(log.Timestamp) >= 16 {
-				// try keep MM-DD HH:MM similar feel
 				ts = log.Timestamp[5:16]
 			} else {
 				ts = time.Now().Format("01-02 15:04")
 			}
-			// simple action + details line
-			line := fmt.Sprintf("%s %s: %s", ts, log.Action, log.Details)
+			// Plain text: timestamp, action, details
+			line := fmt.Sprintf("  %s %s - %s", ts, log.Action, log.Details)
 			bLines = append(bLines, line)
 		}
 	}
 
 	// Prepend a header row and spacing to match the PoC
-	bodyHeader := "📋 " + i18n.T("dashboard.title")
+	bodyHeader := "📋 Dashboard"
 	bodyVP := viewport.New(10, 4)
 	bodyVP.SetContent(strings.Join(append([]string{"", bodyHeader, ""}, bLines...), "\n"))
 	bodyPane.SetViewport(&bodyVP)
@@ -135,7 +153,8 @@ func renderDashboardHeader(width int) string {
 		Background(lipgloss.Color("60")).
 		Width(width)
 
-	title := titleStyle.Render(" 🔑 Keymaster — Layout Test")
+	// App name should remain on the top-left.
+	title := titleStyle.Render(" 🔑 Keymaster")
 	// Use translated subtitle if available, otherwise fallback to i18n key
 	subtitle := subtitleStyle.Render(" " + i18n.T("dashboard.subtitle"))
 
