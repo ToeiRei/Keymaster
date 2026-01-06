@@ -77,37 +77,37 @@ func renderDashboard(data dashboardData, width, height int, menuChoices []string
 	// status, Security posture, Recent activity.
 	var bLines []string
 
-	// System Status
-	bLines = append(bLines, "📊 System status:")
+	// System Status (i18n)
+	bLines = append(bLines, "📊 "+i18n.T("dashboard.system_status"))
 	bLines = append(bLines, "")
-	bLines = append(bLines, fmt.Sprintf("  Managed accounts: %d (active: %d)", data.accountCount, data.activeAccountCount))
-	bLines = append(bLines, fmt.Sprintf("  Public keys: %d (global: %d)", data.publicKeyCount, data.globalKeyCount))
+	bLines = append(bLines, "  "+i18n.T("dashboard.accounts", data.accountCount, data.activeAccountCount))
+	bLines = append(bLines, "  "+i18n.T("dashboard.public_keys", data.publicKeyCount, data.globalKeyCount))
 	if data.systemKeySerial > 0 {
-		bLines = append(bLines, fmt.Sprintf("  System key serial: %d", data.systemKeySerial))
+		bLines = append(bLines, "  "+i18n.T("dashboard.system_key", i18n.T("dashboard.system_key.active", data.systemKeySerial)))
 	} else {
-		bLines = append(bLines, "  System key serial: (none)")
+		bLines = append(bLines, "  "+i18n.T("dashboard.system_key", i18n.T("dashboard.system_key.not_generated")))
 	}
 
-	// Deployment Status
-	bLines = append(bLines, "", "🚚 Deployment status:")
+	// Deployment Status (i18n)
+	bLines = append(bLines, "", "🚚 "+i18n.T("dashboard.deployment_status"))
 	bLines = append(bLines, "")
-	bLines = append(bLines, fmt.Sprintf("  Hosts using current key: %d", data.hostsUpToDate))
-	bLines = append(bLines, fmt.Sprintf("  Hosts running older keys: %d", data.hostsOutdated))
+	bLines = append(bLines, "  "+i18n.T("dashboard.hosts_current_key", data.hostsUpToDate))
+	bLines = append(bLines, "  "+i18n.T("dashboard.hosts_past_keys", data.hostsOutdated))
 
-	// Security Posture
-	bLines = append(bLines, "", "🔐 Security posture:")
+	// Security Posture (i18n)
+	bLines = append(bLines, "", "🔐 "+i18n.T("dashboard.security_posture"))
 	bLines = append(bLines, "")
 	if data.keyAlgoBreakdown != "" {
-		bLines = append(bLines, fmt.Sprintf("  Key type spread: %s", data.keyAlgoBreakdown))
+		bLines = append(bLines, "  "+i18n.T("dashboard.key_type_spread", data.keyAlgoBreakdown))
 	} else {
-		bLines = append(bLines, "  Key type spread: (none)")
+		bLines = append(bLines, "  "+i18n.T("dashboard.key_type_spread", ""))
 	}
 
-	// Recent Activity
-	bLines = append(bLines, "", "📝 Recent activity:")
+	// Recent Activity (i18n)
+	bLines = append(bLines, "", "📝 "+i18n.T("dashboard.recent_activity"))
 	bLines = append(bLines, "")
 	if len(data.recentLogs) == 0 {
-		bLines = append(bLines, "  (no recent activity)")
+		bLines = append(bLines, "  "+i18n.T("dashboard.no_recent_activity"))
 	} else {
 		for _, log := range data.recentLogs {
 			ts := ""
@@ -123,7 +123,7 @@ func renderDashboard(data dashboardData, width, height int, menuChoices []string
 	}
 
 	// Prepend a header row and spacing to match the PoC
-	bodyHeader := "📋 Dashboard"
+	bodyHeader := "📋 " + i18n.T("menu.dashboard")
 	bodyVP := viewport.New(10, 4)
 	bodyVP.SetContent(strings.Join(append([]string{"", bodyHeader, ""}, bLines...), "\n"))
 	bodyPane.SetViewport(&bodyVP)
@@ -195,7 +195,6 @@ func renderDashboardFooter(width int) string {
 		Foreground(lipgloss.Color("255")).
 		Background(lipgloss.Color("60")).
 		Width(width)
-
-	text := " j/k body scroll  J/K menu  q quit"
-	return footerStyle.Render(text)
+	left := i18n.T("dashboard.footer")
+	return footerStyle.Render(AlignFooter(left, "", width))
 }

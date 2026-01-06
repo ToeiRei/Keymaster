@@ -110,6 +110,7 @@ func initialModelWithSearchers(a ui.AccountSearcher, k ui.KeySearcher, au ui.Aud
 		state: menuView,
 		menu: menuModel{
 			choices: []string{
+				i18n.T("menu.dashboard"),
 				i18n.T("menu.manage_accounts"),
 				i18n.T("menu.manage_public_keys"),
 				i18n.T("menu.assign_keys"),
@@ -336,7 +337,10 @@ func (m mainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			case "enter":
 				switch m.menu.cursor {
-				case 0: // Manage Accounts
+				case 0: // Dashboard
+					m.state = menuView
+					return m, refreshDashboardCmd()
+				case 1: // Manage Accounts
 					m.state = accountsView
 					// newAccountsModel returns a value, but we need a pointer.
 					newModel := newAccountsModelWithSearcher(m.accountSearcher)
@@ -347,7 +351,7 @@ func (m mainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					updatedModel, cmd = m.accounts.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 					m.accounts = updatedModel.(*accountsModel)
 					return m, cmd
-				case 1: // Manage Public Keys
+				case 2: // Manage Public Keys
 					m.state = publicKeysView
 					newModel := newPublicKeysModelWithSearcher(m.keySearcher)
 					m.keys = &newModel
@@ -355,7 +359,7 @@ func (m mainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					updatedModel, cmd = m.keys.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 					m.keys = updatedModel.(*publicKeysModel)
 					return m, cmd
-				case 2: // Assign Keys to Accounts
+				case 3: // Assign Keys to Accounts
 					m.state = assignKeysView
 					newModel := newAssignKeysModel()
 					m.assignment = newModel
@@ -363,15 +367,15 @@ func (m mainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					updatedModel, cmd = m.assignment.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 					m.assignment = updatedModel.(*assignKeysModel)
 					return m, cmd
-				case 3: // Rotate System Keys
+				case 4: // Rotate System Keys
 					m.state = rotateKeyView
 					m.rotator = newRotateKeyModel()
 					return m, nil
-				case 4: // Deploy to Fleet
+				case 5: // Deploy to Fleet
 					m.state = deployView
 					m.deployer = newDeployModelWithSearcher(m.accountSearcher)
 					return m, nil
-				case 5: // View Audit Log
+				case 6: // View Audit Log
 					m.state = auditLogView
 					m.auditLog = newAuditLogModelWithSearcher(m.auditSearcher)
 					// Manually update the new sub-model with the current window size
@@ -380,15 +384,15 @@ func (m mainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					newAuditLogModel, cmd = m.auditLog.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 					m.auditLog = newAuditLogModel.(*auditLogModel)
 					return m, cmd
-				case 6: // Audit Hosts
+				case 7: // Audit Hosts
 					m.state = auditView
 					m.auditor = newAuditModel()
 					return m, nil
-				case 7: // View Accounts by Tag
+				case 8: // View Accounts by Tag
 					m.state = tagsView
 					m.tags = newTagsViewModelWithSearcher(m.accountSearcher)
 					return m, nil
-				case 8: // Language
+				case 9: // Language
 					m.state = languageView
 					m.language = newLanguageModel()
 					return m, nil

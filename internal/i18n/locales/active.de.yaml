@@ -16,6 +16,7 @@ menu.audit_hosts: "Hosts auditieren"
 menu.view_accounts_by_tag: "Konten nach Tag anzeigen"
 menu.navigation: "Navigation"
 menu.language: "Sprache"
+menu.dashboard: "Übersicht"
 
 # Dashboard page translations
 dashboard.title: "Keymaster"

@@ -16,6 +16,7 @@ menu.audit_hosts: "Ƿeardas Smeagan"
 menu.view_accounts_by_tag: "Rǣdmanna be Mearcum Sēon"
 menu.navigation: "Sīðfæt"
 menu.language: "Sprǣċ"
+menu.dashboard: "Oferseón"
 
 # Dashboard page translations
 dashboard.title: "Cǣġhealdend"
