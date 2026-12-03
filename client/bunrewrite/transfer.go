@@ -7,7 +7,6 @@ package bunrewrite
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,17 +16,6 @@ import (
 	"github.com/toeirei/keymaster/connector"
 	"github.com/toeirei/keymaster/ui/i18n"
 )
-
-type transferPackage struct {
-	Format      string `json:"format"`
-	Version     int    `json:"version"`
-	Connector   string `json:"connector"`
-	Username    string `json:"username"`
-	Host        string `json:"host"`
-	Port        int    `json:"port"`
-	Description string `json:"description"`
-	PrivateKey  []byte `json:"private_key"`
-}
 
 // CreateAccountTransfer implements client.Client.
 func (c *Client) CreateAccountTransfer(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, w io.Writer) error {
@@ -69,15 +57,10 @@ func (c *Client) CreateAccountTransfer(ctx context.Context, requester client.Use
 
 	key := preparation.PrivateKey()
 	defer clear(key)
-	pkg := transferPackage{
-		Format: "keymaster-transfer", Version: 1, Connector: account.Connector,
-		Username: account.Username, Host: account.Host, Port: account.Port,
-		Description: account.Description, PrivateKey: key,
-	}
-	encoded, err := json.Marshal(pkg)
-	if err == nil {
-		defer clear(encoded)
-		_, err = io.Copy(w, bytes.NewReader(encoded))
+	if len(key) == 0 {
+		err = errors.New("connector returned an empty transfer key")
+	} else {
+		_, err = io.Copy(w, bytes.NewReader(key))
 	}
 	if err == nil {
 		_, err = c.SetAccountActive(ctx, id, false)

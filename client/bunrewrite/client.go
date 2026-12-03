@@ -122,19 +122,19 @@ func auditIds[T ~int](ids []T) string {
 // deploy/verify operation against a single account. opErr is nil on success.
 func accountOpAuditDetails(account client.Account, keyCount int, opErr error) client.AuditLogDetails {
 	details := client.AuditLogDetails{
-		{"accountId", strconv.Itoa(int(account.Id))},
-		{"connection", fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
-		{"connector", account.Connector},
+		{Key: "accountId", Value: strconv.Itoa(int(account.Id))},
+		{Key: "connection", Value: fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
+		{Key: "connector", Value: account.Connector},
 	}
 	if opErr != nil {
 		return append(details,
-			client.AuditLogDetail{"result", "error"},
-			client.AuditLogDetail{"error", opErr.Error()},
+			client.AuditLogDetail{Key: "result", Value: "error"},
+			client.AuditLogDetail{Key: "error", Value: opErr.Error()},
 		)
 	}
 	return append(details,
-		client.AuditLogDetail{"result", "success"},
-		client.AuditLogDetail{"keyCount", strconv.Itoa(keyCount)},
+		client.AuditLogDetail{Key: "result", Value: "success"},
+		client.AuditLogDetail{Key: "keyCount", Value: strconv.Itoa(keyCount)},
 	)
 }
 
@@ -217,12 +217,12 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 			return err
 		}
 		return c.writeAuditLog(ctx, tx, "public_key.create", client.AuditLogDetails{
-			{"id", strconv.Itoa(publicKeyModel.ID)},
-			{"algorithm", alg},
-			{"data", data},
-			{"comment", comment},
-			{"isGlobal", strconv.FormatBool(isGlobal)},
-			{"expiresAt", auditTime(expiresAt)},
+			{Key: "id", Value: strconv.Itoa(publicKeyModel.ID)},
+			{Key: "algorithm", Value: alg},
+			{Key: "data", Value: data},
+			{Key: "comment", Value: comment},
+			{Key: "isGlobal", Value: strconv.FormatBool(isGlobal)},
+			{Key: "expiresAt", Value: auditTime(expiresAt)},
 		})
 	})
 	if err != nil {
@@ -370,10 +370,10 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 		updated = modelToClientPublicKey(updatedModel)
 
 		return c.writeAuditLog(ctx, tx, "public_key.update", client.AuditLogDetails{
-			{"id", strconv.Itoa(int(id))},
-			{"comment", comment},
-			{"isGlobal", strconv.FormatBool(isGlobal)},
-			{"expiresAt", auditTime(expiresAt)},
+			{Key: "id", Value: strconv.Itoa(int(id))},
+			{Key: "comment", Value: comment},
+			{Key: "isGlobal", Value: strconv.FormatBool(isGlobal)},
+			{Key: "expiresAt", Value: auditTime(expiresAt)},
 		})
 	})
 	if err != nil {
@@ -412,7 +412,7 @@ func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 		}
 
 		return c.writeAuditLog(ctx, tx, "public_key.delete", client.AuditLogDetails{
-			{"ids", auditIds(ids)},
+			{Key: "ids", Value: auditIds(ids)},
 		})
 	})
 }
@@ -481,13 +481,13 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 			return err
 		}
 		return c.writeAuditLog(ctx, tx, "account.create", client.AuditLogDetails{
-			{"id", strconv.Itoa(accountModel.ID)},
-			{"username", username},
-			{"host", host},
-			{"port", strconv.Itoa(port)},
-			{"description", description},
-			{"connector", connectorKey},
-			{"connectorSecret", auditSecret(connectorSecret)},
+			{Key: "id", Value: strconv.Itoa(accountModel.ID)},
+			{Key: "username", Value: username},
+			{Key: "host", Value: host},
+			{Key: "port", Value: strconv.Itoa(port)},
+			{Key: "description", Value: description},
+			{Key: "connector", Value: connectorKey},
+			{Key: "connectorSecret", Value: auditSecret(connectorSecret)},
 		})
 	})
 	if err != nil {
@@ -663,13 +663,13 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 		}
 
 		return c.writeAuditLog(ctx, tx, "account.update", client.AuditLogDetails{
-			{"id", strconv.Itoa(int(id))},
-			{"username", username},
-			{"host", host},
-			{"port", strconv.Itoa(port)},
-			{"description", description},
-			{"connector", connectorKey},
-			{"connectorSecret", auditSecret(connectorSecret)},
+			{Key: "id", Value: strconv.Itoa(int(id))},
+			{Key: "username", Value: username},
+			{Key: "host", Value: host},
+			{Key: "port", Value: strconv.Itoa(port)},
+			{Key: "description", Value: description},
+			{Key: "connector", Value: connectorKey},
+			{Key: "connectorSecret", Value: auditSecret(connectorSecret)},
 		})
 	})
 	if err != nil {
@@ -704,8 +704,8 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 		}
 
 		return c.writeAuditLog(ctx, tx, "account.set_active", client.AuditLogDetails{
-			{"id", strconv.Itoa(int(id))},
-			{"active", strconv.FormatBool(active)},
+			{Key: "id", Value: strconv.Itoa(int(id))},
+			{Key: "active", Value: strconv.FormatBool(active)},
 		})
 	})
 	if err != nil {
@@ -744,7 +744,7 @@ func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) er
 		}
 
 		return c.writeAuditLog(ctx, tx, "account.delete", client.AuditLogDetails{
-			{"ids", auditIds(ids)},
+			{Key: "ids", Value: auditIds(ids)},
 		})
 	})
 }
@@ -795,9 +795,9 @@ func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, pub
 			return err
 		}
 		return c.writeAuditLog(ctx, tx, "link.create", client.AuditLogDetails{
-			{"accountId", strconv.Itoa(int(accountId))},
-			{"publicKeyId", strconv.Itoa(int(publicKeyId))},
-			{"expiresAt", auditTime(expiresAt)},
+			{Key: "accountId", Value: strconv.Itoa(int(accountId))},
+			{Key: "publicKeyId", Value: strconv.Itoa(int(publicKeyId))},
+			{Key: "expiresAt", Value: auditTime(expiresAt)},
 		})
 	})
 	if err != nil {
@@ -892,9 +892,9 @@ func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, pub
 		}
 
 		return c.writeAuditLog(ctx, tx, "link.update", client.AuditLogDetails{
-			{"accountId", strconv.Itoa(int(accountId))},
-			{"publicKeyId", strconv.Itoa(int(publicKeyId))},
-			{"expiresAt", auditTime(expiresAt)},
+			{Key: "accountId", Value: strconv.Itoa(int(accountId))},
+			{Key: "publicKeyId", Value: strconv.Itoa(int(publicKeyId))},
+			{Key: "expiresAt", Value: auditTime(expiresAt)},
 		})
 	})
 	if err != nil {
@@ -924,8 +924,8 @@ func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, pub
 		}
 
 		return c.writeAuditLog(ctx, tx, "link.delete", client.AuditLogDetails{
-			{"accountId", strconv.Itoa(int(accountId))},
-			{"publicKeyId", strconv.Itoa(int(publicKeyId))},
+			{Key: "accountId", Value: strconv.Itoa(int(accountId))},
+			{Key: "publicKeyId", Value: strconv.Itoa(int(publicKeyId))},
 		})
 	})
 }
@@ -993,11 +993,11 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 			expiresAt = publicKeyModel.ExpiresAt.Time
 		}
 		return connector.DeployRecord{
-			publicKeyModel.Algorithm,
-			publicKeyModel.Data,
-			publicKeyModel.Comment,
-			publicKeyModel.IsGlobal,
-			expiresAt,
+			Algorithm: publicKeyModel.Algorithm,
+			Data:      publicKeyModel.Data,
+			Comment:   publicKeyModel.Comment,
+			IsGlobal:  publicKeyModel.IsGlobal,
+			ExpiresAt: expiresAt,
 		}
 	})
 
@@ -1010,27 +1010,27 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 			}
 		}
 		return connector.DeployRecord{
-			linkModel.PublicKey.Algorithm,
-			linkModel.PublicKey.Data,
-			linkModel.PublicKey.Comment,
-			linkModel.PublicKey.IsGlobal,
-			expiresAt,
+			Algorithm: linkModel.PublicKey.Algorithm,
+			Data:      linkModel.PublicKey.Data,
+			Comment:   linkModel.PublicKey.Comment,
+			IsGlobal:  linkModel.PublicKey.IsGlobal,
+			ExpiresAt: expiresAt,
 		}
 	})
 
 	return connector.DeployData{
-		append(globalRecords, localRecords...),
-		account.ConnectorSecret,
-		cache,
-		account.Serial,
+		Records:         append(globalRecords, localRecords...),
+		Secret:          account.ConnectorSecret,
+		Cache:           cache,
+		SystemKeySerial: account.Serial,
 	}, nil
 }
 
 func accountConnectionData(account client.Account) connector.ConnectionData {
 	return connector.ConnectionData{
-		account.Username,
-		account.Host,
-		account.Port,
+		User: account.Username,
+		Host: account.Host,
+		Port: account.Port,
 	}
 }
 
@@ -1061,7 +1061,7 @@ func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connec
 
 	// Record the request up front. If we cannot even record that the operation was requested, refuse to run it
 	if err := c.writeAuditLog(ctx, c.bun, action+".requested", client.AuditLogDetails{
-		{"accountIds", auditIds(accountIds)},
+		{Key: "accountIds", Value: auditIds(accountIds)},
 	}); err != nil {
 		return i18n.WrapError(err, "errors.client.audit_write_failed")
 	}
@@ -1119,8 +1119,8 @@ func (c *Client) runAccount(ctx context.Context, account client.Account, selectO
 
 	fail := func(err error) {
 		sendProgress(client.ProgressAccountWithError{
-			client.ProgressAccount{Progress: 1, Status: i18n.Text("client.status.error")},
-			err,
+			ProgressAccount: client.ProgressAccount{Progress: 1, Status: i18n.Text("client.status.error")},
+			Err:             err,
 		})
 	}
 
@@ -1186,8 +1186,8 @@ func (c *Client) runAccount(ctx context.Context, account client.Account, selectO
 
 	if auditErr := c.writeAuditLog(ctx, c.bun, action, accountOpAuditDetails(account, keyCount, opErr)); auditErr != nil {
 		sendProgress(client.ProgressAccountWithError{
-			client.ProgressAccount{Progress: 1, Status: i18n.Text("client.status.error")},
-			errors.Join(opErr, i18n.WrapError(auditErr, "errors.client.audit_write_failed")),
+			ProgressAccount: client.ProgressAccount{Progress: 1, Status: i18n.Text("client.status.error")},
+			Err:             errors.Join(opErr, i18n.WrapError(auditErr, "errors.client.audit_write_failed")),
 		})
 	}
 }
@@ -1245,11 +1245,11 @@ func (c *Client) VerifyAccounts(ctx context.Context, userRequester client.UserRe
 
 func modelToClientAuditLog(auditLogModel db.AuditLogModel) client.AuditLog {
 	return client.AuditLog{
-		client.AuditLogId(auditLogModel.ID),
-		auditLogModel.Timestamp,
-		auditLogModel.Action,
-		auditLogModel.Details,
-		client.AuditLogMetadata{
+		Id:        client.AuditLogId(auditLogModel.ID),
+		Timestamp: auditLogModel.Timestamp,
+		Action:    auditLogModel.Action,
+		Details:   auditLogModel.Details,
+		Metadata: client.AuditLogMetadata{
 			Hostname: auditLogModel.Hostname.String,
 			Hostuser: auditLogModel.Username,
 			Referer:  auditLogModel.Referrer.String,
@@ -1299,8 +1299,8 @@ func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.U
 	// Same rule as deploy/verify: refuse to touch the target if the request
 	// cannot be recorded.
 	if err := c.writeAuditLog(ctx, c.bun, "account.decommission.requested", client.AuditLogDetails{
-		{"accountId", strconv.Itoa(int(id))},
-		{"force", strconv.FormatBool(force)},
+		{Key: "accountId", Value: strconv.Itoa(int(id))},
+		{Key: "force", Value: strconv.FormatBool(force)},
 	}); err != nil {
 		return i18n.WrapError(err, "errors.client.audit_write_failed")
 	}
@@ -1308,15 +1308,15 @@ func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.U
 	remoteErr := c.decommissionTarget(ctx, account, userRequester, progress)
 
 	details := client.AuditLogDetails{
-		{"accountId", strconv.Itoa(int(id))},
-		{"connection", fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
-		{"connector", account.Connector},
-		{"force", strconv.FormatBool(force)},
+		{Key: "accountId", Value: strconv.Itoa(int(id))},
+		{Key: "connection", Value: fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
+		{Key: "connector", Value: account.Connector},
+		{Key: "force", Value: strconv.FormatBool(force)},
 	}
 	if remoteErr != nil {
-		details = append(details, client.AuditLogDetail{"result", "error"}, client.AuditLogDetail{"error", remoteErr.Error()})
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "error"}, client.AuditLogDetail{Key: "error", Value: remoteErr.Error()})
 	} else {
-		details = append(details, client.AuditLogDetail{"result", "success"})
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "success"})
 	}
 	if err := c.writeAuditLog(ctx, c.bun, "account.decommission", details); err != nil {
 		return errors.Join(remoteErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
