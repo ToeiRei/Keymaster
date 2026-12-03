@@ -9,7 +9,6 @@
 package cli
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"os"
@@ -439,10 +438,3 @@ func resolveBuildVersion(info *debug.BuildInfo) (versionOut, commitOut, dateOut 
 	return resolvedVersion, resolvedCommit, resolvedDate
 }
 
-// promptForConfirmation displays a prompt and reads a line from stdin.
-func promptForConfirmation(prompt string) string {
-	fmt.Print(prompt)
-	reader := bufio.NewReader(os.Stdin)
-	answer, _ := reader.ReadString('\n')
-	return strings.TrimSpace(strings.ToLower(answer))
-}

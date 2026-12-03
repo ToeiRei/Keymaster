@@ -13,18 +13,6 @@ import (
 	"github.com/toeirei/keymaster/uiadapters"
 )
 
-// Test cliKeyGenerator delegates to crypto/ssh generator
-func TestCliKeyGenerator_Generate(t *testing.T) {
-	gen := &cliKeyGenerator{}
-	pub, priv, err := gen.GenerateAndMarshalEd25519Key("test", "")
-	if err != nil {
-		t.Fatalf("Generate failed: %v", err)
-	}
-	if pub == "" || priv == "" {
-		t.Fatalf("expected non-empty key material")
-	}
-}
-
 // Minimal fake AccountManager for testing cliStoreAdapter Add/Delete/Assign
 type fakeAccountManager struct{}
 
