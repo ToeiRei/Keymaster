@@ -10,12 +10,10 @@ package cli
 
 import (
 	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"runtime/debug"
 
@@ -23,7 +21,6 @@ import (
 
 	_ "github.com/go-sql-driver/mysql" // Blank import for migrate command
 	_ "github.com/jackc/pgx/v5/stdlib" // Blank import for migrate command
-	"github.com/klauspost/compress/zstd"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
@@ -32,20 +29,15 @@ import (
 	"github.com/toeirei/keymaster/config"
 	"github.com/toeirei/keymaster/core"
 	"github.com/toeirei/keymaster/core/deploy"
-	"github.com/toeirei/keymaster/core/model"
 	"github.com/toeirei/keymaster/ui/i18n"
 	"github.com/toeirei/keymaster/ui/tui"
-	"github.com/toeirei/keymaster/uiadapters"
-	"golang.org/x/term"
 )
 
 var version = "dev"   // this will be set by the linker
 var gitCommit = "dev" // set at build time with the short commit SHA
 var buildDate = ""    // set at build time (RFC3339)
 var cfgFile string
-var fullRestore bool // Flag for the restore command
 
-var password string // Flag for rotate-key password
 var verbose bool
 var showVersionFlag bool
 var auditReferrer string
@@ -306,8 +298,8 @@ Running without a subcommand will launch the interactive TUI.`,
 	// Register debug command
 	cmd.AddCommand(debugCmd)
 
-	// Register show-keys command
-	cmd.AddCommand(showKeysCmd)
+	// Register the key tooling commands
+	cmd.AddCommand(showKeysCmd, importCmd, exportSSHConfigCmd)
 
 	// Register account management command
 	registerAccountCommands()
@@ -327,27 +319,14 @@ Running without a subcommand will launch the interactive TUI.`,
 	cmd.Flags().Bool("test", false, "Show the developer test menu in the TUI")
 	// Add subcommand flags
 	applyDefaultFlags(deployCmd)
-	applyDefaultFlags(rotateKeyCmd)
 	applyDefaultFlags(auditCmd)
-	if rotateKeyCmd.Flags().Lookup("password") == nil {
-		rotateKeyCmd.Flags().StringVarP(&password, "password", "p", "", "Optional password to encrypt the new private key")
+	for _, c := range []*cobra.Command{rotateKeyCmd, dbMaintainCmd, backupCmd, restoreCmd} {
+		applyDefaultFlags(c)
 	}
-
-	applyDefaultFlags(dbMaintainCmd)
-	if dbMaintainCmd.Flags().Lookup("skip-integrity") == nil {
-		dbMaintainCmd.Flags().Bool("skip-integrity", false, "Skip integrity_check (SQLite) during maintenance")
-	}
-	if dbMaintainCmd.Flags().Lookup("timeout") == nil {
-		dbMaintainCmd.Flags().Int("timeout", 0, "Timeout in seconds for maintenance (0 means no timeout)")
-	}
-	applyDefaultFlags(restoreCmd)
-	if restoreCmd.Flags().Lookup("full") == nil {
-		restoreCmd.Flags().BoolVar(&fullRestore, "full", false, "Perform a full, destructive restore (wipes all existing data first)")
-	}
-
 	applyDefaultFlags(migrateCmd)
 	applyDefaultFlags(decommissionCmd)
 	registerOperationCommands()
+	registerMaintenanceCommands()
 	applyDefaultFlags(showKeysCmd)
 	applyDefaultFlags(importCmd)
 	applyDefaultFlags(exportSSHConfigCmd)
@@ -460,81 +439,6 @@ func resolveBuildVersion(info *debug.BuildInfo) (versionOut, commitOut, dateOut 
 	return resolvedVersion, resolvedCommit, resolvedDate
 }
 
-// rotateKeyCmd represents the 'rotate-key' command.
-// It generates a new system key pair, saves it to the database as the new
-// active key, and keeps the old key for transitioning hosts.
-var rotateKeyCmd = &cobra.Command{
-	Use:   "rotate-key",
-	Short: "Rotates the active Keymaster system key",
-	Long: `Generates a new ed25519 key pair, saves it to the database, and sets it as the active key.
-The previous key is kept for accessing hosts that have not yet been updated.`,
-	PreRunE: setupDefaultServices,
-	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println(i18n.T("rotate_key.cli_rotating"))
-		passphrase := password
-		if passphrase == "" {
-			if term.IsTerminal(int(os.Stdin.Fd())) {
-				fmt.Print(i18n.T("rotate_key.cli_password_prompt"))
-				bytePassword, err := term.ReadPassword(int(os.Stdin.Fd()))
-				if err != nil {
-					log.Fatalf("%s", i18n.T("rotate_key.cli_error_read_password", err))
-				}
-				passphrase = string(bytePassword)
-				fmt.Println()
-			}
-		}
-
-		st := uiadapters.NewStoreAdapter()
-		serial, err := core.RunRotateKeyCmd(cmd.Context(), &cliKeyGenerator{}, st, passphrase)
-		if err != nil {
-			log.Fatalf("%s", i18n.T("rotate_key.cli_error_save", err))
-		}
-		fmt.Printf("%s\n", i18n.T("rotate_key.cli_rotated_success", serial))
-		fmt.Printf("%s\n", i18n.T("rotate_key.cli_deploy_reminder"))
-	},
-}
-
-// dbMaintainCmd runs database maintenance tasks for the configured database.
-var dbMaintainCmd = &cobra.Command{
-	Use:     "db-maintain",
-	Short:   "Run database maintenance (VACUUM/OPTIMIZE) for the configured DB",
-	Long:    `Runs engine-specific maintenance tasks (VACUUM, OPTIMIZE TABLE, PRAGMA optimize).`,
-	PreRunE: setupDefaultServices,
-	Run: func(cmd *cobra.Command, args []string) {
-		skipIntegrity, _ := cmd.Flags().GetBool("skip-integrity")
-		timeoutSec, _ := cmd.Flags().GetInt("timeout")
-		dsn := appConfig.Database.Dsn
-		dbType := appConfig.Database.Type
-		if skipIntegrity {
-			fmt.Println("Skipping integrity_check may speed up maintenance on large databases")
-		}
-		maint := &cliDBMaintainer{}
-		if timeoutSec > 0 {
-			done := make(chan error, 1)
-			go func() {
-				done <- core.RunDBMaintenance(cmd.Context(), maint, dbType, dsn, core.DBMaintenanceOptions{SkipIntegrity: skipIntegrity, Timeout: time.Duration(timeoutSec) * time.Second})
-			}()
-			select {
-			case err := <-done:
-				if err != nil {
-					fmt.Printf("Maintenance failed: %v\n", err)
-					os.Exit(1)
-				}
-				fmt.Println("Maintenance completed successfully")
-			case <-time.After(time.Duration(timeoutSec) * time.Second):
-				fmt.Println("Maintenance timed out")
-				os.Exit(2)
-			}
-			return
-		}
-		if err := core.RunDBMaintenance(cmd.Context(), maint, dbType, dsn, core.DBMaintenanceOptions{SkipIntegrity: skipIntegrity}); err != nil {
-			fmt.Printf("Maintenance failed: %v\n", err)
-			os.Exit(1)
-		}
-		fmt.Println("Maintenance completed successfully")
-	},
-}
-
 // promptForConfirmation displays a prompt and reads a line from stdin.
 func promptForConfirmation(prompt string) string {
 	fmt.Print(prompt)
@@ -542,174 +446,3 @@ func promptForConfirmation(prompt string) string {
 	answer, _ := reader.ReadString('\n')
 	return strings.TrimSpace(strings.ToLower(answer))
 }
-
-// helper: account identification is delegated to core.FindAccountByIdentifier
-
-// restoreCmd represents the 'restore' command.
-// It restores the database from a compressed JSON backup file.
-var restoreCmd = &cobra.Command{
-	Use:   "restore <backup-file.zst>",
-	Short: "Restore the database from a compressed JSON backup",
-	Long: `Restores the entire Keymaster database from a Zstandard-compressed JSON backup file.
-By default, this command performs a non-destructive "integration" restore, only adding
-data that does not already exist.
- 
-To perform a full, destructive restore that WIPES all existing data before importing, use the --full flag.
-WARNING: The --full flag is destructive and not reversible.
-This command is intended for disaster recovery or for migrating between
-database backends (e.g., from SQLite to PostgreSQL).
-
-Example (Integrate):
-  keymaster restore ./keymaster-backup-2025-10-26.json.zst
-
-Example (Full Restore):
-  keymaster restore --full ./keymaster-backup-2025-10-26.json.zst`,
-	Args:    cobra.ExactArgs(1),
-	PreRunE: setupDefaultServices, // This was correct, just confirming.
-	Run: func(cmd *cobra.Command, args []string) {
-		inputFile := args[0]
-		fmt.Println(i18n.T("restore.cli_starting", inputFile))
-		f, err := os.Open(inputFile)
-		if err != nil {
-			log.Fatalf("%s", i18n.T("restore.cli_error_read", err))
-		}
-		defer func() { _ = f.Close() }()
-		if err := core.RunRestoreCmd(cmd.Context(), f, core.RestoreOptions{Full: fullRestore}, uiadapters.NewStoreAdapter()); err != nil {
-			log.Fatalf("%s", i18n.T("restore.cli_error_import", err))
-		}
-		fmt.Println(i18n.T("restore.cli_success"))
-	},
-}
-
-// readCompressedBackup handles reading and decoding a zstd-compressed JSON backup file.
-func readCompressedBackup(filename string) (*model.BackupData, error) {
-	file, err := os.Open(filename)
-	if err != nil {
-		return nil, fmt.Errorf("could not open file: %w", err)
-	}
-	defer func() { _ = file.Close() }()
-
-	zstdReader, err := zstd.NewReader(file)
-	if err != nil {
-		return nil, fmt.Errorf("could not create zstd reader: %w", err)
-	}
-	defer zstdReader.Close()
-
-	var backupData model.BackupData
-	if err := json.NewDecoder(zstdReader).Decode(&backupData); err != nil {
-		return nil, fmt.Errorf("could not decode json from zstd reader: %w", err)
-	}
-
-	return &backupData, nil
-}
-
-// backupCmd represents the 'backup' command.
-// It dumps all data from the database into a single JSON file.
-var backupCmd = &cobra.Command{ //
-	Use:   "backup [output-file]", //
-	Short: "Create a compressed (zstd) JSON backup of the database",
-	Long: `Dumps the entire contents of the Keymaster database (accounts, keys, audit logs, etc.)
-into a single, Zstandard-compressed JSON file.
-
-If an output file is specified, '.zst' will be appended to the name if it's not already present.
-If no output file is specified, a default filename 'keymaster-backup-YYYY-MM-DD.json.zst' is used.
-
-This file can be used for disaster recovery or for migrating to a different database backend.
-
-Examples:
-  # Backup to a default file (e.g., keymaster-backup-2025-10-26.json.zst)
-  keymaster backup
-
-  # Backup to a specific file
-  keymaster backup my-backup.json`, // .zst will be appended
-	Args:    cobra.MaximumNArgs(1),
-	PreRunE: setupDefaultServices,
-	Run: func(cmd *cobra.Command, args []string) {
-		var outputFile string
-		if len(args) == 0 {
-			outputFile = fmt.Sprintf("keymaster-backup-%s.json.zst", time.Now().Format("2006-01-02"))
-		} else {
-			outputFile = args[0]
-			if !strings.HasSuffix(outputFile, ".zst") {
-				outputFile += ".zst"
-			}
-		}
-		fmt.Println(i18n.T("backup.cli_starting"))
-		st := uiadapters.NewStoreAdapter()
-		data, err := core.RunBackupCmd(cmd.Context(), st)
-		if err != nil {
-			log.Fatalf("%s", i18n.T("backup.cli_error_export", err))
-		}
-		outf, err := os.Create(outputFile)
-		if err != nil {
-			log.Fatalf("%s", i18n.T("backup.cli_error_write", err))
-		}
-		defer func() { _ = outf.Close() }()
-		if err := core.RunWriteBackupCmd(cmd.Context(), data, outf); err != nil {
-			log.Fatalf("%s", i18n.T("backup.cli_error_write", err))
-		}
-		fmt.Println(i18n.T("backup.cli_success", outputFile))
-	},
-}
-
-// writeCompressedBackup handles the process of writing the backup data to a zstd-compressed file.
-// It streams the JSON encoding directly to the gzip writer for memory efficiency.
-func writeCompressedBackup(filename string, data *model.BackupData) error {
-	file, err := os.Create(filename)
-	if err != nil {
-		return fmt.Errorf("could not create file: %w", err)
-	}
-	defer func() { _ = file.Close() }()
-
-	zstdWriter, err := zstd.NewWriter(file)
-	if err != nil {
-		return fmt.Errorf("could not create zstd writer: %w", err)
-	}
-	defer func() { _ = zstdWriter.Close() }()
-
-	encoder := json.NewEncoder(zstdWriter)
-	encoder.SetIndent("", "  ") // Pretty-print the JSON inside the compressed file
-
-	if err := encoder.Encode(data); err != nil {
-		return fmt.Errorf("could not encode json to zstd writer: %w", err)
-	}
-
-	return nil
-}
-
-// TODO logic may be redundant and/or belongs into the db package
-// migrateCmd represents the 'migrate' command.
-var migrateCmd = &cobra.Command{
-	Use:   "migrate --type <db-type> --dsn <target-dsn>",
-	Short: "Migrate data from the current database to a new one",
-	Long: `Performs a database migration by exporting all data from the current database
-(configured in .keymaster.yaml) and importing it into a new target database.
-
-This command automates the following steps:
-1. Exports data from the source database in-memory.
-2. Connects to the target database specified by --type and --dsn.
-3. Applies all necessary database schema migrations to the target.
-4. Performs a full, destructive restore into the target database.
-
-Example:
-  keymaster migrate --type postgres --dsn "host=localhost user=keymaster dbname=keymaster"`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		// Viper has already been configured by PreRunE, so we can directly access the values.
-		targetType := viper.GetString("database.type")
-		targetDsn := viper.GetString("database.dsn")
-		if targetType == "" || targetDsn == "" {
-			log.Fatalf("%s", i18n.T("migrate.cli_error_flags"))
-		}
-		fmt.Println(i18n.T("migrate.cli_starting_backup"))
-		st := uiadapters.NewStoreAdapter()
-		factory := &cliStoreFactory{}
-		if err := core.RunMigrateCmd(cmd.Context(), factory, st, targetType, targetDsn); err != nil {
-			log.Fatalf("%s", i18n.T("migrate.cli_error_backup", err))
-		}
-		fmt.Println(i18n.T("migrate.cli_success"))
-		fmt.Println(i18n.T("migrate.cli_next_steps"))
-		return nil
-	},
-}
-
-// migration target initialization is handled by `core.RunMigrateCmd` and `cliStoreFactory`.

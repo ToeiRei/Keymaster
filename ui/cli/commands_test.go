@@ -88,23 +88,6 @@ func TestImportCmd_HelpText(t *testing.T) {
 	}
 }
 
-// TestTrustHostCmd_HelpText verifies trust-host command help text is present
-func TestTrustHostCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
-	trustCmd := findSubcommand(cmd, "trust-host")
-	if trustCmd == nil {
-		t.Fatalf("trust-host command not found")
-		return
-	}
-
-	if trustCmd.Short == "" {
-		t.Fatalf("trust-host command missing short help")
-	}
-	if !strings.Contains(trustCmd.Long, "host") {
-		t.Fatalf("trust-host help should mention host, got: %s", trustCmd.Long)
-	}
-}
-
 // TestBackupCmd_HelpText verifies backup command help text is present
 func TestBackupCmd_HelpText(t *testing.T) {
 	cmd := NewRootCmd()
@@ -236,22 +219,6 @@ func TestRestoreCmd_FullFlag(t *testing.T) {
 	fullFlag := restoreCmd.Flags().Lookup("full")
 	if fullFlag == nil {
 		t.Fatalf("restore command should have --full flag")
-		return
-	}
-}
-
-// TestRotateKeyCmd_PasswordFlag verifies rotate-key command has password flag
-func TestRotateKeyCmd_PasswordFlag(t *testing.T) {
-	cmd := NewRootCmd()
-	rotateCmd := findSubcommand(cmd, "rotate-key")
-	if rotateCmd == nil {
-		t.Fatalf("rotate-key command not found")
-		return
-	}
-
-	pwdFlag := rotateCmd.Flags().Lookup("password")
-	if pwdFlag == nil {
-		t.Fatalf("rotate-key command should have --password/-p flag")
 		return
 	}
 }
