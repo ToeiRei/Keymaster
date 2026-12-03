@@ -14,7 +14,9 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/views/root"
 )
 
-func Run() error {
+// Run opens the default client and starts the TUI. test enables the developer
+// "Test" menu.
+func Run(test bool) error {
 	logger := log.New(os.Stdout, "[tui] ", log.LstdFlags)
 	cm, err := bun.NewDefaultBunClient(logger, "keymaster tui")
 	if err != nil {
@@ -24,10 +26,12 @@ func Run() error {
 		_ = cm.Close(context.Background())
 	}()
 
-	return RunWithClient(cm)
+	return RunWithClient(cm, test)
 }
 
-func RunWithClient(cm client.Client) error {
-	_, err := tea.NewProgram(root.New(cm), tea.WithAltScreen()).Run()
+// RunWithClient starts the TUI on an existing client. test enables the
+// developer "Test" menu.
+func RunWithClient(cm client.Client, test bool) error {
+	_, err := tea.NewProgram(root.New(cm, test),  tea.WithAltScreen()).Run()
 	return err
 }

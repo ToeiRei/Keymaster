@@ -41,7 +41,9 @@ type Model struct {
 	client         client.Client
 }
 
-func New(c client.Client) *Model {
+// New creates the content view. The developer "Test" menu is only added when
+// test is true.
+func New(c client.Client, test bool) *Model {
 	// stack {
 	// 	 menu
 	//   router {
@@ -49,7 +51,7 @@ func New(c client.Client) *Model {
 	// 	 }
 	// }
 
-	menuPtr := util.ModelPointer(menu.New(
+	items := []menu.Item{
 		menu.WithItem("dashboard.show", i18n.Text("menu.dashboard")),
 		menu.WithItem("publickey.list", i18n.Text("menu.public_keys")),
 		menu.WithItem("account.list", i18n.Text("menu.accounts")),
@@ -62,15 +64,18 @@ func New(c client.Client) *Model {
 		menu.WithItem("", i18n.Text("menu.settings"),
 			menu.WithItem("settings.language", i18n.Text("menu.language")),
 		),
-		menu.WithItem("", i18n.Text("Test"),
+	}
+	if test {
+		items = append(items, menu.WithItem("", i18n.Text("Test"),
 			menu.WithItem("", i18n.Text("Popup"),
 				menu.WithItem("test.popup.select", i18n.Text("Select")),
 				menu.WithItem("test.popup.select_with_filter", i18n.Text("Select with Filter")),
 				menu.WithItem("test.popup.progress.spinner", i18n.Text("Progress Spinner")),
 				menu.WithItem("test.popup.progress.bar", i18n.Text("Progress Bar")),
 			),
-		),
-	))
+		))
+	}
+	menuPtr := util.ModelPointer(menu.New(items...))
 	dashboardPtr := util.ModelPointer(dashboard.New(c))
 	routerModel, routerControll := router.New(dashboardPtr)
 	routerPtr := util.ModelPointer(routerModel)
