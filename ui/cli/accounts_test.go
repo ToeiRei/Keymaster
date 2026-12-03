@@ -4,162 +4,141 @@
 package cli
 
 import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/pem"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/toeirei/keymaster/client"
+	"golang.org/x/crypto/ssh"
 )
 
-// TestAccountCommands_BasicFlow tests the account commands in a realistic workflow.
-func TestAccountCommands_BasicFlow(t *testing.T) {
-	setupTestDB(t)
+func testSecret(t *testing.T) map[string]string {
+	t.Helper()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	block, err := ssh.MarshalPrivateKey(priv, "")
+	if err != nil {
+		t.Fatalf("marshal key: %v", err)
+	}
+	return map[string]string{"private_key": string(pem.EncodeToMemory(block))}
+}
 
-	// Create an account
-	output := executeCommand(t, nil, "account", "create", "-u", "testuser", "--hostname", "test.example.com", "-l", "Test Label", "--tags", "test,cli")
-	if !strings.Contains(output, "Account created successfully") {
-		t.Fatalf("Expected success message for account creation, got: %s", output)
+func TestAccountCommands_Flow(t *testing.T) {
+	ctx := context.Background()
+	c := newTestClient(t)
+	var out bytes.Buffer
+
+	if err := createAccount(ctx, c, &out, "testuser", "10.0.0.5", 22, "mail server", "ssh", testSecret(t)); err != nil {
+		t.Fatalf("createAccount: %v", err)
+	}
+	accs, err := c.ListAccounts(ctx)
+	if err != nil || len(accs) != 1 {
+		t.Fatalf("ListAccounts: %v err=%v", accs, err)
+	}
+	id := accs[0].Id
+
+	out.Reset()
+	if err := listAccounts(ctx, c, &out, "", "MAIL"); err != nil || !strings.Contains(out.String(), "10.0.0.5") {
+		t.Fatalf("list by description: %q err=%v", out.String(), err)
 	}
 
-	// List accounts should show our new account
-	output = executeCommand(t, nil, "account", "list")
-	if !strings.Contains(output, "testuser") || !strings.Contains(output, "test.example.com") {
-		t.Fatalf("Expected to find testuser in account list, got: %s", output)
+	out.Reset()
+	if err := showAccount(ctx, c, &out, "testuser@10.0.0.5"); err != nil || !strings.Contains(out.String(), "mail server") {
+		t.Fatalf("show by user@host: %q err=%v", out.String(), err)
 	}
 
-	// Get the account ID from the list (should be 1 in fresh DB)
-	accountID := "1"
-
-	// Show account details
-	output = executeCommand(t, nil, "account", "show", accountID)
-	if !strings.Contains(output, "testuser") || !strings.Contains(output, "Test Label") {
-		t.Fatalf("Expected account details in show output, got: %s", output)
+	// updating a field must keep the stored secret
+	out.Reset()
+	desc, port := "mail server (old)", 2222
+	if err := updateAccount(ctx, c, &out, id, accountChanges{Description: &desc, Port: &port}); err != nil {
+		t.Fatalf("updateAccount: %v", err)
+	}
+	got, err := c.GetAccount(ctx, id)
+	if err != nil || got.Description != desc || got.Port != 2222 || got.ConnectorSecret == nil {
+		t.Fatalf("after update: %+v err=%v", got, err)
 	}
 
-	// Update label
-	output = executeCommand(t, nil, "account", "update", accountID, "--label", "Updated Label")
-	if !strings.Contains(output, "Label updated") {
-		t.Fatalf("Expected label update confirmation, got: %s", output)
+	out.Reset()
+	if err := updateAccount(ctx, c, &out, id, accountChanges{}); err != nil || !strings.Contains(out.String(), "No fields to update") {
+		t.Fatalf("empty update: %q err=%v", out.String(), err)
 	}
 
-	// Disable account
-	output = executeCommand(t, nil, "account", "disable", accountID)
-	if !strings.Contains(output, "disabled") {
-		t.Fatalf("Expected disable confirmation, got: %s", output)
+	for _, active := range []bool{false, true} {
+		out.Reset()
+		if err := setAccountActive(ctx, c, &out, id, active); err != nil {
+			t.Fatalf("setAccountActive(%v): %v", active, err)
+		}
+		if got, _ := c.GetAccount(ctx, id); got.IsActive != active {
+			t.Fatalf("IsActive = %v, want %v", got.IsActive, active)
+		}
 	}
 
-	// Verify status is inactive
-	output = executeCommand(t, nil, "account", "show", accountID)
-	if !strings.Contains(output, "Status:    inactive") {
-		t.Fatalf("Expected account to be inactive, got: %s", output)
-	}
-
-	// Enable account
-	output = executeCommand(t, nil, "account", "enable", accountID)
-	if !strings.Contains(output, "enabled") {
-		t.Fatalf("Expected enable confirmation, got: %s", output)
-	}
-
-	// Verify status is active
-	output = executeCommand(t, nil, "account", "show", accountID)
-	if !strings.Contains(output, "Status:    active") {
-		t.Fatalf("Expected account to be active, got: %s", output)
+	out.Reset()
+	if err := listAccounts(ctx, c, &out, "bogus", ""); err == nil {
+		t.Fatalf("expected error for invalid status filter")
 	}
 }
 
-// TestAccountEnableCmd_Idempotent tests that enable is idempotent.
-func TestAccountEnableCmd_Idempotent(t *testing.T) {
-	setupTestDB(t)
-
-	// Create an account
-	executeCommand(t, nil, "account", "create", "-u", "user1", "--hostname", "host1", "-l", "Label1")
-
-	// Enable twice (should be idempotent)
-	output1 := executeCommand(t, nil, "account", "enable", "1")
-	if !strings.Contains(output1, "enabled") {
-		t.Fatalf("Expected 'enabled' on first enable of active account, got: %s", output1)
+func TestAssignAndUnassignKey(t *testing.T) {
+	ctx := context.Background()
+	c := newTestClient(t)
+	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "", "ssh", testSecret(t))
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	alg, data := testKeyParts(t)
+	key, err := c.CreatePublicKey(ctx, alg+" "+data, "k@example.com", false, time.Time{})
+	if err != nil {
+		t.Fatalf("CreatePublicKey: %v", err)
 	}
 
-	output2 := executeCommand(t, nil, "account", "enable", "1")
-	if !strings.Contains(output2, "enabled") {
-		t.Fatalf("Expected 'enabled' on second enable, got: %s", output2)
+	steps := []struct {
+		unassign bool
+		want     string
+	}{
+		{false, "assigned to account"},
+		{false, "already assigned"},
+		{true, "unassigned from account"},
 	}
-}
-
-// TestAccountDisableCmd_Idempotent tests that disable is idempotent.
-func TestAccountDisableCmd_Idempotent(t *testing.T) {
-	setupTestDB(t)
-
-	// Create an account
-	executeCommand(t, nil, "account", "create", "-u", "user2", "--hostname", "host2", "-l", "Label2")
-
-	// Disable once
-	output1 := executeCommand(t, nil, "account", "disable", "1")
-	if !strings.Contains(output1, "disabled") {
-		t.Fatalf("Expected disable confirmation, got: %s", output1)
-	}
-
-	// Disable again
-	output2 := executeCommand(t, nil, "account", "disable", "1")
-	if !strings.Contains(output2, "disabled") {
-		t.Fatalf("Expected 'disabled' on second disable, got: %s", output2)
-	}
-}
-
-// TestAccountListCmd_Filtering tests list command with filters.
-func TestAccountListCmd_Filtering(t *testing.T) {
-	setupTestDB(t)
-
-	// Create multiple accounts
-	executeCommand(t, nil, "account", "create", "-u", "prod-user", "--hostname", "prod.example.com", "-l", "Production")
-	executeCommand(t, nil, "account", "create", "-u", "dev-user", "--hostname", "dev.example.com", "-l", "Development")
-	executeCommand(t, nil, "account", "disable", "2") // Disable the dev account
-
-	// List all
-	output := executeCommand(t, nil, "account", "list")
-	if !strings.Contains(output, "prod-user") || !strings.Contains(output, "dev-user") {
-		t.Fatalf("Expected both accounts in list, got: %s", output)
+	for _, s := range steps {
+		var out bytes.Buffer
+		if s.unassign {
+			err = unassignKey(ctx, c, &out, acc.Id, key.Id)
+		} else {
+			err = assignKey(ctx, c, &out, acc.Id, key.Id)
+		}
+		if err != nil || !strings.Contains(out.String(), s.want) {
+			t.Fatalf("unassign=%v: %q err=%v, want %q", s.unassign, out.String(), err, s.want)
+		}
 	}
 
-	// List active only
-	output = executeCommand(t, nil, "account", "list", "--status", "active")
-	if !strings.Contains(output, "prod-user") {
-		t.Fatalf("Expected prod-user in active list, got: %s", output)
+	if err := unassignKey(ctx, c, &bytes.Buffer{}, acc.Id, key.Id); err == nil {
+		t.Fatalf("unassigning a missing link should fail")
 	}
-	// Note: dev-user might still appear in output due to command execution artifacts, so we just check prod is there
-
-	// List inactive only
-	output = executeCommand(t, nil, "account", "list", "--status", "inactive")
-	if !strings.Contains(output, "dev-user") {
-		t.Fatalf("Expected dev-user in inactive list, got: %s", output)
+	if err := assignKey(ctx, c, &bytes.Buffer{}, acc.Id, client.PublicKeyId(999)); err == nil {
+		t.Fatalf("assigning an unknown key should fail")
 	}
 }
 
-// TestAccountUpdateCmd_MultipleFields tests updating multiple account fields.
-func TestAccountUpdateCmd_MultipleFields(t *testing.T) {
-	setupTestDB(t)
-
-	// Create an account
-	executeCommand(t, nil, "account", "create", "-u", "updateuser", "--hostname", "old-host", "-l", "Old Label", "--tags", "old,tags")
-
-	// Update multiple fields
-	output := executeCommand(t, nil, "account", "update", "1", "--hostname", "new-host", "--label", "New Label", "--tags", "new,tags")
-	if !strings.Contains(output, "Hostname updated") || !strings.Contains(output, "Label updated") || !strings.Contains(output, "Tags updated") {
-		t.Fatalf("Expected all update confirmations, got: %s", output)
+func TestFindAccount_Ambiguous(t *testing.T) {
+	ctx := context.Background()
+	c := newTestClient(t)
+	for _, user := range []string{"alice", "bob"} {
+		if _, err := c.CreateAccount(ctx, user, "shared.example", 22, "", "ssh", testSecret(t)); err != nil {
+			t.Fatalf("CreateAccount: %v", err)
+		}
 	}
-
-	// Verify changes
-	output = executeCommand(t, nil, "account", "show", "1")
-	if !strings.Contains(output, "new-host") || !strings.Contains(output, "New Label") || !strings.Contains(output, "new,tags") {
-		t.Fatalf("Expected updated values in show output, got: %s", output)
+	if _, err := findAccount(ctx, c, "shared.example"); err == nil {
+		t.Fatalf("expected ambiguity error")
 	}
-}
-
-// TestAccountCreateCmd_MissingRequired tests validation of required fields.
-func TestAccountCreateCmd_MissingRequired(t *testing.T) {
-	setupTestDB(t)
-
-	// Try to create without username (should fail in production, but executeCommand
-	// captures errors and the command may auto-populate from flags)
-	// We just verify that the command runs; detailed flag validation is tested manually
-	output := executeCommand(t, nil, "account", "list")
-	// As long as we don't panic, the test passes
-	_ = output
+	if acc, err := findAccount(ctx, c, "bob@shared.example"); err != nil || acc.Username != "bob" {
+		t.Fatalf("user@host lookup: %+v err=%v", acc, err)
+	}
 }

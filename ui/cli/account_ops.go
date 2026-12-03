@@ -1,0 +1,235 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/toeirei/keymaster/client"
+)
+
+// accountChanges holds the account fields an update changes; nil fields and an
+// empty Secret stay as they are.
+type accountChanges struct {
+	Username    *string
+	Host        *string
+	Port        *int
+	Description *string
+	Secret      map[string]string
+}
+
+func statusName(active bool) string {
+	if active {
+		return "active"
+	}
+	return "inactive"
+}
+
+// listAccounts prints all accounts, optionally filtered by status ("active" or
+// "inactive") and a username/host/description search.
+func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFilter, searchTerm string) error {
+	statusFilter = strings.ToLower(statusFilter)
+	if statusFilter != "" && statusFilter != "active" && statusFilter != "inactive" {
+		return fmt.Errorf("invalid status %q (use active or inactive)", statusFilter)
+	}
+
+	accounts, err := c.ListAccounts(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to list accounts: %w", err)
+	}
+
+	search := strings.ToLower(searchTerm)
+	var shown []client.Account
+	for _, acc := range accounts {
+		if statusFilter != "" && statusName(acc.IsActive) != statusFilter {
+			continue
+		}
+		if search != "" &&
+			!strings.Contains(strings.ToLower(acc.Username), search) &&
+			!strings.Contains(strings.ToLower(acc.Host), search) &&
+			!strings.Contains(strings.ToLower(acc.Description), search) {
+			continue
+		}
+		shown = append(shown, acc)
+	}
+
+	if len(shown) == 0 {
+		_, _ = fmt.Fprintln(out, "No accounts found.")
+		return nil
+	}
+
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "ID\tUSERNAME\tHOSTNAME\tPORT\tDESCRIPTION\tCONNECTOR\tSTATUS")
+	for _, acc := range shown {
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\n",
+			acc.Id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, statusName(acc.IsActive))
+	}
+	return w.Flush()
+}
+
+// findAccount resolves an account by numeric ID, hostname or user@hostname.
+func findAccount(ctx context.Context, c client.Client, identifier string) (client.Account, error) {
+	if id, err := strconv.Atoi(identifier); err == nil {
+		return c.GetAccount(ctx, client.AccountId(id))
+	}
+
+	accounts, err := c.ListAccounts(ctx)
+	if err != nil {
+		return client.Account{}, err
+	}
+	var matches []client.Account
+	for _, acc := range accounts {
+		if strings.EqualFold(acc.Host, identifier) || strings.EqualFold(acc.Username+"@"+acc.Host, identifier) {
+			matches = append(matches, acc)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return client.Account{}, fmt.Errorf("account not found: %s", identifier)
+	case 1:
+		return matches[0], nil
+	}
+	return client.Account{}, fmt.Errorf("%q matches %d accounts, use the ID or user@host", identifier, len(matches))
+}
+
+// showAccount prints the details of one account and its assigned keys.
+func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier string) error {
+	acc, err := findAccount(ctx, c, identifier)
+	if err != nil {
+		return err
+	}
+
+	_, _ = fmt.Fprintf(out, "ID:           %d\n", acc.Id)
+	_, _ = fmt.Fprintf(out, "Username:     %s\n", acc.Username)
+	_, _ = fmt.Fprintf(out, "Hostname:     %s\n", acc.Host)
+	_, _ = fmt.Fprintf(out, "Port:         %d\n", acc.Port)
+	_, _ = fmt.Fprintf(out, "Description:  %s\n", acc.Description)
+	_, _ = fmt.Fprintf(out, "Connector:    %s\n", acc.Connector)
+	_, _ = fmt.Fprintf(out, "Status:       %s\n", statusName(acc.IsActive))
+	_, _ = fmt.Fprintf(out, "Serial:       %d\n", acc.Serial)
+
+	keys, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false)
+	if err != nil || len(keys) == 0 {
+		return nil
+	}
+	_, _ = fmt.Fprintln(out, "\nAssigned Keys:")
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "KEY_ID\tALGORITHM\tCOMMENT\tIS_GLOBAL")
+	for _, key := range keys {
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", key.Id, key.Algorithm, key.Comment, yesNo(key.IsGlobal))
+	}
+	return w.Flush()
+}
+
+// createAccount stores a new account.
+func createAccount(ctx context.Context, c client.Client, out io.Writer, username, host string, port int, description, connectorKey string, secret map[string]string) error {
+	acc, err := c.CreateAccount(ctx, username, host, port, description, connectorKey, secret)
+	if err != nil {
+		return fmt.Errorf("failed to create account: %w", err)
+	}
+	_, _ = fmt.Fprintf(out, "Account created successfully with ID: %d\n", acc.Id)
+	return nil
+}
+
+// updateAccount applies changes to an account, keeping every field and secret
+// value that is not part of them.
+func updateAccount(ctx context.Context, c client.Client, out io.Writer, id client.AccountId, changes accountChanges) error {
+	acc, err := c.GetAccount(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	secret := map[string]string{}
+	if acc.ConnectorSecret != nil {
+		for _, field := range acc.ConnectorSecret.Fields() {
+			secret[field.Key] = field.Value
+		}
+	}
+	for k, v := range changes.Secret {
+		secret[k] = v
+	}
+
+	var done []string
+	if changes.Username != nil {
+		acc.Username = *changes.Username
+		done = append(done, "Username updated to: "+acc.Username)
+	}
+	if changes.Host != nil {
+		acc.Host = *changes.Host
+		done = append(done, "Hostname updated to: "+acc.Host)
+	}
+	if changes.Port != nil {
+		acc.Port = *changes.Port
+		done = append(done, fmt.Sprintf("Port updated to: %d", acc.Port))
+	}
+	if changes.Description != nil {
+		acc.Description = *changes.Description
+		done = append(done, "Description updated to: "+acc.Description)
+	}
+	if len(changes.Secret) > 0 {
+		done = append(done, "Connector secret updated")
+	}
+	if len(done) == 0 {
+		_, _ = fmt.Fprintln(out, "No fields to update. Use --username, --hostname, --port, --description or --secret flags.")
+		return nil
+	}
+
+	if _, err := c.UpdateAccount(ctx, id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, secret); err != nil {
+		return fmt.Errorf("failed to update account: %w", err)
+	}
+	for _, line := range done {
+		_, _ = fmt.Fprintln(out, line)
+	}
+	return nil
+}
+
+// setAccountActive enables or disables an account; bulk deploys skip inactive ones.
+func setAccountActive(ctx context.Context, c client.Client, out io.Writer, id client.AccountId, active bool) error {
+	if _, err := c.SetAccountActive(ctx, id, active); err != nil {
+		return err
+	}
+	if active {
+		_, _ = fmt.Fprintf(out, "Account %d enabled\n", id)
+	} else {
+		_, _ = fmt.Fprintf(out, "Account %d disabled\n", id)
+	}
+	return nil
+}
+
+// assignKey links a key to an account. An existing link is reported, not an error.
+func assignKey(ctx context.Context, c client.Client, out io.Writer, accountID client.AccountId, keyID client.PublicKeyId) error {
+	if _, err := c.GetAccount(ctx, accountID); err != nil {
+		return err
+	}
+	if _, err := c.GetPublicKey(ctx, keyID); err != nil {
+		return err
+	}
+	if _, err := c.GetLink(ctx, accountID, keyID); err == nil {
+		_, _ = fmt.Fprintf(out, "Key %d is already assigned to account %d\n", keyID, accountID)
+		return nil
+	}
+	if _, err := c.CreateLink(ctx, accountID, keyID, time.Time{}); err != nil {
+		return fmt.Errorf("failed to assign key: %w", err)
+	}
+	_, _ = fmt.Fprintf(out, "Key %d assigned to account %d\n", keyID, accountID)
+	return nil
+}
+
+// unassignKey removes the link between a key and an account.
+func unassignKey(ctx context.Context, c client.Client, out io.Writer, accountID client.AccountId, keyID client.PublicKeyId) error {
+	if _, err := c.GetLink(ctx, accountID, keyID); err != nil {
+		return err
+	}
+	if err := c.DeleteLink(ctx, accountID, keyID); err != nil {
+		return fmt.Errorf("failed to unassign key: %w", err)
+	}
+	_, _ = fmt.Fprintf(out, "Key %d unassigned from account %d\n", keyID, accountID)
+	return nil
+}
