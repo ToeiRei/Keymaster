@@ -284,7 +284,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 
 		tablecontroll.New(tablecontroll.Columns[recordT]{
 			{Title: i18n.Text("account.col_username"), View: func(r recordT) string { return r.account.Username }},
-			{Title: i18n.Text("account.col_host"), View: func(r recordT) string { return r.account.Host }},
+			{Title: i18n.Text("account.col_host"), EvictionOrder: 100, View: func(r recordT) string { return r.account.Host }},
 			{Title: i18n.Text("account.col_description"), View: func(r recordT) string { return r.account.Description }},
 			{Title: i18n.Text("account.col_port"), View: func(r recordT) string { return fmt.Sprint(r.account.Port) }},
 			{Title: i18n.Text("account.col_connector"), View: func(r recordT) string { return r.account.Connector }},
