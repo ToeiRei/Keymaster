@@ -197,7 +197,7 @@ func TestConnectorHostKeyTrust(t *testing.T) {
 				var (
 					newCache connector.Cache
 					opErr    error
-					data     = connector.DeployData{nil, &secret{privateKey, "", false, publicKey}, &cache{"stalehash", stale}, 7}
+					data     = connector.DeployData{Records: nil, Secret: &secret{privateKey, "", false, publicKey}, Cache: &cache{"stalehash", stale}, SystemKeySerial: 7}
 				)
 				go func() {
 					defer close(progress)
