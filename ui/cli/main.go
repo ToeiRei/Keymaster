@@ -10,7 +10,6 @@ package cli
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,7 +46,6 @@ var version = "dev"   // this will be set by the linker
 var gitCommit = "dev" // set at build time with the short commit SHA
 var buildDate = ""    // set at build time (RFC3339)
 var cfgFile string
-var auditMode string // audit mode flag: "strict" (default) or "serial"
 var fullRestore bool // Flag for the restore command
 
 var password string // Flag for rotate-key password
@@ -295,7 +293,7 @@ Running without a subcommand will launch the interactive TUI.`,
 		if verbose {
 			core.SetDBDebug(true)
 		}
-		return setupServices(c, args, c != cmd)
+		return setupServices(c, args, c != cmd && !isClientOnly(c))
 	}
 
 	v, c, d := resolveBuildVersion(nil)
@@ -337,9 +335,6 @@ Running without a subcommand will launch the interactive TUI.`,
 	if rotateKeyCmd.Flags().Lookup("password") == nil {
 		rotateKeyCmd.Flags().StringVarP(&password, "password", "p", "", "Optional password to encrypt the new private key")
 	}
-	if auditCmd.Flags().Lookup("mode") == nil {
-		auditCmd.Flags().StringVarP(&auditMode, "mode", "m", "strict", "Audit mode: 'strict' (full file comparison) or 'serial' (header serial only)")
-	}
 
 	applyDefaultFlags(importCmd)
 	applyDefaultFlags(trustHostCmd)
@@ -358,21 +353,7 @@ Running without a subcommand will launch the interactive TUI.`,
 
 	applyDefaultFlags(migrateCmd)
 	applyDefaultFlags(decommissionCmd)
-	if decommissionCmd.Flags().Lookup("skip-remote") == nil {
-		decommissionCmd.Flags().Bool("skip-remote", false, "Skip remote SSH cleanup (only delete from database)")
-	}
-	if decommissionCmd.Flags().Lookup("keep-file") == nil {
-		decommissionCmd.Flags().Bool("keep-file", false, "Remove only Keymaster content, keep other keys in authorized_keys")
-	}
-	if decommissionCmd.Flags().Lookup("force") == nil {
-		decommissionCmd.Flags().Bool("force", false, "Continue even if remote cleanup fails")
-	}
-	if decommissionCmd.Flags().Lookup("dry-run") == nil {
-		decommissionCmd.Flags().Bool("dry-run", false, "Show what would be done without making changes")
-	}
-	if decommissionCmd.Flags().Lookup("tag") == nil {
-		decommissionCmd.Flags().String("tag", "", "Decommission all accounts with this tag (format: key:value)")
-	}
+	registerOperationCommands()
 
 	// Add a lightweight `version` subcommand so users and CI can run `keymaster version`.
 	versionCmd := &cobra.Command{
@@ -486,44 +467,6 @@ func resolveBuildVersion(info *debug.BuildInfo) (versionOut, commitOut, dateOut 
 	return resolvedVersion, resolvedCommit, resolvedDate
 }
 
-// deployCmd represents the 'deploy' command.
-// It handles rendering the authorized_keys file from the database and deploying it
-// to one or all managed accounts.
-var deployCmd = &cobra.Command{
-	Use:   "deploy [user@host]",
-	Short: "Deploy authorized_keys to one or all hosts",
-	Long: `Renders the authorized_keys file from the database state and deploys it.
-If an account (user@host) is specified, deploys only to that account.
-If no account is specified, deploys to all active accounts in the database.`,
-
-	Args:    cobra.MaximumNArgs(1),
-	PreRunE: setupDefaultServices,
-	Run: func(cmd *cobra.Command, args []string) {
-		// Build adapters for core facades
-		st := uiadapters.NewStoreAdapter()
-		dm := &cliDeployerManager{}
-
-		var identifier *string
-		if len(args) > 0 {
-			s := args[0]
-			identifier = &s
-		}
-
-		results, err := core.RunDeployCmd(cmd.Context(), st, dm, identifier, nil)
-		if err != nil {
-			log.Fatalf("%v", err)
-		}
-		// Print results similarly to previous behavior
-		for _, r := range results {
-			if r.Error != nil {
-				fmt.Printf("%s\n", i18n.T("parallel_task.deploy_fail_message", r.Account.String(), r.Error))
-			} else {
-				fmt.Printf("%s\n", i18n.T("parallel_task.deploy_success_message", r.Account.String()))
-			}
-		}
-	},
-}
-
 // rotateKeyCmd represents the 'rotate-key' command.
 // It generates a new system key pair, saves it to the database as the new
 // active key, and keeps the old key for transitioning hosts.
@@ -555,33 +498,6 @@ The previous key is kept for accessing hosts that have not yet been updated.`,
 		}
 		fmt.Printf("%s\n", i18n.T("rotate_key.cli_rotated_success", serial))
 		fmt.Printf("%s\n", i18n.T("rotate_key.cli_deploy_reminder"))
-	},
-}
-
-// auditCmd represents the 'audit' command.
-// It connects to all active hosts to verify that their deployed authorized_keys
-// file matches the configuration stored in the database, detecting any drift.
-var auditCmd = &cobra.Command{
-	Use:   "audit",
-	Short: "Audit hosts for configuration drift",
-	Long: `Connects to all active hosts and compares the fully rendered, normalized authorized_keys content against the expected configuration from the database to detect drift.
-
-Use --mode=serial to only verify the Keymaster header serial number on the remote host matches the account's last deployed serial (useful during staged rotations).`,
-	PreRunE: setupDefaultServices,
-	Run: func(cmd *cobra.Command, args []string) {
-		st := uiadapters.NewStoreAdapter()
-		dm := &cliDeployerManager{}
-		results, err := core.RunAuditCmd(cmd.Context(), st, dm, auditMode, nil)
-		if err != nil {
-			log.Fatalf("%s", i18n.T("audit.cli_error_get_accounts", err))
-		}
-		for _, r := range results {
-			if r.Error != nil {
-				fmt.Printf("%s\n", i18n.T("parallel_task.audit_fail_message", r.Account.String(), r.Error))
-			} else {
-				fmt.Printf("%s\n", i18n.T("parallel_task.audit_success_message", r.Account.String()))
-			}
-		}
 	},
 }
 
@@ -824,165 +740,6 @@ func promptForConfirmation(prompt string) string {
 	reader := bufio.NewReader(os.Stdin)
 	answer, _ := reader.ReadString('\n')
 	return strings.TrimSpace(strings.ToLower(answer))
-}
-
-// runDeploymentFunc is a package-level variable so tests can inject a mock
-// implementation. By default it calls into the core deploy facade with CLI mode.
-var runDeploymentFunc = func(account model.Account) error {
-	st := uiadapters.NewStoreAdapter()
-	dm := &cliDeployerManager{}
-	identifier := fmt.Sprintf("%s@%s", account.Username, account.Hostname)
-	rep := &cliReporter{}
-	results, err := core.RunDeployCmd(context.Background(), st, dm, &identifier, rep)
-	if err != nil {
-		return err
-	}
-	if len(results) == 0 {
-		return nil
-	}
-	return results[0].Error
-}
-
-// decommissionCmd represents the 'decommission' command.
-// It removes SSH access by cleaning up authorized_keys files and deleting accounts from the database.
-var decommissionCmd = &cobra.Command{
-	Use:   "decommission [account-identifier]",
-	Short: "Decommission one or more accounts by removing SSH access and deleting from database",
-	Long: `Decommissions accounts by first removing their authorized_keys files from remote hosts,
-then deleting them from the database. This ensures clean removal of SSH access.
-
-Account can be identified by:
-- Account ID (e.g., "5")
-- User@host format (e.g., "deploy@server-01")
-- Label (e.g., "prod-web-01")
-
-If no account is specified, you will be prompted to select from a list.
-
-Use --tag to decommission all accounts with specific tags (e.g., --tag env:staging).`,
-	Args:    cobra.MaximumNArgs(1),
-	PreRunE: setupDefaultServices,
-	Run: func(cmd *cobra.Command, args []string) {
-		// Parse flags
-		// TODO do it better
-		skipRemote, _ := cmd.Flags().GetBool("skip-remote")
-		keepFile, _ := cmd.Flags().GetBool("keep-file")
-		force, _ := cmd.Flags().GetBool("force")
-		dryRun, _ := cmd.Flags().GetBool("dry-run")
-		tagFilter, _ := cmd.Flags().GetString("tag")
-
-		options := core.DecommissionOptions{
-			SkipRemoteCleanup: skipRemote,
-			KeepFile:          keepFile,
-			Force:             force,
-			DryRun:            dryRun,
-		}
-
-		// Prepare store and deployer adapters
-		st := uiadapters.NewStoreAdapter()
-		dm := &cliDeployerManager{}
-
-		// Get active system key
-		systemKey, err := st.GetActiveSystemKey()
-		if err != nil {
-			log.Fatalf("Error getting active system key: %v", err)
-		}
-		if systemKey == nil {
-			log.Fatal("No active system key found. Run 'keymaster rotate-key' to generate one.")
-		}
-
-		// Get all accounts
-		allAccounts, err := st.GetAllAccounts()
-		if err != nil {
-			log.Fatalf("Error getting accounts: %v", err)
-		}
-
-		var targetAccounts []model.Account
-
-		if tagFilter != "" {
-			// Filter accounts by tag
-			for _, acc := range allAccounts {
-				if strings.Contains(acc.Tags, tagFilter) {
-					targetAccounts = append(targetAccounts, acc)
-				}
-			}
-			if len(targetAccounts) == 0 {
-				fmt.Printf("No accounts found with tag: %s\n", tagFilter)
-				return
-			}
-			fmt.Printf("Found %d accounts with tag '%s':\n", len(targetAccounts), tagFilter)
-			for _, acc := range targetAccounts {
-				fmt.Printf("  - %s\n", acc.String())
-			}
-		} else if len(args) > 0 {
-			// Find specific account
-			target := args[0]
-			account, err := core.FindAccountByIdentifier(target, allAccounts)
-			if err != nil {
-				log.Fatalf("Error finding account: %v", err)
-			}
-			targetAccounts = []model.Account{*account}
-			fmt.Printf("Selected account: %s\n", account.String())
-		} else {
-			// No specific target - show interactive selection
-			fmt.Println("Available accounts:")
-			for i, acc := range allAccounts {
-				status := "active"
-				if !acc.IsActive {
-					status = "inactive"
-				}
-				fmt.Printf("  %d: %s (%s)\n", i+1, acc.String(), status)
-			}
-			fmt.Print("Enter account number to decommission (or 'q' to quit): ")
-
-			reader := bufio.NewReader(os.Stdin)
-			input, _ := reader.ReadString('\n')
-			input = strings.TrimSpace(input)
-
-			if input == "q" || input == "quit" {
-				fmt.Println("Cancelled.")
-				return
-			}
-
-			var selection int
-			if _, err := fmt.Sscanf(input, "%d", &selection); err != nil || selection < 1 || selection > len(allAccounts) {
-				log.Fatal("Invalid selection")
-			}
-
-			targetAccounts = []model.Account{allAccounts[selection-1]}
-			fmt.Printf("Selected account: %s\n", allAccounts[selection-1].String())
-		}
-
-		// Confirmation prompt (unless dry-run)
-		if !dryRun && !force {
-			fmt.Printf("\nWARNING: This will decommission %d account(s) by:\n", len(targetAccounts))
-			if !skipRemote {
-				if keepFile {
-					fmt.Println("  1. Removing Keymaster-managed content from authorized_keys files")
-				} else {
-					fmt.Println("  1. Removing authorized_keys files (with backup)")
-				}
-			}
-			fmt.Println("  2. Deleting accounts from the database")
-			fmt.Print("\nDo you want to continue? (yes/no): ")
-
-			reader := bufio.NewReader(os.Stdin)
-			input, _ := reader.ReadString('\n')
-			input = strings.TrimSpace(strings.ToLower(input))
-
-			if input != "yes" && input != "y" {
-				fmt.Println("Operation cancelled.")
-				return
-			}
-		}
-
-		// Execute decommission via core facade
-		var aw core.AuditWriter = nil
-		summary, derr := core.RunDecommissionCmd(cmd.Context(), targetAccounts, options, dm, st, aw)
-		if derr != nil {
-			log.Fatalf("Decommission failed: %v", derr)
-		}
-		fmt.Printf("\nSummary: %d successful, %d failed, %d skipped\n", summary.Successful, summary.Failed, summary.Skipped)
-	},
 }
 
 // helper: account identification is delegated to core.FindAccountByIdentifier
