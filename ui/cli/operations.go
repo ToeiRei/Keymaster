@@ -127,8 +127,8 @@ If an account (id, host or user@host) is specified, only that account is audited
 var decommissionCmd = &cobra.Command{
 	Use:   "decommission <account>",
 	Short: "Remove Keymaster from a host and delete its account",
-	Long: `Removes Keymaster's key and header from the host's authorized_keys (other keys
-stay) and then deletes the account. The account is an id, host or user@host.
+	Long: `Removes Keymaster's SSH access from the host (its key and header in
+authorized_keys; other keys stay) and then deletes the account. The account is an id, host or user@host.
 This is the same as 'account delete'.
 
 If the host cannot be cleaned up the account is kept; use --force to delete it
