@@ -428,14 +428,15 @@ func modelToClientAccount(accountModel db.AccountModel) (client.Account, error) 
 	}
 
 	return client.Account{
-		client.AccountId(accountModel.ID),
-		accountModel.Username,
-		accountModel.Host,
-		accountModel.Port,
-		accountModel.Serial,
-		accountModel.Connector,
-		secret,
-		accountModel.IsActive,
+		Id:              client.AccountId(accountModel.ID),
+		Username:        accountModel.Username,
+		Host:            accountModel.Host,
+		Port:            accountModel.Port,
+		Description:     accountModel.Description,
+		Serial:          accountModel.Serial,
+		Connector:       accountModel.Connector,
+		ConnectorSecret: secret,
+		IsActive:        accountModel.IsActive,
 	}, nil
 }
 
@@ -453,7 +454,7 @@ func serializeSecret(connectorKey string, values map[string]string) (string, err
 	return secret.Serialize()
 }
 
-func (c *Client) CreateAccount(ctx context.Context, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
+func (c *Client) CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
 	serializedSecret, err := serializeSecret(connectorKey, connectorSecret)
 	if err != nil {
 		return client.Account{}, err
@@ -463,6 +464,7 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 		Username:        username,
 		Host:            host,
 		Port:            port,
+		Description:     description,
 		IsActive:        true,
 		IsDirty:         true,
 		Connector:       connectorKey,
@@ -480,6 +482,7 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 			{"username", username},
 			{"host", host},
 			{"port", strconv.Itoa(port)},
+			{"description", description},
 			{"connector", connectorKey},
 			{"connectorSecret", auditSecret(connectorSecret)},
 		})
@@ -601,7 +604,7 @@ func (c *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId 
 	return c.GetAccounts(ctx, accountIds...)
 }
 
-func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
+func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
 	serializedSecret, err := serializeSecret(connectorKey, connectorSecret)
 	if err != nil {
 		return client.Account{}, err
@@ -612,6 +615,7 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 		Username:        username,
 		Host:            host,
 		Port:            port,
+		Description:     description,
 		Connector:       connectorKey,
 		ConnectorSecret: serializedSecret,
 	}
@@ -620,7 +624,7 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 		// update account
 		_, err := tx.NewUpdate().
 			Model(&accountModel).
-			Column("username", "host", "port", "connector", "connector_secret").
+			Column("username", "host", "port", "description", "connector", "connector_secret").
 			WherePK().
 			Exec(ctx)
 		if err != nil {
@@ -640,6 +644,7 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 			{"username", username},
 			{"host", host},
 			{"port", strconv.Itoa(port)},
+			{"description", description},
 			{"connector", connectorKey},
 			{"connectorSecret", auditSecret(connectorSecret)},
 		})

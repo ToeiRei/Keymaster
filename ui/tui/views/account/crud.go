@@ -17,8 +17,8 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/components/router"
 	"github.com/toeirei/keymaster/ui/tui/helpers/crud"
 	"github.com/toeirei/keymaster/ui/tui/helpers/form"
-	"github.com/toeirei/keymaster/ui/tui/helpers/linkselect"
 	formelement "github.com/toeirei/keymaster/ui/tui/helpers/form/element"
+	"github.com/toeirei/keymaster/ui/tui/helpers/linkselect"
 	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
 	"github.com/toeirei/keymaster/ui/tui/popups/formpopup"
 	"github.com/toeirei/keymaster/ui/tui/popups/messagepopup"
@@ -56,10 +56,11 @@ type recordT = struct {
 }
 
 type recordCreateT = struct {
-	Username  string        `form:"username"`
-	Host      string        `form:"host"`
-	Port      string        `form:"port"`
-	Connector connectorData `form:"connector"`
+	Username    string        `form:"username"`
+	Host        string        `form:"host"`
+	Port        string        `form:"port"`
+	Description string        `form:"description"`
+	Connector   connectorData `form:"connector"`
 }
 
 type recordUpdateT = recordCreateT
@@ -132,6 +133,7 @@ func formRows[T any](c client.Client) []form.FormOpt[T] {
 		form.WithRowItem[T]("username", formelement.NewText(i18n.Text("account.form.username_label"), i18n.Text("account.form.username_placeholder"))),
 		form.WithRowItem[T]("host", formelement.NewText(i18n.Text("account.form.host_label"), i18n.Text("account.form.host_placeholder"))),
 		form.WithRowItem[T]("port", formelement.NewText(i18n.Text("account.form.port_label"), i18n.Text("account.form.port_placeholder"))),
+		form.WithRowItem[T]("description", formelement.NewText(i18n.Text("account.form.description_label"), i18n.Text("account.form.description_placeholder"))),
 		form.WithRowItem[T]("connector", formelement.NewPopup(i18n.Text("account.form.connector_label"),
 			func(current connectorData, returnValue func(value connectorData) tea.Cmd) tea.Cmd {
 				return selectpopup.Open(
@@ -236,6 +238,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 					recordCreate.Username,
 					recordCreate.Host,
 					port,
+					recordCreate.Description,
 					recordCreate.Connector.Key,
 					recordCreate.Connector.Secret,
 				)
@@ -262,6 +265,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 					recordUpdate.Username,
 					recordUpdate.Host,
 					port,
+					recordUpdate.Description,
 					recordUpdate.Connector.Key,
 					recordUpdate.Connector.Secret,
 				)
@@ -281,6 +285,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 		tablecontroll.New(tablecontroll.Columns[recordT]{
 			{Title: i18n.Text("account.col_username"), View: func(r recordT) string { return r.account.Username }},
 			{Title: i18n.Text("account.col_host"), View: func(r recordT) string { return r.account.Host }},
+			{Title: i18n.Text("account.col_description"), View: func(r recordT) string { return r.account.Description }},
 			{Title: i18n.Text("account.col_port"), View: func(r recordT) string { return fmt.Sprint(r.account.Port) }},
 			{Title: i18n.Text("account.col_connector"), View: func(r recordT) string { return r.account.Connector }},
 			{Title: i18n.Text("account.col_dirty"), View: func(r recordT) string { return fmt.Sprint(r.isDirty) }},
@@ -296,6 +301,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 				record.account.Username,
 				record.account.Host,
 				fmt.Sprint(record.account.Port),
+				record.account.Description,
 				accountConnectorData(record.account),
 			}
 		},
@@ -310,6 +316,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 				record.account.Username,
 				record.account.Host,
 				fmt.Sprint(record.account.Port),
+				record.account.Description,
 				accountConnectorData(record.account),
 			}
 		}),

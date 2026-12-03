@@ -155,7 +155,7 @@ func (c *Client) CancelOnboarding(id client.OnboardingId) {
 	c.onboarding.cancel(id)
 }
 
-func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, selectedKeys []int) (client.Account, error) {
+func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
 	entry, ok := c.onboarding.take(id)
 	if !ok {
 		return client.Account{}, i18n.NewError("errors.client.onboarding_not_found")
@@ -251,6 +251,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		Username:        entry.username,
 		Host:            entry.host,
 		Port:            entry.port,
+		Description:     description,
 		IsActive:        true,
 		Connector:       entry.connectorKey,
 		ConnectorSecret: serializedSecret,
@@ -291,6 +292,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 			{"username", entry.username},
 			{"host", entry.host},
 			{"port", strconv.Itoa(entry.port)},
+			{"description", description},
 			{"connector", entry.connectorKey},
 			{"importedKeys", auditIds(keyIds)},
 			{"skippedLines", strconv.Itoa(len(entry.session.Skipped()))},
