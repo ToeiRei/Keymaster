@@ -698,6 +698,14 @@ func (c *Client) OnboardHost(ctx context.Context, host string, port int /* , gat
 	return nil, errors.New("client.OnboardHost not implemented")
 }
 
-func (c *Client) DecommisionAccount(ctx context.Context, id client.AccountId) (chan client.DecommisionAccountProgress, error) {
-	return nil, errors.New("client.DecommisionAccount not implemented")
+func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error {
+	if _, ok := c.accounts[id]; !ok {
+		return fmt.Errorf("account with id %v not found", id)
+	}
+
+	progress <- client.ProgressAccount{Progress: 1, Status: i18n.Text("connector.status.done")}
+	delete(c.accounts, id)
+
+	_ = c.writeAuditLog("account.decommission", client.AuditLogDetails{{"id", fmt.Sprintf("%#v", id)}})
+	return nil
 }
