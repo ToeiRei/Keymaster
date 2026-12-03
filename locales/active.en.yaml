@@ -577,6 +577,7 @@ errors.client.accounts_delete_missing: "%d account ids could not be found"
 errors.client.link_not_found: "link not found: account %d, public key %d"
 errors.client.out_of_sync: "remote authorized_keys out of sync"
 errors.client.audit_write_failed: "audit log write failed: %v"
+errors.client.not_implemented: "%s is not implemented yet"
 
 # Progress statuses (deploy/verify progress popup, per-account status word)
 client.status.not_started: "not started"
