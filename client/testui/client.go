@@ -274,14 +274,14 @@ func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 
 // --- Account Management ---
 
-func (c *Client) CreateAccount(ctx context.Context, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
+func (c *Client) CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
 	secret, err := newSecret(connectorKey, connectorSecret)
 	if err != nil {
 		return client.Account{}, err
 	}
 
 	c.accountIdCounter++
-	account := client.Account{Id: c.accountIdCounter, Username: username, Host: host, Port: port, Connector: connectorKey, ConnectorSecret: secret, IsActive: true}
+	account := client.Account{Id: c.accountIdCounter, Username: username, Host: host, Port: port, Description: description, Connector: connectorKey, ConnectorSecret: secret, IsActive: true}
 	c.accounts[account.Id] = account
 
 	_ = c.writeAuditLog("account.create", client.AuditLogDetails{{"account", auditAccount(account)}})
@@ -349,7 +349,7 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 	return account, nil
 }
 
-func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
+func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
 	secret, err := newSecret(connectorKey, connectorSecret)
 	if err != nil {
 		return client.Account{}, err
@@ -359,7 +359,7 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 		account.Username = username
 		account.Host = host
 		account.Port = port
-		account.Connector = connectorKey
+		account.Description = description
 		account.ConnectorSecret = secret
 		c.accounts[id] = account
 
@@ -702,7 +702,7 @@ func (c *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 	return client.HostInspection{}, errors.New("client.InspectHost not implemented")
 }
 
-func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, selectedKeys []int) (client.Account, error) {
+func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
 	return client.Account{}, errors.New("client.OnboardAccount not implemented")
 }
 

@@ -31,13 +31,13 @@ type ClientOverwrites struct {
 	DeletePublicKeys              func(ctx context.Context, ids ...client.PublicKeyId) error
 
 	// --- Account Management ---
-	CreateAccount                 func(ctx context.Context, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (client.Account, error)
+	CreateAccount                 func(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error)
 	GetAccount                    func(ctx context.Context, id client.AccountId) (client.Account, error)
 	GetAccounts                   func(ctx context.Context, ids ...client.AccountId) ([]client.Account, error)
 	ListAccounts                  func(ctx context.Context) ([]client.Account, error)
 	ListAccountsDirty             func(ctx context.Context) ([]client.Account, error)
 	ListAccountsLinkedToPublicKey func(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error)
-	UpdateAccount                 func(ctx context.Context, id client.AccountId, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (client.Account, error)
+	UpdateAccount                 func(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error)
 	DeleteAccounts                func(ctx context.Context, ids ...client.AccountId) error
 	SetAccountActive              func(ctx context.Context, id client.AccountId, active bool) (client.Account, error)
 	IsAccountDirty                func(ctx context.Context, account client.Account) (bool, error)
@@ -62,7 +62,7 @@ type ClientOverwrites struct {
 	ConnectorSecretFields func(connectorKey string) ([]client.SecretField, error)
 	NewBootstrapKey       func(ctx context.Context, connectorKey string) (client.BootstrapKey, error)
 	InspectHost           func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (client.HostInspection, error)
-	OnboardAccount        func(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, selectedKeys []int) (client.Account, error)
+	OnboardAccount        func(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error)
 	CancelOnboarding      func(id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 }
@@ -251,20 +251,20 @@ func (m *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 
 // --- Account Management ---
 
-func (m *Client) CreateAccount(ctx context.Context, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
+func (m *Client) CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
 	if m.Pre != nil {
 		err := m.Pre("CreateAccount", map[string]any{
 			"ctx": ctx, "username": username, "host": host, "port": port,
-			"connectorKey": connectorKey, "connectorSecret": connectorSecret,
+			"description": description, "connectorKey": connectorKey, "connectorSecret": connectorSecret,
 		})
 		if err != nil {
 			return client.Account{}, err
 		}
 	}
 	if m.Overwrites.CreateAccount != nil {
-		return m.Overwrites.CreateAccount(ctx, username, host, port, connectorKey, connectorSecret)
+		return m.Overwrites.CreateAccount(ctx, username, host, port, description, connectorKey, connectorSecret)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.CreateAccount(ctx, username, host, port, connectorKey, connectorSecret)
+		return m.BaseClient.CreateAccount(ctx, username, host, port, description, connectorKey, connectorSecret)
 	}
 	panic("Client.CreateAccount not implemented")
 }
@@ -344,20 +344,20 @@ func (m *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId 
 	panic("Client.ListAccountsLinkedToPublicKey not implemented")
 }
 
-func (m *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
+func (m *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
 	if m.Pre != nil {
 		err := m.Pre("UpdateAccount", map[string]any{
 			"ctx": ctx, "id": id, "username": username, "host": host, "port": port,
-			"connectorKey": connectorKey, "connectorSecret": connectorSecret,
+			"description": description, "connectorKey": connectorKey, "connectorSecret": connectorSecret,
 		})
 		if err != nil {
 			return client.Account{}, err
 		}
 	}
 	if m.Overwrites.UpdateAccount != nil {
-		return m.Overwrites.UpdateAccount(ctx, id, username, host, port, connectorKey, connectorSecret)
+		return m.Overwrites.UpdateAccount(ctx, id, username, host, port, description, connectorKey, connectorSecret)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.UpdateAccount(ctx, id, username, host, port, connectorKey, connectorSecret)
+		return m.BaseClient.UpdateAccount(ctx, id, username, host, port, description, connectorKey, connectorSecret)
 	}
 	panic("Client.UpdateAccount not implemented")
 }
@@ -638,17 +638,17 @@ func (m *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 	panic("Client.InspectHost not implemented")
 }
 
-func (m *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, selectedKeys []int) (client.Account, error) {
+func (m *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
 	if m.Pre != nil {
-		err := m.Pre("OnboardAccount", map[string]any{"ctx": ctx, "progress": progress, "id": id, "selectedKeys": selectedKeys})
+		err := m.Pre("OnboardAccount", map[string]any{"ctx": ctx, "progress": progress, "id": id, "description": description, "selectedKeys": selectedKeys})
 		if err != nil {
 			return client.Account{}, err
 		}
 	}
 	if m.Overwrites.OnboardAccount != nil {
-		return m.Overwrites.OnboardAccount(ctx, progress, id, selectedKeys)
+		return m.Overwrites.OnboardAccount(ctx, progress, id, description, selectedKeys)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.OnboardAccount(ctx, progress, id, selectedKeys)
+		return m.BaseClient.OnboardAccount(ctx, progress, id, description, selectedKeys)
 	}
 	panic("Client.OnboardAccount not implemented")
 }

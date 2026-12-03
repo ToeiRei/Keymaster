@@ -36,7 +36,7 @@ type Client interface {
 
 	// --- Account Management ---
 
-	CreateAccount(ctx context.Context, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (Account, error)
+	CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (Account, error)
 
 	GetAccount(ctx context.Context, id AccountId) (Account, error)
 
@@ -46,7 +46,7 @@ type Client interface {
 	ListAccountsDirty(ctx context.Context) ([]Account, error)
 	ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId PublicKeyId, expired bool) ([]Account, error)
 
-	UpdateAccount(ctx context.Context, id AccountId, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (Account, error)
+	UpdateAccount(ctx context.Context, id AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (Account, error)
 
 	// SetAccountActive enables or disables an account. Inactive accounts are
 	// kept but excluded from ListAccountsDirty, so bulk deploys skip them.
@@ -108,7 +108,7 @@ type Client interface {
 	// account, generates the account's own key, writes the managed
 	// authorized_keys and records its hash. The session is closed afterwards,
 	// whether it succeeds or not. The caller owns progress and must close it.
-	OnboardAccount(ctx context.Context, progress chan<- ProgressAccount, id OnboardingId, selectedKeys []int) (Account, error)
+	OnboardAccount(ctx context.Context, progress chan<- ProgressAccount, id OnboardingId, description string, selectedKeys []int) (Account, error)
 
 	// CancelOnboarding closes an inspected session without changing anything.
 	// Unknown ids are ignored.
@@ -144,6 +144,8 @@ type Account struct {
 	Username        string
 	Host            string
 	Port            int
+	// Description is free text saying what the host is, for humans.
+	Description     string
 	Serial          int
 	Connector       string // ssh, cisco, ...
 	ConnectorSecret connector.Secret

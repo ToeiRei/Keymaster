@@ -48,7 +48,7 @@ func TestSmokeCRUD(t *testing.T) {
 	defer c.Close(ctx)
 
 	// account
-	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "ssh", map[string]string{
+	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "", "ssh", map[string]string{
 		"private_key": testPrivateKeyPEM(t),
 	})
 	if err != nil {
@@ -191,7 +191,7 @@ func TestSetAccountActive(t *testing.T) {
 	}
 	defer c.Close(ctx)
 
-	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "ssh", map[string]string{
+	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "", "ssh", map[string]string{
 		"private_key": testPrivateKeyPEM(t),
 	})
 	if err != nil {
@@ -217,6 +217,31 @@ func TestSetAccountActive(t *testing.T) {
 	}
 }
 
+// TestAccountDescription checks that the description is stored on create and
+// replaced on update.
+func TestAccountDescription(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.description")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer c.Close(ctx)
+
+	secret := map[string]string{"private_key": testPrivateKeyPEM(t)}
+	acc, err := c.CreateAccount(ctx, "root", "10.0.0.5", 22, "mail server", "ssh", secret)
+	if err != nil || acc.Description != "mail server" {
+		t.Fatalf("CreateAccount: %+v err=%v", acc, err)
+	}
+
+	if _, err := c.UpdateAccount(ctx, acc.Id, "root", "10.0.0.5", 22, "mail server (old)", "ssh", secret); err != nil {
+		t.Fatalf("UpdateAccount: %v", err)
+	}
+	got, err := c.GetAccount(ctx, acc.Id)
+	if err != nil || got.Description != "mail server (old)" {
+		t.Fatalf("GetAccount: %+v err=%v", got, err)
+	}
+}
+
 // TestDeleteRemovesLinks checks that deleting a key or an account also removes
 // its links, since SQLite does not enforce the ON DELETE CASCADE by itself.
 func TestDeleteRemovesLinks(t *testing.T) {
@@ -227,7 +252,7 @@ func TestDeleteRemovesLinks(t *testing.T) {
 	}
 	defer c.Close(ctx)
 
-	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "ssh", map[string]string{
+	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "", "ssh", map[string]string{
 		"private_key": testPrivateKeyPEM(t),
 	})
 	if err != nil {
@@ -290,7 +315,7 @@ func TestOnboarding(t *testing.T) {
 			for range progress {
 			}
 		}()
-		return c.OnboardAccount(ctx, progress, id, selected)
+		return c.OnboardAccount(ctx, progress, id, "", selected)
 	}
 
 	// no credentials: nothing is opened
@@ -371,7 +396,7 @@ func TestDecommissionAccount(t *testing.T) {
 	n := 0
 	decommission := func(succeed string, force bool) (client.AccountId, error) {
 		n++
-		acc, err := c.CreateAccount(ctx, "root", fmt.Sprintf("host%d.example.com", n), 22, "mock", map[string]string{"succeed": succeed})
+		acc, err := c.CreateAccount(ctx, "root", fmt.Sprintf("host%d.example.com", n), 22, "", "mock", map[string]string{"succeed": succeed})
 		if err != nil {
 			t.Fatalf("CreateAccount: %v", err)
 		}
