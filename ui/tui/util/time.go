@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/toeirei/keymaster/ui/i18n"
 )
 
@@ -54,10 +53,11 @@ func StringifyTime(value time.Time) string {
 }
 
 // RenderExpiry renders an expiry time for display in tables: an unset (zero)
-// expiry shows a greyed-out, italic "never" (localized) instead of a blank cell.
+// expiry shows a plain "never" (localized) instead of a blank cell. It must stay
+// unstyled: ANSI codes would break the selected-row highlight and column width math.
 func RenderExpiry(value time.Time) string {
 	if value.IsZero() {
-		return lipgloss.NewStyle().Italic(true).Foreground(lipgloss.Color("240")).Render(i18n.T("crud.never"))
+		return i18n.T("crud.never")
 	}
 	return StringifyTimeZero(value)
 }
