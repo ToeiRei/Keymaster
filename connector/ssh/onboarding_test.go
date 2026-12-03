@@ -123,7 +123,7 @@ func beginTestOnboarding(t *testing.T, h *fakeHost) (connector.OnboardingSession
 type trustFirstContact struct{}
 
 func (trustFirstContact) RequestText(fmt.Stringer) string  { return "" }
-func (trustFirstContact) RequestChoice([]fmt.Stringer) int { return hostKeyTrust }
+func (trustFirstContact) RequestChoice(fmt.Stringer, []fmt.Stringer) int { return hostKeyTrust }
 
 func TestOnboardingSession(t *testing.T) {
 	alice := testAuthorizedKeyLine(t, "alice")

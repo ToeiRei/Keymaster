@@ -115,5 +115,8 @@ type Progress struct {
 
 type UserRequester interface {
 	RequestText(promt fmt.Stringer) string
-	RequestChoice(promts []fmt.Stringer) int
+	// RequestChoice asks the user to pick one of choices, which should be short
+	// labels; the details belong in question. It returns the chosen index, or
+	// -1 if the user aborted.
+	RequestChoice(question fmt.Stringer, choices []fmt.Stringer) int
 }

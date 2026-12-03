@@ -20,13 +20,18 @@ import (
 // asked, so tests can assert on the wording the connector offered.
 type fakeUserRequester struct {
 	choice int
-	asked  [][]fmt.Stringer
+	asked  []askedChoice
+}
+
+type askedChoice struct {
+	question fmt.Stringer
+	choices  []fmt.Stringer
 }
 
 func (f *fakeUserRequester) RequestText(fmt.Stringer) string { return "" }
 
-func (f *fakeUserRequester) RequestChoice(prompts []fmt.Stringer) int {
-	f.asked = append(f.asked, prompts)
+func (f *fakeUserRequester) RequestChoice(question fmt.Stringer, choices []fmt.Stringer) int {
+	f.asked = append(f.asked, askedChoice{question, choices})
 	return f.choice
 }
 
@@ -111,16 +116,19 @@ func TestResolveKnownHost_UserChoices(t *testing.T) {
 			if len(requester.asked) != 1 {
 				t.Fatalf("expected exactly one user request, got %d", len(requester.asked))
 			}
-			choices := requester.asked[0]
-			if len(choices) != 2 {
-				t.Fatalf("expected an allow-once and a trust choice, got %d", len(choices))
+			asked := requester.asked[0]
+			if len(asked.choices) != 2 {
+				t.Fatalf("expected an allow-once and a trust choice, got %d", len(asked.choices))
 			}
-			for _, choice := range choices {
-				if !strings.Contains(choice.String(), tc.wantPrompt) {
-					t.Errorf("choice %q does not describe the situation (%q)", choice, tc.wantPrompt)
-				}
-				if !strings.Contains(choice.String(), ssh.FingerprintSHA256(key)) {
-					t.Errorf("choice %q does not show the presented fingerprint", choice)
+			if !strings.Contains(asked.question.String(), tc.wantPrompt) {
+				t.Errorf("question %q does not describe the situation (%q)", asked.question, tc.wantPrompt)
+			}
+			if !strings.Contains(asked.question.String(), ssh.FingerprintSHA256(key)) {
+				t.Errorf("question %q does not show the presented fingerprint", asked.question)
+			}
+			for _, choice := range asked.choices {
+				if len(choice.String()) > 30 {
+					t.Errorf("choice %q should be a short label", choice)
 				}
 			}
 		})

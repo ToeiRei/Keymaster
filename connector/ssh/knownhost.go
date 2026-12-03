@@ -86,20 +86,17 @@ func resolveKnownHost(addr, knownHost string, userRequester connector.UserReques
 	}
 
 	fingerprint := ssh.FingerprintSHA256(presentedKey)
-	var choices []fmt.Stringer
-	if strings.TrimSpace(knownHost) == "" {
-		choices = []fmt.Stringer{
-			i18n.Text("connector.ssh.hostkey.unknown.once", addr, fingerprint),
-			i18n.Text("connector.ssh.hostkey.unknown.trust", addr, fingerprint),
-		}
-	} else {
-		choices = []fmt.Stringer{
-			i18n.Text("connector.ssh.hostkey.mismatch.once", addr, fingerprint),
-			i18n.Text("connector.ssh.hostkey.mismatch.trust", addr, fingerprint),
-		}
+	question := i18n.Text("connector.ssh.hostkey.unknown.question", addr, fingerprint)
+	if strings.TrimSpace(knownHost) != "" {
+		question = i18n.Text("connector.ssh.hostkey.mismatch.question", addr, fingerprint)
+	}
+	// The order must match hostKeyAllowOnce and hostKeyTrust.
+	choices := []fmt.Stringer{
+		i18n.Text("connector.ssh.hostkey.once"),
+		i18n.Text("connector.ssh.hostkey.trust"),
 	}
 
-	switch userRequester.RequestChoice(choices) {
+	switch userRequester.RequestChoice(question, choices) {
 	case hostKeyAllowOnce:
 		return presentedKey, knownHost, nil
 	case hostKeyTrust:

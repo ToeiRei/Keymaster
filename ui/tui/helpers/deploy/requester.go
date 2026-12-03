@@ -17,7 +17,12 @@ func newUserRequester(ctx context.Context) *userRequester {
 
 type TextRequest fmt.Stringer
 type TextReply string
-type ChoiceRequest []fmt.Stringer
+// ChoiceRequest asks the user to pick one of Choices, with Question explaining
+// why. A nil Question falls back to a generic prompt.
+type ChoiceRequest struct {
+	Question fmt.Stringer
+	Choices  []fmt.Stringer
+}
 type ChoiceReply int
 
 type userRequester struct {
@@ -85,9 +90,9 @@ func (ur *userRequester) RequestText(promt fmt.Stringer) string {
 // parked connector goroutine, returning -1 as an abort sentinel. It also
 // degrades to -1 instead of panicking on a closed channel or unexpected
 // reply type.
-func (ur *userRequester) RequestChoice(promts []fmt.Stringer) int {
+func (ur *userRequester) RequestChoice(question fmt.Stringer, choices []fmt.Stringer) int {
 	select {
-	case ur.request <- ChoiceRequest(promts):
+	case ur.request <- ChoiceRequest{Question: question, Choices: choices}:
 	case <-ur.ctx.Done():
 		return -1
 	}
