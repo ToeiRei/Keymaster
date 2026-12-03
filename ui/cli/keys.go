@@ -4,16 +4,17 @@
 package cli
 
 import (
+	"bufio"
+	"context"
 	"fmt"
-	"os"
+	"io"
 	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/toeirei/keymaster/core"
-	"github.com/toeirei/keymaster/core/model"
+	"github.com/toeirei/keymaster/client"
 )
 
 // keyCmd is the root command for public key management operations.
@@ -38,65 +39,9 @@ You can filter by global status or search by comment/algorithm.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		globalFilter, _ := cmd.Flags().GetString("global")
 		searchTerm, _ := cmd.Flags().GetString("search")
-
-		km := core.DefaultKeyManager()
-		if km == nil {
-			return fmt.Errorf("no key manager available")
-		}
-
-		keys, err := km.GetAllPublicKeys()
-		if err != nil {
-			return fmt.Errorf("failed to list keys: %w", err)
-		}
-
-		// Filter by global status
-		if globalFilter != "" {
-			filtered := []model.PublicKey{}
-			isGlobal := globalFilter == "yes" || globalFilter == "true"
-			for _, key := range keys {
-				if key.IsGlobal == isGlobal {
-					filtered = append(filtered, key)
-				}
-			}
-			keys = filtered
-		}
-
-		// Filter by search term
-		if searchTerm != "" {
-			searchLower := strings.ToLower(searchTerm)
-			filtered := []model.PublicKey{}
-			for _, key := range keys {
-				if strings.Contains(strings.ToLower(key.Comment), searchLower) ||
-					strings.Contains(strings.ToLower(key.Algorithm), searchLower) {
-					filtered = append(filtered, key)
-				}
-			}
-			keys = filtered
-		}
-
-		if len(keys) == 0 {
-			fmt.Println("No keys found.")
-			return nil
-		}
-
-		// Display as table
-		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		_, _ = fmt.Fprintln(w, "ID\tALGORITHM\tCOMMENT\tGLOBAL\tEXPIRES")
-		for _, key := range keys {
-			globalStatus := "no"
-			if key.IsGlobal {
-				globalStatus = "yes"
-			}
-			expires := "never"
-			if !key.ExpiresAt.IsZero() {
-				expires = key.ExpiresAt.Format("2006-01-02")
-			}
-			_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n",
-				key.ID, key.Algorithm, key.Comment, globalStatus, expires)
-		}
-		_ = w.Flush()
-
-		return nil
+		return withClient(cmd, func(c client.Client) error {
+			return listKeys(cmd.Context(), c, cmd.OutOrStdout(), globalFilter, searchTerm)
+		})
 	},
 }
 
@@ -107,65 +52,13 @@ var keyShowCmd = &cobra.Command{
 	Long:  `Display full details of a public key including accounts it's assigned to.`,
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := strconv.Atoi(args[0])
+		id, err := parseKeyID(args[0])
 		if err != nil {
-			return fmt.Errorf("invalid key ID: %w", err)
+			return err
 		}
-
-		km := core.DefaultKeyManager()
-		if km == nil {
-			return fmt.Errorf("no key manager available")
-		}
-
-		// Get all keys and find the one we want
-		keys, err := km.GetAllPublicKeys()
-		if err != nil {
-			return fmt.Errorf("failed to load keys: %w", err)
-		}
-
-		var key *model.PublicKey
-		for i, k := range keys {
-			if k.ID == id {
-				key = &keys[i]
-				break
-			}
-		}
-
-		if key == nil {
-			return fmt.Errorf("key not found: %d", id)
-		}
-
-		// Display key details
-		globalStatus := "no"
-		if key.IsGlobal {
-			globalStatus = "yes"
-		}
-		expires := "never"
-		if !key.ExpiresAt.IsZero() {
-			expires = key.ExpiresAt.Format("2006-01-02 15:04:05")
-		}
-
-		fmt.Printf("ID:         %d\n", key.ID)
-		fmt.Printf("Algorithm:  %s\n", key.Algorithm)
-		fmt.Printf("Comment:    %s\n", key.Comment)
-		fmt.Printf("Global:     %s\n", globalStatus)
-		fmt.Printf("Expires:    %s\n", expires)
-		fmt.Printf("Key Data:   %s... (truncated)\n", truncateString(key.KeyData, 50))
-
-		// Get assigned accounts
-		accounts, accountErr := km.GetAccountsForKey(key.ID)
-		if accountErr == nil && len(accounts) > 0 {
-			fmt.Println("\nAssigned Accounts:")
-			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, "ACCOUNT_ID\tUSERNAME\tHOSTNAME\tLABEL")
-			for _, acc := range accounts {
-				_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\n",
-					acc.ID, acc.Username, acc.Hostname, acc.Label)
-			}
-			_ = w.Flush()
-		}
-
-		return nil
+		return withClient(cmd, func(c client.Client) error {
+			return showKey(cmd.Context(), c, cmd.OutOrStdout(), id)
+		})
 	},
 }
 
@@ -190,7 +83,6 @@ var keyAddCmd = &cobra.Command{
 		if comment == "" {
 			return fmt.Errorf("--comment is required")
 		}
-
 		var expiresAt time.Time
 		if expiresStr != "" {
 			parsed, err := time.Parse("2006-01-02", expiresStr)
@@ -200,18 +92,9 @@ var keyAddCmd = &cobra.Command{
 			expiresAt = parsed
 		}
 
-		km := core.DefaultKeyManager()
-		if km == nil {
-			return fmt.Errorf("no key manager available")
-		}
-
-		addedKey, err := km.AddPublicKeyAndGetModel(algorithm, keyData, comment, isGlobal, expiresAt)
-		if err != nil {
-			return fmt.Errorf("failed to add key: %w", err)
-		}
-
-		fmt.Printf("Key added successfully with ID: %d\n", addedKey.ID)
-		return nil
+		return withClient(cmd, func(c client.Client) error {
+			return addKey(cmd.Context(), c, cmd.OutOrStdout(), algorithm, keyData, comment, isGlobal, expiresAt)
+		})
 	},
 }
 
@@ -222,53 +105,14 @@ var keyDeleteCmd = &cobra.Command{
 	Long:  `Delete a public key and remove it from all account assignments.`,
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := strconv.Atoi(args[0])
+		id, err := parseKeyID(args[0])
 		if err != nil {
-			return fmt.Errorf("invalid key ID: %w", err)
+			return err
 		}
-
 		force, _ := cmd.Flags().GetBool("force")
-
-		km := core.DefaultKeyManager()
-		if km == nil {
-			return fmt.Errorf("no key manager available")
-		}
-
-		// Get key info for confirmation
-		keys, err := km.GetAllPublicKeys()
-		if err != nil {
-			return fmt.Errorf("failed to load keys: %w", err)
-		}
-
-		var key *model.PublicKey
-		for i, k := range keys {
-			if k.ID == id {
-				key = &keys[i]
-				break
-			}
-		}
-
-		if key == nil {
-			return fmt.Errorf("key not found: %d", id)
-		}
-
-		// Confirm deletion unless --force is used
-		if !force {
-			fmt.Printf("Delete key: %s (ID: %d)? (yes/no): ", key.Comment, id)
-			var response string
-			_, _ = fmt.Scanln(&response)
-			if strings.ToLower(response) != "yes" {
-				fmt.Println("Deletion cancelled.")
-				return nil
-			}
-		}
-
-		if err := km.DeletePublicKey(id); err != nil {
-			return fmt.Errorf("failed to delete key: %w", err)
-		}
-
-		fmt.Printf("Key deleted: %s\n", key.Comment)
-		return nil
+		return withClient(cmd, func(c client.Client) error {
+			return deleteKey(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), id, force)
+		})
 	},
 }
 
@@ -280,40 +124,20 @@ var keySetExpiryCmd = &cobra.Command{
 Keys past their expiration date will not be deployed.`,
 	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := strconv.Atoi(args[0])
+		id, err := parseKeyID(args[0])
 		if err != nil {
-			return fmt.Errorf("invalid key ID: %w", err)
+			return err
 		}
-
-		dateStr := args[1]
 		var expiresAt time.Time
-
-		if strings.ToLower(dateStr) == "never" {
-			// Zero time means no expiration
-			expiresAt = time.Time{}
-		} else {
-			parsed, err := time.Parse("2006-01-02", dateStr)
+		if !strings.EqualFold(args[1], "never") {
+			expiresAt, err = time.Parse("2006-01-02", args[1])
 			if err != nil {
 				return fmt.Errorf("invalid date format (use YYYY-MM-DD or 'never'): %w", err)
 			}
-			expiresAt = parsed
 		}
-
-		km := core.DefaultKeyManager()
-		if km == nil {
-			return fmt.Errorf("no key manager available")
-		}
-
-		if err := km.SetPublicKeyExpiry(id, expiresAt); err != nil {
-			return fmt.Errorf("failed to set expiry: %w", err)
-		}
-
-		if expiresAt.IsZero() {
-			fmt.Printf("Key %d expiration cleared (never expires)\n", id)
-		} else {
-			fmt.Printf("Key %d expiration set to: %s\n", id, expiresAt.Format("2006-01-02"))
-		}
-		return nil
+		return withClient(cmd, func(c client.Client) error {
+			return setKeyExpiry(cmd.Context(), c, cmd.OutOrStdout(), id, expiresAt)
+		})
 	},
 }
 
@@ -324,47 +148,13 @@ var keyEnableGlobalCmd = &cobra.Command{
 	Long:  `Mark a key as global, so it will be deployed to all active accounts automatically.`,
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := strconv.Atoi(args[0])
+		id, err := parseKeyID(args[0])
 		if err != nil {
-			return fmt.Errorf("invalid key ID: %w", err)
+			return err
 		}
-
-		km := core.DefaultKeyManager()
-		if km == nil {
-			return fmt.Errorf("no key manager available")
-		}
-
-		// Check current status
-		keys, err := km.GetAllPublicKeys()
-		if err != nil {
-			return fmt.Errorf("failed to load keys: %w", err)
-		}
-
-		var key *model.PublicKey
-		for i, k := range keys {
-			if k.ID == id {
-				key = &keys[i]
-				break
-			}
-		}
-
-		if key == nil {
-			return fmt.Errorf("key not found: %d", id)
-		}
-
-		// If already global, report but don't error
-		if key.IsGlobal {
-			fmt.Printf("Key %d is already global\n", id)
-			return nil
-		}
-
-		// Toggle to enable global
-		if err := km.TogglePublicKeyGlobal(id); err != nil {
-			return fmt.Errorf("failed to enable global: %w", err)
-		}
-
-		fmt.Printf("Key %d enabled for global deployment\n", id)
-		return nil
+		return withClient(cmd, func(c client.Client) error {
+			return setKeyGlobal(cmd.Context(), c, cmd.OutOrStdout(), id, true)
+		})
 	},
 }
 
@@ -375,53 +165,184 @@ var keyDisableGlobalCmd = &cobra.Command{
 	Long:  `Remove global status from a key, so it will only be deployed to explicitly assigned accounts.`,
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := strconv.Atoi(args[0])
+		id, err := parseKeyID(args[0])
 		if err != nil {
-			return fmt.Errorf("invalid key ID: %w", err)
+			return err
 		}
+		return withClient(cmd, func(c client.Client) error {
+			return setKeyGlobal(cmd.Context(), c, cmd.OutOrStdout(), id, false)
+		})
+	},
+}
 
-		km := core.DefaultKeyManager()
-		if km == nil {
-			return fmt.Errorf("no key manager available")
+func parseKeyID(s string) (client.PublicKeyId, error) {
+	id, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, fmt.Errorf("invalid key ID: %w", err)
+	}
+	return client.PublicKeyId(id), nil
+}
+
+func formatExpiry(t time.Time, layout string) string {
+	if t.IsZero() {
+		return "never"
+	}
+	return t.Format(layout)
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+// listKeys prints all keys, optionally filtered by global status
+// ("yes"/"true" or anything else for non-global) and a comment/algorithm search.
+func listKeys(ctx context.Context, c client.Client, out io.Writer, globalFilter, searchTerm string) error {
+	keys, err := c.ListPublicKeys(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to list keys: %w", err)
+	}
+
+	search := strings.ToLower(searchTerm)
+	wantGlobal := globalFilter == "yes" || globalFilter == "true"
+	var shown []client.PublicKey
+	for _, key := range keys {
+		if globalFilter != "" && key.IsGlobal != wantGlobal {
+			continue
 		}
-
-		// Check current status
-		keys, err := km.GetAllPublicKeys()
-		if err != nil {
-			return fmt.Errorf("failed to load keys: %w", err)
+		if search != "" &&
+			!strings.Contains(strings.ToLower(key.Comment), search) &&
+			!strings.Contains(strings.ToLower(key.Algorithm), search) {
+			continue
 		}
+		shown = append(shown, key)
+	}
 
-		var key *model.PublicKey
-		for i, k := range keys {
-			if k.ID == id {
-				key = &keys[i]
-				break
-			}
-		}
+	if len(shown) == 0 {
+		_, _ = fmt.Fprintln(out, "No keys found.")
+		return nil
+	}
 
-		if key == nil {
-			return fmt.Errorf("key not found: %d", id)
-		}
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "ID\tALGORITHM\tCOMMENT\tGLOBAL\tEXPIRES")
+	for _, key := range shown {
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n",
+			key.Id, key.Algorithm, key.Comment, yesNo(key.IsGlobal), formatExpiry(key.ExpiresAt, "2006-01-02"))
+	}
+	return w.Flush()
+}
 
-		// If already non-global, report but don't error
-		if !key.IsGlobal {
-			fmt.Printf("Key %d is already non-global\n", id)
+// showKey prints the details of one key and the accounts it is deployed to.
+func showKey(ctx context.Context, c client.Client, out io.Writer, id client.PublicKeyId) error {
+	key, err := c.GetPublicKey(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	_, _ = fmt.Fprintf(out, "ID:         %d\n", key.Id)
+	_, _ = fmt.Fprintf(out, "Algorithm:  %s\n", key.Algorithm)
+	_, _ = fmt.Fprintf(out, "Comment:    %s\n", key.Comment)
+	_, _ = fmt.Fprintf(out, "Global:     %s\n", yesNo(key.IsGlobal))
+	_, _ = fmt.Fprintf(out, "Expires:    %s\n", formatExpiry(key.ExpiresAt, "2006-01-02 15:04:05"))
+	_, _ = fmt.Fprintf(out, "Key Data:   %s... (truncated)\n", truncateString(key.Data, 50))
+
+	accounts, err := c.ListAccountsLinkedToPublicKey(ctx, id, false)
+	if err != nil || len(accounts) == 0 {
+		return nil
+	}
+	_, _ = fmt.Fprintln(out, "\nAssigned Accounts:")
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "ACCOUNT_ID\tUSERNAME\tHOSTNAME\tDESCRIPTION")
+	for _, acc := range accounts {
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", acc.Id, acc.Username, acc.Host, acc.Description)
+	}
+	return w.Flush()
+}
+
+// addKey stores a new public key.
+func addKey(ctx context.Context, c client.Client, out io.Writer, algorithm, keyData, comment string, isGlobal bool, expiresAt time.Time) error {
+	key, err := c.CreatePublicKey(ctx, algorithm+" "+keyData, comment, isGlobal, expiresAt)
+	if err != nil {
+		return fmt.Errorf("failed to add key: %w", err)
+	}
+	_, _ = fmt.Fprintf(out, "Key added successfully with ID: %d\n", key.Id)
+	return nil
+}
+
+// deleteKey deletes a key and its account assignments after confirmation,
+// which is skipped with force.
+func deleteKey(ctx context.Context, c client.Client, in io.Reader, out io.Writer, id client.PublicKeyId, force bool) error {
+	key, err := c.GetPublicKey(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if !force {
+		_, _ = fmt.Fprintf(out, "Delete key: %s (ID: %d)? (yes/no): ", key.Comment, id)
+		answer, _ := bufio.NewReader(in).ReadString('\n')
+		if !strings.EqualFold(strings.TrimSpace(answer), "yes") {
+			_, _ = fmt.Fprintln(out, "Deletion cancelled.")
 			return nil
 		}
+	}
 
-		// Toggle to disable global
-		if err := km.TogglePublicKeyGlobal(id); err != nil {
-			return fmt.Errorf("failed to disable global: %w", err)
+	if err := c.DeletePublicKeys(ctx, id); err != nil {
+		return fmt.Errorf("failed to delete key: %w", err)
+	}
+	_, _ = fmt.Fprintf(out, "Key deleted: %s\n", key.Comment)
+	return nil
+}
+
+// setKeyExpiry sets the expiry of a key; a zero time clears it.
+func setKeyExpiry(ctx context.Context, c client.Client, out io.Writer, id client.PublicKeyId, expiresAt time.Time) error {
+	key, err := c.GetPublicKey(ctx, id)
+	if err != nil {
+		return err
+	}
+	if _, err := c.UpdatePublicKey(ctx, id, key.Comment, key.IsGlobal, expiresAt); err != nil {
+		return fmt.Errorf("failed to set expiry: %w", err)
+	}
+
+	if expiresAt.IsZero() {
+		_, _ = fmt.Fprintf(out, "Key %d expiration cleared (never expires)\n", id)
+	} else {
+		_, _ = fmt.Fprintf(out, "Key %d expiration set to: %s\n", id, expiresAt.Format("2006-01-02"))
+	}
+	return nil
+}
+
+// setKeyGlobal switches the global deployment status of a key. Setting the
+// status a key already has is reported, not an error.
+func setKeyGlobal(ctx context.Context, c client.Client, out io.Writer, id client.PublicKeyId, global bool) error {
+	key, err := c.GetPublicKey(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if key.IsGlobal == global {
+		if global {
+			_, _ = fmt.Fprintf(out, "Key %d is already global\n", id)
+		} else {
+			_, _ = fmt.Fprintf(out, "Key %d is already non-global\n", id)
 		}
-
-		fmt.Printf("Key %d disabled from global deployment\n", id)
 		return nil
-	},
+	}
+
+	if _, err := c.UpdatePublicKey(ctx, id, key.Comment, global, key.ExpiresAt); err != nil {
+		return fmt.Errorf("failed to change global status: %w", err)
+	}
+	if global {
+		_, _ = fmt.Fprintf(out, "Key %d enabled for global deployment\n", id)
+	} else {
+		_, _ = fmt.Fprintf(out, "Key %d disabled from global deployment\n", id)
+	}
+	return nil
 }
 
 // registerKeyCommands registers all key-related subcommands.
 func registerKeyCommands() {
-	// Register subcommands with the main key command
 	keyCmd.AddCommand(keyListCmd)
 	keyCmd.AddCommand(keyShowCmd)
 	keyCmd.AddCommand(keyAddCmd)

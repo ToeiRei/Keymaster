@@ -4,220 +4,154 @@
 package cli
 
 import (
-	"fmt"
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"log"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/toeirei/keymaster/core"
+	"github.com/toeirei/keymaster/client"
+	bun "github.com/toeirei/keymaster/client/bunrewrite"
+	"golang.org/x/crypto/ssh"
 )
 
-// TestKeyCommands_BasicFlow tests the key management workflow: add → list → show → set-expiry → enable-global → delete.
-func TestKeyCommands_BasicFlow(t *testing.T) {
-	setupTestDB(t)
-
-	// Add a new key
-	out := executeCommand(t, nil, "key", "add",
-		"--algorithm", "ssh-ed25519",
-		"--key-data", "AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyDataForTestingPurposes",
-		"--comment", "test-key@example.com")
-	if !strings.Contains(out, "Key added successfully") {
-		t.Fatalf("add command failed, output: %s", out)
-	}
-
-	// List keys
-	out = executeCommand(t, nil, "key", "list")
-	if !strings.Contains(out, "ssh-ed25519") || !strings.Contains(out, "test-key@example.com") {
-		t.Fatalf("expected key in list output, got: %s", out)
-	}
-
-	// Get the key ID from the list output
-	km := core.DefaultKeyManager()
-	keys, err := km.GetAllPublicKeys()
-	if err != nil || len(keys) == 0 {
-		t.Fatalf("failed to retrieve keys: %v", err)
-	}
-	keyID := fmt.Sprintf("%d", keys[0].ID)
-
-	// Show key details
-	out = executeCommand(t, nil, "key", "show", keyID)
-	if !strings.Contains(out, "test-key@example.com") {
-		t.Fatalf("expected key comment in show output, got: %s", out)
-	}
-
-	// Set expiry
-	futureDate := time.Now().Add(30 * 24 * time.Hour).Format("2006-01-02")
-	out = executeCommand(t, nil, "key", "set-expiry", keyID, futureDate)
-	if !strings.Contains(out, "expiration set to") {
-		t.Fatalf("expected expiry success message, got: %s", out)
-	}
-
-	// Enable global deployment
-	out = executeCommand(t, nil, "key", "enable-global", keyID)
-	if !strings.Contains(out, "enabled for global deployment") {
-		t.Fatalf("expected global enable message, got: %s", out)
-	}
-
-	// Verify global status in list
-	out = executeCommand(t, nil, "key", "list")
-	if !strings.Contains(out, "yes") {
-		t.Fatalf("expected 'yes' for global status in list, got: %s", out)
-	}
-
-	// Delete key with --force
-	out = executeCommand(t, nil, "key", "delete", keyID, "--force")
-	if !strings.Contains(out, "Key deleted") {
-		t.Fatalf("expected deletion success message, got: %s", out)
-	}
-
-	// Verify key is gone
-	keys, _ = km.GetAllPublicKeys()
-	if len(keys) != 0 {
-		t.Errorf("expected 0 keys after deletion, got %d", len(keys))
-	}
-}
-
-// TestKeyEnableGlobalCmd_Idempotent verifies that enabling global twice doesn't error.
-func TestKeyEnableGlobalCmd_Idempotent(t *testing.T) {
-	setupTestDB(t)
-
-	// Add a key
-	km := core.DefaultKeyManager()
-	addedKey, err := km.AddPublicKeyAndGetModel(
-		"ssh-ed25519",
-		"AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyDataForTesting",
-		"idempotent-test@example.com",
-		false,
-		time.Time{},
-	)
+func newTestClient(t *testing.T) client.Client {
+	t.Helper()
+	c, err := bun.NewDefaultBunClient(log.Default(), "test.keymaster.cli")
 	if err != nil {
-		t.Fatalf("failed to add key: %v", err)
+		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-
-	keyID := fmt.Sprintf("%d", addedKey.ID)
-
-	// Enable global first time
-	out := executeCommand(t, nil, "key", "enable-global", keyID)
-	if !strings.Contains(out, "enabled for global deployment") {
-		t.Fatalf("expected enable success message, got: %s", out)
-	}
-
-	// Enable global second time (should be idempotent)
-	out = executeCommand(t, nil, "key", "enable-global", keyID)
-	if !strings.Contains(out, "already global") {
-		t.Fatalf("expected 'already global' message, got: %s", out)
-	}
+	t.Cleanup(func() { _ = c.Close(context.Background()) })
+	return c
 }
 
-// TestKeyDisableGlobalCmd_Idempotent verifies that disabling global twice doesn't error.
-func TestKeyDisableGlobalCmd_Idempotent(t *testing.T) {
-	setupTestDB(t)
-
-	// Add a global key
-	km := core.DefaultKeyManager()
-	addedKey, err := km.AddPublicKeyAndGetModel(
-		"ssh-ed25519",
-		"AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyDataForTesting",
-		"idempotent-disable@example.com",
-		true, // Start as global
-		time.Time{},
-	)
+// testKeyParts returns the algorithm and base64 key data of a fresh key.
+func testKeyParts(t *testing.T) (string, string) {
+	t.Helper()
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		t.Fatalf("failed to add key: %v", err)
+		t.Fatalf("generate key: %v", err)
+	}
+	sshPub, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatalf("ssh public key: %v", err)
+	}
+	fields := strings.Fields(string(ssh.MarshalAuthorizedKey(sshPub)))
+	return fields[0], fields[1]
+}
+
+func TestKeyCommands_Flow(t *testing.T) {
+	ctx := context.Background()
+	c := newTestClient(t)
+	var out bytes.Buffer
+
+	alg, data := testKeyParts(t)
+	if err := addKey(ctx, c, &out, alg, data, "test-key@example.com", false, time.Time{}); err != nil {
+		t.Fatalf("addKey: %v", err)
+	}
+	if !strings.Contains(out.String(), "Key added successfully") {
+		t.Fatalf("unexpected add output: %s", out.String())
+	}
+	keys, err := c.ListPublicKeys(ctx)
+	if err != nil || len(keys) != 1 {
+		t.Fatalf("ListPublicKeys: %v err=%v", keys, err)
+	}
+	id := keys[0].Id
+
+	out.Reset()
+	if err := listKeys(ctx, c, &out, "", ""); err != nil || !strings.Contains(out.String(), "test-key@example.com") {
+		t.Fatalf("list: %q err=%v", out.String(), err)
 	}
 
-	keyID := fmt.Sprintf("%d", addedKey.ID)
-
-	// Disable global first time
-	out := executeCommand(t, nil, "key", "disable-global", keyID)
-	if !strings.Contains(out, "disabled from global deployment") {
-		t.Fatalf("expected disable success message, got: %s", out)
+	out.Reset()
+	if err := showKey(ctx, c, &out, id); err != nil || !strings.Contains(out.String(), alg) {
+		t.Fatalf("show: %q err=%v", out.String(), err)
 	}
 
-	// Disable global second time (should be idempotent)
-	out = executeCommand(t, nil, "key", "disable-global", keyID)
-	if !strings.Contains(out, "already non-global") {
-		t.Fatalf("expected 'already non-global' message, got: %s", out)
+	out.Reset()
+	expiry := time.Now().Add(30 * 24 * time.Hour)
+	if err := setKeyExpiry(ctx, c, &out, id, expiry); err != nil || !strings.Contains(out.String(), "expiration set to") {
+		t.Fatalf("set expiry: %q err=%v", out.String(), err)
+	}
+	out.Reset()
+	if err := setKeyExpiry(ctx, c, &out, id, time.Time{}); err != nil || !strings.Contains(out.String(), "expiration cleared") {
+		t.Fatalf("clear expiry: %q err=%v", out.String(), err)
+	}
+
+	out.Reset()
+	if err := deleteKey(ctx, c, strings.NewReader("no\n"), &out, id, false); err != nil || !strings.Contains(out.String(), "Deletion cancelled") {
+		t.Fatalf("declined delete: %q err=%v", out.String(), err)
+	}
+	if keys, _ := c.ListPublicKeys(ctx); len(keys) != 1 {
+		t.Fatalf("key must survive a declined delete")
+	}
+	out.Reset()
+	if err := deleteKey(ctx, c, strings.NewReader("yes\n"), &out, id, false); err != nil || !strings.Contains(out.String(), "Key deleted") {
+		t.Fatalf("delete: %q err=%v", out.String(), err)
+	}
+	if keys, _ := c.ListPublicKeys(ctx); len(keys) != 0 {
+		t.Fatalf("expected no keys, got %d", len(keys))
 	}
 }
 
-// TestKeyListCmd_Filtering tests filtering keys by global status and search terms.
-func TestKeyListCmd_Filtering(t *testing.T) {
-	setupTestDB(t)
-
-	// Add keys using CLI commands instead of direct DB calls
-	out1 := executeCommand(t, nil, "key", "add",
-		"--algorithm", "ssh-ed25519",
-		"--key-data", "AAAAC3NzaC1lZDI1NTE5AAAAIGlobalKey",
-		"--comment", "global-key@example.com",
-		"--global")
-	if !strings.Contains(out1, "Key added successfully") {
-		t.Fatalf("failed to add global key: %s", out1)
+func TestSetKeyGlobal(t *testing.T) {
+	ctx := context.Background()
+	c := newTestClient(t)
+	alg, data := testKeyParts(t)
+	key, err := c.CreatePublicKey(ctx, alg+" "+data, "g@example.com", false, time.Time{})
+	if err != nil {
+		t.Fatalf("CreatePublicKey: %v", err)
 	}
 
-	out2 := executeCommand(t, nil, "key", "add",
-		"--algorithm", "ssh-rsa",
-		"--key-data", "AAAAB3NzaC1yc2EAAAADAQABNonGlobalKey",
-		"--comment", "local-key@example.com",
-		"--global=false")
-	if !strings.Contains(out2, "Key added successfully") {
-		t.Fatalf("failed to add local key: %s", out2)
+	steps := []struct {
+		global bool
+		want   string
+	}{
+		{true, "enabled for global deployment"},
+		{true, "already global"},
+		{false, "disabled from global deployment"},
+		{false, "already non-global"},
 	}
-
-	// List all keys
-	out := executeCommand(t, nil, "key", "list")
-	if !strings.Contains(out, "global-key@example.com") && !strings.Contains(out, "local-key@example.com") {
-		// Debug: print what we got
-		t.Logf("List output: %s", out)
-		// Try to see if keys exist in DB directly
-		km := core.DefaultKeyManager()
-		keys, err := km.GetAllPublicKeys()
-		t.Logf("Direct DB query: %d keys, err=%v", len(keys), err)
-		t.Fatalf("expected both keys in list")
-	}
-
-	// Filter by global=yes
-	out = executeCommand(t, nil, "key", "list", "--global", "yes")
-	if !strings.Contains(out, "global-key@example.com") {
-		t.Fatalf("expected global key in filtered list, got: %s", out)
-	}
-
-	// Filter by global=no
-	out = executeCommand(t, nil, "key", "list", "--global", "no")
-	if !strings.Contains(out, "local-key@example.com") {
-		t.Fatalf("expected non-global key in filtered list, got: %s", out)
+	for _, s := range steps {
+		var out bytes.Buffer
+		if err := setKeyGlobal(ctx, c, &out, key.Id, s.global); err != nil || !strings.Contains(out.String(), s.want) {
+			t.Fatalf("global=%v: %q err=%v, want %q", s.global, out.String(), err, s.want)
+		}
 	}
 }
 
-// TestKeySetExpiryCmd_ClearExpiry tests setting and clearing expiration dates.
-func TestKeySetExpiryCmd_ClearExpiry(t *testing.T) {
-	setupTestDB(t)
-
-	// Add a key using CLI
-	executeCommand(t, nil, "key", "add",
-		"--algorithm", "ssh-ed25519",
-		"--key-data", "AAAAC3NzaC1lZDI1NTE5AAAAIExpiryTestKey",
-		"--comment", "expiry-test@example.com")
-
-	// Get the key ID (should be 1 in fresh DB)
-	keyID := "1"
-
-	// Set expiry date
-	futureDate := time.Now().Add(60 * 24 * time.Hour).Format("2006-01-02")
-	out := executeCommand(t, nil, "key", "set-expiry", keyID, futureDate)
-	if !strings.Contains(out, "expiration set to") {
-		t.Fatalf("expected expiry set message, got: %s", out)
+func TestListKeys_Filtering(t *testing.T) {
+	ctx := context.Background()
+	c := newTestClient(t)
+	for _, k := range []struct {
+		comment string
+		global  bool
+	}{{"global-key", true}, {"local-key", false}} {
+		alg, data := testKeyParts(t)
+		if _, err := c.CreatePublicKey(ctx, alg+" "+data, k.comment, k.global, time.Time{}); err != nil {
+			t.Fatalf("CreatePublicKey: %v", err)
+		}
 	}
 
-	// Clear expiry with 'never'
-	out = executeCommand(t, nil, "key", "set-expiry", keyID, "never")
-	if !strings.Contains(out, "expiration cleared") {
-		t.Fatalf("expected expiry cleared message, got: %s", out)
+	tests := []struct {
+		global, search string
+		has, hasNot    string
+	}{
+		{"yes", "", "global-key", "local-key"},
+		{"no", "", "local-key", "global-key"},
+		{"", "LOCAL", "local-key", "global-key"},
+		{"", "nomatch", "No keys found.", "-key"},
 	}
-
-	// Verify key shows 'never' in list
-	out = executeCommand(t, nil, "key", "list")
-	if !strings.Contains(out, "never") {
-		t.Fatalf("expected 'never' in expiry column, got: %s", out)
+	for _, tt := range tests {
+		var out bytes.Buffer
+		if err := listKeys(ctx, c, &out, tt.global, tt.search); err != nil {
+			t.Fatalf("listKeys: %v", err)
+		}
+		if !strings.Contains(out.String(), tt.has) || strings.Contains(out.String(), tt.hasNot) {
+			t.Fatalf("global=%q search=%q: unexpected output %q", tt.global, tt.search, out.String())
+		}
 	}
 }

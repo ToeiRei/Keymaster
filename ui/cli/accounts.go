@@ -5,15 +5,12 @@ package cli
 
 import (
 	"fmt"
-	"io"
-	stdlog "log"
 	"os"
 	"strconv"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/client"
-	bun "github.com/toeirei/keymaster/client/bunrewrite"
 	"github.com/toeirei/keymaster/core"
 	"github.com/toeirei/keymaster/uiadapters"
 )
@@ -238,9 +235,9 @@ anyway (Keymaster's key then stays on the host). Use --yes to skip the prompt.`,
 		force, _ := cmd.Flags().GetBool("force")
 		yes, _ := cmd.Flags().GetBool("yes")
 
-		c, err := bun.NewBunClient(appConfig, stdlog.New(io.Discard, "", 0), "keymaster cli")
+		c, err := openClient(cmd)
 		if err != nil {
-			return fmt.Errorf("failed to initialize client: %w", err)
+			return err
 		}
 		defer func() { _ = c.Close(cmd.Context()) }()
 
