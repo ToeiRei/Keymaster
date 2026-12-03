@@ -5,14 +5,16 @@ package cli
 
 import (
 	"fmt"
+	"io"
+	stdlog "log"
 	"os"
 	"strconv"
-	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+	"github.com/toeirei/keymaster/client"
+	bun "github.com/toeirei/keymaster/client/bunrewrite"
 	"github.com/toeirei/keymaster/core"
-	"github.com/toeirei/keymaster/core/model"
 	"github.com/toeirei/keymaster/uiadapters"
 )
 
@@ -217,39 +219,32 @@ var accountDisableCmd = &cobra.Command{
 	},
 }
 
-// accountDeleteCmd deletes an account.
+// accountDeleteCmd deletes an account and retreats from its host.
 var accountDeleteCmd = &cobra.Command{
 	Use:   "delete <id>",
-	Short: "Delete an account",
-	Long:  `Delete an account and all its associated key assignments.`,
-	Args:  cobra.ExactArgs(1),
+	Short: "Delete an account and remove Keymaster from its host",
+	Long: `Delete an account. Keymaster's key and header are removed from the host's
+authorized_keys first (other keys stay), then the account and its key
+assignments are deleted.
+
+If the host cannot be cleaned up the account is kept; use --force to delete it
+anyway (Keymaster's key then stays on the host). Use --yes to skip the prompt.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		id, err := strconv.Atoi(args[0])
 		if err != nil {
 			return fmt.Errorf("invalid account ID: %w", err)
 		}
 		force, _ := cmd.Flags().GetBool("force")
-		st := uiadapters.NewStoreAdapter()
-		am := uiadapters.NewStoreAdapter()
-		confirmFunc := func(account *model.Account) bool {
-			if force {
-				return true
-			}
-			fmt.Printf("Delete account: %s@%s (ID: %d)? (yes/no): ", account.Username, account.Hostname, id)
-			var response string
-			_, _ = fmt.Scanln(&response)
-			if strings.ToLower(response) != "yes" {
-				fmt.Println("Deletion cancelled.")
-				return false
-			}
-			return true
-		}
-		err = core.DeleteAccount(am, st, id, force, confirmFunc)
+		yes, _ := cmd.Flags().GetBool("yes")
+
+		c, err := bun.NewBunClient(appConfig, stdlog.New(io.Discard, "", 0), "keymaster cli")
 		if err != nil {
-			return err
+			return fmt.Errorf("failed to initialize client: %w", err)
 		}
-		fmt.Printf("Account deleted (ID: %d)\n", id)
-		return nil
+		defer func() { _ = c.Close(cmd.Context()) }()
+
+		return deleteAccountFromHost(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), client.AccountId(id), force, yes)
 	},
 }
 
@@ -342,7 +337,8 @@ func registerAccountCommands() {
 
 	// Setup flags for delete (only if not already defined)
 	if accountDeleteCmd.Flags().Lookup("force") == nil {
-		accountDeleteCmd.Flags().BoolP("force", "f", false, "Skip confirmation prompt")
+		accountDeleteCmd.Flags().BoolP("force", "f", false, "Delete the account even if Keymaster cannot be removed from the host")
+		accountDeleteCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
 	}
 
 	// Setup flags for list (only if not already defined)
