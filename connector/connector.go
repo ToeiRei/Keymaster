@@ -31,6 +31,54 @@ type Connector interface {
 	// target that no longer carries Keymaster's key is not an error. Only
 	// deployData.Secret and deployData.Cache are used.
 	Decommission(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) error
+
+	// BeginOnboarding takes over a host that is not managed yet: it establishes
+	// trust in the host, logs in with the temporary credentials and reads what
+	// is already authorized there. Nothing on the host is changed until
+	// OnboardingSession.Complete. The credentials are wiped before it returns.
+	BeginOnboarding(ctx context.Context, connectionData ConnectionData, credentials *BootstrapCredentials, userRequester UserRequester, progress chan<- Progress) (OnboardingSession, error)
+}
+
+// BootstrapCredentials are the temporary, memory-only logins used to take over
+// a host. They are tried in order: agent, private key, password. They are never
+// persisted, and a connector wipes them (see Zero) as soon as it has used them.
+type BootstrapCredentials struct {
+	UseAgent   bool
+	PrivateKey []byte
+	Passphrase []byte
+	Password   []byte
+}
+
+// Zero overwrites all secret material in place and drops the slices.
+func (b *BootstrapCredentials) Zero() {
+	if b == nil {
+		return
+	}
+	for _, s := range [][]byte{b.PrivateKey, b.Passphrase, b.Password} {
+		clear(s)
+	}
+	b.PrivateKey, b.Passphrase, b.Password = nil, nil, nil
+}
+
+// OnboardingSession is an open takeover of one host. It keeps the connection
+// alive between inspecting the host and completing the onboarding, so the user
+// is asked for credentials only once.
+type OnboardingSession interface {
+	// ExistingKeys are the keys already authorized on the host that Keymaster
+	// does not manage, deduplicated.
+	ExistingKeys() []DeployRecord
+	// Skipped are remote lines that cannot be represented as a DeployRecord
+	// (e.g. keys with restricting options). Complete drops them, so a UI has to
+	// warn before going on.
+	Skipped() []string
+	// Complete generates a fresh key for the account, writes the managed file
+	// containing records and the new system key, and checks that the new key
+	// can log in. If that check fails the original file is restored. It returns
+	// the secret and cache to store for the new account. The session is closed
+	// afterwards.
+	Complete(ctx context.Context, records []DeployRecord, systemKeySerial int, progress chan<- Progress) (Secret, Cache, error)
+	// Close drops the connection. It is idempotent.
+	Close()
 }
 
 type ConnectionData struct {

@@ -1,0 +1,183 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package ssh
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/core/deploy"
+	"golang.org/x/crypto/ssh"
+)
+
+func testAuthorizedKeyLine(t *testing.T, comment string) string {
+	t.Helper()
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sshPub, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub))) + " " + comment
+}
+
+func TestParseExistingKeys(t *testing.T) {
+	alice := testAuthorizedKeyLine(t, "alice")
+	restricted := `command="backup",no-pty ` + testAuthorizedKeyLine(t, "backup")
+	system := sshInternalKeyOptions + " " + testAuthorizedKeyLine(t, sshInternalKeyComment)
+
+	content := "# a comment\n\n" + alice + "\r\n" + alice + "\n" + restricted + "\n" + system + "\nnot a key\n"
+	records, skipped := parseExistingKeys(content)
+
+	if len(records) != 1 || records[0].Comment != "alice" || records[0].Algorithm != "ssh-ed25519" || records[0].Data == "" {
+		t.Fatalf("records = %+v", records)
+	}
+	if len(skipped) != 2 || skipped[0] != restricted || skipped[1] != "not a key" {
+		t.Fatalf("skipped = %q", skipped)
+	}
+}
+
+func TestBootstrapAuthMethods(t *testing.T) {
+	if _, err := bootstrapAuthMethods(nil); err == nil {
+		t.Error("nil credentials must be rejected")
+	}
+	if _, err := bootstrapAuthMethods(&connector.BootstrapCredentials{}); err == nil {
+		t.Error("empty credentials must be rejected")
+	}
+
+	// password and keyboard-interactive
+	methods, err := bootstrapAuthMethods(&connector.BootstrapCredentials{Password: []byte("pw")})
+	if err != nil || len(methods) != 2 {
+		t.Fatalf("password: methods=%d err=%v", len(methods), err)
+	}
+
+	privateKey, err := generateEncryptedTestPrivateKeyPEM("secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bootstrapAuthMethods(&connector.BootstrapCredentials{PrivateKey: []byte(privateKey)}); err == nil {
+		t.Error("encrypted key without passphrase must be rejected")
+	}
+	if methods, err := bootstrapAuthMethods(&connector.BootstrapCredentials{PrivateKey: []byte(privateKey), Passphrase: []byte("secret")}); err != nil || len(methods) != 1 {
+		t.Fatalf("encrypted key: methods=%d err=%v", len(methods), err)
+	}
+}
+
+// fakeHost is a target that onboarding talks to through newAuthDeployer.
+type fakeHost struct {
+	original   string
+	takeover   *fakeSSHDeployer
+	verifyErr  error
+	verifyHash string // when set, the verifier reads this instead of what was written
+}
+
+func (h *fakeHost) install(t *testing.T) {
+	t.Helper()
+	h.takeover = &fakeSSHDeployer{remote: []byte(h.original)}
+	calls := 0
+	old := newAuthDeployer
+	t.Cleanup(func() { newAuthDeployer = old })
+	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, config *deploy.ConnectionConfig) (deployerClient, error) {
+		if config.HostKeyCallback == nil || len(auth) == 0 {
+			t.Fatal("host key callback and auth methods are required")
+		}
+		calls++
+		if calls == 1 {
+			return h.takeover, nil
+		}
+		if h.verifyErr != nil {
+			return nil, h.verifyErr
+		}
+		remote := h.takeover.deployed
+		if h.verifyHash != "" {
+			remote = h.verifyHash
+		}
+		return &fakeSSHDeployer{remote: []byte(remote)}, nil
+	}
+}
+
+func beginTestOnboarding(t *testing.T, h *fakeHost) (connector.OnboardingSession, *connector.BootstrapCredentials) {
+	t.Helper()
+	stubHostKeyProbe(t, testHostKey(t), nil)
+	h.install(t)
+
+	creds := &connector.BootstrapCredentials{Password: []byte("hunter2")}
+	progress := make(chan connector.Progress, 16)
+	session, err := (&Connector{}).BeginOnboarding(context.Background(), connector.ConnectionData{User: "root", Host: "host.example", Port: 22}, creds, trustFirstContact{}, progress)
+	if err != nil {
+		t.Fatalf("BeginOnboarding: %v", err)
+	}
+	return session, creds
+}
+
+// trustFirstContact trusts and pins the host key on first contact.
+type trustFirstContact struct{}
+
+func (trustFirstContact) RequestText(fmt.Stringer) string  { return "" }
+func (trustFirstContact) RequestChoice([]fmt.Stringer) int { return hostKeyTrust }
+
+func TestOnboardingSession(t *testing.T) {
+	alice := testAuthorizedKeyLine(t, "alice")
+	h := &fakeHost{original: alice + "\n"}
+	session, creds := beginTestOnboarding(t, h)
+	defer session.Close()
+
+	if creds.Password != nil {
+		t.Error("password must be dropped after BeginOnboarding")
+	}
+	existing := session.ExistingKeys()
+	if len(existing) != 1 || existing[0].Comment != "alice" {
+		t.Fatalf("ExistingKeys = %+v", existing)
+	}
+
+	progress := make(chan connector.Progress, 16)
+	newSecret, newCache, err := session.Complete(context.Background(), existing, 1, progress)
+	if err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+
+	s := newSecret.(*secret)
+	if s.PublicKey == "" || !strings.Contains(h.takeover.deployed, s.PublicKey) || !strings.Contains(h.takeover.deployed, "alice") {
+		t.Fatalf("deployed file misses the new key or the imported key:\n%s", h.takeover.deployed)
+	}
+	if !h.takeover.closed {
+		t.Error("takeover connection must be closed after Complete")
+	}
+	c := newCache.(*cache)
+	if c.AuthorizedKeysHash != (&Connector{}).hashAuthorizedKeys(h.takeover.deployed) || c.KnownHost == "" {
+		t.Fatalf("cache = %+v", c)
+	}
+	if _, _, err := session.Complete(context.Background(), existing, 1, progress); err == nil {
+		t.Error("a completed session must not complete again")
+	}
+}
+
+func TestOnboardingRestoresOriginalWhenNewKeyFails(t *testing.T) {
+	original := testAuthorizedKeyLine(t, "alice") + "\n"
+	for name, h := range map[string]*fakeHost{
+		"login fails":     {original: original, verifyErr: errors.New("permission denied")},
+		"content differs": {original: original, verifyHash: "something else"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			session, _ := beginTestOnboarding(t, h)
+			defer session.Close()
+
+			progress := make(chan connector.Progress, 16)
+			if _, _, err := session.Complete(context.Background(), session.ExistingKeys(), 1, progress); err == nil {
+				t.Fatal("expected Complete to fail")
+			}
+			if h.takeover.deployed != original {
+				t.Fatalf("original file not restored, got %q", h.takeover.deployed)
+			}
+		})
+	}
+}
