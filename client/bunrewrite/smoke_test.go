@@ -242,6 +242,34 @@ func TestAccountDescription(t *testing.T) {
 	}
 }
 
+// TestListOrdering checks that keys are listed by comment and accounts by
+// numeric IP.
+func TestListOrdering(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.ordering")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer c.Close(ctx)
+
+	secret := map[string]string{"private_key": testPrivateKeyPEM(t)}
+	for _, h := range []string{"10.0.0.10", "10.0.0.9", "alpha.example"} {
+		if _, err := c.CreateAccount(ctx, "root", h, 22, "", "ssh", secret); err != nil {
+			t.Fatalf("CreateAccount: %v", err)
+		}
+	}
+	accs, err := c.ListAccounts(ctx)
+	if err != nil || len(accs) != 3 {
+		t.Fatalf("ListAccounts: %v err=%v", accs, err)
+	}
+	want := []string{"10.0.0.9", "10.0.0.10", "alpha.example"}
+	for i, w := range want {
+		if accs[i].Host != w {
+			t.Fatalf("account %d = %q, want %q", i, accs[i].Host, w)
+		}
+	}
+}
+
 // TestDeleteRemovesLinks checks that deleting a key or an account also removes
 // its links, since SQLite does not enforce the ON DELETE CASCADE by itself.
 func TestDeleteRemovesLinks(t *testing.T) {

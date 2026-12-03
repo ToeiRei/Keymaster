@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/netip"
 	"os"
 	"os/user"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -275,6 +277,7 @@ func (c *Client) ListPublicKeys(ctx context.Context) ([]client.PublicKey, error)
 	var publicKeysModel []*db.PublicKeyModel
 	err := c.bun.NewSelect().
 		Model(&publicKeysModel).
+		OrderExpr("comment COLLATE NOCASE, id").
 		Scan(ctx)
 	if err != nil {
 		return nil, err
@@ -542,14 +545,34 @@ func (c *Client) ListAccounts(ctx context.Context) ([]client.Account, error) {
 	var accountModels []*db.AccountModel
 	err := c.bun.NewSelect().
 		Model(&accountModels).
+		OrderExpr("id").
 		Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
+	sort.SliceStable(accountModels, func(i, j int) bool {
+		return hostLess(accountModels[i].Host, accountModels[j].Host)
+	})
 
 	return slicest.MapX(accountModels, func(accountModel *db.AccountModel) (client.Account, error) {
 		return modelToClientAccount(*accountModel)
 	})
+}
+
+// hostLess orders IP addresses numerically and ahead of hostnames, which are
+// ordered case-insensitively.
+func hostLess(a, b string) bool {
+	ipA, errA := netip.ParseAddr(a)
+	ipB, errB := netip.ParseAddr(b)
+	switch {
+	case errA == nil && errB == nil:
+		return ipA.Compare(ipB) < 0
+	case errA == nil:
+		return true
+	case errB == nil:
+		return false
+	}
+	return strings.ToLower(a) < strings.ToLower(b)
 }
 
 func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error) {
