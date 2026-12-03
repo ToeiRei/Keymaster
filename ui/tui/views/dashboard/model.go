@@ -279,9 +279,9 @@ func (m *Model) reload() tea.Cmd {
 
 		return msgReloadResult{data: Data{
 			AccountCount:       len(accounts),
-			ActiveAccountCount: len(accounts), // TODO client API currently has no account activation state
+			ActiveAccountCount: len(slicest.Filter(accounts, func(account client.Account) bool { return account.IsActive })),
 			PublicKeyCount:     len(publicKeys),
-			GlobalKeyCount:     0, // TODO client API currently has no global-key flag on PublicKey
+			GlobalKeyCount:     len(slicest.Filter(publicKeys, func(publicKey client.PublicKey) bool { return publicKey.IsGlobal })),
 			AlgoCounts: slicest.ToMap(
 				slicest.Reduce(
 					slicest.Map(

@@ -39,6 +39,7 @@ type ClientOverwrites struct {
 	ListAccountsLinkedToPublicKey func(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error)
 	UpdateAccount                 func(ctx context.Context, id client.AccountId, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (client.Account, error)
 	DeleteAccounts                func(ctx context.Context, ids ...client.AccountId) error
+	SetAccountActive              func(ctx context.Context, id client.AccountId, active bool) (client.Account, error)
 	IsAccountDirty                func(ctx context.Context, account client.Account) (bool, error)
 
 	// --- Link Management ---
@@ -356,6 +357,21 @@ func (m *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 		return m.BaseClient.UpdateAccount(ctx, id, username, host, port, connectorKey, connectorSecret)
 	}
 	panic("Client.UpdateAccount not implemented")
+}
+
+func (m *Client) SetAccountActive(ctx context.Context, id client.AccountId, active bool) (client.Account, error) {
+	if m.Pre != nil {
+		err := m.Pre("SetAccountActive", map[string]any{"ctx": ctx, "id": id, "active": active})
+		if err != nil {
+			return client.Account{}, err
+		}
+	}
+	if m.Overwrites.SetAccountActive != nil {
+		return m.Overwrites.SetAccountActive(ctx, id, active)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.SetAccountActive(ctx, id, active)
+	}
+	panic("Client.SetAccountActive not implemented")
 }
 
 func (m *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) error {
