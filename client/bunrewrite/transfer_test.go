@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"strings"
 	"testing"
 
 	"github.com/toeirei/keymaster/client"
@@ -60,11 +61,13 @@ func TestCreateAccountTransfer(t *testing.T) {
 		writeFail   bool
 		disableFail bool
 		prepareFail bool
+		abortFail   bool
 	}{
 		{name: "success"},
 		{name: "write failure", writeFail: true},
 		{name: "deactivation failure", disableFail: true},
 		{name: "preparation failure", prepareFail: true},
+		{name: "cleanup failure", writeFail: true, abortFail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, err := NewDefaultBunClient(log.Default(), "test.transfer")
@@ -83,6 +86,9 @@ func TestCreateAccountTransfer(t *testing.T) {
 				}
 			}
 			fake.preparation = &fakeTransferPreparation{}
+			if tc.abortFail {
+				fake.preparation.abortErr = errors.New("cleanup failed")
+			}
 			fake.err = nil
 			if tc.prepareFail {
 				fake.err = errors.New("preparation failed")
@@ -97,6 +103,9 @@ func TestCreateAccountTransfer(t *testing.T) {
 			wantError := tc.writeFail || tc.disableFail || tc.prepareFail
 			if (err != nil) != wantError {
 				t.Fatalf("error = %v, want error %v", err, wantError)
+			}
+			if tc.abortFail && !strings.Contains(err.Error(), "cleanup failed") {
+				t.Fatalf("cleanup failure must be reported: %v", err)
 			}
 			stored, getErr := c.GetAccount(ctx, account.Id)
 			if getErr != nil || stored.IsActive != wantError {

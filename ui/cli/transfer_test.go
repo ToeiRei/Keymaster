@@ -1,0 +1,80 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package cli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/client/mock"
+)
+
+func TestExportTransferKey(t *testing.T) {
+	account := client.Account{Id: 7, Username: "root", Host: "host.example"}
+	for _, tc := range []struct {
+		name string
+		file bool
+		fail bool
+	}{
+		{name: "stdout"},
+		{name: "file", file: true},
+		{name: "failed file", file: true, fail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
+				CreateAccountTransfer: func(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, w io.Writer) error {
+					if id != account.Id {
+						t.Fatalf("unexpected account %d", id)
+					}
+					if _, err := w.Write([]byte("secret-transfer-material")); err != nil {
+						return err
+					}
+					if tc.fail {
+						return errors.New("failed")
+					}
+					return nil
+				},
+			}))
+			path := ""
+			if tc.file {
+				path = filepath.Join(t.TempDir(), "key")
+			}
+			var output, status bytes.Buffer
+			err := exportTransferKey(context.Background(), c, strings.NewReader(""), &output, &status, account, path)
+			if (err != nil) != tc.fail {
+				t.Fatalf("error = %v", err)
+			}
+			if strings.Contains(status.String(), "secret-transfer-material") {
+				t.Fatal("status must not contain the key")
+			}
+			if tc.file && tc.fail {
+				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("failed transfer left key file: %v", err)
+				}
+			} else if tc.file {
+				data, err := os.ReadFile(path)
+				if err != nil || string(data) != "secret-transfer-material" || output.Len() != 0 {
+					t.Fatalf("file output invalid: %v", err)
+				}
+			} else if output.String() != "secret-transfer-material" {
+				t.Fatalf("stdout = %q", output.String())
+			}
+		})
+	}
+}
+
+func TestTransferCommandUsesClient(t *testing.T) {
+	root := NewRootCmd()
+	cmd := findSubcommand(root, "transfer")
+	if cmd == nil || !isClientOnly(cmd) || findSubcommand(cmd, "create") == nil {
+		t.Fatal("transfer create must be registered as client-only")
+	}
+}

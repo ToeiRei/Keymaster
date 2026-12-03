@@ -339,6 +339,15 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 				if ctx.SelectedRecord == nil {
 					return messagepopup.Open(messagepopup.Error, i18n.Text("crud.select_generic", ctx.Crud.Texts.EntityNameSingular), nil)
 				}
+				return confirmTransfer(c, ctx.SelectedRecord.account, util.TeaMsgToCmd(crud.CreateMsgCreated[recordT]{}))
+			},
+			key.NewBinding(key.WithKeys("t"), key.WithHelp("t", i18n.T("account.transfer.action"))),
+		),
+		crud.WithListAction(
+			func(ctx crud.ListMsgInterceptorCtx[recordT, recordCreateT, recordUpdateT, recordIdT, filterT]) tea.Cmd {
+				if ctx.SelectedRecord == nil {
+					return messagepopup.Open(messagepopup.Error, i18n.Text("crud.select_generic", ctx.Crud.Texts.EntityNameSingular), nil)
+				}
 
 				account := ctx.SelectedRecord.account
 				return linkselect.Open(

@@ -128,6 +128,26 @@ That's it! The host is now fully managed by Keymaster.
 
 ## Usage
 
+### Transfer an account
+
+On the source instance, select the account in the TUI and press **t**, or run
+`keymaster transfer create user@host --out transfer.key`. The TUI can display,
+copy with **c**, or save the temporary private key. The source account is
+deactivated but its existing key remains available until takeover.
+
+On the receiving instance, add the account using **Private key (used once,
+never stored)**, entering the host, user and port and supplying the temporary
+private key. Review the existing-key selection and any warnings before
+confirming. Successful onboarding replaces both the transfer key and the
+source instance's key with the receiving instance's own key. Lines that the
+onboarding screen reports as skipped are removed if you proceed.
+
+The temporary key grants access to the host. Share it securely and delete saved
+copies after use; a copied key remains in the clipboard until replaced. If
+takeover fails, investigate before retrying or reactivating the source. A
+database failure after the receiving instance changes the host can leave
+neither instance able to connect; retain independent recovery access.
+
 - **Interactive TUI (Default):**
 
 ```sh
