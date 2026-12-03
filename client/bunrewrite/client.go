@@ -1249,6 +1249,75 @@ func (c *Client) OnboardHost(ctx context.Context, host string, port int, account
 	return nil, i18n.NewError("errors.client.not_implemented", "OnboardHost")
 }
 
-func (c *Client) DecommisionAccount(ctx context.Context, id client.AccountId) (chan client.DecommisionAccountProgress, error) {
-	return nil, i18n.NewError("errors.client.not_implemented", "DecommisionAccount")
+func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error {
+	account, err := c.GetAccount(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	// Same rule as deploy/verify: refuse to touch the target if the request
+	// cannot be recorded.
+	if err := c.writeAuditLog(ctx, c.bun, "account.decommission.requested", client.AuditLogDetails{
+		{"accountId", strconv.Itoa(int(id))},
+		{"force", strconv.FormatBool(force)},
+	}); err != nil {
+		return i18n.WrapError(err, "errors.client.audit_write_failed")
+	}
+
+	remoteErr := c.decommissionTarget(ctx, account, userRequester, progress)
+
+	details := client.AuditLogDetails{
+		{"accountId", strconv.Itoa(int(id))},
+		{"connection", fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
+		{"connector", account.Connector},
+		{"force", strconv.FormatBool(force)},
+	}
+	if remoteErr != nil {
+		details = append(details, client.AuditLogDetail{"result", "error"}, client.AuditLogDetail{"error", remoteErr.Error()})
+	} else {
+		details = append(details, client.AuditLogDetail{"result", "success"})
+	}
+	if err := c.writeAuditLog(ctx, c.bun, "account.decommission", details); err != nil {
+		return errors.Join(remoteErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
+	}
+
+	if remoteErr != nil {
+		progress <- client.ProgressAccount{Progress: 1, Status: i18n.Text("client.status.error")}
+		if !force {
+			return remoteErr
+		}
+	}
+
+	return c.DeleteAccounts(ctx, id)
+}
+
+// decommissionTarget runs the connector's Decommission for an account and
+// forwards its progress.
+func (c *Client) decommissionTarget(ctx context.Context, account client.Account, userRequester connector.UserRequester, progress chan<- client.DecommissionProgressAccount) error {
+	con, err := connector.Resolve(account.Connector)
+	if err != nil {
+		return err
+	}
+
+	rawCache, err := c.accountConnectorCache(ctx, account.Id)
+	if err != nil {
+		return err
+	}
+	cache, err := con.ParseCache(rawCache)
+	if err != nil {
+		return err
+	}
+
+	deployData := connector.DeployData{Secret: account.ConnectorSecret, Cache: cache, SystemKeySerial: account.Serial}
+
+	connectorProgress := make(chan connector.Progress)
+	go func() {
+		defer close(connectorProgress)
+		err = con.Decommission(ctx, deployData, accountConnectionData(account), userRequester, connectorProgress)
+	}()
+	for cp := range connectorProgress {
+		progress <- cp
+	}
+
+	return err
 }
