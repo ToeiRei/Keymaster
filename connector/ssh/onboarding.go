@@ -253,7 +253,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	}
 
 	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.verifying_login")}
-	if err := s.verifyLogin(signer, content); err != nil {
+	if err := s.connector.verifyKeyLogin(s.addr, s.user, s.hostKey, signer, content); err != nil {
 		progress <- connector.Progress{Progress: 0.8, Status: i18n.Text("connector.status.restoring_keys")}
 		if restoreErr := s.client.DeployAuthorizedKeys(s.original); restoreErr != nil {
 			return nil, nil, i18n.WrapError(restoreErr, "errors.connector.onboarding_restore", err)
@@ -265,14 +265,14 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	return newSecret, &cache{s.connector.hashAuthorizedKeys(content), s.knownHost}, nil
 }
 
-// verifyLogin proves the new key works, on a second connection, before the
+// verifyKeyLogin proves a new key works, on a second connection, before the
 // connection holding the old credentials is let go. It also checks that the
 // file on the host is what was written.
-func (s *onboardingSession) verifyLogin(signer ssh.Signer, expected string) error {
+func (c *Connector) verifyKeyLogin(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected string) error {
 	config := deploy.DefaultConnectionConfig()
-	config.HostKeyCallback = ssh.FixedHostKey(s.hostKey)
+	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 
-	verifier, err := newAuthDeployer(s.addr, s.user, []ssh.AuthMethod{ssh.PublicKeys(signer)}, config)
+	verifier, err := newAuthDeployer(addr, user, []ssh.AuthMethod{ssh.PublicKeys(signer)}, config)
 	if err != nil {
 		return err
 	}
@@ -282,7 +282,7 @@ func (s *onboardingSession) verifyLogin(signer ssh.Signer, expected string) erro
 	if err != nil {
 		return err
 	}
-	if s.connector.hashAuthorizedKeys(string(remote)) != s.connector.hashAuthorizedKeys(expected) {
+	if c.hashAuthorizedKeys(string(remote)) != c.hashAuthorizedKeys(expected) {
 		return i18n.NewError("errors.connector.drift")
 	}
 	return nil

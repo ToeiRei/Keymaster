@@ -16,6 +16,9 @@ import (
 // secret decides whether the simulated connection succeeds.
 type secret struct {
 	Succeed bool `json:"succeed"`
+	// Rotations counts RotateKey calls, standing in for the key material a real
+	// connector would replace.
+	Rotations int `json:"rotations,omitempty"`
 }
 
 // implements [connector.Secret]
@@ -62,7 +65,7 @@ func (c *Connector) ParseSecretFromValues(values map[string]string) (connector.S
 	if err != nil {
 		return nil, i18n.WrapError(err, "errors.connector.parse_secret")
 	}
-	return &secret{succeed}, nil
+	return &secret{Succeed: succeed}, nil
 }
 
 // secretOf narrows the deploy data's secret to this connector's type.

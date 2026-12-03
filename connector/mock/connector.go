@@ -110,6 +110,30 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 	return nil
 }
 
+// RotateKey simulates replacing the access key: it succeeds or fails on the
+// same secret field as Deploy and returns a secret with a bumped counter.
+func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+	if ctx.Err() != nil {
+		return nil, nil, ctx.Err()
+	}
+
+	connectorSecret, err := secretOf(deployData)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
+	if !connectorSecret.Succeed {
+		return nil, nil, i18n.WrapError(errSimulatedFailure, "errors.connector.connect", connectionData.User, connectionData.Host)
+	}
+
+	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.generating_key")}
+	newSecret := &secret{Succeed: true, Rotations: connectorSecret.Rotations + 1}
+
+	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
+	return newSecret, &cache{c.hash(deployData)}, nil
+}
+
 // hash returns a deterministic SHA256 hex fingerprint of the deploy data, so
 // repeated calls with the same records/serial produce the same cache value.
 func (c *Connector) hash(deployData connector.DeployData) string {
