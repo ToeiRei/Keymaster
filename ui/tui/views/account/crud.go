@@ -21,8 +21,10 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/popups/formpopup"
 	"github.com/toeirei/keymaster/ui/tui/popups/messagepopup"
 	"github.com/toeirei/keymaster/ui/tui/popups/selectpopup"
+	"github.com/toeirei/keymaster/ui/tui/util"
 	"github.com/toeirei/keymaster/ui/tui/util/keys"
 	"github.com/toeirei/keymaster/ui/tui/views/linkaccount"
+	"github.com/toeirei/keymaster/ui/tui/views/onboarding"
 	"github.com/toeirei/keymaster/util/slicest"
 )
 
@@ -308,6 +310,13 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 				fmt.Sprint(record.account.Port),
 				accountConnectorData(record.account),
 			}
+		}),
+		// adding an account is onboarding a host, so it replaces the plain create form
+		crud.WithListMsgInterceptor(func(msg tea.Msg, ctx crud.ListMsgInterceptorCtx[recordT, recordCreateT, recordUpdateT, recordIdT, filterT]) (tea.Cmd, bool) {
+			if msg, ok := msg.(tea.KeyMsg); ok && key.Matches(msg, keys.Create()) {
+				return onboarding.Open(c, util.TeaMsgToCmd(crud.CreateMsgCreated[recordT]{})), true
+			}
+			return nil, false
 		}),
 		crud.WithListAction(
 			func(ctx crud.ListMsgInterceptorCtx[recordT, recordCreateT, recordUpdateT, recordIdT, filterT]) tea.Cmd {
