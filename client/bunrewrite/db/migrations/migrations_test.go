@@ -503,6 +503,36 @@ func TestRenameConnectorColumns_DownRestoresTheOldNames(t *testing.T) {
 	}
 }
 
+// TestPurgeOrphanLinks_DeletesOnlyDanglingLinks plants links whose key or
+// account is gone (what deletes left behind with foreign keys off).
+func TestPurgeOrphanLinks_DeletesOnlyDanglingLinks(t *testing.T) {
+	db := openMemBunDB(t)
+	seedCutoverSchema(t, db)
+
+	exec(t, db, `INSERT INTO accounts (username, host) VALUES ('root', 'example.com')`)
+	exec(t, db, `INSERT INTO public_keys (algorithm, data, comment) VALUES ('ssh-ed25519', 'AAAA', 'alice')`)
+	var accountID, keyID int
+	if err := db.QueryRow("SELECT id FROM accounts").Scan(&accountID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow("SELECT id FROM public_keys").Scan(&keyID); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, db, `INSERT INTO links (account_id, public_key_id) VALUES (?, ?)`, accountID, keyID)
+	exec(t, db, `INSERT INTO links (account_id, public_key_id) VALUES (?, ?)`, accountID, keyID+100)
+	exec(t, db, `INSERT INTO links (account_id, public_key_id) VALUES (?, ?)`, accountID+100, keyID)
+
+	migrateAll(t, db)
+
+	var remaining int
+	if err := db.QueryRow("SELECT COUNT(*) FROM links").Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 1 {
+		t.Fatalf("expected only the valid link to remain, got %d", remaining)
+	}
+}
+
 func TestMigrate_Idempotent(t *testing.T) {
 	ctx := context.Background()
 	db := openMemBunDB(t)

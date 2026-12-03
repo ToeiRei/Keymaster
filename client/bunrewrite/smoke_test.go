@@ -217,6 +217,53 @@ func TestSetAccountActive(t *testing.T) {
 	}
 }
 
+// TestDeleteRemovesLinks checks that deleting a key or an account also removes
+// its links, since SQLite does not enforce the ON DELETE CASCADE by itself.
+func TestDeleteRemovesLinks(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.delete_links")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer c.Close(ctx)
+
+	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "ssh", map[string]string{
+		"private_key": testPrivateKeyPEM(t),
+	})
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	key1, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 alice", "alice", false, time.Time{})
+	if err != nil {
+		t.Fatalf("CreatePublicKey: %v", err)
+	}
+	key2, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key2 bob", "bob", false, time.Time{})
+	if err != nil {
+		t.Fatalf("CreatePublicKey: %v", err)
+	}
+	for _, key := range []client.PublicKey{key1, key2} {
+		if _, err := c.CreateLink(ctx, acc.Id, key.Id, time.Time{}); err != nil {
+			t.Fatalf("CreateLink: %v", err)
+		}
+	}
+
+	if err := c.DeletePublicKeys(ctx, key1.Id); err != nil {
+		t.Fatalf("DeletePublicKeys: %v", err)
+	}
+	links, err := c.ListLinksForAccount(ctx, acc.Id, true)
+	if err != nil || len(links) != 1 || links[0].PublicKeyId != key2.Id {
+		t.Fatalf("link to deleted key should be gone: %+v err=%v", links, err)
+	}
+
+	if err := c.DeleteAccounts(ctx, acc.Id); err != nil {
+		t.Fatalf("DeleteAccounts: %v", err)
+	}
+	links, err = c.ListLinksForPublicKey(ctx, key2.Id, true)
+	if err != nil || len(links) != 0 {
+		t.Fatalf("link to deleted account should be gone: %+v err=%v", links, err)
+	}
+}
+
 // TestDecommissionAccount checks that a successful retreat deletes the account,
 // a failed one keeps it unless forced, and both outcomes are audited.
 func TestOnboarding(t *testing.T) {

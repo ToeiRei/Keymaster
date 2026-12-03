@@ -382,6 +382,14 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 
 func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId) error {
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// SQLite does not enforce the links foreign keys, so cascade explicitly.
+		if _, err := tx.NewDelete().
+			Model((*db.LinkModel)(nil)).
+			Where("public_key_id IN (?)", bun.List(ids)).
+			Exec(ctx); err != nil {
+			return err
+		}
+
 		res, err := tx.NewDelete().
 			Model((*db.PublicKeyModel)(nil)).
 			Where("id IN (?)", bun.List(ids)).
@@ -681,6 +689,14 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 
 func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) error {
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// SQLite does not enforce the links foreign keys, so cascade explicitly.
+		if _, err := tx.NewDelete().
+			Model((*db.LinkModel)(nil)).
+			Where("account_id IN (?)", bun.List(ids)).
+			Exec(ctx); err != nil {
+			return err
+		}
+
 		res, err := tx.NewDelete().
 			Model((*db.AccountModel)(nil)).
 			Where("id IN (?)", bun.List(ids)).
