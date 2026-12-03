@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 	"time"
@@ -34,11 +33,9 @@ import (
 	"github.com/toeirei/keymaster/core"
 	"github.com/toeirei/keymaster/core/deploy"
 	"github.com/toeirei/keymaster/core/model"
-	"github.com/toeirei/keymaster/core/sshkey"
 	"github.com/toeirei/keymaster/ui/i18n"
 	"github.com/toeirei/keymaster/ui/tui"
 	"github.com/toeirei/keymaster/uiadapters"
-	"golang.org/x/crypto/ssh"
 	"golang.org/x/term"
 )
 
@@ -336,9 +333,6 @@ Running without a subcommand will launch the interactive TUI.`,
 		rotateKeyCmd.Flags().StringVarP(&password, "password", "p", "", "Optional password to encrypt the new private key")
 	}
 
-	applyDefaultFlags(importCmd)
-	applyDefaultFlags(trustHostCmd)
-	applyDefaultFlags(exportSSHConfigCmd)
 	applyDefaultFlags(dbMaintainCmd)
 	if dbMaintainCmd.Flags().Lookup("skip-integrity") == nil {
 		dbMaintainCmd.Flags().Bool("skip-integrity", false, "Skip integrity_check (SQLite) during maintenance")
@@ -354,6 +348,9 @@ Running without a subcommand will launch the interactive TUI.`,
 	applyDefaultFlags(migrateCmd)
 	applyDefaultFlags(decommissionCmd)
 	registerOperationCommands()
+	applyDefaultFlags(showKeysCmd)
+	applyDefaultFlags(importCmd)
+	applyDefaultFlags(exportSSHConfigCmd)
 
 	// Add a lightweight `version` subcommand so users and CI can run `keymaster version`.
 	versionCmd := &cobra.Command{
@@ -395,11 +392,7 @@ Running without a subcommand will launch the interactive TUI.`,
 		deployCmd,
 		rotateKeyCmd,
 		auditCmd,
-		auditCompareCmd,
-		importCmd,
 		transferCmd,
-		trustHostCmd,
-		exportSSHConfigCmd,
 		dbMaintainCmd,
 		backupCmd,
 		restoreCmd,
@@ -498,198 +491,6 @@ The previous key is kept for accessing hosts that have not yet been updated.`,
 		}
 		fmt.Printf("%s\n", i18n.T("rotate_key.cli_rotated_success", serial))
 		fmt.Printf("%s\n", i18n.T("rotate_key.cli_deploy_reminder"))
-	},
-}
-
-// auditCompareCmd compares a local or fetched authorized_keys file against
-// the stored `accounts.key_hash` for a single account.
-var auditCompareCmd = &cobra.Command{
-	Use:     "audit-compare <account-identifier> [file]",
-	Short:   "Compare an authorized_keys file to account key_hash",
-	Long:    "Provide an account identifier and a local file (or omit the file to fetch from the host).",
-	Args:    cobra.RangeArgs(1, 2),
-	PreRunE: setupDefaultServices,
-	Run: func(cmd *cobra.Command, args []string) {
-		identifier := args[0]
-		var fileArg string
-		if len(args) > 1 {
-			fileArg = args[1]
-		}
-
-		st := uiadapters.NewStoreAdapter()
-		accounts, err := st.GetAllAccounts()
-		if err != nil {
-			log.Fatalf("error fetching accounts: %v", err)
-		}
-		accPtr, err := core.FindAccountByIdentifier(identifier, accounts)
-		if err != nil {
-			log.Fatalf("%v", err)
-		}
-		account := *accPtr
-
-		var content []byte
-		if fileArg != "" {
-			if fileArg == "-" {
-				content, err = io.ReadAll(os.Stdin)
-				if err != nil {
-					log.Fatalf("read stdin: %v", err)
-				}
-			} else {
-				content, err = os.ReadFile(fileArg)
-				if err != nil {
-					log.Fatalf("open file: %v", err)
-				}
-			}
-		} else {
-			dm := &cliDeployerManager{}
-			content, err = dm.FetchAuthorizedKeys(account)
-			if err != nil {
-				log.Fatalf("fetch remote authorized_keys: %v", err)
-			}
-		}
-
-		gotHash := core.HashAuthorizedKeysContent(content)
-
-		// Read stored hash from DB via core helper
-		stored, err := core.GetAccountKeyHash(account.ID)
-		if err != nil {
-			log.Fatalf("query key_hash: %v", err)
-		}
-		if stored == "" {
-			fmt.Printf("Account %s (id=%d) has no stored key_hash; computed=%s\n", account.String(), account.ID, gotHash)
-			return
-		}
-
-		if stored == gotHash {
-			fmt.Printf("MATCH: account=%s id=%d key_hash=%s\n", account.String(), account.ID, gotHash)
-		} else {
-			fmt.Printf("MISMATCH: account=%s id=%d\n  stored=%s\n  computed=%s\n", account.String(), account.ID, stored, gotHash)
-		}
-	},
-}
-
-// importCmd represents the 'import' command.
-// It parses a standard authorized_keys file and adds the public keys
-// found within it to the Keymaster database.
-var importCmd = &cobra.Command{
-	Use:     "import [authorized_keys_file]",
-	Short:   "Import public keys from an authorized_keys file",
-	Long:    `Reads a standard authorized_keys file and imports the public keys into the Keymaster database.`,
-	Args:    cobra.ExactArgs(1), // Ensures we get exactly one file path
-	PreRunE: setupDefaultServices,
-	Run: func(cmd *cobra.Command, args []string) {
-		filePath := args[0]
-		fmt.Println(i18n.T("import.start", filePath))
-		file, err := os.Open(filePath)
-		if err != nil {
-			log.Fatalf("%s", i18n.T("import.error_opening_file", err))
-		}
-		defer func() { _ = file.Close() }()
-
-		km := core.DefaultKeyManager()
-		rep := &cliReporter{}
-		imported, skipped, ierr := core.RunImportCmd(cmd.Context(), file, km, rep)
-		if ierr != nil {
-			log.Fatalf("%s", i18n.T("import.error_adding_key", ierr))
-		}
-		fmt.Printf("\nImport complete. Imported %d keys, skipped %d.\n", imported, skipped)
-	},
-}
-
-// parallelTask defines a generic task to be executed in parallel across multiple
-// accounts. It holds configuration for messaging, logging, and the core task
-// function to be executed.
-
-// trustHostCmd represents the 'trust-host' command.
-// It facilitates the initial trust of a new host by fetching its public SSH key,
-// displaying its fingerprint, and prompting the user to save it to the database
-// as a known host.
-var trustHostCmd = &cobra.Command{
-	Use:   "trust-host <user@host>",
-	Short: "Adds a host's public key to the list of known hosts",
-	Long: `Connects to a host for the first time, retrieves its public key,
-and prompts the user to save it to the database. This is a required
-step before Keymaster can manage a new host.`,
-	Args:    cobra.ExactArgs(1),
-	PreRunE: setupDefaultServices,
-	Run: func(cmd *cobra.Command, args []string) {
-		target := args[0]
-		var hostname string
-		if strings.Contains(target, "@") {
-			parts := strings.SplitN(target, "@", 2)
-			hostname = parts[1]
-		} else {
-			hostname = target
-		}
-		dm := core.DefaultDeployerManager
-		canonicalHost := dm.CanonicalizeHostPort(hostname)
-
-		fmt.Printf("Attempting to retrieve host key from %s…\n", canonicalHost)
-		// Fetch key via core facade (do not save yet)
-		keyStr, err := core.RunTrustHostCmd(cmd.Context(), canonicalHost, dm, uiadapters.NewStoreAdapter(), false)
-		if err != nil {
-			log.Fatalf("%s", i18n.T("trust_host.error_get_key", err))
-		}
-		// Parse to compute fingerprint
-		pubKey, _, _, _, perr := ssh.ParseAuthorizedKey([]byte(keyStr))
-		if perr == nil {
-			fmt.Printf("The authenticity of host '%s' can't be established.\n", canonicalHost)
-			fmt.Printf("Key fingerprint: %s\n", ssh.FingerprintSHA256(pubKey))
-			if warn := sshkey.CheckHostKeyAlgorithm(pubKey); warn != "" {
-				fmt.Println(warn)
-			}
-		}
-
-		// prompt user
-		ans := promptForConfirmation("Are you sure you want to continue connecting (yes/no)? ")
-		if ans != "yes" && ans != "y" {
-			fmt.Println("Cancelled.")
-			return
-		}
-		// Save the retrieved key into the store
-		st := uiadapters.NewStoreAdapter()
-		if err := st.AddKnownHostKey(canonicalHost, keyStr); err != nil {
-			log.Fatalf("%s", i18n.T("trust_host.error_get_key", err))
-		}
-		fmt.Printf("Warning: Permanently added '%s' (type) to the list of known hosts.\n", canonicalHost)
-	},
-}
-
-// runParallelTasks executes a given task concurrently for a list of accounts.
-// It uses a wait group to manage goroutines and a channel to collect results,
-// printing status messages as tasks complete.
-
-// audit implementations moved to core
-
-// exportSSHConfigCmd represents the 'export-ssh-client-config' command.
-// It generates an SSH config file from all active accounts in the database.
-var exportSSHConfigCmd = &cobra.Command{
-	Use:   "export-ssh-client-config [output-file]",
-	Short: "Export SSH config from active accounts",
-	Long: `Generates an SSH config file with Host entries for all active accounts.
-If no output file is specified, prints to stdout.
-Each account with a label will use the label as the Host alias.`,
-	Args:    cobra.MaximumNArgs(1),
-	PreRunE: setupDefaultServices,
-	Run: func(cmd *cobra.Command, args []string) {
-		st := uiadapters.NewStoreAdapter()
-		out, err := core.RunExportSSHConfigCmd(cmd.Context(), st)
-		if err != nil {
-			log.Fatalf("%s", i18n.T("export_ssh_config.error_get_accounts", err))
-		}
-		if out == "" {
-			fmt.Println(i18n.T("export_ssh_config.no_accounts"))
-			return
-		}
-		if len(args) > 0 {
-			outputFile := args[0]
-			if err := os.WriteFile(outputFile, []byte(out), 0644); err != nil {
-				log.Fatalf("%s", i18n.T("export_ssh_config.error_write_file", err))
-			}
-			fmt.Printf("%s\n", i18n.T("export_ssh_config.success", outputFile))
-		} else {
-			fmt.Print(out)
-		}
 	},
 }
 
