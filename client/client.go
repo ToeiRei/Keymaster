@@ -91,7 +91,13 @@ type Client interface {
 
 	OnboardHost(ctx context.Context, host string, port int /* , gateway string, plugin string */, accountUsername string, deploymentKey string) (chan OnboardHostProgress, error)
 
-	DecommisionAccount(ctx context.Context, id AccountId) (chan DecommisionAccountProgress, error)
+	// DecommissionAccount removes Keymaster from the account's target (its
+	// header and system key; other keys stay) and then deletes the account.
+	// With force the account is deleted even when the target cannot be
+	// cleaned up, e.g. because it is gone. The caller owns progress and must
+	// close it. Deleting an account without touching its target is
+	// DeleteAccounts.
+	DecommissionAccount(ctx context.Context, userRequester UserRequester, progress chan<- DecommissionProgressAccount, id AccountId, force bool) error
 }
 
 // id is a local identifier type used by the client API.
@@ -176,13 +182,14 @@ func (a AuditLogMetadata) String() string {
 }
 
 type (
-	ProgressAccount        = connector.Progress
-	DeployProgressAccount  = ProgressAccount
-	VerifyProgressAccount  = ProgressAccount
-	DeployProgressAccounts = ProgressAccounts
-	VerifyProgressAccounts = ProgressAccounts
-	UserRequester          = connector.UserRequester
-	SecretField            = connector.SecretField
+	ProgressAccount             = connector.Progress
+	DeployProgressAccount       = ProgressAccount
+	VerifyProgressAccount       = ProgressAccount
+	DecommissionProgressAccount = ProgressAccount
+	DeployProgressAccounts      = ProgressAccounts
+	VerifyProgressAccounts      = ProgressAccounts
+	UserRequester               = connector.UserRequester
+	SecretField                 = connector.SecretField
 )
 
 type ProgressAccountWithError struct {
@@ -211,12 +218,6 @@ type OnboardHostProgress struct {
 
 // DecommisionTargetProgress reports progress for target decommissioning.
 type DecommisionTargetProgress struct {
-	Percent float64
-	// ...
-}
-
-// DecommisionAccountProgress reports progress for account decommissioning.
-type DecommisionAccountProgress struct {
 	Percent float64
 	// ...
 }
