@@ -60,7 +60,10 @@ type ClientOverwrites struct {
 	ListAuditLogs         func(ctx context.Context, offset int, limit int) ([]client.AuditLog, error)
 	ListConnectorKeys     func(ctx context.Context) ([]string, error)
 	ConnectorSecretFields func(connectorKey string) ([]client.SecretField, error)
-	OnboardHost           func(ctx context.Context, host string, port int /* , gateway string, plugin string */, accountUsername string, deploymentKey string) (chan client.OnboardHostProgress, error)
+	NewBootstrapKey       func(ctx context.Context, connectorKey string) (client.BootstrapKey, error)
+	InspectHost           func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (client.HostInspection, error)
+	OnboardAccount        func(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, selectedKeys []int) (client.Account, error)
+	CancelOnboarding      func(id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 }
 
@@ -605,19 +608,64 @@ func (m *Client) ConnectorSecretFields(connectorKey string) ([]client.SecretFiel
 	panic("Client.ConnectorSecretFields not implemented")
 }
 
-func (m *Client) OnboardHost(ctx context.Context, host string, port int, accountUsername string, deploymentKey string) (chan client.OnboardHostProgress, error) {
+func (m *Client) NewBootstrapKey(ctx context.Context, connectorKey string) (client.BootstrapKey, error) {
 	if m.Pre != nil {
-		err := m.Pre("OnboardHost", map[string]any{"ctx": ctx, "host": host, "port": port, "accountUsername": accountUsername, "deploymentKey": deploymentKey})
+		err := m.Pre("NewBootstrapKey", map[string]any{"ctx": ctx, "connectorKey": connectorKey})
 		if err != nil {
-			return nil, err
+			return client.BootstrapKey{}, err
 		}
 	}
-	if m.Overwrites.OnboardHost != nil {
-		return m.Overwrites.OnboardHost(ctx, host, port, accountUsername, deploymentKey)
+	if m.Overwrites.NewBootstrapKey != nil {
+		return m.Overwrites.NewBootstrapKey(ctx, connectorKey)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.OnboardHost(ctx, host, port, accountUsername, deploymentKey)
+		return m.BaseClient.NewBootstrapKey(ctx, connectorKey)
 	}
-	panic("Client.OnboardHost not implemented")
+	panic("Client.NewBootstrapKey not implemented")
+}
+
+func (m *Client) InspectHost(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (client.HostInspection, error) {
+	if m.Pre != nil {
+		err := m.Pre("InspectHost", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "connectorKey": connectorKey, "host": host, "port": port, "username": username})
+		if err != nil {
+			return client.HostInspection{}, err
+		}
+	}
+	if m.Overwrites.InspectHost != nil {
+		return m.Overwrites.InspectHost(ctx, userRequester, progress, connectorKey, host, port, username, credentials)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.InspectHost(ctx, userRequester, progress, connectorKey, host, port, username, credentials)
+	}
+	panic("Client.InspectHost not implemented")
+}
+
+func (m *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, selectedKeys []int) (client.Account, error) {
+	if m.Pre != nil {
+		err := m.Pre("OnboardAccount", map[string]any{"ctx": ctx, "progress": progress, "id": id, "selectedKeys": selectedKeys})
+		if err != nil {
+			return client.Account{}, err
+		}
+	}
+	if m.Overwrites.OnboardAccount != nil {
+		return m.Overwrites.OnboardAccount(ctx, progress, id, selectedKeys)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.OnboardAccount(ctx, progress, id, selectedKeys)
+	}
+	panic("Client.OnboardAccount not implemented")
+}
+
+func (m *Client) CancelOnboarding(id client.OnboardingId) {
+	if m.Pre != nil {
+		if err := m.Pre("CancelOnboarding", map[string]any{"id": id}); err != nil {
+			return
+		}
+	}
+	if m.Overwrites.CancelOnboarding != nil {
+		m.Overwrites.CancelOnboarding(id)
+	} else if m.BaseClient != nil {
+		m.BaseClient.CancelOnboarding(id)
+	} else {
+		panic("Client.CancelOnboarding not implemented")
+	}
 }
 
 func (m *Client) DecommissionAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error {

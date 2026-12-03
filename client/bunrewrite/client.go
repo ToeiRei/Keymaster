@@ -29,7 +29,6 @@ import (
 	"github.com/uptrace/bun"
 
 	// for now, directly import/activate connectors here
-	_ "github.com/toeirei/keymaster/connector/mock"
 	_ "github.com/toeirei/keymaster/connector/ssh"
 )
 
@@ -40,6 +39,8 @@ type Client struct {
 	// referer names the frontend implementation;
 	// it is stamped onto every audit log entry this client writes.
 	referer string
+	// onboarding is shared with transaction-bound copies.
+	onboarding *onboardingSessions
 }
 
 // *[Client] implements [client.Client]
@@ -51,7 +52,7 @@ func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Cl
 		return nil, err
 	}
 
-	return &Client{config, logger, dbBun, referer}, nil
+	return &Client{config, logger, dbBun, referer, newOnboardingSessions()}, nil
 }
 
 func NewDefaultBunClient(logger *log.Logger, referer string) (*Client, error) {
@@ -68,7 +69,7 @@ func (c *Client) Close(ctx context.Context) error {
 
 func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		return fn(ctx, &Client{c.config, c.log, tx, c.referer})
+		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.onboarding})
 	})
 }
 
@@ -1243,10 +1244,6 @@ func (c *Client) ConnectorSecretFields(connectorKey string) ([]client.SecretFiel
 	}
 
 	return con.SecretFields(), nil
-}
-
-func (c *Client) OnboardHost(ctx context.Context, host string, port int, accountUsername string, deploymentKey string) (chan client.OnboardHostProgress, error) {
-	return nil, i18n.NewError("errors.client.not_implemented", "OnboardHost")
 }
 
 func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error {

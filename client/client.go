@@ -89,7 +89,30 @@ type Client interface {
 	// values: the blank template for a new account.
 	ConnectorSecretFields(connectorKey string) ([]SecretField, error)
 
-	OnboardHost(ctx context.Context, host string, port int /* , gateway string, plugin string */, accountUsername string, deploymentKey string) (chan OnboardHostProgress, error)
+	// NewBootstrapKey generates a throwaway key for taking over a host by hand:
+	// the user adds AuthorizedKey to the host's authorized_keys and then calls
+	// InspectHost with PrivateKey as the credential. Nothing is stored; onboarding
+	// replaces the throwaway key on the host with a fresh one.
+	NewBootstrapKey(ctx context.Context, connectorKey string) (BootstrapKey, error)
+
+	// InspectHost starts onboarding (adding) a host: it trusts the host key,
+	// logs in with the temporary credentials and reads the keys that are already
+	// authorized there. Nothing on the host changes. The credentials are wiped
+	// before it returns. The returned session stays open (and holds the
+	// connection) until OnboardAccount or CancelOnboarding, or for at most
+	// fifteen minutes. The caller owns progress and must close it.
+	InspectHost(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, connectorKey string, host string, port int, username string, credentials *BootstrapCredentials) (HostInspection, error)
+
+	// OnboardAccount finishes an inspected onboarding: it imports the selected
+	// keys (indexes into HostInspection.Keys) as public keys linked to the new
+	// account, generates the account's own key, writes the managed
+	// authorized_keys and records its hash. The session is closed afterwards,
+	// whether it succeeds or not. The caller owns progress and must close it.
+	OnboardAccount(ctx context.Context, progress chan<- ProgressAccount, id OnboardingId, selectedKeys []int) (Account, error)
+
+	// CancelOnboarding closes an inspected session without changing anything.
+	// Unknown ids are ignored.
+	CancelOnboarding(id OnboardingId)
 
 	// DecommissionAccount removes Keymaster from the account's target (its
 	// header and system key; other keys stay) and then deletes the account.
@@ -190,6 +213,7 @@ type (
 	VerifyProgressAccounts      = ProgressAccounts
 	UserRequester               = connector.UserRequester
 	SecretField                 = connector.SecretField
+	BootstrapCredentials        = connector.BootstrapCredentials
 )
 
 type ProgressAccountWithError struct {
@@ -210,10 +234,23 @@ func (dp ProgressAccounts) Progress() float64 {
 	return total / float64(len(dp.Accounts))
 }
 
-// OnboardHostProgress reports progress during host onboarding.
-type OnboardHostProgress struct {
-	Percent float64
-	// ...
+// OnboardingId identifies an inspected host that is waiting to be onboarded.
+type OnboardingId id
+
+// BootstrapKey is a throwaway key pair for taking over a host by hand.
+type BootstrapKey struct {
+	PrivateKey    []byte
+	AuthorizedKey string
+}
+
+// HostInspection is what InspectHost found on a host.
+type HostInspection struct {
+	Id OnboardingId
+	// Keys already authorized on the host; their Id is unset.
+	Keys []PublicKey
+	// Skipped lines cannot be imported (e.g. keys with restricting options) and
+	// are dropped by OnboardAccount.
+	Skipped []string
 }
 
 // DecommisionTargetProgress reports progress for target decommissioning.

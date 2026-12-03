@@ -694,9 +694,19 @@ func (c *Client) ConnectorSecretFields(connectorKey string) ([]client.SecretFiel
 	return con.SecretFields(), nil
 }
 
-func (c *Client) OnboardHost(ctx context.Context, host string, port int /* , gateway string, plugin string */, accountUsername string, deploymentKey string) (chan client.OnboardHostProgress, error) {
-	return nil, errors.New("client.OnboardHost not implemented")
+func (c *Client) NewBootstrapKey(ctx context.Context, connectorKey string) (client.BootstrapKey, error) {
+	return client.BootstrapKey{}, errors.New("client.NewBootstrapKey not implemented")
 }
+
+func (c *Client) InspectHost(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (client.HostInspection, error) {
+	return client.HostInspection{}, errors.New("client.InspectHost not implemented")
+}
+
+func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, selectedKeys []int) (client.Account, error) {
+	return client.Account{}, errors.New("client.OnboardAccount not implemented")
+}
+
+func (c *Client) CancelOnboarding(id client.OnboardingId) {}
 
 func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error {
 	if _, ok := c.accounts[id]; !ok {

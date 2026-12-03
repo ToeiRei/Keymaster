@@ -17,6 +17,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/toeirei/keymaster/client"
+	_ "github.com/toeirei/keymaster/connector/mock" // tests drive the client through the mock connector
 )
 
 // testPrivateKeyPEM returns a freshly generated, unencrypted OpenSSH private
@@ -218,6 +219,100 @@ func TestSetAccountActive(t *testing.T) {
 
 // TestDecommissionAccount checks that a successful retreat deletes the account,
 // a failed one keeps it unless forced, and both outcomes are audited.
+func TestOnboarding(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.onboarding")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer c.Close(ctx)
+
+	inspect := func(host string, creds *client.BootstrapCredentials) (client.HostInspection, error) {
+		progress := make(chan client.ProgressAccount, 16)
+		defer close(progress)
+		go func() {
+			for range progress {
+			}
+		}()
+		return c.InspectHost(ctx, nil, progress, "mock", host, 22, "root", creds)
+	}
+	finish := func(id client.OnboardingId, selected []int) (client.Account, error) {
+		progress := make(chan client.ProgressAccount, 16)
+		defer close(progress)
+		go func() {
+			for range progress {
+			}
+		}()
+		return c.OnboardAccount(ctx, progress, id, selected)
+	}
+
+	// no credentials: nothing is opened
+	if _, err := inspect("a.example.com", nil); err == nil {
+		t.Fatal("inspect without credentials should fail")
+	}
+
+	// credentials are wiped even though they never leave memory
+	password := []byte("hunter2")
+	inspection, err := inspect("a.example.com", &client.BootstrapCredentials{Password: password})
+	if err != nil {
+		t.Fatalf("InspectHost: %v", err)
+	}
+	if string(password) == "hunter2" {
+		t.Fatal("password was not wiped")
+	}
+	if len(inspection.Keys) != 2 || len(inspection.Skipped) != 1 {
+		t.Fatalf("unexpected inspection: %+v", inspection)
+	}
+
+	// importing only the second key
+	acc, err := finish(inspection.Id, []int{1, 1})
+	if err != nil {
+		t.Fatalf("OnboardAccount: %v", err)
+	}
+	keys, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false)
+	if err != nil || len(keys) != 1 || keys[0].Comment != "bob@mock" {
+		t.Fatalf("expected only bob linked: %v %+v", err, keys)
+	}
+	if dirty, err := c.IsAccountDirty(ctx, acc); err != nil || dirty {
+		t.Fatalf("onboarded account should be clean: dirty=%v err=%v", dirty, err)
+	}
+
+	// the session is single use
+	if _, err := finish(inspection.Id, nil); err == nil {
+		t.Fatal("finishing twice should fail")
+	}
+
+	// the same host cannot be added twice
+	if _, err := inspect("a.example.com", &client.BootstrapCredentials{UseAgent: true}); err == nil {
+		t.Fatal("duplicate account should be rejected")
+	}
+
+	// reusing a stored key instead of duplicating it, and cancelling
+	second, err := inspect("b.example.com", &client.BootstrapCredentials{UseAgent: true})
+	if err != nil {
+		t.Fatalf("InspectHost: %v", err)
+	}
+	acc2, err := finish(second.Id, []int{0, 1})
+	if err != nil {
+		t.Fatalf("OnboardAccount: %v", err)
+	}
+	if all, _ := c.ListPublicKeys(ctx); len(all) != 2 {
+		t.Fatalf("keys should be reused, got %d", len(all))
+	}
+	if linked, _ := c.ListPublicKeysLinkedToAccount(ctx, acc2.Id, false); len(linked) != 2 {
+		t.Fatalf("expected two linked keys, got %d", len(linked))
+	}
+
+	third, err := inspect("c.example.com", &client.BootstrapCredentials{UseAgent: true})
+	if err != nil {
+		t.Fatalf("InspectHost: %v", err)
+	}
+	c.CancelOnboarding(third.Id)
+	if _, err := finish(third.Id, nil); err == nil {
+		t.Fatal("cancelled session should be gone")
+	}
+}
+
 func TestDecommissionAccount(t *testing.T) {
 	ctx := context.Background()
 	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.decommission")
