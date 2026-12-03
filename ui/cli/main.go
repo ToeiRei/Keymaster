@@ -326,6 +326,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	applyDefaultFlags(decommissionCmd)
 	registerOperationCommands()
 	registerMaintenanceCommands()
+	registerTransferCommands()
 	applyDefaultFlags(showKeysCmd)
 	applyDefaultFlags(importCmd)
 	applyDefaultFlags(exportSSHConfigCmd)
@@ -437,4 +438,3 @@ func resolveBuildVersion(info *debug.BuildInfo) (versionOut, commitOut, dateOut 
 
 	return resolvedVersion, resolvedCommit, resolvedDate
 }
-
