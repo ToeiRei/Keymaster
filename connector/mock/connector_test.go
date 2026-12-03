@@ -17,7 +17,7 @@ func testDeployData(succeed bool) connector.DeployData {
 			Data:      "AAAAC3NzaC1lZDI1NTE5AAAAIexample",
 			Comment:   "alice@example",
 		}},
-		Secret:          &secret{succeed},
+		Secret:          &secret{Succeed: succeed},
 		SystemKeySerial: 7,
 	}
 }

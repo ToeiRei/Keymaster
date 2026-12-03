@@ -1,0 +1,99 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package ssh
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/core/deploy"
+	"github.com/toeirei/keymaster/core/security"
+	"golang.org/x/crypto/ssh"
+)
+
+// stubRotation wires a fake old-key connection and a verifier connection. The
+// verifier reads what the old connection wrote unless verifyErr is set.
+func stubRotation(t *testing.T, original string, verifyErr error) *fakeSSHDeployer {
+	t.Helper()
+	old := &fakeSSHDeployer{remote: []byte(original)}
+
+	oldNewDeployer, oldAuth := newDeployer, newAuthDeployer
+	t.Cleanup(func() { newDeployer, newAuthDeployer = oldNewDeployer, oldAuth })
+	newDeployer = func(string, string, security.Secret, []byte, *deploy.ConnectionConfig, bool) (deployerClient, error) {
+		return old, nil
+	}
+	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, config *deploy.ConnectionConfig) (deployerClient, error) {
+		if verifyErr != nil {
+			return nil, verifyErr
+		}
+		return &fakeSSHDeployer{remote: []byte(old.deployed)}, nil
+	}
+	return old
+}
+
+func rotationFixture(t *testing.T) (connector.DeployData, string) {
+	t.Helper()
+	privateKey, err := generateTestPrivateKeyPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicKey, _, err := publicKeyFromPrivateKey(privateKey, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostKey := testHostKey(t)
+	stubHostKeyProbe(t, hostKey, nil)
+	return connector.DeployData{
+		Records:         []connector.DeployRecord{{Algorithm: "ssh-ed25519", Data: "AAAAC3NzaC1lZDI1NTE5AAAAIexample", Comment: "alice"}},
+		Secret:          &secret{PrivateKey: privateKey, PublicKey: publicKey},
+		Cache:           &cache{KnownHost: marshalKnownHost(hostKey)},
+		SystemKeySerial: 3,
+	}, publicKey
+}
+
+func rotate(data connector.DeployData) (connector.Secret, connector.Cache, error) {
+	progress := make(chan connector.Progress, 32)
+	return (&Connector{}).RotateKey(context.Background(), data, connector.ConnectionData{User: "root", Host: "host.example", Port: 22}, nil, progress)
+}
+
+func TestRotateKey(t *testing.T) {
+	data, oldPublic := rotationFixture(t)
+	original := "# original\n"
+	old := stubRotation(t, original, nil)
+
+	newSecret, newCache, err := rotate(data)
+	if err != nil {
+		t.Fatalf("RotateKey: %v", err)
+	}
+
+	s := newSecret.(*secret)
+	if s.PublicKey == "" || s.PublicKey == oldPublic || s.PrivateKey == data.Secret.(*secret).PrivateKey {
+		t.Fatalf("expected a fresh key pair, got %+v", s)
+	}
+	if !strings.Contains(old.deployed, s.PublicKey) || strings.Contains(old.deployed, oldPublic) || !strings.Contains(old.deployed, "alice") {
+		t.Fatalf("deployed file must carry the new key and the records only:\n%s", old.deployed)
+	}
+	if !old.closed {
+		t.Error("connection must be closed")
+	}
+	if got := newCache.(*cache); got.AuthorizedKeysHash != (&Connector{}).hashAuthorizedKeys(old.deployed) || got.KnownHost == "" {
+		t.Fatalf("cache = %+v", got)
+	}
+}
+
+func TestRotateKey_RestoresOriginalWhenNewKeyFails(t *testing.T) {
+	data, _ := rotationFixture(t)
+	original := "# original\n"
+	old := stubRotation(t, original, errors.New("permission denied"))
+
+	if _, _, err := rotate(data); err == nil {
+		t.Fatal("expected RotateKey to fail")
+	}
+	if old.deployed != original {
+		t.Fatalf("original file not restored, got %q", old.deployed)
+	}
+}

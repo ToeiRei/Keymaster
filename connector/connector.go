@@ -32,6 +32,13 @@ type Connector interface {
 	// deployData.Secret and deployData.Cache are used.
 	Decommission(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) error
 
+	// RotateKey replaces the key Keymaster uses to reach the target. It logs in
+	// with deployData.Secret, installs a fresh key next to deployData.Records,
+	// and checks that the new key can log in; if that fails the previous
+	// content is restored and the old secret stays valid. It returns the secret
+	// and cache to store in place of the old ones.
+	RotateKey(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) (newSecret Secret, newCache Cache, err error)
+
 	// BeginOnboarding takes over a host that is not managed yet: it establishes
 	// trust in the host, logs in with the temporary credentials and reads what
 	// is already authorized there. Nothing on the host is changed until

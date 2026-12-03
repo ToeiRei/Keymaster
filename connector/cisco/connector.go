@@ -51,6 +51,10 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 	panic("unimplemented")
 }
 
+func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+	panic("unimplemented")
+}
+
 func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connector.ConnectionData, credentials *connector.BootstrapCredentials, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.OnboardingSession, error) {
 	panic("unimplemented")
 }

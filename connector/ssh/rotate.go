@@ -1,0 +1,80 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package ssh
+
+import (
+	"context"
+
+	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/core/deploy"
+	"github.com/toeirei/keymaster/core/security"
+	"github.com/toeirei/keymaster/ui/i18n"
+	"golang.org/x/crypto/ssh"
+)
+
+// RotateKey implements [connector.Connector]. The new key is generated here,
+// installed over the old key's connection and proven on a second connection
+// before the old key is let go; if the proof fails the previous file is put
+// back, so the old secret keeps working. The new key is not encrypted.
+func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+	if ctx.Err() != nil {
+		return nil, nil, ctx.Err()
+	}
+
+	oldSecret, err := secretOf(deployData)
+	if err != nil {
+		return nil, nil, err
+	}
+	connectorCache, err := cacheOf(deployData)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	config := deploy.DefaultConnectionConfig()
+	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+
+	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
+	hostKey, knownHost, err := resolveKnownHost(addr, connectorCache.KnownHost, userRequester, config.ConnectionTimeout)
+	if err != nil {
+		return nil, nil, err
+	}
+	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
+
+	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.connecting")}
+	client, err := newDeployer(addr, connectionData.User, security.FromString(oldSecret.PrivateKey), oldSecret.passphraseBytes(), config, false)
+	if err != nil {
+		return nil, nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
+	}
+	defer client.Close()
+
+	original, err := client.GetAuthorizedKeys()
+	if err != nil {
+		return nil, nil, i18n.WrapError(err, "errors.connector.read_keys")
+	}
+
+	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.generating_key")}
+	privatePEM, publicLine, signer, err := newKeyPair()
+	if err != nil {
+		return nil, nil, err
+	}
+	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine}
+	content := c.makeAuthorizedKeys(deployData.SystemKeySerial, newSecret.PublicKey, deployData.Records)
+
+	progress <- connector.Progress{Progress: 0.5, Status: i18n.Text("connector.status.uploading_keys")}
+	if err := client.DeployAuthorizedKeys(content); err != nil {
+		return nil, nil, i18n.WrapError(err, "errors.connector.deploy_keys")
+	}
+
+	progress <- connector.Progress{Progress: 0.7, Status: i18n.Text("connector.status.verifying_login")}
+	if err := c.verifyKeyLogin(addr, connectionData.User, hostKey, signer, content); err != nil {
+		progress <- connector.Progress{Progress: 0.9, Status: i18n.Text("connector.status.restoring_keys")}
+		if restoreErr := client.DeployAuthorizedKeys(string(original)); restoreErr != nil {
+			return nil, nil, i18n.WrapError(restoreErr, "errors.connector.onboarding_restore", err)
+		}
+		return nil, nil, i18n.WrapError(err, "errors.connector.onboarding_verify")
+	}
+
+	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
+	return newSecret, &cache{c.hashAuthorizedKeys(content), knownHost}, nil
+}
