@@ -87,6 +87,29 @@ func (c *Connector) VerifyOffline(ctx context.Context, deployData connector.Depl
 	return c.hash(deployData) == connectorCache.Hash, nil
 }
 
+// Decommission simulates retreating from a host: it succeeds or fails on the
+// same secret field as Deploy.
+func (c *Connector) Decommission(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	connectorSecret, err := secretOf(deployData)
+	if err != nil {
+		return err
+	}
+
+	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
+	if !connectorSecret.Succeed {
+		return i18n.WrapError(errSimulatedFailure, "errors.connector.connect", connectionData.User, connectionData.Host)
+	}
+
+	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.removing_keys")}
+
+	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
+	return nil
+}
+
 // hash returns a deterministic SHA256 hex fingerprint of the deploy data, so
 // repeated calls with the same records/serial produce the same cache value.
 func (c *Connector) hash(deployData connector.DeployData) string {

@@ -10,6 +10,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"strings"
 	"testing"
 
 	"github.com/toeirei/keymaster/connector"
@@ -223,6 +224,77 @@ func TestConnectorHostKeyTrust(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestWithoutManagedBlock(t *testing.T) {
+	const sysKey = "AAAAsystem"
+	managed := "# Keymaster Managed Keys (Serial: 3)\n# Managed Key Fingerprint: x\n# Payload Hash: y\n# Verify: z\n" +
+		sshInternalKeyOptions + " ssh-ed25519 " + sysKey + " do not remove\n"
+
+	tests := []struct {
+		name        string
+		in          string
+		want        string
+		wantRemoved bool
+	}{
+		{"keeps user keys", managed + "ssh-ed25519 AAAAuser bob\n", "ssh-ed25519 AAAAuser bob\n", true},
+		{"only managed block leaves empty file", managed, "", true},
+		{"crlf", "ssh-ed25519 AAAAuser bob\r\n" + managed, "ssh-ed25519 AAAAuser bob\n", true},
+		{"absent is a no-op", "ssh-ed25519 AAAAuser bob\n", "ssh-ed25519 AAAAuser bob\n", false},
+	}
+	c := &Connector{}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, removed := c.withoutManagedBlock(tc.in, "ssh-ed25519 "+sysKey)
+			if got != tc.want || removed != tc.wantRemoved {
+				t.Fatalf("got (%q, %v), want (%q, %v)", got, removed, tc.want, tc.wantRemoved)
+			}
+		})
+	}
+}
+
+func TestConnectorDecommission(t *testing.T) {
+	privateKey, err := generateTestPrivateKeyPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicKey, _, err := publicKeyFromPrivateKey(privateKey, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostKey := testHostKey(t)
+	stubHostKeyProbe(t, hostKey, nil)
+
+	run := func(remote string) *fakeSSHDeployer {
+		deployer := &fakeSSHDeployer{remote: []byte(remote)}
+		old := newDeployer
+		t.Cleanup(func() { newDeployer = old })
+		newDeployer = func(string, string, security.Secret, []byte, *deploy.ConnectionConfig, bool) (deployerClient, error) {
+			return deployer, nil
+		}
+		progress := make(chan connector.Progress, 16)
+		err := (&Connector{}).Decommission(context.Background(), connector.DeployData{
+			Secret: &secret{privateKey, "", false, publicKey},
+			Cache:  &cache{KnownHost: marshalKnownHost(hostKey)},
+		}, connector.ConnectionData{User: "alice", Host: "host.example", Port: 22}, nil, progress)
+		if err != nil {
+			t.Fatalf("Decommission: %v", err)
+		}
+		if !deployer.closed {
+			t.Error("connection not closed")
+		}
+		return deployer
+	}
+
+	remote := (&Connector{}).makeAuthorizedKeys(1, publicKey, []connector.DeployRecord{{Algorithm: "ssh-ed25519", Data: "AAAAuser", Comment: "bob"}})
+	d := run(remote)
+	if d.deployed == "" || strings.Contains(d.deployed, publicKey) || !strings.Contains(d.deployed, "AAAAuser") {
+		t.Fatalf("unexpected remaining content: %q", d.deployed)
+	}
+
+	if d := run("ssh-ed25519 AAAAuser bob\n"); d.deployed != "" {
+		t.Fatalf("expected no write when already decommissioned, got %q", d.deployed)
 	}
 }
 

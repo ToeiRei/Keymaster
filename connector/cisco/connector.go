@@ -46,3 +46,7 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 func (c *Connector) VerifyOffline(ctx context.Context, deployData connector.DeployData) (bool, error) {
 	panic("unimplemented")
 }
+
+func (c *Connector) Decommission(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) error {
+	panic("unimplemented")
+}
