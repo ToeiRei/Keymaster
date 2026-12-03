@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/toeirei/keymaster/client"
 	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/ui/tui/helpers/deploy"
 	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
 	"github.com/toeirei/keymaster/ui/tui/util"
 	"github.com/toeirei/keymaster/util/slicest"
@@ -66,6 +67,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	}
 
 	switch msg := msg.(type) {
+	case deploy.MsgFinished:
+		return m.reload()
+
 	case msgReloadResult:
 		m.data = msg.data
 		m.err = msg.err
