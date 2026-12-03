@@ -36,6 +36,11 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 	}, nil
 }
 
+// NewBootstrapKey returns a fixed throwaway key, so tests are deterministic.
+func (c *Connector) NewBootstrapKey() ([]byte, string, error) {
+	return []byte("mock-bootstrap-private-key"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAImockbootstrap keymaster-bootstrap", nil
+}
+
 type onboardingSession struct {
 	mu        sync.Mutex
 	connector *Connector
