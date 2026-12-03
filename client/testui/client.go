@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/user"
 	"slices"
@@ -719,3 +720,23 @@ func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.U
 	_ = c.writeAuditLog("account.decommission", client.AuditLogDetails{{"id", fmt.Sprintf("%#v", id)}})
 	return nil
 }
+
+func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error {
+	if _, ok := c.accounts[id]; !ok {
+		return fmt.Errorf("account with id %v not found", id)
+	}
+
+	progress <- client.ProgressAccount{Progress: 1, Status: i18n.Text("connector.status.done")}
+	_ = c.writeAuditLog("account.rotate_key", client.AuditLogDetails{{"id", fmt.Sprintf("%#v", id)}})
+	return nil
+}
+
+func (c *Client) ExportData(ctx context.Context, w io.Writer) error {
+	return errors.New("client.ExportData not implemented")
+}
+
+func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
+	return errors.New("client.ImportData not implemented")
+}
+
+func (c *Client) MaintainDatabase(ctx context.Context) error { return nil }

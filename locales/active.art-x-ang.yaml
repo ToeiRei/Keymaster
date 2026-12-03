@@ -638,6 +638,8 @@ errors.client.accounts_delete_missing: "%d rǣdmannes IDa ne mihton bēon ġefun
 errors.client.link_not_found: "ġebindnes næs ġefunden: rǣdmann %d, open cǣġ %d"
 errors.client.out_of_sync: "feorran authorized_keys is unġesibb"
 errors.client.audit_write_failed: "ġewritrǣdinge-writ mislāmp: %v"
+errors.client.backup_version: "unġefēdd bæcweorc-wyrd %d"
+errors.client.backup_invalid: "bæcweorc is unġeweorc: %v"
 
 # Progress statuses (deploy/verify progress popup, per-account status word)
 client.status.not_started: "nā ongunnen"

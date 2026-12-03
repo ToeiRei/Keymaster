@@ -694,6 +694,8 @@ errors.client.accounts_delete_missing: "%d Konto-IDs konnten nicht gefunden werd
 errors.client.link_not_found: "Zuweisung nicht gefunden: Konto %d, öffentlicher Schlüssel %d"
 errors.client.out_of_sync: "authorized_keys auf dem Host ist nicht synchron"
 errors.client.audit_write_failed: "Schreiben ins Audit-Log fehlgeschlagen: %v"
+errors.client.backup_version: "Nicht unterstützte Backup-Version %d"
+errors.client.backup_invalid: "Backup ist ungültig: %v"
 
 # Progress statuses (deploy/verify progress popup, per-account status word)
 client.status.not_started: "nicht gestartet"
