@@ -129,6 +129,12 @@ type Client interface {
 	// are left as they were. The caller owns progress and must close it.
 	RotateAccountKey(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId) error
 
+	// CreateAccountTransfer installs a temporary access key, writes a sensitive
+	// transfer package to w, and deactivates the source account. If writing or
+	// deactivation fails it attempts to remove the temporary key. The caller
+	// must protect the output and close the progress channel.
+	CreateAccountTransfer(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, w io.Writer) error
+
 	// ExportData writes a JSON snapshot of all public keys, accounts (including
 	// their connector secrets, so protect the output) and links to w. The audit
 	// log is not part of it.
@@ -162,10 +168,10 @@ type PublicKey struct {
 // Account represents an account on a target host.
 type AccountId id
 type Account struct {
-	Id              AccountId
-	Username        string
-	Host            string
-	Port            int
+	Id       AccountId
+	Username string
+	Host     string
+	Port     int
 	// Description is free text saying what the host is, for humans.
 	Description     string
 	Serial          int
