@@ -18,6 +18,7 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/popups/formpopup"
 	"github.com/toeirei/keymaster/ui/tui/popups/messagepopup"
 	"github.com/toeirei/keymaster/ui/tui/popups/progresspopup"
+	"github.com/toeirei/keymaster/ui/tui/util"
 	"github.com/toeirei/keymaster/ui/tui/util/keys"
 	"github.com/toeirei/keymaster/util/slicest"
 )
@@ -25,6 +26,10 @@ import (
 // accountOperation starts a deploy or verify over the given accounts, streaming
 // aggregate progress on the provided channel. It is satisfied directly by
 // [client.Client.DeployAccounts] and [client.Client.VerifyAccounts].
+// MsgFinished is sent once the user has dismissed the result of a deploy or verify
+// run, so views showing deployment state (e.g. the dashboard) can refresh.
+type MsgFinished struct{}
+
 type accountOperation = func(context.Context, client.UserRequester, chan<- client.ProgressAccounts, ...client.AccountId) error
 
 // runInteractive owns the operation and its context outside of the progress
@@ -63,13 +68,14 @@ func runInteractive(parent context.Context, title, noun fmt.Stringer, start acco
 	}
 
 	finalMessage := func(dp client.ProgressAccounts) tea.Cmd {
+		onClose := util.TeaMsgToCmd(MsgFinished{})
 		if opErr != nil {
-			return messagepopup.Open(messagepopup.Error, i18n.WrapError(opErr, "deploy.op_failed"), nil)
+			return messagepopup.Open(messagepopup.Error, i18n.WrapError(opErr, "deploy.op_failed"), onClose)
 		}
 		if dp.Accounts == nil {
 			// The operation ended before any progress was reported (e.g. it was
 			// cancelled immediately).
-			return messagepopup.Open(messagepopup.Warning, i18n.Text("deploy.op_cancelled"), nil)
+			return messagepopup.Open(messagepopup.Warning, i18n.Text("deploy.op_cancelled"), onClose)
 		}
 
 		severity := messagepopup.Success
@@ -88,7 +94,7 @@ func runInteractive(parent context.Context, title, noun fmt.Stringer, start acco
 				}
 				return i18n.Text("deploy.op_account_success", accountNameRenderer.Render(accountNamesMap[id]))
 			})...),
-			nil,
+			onClose,
 		)
 	}
 
