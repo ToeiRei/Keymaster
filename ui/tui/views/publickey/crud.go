@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -16,6 +17,7 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/helpers/crud"
 	"github.com/toeirei/keymaster/ui/tui/helpers/form"
 	formelement "github.com/toeirei/keymaster/ui/tui/helpers/form/element"
+	"github.com/toeirei/keymaster/ui/tui/helpers/linkselect"
 	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
 	"github.com/toeirei/keymaster/ui/tui/popups/formpopup"
 	"github.com/toeirei/keymaster/ui/tui/popups/messagepopup"
@@ -256,6 +258,56 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 				util.StringifyTimeZero(record.publicKey.ExpiresAt),
 			}
 		}),
+		crud.WithListAction(
+			func(ctx crud.ListMsgInterceptorCtx[recordT, recordCreateT, recordUpdateT, recordIdT, filterT]) tea.Cmd {
+				if ctx.SelectedRecord == nil {
+					return messagepopup.Open(messagepopup.Error, i18n.Text("crud.select_generic", ctx.Crud.Texts.EntityNameSingular), nil)
+				}
+
+				publicKey := ctx.SelectedRecord.publicKey
+				return linkselect.Open(
+					i18n.Text("link_select.hosts_title", publicKey.Comment),
+					i18n.Text("link_select.hosts_intro"),
+					func(ctx context.Context) ([]linkselect.Option, error) {
+						accounts, err := c.ListAccounts(ctx)
+						if err != nil {
+							return nil, err
+						}
+						links, err := c.ListLinksForPublicKey(ctx, publicKey.Id, true)
+						if err != nil {
+							return nil, err
+						}
+						linked := map[client.AccountId]bool{}
+						for _, link := range links {
+							linked[link.AccountId] = true
+						}
+						return slicest.Map(accounts, func(account client.Account) linkselect.Option {
+							return linkselect.Option{ID: int(account.Id), Label: account.String(), Linked: linked[account.Id]}
+						}), nil
+					},
+					func(ctx context.Context, add, remove []int) error {
+						return c.WithTransaction(ctx, func(ctx context.Context, c client.Client) error {
+							for _, id := range add {
+								if _, err := c.CreateLink(ctx, client.AccountId(id), publicKey.Id, time.Time{}); err != nil {
+									return err
+								}
+							}
+							for _, id := range remove {
+								if err := c.DeleteLink(ctx, client.AccountId(id), publicKey.Id); err != nil {
+									return err
+								}
+							}
+							return nil
+						})
+					},
+					util.TeaMsgToCmd(crud.CreateMsgCreated[recordT]{}),
+				)
+			},
+			key.NewBinding(
+				key.WithKeys("h"),
+				key.WithHelp("h", i18n.T("keys.hosts")),
+			),
+		),
 		crud.WithListAction(
 			func(ctx crud.ListMsgInterceptorCtx[recordT, recordCreateT, recordUpdateT, recordIdT, filterT]) tea.Cmd {
 				if ctx.SelectedRecord == nil {
