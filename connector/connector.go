@@ -25,6 +25,12 @@ type Connector interface {
 	Deploy(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) (newCache Cache, err error)
 	Verify(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) (ok bool, newCache Cache, err error)
 	VerifyOffline(ctx context.Context, deployData DeployData) (bool, error)
+
+	// Decommission removes Keymaster's own presence (its header and system key)
+	// from the target and leaves every other key in place. It is idempotent: a
+	// target that no longer carries Keymaster's key is not an error. Only
+	// deployData.Secret and deployData.Cache are used.
+	Decommission(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) error
 }
 
 type ConnectionData struct {

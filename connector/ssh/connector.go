@@ -184,6 +184,100 @@ func (c *Connector) VerifyOffline(ctx context.Context, deployData connector.Depl
 	return localHash == connectorCache.AuthorizedKeysHash, nil
 }
 
+func (c *Connector) Decommission(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	connectorSecret, err := secretOf(deployData)
+	if err != nil {
+		return err
+	}
+	connectorCache, err := cacheOf(deployData)
+	if err != nil {
+		return err
+	}
+	internalPublicKey, err := connectorSecret.publicKey()
+	if err != nil {
+		return err
+	}
+
+	config := deploy.DefaultConnectionConfig()
+	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+
+	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
+	hostKey, _, err := resolveKnownHost(addr, connectorCache.KnownHost, userRequester, config.ConnectionTimeout)
+	if err != nil {
+		return err
+	}
+	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
+
+	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
+	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config, false)
+	if err != nil {
+		return i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
+	}
+	defer client.Close()
+
+	progress <- connector.Progress{Progress: 0.5, Status: i18n.Text("connector.status.reading_keys")}
+	remoteBytes, err := client.GetAuthorizedKeys()
+	if err != nil {
+		return i18n.WrapError(err, "errors.connector.read_keys")
+	}
+
+	// This write removes the only key Keymaster connects with, so it has to be
+	// the last operation against the target.
+	if remaining, removed := c.withoutManagedBlock(string(remoteBytes), internalPublicKey); removed {
+		progress <- connector.Progress{Progress: 0.7, Status: i18n.Text("connector.status.removing_keys")}
+		if err := client.DeployAuthorizedKeys(remaining); err != nil {
+			return i18n.WrapError(err, "errors.connector.deploy_keys")
+		}
+	}
+
+	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
+	return nil
+}
+
+// managedHeaderPrefixes are the comment lines makeAuthorizedKeys writes above
+// the system key.
+var managedHeaderPrefixes = []string{
+	"# Keymaster Managed Keys (Serial:",
+	"# Managed Key Fingerprint:",
+	"# Payload Hash:",
+	"# Verify:",
+}
+
+// withoutManagedBlock strips Keymaster's header and system key line from
+// authorized_keys content and keeps every other line. removed reports whether
+// the system key was present, so callers can skip a write that would change
+// nothing.
+func (c *Connector) withoutManagedBlock(content, internalPublicKey string) (remaining string, removed bool) {
+	systemKeyPrefix := sshInternalKeyOptions + " " + internalPublicKey
+	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
+	kept := make([]string, 0, len(lines))
+
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, systemKeyPrefix) {
+			removed = true
+			continue
+		}
+		if slices.ContainsFunc(managedHeaderPrefixes, func(prefix string) bool { return strings.HasPrefix(trimmed, prefix) }) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	if !removed {
+		return content, false
+	}
+
+	remaining = strings.TrimSpace(strings.Join(kept, "\n"))
+	if remaining != "" {
+		remaining += "\n"
+	}
+	return remaining, true
+}
+
 func canonicalSSHAddress(host string, port int) string {
 	if port <= 0 {
 		port = 22
