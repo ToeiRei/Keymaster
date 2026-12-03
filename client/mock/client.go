@@ -61,7 +61,7 @@ type ClientOverwrites struct {
 	ListConnectorKeys     func(ctx context.Context) ([]string, error)
 	ConnectorSecretFields func(connectorKey string) ([]client.SecretField, error)
 	OnboardHost           func(ctx context.Context, host string, port int /* , gateway string, plugin string */, accountUsername string, deploymentKey string) (chan client.OnboardHostProgress, error)
-	DecommisionAccount    func(ctx context.Context, id client.AccountId) (chan client.DecommisionAccountProgress, error)
+	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 }
 
 // *[Client] implements [client.Client]
@@ -620,17 +620,17 @@ func (m *Client) OnboardHost(ctx context.Context, host string, port int, account
 	panic("Client.OnboardHost not implemented")
 }
 
-func (m *Client) DecommisionAccount(ctx context.Context, id client.AccountId) (chan client.DecommisionAccountProgress, error) {
+func (m *Client) DecommissionAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error {
 	if m.Pre != nil {
-		err := m.Pre("DecommisionAccount", map[string]any{"ctx": ctx, "id": id})
+		err := m.Pre("DecommissionAccount", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "id": id, "force": force})
 		if err != nil {
-			return nil, err
+			return err
 		}
 	}
-	if m.Overwrites.DecommisionAccount != nil {
-		return m.Overwrites.DecommisionAccount(ctx, id)
+	if m.Overwrites.DecommissionAccount != nil {
+		return m.Overwrites.DecommissionAccount(ctx, userRequester, progress, id, force)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.DecommisionAccount(ctx, id)
+		return m.BaseClient.DecommissionAccount(ctx, userRequester, progress, id, force)
 	}
-	panic("Client.DecommisionAccount not implemented")
+	panic("Client.DecommissionAccount not implemented")
 }
