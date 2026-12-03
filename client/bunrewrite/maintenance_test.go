@@ -1,0 +1,136 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+package bunrewrite
+
+import (
+	"bytes"
+	"context"
+	"log"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/toeirei/keymaster/client"
+)
+
+func TestRotateAccountKey(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.rotate")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer c.Close(ctx)
+
+	rotate := func(host, succeed string) (string, error) {
+		acc, err := c.CreateAccount(ctx, "root", host, 22, "", "mock", map[string]string{"succeed": succeed})
+		if err != nil {
+			t.Fatalf("CreateAccount: %v", err)
+		}
+		before, _ := acc.ConnectorSecret.Serialize()
+		progress := make(chan client.ProgressAccount, 16)
+		err = c.RotateAccountKey(ctx, nil, progress, acc.Id)
+		close(progress)
+
+		after, getErr := c.GetAccount(ctx, acc.Id)
+		if getErr != nil {
+			t.Fatalf("GetAccount: %v", getErr)
+		}
+		serialized, _ := after.ConnectorSecret.Serialize()
+		if err != nil && serialized != before {
+			t.Fatalf("failed rotation must keep the secret: %s -> %s", before, serialized)
+		}
+		return serialized, err
+	}
+
+	if secret, err := rotate("ok.example.com", "true"); err != nil || !strings.Contains(secret, `"rotations":1`) {
+		t.Fatalf("rotation should store the new secret: %s err=%v", secret, err)
+	}
+	if _, err := rotate("bad.example.com", "false"); err == nil {
+		t.Fatal("rotation should fail when the connector fails")
+	}
+}
+
+func TestExportImport(t *testing.T) {
+	ctx := context.Background()
+	src, err := NewDefaultBunClient(log.Default(), "test.keymaster.export")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer src.Close(ctx)
+
+	acc, err := src.CreateAccount(ctx, "root", "a.example.com", 22, "web", "mock", map[string]string{"succeed": "true"})
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	key, err := src.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 alice", "alice", false, time.Time{})
+	if err != nil {
+		t.Fatalf("CreatePublicKey: %v", err)
+	}
+	if _, err := src.CreateLink(ctx, acc.Id, key.Id, time.Time{}); err != nil {
+		t.Fatalf("CreateLink: %v", err)
+	}
+
+	var buf bytes.Buffer
+	if err := src.ExportData(ctx, &buf); err != nil {
+		t.Fatalf("ExportData: %v", err)
+	}
+	snapshot := buf.String()
+
+	dst, err := NewDefaultBunClient(log.Default(), "test.keymaster.import")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer dst.Close(ctx)
+
+	check := func(label string) {
+		t.Helper()
+		accounts, err := dst.ListAccounts(ctx)
+		if err != nil || len(accounts) != 1 || accounts[0].Description != "web" {
+			t.Fatalf("%s: accounts = %+v err=%v", label, accounts, err)
+		}
+		keys, err := dst.ListPublicKeys(ctx)
+		if err != nil || len(keys) != 1 {
+			t.Fatalf("%s: keys = %+v err=%v", label, keys, err)
+		}
+		links, err := dst.ListLinksForAccount(ctx, accounts[0].Id, true)
+		if err != nil || len(links) != 1 || links[0].PublicKeyId != keys[0].Id {
+			t.Fatalf("%s: links = %+v err=%v", label, links, err)
+		}
+	}
+
+	if err := dst.ImportData(ctx, strings.NewReader(snapshot), false); err != nil {
+		t.Fatalf("merge import: %v", err)
+	}
+	check("merge")
+	// importing again must not duplicate anything
+	if err := dst.ImportData(ctx, strings.NewReader(snapshot), false); err != nil {
+		t.Fatalf("second merge import: %v", err)
+	}
+	check("second merge")
+	if err := dst.ImportData(ctx, strings.NewReader(snapshot), true); err != nil {
+		t.Fatalf("full import: %v", err)
+	}
+	check("full")
+
+	if err := dst.ImportData(ctx, strings.NewReader(`{"version":99}`), false); err == nil {
+		t.Fatal("unsupported version should be rejected")
+	}
+	if err := dst.ImportData(ctx, strings.NewReader(`not json`), false); err == nil {
+		t.Fatal("invalid input should be rejected")
+	}
+}
+
+func TestMaintainDatabase(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.maintain")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer c.Close(ctx)
+
+	if err := c.MaintainDatabase(ctx); err != nil {
+		t.Fatalf("MaintainDatabase: %v", err)
+	}
+}

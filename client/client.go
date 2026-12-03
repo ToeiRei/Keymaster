@@ -6,6 +6,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -121,6 +122,27 @@ type Client interface {
 	// close it. Deleting an account without touching its target is
 	// DeleteAccounts.
 	DecommissionAccount(ctx context.Context, userRequester UserRequester, progress chan<- DecommissionProgressAccount, id AccountId, force bool) error
+
+	// RotateAccountKey replaces the key Keymaster uses to reach the account's
+	// target. The new key is installed and proven to log in before the account's
+	// stored secret is replaced; if that fails the target and the stored secret
+	// are left as they were. The caller owns progress and must close it.
+	RotateAccountKey(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId) error
+
+	// ExportData writes a JSON snapshot of all public keys, accounts (including
+	// their connector secrets, so protect the output) and links to w. The audit
+	// log is not part of it.
+	ExportData(ctx context.Context, w io.Writer) error
+
+	// ImportData restores a snapshot written by ExportData. Without full it only
+	// adds what does not exist yet (keys by comment, accounts by user and host,
+	// links by pair) and keeps the current data. With full it first wipes all
+	// keys, accounts and links and restores the snapshot with its ids. Either
+	// way it is applied in one transaction.
+	ImportData(ctx context.Context, r io.Reader, full bool) error
+
+	// MaintainDatabase runs the database engine's housekeeping (e.g. VACUUM).
+	MaintainDatabase(ctx context.Context) error
 }
 
 // id is a local identifier type used by the client API.

@@ -1,0 +1,277 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+package bunrewrite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"time"
+
+	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/client/bunrewrite/db"
+	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect"
+)
+
+// snapshotVersion is the format version written by ExportData.
+const snapshotVersion = 1
+
+// snapshot is the JSON document exchanged by ExportData and ImportData.
+type snapshot struct {
+	Version    int                 `json:"version"`
+	ExportedAt time.Time           `json:"exported_at"`
+	PublicKeys []db.PublicKeyModel `json:"public_keys"`
+	Accounts   []db.AccountModel   `json:"accounts"`
+	Links      []db.LinkModel      `json:"links"`
+}
+
+// RotateAccountKey implements [client.Client]. The stored secret and cache are
+// only replaced after the connector proved the new key works. If the process
+// dies between the connector finishing and the secret being saved, the target
+// holds a key Keymaster no longer knows and the account needs to be
+// re-onboarded.
+func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error {
+	account, err := c.GetAccount(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	con, err := connector.Resolve(account.Connector)
+	if err != nil {
+		return err
+	}
+
+	if err := c.writeAuditLog(ctx, c.bun, "account.rotate_key.requested", client.AuditLogDetails{
+		{"accountId", strconv.Itoa(int(id))},
+	}); err != nil {
+		return i18n.WrapError(err, "errors.client.audit_write_failed")
+	}
+
+	rotateErr := c.rotateAndStore(ctx, con, account, userRequester, progress)
+
+	details := client.AuditLogDetails{
+		{"accountId", strconv.Itoa(int(id))},
+		{"connection", fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
+		{"connector", account.Connector},
+	}
+	if rotateErr != nil {
+		details = append(details, client.AuditLogDetail{"result", "error"}, client.AuditLogDetail{"error", rotateErr.Error()})
+	} else {
+		details = append(details, client.AuditLogDetail{"result", "success"})
+	}
+	if err := c.writeAuditLog(ctx, c.bun, "account.rotate_key", details); err != nil {
+		return errors.Join(rotateErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
+	}
+
+	return rotateErr
+}
+
+// rotateAndStore runs the connector's RotateKey and persists the new secret and
+// cache together.
+func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, account client.Account, userRequester client.UserRequester, progress chan<- client.ProgressAccount) error {
+	deployData, err := c.accountDeployData(ctx, con, account)
+	if err != nil {
+		return err
+	}
+
+	var (
+		newSecret connector.Secret
+		newCache  connector.Cache
+		rotateErr error
+	)
+	connectorProgress := make(chan connector.Progress)
+	go func() {
+		defer close(connectorProgress)
+		newSecret, newCache, rotateErr = con.RotateKey(ctx, deployData, accountConnectionData(account), userRequester, connectorProgress)
+	}()
+	for cp := range connectorProgress {
+		progress <- cp
+	}
+	if rotateErr != nil {
+		return rotateErr
+	}
+
+	serializedSecret, err := newSecret.Serialize()
+	if err != nil {
+		return err
+	}
+	serializedCache, err := newCache.Serialize()
+	if err != nil {
+		return err
+	}
+
+	_, err = c.bun.NewUpdate().
+		Model(&db.AccountModel{ID: int(account.Id), ConnectorSecret: serializedSecret, ConnectorCache: serializedCache}).
+		Column("connector_secret", "connector_cache").
+		WherePK().
+		Exec(ctx)
+	return err
+}
+
+// ExportData implements [client.Client].
+func (c *Client) ExportData(ctx context.Context, w io.Writer) error {
+	snap := snapshot{Version: snapshotVersion, ExportedAt: time.Now().UTC()}
+
+	if err := c.bun.NewSelect().Model(&snap.PublicKeys).Order("id").Scan(ctx); err != nil {
+		return err
+	}
+	if err := c.bun.NewSelect().Model(&snap.Accounts).Order("id").Scan(ctx); err != nil {
+		return err
+	}
+	if err := c.bun.NewSelect().Model(&snap.Links).Order("account_id", "public_key_id").Scan(ctx); err != nil {
+		return err
+	}
+
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(snap)
+}
+
+// ImportData implements [client.Client].
+func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
+	var snap snapshot
+	if err := json.NewDecoder(r).Decode(&snap); err != nil {
+		return i18n.WrapError(err, "errors.client.backup_invalid")
+	}
+	if snap.Version != snapshotVersion {
+		return i18n.NewError("errors.client.backup_version", snap.Version)
+	}
+
+	apply := func(ctx context.Context, idb bun.IDB) error {
+		if full {
+			return restoreSnapshot(ctx, idb, snap)
+		}
+		return mergeSnapshot(ctx, idb, snap)
+	}
+
+	if dbBun, ok := c.bun.(*bun.DB); ok {
+		return dbBun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return apply(ctx, tx) })
+	}
+	return apply(ctx, c.bun)
+}
+
+// restoreSnapshot wipes keys, accounts and links and inserts the snapshot with
+// its original ids.
+func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
+	for _, model := range []any{(*db.LinkModel)(nil), (*db.AccountModel)(nil), (*db.PublicKeyModel)(nil)} {
+		if _, err := idb.NewDelete().Model(model).Where("1 = 1").Exec(ctx); err != nil {
+			return err
+		}
+	}
+
+	if len(snap.PublicKeys) > 0 {
+		if _, err := idb.NewInsert().Model(&snap.PublicKeys).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	if len(snap.Accounts) > 0 {
+		if _, err := idb.NewInsert().Model(&snap.Accounts).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	if len(snap.Links) > 0 {
+		if _, err := idb.NewInsert().Model(&snap.Links).Exec(ctx); err != nil {
+			return err
+		}
+	}
+
+	if idb.Dialect().Name() == dialect.PG {
+		// explicit ids do not advance the serial sequences
+		for _, table := range []string{"public_keys", "accounts"} {
+			q := fmt.Sprintf("SELECT setval(pg_get_serial_sequence('%[1]s', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM %[1]s", table)
+			if _, err := idb.ExecContext(ctx, q); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// mergeSnapshot adds what is missing: keys by comment, accounts by user and
+// host, links by pair. Existing rows are left untouched.
+func mergeSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
+	keyIds := make(map[int]int, len(snap.PublicKeys))
+	for _, key := range snap.PublicKeys {
+		var existing int
+		err := idb.NewSelect().Model((*db.PublicKeyModel)(nil)).Column("id").Where("comment = ?", key.Comment).Scan(ctx, &existing)
+		switch {
+		case err == nil:
+			keyIds[key.ID] = existing
+			continue
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+
+		oldId := key.ID
+		key.ID = 0
+		if _, err := idb.NewInsert().Model(&key).Exec(ctx); err != nil {
+			return err
+		}
+		keyIds[oldId] = key.ID
+	}
+
+	accountIds := make(map[int]int, len(snap.Accounts))
+	for _, account := range snap.Accounts {
+		var existing int
+		err := idb.NewSelect().Model((*db.AccountModel)(nil)).Column("id").
+			Where("username = ?", account.Username).Where("host = ?", account.Host).Scan(ctx, &existing)
+		switch {
+		case err == nil:
+			accountIds[account.ID] = existing
+			continue
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+
+		oldId := account.ID
+		account.ID = 0
+		if _, err := idb.NewInsert().Model(&account).Exec(ctx); err != nil {
+			return err
+		}
+		accountIds[oldId] = account.ID
+	}
+
+	for _, link := range snap.Links {
+		accountId, okAccount := accountIds[link.AccountId]
+		keyId, okKey := keyIds[link.PublicKeyId]
+		if !okAccount || !okKey {
+			continue
+		}
+		link.AccountId, link.PublicKeyId = accountId, keyId
+		if _, err := idb.NewInsert().Model(&link).Ignore().Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MaintainDatabase implements [client.Client].
+func (c *Client) MaintainDatabase(ctx context.Context) error {
+	var statements []string
+	switch c.bun.Dialect().Name() {
+	case dialect.SQLite:
+		statements = []string{"VACUUM", "PRAGMA optimize"}
+	case dialect.PG:
+		statements = []string{"VACUUM (ANALYZE)"}
+	case dialect.MySQL:
+		statements = []string{"OPTIMIZE TABLE accounts, public_keys, links, audit_log"}
+	default:
+		return fmt.Errorf("unsupported database dialect: %s", c.bun.Dialect().Name())
+	}
+
+	for _, statement := range statements {
+		if _, err := c.bun.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("%s: %w", statement, err)
+		}
+	}
+	return nil
+}

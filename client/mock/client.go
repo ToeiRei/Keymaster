@@ -5,6 +5,7 @@ package mock
 
 import (
 	"context"
+	"io"
 	"time"
 
 	"github.com/toeirei/keymaster/client"
@@ -65,6 +66,10 @@ type ClientOverwrites struct {
 	OnboardAccount        func(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error)
 	CancelOnboarding      func(id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
+	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error
+	ExportData            func(ctx context.Context, w io.Writer) error
+	ImportData            func(ctx context.Context, r io.Reader, full bool) error
+	MaintainDatabase      func(ctx context.Context) error
 }
 
 // *[Client] implements [client.Client]
@@ -681,4 +686,64 @@ func (m *Client) DecommissionAccount(ctx context.Context, userRequester client.U
 		return m.BaseClient.DecommissionAccount(ctx, userRequester, progress, id, force)
 	}
 	panic("Client.DecommissionAccount not implemented")
+}
+
+func (m *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error {
+	if m.Pre != nil {
+		err := m.Pre("RotateAccountKey", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "id": id})
+		if err != nil {
+			return err
+		}
+	}
+	if m.Overwrites.RotateAccountKey != nil {
+		return m.Overwrites.RotateAccountKey(ctx, userRequester, progress, id)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.RotateAccountKey(ctx, userRequester, progress, id)
+	}
+	panic("Client.RotateAccountKey not implemented")
+}
+
+func (m *Client) ExportData(ctx context.Context, w io.Writer) error {
+	if m.Pre != nil {
+		err := m.Pre("ExportData", map[string]any{"ctx": ctx, "w": w})
+		if err != nil {
+			return err
+		}
+	}
+	if m.Overwrites.ExportData != nil {
+		return m.Overwrites.ExportData(ctx, w)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ExportData(ctx, w)
+	}
+	panic("Client.ExportData not implemented")
+}
+
+func (m *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
+	if m.Pre != nil {
+		err := m.Pre("ImportData", map[string]any{"ctx": ctx, "r": r, "full": full})
+		if err != nil {
+			return err
+		}
+	}
+	if m.Overwrites.ImportData != nil {
+		return m.Overwrites.ImportData(ctx, r, full)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ImportData(ctx, r, full)
+	}
+	panic("Client.ImportData not implemented")
+}
+
+func (m *Client) MaintainDatabase(ctx context.Context) error {
+	if m.Pre != nil {
+		err := m.Pre("MaintainDatabase", map[string]any{"ctx": ctx})
+		if err != nil {
+			return err
+		}
+	}
+	if m.Overwrites.MaintainDatabase != nil {
+		return m.Overwrites.MaintainDatabase(ctx)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.MaintainDatabase(ctx)
+	}
+	panic("Client.MaintainDatabase not implemented")
 }
