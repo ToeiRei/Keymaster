@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	if err := tui.Run(); err != nil {
+	if err := tui.Run(true); err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}

@@ -27,7 +27,8 @@ type Model struct {
 	titleHandler *windowtitle.TitleHandler
 }
 
-func New(c client.Client) *Model {
+// New creates the root view; test enables the developer "Test" menu.
+func New(c client.Client, test bool) *Model {
 	headerPtr := util.ModelPointer(header.New())
 	footerPtr := util.ModelPointer(footer.New(&BaseKeyMap))
 
@@ -38,7 +39,7 @@ func New(c client.Client) *Model {
 			stack.WithFocusNext(),
 			stack.WithItem(
 				util.ModelPointer(popup.NewInjector(
-					util.ModelPointer(content.New(c)),
+					util.ModelPointer(content.New(c, test)),
 				)),
 				stack.VariableSize(1)),
 			stack.WithItem(footerPtr, footer.SizeConfig),

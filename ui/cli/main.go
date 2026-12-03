@@ -271,7 +271,8 @@ Running without a subcommand will launch the interactive TUI.`,
 			defer func() {
 				_ = client.Close(cmd.Context())
 			}()
-			_ = tui.RunWithClient(client)
+			test, _ := cmd.Flags().GetBool("test")
+			_ = tui.RunWithClient(client, test)
 		},
 	}
 
@@ -328,7 +329,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	cmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file")
 	cmd.PersistentFlags().String("language", "en", `TUI language ("en", "de")`)
 	applyDefaultFlags(cmd)
-
+	cmd.Flags().Bool("test", false, "Show the developer test menu in the TUI")
 	// Add subcommand flags
 	applyDefaultFlags(deployCmd)
 	applyDefaultFlags(rotateKeyCmd)
