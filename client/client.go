@@ -48,6 +48,10 @@ type Client interface {
 
 	UpdateAccount(ctx context.Context, id AccountId, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (Account, error)
 
+	// SetAccountActive enables or disables an account. Inactive accounts are
+	// kept but excluded from ListAccountsDirty, so bulk deploys skip them.
+	SetAccountActive(ctx context.Context, id AccountId, active bool) (Account, error)
+
 	DeleteAccounts(ctx context.Context, ids ...AccountId) error
 
 	IsAccountDirty(ctx context.Context, account Account) (bool, error)
@@ -114,6 +118,7 @@ type Account struct {
 	Serial          int
 	Connector       string // ssh, cisco, ...
 	ConnectorSecret connector.Secret
+	IsActive        bool
 }
 
 func (a Account) String() string {

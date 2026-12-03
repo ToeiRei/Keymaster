@@ -426,6 +426,7 @@ func modelToClientAccount(accountModel db.AccountModel) (client.Account, error) 
 		accountModel.Serial,
 		accountModel.Connector,
 		secret,
+		accountModel.IsActive,
 	}, nil
 }
 
@@ -540,21 +541,15 @@ func (c *Client) ListAccounts(ctx context.Context) ([]client.Account, error) {
 }
 
 func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error) {
-	// var accountModels []*db.AccountModel
-	// err := c.bun.NewSelect().
-	// 	Model(&accountModels).
-	// 	Where("is_dirty = ?", true).
-	// 	Scan(ctx)
-	// if err != nil {
-	// 	return nil, err
-	// }
-
 	accounts, err := c.ListAccounts(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	return slices.Filter(accounts, func(account client.Account) bool {
+		if !account.IsActive {
+			return false
+		}
 		dirty, err := c.IsAccountDirty(ctx, account)
 		return dirty || err != nil
 	}), nil
@@ -638,6 +633,42 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 			{"port", strconv.Itoa(port)},
 			{"connector", connectorKey},
 			{"connectorSecret", auditSecret(connectorSecret)},
+		})
+	})
+	if err != nil {
+		return client.Account{}, err
+	}
+
+	return modelToClientAccount(accountModel)
+}
+
+func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, active bool) (client.Account, error) {
+	accountModel := db.AccountModel{ID: int(id)}
+
+	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		res, err := tx.NewUpdate().
+			Model((*db.AccountModel)(nil)).
+			Set("is_active = ?", active).
+			Where("id = ?", int(id)).
+			Exec(ctx)
+		if err != nil {
+			return err
+		}
+		rowsAffected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if rowsAffected == 0 {
+			return i18n.NewError("errors.client.account_not_found", id)
+		}
+
+		if err := tx.NewSelect().Model(&accountModel).WherePK().Scan(ctx); err != nil {
+			return err
+		}
+
+		return c.writeAuditLog(ctx, tx, "account.set_active", client.AuditLogDetails{
+			{"id", strconv.Itoa(int(id))},
+			{"active", strconv.FormatBool(active)},
 		})
 	})
 	if err != nil {
@@ -896,9 +927,6 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 		Where("(public_key.expires_at IS NULL OR public_key.expires_at > ?)", now).
 		Where("public_key.is_global = ?", false)
 
-	queryStr := query.String()
-	_ = queryStr
-
 	err = query.Scan(ctx)
 	if err != nil {
 		return connector.DeployData{}, err
@@ -930,17 +958,7 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 
 	localRecords := slicest.Map(linkModels, func(linkModel db.LinkModel) connector.DeployRecord {
 		var expiresAt time.Time
-		// if linkModel.ExpiresAt.Valid && linkModel.PublicKey.ExpiresAt.Valid {
-		// 	if linkModel.ExpiresAt.Time.Before(linkModel.PublicKey.ExpiresAt.Time) {
-		// 		expiresAt = linkModel.ExpiresAt.Time
-		// 	} else {
-		// 		expiresAt = linkModel.PublicKey.ExpiresAt.Time
-		// 	}
-		// } else if linkModel.ExpiresAt.Valid {
-		// 	expiresAt = linkModel.ExpiresAt.Time
-		// } else if linkModel.PublicKey.ExpiresAt.Valid {
-		// 	expiresAt = linkModel.PublicKey.ExpiresAt.Time
-		// }
+		// the effective expiry is the earlier of the link's and the key's
 		for _, t := range []sql.NullTime{linkModel.ExpiresAt, linkModel.PublicKey.ExpiresAt} {
 			if t.Valid && (expiresAt.IsZero() || t.Time.Before(expiresAt)) {
 				expiresAt = t.Time
@@ -1228,9 +1246,9 @@ func (c *Client) ConnectorSecretFields(connectorKey string) ([]client.SecretFiel
 }
 
 func (c *Client) OnboardHost(ctx context.Context, host string, port int, accountUsername string, deploymentKey string) (chan client.OnboardHostProgress, error) {
-	panic("not planned")
+	return nil, i18n.NewError("errors.client.not_implemented", "OnboardHost")
 }
 
 func (c *Client) DecommisionAccount(ctx context.Context, id client.AccountId) (chan client.DecommisionAccountProgress, error) {
-	panic("not planned")
+	return nil, i18n.NewError("errors.client.not_implemented", "DecommisionAccount")
 }

@@ -281,7 +281,7 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 	}
 
 	c.accountIdCounter++
-	account := client.Account{Id: c.accountIdCounter, Username: username, Host: host, Port: port, Connector: connectorKey, ConnectorSecret: secret}
+	account := client.Account{Id: c.accountIdCounter, Username: username, Host: host, Port: port, Connector: connectorKey, ConnectorSecret: secret, IsActive: true}
 	c.accounts[account.Id] = account
 
 	_ = c.writeAuditLog("account.create", client.AuditLogDetails{{"account", auditAccount(account)}})
@@ -330,8 +330,23 @@ func (c *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId 
 
 func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error) {
 	return slicest.FilterX(slicest.MapValues(c.accounts), func(account client.Account) (bool, error) {
+		if !account.IsActive {
+			return false, nil
+		}
 		return c.IsAccountDirty(ctx, account)
 	})
+}
+
+func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, active bool) (client.Account, error) {
+	account, ok := c.accounts[id]
+	if !ok {
+		return client.Account{}, fmt.Errorf("account with id %v not found", id)
+	}
+	account.IsActive = active
+	c.accounts[id] = account
+
+	_ = c.writeAuditLog("account.set_active", client.AuditLogDetails{{"account", auditAccount(account)}, {"active", fmt.Sprint(active)}})
+	return account, nil
 }
 
 func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
