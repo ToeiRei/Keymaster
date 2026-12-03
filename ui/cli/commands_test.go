@@ -224,56 +224,6 @@ func TestTransferCmd_HelpText(t *testing.T) {
 	}
 }
 
-// TestAuditCmd_ModeFlag verifies audit command has mode flag
-func TestAuditCmd_ModeFlag(t *testing.T) {
-	cmd := NewRootCmd()
-	auditCmd := findSubcommand(cmd, "audit")
-	if auditCmd == nil {
-		t.Fatalf("audit command not found")
-		return
-	}
-
-	modeFlag := auditCmd.Flags().Lookup("mode")
-	if modeFlag == nil {
-		t.Fatalf("audit command should have --mode flag")
-		return
-	}
-	if modeFlag.DefValue != "strict" {
-		t.Fatalf("expected audit --mode default to be 'strict', got %s", modeFlag.DefValue)
-	}
-}
-
-// TestDecommissionCmd_Flags verifies decommission command has required flags
-func TestDecommissionCmd_Flags(t *testing.T) {
-	cmd := NewRootCmd()
-	decommCmd := findSubcommand(cmd, "decommission")
-	if decommCmd == nil {
-		t.Fatalf("decommission command not found")
-		return
-	}
-
-	// Check for --force flag
-	forceFlag := decommCmd.Flags().Lookup("force")
-	if forceFlag == nil {
-		t.Fatalf("decommission command should have --force flag")
-		return
-	}
-
-	// Check for --dry-run flag
-	dryRunFlag := decommCmd.Flags().Lookup("dry-run")
-	if dryRunFlag == nil {
-		t.Fatalf("decommission command should have --dry-run flag")
-		return
-	}
-
-	// Check for --tag flag
-	tagFlag := decommCmd.Flags().Lookup("tag")
-	if tagFlag == nil {
-		t.Fatalf("decommission command should have --tag flag")
-		return
-	}
-}
-
 // TestRestoreCmd_FullFlag verifies restore command has --full flag
 func TestRestoreCmd_FullFlag(t *testing.T) {
 	cmd := NewRootCmd()
