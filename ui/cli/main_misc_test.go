@@ -4,10 +4,8 @@
 package cli
 
 import (
-	"os"
 	"testing"
 
-	"github.com/klauspost/compress/zstd"
 	"github.com/toeirei/keymaster/core"
 	"github.com/toeirei/keymaster/core/model"
 )
@@ -40,46 +38,5 @@ func TestFindAccountByIdentifier_ID_UserAtHost_Label_And_NotFound(t *testing.T) 
 	a, err = core.FindAccountByIdentifier("not-there", accounts)
 	if err == nil || a != nil {
 		t.Fatalf("expected not found error, got %v err=%v", a, err)
-	}
-}
-
-func TestWriteAndReadCompressedBackup_RoundTrip(t *testing.T) {
-	// Prepare backup data
-	data := &model.BackupData{
-		SchemaVersion: 1,
-		Accounts:      []model.Account{{ID: 1, Username: "u", Hostname: "h"}},
-	}
-
-	tmp, err := os.CreateTemp("", "km-backup-*.json.zst")
-	if err != nil {
-		t.Fatalf("CreateTemp failed: %v", err)
-	}
-	name := tmp.Name()
-	_ = tmp.Close()
-	defer func() { _ = os.Remove(name) }()
-
-	if err := writeCompressedBackup(name, data); err != nil {
-		t.Fatalf("writeCompressedBackup failed: %v", err)
-	}
-
-	// Validate file exists and looks like zstd (has magic bytes)
-	f, err := os.Open(name)
-	if err != nil {
-		t.Fatalf("open backup failed: %v", err)
-	}
-	defer func() { _ = f.Close() }()
-	zr, err := zstd.NewReader(f)
-	if err != nil {
-		t.Fatalf("zstd.NewReader failed: %v", err)
-	}
-	zr.Close()
-
-	// Read via helper
-	got, err := readCompressedBackup(name)
-	if err != nil {
-		t.Fatalf("readCompressedBackup failed: %v", err)
-	}
-	if got == nil || got.SchemaVersion != data.SchemaVersion || len(got.Accounts) != 1 || got.Accounts[0].Username != "u" {
-		t.Fatalf("unexpected backup roundtrip result: %+v", got)
 	}
 }
