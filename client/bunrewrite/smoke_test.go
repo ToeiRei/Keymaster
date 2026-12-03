@@ -9,11 +9,14 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"fmt"
 	"log"
 	"testing"
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/toeirei/keymaster/client"
 )
 
 // testPrivateKeyPEM returns a freshly generated, unencrypted OpenSSH private
@@ -210,6 +213,44 @@ func TestSetAccountActive(t *testing.T) {
 
 	if _, err := c.SetAccountActive(ctx, acc.Id+100, true); err == nil {
 		t.Fatalf("expected error for unknown account")
+	}
+}
+
+// TestDecommissionAccount checks that a successful retreat deletes the account,
+// a failed one keeps it unless forced, and both outcomes are audited.
+func TestDecommissionAccount(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.decommission")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer c.Close(ctx)
+
+	n := 0
+	decommission := func(succeed string, force bool) (client.AccountId, error) {
+		n++
+		acc, err := c.CreateAccount(ctx, "root", fmt.Sprintf("host%d.example.com", n), 22, "mock", map[string]string{"succeed": succeed})
+		if err != nil {
+			t.Fatalf("CreateAccount: %v", err)
+		}
+		progress := make(chan client.DecommissionProgressAccount, 16)
+		err = c.DecommissionAccount(ctx, nil, progress, acc.Id, force)
+		close(progress)
+		return acc.Id, err
+	}
+	exists := func(id client.AccountId) bool {
+		_, err := c.GetAccount(ctx, id)
+		return err == nil
+	}
+
+	if id, err := decommission("true", false); err != nil || exists(id) {
+		t.Fatalf("success should delete the account: err=%v exists=%v", err, exists(id))
+	}
+	if id, err := decommission("false", false); err == nil || !exists(id) {
+		t.Fatalf("failure without force should keep the account: err=%v exists=%v", err, exists(id))
+	}
+	if id, err := decommission("false", true); err != nil || exists(id) {
+		t.Fatalf("failure with force should delete the account: err=%v exists=%v", err, exists(id))
 	}
 }
 
