@@ -616,10 +616,10 @@ connector.ssh.secret.passphrase: "Passphrase"
 connector.ssh.secret.omit_passphrase: "Do not store passphrase (true/false)"
 
 # --- SSH host key trust prompt (choices, shown in the connector choice popup) ---
-connector.ssh.hostkey.unknown.once: "%s is not known yet (%s) - connect once, do not remember"
-connector.ssh.hostkey.unknown.trust: "%s is not known yet (%s) - trust this host key from now on"
-connector.ssh.hostkey.mismatch.once: "HOST KEY OF %s CHANGED to %s - connect once, do not remember"
-connector.ssh.hostkey.mismatch.trust: "HOST KEY OF %s CHANGED to %s - trust the new host key from now on"
+connector.ssh.hostkey.unknown.question: "%s is not known yet.\nHost key fingerprint: %s\nOnly continue if you recognise this fingerprint."
+connector.ssh.hostkey.mismatch.question: "HOST KEY OF %s CHANGED!\nThe host now presents: %s\nThis could be a man-in-the-middle attack."
+connector.ssh.hostkey.once: "Connect once"
+connector.ssh.hostkey.trust: "Trust and remember"
 connector.mock.secret.succeed: "Succeed (true/false)"
 
 # --- Audit log action labels (display-only; stored action codes are unchanged) ---

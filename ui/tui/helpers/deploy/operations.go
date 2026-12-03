@@ -184,8 +184,8 @@ func textRequestForm(prompt fmt.Stringer, requester *userRequester, cancel conte
 // choiceRequestForm shows a choice popup for a [ChoiceRequest]. Selecting an
 // option replies with its index; a trailing Cancel choice aborts the whole
 // operation.
-func choiceRequestForm(choices []fmt.Stringer, requester *userRequester, cancel context.CancelFunc, reopen func() tea.Cmd) tea.Cmd {
-	popupChoices := slicest.MapI(choices, func(i int, label fmt.Stringer) choicepopup.Choice {
+func choiceRequestForm(req ChoiceRequest, requester *userRequester, cancel context.CancelFunc, reopen func() tea.Cmd) tea.Cmd {
+	popupChoices := slicest.MapI(req.Choices, func(i int, label fmt.Stringer) choicepopup.Choice {
 		return choicepopup.Choice{
 			Name: label,
 			Cmd:  tea.Sequence(requester.replyChoiceCmd(i), reopen()),
@@ -196,7 +196,11 @@ func choiceRequestForm(choices []fmt.Stringer, requester *userRequester, cancel 
 		Cmd:         tea.Sequence(cancelCmd(cancel), reopen()),
 		KeyBindings: keys.KeyBindingList{keys.Cancel()},
 	})
-	return choicepopup.Open(i18n.Text("deploy.op_connector_choice"), popupChoices)
+	var question fmt.Stringer = i18n.Text("deploy.op_connector_choice")
+	if req.Question != nil {
+		question = req.Question
+	}
+	return choicepopup.Open(question, popupChoices)
 }
 
 // cancelCmd cancels the operation's context from within a [tea.Cmd].
