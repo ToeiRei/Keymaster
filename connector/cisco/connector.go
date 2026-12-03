@@ -50,3 +50,7 @@ func (c *Connector) VerifyOffline(ctx context.Context, deployData connector.Depl
 func (c *Connector) Decommission(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) error {
 	panic("unimplemented")
 }
+
+func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connector.ConnectionData, credentials *connector.BootstrapCredentials, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.OnboardingSession, error) {
+	panic("unimplemented")
+}

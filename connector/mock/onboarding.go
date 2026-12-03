@@ -1,0 +1,79 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package mock
+
+import (
+	"context"
+	"sync"
+
+	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/ui/i18n"
+)
+
+// BeginOnboarding simulates taking over a host. It succeeds when any
+// credential is given and the host reports two existing keys plus one it
+// cannot represent, so callers can exercise the selection flow.
+func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connector.ConnectionData, credentials *connector.BootstrapCredentials, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.OnboardingSession, error) {
+	defer credentials.Zero()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+
+	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
+	if credentials == nil || !(credentials.UseAgent || len(credentials.PrivateKey) > 0 || len(credentials.Password) > 0) {
+		return nil, i18n.NewError("errors.connector.no_bootstrap_credentials")
+	}
+
+	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.reading_keys")}
+	return &onboardingSession{
+		connector: c,
+		records: []connector.DeployRecord{
+			{Algorithm: "ssh-ed25519", Data: "AAAAC3NzaC1lZDI1NTE5AAAAImockexisting1", Comment: "alice@mock"},
+			{Algorithm: "ssh-ed25519", Data: "AAAAC3NzaC1lZDI1NTE5AAAAImockexisting2", Comment: "bob@mock"},
+		},
+		skipped: []string{`command="backup" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAImockrestricted backup@mock`},
+	}, nil
+}
+
+type onboardingSession struct {
+	mu        sync.Mutex
+	connector *Connector
+	records   []connector.DeployRecord
+	skipped   []string
+	closed    bool
+}
+
+// implements [connector.OnboardingSession]
+var _ connector.OnboardingSession = (*onboardingSession)(nil)
+
+func (s *onboardingSession) ExistingKeys() []connector.DeployRecord {
+	return append([]connector.DeployRecord(nil), s.records...)
+}
+
+func (s *onboardingSession) Skipped() []string { return append([]string(nil), s.skipped...) }
+
+func (s *onboardingSession) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = true
+}
+
+func (s *onboardingSession) Complete(ctx context.Context, records []connector.DeployRecord, systemKeySerial int, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer func() { s.closed = true }()
+	if s.closed {
+		return nil, nil, i18n.NewError("errors.connector.onboarding_closed")
+	}
+	if ctx.Err() != nil {
+		return nil, nil, ctx.Err()
+	}
+
+	progress <- connector.Progress{Progress: 0.5, Status: i18n.Text("connector.status.uploading_keys")}
+	newSecret := &secret{Succeed: true}
+	newCache := &cache{s.connector.hash(connector.DeployData{Records: records, Secret: newSecret, SystemKeySerial: systemKeySerial})}
+
+	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
+	return newSecret, newCache, nil
+}
