@@ -320,6 +320,13 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 			}
 			return nil, false
 		}),
+		// deleting a host retreats from it, so it replaces the plain delete
+		crud.WithListMsgInterceptor(func(msg tea.Msg, ctx crud.ListMsgInterceptorCtx[recordT, recordCreateT, recordUpdateT, recordIdT, filterT]) (tea.Cmd, bool) {
+			if msg, ok := msg.(tea.KeyMsg); ok && key.Matches(msg, keys.Delete()) && ctx.SelectedRecord != nil {
+				return confirmDelete(c, ctx.SelectedRecord.account, util.TeaMsgToCmd(crud.CreateMsgCreated[recordT]{})), true
+			}
+			return nil, false
+		}),
 		crud.WithListAction(
 			func(ctx crud.ListMsgInterceptorCtx[recordT, recordCreateT, recordUpdateT, recordIdT, filterT]) tea.Cmd {
 				if ctx.SelectedRecord == nil {
