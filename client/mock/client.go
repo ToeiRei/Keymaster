@@ -67,9 +67,26 @@ type ClientOverwrites struct {
 	CancelOnboarding      func(id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error
+	CreateAccountTransfer func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, w io.Writer) error
 	ExportData            func(ctx context.Context, w io.Writer) error
 	ImportData            func(ctx context.Context, r io.Reader, full bool) error
 	MaintainDatabase      func(ctx context.Context) error
+}
+
+// CreateAccountTransfer implements client.Client.
+func (m *Client) CreateAccountTransfer(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, w io.Writer) error {
+	if m.Pre != nil {
+		if err := m.Pre("CreateAccountTransfer", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "id": id, "w": w}); err != nil {
+			return err
+		}
+	}
+	if m.Overwrites.CreateAccountTransfer != nil {
+		return m.Overwrites.CreateAccountTransfer(ctx, userRequester, progress, id, w)
+	}
+	if m.BaseClient != nil {
+		return m.BaseClient.CreateAccountTransfer(ctx, userRequester, progress, id, w)
+	}
+	panic("Client.CreateAccountTransfer not implemented")
 }
 
 // *[Client] implements [client.Client]
