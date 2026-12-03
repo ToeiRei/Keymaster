@@ -176,3 +176,40 @@ func TestSmokeCRUD(t *testing.T) {
 		t.Fatalf("UpdatePublicKey not applied: %+v", updated)
 	}
 }
+
+// TestSetAccountActive checks that deactivating an account persists and drops
+// it from the dirty list, so bulk deploys skip it, and that unknown ids fail.
+func TestSetAccountActive(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.set_active")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer c.Close(ctx)
+
+	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "ssh", map[string]string{
+		"private_key": testPrivateKeyPEM(t),
+	})
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	if !acc.IsActive {
+		t.Fatalf("new account should be active: %+v", acc)
+	}
+	if dirty, err := c.ListAccountsDirty(ctx); err != nil || len(dirty) != 1 {
+		t.Fatalf("active account should be dirty: len=%d err=%v", len(dirty), err)
+	}
+
+	acc, err = c.SetAccountActive(ctx, acc.Id, false)
+	if err != nil || acc.IsActive {
+		t.Fatalf("SetAccountActive(false): %+v err=%v", acc, err)
+	}
+	if dirty, err := c.ListAccountsDirty(ctx); err != nil || len(dirty) != 0 {
+		t.Fatalf("inactive account should not be listed as dirty: len=%d err=%v", len(dirty), err)
+	}
+
+	if _, err := c.SetAccountActive(ctx, acc.Id+100, true); err == nil {
+		t.Fatalf("expected error for unknown account")
+	}
+}
+
