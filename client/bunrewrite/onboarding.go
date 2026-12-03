@@ -271,12 +271,12 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 					return err
 				}
 				if err := c.writeAuditLog(ctx, tx, "public_key.create", client.AuditLogDetails{
-					{"id", strconv.Itoa(linked[i].model.ID)},
-					{"algorithm", linked[i].model.Algorithm},
-					{"data", linked[i].model.Data},
-					{"comment", linked[i].model.Comment},
-					{"isGlobal", "false"},
-					{"expiresAt", auditTime(time.Time{})},
+					{Key: "id", Value: strconv.Itoa(linked[i].model.ID)},
+					{Key: "algorithm", Value: linked[i].model.Algorithm},
+					{Key: "data", Value: linked[i].model.Data},
+					{Key: "comment", Value: linked[i].model.Comment},
+					{Key: "isGlobal", Value: "false"},
+					{Key: "expiresAt", Value: auditTime(time.Time{})},
 				}); err != nil {
 					return err
 				}
@@ -288,14 +288,14 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 			keyIds = append(keyIds, client.PublicKeyId(linked[i].model.ID))
 		}
 		return c.writeAuditLog(ctx, tx, "account.onboard", client.AuditLogDetails{
-			{"id", strconv.Itoa(accountModel.ID)},
-			{"username", entry.username},
-			{"host", entry.host},
-			{"port", strconv.Itoa(entry.port)},
-			{"description", description},
-			{"connector", entry.connectorKey},
-			{"importedKeys", auditIds(keyIds)},
-			{"skippedLines", strconv.Itoa(len(entry.session.Skipped()))},
+			{Key: "id", Value: strconv.Itoa(accountModel.ID)},
+			{Key: "username", Value: entry.username},
+			{Key: "host", Value: entry.host},
+			{Key: "port", Value: strconv.Itoa(entry.port)},
+			{Key: "description", Value: description},
+			{Key: "connector", Value: entry.connectorKey},
+			{Key: "importedKeys", Value: auditIds(keyIds)},
+			{Key: "skippedLines", Value: strconv.Itoa(len(entry.session.Skipped()))},
 		})
 	})
 	if err != nil {

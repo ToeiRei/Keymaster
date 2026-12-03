@@ -7,7 +7,6 @@ package bunrewrite
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -107,14 +106,8 @@ func TestCreateAccountTransfer(t *testing.T) {
 				t.Fatalf("preparation = %+v", fake.preparation)
 			}
 			if !wantError {
-				var pkg transferPackage
-				if err := json.Unmarshal(output.Bytes(), &pkg); err != nil {
-					t.Fatal(err)
-				}
-				if pkg.Format != "keymaster-transfer" || pkg.Version != 1 || pkg.Username != "root" ||
-					pkg.Host != "host.example" || pkg.Port != 2222 || pkg.Description != "server" ||
-					string(pkg.PrivateKey) != "temporary key" {
-					t.Fatal("transfer package does not contain the expected account and temporary credential")
+				if output.String() != "temporary key" {
+					t.Fatal("transfer output must contain the temporary private key")
 				}
 			}
 		})

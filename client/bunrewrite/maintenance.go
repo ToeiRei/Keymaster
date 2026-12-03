@@ -51,7 +51,7 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	}
 
 	if err := c.writeAuditLog(ctx, c.bun, "account.rotate_key.requested", client.AuditLogDetails{
-		{"accountId", strconv.Itoa(int(id))},
+		{Key: "accountId", Value: strconv.Itoa(int(id))},
 	}); err != nil {
 		return i18n.WrapError(err, "errors.client.audit_write_failed")
 	}
@@ -59,14 +59,14 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	rotateErr := c.rotateAndStore(ctx, con, account, userRequester, progress)
 
 	details := client.AuditLogDetails{
-		{"accountId", strconv.Itoa(int(id))},
-		{"connection", fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
-		{"connector", account.Connector},
+		{Key: "accountId", Value: strconv.Itoa(int(id))},
+		{Key: "connection", Value: fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
+		{Key: "connector", Value: account.Connector},
 	}
 	if rotateErr != nil {
-		details = append(details, client.AuditLogDetail{"result", "error"}, client.AuditLogDetail{"error", rotateErr.Error()})
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "error"}, client.AuditLogDetail{Key: "error", Value: rotateErr.Error()})
 	} else {
-		details = append(details, client.AuditLogDetail{"result", "success"})
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "success"})
 	}
 	if err := c.writeAuditLog(ctx, c.bun, "account.rotate_key", details); err != nil {
 		return errors.Join(rotateErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
