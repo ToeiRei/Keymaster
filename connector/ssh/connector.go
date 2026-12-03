@@ -300,7 +300,7 @@ func (c *Connector) makeAuthorizedKeys(serial int, internalPublicKey string, rec
 		fmt.Sprintf("# Keymaster Managed Keys (Serial: %d)", serial),
 		fmt.Sprintf("# Managed Key Fingerprint: %s", managedKeyFingerprint),
 		fmt.Sprintf("# Payload Hash: sha256:%s", payloadHash),
-		"# Verify: sha256sum ~/.ssh/authorized_keys | awk '{print $1}'",
+		`# Verify: h=$(sed '1,/^$/d' ~/.ssh/authorized_keys | sed -z 's/\n*$//' | sha256sum | cut -d' ' -f1); grep -q "^# Payload Hash: sha256:$h$" ~/.ssh/authorized_keys && echo "matches" || echo "MODIFIED"`,
 		sshInternalKeyOptions+" "+internalPublicKey+" "+sshInternalKeyComment,
 	)
 
