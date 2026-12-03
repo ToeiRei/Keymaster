@@ -13,7 +13,6 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/popups/formpopup"
 	"github.com/toeirei/keymaster/ui/tui/util"
 	"github.com/toeirei/keymaster/ui/tui/util/keys"
-	"github.com/toeirei/keymaster/util/slicest"
 )
 
 type Choice struct {
@@ -28,19 +27,20 @@ func Open(question fmt.Stringer, choices Choices) tea.Cmd {
 }
 
 func New(question fmt.Stringer, choices Choices) *formpopup.Form[struct{}] {
-	rowOpts := slicest.MapI(choices, func(i int, choice Choice) form.RowOpt[struct{}] {
-		return form.WithItem[struct{}]("choice_"+fmt.Sprint(i), formelement.NewButton(
+	// One button per row so long labels and many choices never overlap.
+	opts := []form.FormOpt[struct{}]{
+		form.WithRowItem[struct{}]("choice_label", formelement.NewLabel(question)),
+		form.WithDefaultRowAlign[struct{}](form.Center),
+	}
+	for i, choice := range choices {
+		opts = append(opts, form.WithRowItem[struct{}]("choice_"+fmt.Sprint(i), formelement.NewButton(
 			choice.Name,
 			formelement.WithButtonAction(func() (tea.Cmd, form.Action) {
 				return tea.Sequence(popup.Close(), choice.Cmd), form.ActionNone
 			}),
 			formelement.WithButtonGlobalKeyBindings(choice.KeyBindings...),
-		))
-	})
-	rowOpts = append(rowOpts, form.WithAlign[struct{}](form.Center))
+		)))
+	}
 
-	return formpopup.New(form.New(
-		form.WithRowItem[struct{}]("choice_label", formelement.NewLabel(question)),
-		form.WithRow(rowOpts...),
-	))
+	return formpopup.New(form.New(opts...))
 }
