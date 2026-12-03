@@ -37,6 +37,12 @@ type Connector interface {
 	// is already authorized there. Nothing on the host is changed until
 	// OnboardingSession.Complete. The credentials are wiped before it returns.
 	BeginOnboarding(ctx context.Context, connectionData ConnectionData, credentials *BootstrapCredentials, userRequester UserRequester, progress chan<- Progress) (OnboardingSession, error)
+
+	// NewBootstrapKey generates a throwaway key for taking over a host by hand:
+	// the user adds authorizedKey to the host and then onboards with privateKey
+	// as BootstrapCredentials.PrivateKey. Onboarding replaces the throwaway key
+	// with a fresh one, so it does not stay on the host.
+	NewBootstrapKey() (privateKey []byte, authorizedKey string, err error)
 }
 
 // BootstrapCredentials are the temporary, memory-only logins used to take over

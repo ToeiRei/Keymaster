@@ -76,6 +76,40 @@ func bootstrapAuthMethods(creds *connector.BootstrapCredentials) ([]ssh.AuthMeth
 	return methods, nil
 }
 
+// newKeyPair generates an unencrypted ed25519 key: the PEM private key, the
+// public key in authorized_keys format without a trailing newline, and a signer
+// for it.
+func newKeyPair() (privatePEM []byte, publicLine string, signer ssh.Signer, err error) {
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, "", nil, i18n.WrapError(err, "errors.connector.generate_key")
+	}
+	block, err := ssh.MarshalPrivateKey(privateKey, "")
+	if err != nil {
+		return nil, "", nil, i18n.WrapError(err, "errors.connector.generate_key")
+	}
+	sshPublicKey, err := ssh.NewPublicKey(publicKey)
+	if err != nil {
+		return nil, "", nil, i18n.WrapError(err, "errors.connector.generate_key")
+	}
+	signer, err = ssh.NewSignerFromKey(privateKey)
+	if err != nil {
+		return nil, "", nil, i18n.WrapError(err, "errors.connector.generate_key")
+	}
+	return pem.EncodeToMemory(block), strings.TrimSuffix(string(ssh.MarshalAuthorizedKey(sshPublicKey)), "\n"), signer, nil
+}
+
+// NewBootstrapKey implements [connector.Connector]. The line carries the same
+// restrictions as the system key, so a pasted bootstrap key can do nothing but
+// SFTP until onboarding replaces it.
+func (c *Connector) NewBootstrapKey() ([]byte, string, error) {
+	privatePEM, publicLine, _, err := newKeyPair()
+	if err != nil {
+		return nil, "", err
+	}
+	return privatePEM, sshInternalKeyOptions + " " + publicLine + " keymaster-bootstrap", nil
+}
+
 // BeginOnboarding implements [connector.Connector].
 func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connector.ConnectionData, credentials *connector.BootstrapCredentials, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.OnboardingSession, error) {
 	defer credentials.Zero()
@@ -206,27 +240,11 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	}
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.generating_key")}
-	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	privatePEM, publicLine, signer, err := newKeyPair()
 	if err != nil {
-		return nil, nil, i18n.WrapError(err, "errors.connector.generate_key")
+		return nil, nil, err
 	}
-	block, err := ssh.MarshalPrivateKey(privateKey, "")
-	if err != nil {
-		return nil, nil, i18n.WrapError(err, "errors.connector.generate_key")
-	}
-	sshPublicKey, err := ssh.NewPublicKey(publicKey)
-	if err != nil {
-		return nil, nil, i18n.WrapError(err, "errors.connector.generate_key")
-	}
-	signer, err := ssh.NewSignerFromKey(privateKey)
-	if err != nil {
-		return nil, nil, i18n.WrapError(err, "errors.connector.generate_key")
-	}
-	newSecret := &secret{
-		PrivateKey: string(pem.EncodeToMemory(block)),
-		PublicKey:  strings.TrimSuffix(string(ssh.MarshalAuthorizedKey(sshPublicKey)), "\n"),
-	}
-
+	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine}
 	content := s.connector.makeAuthorizedKeys(systemKeySerial, newSecret.PublicKey, records)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.uploading_keys")}

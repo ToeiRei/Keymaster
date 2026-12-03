@@ -181,3 +181,18 @@ func TestOnboardingRestoresOriginalWhenNewKeyFails(t *testing.T) {
 		})
 	}
 }
+
+func TestNewBootstrapKey(t *testing.T) {
+	privatePEM, line, err := (&Connector{}).NewBootstrapKey()
+	if err != nil {
+		t.Fatalf("NewBootstrapKey: %v", err)
+	}
+	signer, err := ssh.ParsePrivateKey(privatePEM)
+	if err != nil {
+		t.Fatalf("private key does not parse: %v", err)
+	}
+	pub := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
+	if !strings.Contains(line, pub) || !strings.HasSuffix(line, "keymaster-bootstrap") {
+		t.Fatalf("authorized line does not match the private key: %q", line)
+	}
+}
