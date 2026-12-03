@@ -52,6 +52,23 @@ type Connector interface {
 	NewBootstrapKey() (privateKey []byte, authorizedKey string, err error)
 }
 
+// TransferPreparer is implemented by connectors that can grant temporary
+// access for transferring an account without replacing its existing key.
+type TransferPreparer interface {
+	PrepareTransfer(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) (TransferPreparation, error)
+}
+
+// TransferPreparation owns the connection used to install a temporary key.
+// The caller must either commit it or abort it before discarding it.
+type TransferPreparation interface {
+	// PrivateKey returns the temporary credential. The caller must protect it.
+	PrivateKey() []byte
+	// Commit leaves the temporary key installed and closes the connection.
+	Commit()
+	// Abort restores the original authorized keys and closes the connection.
+	Abort() error
+}
+
 // BootstrapCredentials are the temporary, memory-only logins used to take over
 // a host. They are tried in order: agent, private key, password. They are never
 // persisted, and a connector wipes them (see Zero) as soon as it has used them.
