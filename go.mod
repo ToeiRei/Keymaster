@@ -1,6 +1,6 @@
 module github.com/toeirei/keymaster
 
-go 1.26.3
+go 1.27.4
 
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2
