@@ -74,7 +74,7 @@ func TestExportTransferKey(t *testing.T) {
 func TestTransferCommandUsesClient(t *testing.T) {
 	root := NewRootCmd()
 	cmd := findSubcommand(root, "transfer")
-	if cmd == nil || !isClientOnly(cmd) || findSubcommand(cmd, "create") == nil {
-		t.Fatal("transfer create must be registered as client-only")
+	if cmd == nil || findSubcommand(cmd, "create") == nil {
+		t.Fatal("transfer create must be registered")
 	}
 }

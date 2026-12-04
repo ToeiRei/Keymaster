@@ -16,11 +16,19 @@ import (
 // openClient opens the configured Keymaster client for a command. The caller
 // must close it.
 func openClient(cmd *cobra.Command) (client.Client, error) {
-	c, err := bun.NewBunClient(appConfig, stdlog.New(io.Discard, "", 0), "keymaster cli")
+	c, err := bun.NewBunClient(appConfig, stdlog.New(io.Discard, "", 0), cliAuditReferrer())
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize client: %w", err)
 	}
 	return c, nil
+}
+
+func cliAuditReferrer() string {
+	referrer := sanitizeAuditReferrer(auditReferrer)
+	if referrer == "" {
+		return "keymaster cli"
+	}
+	return referrer
 }
 
 // withClient opens the client for a command, runs fn and closes the client.

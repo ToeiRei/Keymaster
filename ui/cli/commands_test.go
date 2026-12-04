@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"github.com/toeirei/keymaster/core"
 	"github.com/toeirei/keymaster/ui/i18n"
 )
 
@@ -276,86 +275,37 @@ func TestRootCmd_DatabaseFlags(t *testing.T) {
 	}
 }
 
-// TestSetupDefaultServices_DBInitialization verifies DB initialization logic
-func TestSetupDefaultServices_DBInitialization(t *testing.T) {
-	// Reset viper and config globals to avoid cross-test contamination.
-	viper.Reset()
-	cfgFile = ""
-	t.Cleanup(func() {
-		viper.Reset()
-		cfgFile = ""
-	})
-
-	// Create a temporary directory for test database
-	tmp := t.TempDir()
-	dbPath := filepath.Join(tmp, "test.db")
-
-	// Ensure core DB init checks are wired for this test by checking the
-	// presence of the DB file on disk (avoids importing core/db in tests).
-	core.SetDefaultDBIsInitialized(func() bool { _, err := os.Stat(dbPath); return err == nil })
-	t.Cleanup(func() { core.SetDefaultDBIsInitialized(nil) })
-
-	// Set up minimal command with database flags
-	cmd := &cobra.Command{}
-	cmd.Flags().String("database.type", "sqlite", "")
-	cmd.Flags().String("database.dsn", dbPath, "")
-	_ = cmd.Flags().Set("database.type", "sqlite")
-	_ = cmd.Flags().Set("database.dsn", dbPath)
-
-	// Set XDG_CONFIG_HOME to temp dir to avoid config file conflicts
-	oldXDG := os.Getenv("XDG_CONFIG_HOME")
-	_ = os.Setenv("XDG_CONFIG_HOME", tmp)
-	defer func() { _ = os.Setenv("XDG_CONFIG_HOME", oldXDG) }()
-
-	// Call setupDefaultServices
-	err := setupDefaultServices(cmd, []string{})
-	if err != nil {
-		t.Fatalf("setupDefaultServices failed: %v", err)
+func TestRootCmd_StartupDoesNotOpenDatabase(t *testing.T) {
+	for _, path := range [][]string{nil, {"debug"}, {"version"}, {"account", "list"}} {
+		t.Run(strings.Join(path, " "), func(t *testing.T) {
+			viper.Reset()
+			cfgFile = ""
+			t.Cleanup(func() {
+				viper.Reset()
+				cfgFile = ""
+			})
+			tmp := t.TempDir()
+			dbPath := filepath.Join(tmp, "test.db")
+			t.Setenv("XDG_CONFIG_HOME", tmp)
+			t.Setenv("KEYMASTER_DATABASE_TYPE", "sqlite")
+			t.Setenv("KEYMASTER_DATABASE_DSN", dbPath)
+			root := NewRootCmd()
+			cmd, _, err := root.Find(path)
+			if err != nil || cmd == nil {
+				t.Fatalf("find %v: %v", path, err)
+			}
+			if err := root.PersistentPreRunE(cmd, nil); err != nil {
+				t.Fatalf("startup: %v", err)
+			}
+			if appConfig.Database.Dsn != dbPath {
+				t.Fatalf("database configuration = %q, want %q", appConfig.Database.Dsn, dbPath)
+			}
+			if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
+				t.Fatalf("expected no database at %s, stat err: %v", dbPath, err)
+			}
+			_ = i18n.T("test.key")
+		})
 	}
-
-	// Verify DB was initialized
-	if !core.IsDBInitialized() {
-		t.Fatalf("expected DB to be initialized")
-	}
-
-	// Verify i18n was initialized (should not panic)
-	_ = i18n.T("test.key")
-
-	// Reset the package-level store to allow temp cleanup on Windows
-	core.ResetStoreForTests()
-}
-
-// TestRootCmd_TUIPathSkipsLegacyStore verifies the bare `keymaster` invocation
-// (which launches the bunrewrite-backed TUI) never bootstraps the legacy
-// core/db store: doing so replays the legacy SQL migrations over a schema the
-// bun migrator already owns.
-func TestRootCmd_TUIPathSkipsLegacyStore(t *testing.T) {
-	viper.Reset()
-	cfgFile = ""
-	t.Cleanup(func() {
-		viper.Reset()
-		cfgFile = ""
-	})
-
-	tmp := t.TempDir()
-	dbPath := filepath.Join(tmp, "test.db")
-
-	t.Setenv("XDG_CONFIG_HOME", tmp)
-
-	root := NewRootCmd()
-	_ = root.Flags().Set("database.type", "sqlite")
-	_ = root.Flags().Set("database.dsn", dbPath)
-
-	if err := root.PersistentPreRunE(root, []string{}); err != nil {
-		t.Fatalf("root PersistentPreRunE failed: %v", err)
-	}
-
-	if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
-		t.Fatalf("expected no database at %s, stat err: %v", dbPath, err)
-	}
-
-	// i18n is still initialized for the TUI.
-	_ = i18n.T("test.key")
 }
 
 // TestGetConfigPathFromCli_NoFlag verifies config path extraction when flag not set

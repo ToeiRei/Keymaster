@@ -211,7 +211,7 @@ Afterwards, point your configuration at the new database.`,
 				return fmt.Errorf("could not export the current database: %w", err)
 			}
 
-			target, err := bun.NewBunClient(config.Config{Database: config.ConfigDatabase{Type: targetType, Dsn: targetDsn}}, stdlog.New(io.Discard, "", 0), "keymaster cli")
+			target, err := bun.NewBunClient(config.Config{Database: config.ConfigDatabase{Type: targetType, Dsn: targetDsn}}, stdlog.New(io.Discard, "", 0), cliAuditReferrer())
 			if err != nil {
 				return fmt.Errorf("could not open the target database: %w", err)
 			}
@@ -242,9 +242,8 @@ var dbMaintainCmd = &cobra.Command{
 	},
 }
 
-// registerMaintenanceCommands marks the client-only maintenance commands and defines their flags.
+// registerMaintenanceCommands defines maintenance command flags.
 func registerMaintenanceCommands() {
-	markClientOnly(rotateKeyCmd, backupCmd, restoreCmd, migrateCmd, dbMaintainCmd)
 	if rotateKeyCmd.Flags().Lookup("all") == nil {
 		rotateKeyCmd.Flags().Bool("all", false, "Rotate the key of every active account")
 	}

@@ -90,7 +90,6 @@ func exportTransferKey(ctx context.Context, c client.Client, in io.Reader, out, 
 }
 
 func registerTransferCommands() {
-	markClientOnly(transferCmd)
 	if transferCreateCmd.Flags().Lookup("out") == nil {
 		transferCreateCmd.Flags().StringP("out", "o", "", "Write the private key to a new file")
 	}

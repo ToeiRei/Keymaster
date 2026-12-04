@@ -9,14 +9,59 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/config"
 	"golang.org/x/crypto/ssh"
 )
+
+func TestOpenClientAuditReferrer(t *testing.T) {
+	previousConfig, previousReferrer := appConfig, auditReferrer
+	t.Cleanup(func() {
+		appConfig, auditReferrer = previousConfig, previousReferrer
+	})
+	for _, tc := range []struct {
+		name, referrer, want string
+	}{
+		{name: "default", want: "keymaster cli"},
+		{name: "explicit", referrer: "  automation  ", want: "automation"},
+		{name: "limited", referrer: strings.Repeat("x", 256), want: strings.Repeat("x", 255)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := NewRootCmd()
+			if err := root.PersistentFlags().Set("referrer", tc.referrer); err != nil {
+				t.Fatal(err)
+			}
+			appConfig = config.Config{Database: config.ConfigDatabase{Type: "sqlite", Dsn: filepath.Join(t.TempDir(), "audit.db")}}
+			c, err := openClient(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			defer func() {
+				if err := c.Close(ctx); err != nil {
+					t.Errorf("close client: %v", err)
+				}
+			}()
+			alg, data := testKeyParts(t)
+			if _, err := c.CreatePublicKey(ctx, alg+" "+data, "test", false, time.Time{}); err != nil {
+				t.Fatal(err)
+			}
+			logs, err := c.ListAuditLogs(ctx, 0, 0)
+			if err != nil || len(logs) == 0 {
+				t.Fatalf("audit logs = %v, error = %v", logs, err)
+			}
+			if logs[0].Metadata.Referer != tc.want {
+				t.Fatalf("audit referrer = %q, want %q", logs[0].Metadata.Referer, tc.want)
+			}
+		})
+	}
+}
 
 func testSecret(t *testing.T) map[string]string {
 	t.Helper()

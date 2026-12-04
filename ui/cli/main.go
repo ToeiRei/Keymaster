@@ -26,8 +26,6 @@ import (
 	log "github.com/charmbracelet/log"
 	bun "github.com/toeirei/keymaster/client/bunrewrite"
 	"github.com/toeirei/keymaster/config"
-	"github.com/toeirei/keymaster/core"
-	"github.com/toeirei/keymaster/core/deploy"
 	"github.com/toeirei/keymaster/ui/i18n"
 	"github.com/toeirei/keymaster/ui/tui"
 )
@@ -44,16 +42,8 @@ var auditReferrer string
 // TODO should be moved to project root
 var appConfig config.Config
 
-func setupDefaultServices(cmd *cobra.Command, args []string) error {
-	return setupServices(cmd, args, true)
-}
-
-// setupServices loads config and initializes i18n, and - only when
-// initLegacyStore is set - bootstraps the legacy core/db store. The TUI runs
-// entirely on the bunrewrite client, which opens and migrates the database
-// itself; letting core/db migrate the same DSN replays the legacy SQL
-// migrations over a schema bun already owns.
-func setupServices(cmd *cobra.Command, args []string, initLegacyStore bool) error {
+// setupServices loads configuration and initializes i18n.
+func setupServices(cmd *cobra.Command) error {
 	// Load optional config file argument from cli
 	optionalConfigPath, err := getConfigPathFromCli(cmd)
 	if err != nil {
@@ -135,27 +125,6 @@ func setupServices(cmd *cobra.Command, args []string, initLegacyStore bool) erro
 	// Initialize i18n
 	i18n.Init(appConfig.Language)
 
-	if !initLegacyStore {
-		return nil
-	}
-
-	// Initialize the database if not already initialized by tests or earlier setup.
-	if !core.IsDBInitialized() {
-		if err := core.InitDB(appConfig.Database.Type, appConfig.Database.Dsn); err != nil {
-			return i18n.WrapError(err, "config.error_init_db")
-		}
-	}
-
-	// Recover from any previous crashes
-	if err := core.RecoverFromCrash(); err != nil {
-		log.Errorf("Bootstrap recovery error: %v", err)
-	}
-
-	// Start background session reaper
-	core.StartSessionReaper()
-
-	core.SetAuditContext("cli", sanitizeAuditReferrer(auditReferrer))
-
 	return nil
 }
 
@@ -170,29 +139,7 @@ func sanitizeAuditReferrer(referrer string) string {
 // Execute runs the CLI entrypoint. The cmd/keymaster main package should
 // call this function and handle process exit.
 func Execute() error {
-	// Explicitly register package defaults into `core` to avoid relying on
-	// import-order side-effects. This preserves previous behavior while
-	// making wiring explicit for tests and alternative bootstraps.
-	deploy.InitializeDefaults()
-	// Install signal handler for graceful shutdown of bootstrap sessions
-	core.InstallSignalHandler()
-
-	// Set up cleanup store for bootstrap operations
-	defer func() {
-		if err := core.CleanupAllActiveSessions(); err != nil {
-			log.Errorf("Error during final cleanup: %v", err)
-		} else if verbose {
-			log.Info("Bootstrap cleanup complete.")
-		}
-	}()
-
-	rootCmd := NewRootCmd()
-
-	if err := rootCmd.Execute(); err != nil {
-		return err
-	}
-
-	return nil
+	return NewRootCmd().Execute()
 }
 
 func applyDefaultFlags(cmd *cobra.Command) {
@@ -249,7 +196,7 @@ Running without a subcommand will launch the interactive TUI.`,
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
 			logger := stdlog.New(os.Stdout, "[tui] ", stdlog.LstdFlags)
-			client, err := bun.NewBunClient(appConfig, logger, "keymaster cli")
+			client, err := bun.NewBunClient(appConfig, logger, cliAuditReferrer())
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "failed to initialize TUI client: %v\n", err)
 				os.Exit(1)
@@ -262,9 +209,6 @@ Running without a subcommand will launch the interactive TUI.`,
 		},
 	}
 
-	// Assigned after the literal so the closure can recognize the root command
-	// itself - the bare `keymaster` invocation that launches the TUI - and skip
-	// the legacy core/db store for it.
 	cmd.PersistentPreRunE = func(c *cobra.Command, args []string) error {
 		if showVersionFlag {
 			v, commit, date := resolveBuildVersion(nil)
@@ -278,10 +222,7 @@ Running without a subcommand will launch the interactive TUI.`,
 			fmt.Println(compositeVersion)
 			os.Exit(0)
 		}
-		if verbose {
-			core.SetDBDebug(true)
-		}
-		return setupServices(c, args, c != cmd && !isClientOnly(c))
+		return setupServices(c)
 	}
 
 	v, c, d := resolveBuildVersion(nil)
@@ -309,7 +250,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	cmd.AddCommand(keyCmd)
 
 	// Define flags
-	cmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose output (sets -v for DB logs)")
+	cmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose startup output")
 	cmd.PersistentFlags().BoolVarP(&showVersionFlag, "version", "V", false, "Print version and exit")
 	cmd.PersistentFlags().StringVar(&auditReferrer, "referrer", "", "Optional referrer metadata included in audit logs")
 	cmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file")
