@@ -9,6 +9,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -140,5 +141,30 @@ func TestFindAccount_Ambiguous(t *testing.T) {
 	}
 	if acc, err := findAccount(ctx, c, "bob@shared.example"); err != nil || acc.Username != "bob" {
 		t.Fatalf("user@host lookup: %+v err=%v", acc, err)
+	}
+}
+
+func TestFindAccount_Identifiers(t *testing.T) {
+	ctx := context.Background()
+	c := newTestClient(t)
+	want, err := c.CreateAccount(ctx, "alice", "example.com", 22, "web server", "ssh", testSecret(t))
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+
+	for _, identifier := range []string{strconv.Itoa(int(want.Id)), "EXAMPLE.COM", "Alice@Example.Com"} {
+		t.Run(identifier, func(t *testing.T) {
+			got, err := findAccount(ctx, c, identifier)
+			if err != nil || got.Id != want.Id {
+				t.Fatalf("findAccount(%q) = %+v, %v; want ID %d", identifier, got, err, want.Id)
+			}
+		})
+	}
+	for _, identifier := range []string{"999999", "missing.example"} {
+		t.Run(identifier, func(t *testing.T) {
+			if _, err := findAccount(ctx, c, identifier); err == nil {
+				t.Fatalf("findAccount(%q) succeeded for a missing account", identifier)
+			}
+		})
 	}
 }
