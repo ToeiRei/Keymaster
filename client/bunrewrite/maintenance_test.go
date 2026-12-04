@@ -21,7 +21,11 @@ func TestRotateAccountKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
 
 	rotate := func(host, succeed string) (string, error) {
 		acc, err := c.CreateAccount(ctx, "root", host, 22, "", "mock", map[string]string{"succeed": succeed})
@@ -58,7 +62,11 @@ func TestExportImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer src.Close(ctx)
+	defer func() {
+		if err := src.Close(ctx); err != nil {
+			t.Errorf("close source client: %v", err)
+		}
+	}()
 
 	acc, err := src.CreateAccount(ctx, "root", "a.example.com", 22, "web", "mock", map[string]string{"succeed": "true"})
 	if err != nil {
@@ -82,7 +90,11 @@ func TestExportImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer dst.Close(ctx)
+	defer func() {
+		if err := dst.Close(ctx); err != nil {
+			t.Errorf("close destination client: %v", err)
+		}
+	}()
 
 	check := func(label string) {
 		t.Helper()
@@ -128,7 +140,11 @@ func TestMaintainDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
 
 	if err := c.MaintainDatabase(ctx); err != nil {
 		t.Fatalf("MaintainDatabase: %v", err)

@@ -166,7 +166,7 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 	publicKey := client.PublicKey{Id: c.publicKeyIdCounter, Algorithm: algorithm, Data: data, Comment: comment, IsGlobal: isGlobal, ExpiresAt: expiresAt}
 	c.publicKeys[publicKey.Id] = publicKey
 
-	_ = c.writeAuditLog("public_key.create", client.AuditLogDetails{{"publicKey", fmt.Sprintf("%#v", publicKey)}})
+	_ = c.writeAuditLog("public_key.create", client.AuditLogDetails{{Key: "publicKey", Value: fmt.Sprintf("%#v", publicKey)}})
 	return publicKey, nil
 }
 
@@ -239,7 +239,7 @@ func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, pub
 		link.ExpiresAt = expiresAt
 		c.links[key] = link
 
-		_ = c.writeAuditLog("link.update", client.AuditLogDetails{{"link", fmt.Sprintf("%#v", link)}})
+		_ = c.writeAuditLog("link.update", client.AuditLogDetails{{Key: "link", Value: fmt.Sprintf("%#v", link)}})
 		return link, nil
 	}
 	return client.Link{}, fmt.Errorf("link not found: account %v, public key %v", accountId, publicKeyId)
@@ -252,7 +252,7 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 		publicKey.ExpiresAt = expiresAt
 		c.publicKeys[id] = publicKey
 
-		_ = c.writeAuditLog("public_key.update", client.AuditLogDetails{{"publicKey", fmt.Sprintf("%#v", publicKey)}})
+		_ = c.writeAuditLog("public_key.update", client.AuditLogDetails{{Key: "publicKey", Value: fmt.Sprintf("%#v", publicKey)}})
 		return publicKey, nil
 	}
 	return client.PublicKey{}, fmt.Errorf("public key with id %v not found", id)
@@ -267,7 +267,7 @@ func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 
 	for _, id := range ids {
 		delete(c.publicKeys, id)
-		_ = c.writeAuditLog("public_key.delete", client.AuditLogDetails{{"id", fmt.Sprintf("%#v", id)}})
+		_ = c.writeAuditLog("public_key.delete", client.AuditLogDetails{{Key: "id", Value: fmt.Sprintf("%#v", id)}})
 	}
 
 	return nil
@@ -285,7 +285,7 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 	account := client.Account{Id: c.accountIdCounter, Username: username, Host: host, Port: port, Description: description, Connector: connectorKey, ConnectorSecret: secret, IsActive: true}
 	c.accounts[account.Id] = account
 
-	_ = c.writeAuditLog("account.create", client.AuditLogDetails{{"account", auditAccount(account)}})
+	_ = c.writeAuditLog("account.create", client.AuditLogDetails{{Key: "account", Value: auditAccount(account)}})
 	return account, nil
 }
 
@@ -346,7 +346,7 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 	account.IsActive = active
 	c.accounts[id] = account
 
-	_ = c.writeAuditLog("account.set_active", client.AuditLogDetails{{"account", auditAccount(account)}, {"active", fmt.Sprint(active)}})
+	_ = c.writeAuditLog("account.set_active", client.AuditLogDetails{{Key: "account", Value: auditAccount(account)}, {Key: "active", Value: fmt.Sprint(active)}})
 	return account, nil
 }
 
@@ -364,7 +364,7 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 		account.ConnectorSecret = secret
 		c.accounts[id] = account
 
-		_ = c.writeAuditLog("account.update", client.AuditLogDetails{{"account", auditAccount(account)}})
+		_ = c.writeAuditLog("account.update", client.AuditLogDetails{{Key: "account", Value: auditAccount(account)}})
 		return account, nil
 	}
 	return client.Account{}, fmt.Errorf("account with id %v not found", id)
@@ -379,7 +379,7 @@ func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) er
 
 	for _, id := range ids {
 		delete(c.accounts, id)
-		_ = c.writeAuditLog("account.delete", client.AuditLogDetails{{"id", fmt.Sprintf("%#v", id)}})
+		_ = c.writeAuditLog("account.delete", client.AuditLogDetails{{Key: "id", Value: fmt.Sprintf("%#v", id)}})
 	}
 
 	return nil
@@ -400,7 +400,7 @@ func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, pub
 	link := client.Link{AccountId: accountId, PublicKeyId: publicKeyId, ExpiresAt: expiresAt}
 	c.links[linkKey{accountId, publicKeyId}] = link
 
-	_ = c.writeAuditLog("link.create", client.AuditLogDetails{{"link", fmt.Sprintf("%#v", link)}})
+	_ = c.writeAuditLog("link.create", client.AuditLogDetails{{Key: "link", Value: fmt.Sprintf("%#v", link)}})
 	return link, nil
 }
 
@@ -430,7 +430,7 @@ func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, pub
 	}
 
 	delete(c.links, key)
-	_ = c.writeAuditLog("link.delete", client.AuditLogDetails{{"key", fmt.Sprintf("%#v", key)}})
+	_ = c.writeAuditLog("link.delete", client.AuditLogDetails{{Key: "key", Value: fmt.Sprintf("%#v", key)}})
 
 	return nil
 }
@@ -519,7 +519,7 @@ accountLoop:
 		// simulate deploying data to remote
 		c.remoteStates[account.Id] = c.accountDeployCache(account, deployDatas[i])
 
-		_ = c.writeAuditLog("account.deploy", client.AuditLogDetails{{"account", fmt.Sprintf("%#v", account)}})
+		_ = c.writeAuditLog("account.deploy", client.AuditLogDetails{{Key: "account", Value: fmt.Sprintf("%#v", account)}})
 
 		// update accounts deploy cache
 		c.deployCaches[account.Id] = c.remoteStates[account.Id]
@@ -624,7 +624,7 @@ accountLoop:
 			verifyProgress.Accounts[account.Id].Status = i18n.Text("client.status.finished")
 		}
 
-		_ = c.writeAuditLog("account.verify", client.AuditLogDetails{{"account", fmt.Sprintf("%#v", account)}})
+		_ = c.writeAuditLog("account.verify", client.AuditLogDetails{{Key: "account", Value: fmt.Sprintf("%#v", account)}})
 
 		verifyProgress.Accounts[account.Id].Progress = 1
 		progress <- verifyProgress
@@ -717,7 +717,7 @@ func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.U
 	progress <- client.ProgressAccount{Progress: 1, Status: i18n.Text("connector.status.done")}
 	delete(c.accounts, id)
 
-	_ = c.writeAuditLog("account.decommission", client.AuditLogDetails{{"id", fmt.Sprintf("%#v", id)}})
+	_ = c.writeAuditLog("account.decommission", client.AuditLogDetails{{Key: "id", Value: fmt.Sprintf("%#v", id)}})
 	return nil
 }
 
@@ -727,7 +727,7 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	}
 
 	progress <- client.ProgressAccount{Progress: 1, Status: i18n.Text("connector.status.done")}
-	_ = c.writeAuditLog("account.rotate_key", client.AuditLogDetails{{"id", fmt.Sprintf("%#v", id)}})
+	_ = c.writeAuditLog("account.rotate_key", client.AuditLogDetails{{Key: "id", Value: fmt.Sprintf("%#v", id)}})
 	return nil
 }
 

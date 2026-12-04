@@ -60,7 +60,7 @@ a comment, invalid lines and keys whose comment already exists are skipped.
 Use '-' to read from stdin.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		var r io.Reader = cmd.InOrStdin()
+		r := cmd.InOrStdin()
 		if args[0] != "-" {
 			f, err := os.Open(args[0])
 			if err != nil {

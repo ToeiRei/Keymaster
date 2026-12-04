@@ -430,7 +430,11 @@ func accountColumns(t *testing.T, db *bun.DB) []string {
 	if err != nil {
 		t.Fatalf("table_info(accounts): %v", err)
 	}
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			t.Errorf("close rows: %v", err)
+		}
+	}()
 
 	var columns []string
 	for rows.Next() {

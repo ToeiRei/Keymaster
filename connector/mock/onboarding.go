@@ -21,7 +21,7 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 	}
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
-	if credentials == nil || !(credentials.UseAgent || len(credentials.PrivateKey) > 0 || len(credentials.Password) > 0) {
+	if credentials == nil || (!credentials.UseAgent && len(credentials.PrivateKey) == 0 && len(credentials.Password) == 0) {
 		return nil, i18n.NewError("errors.connector.no_bootstrap_credentials")
 	}
 

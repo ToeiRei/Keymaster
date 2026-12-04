@@ -32,7 +32,11 @@ func seedLegacyDatabase(t *testing.T, path string) string {
 	if err != nil {
 		t.Fatalf("open seed connection: %v", err)
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			t.Errorf("close seed connection: %v", err)
+		}
+	}()
 
 	schema, err := os.ReadFile(filepath.Join("db", "legacymigrate", "migrations", "sqlite", "000001_create_initial_tables.up.sql"))
 	if err != nil {
@@ -75,7 +79,11 @@ func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
 
 	accounts, err := c.ListAccounts(ctx)
 	if err != nil {

@@ -52,12 +52,12 @@ func (f syncedTransferFile) Write(p []byte) (int, error) {
 	if err != nil {
 		return n, err
 	}
-	return n, f.File.Sync()
+	return n, f.Sync()
 }
 
 func exportTransferKey(ctx context.Context, c client.Client, in io.Reader, out, status io.Writer, account client.Account, path string) error {
 	var file *os.File
-	var writer io.Writer = out
+	writer := out
 	if path != "" {
 		var err error
 		file, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)

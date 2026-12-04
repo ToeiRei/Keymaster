@@ -28,6 +28,6 @@ func Resolve(key string) (Connector, error) {
 	if connector, ok := connectors[key]; ok {
 		return connector, nil
 	} else {
-		return nil, fmt.Errorf("No registered connector with the key: %s", key)
+		return nil, fmt.Errorf("no registered connector with the key: %s", key)
 	}
 }
