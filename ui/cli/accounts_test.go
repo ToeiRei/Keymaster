@@ -205,7 +205,7 @@ func TestFindAccount_Identifiers(t *testing.T) {
 			}
 		})
 	}
-	for _, identifier := range []string{"999999", "missing.example"} {
+	for _, identifier := range []string{"", "999999", "missing.example"} {
 		t.Run(identifier, func(t *testing.T) {
 			if _, err := findAccount(ctx, c, identifier); err == nil {
 				t.Fatalf("findAccount(%q) succeeded for a missing account", identifier)
