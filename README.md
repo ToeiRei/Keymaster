@@ -126,6 +126,10 @@ keymaster
 
 That's it! The host is now fully managed by Keymaster.
 
+When upgrading an older database, account labels become descriptions. Labels
+already discarded by an earlier upgrade cannot be recovered. Legacy account
+tags are discarded during the upgrade.
+
 ## Usage
 
 ### Transfer an account

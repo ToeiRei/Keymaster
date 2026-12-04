@@ -81,6 +81,30 @@ func tableExists(t *testing.T, db *bun.DB, table string) bool {
 	return true
 }
 
+func TestRestoreAccountLabelsPreservesExistingDescription(t *testing.T) {
+	db := openMemBunDB(t)
+	exec(t, db, `CREATE TABLE accounts (id INTEGER PRIMARY KEY, description TEXT NOT NULL)`)
+	exec(t, db, `INSERT INTO accounts VALUES (1, ''), (2, 'existing')`)
+	exec(t, db, `CREATE TABLE keymaster_legacy_account_labels (account_id INTEGER PRIMARY KEY, label TEXT NOT NULL)`)
+	exec(t, db, `INSERT INTO keymaster_legacy_account_labels VALUES (1, 'old label'), (2, 'old label')`)
+
+	if err := restoreAccountLabelsUp(context.Background(), db); err != nil {
+		t.Fatalf("restore labels: %v", err)
+	}
+	for id, want := range map[int]string{1: "old label", 2: "existing"} {
+		var got string
+		if err := db.QueryRow(`SELECT description FROM accounts WHERE id = ?`, id).Scan(&got); err != nil {
+			t.Fatalf("read description: %v", err)
+		}
+		if got != want {
+			t.Errorf("account %d description = %q, want %q", id, got, want)
+		}
+	}
+	if tableExists(t, db, "keymaster_legacy_account_labels") {
+		t.Error("label staging table should be removed")
+	}
+}
+
 // TestBaselineName_MatchesFirstRegisteredMigration guards bridge.go's by-name
 // lookup: it always targets whichever migration is registered first, so a
 // future reorder or rename can't silently make it target the wrong one.

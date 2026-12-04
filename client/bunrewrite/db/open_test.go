@@ -153,6 +153,36 @@ func TestOpen_FreshDatabase(t *testing.T) {
 	}
 }
 
+func TestOpen_LegacyLabelsSurviveInterruptedBridge(t *testing.T) {
+	conn := openMemSQLite(t)
+	applyLegacyMigrations(t, conn, "000005")
+	if _, err := conn.Exec(`INSERT INTO accounts (id, username, hostname, label) VALUES (1, 'root', 'example.com', 'production')`); err != nil {
+		t.Fatalf("seed account: %v", err)
+	}
+	ctx := context.Background()
+	for range 2 {
+		if err := captureLegacyAccountLabels(ctx, conn, "sqlite"); err != nil {
+			t.Fatalf("capture labels: %v", err)
+		}
+	}
+	if err := legacymigrate.RunMigrations(conn, "sqlite"); err != nil {
+		t.Fatalf("complete legacy migrations: %v", err)
+	}
+	if err := runMigrations(ctx, conn, newBunDB(conn), "sqlite"); err != nil {
+		t.Fatalf("resume migrations: %v", err)
+	}
+	var description string
+	if err := conn.QueryRow(`SELECT description FROM accounts WHERE id = 1`).Scan(&description); err != nil {
+		t.Fatalf("read description: %v", err)
+	}
+	if description != "production" {
+		t.Fatalf("description = %q, want production", description)
+	}
+	if tableExistsSQLite(t, conn, "keymaster_legacy_account_labels") {
+		t.Error("label staging table should be removed after migration")
+	}
+}
+
 func TestOpen_LegacyMidChain(t *testing.T) {
 	conn := openMemSQLite(t)
 	applyLegacyMigrations(t, conn, "000005") // 000001-000004 only
@@ -160,6 +190,7 @@ func TestOpen_LegacyMidChain(t *testing.T) {
 	if _, err := conn.Exec("INSERT INTO accounts (id, username, hostname, is_active, is_dirty) VALUES (1, 'root', 'example.com', 1, 1)"); err != nil {
 		t.Fatalf("seed account: %v", err)
 	}
+
 	if _, err := conn.Exec("INSERT INTO public_keys (id, algorithm, key_data, comment, is_global) VALUES (1, 'ssh-ed25519', 'AAAAdata', 'alice', 0)"); err != nil {
 		t.Fatalf("seed public_key: %v", err)
 	}

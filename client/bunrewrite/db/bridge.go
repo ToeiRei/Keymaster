@@ -64,11 +64,51 @@ func bridgeLegacySchema(ctx context.Context, conn *sql.DB, migrator *migrate.Mig
 		return nil
 	}
 
+	if err := captureLegacyAccountLabels(ctx, conn, dbType); err != nil {
+		return fmt.Errorf("preserving legacy account labels: %w", err)
+	}
+
 	if err := legacymigrate.RunMigrations(conn, dbType); err != nil {
 		return fmt.Errorf("running legacy migrations: %w", err)
 	}
 
 	return markBaselineApplied(ctx, migrator)
+}
+
+// captureLegacyAccountLabels persists labels before the legacy reshape drops
+// them, so an interrupted bridge can resume without losing the values.
+func captureLegacyAccountLabels(ctx context.Context, conn *sql.DB, dbType string) error {
+	var query string
+	switch dbType {
+	case "sqlite":
+		query = `SELECT 1 FROM pragma_table_info('accounts') WHERE name = ?`
+	case "postgres":
+		query = `SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'accounts' AND column_name = $1`
+	case "mysql":
+		query = `SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'accounts' AND column_name = ?`
+	default:
+		return fmt.Errorf("unknown db type: %s", dbType)
+	}
+	var exists int
+	if err := conn.QueryRowContext(ctx, query, "label").Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("checking label column: %w", err)
+	}
+
+	if _, err := conn.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS keymaster_legacy_account_labels (account_id INTEGER PRIMARY KEY, label TEXT NOT NULL)`); err != nil {
+		return fmt.Errorf("creating label staging table: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO keymaster_legacy_account_labels (account_id, label)
+		SELECT a.id, a.label FROM accounts AS a
+		WHERE a.label IS NOT NULL AND a.label <> ''
+		  AND NOT EXISTS (SELECT 1 FROM keymaster_legacy_account_labels AS saved WHERE saved.account_id = a.id)
+	`); err != nil {
+		return fmt.Errorf("saving account labels: %w", err)
+	}
+	return nil
 }
 
 // markBaselineApplied records only the baseline migration as applied,
