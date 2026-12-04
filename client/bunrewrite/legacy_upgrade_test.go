@@ -47,7 +47,7 @@ func seedLegacyDatabase(t *testing.T, path string) string {
 		`CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMP)`,
 		string(schema),
 		`INSERT INTO schema_migrations (version, applied_at) VALUES ('000001_create_initial_tables', CURRENT_TIMESTAMP)`,
-		`INSERT INTO accounts (id, username, hostname, serial, is_active) VALUES (1, 'root', 'example.com', 3, 1)`,
+		`INSERT INTO accounts (id, username, hostname, label, serial, is_active) VALUES (1, 'root', 'example.com', 'production host', 3, 1)`,
 		`INSERT INTO public_keys (id, algorithm, key_data, comment, is_global) VALUES (1, 'ssh-ed25519', 'AAAAC3NzaC1lZDI1NTE5alice', 'alice', 0)`,
 		`INSERT INTO account_keys (account_id, key_id) VALUES (1, 1)`,
 		`INSERT INTO system_keys (serial, public_key, private_key, is_active) VALUES (3, 'ssh-ed25519 AAAAsystem', '` + legacyPrivateKey + `', 1)`,
@@ -95,6 +95,9 @@ func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 	acc := accounts[0]
 	if acc.Username != "root" || acc.Host != "example.com" || acc.Port != 22 {
 		t.Fatalf("account not reshaped: %+v", acc)
+	}
+	if acc.Description != "production host" {
+		t.Fatalf("legacy label not preserved in description: %q", acc.Description)
 	}
 	if acc.Connector != "ssh" {
 		t.Fatalf("connector %q would not resolve", acc.Connector)
