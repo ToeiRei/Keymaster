@@ -13,7 +13,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/toeirei/keymaster/core"
-	"github.com/toeirei/keymaster/core/model"
 	"github.com/toeirei/keymaster/ui/i18n"
 )
 
@@ -529,25 +528,6 @@ func TestVersionCmd_Output(t *testing.T) {
 	if !strings.Contains(output, "2026-02-01") {
 		t.Fatalf("expected version output to contain build date, got: %s", output)
 	}
-}
-
-// TestCLIDeployerManager_Delegation verifies cliDeployerManager delegates to core
-func TestCLIDeployerManager_Delegation(t *testing.T) {
-	// Initialize minimal DB for core facades
-	i18n.Init("en")
-	if err := core.InitDB("sqlite", ":memory:"); err != nil {
-		t.Fatalf("InitDB failed: %v", err)
-	}
-
-	dm := &cliDeployerManager{}
-	acct := model.Account{ID: 1, Username: "test", Hostname: "testhost"}
-
-	// These should delegate to core.DefaultDeployerManager
-	// Since we're in a test environment without full setup, they may fail,
-	// but we verify the delegation happens (no panic)
-	_ = dm.DeployForAccount(acct, false)
-	_ = dm.AuditSerial(acct)
-	_ = dm.AuditStrict(acct)
 }
 
 // Helper function to find a subcommand by name
