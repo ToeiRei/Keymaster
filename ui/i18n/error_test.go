@@ -65,8 +65,8 @@ func TestTAuditAction(t *testing.T) {
 		want string
 	}{
 		{"", "-"},
-		{"__UNKNOWN_ACTION__", "Unknown Action"},        // humanized fallback (uppercase)
-		{"some.unknown.action", "Some Unknown Action"},  // humanized fallback (dotted)
+		{"__UNKNOWN_ACTION__", "Unknown Action"},       // humanized fallback (uppercase)
+		{"some.unknown.action", "Some Unknown Action"}, // humanized fallback (dotted)
 	}
 	for _, tc := range tests {
 		if got := i18n.TAuditAction(tc.code); got != tc.want {

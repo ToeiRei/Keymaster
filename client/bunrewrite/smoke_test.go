@@ -448,4 +448,3 @@ func TestDecommissionAccount(t *testing.T) {
 		t.Fatalf("failure with force should delete the account: err=%v exists=%v", err, exists(id))
 	}
 }
-

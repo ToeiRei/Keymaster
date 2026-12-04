@@ -23,7 +23,7 @@ func TestImportAuthorizedKeys(t *testing.T) {
 		"",
 		alg + " " + data + " alice@laptop",
 		alg + " " + data + " alice@laptop", // duplicate comment
-		alg + " " + data,                    // no comment
+		alg + " " + data,                   // no comment
 		"not a key",
 	}, "\n")
 

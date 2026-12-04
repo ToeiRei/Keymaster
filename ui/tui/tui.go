@@ -32,6 +32,6 @@ func Run(test bool) error {
 // RunWithClient starts the TUI on an existing client. test enables the
 // developer "Test" menu.
 func RunWithClient(cm client.Client, test bool) error {
-	_, err := tea.NewProgram(root.New(cm, test),  tea.WithAltScreen()).Run()
+	_, err := tea.NewProgram(root.New(cm, test), tea.WithAltScreen()).Run()
 	return err
 }
