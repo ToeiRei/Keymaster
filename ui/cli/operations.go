@@ -13,29 +13,6 @@ import (
 	"github.com/toeirei/keymaster/client"
 )
 
-// clientOnlyAnnotation marks commands that run purely on client.Client and so
-// must not bootstrap the legacy core/db store.
-const clientOnlyAnnotation = "keymaster.client-only"
-
-func markClientOnly(cmds ...*cobra.Command) {
-	for _, c := range cmds {
-		if c.Annotations == nil {
-			c.Annotations = map[string]string{}
-		}
-		c.Annotations[clientOnlyAnnotation] = "true"
-	}
-}
-
-// isClientOnly reports whether cmd, or one of its parents, is client-only.
-func isClientOnly(cmd *cobra.Command) bool {
-	for c := cmd; c != nil; c = c.Parent() {
-		if c.Annotations[clientOnlyAnnotation] == "true" {
-			return true
-		}
-	}
-	return false
-}
-
 // accountsOperation is client.Client's DeployAccounts / VerifyAccounts.
 type accountsOperation = func(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccounts, ids ...client.AccountId) error
 
@@ -176,9 +153,8 @@ func selectAccounts(ctx context.Context, c client.Client, args []string, fallbac
 	return fallback(ctx)
 }
 
-// registerOperationCommands marks the client-only commands and defines their flags.
+// registerOperationCommands defines operation command flags.
 func registerOperationCommands() {
-	markClientOnly(keyCmd, accountCmd, deployCmd, auditCmd, decommissionCmd)
 	if decommissionCmd.Flags().Lookup("force") == nil {
 		decommissionCmd.Flags().BoolP("force", "f", false, "Delete the account even if Keymaster cannot be removed from the host")
 		decommissionCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")

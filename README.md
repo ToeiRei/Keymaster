@@ -222,9 +222,8 @@ keymaster decommission user@hostname --force
 
 ### Verbose logging
 
-Keymaster provides a persistent `-v` / `--verbose` flag to enable internal
-verbose debug logging (including database debug messages). This is useful when
-diagnosing deployments or database operations. Examples:
+Keymaster provides a persistent `-v` / `--verbose` flag for startup and
+configuration diagnostics. Examples:
 
 ```sh
 keymaster -v deploy

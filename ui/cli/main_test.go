@@ -13,76 +13,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	log "github.com/charmbracelet/log"
 
 	"github.com/spf13/viper"
-	"github.com/toeirei/keymaster/core"
-	"github.com/toeirei/keymaster/core/deploy"
-	"github.com/toeirei/keymaster/ui/i18n"
 )
-
-// setupTestDB initializes an in-memory SQLite database for isolated testing.
-// It configures viper to use this database and ensures the i18n system is ready.
-func setupTestDB(t *testing.T) {
-	t.Helper()
-
-	// Ensure tests are isolated from any previously loaded configuration.
-	viper.Reset()
-	// Disable background session reaper during tests.
-	t.Setenv("KEYMASTER_DISABLE_SESSION_REAPER", "1")
-
-	// Reset core defaults to avoid cross-test pollution from earlier tests.
-	core.SetDefaultKeyReader(nil)
-	core.SetDefaultKeyLister(nil)
-	core.SetDefaultAccountSerialUpdater(nil)
-	core.SetDefaultKeyImporter(nil)
-	core.SetDefaultAuditWriter(nil)
-	core.SetDefaultAccountManager(nil)
-	core.SetDefaultDBInit(nil)
-	core.SetDefaultDBIsInitialized(nil)
-
-	// Use a unique in-memory SQLite database per test to avoid on-disk file
-	// handles that can cause intermittent cleanup failures on some runners.
-	// Construct a unique in-memory DSN using the TempDir basename so each
-	// test gets an isolated DB instance.
-	tmpDir := t.TempDir()
-	base := fmt.Sprintf("%d_%s", time.Now().UnixNano(), filepath.Base(tmpDir))
-	dsn := fmt.Sprintf("file:%s_keymaster_test?mode=memory&cache=shared", base)
-
-	viper.Set("database.type", "sqlite")
-	viper.Set("database.dsn", dsn)
-	viper.Set("language", "en") // Use a consistent language for tests
-
-	// Initialize i18n and the database
-	i18n.Init("en")
-	// Ensure core defaults (adapters) are wired for this test run. Some
-	// earlier tests may clear global defaults; re-register deploy defaults
-	// to make test behavior deterministic.
-	deploy.InitializeDefaults()
-
-	if err := core.InitDB("sqlite", dsn); err != nil {
-		t.Fatalf("Failed to initialize test database: %v", err)
-	}
-	// Ensure core considers DB initialized during tests.
-	core.SetDefaultDBIsInitialized(func() bool { return true })
-	// Reset injected defaults after test to avoid cross-test pollution.
-	t.Cleanup(func() {
-		core.SetDefaultDBIsInitialized(nil)
-		core.ResetStoreForTests()
-		// Attempt to remove the on-disk DB file repeatedly. On some OSes
-		// (Windows/CI runners) file handles may linger briefly; retrying
-		// removal helps ensure TempDir cleanup succeeds.
-		// This is a best-effort cleanup to reduce intermittent test flakes.
-		for i := 0; i < 10; i++ {
-			if err := os.Remove(dsn); err == nil || os.IsNotExist(err) {
-				break
-			}
-			time.Sleep(200 * time.Millisecond)
-		}
-	})
-}
 
 // executeCommand runs a cobra command with the given arguments and captures its output.
 // It can optionally take an `io.Reader` to mock stdin for interactive commands.
@@ -193,7 +128,9 @@ language: de
 	})
 
 	t.Run("should display keymaster environment variables in debug output", func(t *testing.T) {
-		setupTestDB(t)
+		tmpDir, cleanup := setup(t)
+		defer cleanup()
+		t.Setenv("XDG_CONFIG_HOME", tmpDir)
 		// Set a specific env var to trigger the loop body in debug.go
 		t.Setenv("KEYMASTER_TEST_VAR", "visible")
 		output := executeCommand(t, nil, "debug")

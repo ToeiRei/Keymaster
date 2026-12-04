@@ -93,8 +93,8 @@ func TestMaintenanceCommands(t *testing.T) {
 	root := NewRootCmd()
 	for _, name := range []string{"rotate-key", "backup", "restore", "migrate", "db-maintain"} {
 		c := findSubcommand(root, name)
-		if c == nil || !isClientOnly(c) {
-			t.Errorf("%s should exist and be client-only", name)
+		if c == nil {
+			t.Errorf("%s should exist", name)
 		}
 	}
 	if findSubcommand(root, "rotate-key").Flags().Lookup("all") == nil {

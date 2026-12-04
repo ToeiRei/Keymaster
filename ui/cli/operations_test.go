@@ -70,15 +70,12 @@ func TestRunAccountsOperation(t *testing.T) {
 	})
 }
 
-func TestOperationCommands_ClientOnly(t *testing.T) {
+func TestOperationCommands(t *testing.T) {
 	root := NewRootCmd()
 	for _, name := range []string{"deploy", "audit", "decommission", "key", "account"} {
 		c := findSubcommand(root, name)
 		if c == nil {
 			t.Fatalf("%s not found", name)
-		}
-		if !isClientOnly(c) {
-			t.Errorf("%s should be client-only", name)
 		}
 	}
 	if dc := findSubcommand(root, "decommission"); dc.Flags().Lookup("force") == nil || dc.Flags().Lookup("yes") == nil {

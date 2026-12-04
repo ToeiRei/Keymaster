@@ -160,7 +160,3 @@ func renderSSHConfig(accounts []client.Account, now time.Time) string {
 	}
 	return b.String()
 }
-
-func init() {
-	markClientOnly(showKeysCmd, importCmd, exportSSHConfigCmd)
-}
