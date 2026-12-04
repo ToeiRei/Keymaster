@@ -74,7 +74,7 @@ func SetDefaultAccountManager(a AccountManager) {
 	// Use reflection to detect the concrete type's package path without
 	// importing the deploy package (to avoid cycles).
 	t := reflect.TypeOf(a)
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	// If the concrete type is defined in `core`, or is the internal deploy

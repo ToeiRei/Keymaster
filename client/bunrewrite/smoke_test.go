@@ -45,7 +45,11 @@ func TestSmokeCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
 
 	// account
 	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "", "ssh", map[string]string{
@@ -189,7 +193,11 @@ func TestSetAccountActive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
 
 	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "", "ssh", map[string]string{
 		"private_key": testPrivateKeyPEM(t),
@@ -225,7 +233,11 @@ func TestAccountDescription(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
 
 	secret := map[string]string{"private_key": testPrivateKeyPEM(t)}
 	acc, err := c.CreateAccount(ctx, "root", "10.0.0.5", 22, "mail server", "ssh", secret)
@@ -250,7 +262,11 @@ func TestListOrdering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
 
 	secret := map[string]string{"private_key": testPrivateKeyPEM(t)}
 	for _, h := range []string{"10.0.0.10", "10.0.0.9", "alpha.example"} {
@@ -278,7 +294,11 @@ func TestDeleteRemovesLinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
 
 	acc, err := c.CreateAccount(ctx, "root", "example.com", 22, "", "ssh", map[string]string{
 		"private_key": testPrivateKeyPEM(t),
@@ -325,7 +345,11 @@ func TestOnboarding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
 
 	inspect := func(host string, creds *client.BootstrapCredentials) (client.HostInspection, error) {
 		progress := make(chan client.ProgressAccount, 16)
@@ -419,7 +443,11 @@ func TestDecommissionAccount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
 
 	n := 0
 	decommission := func(succeed string, force bool) (client.AccountId, error) {

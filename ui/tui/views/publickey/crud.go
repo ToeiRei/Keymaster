@@ -96,8 +96,8 @@ func publicKeyToRecord(ctx context.Context, c client.Client, publicKey client.Pu
 func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCreateT, recordUpdateT, recordIdT, filterT] {
 	return crud.New(
 		crud.Texts{
-			i18n.Text("public_key.entity_singular"),
-			i18n.Text("public_key.entity_plural"),
+			EntityNameSingular: i18n.Text("public_key.entity_singular"),
+			EntityNamePlural:   i18n.Text("public_key.entity_plural"),
 		},
 
 		func(record recordT) recordIdT { return record.publicKey.Id },

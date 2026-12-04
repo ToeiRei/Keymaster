@@ -99,7 +99,11 @@ func tableNames(t *testing.T, conn *sql.DB) []string {
 	if err != nil {
 		t.Fatalf("list tables: %v", err)
 	}
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			t.Errorf("close rows: %v", err)
+		}
+	}()
 	return scanStrings(t, rows)
 }
 
@@ -109,7 +113,11 @@ func columnNames(t *testing.T, conn *sql.DB, table string) []string {
 	if err != nil {
 		t.Fatalf("table_info(%s): %v", table, err)
 	}
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			t.Errorf("close rows: %v", err)
+		}
+	}()
 	return scanStrings(t, rows)
 }
 

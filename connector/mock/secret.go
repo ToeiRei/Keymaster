@@ -34,7 +34,7 @@ func (s *secret) Serialize() (string, error) {
 
 func (s *secret) Fields() []connector.SecretField {
 	return []connector.SecretField{
-		{"succeed", i18n.Text("connector.mock.secret.succeed"), strconv.FormatBool(s.Succeed), false, false},
+		{Key: "succeed", Label: i18n.Text("connector.mock.secret.succeed"), Value: strconv.FormatBool(s.Succeed)},
 	}
 }
 

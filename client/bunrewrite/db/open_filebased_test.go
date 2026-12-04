@@ -208,7 +208,11 @@ func TestOpen_FileBackedLegacyStages(t *testing.T) {
 			if err != nil {
 				t.Fatalf("second Open (restart): %v", err)
 			}
-			defer bunDB2.Close()
+			defer func() {
+				if err := bunDB2.Close(); err != nil {
+					t.Errorf("close bunDB2: %v", err)
+				}
+			}()
 			assertBridgedCorrectly(t, bunDB2)
 		})
 	}

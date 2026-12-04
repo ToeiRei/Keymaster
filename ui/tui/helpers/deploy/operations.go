@@ -103,9 +103,7 @@ func runInteractive(parent context.Context, title, noun fmt.Stringer, start acco
 	// last carries the most recent aggregate progress across reopened popups.
 	var last client.ProgressAccounts
 	var leg func(ctx context.Context, pc progresspopup.ProgressChan) tea.Cmd
-	var reopen func() tea.Cmd
-
-	reopen = func() tea.Cmd {
+	reopen := func() tea.Cmd {
 		return progresspopup.Open(
 			progresspopup.Bar,
 			title,

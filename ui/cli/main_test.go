@@ -21,7 +21,6 @@ import (
 	"github.com/toeirei/keymaster/core"
 	"github.com/toeirei/keymaster/core/deploy"
 	"github.com/toeirei/keymaster/ui/i18n"
-	"golang.org/x/crypto/ssh"
 )
 
 // setupTestDB initializes an in-memory SQLite database for isolated testing.
@@ -138,30 +137,6 @@ func executeCommand(t *testing.T, stdin io.Reader, args ...string) string {
 	}
 
 	return buf.String()
-}
-
-// newMockSSHServer creates a basic SSH server config using a key from the given file path.
-func newMockSSHServer(keyPath ...string) (*ssh.ServerConfig, ssh.Signer, error) {
-	// Default to the strong ed25519 key if no path is provided.
-	path := "../../testdata/ssh_host_ed25519_key"
-	if len(keyPath) > 0 {
-		path = keyPath[0]
-	}
-
-	privateKeyBytes, err := os.ReadFile(path)
-	if err != nil {
-		return nil, nil, fmt.Errorf("could not read test private key: %w", err)
-	}
-	privateKey, err := ssh.ParsePrivateKey(privateKeyBytes)
-	if err != nil {
-		return nil, nil, fmt.Errorf("could not parse test private key: %w", err)
-	}
-	config := &ssh.ServerConfig{
-		// No authentication needed, we just need to present the host key.
-		NoClientAuth: true,
-	}
-	config.AddHostKey(privateKey)
-	return config, privateKey, nil
 }
 
 func TestConfigHandling(t *testing.T) {
