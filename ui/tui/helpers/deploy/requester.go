@@ -17,6 +17,7 @@ func newUserRequester(ctx context.Context) *userRequester {
 
 type TextRequest fmt.Stringer
 type TextReply string
+
 // ChoiceRequest asks the user to pick one of Choices, with Question explaining
 // why. A nil Question falls back to a generic prompt.
 type ChoiceRequest struct {

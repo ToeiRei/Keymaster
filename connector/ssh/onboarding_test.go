@@ -122,7 +122,7 @@ func beginTestOnboarding(t *testing.T, h *fakeHost) (connector.OnboardingSession
 // trustFirstContact trusts and pins the host key on first contact.
 type trustFirstContact struct{}
 
-func (trustFirstContact) RequestText(fmt.Stringer) string  { return "" }
+func (trustFirstContact) RequestText(fmt.Stringer) string                { return "" }
 func (trustFirstContact) RequestChoice(fmt.Stringer, []fmt.Stringer) int { return hostKeyTrust }
 
 func TestOnboardingSession(t *testing.T) {
