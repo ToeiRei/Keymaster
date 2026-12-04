@@ -4,54 +4,75 @@
 package main
 
 import (
-	log "github.com/charmbracelet/log"
+	"context"
+	"errors"
+	"fmt"
+	stdlog "log"
 
-	"github.com/toeirei/keymaster/core/db"
+	log "github.com/charmbracelet/log"
+	bun "github.com/toeirei/keymaster/client/bunrewrite"
+	_ "github.com/toeirei/keymaster/connector/mock"
 	"github.com/toeirei/keymaster/ui/i18n"
 )
 
 func main() {
-	dsn := "file:debprobe?mode=memory&cache=shared"
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() (err error) {
+	ctx := context.Background()
 	i18n.Init("en")
-	if _, err := db.New("sqlite", dsn); err != nil {
-		panic(err)
+	c, err := bun.NewDefaultBunClient(stdlog.Default(), "debug export")
+	if err != nil {
+		return fmt.Errorf("open client: %w", err)
+	}
+	defer func() {
+		err = errors.Join(err, c.Close(ctx))
+	}()
+
+	accounts := []struct {
+		username    string
+		host        string
+		description string
+	}{
+		{"user1", "host1.com", "prod-web-1"},
+		{"user2", "host2.com", ""},
+		{"user3", "host3.com", "inactive-host"},
+	}
+	for i, account := range accounts {
+		created, err := c.CreateAccount(ctx, account.username, account.host, 22, account.description, "mock", map[string]string{"succeed": "true"})
+		if err != nil {
+			return fmt.Errorf("create account %s: %w", account.username, err)
+		}
+		if i == len(accounts)-1 {
+			if _, err := c.SetAccountActive(ctx, created.Id, false); err != nil {
+				return fmt.Errorf("deactivate account %s: %w", account.username, err)
+			}
+		}
 	}
 
-	mgr := db.DefaultAccountManager()
-	if mgr == nil {
-		panic("no account manager available")
-	}
-	_, err := mgr.AddAccount("user1", "host1.com", "prod-web-1", "")
+	all, err := c.ListAccounts(ctx)
 	if err != nil {
-		panic(err)
+		return fmt.Errorf("list accounts: %w", err)
 	}
-	_, err = mgr.AddAccount("user2", "host2.com", "", "")
-	if err != nil {
-		panic(err)
+	var activeCount int
+	for _, account := range all {
+		if account.IsActive {
+			activeCount++
+		}
 	}
-	id, err := mgr.AddAccount("user3", "host3.com", "inactive-host", "")
-	if err != nil {
-		panic(err)
-	}
-	_ = db.ToggleAccountStatus(id)
-
-	accs, err := db.GetAllActiveAccounts()
-	if err != nil {
-		panic(err)
-	}
-	log.Infof("active accounts: %d", len(accs))
-	for _, a := range accs {
-		log.Infof("account: %+v", a)
+	log.Infof("active accounts: %d", activeCount)
+	for _, account := range all {
+		if account.IsActive {
+			log.Infof("account: %+v", account)
+		}
 	}
 
-	all, err := db.GetAllAccounts()
-	if err != nil {
-		panic(err)
-	}
 	log.Infof("all accounts: %d", len(all))
-	for _, a := range all {
-		log.Infof("all account: %+v", a)
+	for _, account := range all {
+		log.Infof("all account: %+v", account)
 	}
-
-	// Direct SQL probe removed; use package-level helpers above.
+	return nil
 }
