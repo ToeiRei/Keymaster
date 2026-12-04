@@ -11,9 +11,8 @@ import (
 	"time"
 )
 
-// TestMainRuns ensures that the debug export main() runs without panicking
-// and prints expected summary lines. It captures stdout and verifies output.
-func TestMainRuns(t *testing.T) {
+// TestRun verifies the shared-client probe's active and total account output.
+func TestRun(t *testing.T) {
 	// Capture stderr (charm log writes to stderr)
 	oldOut := os.Stdout
 	oldErr := os.Stderr
@@ -32,8 +31,7 @@ func TestMainRuns(t *testing.T) {
 		close(done)
 	}()
 
-	// Run main (should not call os.Exit)
-	main()
+	err = run()
 
 	// Restore stdout/stderr and close writer so reader finishes
 	_ = w.Close()
@@ -47,15 +45,21 @@ func TestMainRuns(t *testing.T) {
 		t.Fatalf("timeout waiting for main output")
 	}
 
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
 	out := buf.String()
 	if out == "" {
 		t.Fatalf("expected main to print output, got empty string")
 	}
 	// Basic sanity checks
-	if !bytes.Contains(buf.Bytes(), []byte("active accounts:")) {
-		t.Fatalf("expected output to contain 'active accounts:', got %q", out)
+	if !bytes.Contains(buf.Bytes(), []byte("active accounts: 2")) {
+		t.Fatalf("expected two active accounts, got %q", out)
 	}
-	if !bytes.Contains(buf.Bytes(), []byte("all accounts:")) {
-		t.Fatalf("expected output to contain 'all accounts:', got %q", out)
+	if !bytes.Contains(buf.Bytes(), []byte("all accounts: 3")) {
+		t.Fatalf("expected three accounts in total, got %q", out)
+	}
+	if bytes.Count(buf.Bytes(), []byte("user3@host3.com")) != 1 {
+		t.Fatalf("inactive account should appear only in the full list, got %q", out)
 	}
 }
