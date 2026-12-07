@@ -149,7 +149,14 @@ func (a *App) dispatchMouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if ev.Kind == MouseClick {
-		a.focusNode(hit)
+		// only components that take keys take focus; clicking a header or
+		// the key help must not steal it
+		for n := hit; n != nil; n = n.parent {
+			if focusable(n.comp) {
+				a.focusNode(n)
+				break
+			}
+		}
 	}
 	for n := hit; n != nil; n = n.parent {
 		mh, ok := n.comp.(MouseHandler)
@@ -162,6 +169,14 @@ func (a *App) dispatchMouse(msg tea.MouseMsg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+func focusable(c Component) bool {
+	switch c.(type) {
+	case Keyed, KeyEater, Focuser:
+		return true
+	}
+	return false
 }
 
 // hit finds the deepest placed node under x,y; later children win overlaps.
