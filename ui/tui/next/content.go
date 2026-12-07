@@ -41,6 +41,15 @@ type content struct {
 	router *layout.Router
 }
 
+// [content] implements [kit.Component]
+var _ kit.Component = (*content)(nil)
+
+// [content] implements [kit.Container]
+var _ kit.Container = (*content)(nil)
+
+// [content] implements [kit.Keyed]
+var _ kit.Keyed = (*content)(nil)
+
 func newContent(c client.Client, test bool) *content {
 	items := []menu.Item{
 		menu.Entry("dashboard.show", i18n.Text("menu.dashboard")),

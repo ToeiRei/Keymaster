@@ -50,6 +50,24 @@ type Dashboard struct {
 	spinner *widget.Spinner
 }
 
+// [Dashboard] implements [kit.Component]
+var _ kit.Component = (*Dashboard)(nil)
+
+// [Dashboard] implements [kit.Container]
+var _ kit.Container = (*Dashboard)(nil)
+
+// [Dashboard] implements [kit.Keyed]
+var _ kit.Keyed = (*Dashboard)(nil)
+
+// [Dashboard] implements [kit.Handler]
+var _ kit.Handler = (*Dashboard)(nil)
+
+// [Dashboard] implements [kit.Mounter]
+var _ kit.Mounter = (*Dashboard)(nil)
+
+// [Dashboard] implements [kit.Titled]
+var _ kit.Titled = (*Dashboard)(nil)
+
 func New(c client.Client) *Dashboard {
 	return &Dashboard{client: c, spinner: widget.NewSpinner(spinner.Points)}
 }

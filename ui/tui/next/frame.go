@@ -21,6 +21,9 @@ func rule(c *kit.Ctx, w int) string {
 // header needs a field: pointers to zero-size values may compare equal.
 type header struct{ title string }
 
+// [header] implements [kit.Component]
+var _ kit.Component = (*header)(nil)
+
 func (hd *header) Render(c *kit.Ctx, w, h int) string {
 	st := c.Theme()
 	return lipgloss.JoinVertical(lipgloss.Left,
@@ -39,6 +42,12 @@ func headerHeight(remaining, total int) int {
 }
 
 type footer struct{ help *widget.KeyHelp }
+
+// [footer] implements [kit.Component]
+var _ kit.Component = (*footer)(nil)
+
+// [footer] implements [kit.Container]
+var _ kit.Container = (*footer)(nil)
 
 func (f *footer) Children() []kit.Component   { return []kit.Component{f.help} }
 func (f *footer) FocusedChild() kit.Component { return nil }

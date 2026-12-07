@@ -34,6 +34,12 @@ type barButton struct {
 	hidden *bool
 }
 
+// [barButton] implements [form.Element]
+var _ form.Element = (*barButton)(nil)
+
+// [barButton] implements [form.Sizer]
+var _ form.Sizer = (*barButton)(nil)
+
 func (b *barButton) Focusable() bool { return !*b.hidden && b.Button.Focusable() }
 
 func (b *barButton) NaturalWidth() int {

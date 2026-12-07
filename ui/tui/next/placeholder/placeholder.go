@@ -18,6 +18,15 @@ import (
 
 type Page struct{ Name fmt.Stringer }
 
+// [Page] implements [kit.Component]
+var _ kit.Component = (*Page)(nil)
+
+// [Page] implements [kit.Keyed]
+var _ kit.Keyed = (*Page)(nil)
+
+// [Page] implements [kit.Titled]
+var _ kit.Titled = (*Page)(nil)
+
 func New(name fmt.Stringer) *Page { return &Page{name} }
 
 func (p *Page) Title() string { return p.Name.String() }
