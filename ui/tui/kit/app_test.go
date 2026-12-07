@@ -5,6 +5,7 @@ package kit_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -121,7 +122,6 @@ func bind(keyName, help string, do func(c *kit.Ctx) tea.Cmd) kit.Binding {
 
 type loaded struct{}
 type progressed struct{ n int }
-type finished struct{ name string }
 type poke struct{}
 
 func TestAsyncResultReachesViewUnderPopup(t *testing.T) {
@@ -173,7 +173,7 @@ func (w *worker) Mount(c *kit.Ctx) tea.Cmd {
 				return nil
 			}
 		}
-		return finished{w.name}
+		return nil
 	})
 	return tea.Batch(work, w.listen(c))
 }
@@ -191,9 +191,12 @@ func (w *worker) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case progressed:
 		w.seen++
+		// resolve after the last report, so no report can trail the result
+		if msg.n == w.steps-1 {
+			c.Resolve(w.name)
+			return nil
+		}
 		return w.listen(c)
-	case finished:
-		c.Resolve(msg.name)
 	}
 	return nil
 }
@@ -517,5 +520,21 @@ func TestClickBesidePopupRunsDismiss(t *testing.T) {
 	h.Click(0, 0)
 	if h.App.Layers() != 1 || fallbackRan {
 		t.Fatalf("popup without dismiss binding must stay; fallback must not run: layers=%d fallback=%v", h.App.Layers(), fallbackRan)
+	}
+}
+
+func TestOpenForDeliversNilAsZeroValue(t *testing.T) {
+	got, called := errors.New("unset"), false
+	popup := &box{text: "popup", bindings: func(*kit.Ctx) []kit.Binding {
+		return []kit.Binding{{Key: key.NewBinding(key.WithKeys("enter")), Do: func(c *kit.Ctx) tea.Cmd { c.Resolve(nil); return nil }}}
+	}}
+	opener := &box{text: "page", mount: func(c *kit.Ctx) tea.Cmd {
+		kit.OpenFor(c, popup, func(err error) tea.Cmd { got, called = err, true; return nil })
+		return nil
+	}}
+	h := kittest.New(t, opener)
+	h.Press("enter")
+	if !called || got != nil || h.App.Layers() != 0 {
+		t.Fatalf("nil error not delivered: called=%v err=%v layers=%d", called, got, h.App.Layers())
 	}
 }
