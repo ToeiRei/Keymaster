@@ -139,7 +139,9 @@ func submitHost(c client.Client, m method, in hostForm, host string, port int, u
 		return choicepopup.Open(
 			i18n.Text("onboarding.manual_instructions", user, host, bootstrap.AuthorizedKey),
 			choicepopup.Choices{
-				{Name: i18n.Text("onboarding.btn_connect"), Cmd: inspect(c, host, port, user, description, done, &client.BootstrapCredentials{PrivateKey: bootstrap.PrivateKey})},
+				{Name: i18n.Text("onboarding.btn_connect"), Cmd: func() tea.Msg {
+					return inspect(c, host, port, user, description, done, &client.BootstrapCredentials{PrivateKey: bootstrap.PrivateKey})()
+				}},
 				{Name: i18n.Text("crud.btn_cancel"), KeyBindings: keys.KeyBindingList{keys.Cancel()}},
 			},
 		), true
