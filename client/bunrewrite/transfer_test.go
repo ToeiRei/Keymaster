@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,6 +121,24 @@ func TestCreateAccountTransfer(t *testing.T) {
 			}
 			if !tc.prepareFail && (fake.expiresAt.Before(start.Add(time.Hour)) || fake.expiresAt.After(time.Now().Add(time.Hour))) {
 				t.Fatalf("expiresAt = %v, want one hour from now", fake.expiresAt)
+			}
+			logs, err := c.ListAuditLogs(ctx, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := slices.IndexFunc(logs, func(l client.AuditLog) bool { return l.Action == "account.transfer" })
+			if result < 0 {
+				t.Fatalf("no account.transfer audit log in %+v", logs)
+			}
+			details := map[string]string{}
+			for _, d := range logs[result].Details {
+				details[d.Key] = d.Value
+			}
+			if wantResult := map[bool]string{true: "error", false: "success"}[wantError]; details["result"] != wantResult || details["expiresAt"] == "" {
+				t.Fatalf("audit details = %v, want result %s", details, wantResult)
+			}
+			if (details["cleanup"] == "failed") != tc.abortFail {
+				t.Fatalf("audit details = %v, cleanup failure must be recorded", details)
 			}
 			if !wantError {
 				if output.String() != "temporary key" {

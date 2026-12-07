@@ -53,12 +53,37 @@ func (c *Client) CreateAccountTransfer(ctx context.Context, requester client.Use
 		return i18n.WrapError(err, "errors.client.audit_write_failed")
 	}
 
+	cleanupFailed, transferErr := c.transferAccount(ctx, preparer, data, account, expiresAt, requester, progress, w)
+
+	details := client.AuditLogDetails{
+		{Key: "accountId", Value: strconv.Itoa(int(id))},
+		{Key: "connection", Value: fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
+		{Key: "connector", Value: account.Connector},
+		{Key: "expiresAt", Value: auditTime(expiresAt)},
+	}
+	if transferErr != nil {
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "error"}, client.AuditLogDetail{Key: "error", Value: transferErr.Error()})
+		if cleanupFailed {
+			details = append(details, client.AuditLogDetail{Key: "cleanup", Value: "failed"})
+		}
+	} else {
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "success"})
+	}
+	if err := c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "account.transfer", details); err != nil {
+		return errors.Join(transferErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
+	}
+	return transferErr
+}
+
+// transferAccount installs the temporary key, writes it to w and deactivates
+// the account. cleanupFailed reports that the key may still be on the target.
+func (c *Client) transferAccount(ctx context.Context, preparer connector.TransferPreparer, data connector.DeployData, account client.Account, expiresAt time.Time, requester client.UserRequester, progress chan<- client.ProgressAccount, w io.Writer) (cleanupFailed bool, err error) {
 	var preparation connector.TransferPreparation
 	forwardProgress(progress, func(p chan<- connector.Progress) {
 		preparation, err = preparer.PrepareTransfer(ctx, data, accountConnectionData(account), expiresAt, requester, p)
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	key := preparation.PrivateKey()
@@ -69,14 +94,14 @@ func (c *Client) CreateAccountTransfer(ctx context.Context, requester client.Use
 		_, err = io.Copy(w, bytes.NewReader(key))
 	}
 	if err == nil {
-		_, err = c.SetAccountActive(ctx, id, false)
+		_, err = c.SetAccountActive(ctx, account.Id, false)
 	}
 	if err != nil {
 		if abortErr := preparation.Abort(); abortErr != nil {
-			err = errors.Join(err, fmt.Errorf("could not remove the temporary transfer key: %w", abortErr))
+			return true, errors.Join(err, fmt.Errorf("could not remove the temporary transfer key: %w", abortErr))
 		}
-		return err
+		return false, err
 	}
 	preparation.Commit()
-	return nil
+	return false, nil
 }
