@@ -63,6 +63,8 @@ func newContent(c client.Client, test bool) *content {
 			menu.Entry("test.progress.spinner", i18n.RawText("Progress Spinner")),
 			menu.Entry("test.progress.bar", i18n.RawText("Progress Bar")),
 			menu.Entry("test.progress.stacked", i18n.RawText("Stacked Progress")),
+			menu.Entry("test.form", i18n.RawText("Form")),
+			menu.Entry("test.crud", i18n.RawText("CRUD")),
 		))
 	}
 
@@ -123,6 +125,10 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "test.progress.stacked":
 		progress.Open(c, progress.Bar, i18n.RawText("Lower: keeps running"), sleepWork(80*time.Millisecond, 50), done(c), progress.Cancellable())
 		progress.Open(c, progress.Spinner, i18n.RawText("Upper: closes first"), sleepWork(2*time.Second, 1), func(error) tea.Cmd { return nil })
+	case "test.form":
+		openDemoForm(c)
+	case "test.crud":
+		ct.router.Push(newDemoCrud())
 	default:
 		ct.router.Push(placeholder.New(item.Name))
 	}

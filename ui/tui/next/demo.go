@@ -1,0 +1,154 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package next
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/toeirei/keymaster/i18n"
+	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/ui/tui/kit/form"
+	"github.com/toeirei/keymaster/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/ui/tui/next/crud"
+	"github.com/toeirei/keymaster/ui/tui/next/popups/choose"
+	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
+)
+
+// Test menu demos for the form and crud packages.
+
+type demoData struct {
+	Name    string `form:"name"`
+	Secret  string `form:"secret"`
+	Notes   string `form:"notes"`
+	Color   string `form:"color"`
+	Enabled bool   `form:"enabled"`
+}
+
+func demoRows() []form.Row {
+	colors := []string{"red", "green", "blue"}
+	return []form.Row{
+		form.Item("name", form.NewText(i18n.RawText("Name"), i18n.RawText("required"))),
+		form.Item("secret", form.NewText(i18n.RawText("Secret"), i18n.RawText("masked")).Password()),
+		form.Item("notes", form.NewTextArea(i18n.RawText("Notes"), i18n.RawText("several lines"), 2, 5)),
+		form.Item("color", form.NewPicker(i18n.RawText("Color"), func(c *kit.Ctx, current string, set func(string)) tea.Cmd {
+			choose.Open(c, i18n.RawText("Color"), colors, func(s string) string { return s }, slices.Index(colors, current),
+				func(s string) tea.Cmd { set(s); return nil })
+			return nil
+		}, func(s string) string {
+			if s == "" {
+				return i18n.T("crud.none")
+			}
+			return s
+		})),
+		form.Item("enabled", form.NewCheckbox(i18n.RawText("Enabled"))),
+	}
+}
+
+func openDemoForm(c *kit.Ctx) {
+	f := form.New[demoData](append(demoRows(), form.Line(
+		form.F("_cancel", form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel())),
+		form.F("_submit", form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save())),
+	))...)
+	f.WindowTitle = i18n.RawText("Form")
+	f.Compact = true
+	f.DiscardGuard = crud.DiscardGuard
+	f.OnCancel = func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }
+	f.OnSubmit = func(c *kit.Ctx, d demoData, err error) tea.Cmd {
+		if err == nil && d.Name == "" {
+			err = errors.New("name is required")
+		}
+		if err != nil {
+			message.Open(c, message.Error, i18n.RawText(err.Error()), nil)
+			return nil
+		}
+		c.Close()
+		message.Open(c, message.Success, i18n.RawText(fmt.Sprintf("%+v", d)), nil)
+		return nil
+	}
+	c.Open(f)
+}
+
+type demoRecord struct {
+	ID int
+	demoData
+}
+
+type demoStore struct {
+	mu   sync.Mutex
+	recs []demoRecord
+	next int
+}
+
+func (s *demoStore) wait(ctx context.Context) error {
+	select {
+	case <-time.After(400 * time.Millisecond):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
+	s := &demoStore{recs: []demoRecord{{1, demoData{Name: "alpha", Color: "red", Enabled: true}}}, next: 1}
+	save := func(ctx context.Context, id int, d demoData) (demoRecord, error) {
+		if err := s.wait(ctx); err != nil {
+			return demoRecord{}, err
+		}
+		if strings.TrimSpace(d.Name) == "" {
+			return demoRecord{}, errors.New("name is required")
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if id == 0 {
+			s.next++
+			id = s.next
+			s.recs = append(s.recs, demoRecord{id, d})
+		}
+		i := slices.IndexFunc(s.recs, func(r demoRecord) bool { return r.ID == id })
+		s.recs[i] = demoRecord{id, d}
+		return s.recs[i], nil
+	}
+	return crud.New(&crud.Config[demoRecord, demoData, demoData, int]{
+		Singular: i18n.RawText("Demo record"),
+		Plural:   i18n.RawText("Demo records"),
+		ID:       func(r demoRecord) int { return r.ID },
+		List: func(ctx context.Context) ([]demoRecord, error) {
+			if err := s.wait(ctx); err != nil {
+				return nil, err
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return slices.Clone(s.recs), nil
+		},
+		Create: func(ctx context.Context, d demoData) (demoRecord, error) { return save(ctx, 0, d) },
+		Update: save,
+		Delete: func(ctx context.Context, id int) error {
+			if err := s.wait(ctx); err != nil {
+				return err
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.recs = slices.DeleteFunc(s.recs, func(r demoRecord) bool { return r.ID == id })
+			return nil
+		},
+		Columns: []widget.Column[demoRecord]{
+			{Title: i18n.RawText("ID"), Width: 4, Value: func(r demoRecord) string { return fmt.Sprint(r.ID) }},
+			{Title: i18n.RawText("Name"), Value: func(r demoRecord) string { return r.Name }},
+			{Title: i18n.RawText("Color"), Width: 8, Value: func(r demoRecord) string { return r.Color }},
+			{Title: i18n.RawText("Enabled"), Width: 8, Value: func(r demoRecord) string { return fmt.Sprint(r.Enabled) }},
+		},
+		CreateRows: demoRows,
+		UpdateRows: demoRows,
+		ToUpdate:   func(r demoRecord) demoData { return r.demoData },
+		Duplicate:  func(r demoRecord) demoData { d := r.demoData; d.Name += " (copy)"; return d },
+	})
+}
