@@ -23,7 +23,9 @@ func confirmDelete(c client.Client, account client.Account, reload tea.Cmd) tea.
 		i18n.Text("account.decommission.confirm", account.String()),
 		choicepopup.Choices{
 			{Name: i18n.Text("crud.btn_cancel"), KeyBindings: keys.KeyBindingList{keys.Cancel()}},
-			{Name: i18n.Text("account.decommission.btn_delete"), Cmd: decommission(c, account, reload)},
+			{Name: i18n.Text("account.decommission.btn_delete"), Cmd: func() tea.Msg {
+				return decommission(c, account, reload)()
+			}},
 		},
 	)
 }
@@ -42,15 +44,22 @@ func decommission(c client.Client, account client.Account, reload tea.Cmd) tea.C
 			case cancelled:
 				return messagepopup.Open(messagepopup.Warning, i18n.Text("deploy.op_cancelled"), reload)
 			case err != nil:
-				return choicepopup.Open(
-					i18n.Text("account.decommission.failed", account.String(), err),
-					choicepopup.Choices{
-						{Name: i18n.Text("crud.btn_cancel"), Cmd: reload, KeyBindings: keys.KeyBindingList{keys.Cancel()}},
-						{Name: i18n.Text("account.decommission.btn_anyway"), Cmd: deleteAnyway(c, account, reload)},
-					},
-				)
+				return decommissionFailed(c, account, err, reload)
 			}
 			return reload
+		},
+	)
+}
+
+// decommissionFailed offers to delete the account without cleaning up its target.
+func decommissionFailed(c client.Client, account client.Account, err error, reload tea.Cmd) tea.Cmd {
+	return choicepopup.Open(
+		i18n.Text("account.decommission.failed", account.String(), err),
+		choicepopup.Choices{
+			{Name: i18n.Text("crud.btn_cancel"), Cmd: reload, KeyBindings: keys.KeyBindingList{keys.Cancel()}},
+			{Name: i18n.Text("account.decommission.btn_anyway"), Cmd: func() tea.Msg {
+				return deleteAnyway(c, account, reload)()
+			}},
 		},
 	)
 }
