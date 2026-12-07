@@ -750,6 +750,7 @@ keys.prev_page: "ǣrra tramet"
 keys.next_page: "nēxt tramet"
 keys.links: "bendas"
 keys.toggle: "ġeƿendan"
+keys.reload: "eft hladan"
 keys.import: "inbringan"
 
 # --- CRUD-timber (æt dǣde; %s is þæs þinges nama) ---

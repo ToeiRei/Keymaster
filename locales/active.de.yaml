@@ -806,6 +806,7 @@ keys.prev_page: "Vorherige Seite"
 keys.next_page: "Nächste Seite"
 keys.links: "Verknüpfungen"
 keys.toggle: "Umschalten"
+keys.reload: "Neu laden"
 keys.import: "Importieren"
 
 # --- CRUD-Rahmenwerk (zur Laufzeit; %s ist der Entitätsname) ---
