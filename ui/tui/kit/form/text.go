@@ -104,7 +104,7 @@ func (t *Text) Focused(*kit.Ctx) { t.input.Focus() }
 func (t *Text) Blurred(*kit.Ctx) { t.input.Blur() }
 
 func (t *Text) NaturalWidth() int {
-	return max(ansi.StringWidth(str(t.Label)), ansi.StringWidth(str(t.Placeholder))+3, ansi.StringWidth(t.input.Value())+4, 10)
+	return max(ansi.StringWidth(str(t.Label)), ansi.StringWidth(str(t.Placeholder))+3, ansi.StringWidth(t.input.Value())+4, 24)
 }
 
 func (t *Text) Bindings(c *kit.Ctx) []kit.Binding {
@@ -179,6 +179,10 @@ func (t *TextArea) Reset()          { t.area.Reset() }
 func (t *TextArea) Focusable() bool { return !t.Disabled }
 
 func (t *TextArea) Focused(*kit.Ctx) { t.area.Focus() }
+
+func (t *TextArea) NaturalWidth() int {
+	return max(ansi.StringWidth(str(t.Label)), ansi.StringWidth(str(t.Placeholder))+3, 32)
+}
 func (t *TextArea) Blurred(*kit.Ctx) { t.area.Blur() }
 
 // Bindings leave the area with the arrows only from its first or last line.
