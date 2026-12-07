@@ -38,7 +38,7 @@ func (p *Popup[T]) Children() []kit.Component   { return []kit.Component{p.list}
 func (p *Popup[T]) FocusedChild() kit.Component { return p.list }
 
 func (p *Popup[T]) Bindings(c *kit.Ctx) []kit.Binding {
-	return []kit.Binding{{Key: keys.Close(), Do: func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }}}
+	return []kit.Binding{{Key: keys.Close(), Do: func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }, Dismiss: true}}
 }
 
 func (p *Popup[T]) Render(c *kit.Ctx, w, h int) string {

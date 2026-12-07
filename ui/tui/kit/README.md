@@ -107,6 +107,12 @@ keys (`Keyed`, `KeyEater` or `Focuser`), so clicking a header or the help does
 not steal focus. Events bubble from the deepest hit to the root until a
 `HandleMouse` returns true.
 
+A left click beside the topmost popup or on its frame runs the first binding
+marked `Dismiss: true` on the popup's focus path (`widget.Button.Dismiss` for
+buttons). Message, choose and cancellable progress popups mark their esc
+action; popups without one ignore the click. Capture and fallback bindings
+never count as dismiss actions.
+
 ## Themes and i18n
 
 `kit.WithTheme(t)` sets the initial theme, `App.SetTheme(t)` switches it. The

@@ -17,6 +17,7 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/ui/tui/next"
+	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/progress"
 )
 
@@ -202,5 +203,39 @@ func TestProgressCancel(t *testing.T) {
 	h.Press("esc")
 	if h.App.Layers() != 0 || result == nil {
 		t.Fatalf("cancel: layers=%d result=%v", h.App.Layers(), result)
+	}
+}
+
+func TestClickBesideClosesOrCancelsPopups(t *testing.T) {
+	var cancelled error
+	page := &opener{open: func(c *kit.Ctx) {
+		progress.Open(c, progress.Spinner, i18n.RawText("sticky"), func(ctx context.Context, _ progress.Report) error {
+			<-ctx.Done()
+			return nil
+		}, func(error) tea.Cmd { return nil })
+		progress.Open(c, progress.Spinner, i18n.RawText("cancel me"), func(ctx context.Context, _ progress.Report) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}, func(err error) tea.Cmd { cancelled = err; return nil }, progress.Cancellable())
+		message.Open(c, message.Info, i18n.RawText("hello"), nil)
+	}}
+	h := kittest.New(t, page)
+	if h.App.Layers() != 3 {
+		t.Fatalf("layers: %d", h.App.Layers())
+	}
+	h.View()
+	h.Click(0, 0)
+	if h.App.Layers() != 2 {
+		t.Fatalf("message popup should close: layers=%d", h.App.Layers())
+	}
+	h.View()
+	h.Click(0, 0)
+	if h.App.Layers() != 1 || cancelled == nil {
+		t.Fatalf("cancellable progress should be cancelled: layers=%d err=%v", h.App.Layers(), cancelled)
+	}
+	h.View()
+	h.Click(0, 0)
+	if h.App.Layers() != 1 {
+		t.Fatalf("non-cancellable progress must stay open")
 	}
 }
