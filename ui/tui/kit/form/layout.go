@@ -88,30 +88,46 @@ func (f *Form[T]) layoutRow(r Row, w int) (xs, ws []int) {
 	if n == 0 {
 		return nil, nil
 	}
-	avail := max(0, w-gap*(n-1))
+	// fields reporting a natural width of 0 are hidden: no width, no gap
+	nat := make([]int, n)
+	sized := make([]bool, n)
+	slots, needed := 0, 0
+	for i, fd := range r.Fields {
+		if s, ok := fd.Elem.(Sizer); ok {
+			nat[i], sized[i] = s.NaturalWidth(), true
+		}
+		if !sized[i] || nat[i] > 0 {
+			slots++
+		}
+		needed += nat[i]
+	}
+	avail := max(0, w-gap*max(0, slots-1))
 	align := f.align(r)
 	ws = make([]int, n)
-	// stretch: natural widths plus an even share of the rest, or even shares
-	// if the naturals do not fit
-	needed := 0
-	for _, fd := range r.Fields {
-		needed += natural(fd.Elem, 0)
-	}
+	// natural widths if they fit, the rest shared evenly (stretch) or among
+	// fields without a natural width; otherwise even shares
+	fits := needed <= avail
 	rest := avail
-	if align == Stretch && needed <= avail {
-		rest = avail - needed
+	if fits {
+		rest -= needed
 	}
-	used := 0
-	for i, fd := range r.Fields {
-		share := rest / (n - i)
+	used, slot := 0, 0
+	for i := range r.Fields {
+		if sized[i] && nat[i] == 0 {
+			continue
+		}
+		share := rest / (slots - slot)
 		rest -= share
+		slot++
 		switch {
-		case align == Stretch && needed <= avail:
-			ws[i] = natural(fd.Elem, 0) + share
-		case align == Stretch:
+		case fits && (align == Stretch || !sized[i]):
+			ws[i] = nat[i] + share
+		case fits:
+			ws[i] = nat[i]
+		case align == Stretch || !sized[i]:
 			ws[i] = share
 		default:
-			ws[i] = min(share, natural(fd.Elem, share))
+			ws[i] = min(share, nat[i])
 		}
 		used += ws[i]
 	}
@@ -147,18 +163,62 @@ func (f *Form[T]) layoutRow(r Row, w int) (xs, ws []int) {
 	return xs, ws
 }
 
+// lines splits wrapping rows that do not fit into w into several rows.
+func (f *Form[T]) lines(w int) []Row {
+	rows := make([]Row, 0, len(f.rows))
+	for _, r := range f.rows {
+		if !r.Wrap {
+			rows = append(rows, r)
+			continue
+		}
+		line := Row{Align: r.Align}
+		width := 0
+		for i, fd := range r.Fields {
+			nat := natural(fd.Elem, defaultWidth)
+			if fd.Group {
+				// the whole group, so it moves to a new line together
+				nat = 0
+				for j, g := range r.Fields[i:] {
+					if j > 0 && g.Group {
+						break
+					}
+					if n := natural(g.Elem, defaultWidth); n > 0 {
+						nat += n + gap
+					}
+				}
+				nat = max(0, nat-gap)
+			}
+			if len(line.Fields) > 0 && nat > 0 && width+gap+nat > w {
+				rows = append(rows, line)
+				line = Row{Align: r.Align}
+				width = 0
+			}
+			line.Fields = append(line.Fields, fd)
+			if n := natural(fd.Elem, defaultWidth); n > 0 {
+				if width > 0 {
+					width += gap
+				}
+				width += n
+			}
+		}
+		rows = append(rows, line)
+	}
+	return rows
+}
+
 func (f *Form[T]) Render(c *kit.Ctx, w, h int) string {
 	if f.Compact {
 		w = min(w, f.NaturalWidth())
 	}
+	rows := f.lines(w)
 
 	// measure rows
-	xs := make([][]int, len(f.rows))
-	ws := make([][]int, len(f.rows))
-	heights := make([]int, len(f.rows))
-	f.tops = f.tops[:0]
+	xs := make([][]int, len(rows))
+	ws := make([][]int, len(rows))
+	heights := make([]int, len(rows))
+	tops := make([]int, 0, len(rows))
 	activeRow, total := 0, 0
-	for ri, r := range f.rows {
+	for ri, r := range rows {
 		xs[ri], ws[ri] = f.layoutRow(r, w)
 		for i, fd := range r.Fields {
 			if view := c.Render(fd.Elem, ws[ri][i], max(h, 1)); view != "" {
@@ -168,13 +228,13 @@ func (f *Form[T]) Render(c *kit.Ctx, w, h int) string {
 				activeRow = ri
 			}
 		}
-		f.tops = append(f.tops, total)
+		tops = append(tops, total)
 		total += heights[ri]
 	}
 
 	// keep the active row visible
-	if len(f.rows) > 0 {
-		top, bottom := f.tops[activeRow], f.tops[activeRow]+heights[activeRow]
+	if len(rows) > 0 {
+		top, bottom := tops[activeRow], tops[activeRow]+heights[activeRow]
 		if top < f.offset {
 			f.offset = top
 		}
@@ -184,9 +244,9 @@ func (f *Form[T]) Render(c *kit.Ctx, w, h int) string {
 	}
 	f.offset = max(0, min(f.offset, total-h))
 
-	lines := make([]string, 0, len(f.rows))
-	for ri, r := range f.rows {
-		y := f.tops[ri] - f.offset
+	lines := make([]string, 0, len(rows))
+	for ri, r := range rows {
+		y := tops[ri] - f.offset
 		if heights[ri] == 0 || y < 0 || y >= h {
 			continue
 		}
