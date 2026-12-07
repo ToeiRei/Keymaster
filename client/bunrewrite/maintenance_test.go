@@ -7,12 +7,16 @@ package bunrewrite
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/ui/i18n"
 )
 
 func TestRotateAccountKey(t *testing.T) {
@@ -148,5 +152,132 @@ func TestMaintainDatabase(t *testing.T) {
 
 	if err := c.MaintainDatabase(ctx); err != nil {
 		t.Fatalf("MaintainDatabase: %v", err)
+	}
+}
+
+// rotateTestConnector wraps the mock connector to fail or interfere at the
+// steps of a rotation and records the secrets it deployed with.
+type rotateTestConnector struct {
+	connector.Connector
+	afterRotate func()
+	deployErr   error
+	deployed    []string
+}
+
+func (c *rotateTestConnector) RotateKey(ctx context.Context, data connector.DeployData, target connector.ConnectionData, requester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+	secret, cache, err := c.Connector.RotateKey(ctx, data, target, requester, progress)
+	if err == nil && c.afterRotate != nil {
+		c.afterRotate()
+	}
+	return secret, cache, err
+}
+
+func (c *rotateTestConnector) Deploy(ctx context.Context, data connector.DeployData, target connector.ConnectionData, requester connector.UserRequester, progress chan<- connector.Progress) (connector.Cache, error) {
+	serialized, _ := data.Secret.Serialize()
+	c.deployed = append(c.deployed, serialized)
+	if c.deployErr != nil {
+		return nil, c.deployErr
+	}
+	return c.Connector.Deploy(ctx, data, target, requester, progress)
+}
+
+func TestRotateAccountKey_TwoPhase(t *testing.T) {
+	ctx := context.Background()
+	base, err := connector.Resolve("mock")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	messageIds := func(err error) []string {
+		var ids []string
+		for err != nil {
+			var localized *i18n.LocalizedError
+			if !errors.As(err, &localized) {
+				break
+			}
+			ids = append(ids, localized.MessageID())
+			err = localized.Unwrap()
+		}
+		return ids
+	}
+
+	for _, tc := range []struct {
+		name      string
+		setup     func(c *Client, fake *rotateTestConnector, id client.AccountId)
+		wantErr   string
+		wantDirty bool
+		wantFinal string
+	}{
+		{
+			name:      "success",
+			wantFinal: `"rotations":1`,
+		},
+		{
+			name: "store fails",
+			setup: func(c *Client, fake *rotateTestConnector, id client.AccountId) {
+				fake.afterRotate = func() {
+					if err := c.DeleteAccounts(ctx, id); err != nil {
+						t.Errorf("DeleteAccounts: %v", err)
+					}
+				}
+			},
+			wantErr:   "errors.client.rotate_store",
+			wantFinal: `{"succeed":true}`,
+		},
+		{
+			name: "final deploy fails",
+			setup: func(c *Client, fake *rotateTestConnector, id client.AccountId) {
+				fake.deployErr = errors.New("unreachable")
+			},
+			wantErr:   "errors.client.rotate_cleanup_pending",
+			wantDirty: true,
+			wantFinal: `"rotations":1`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := NewDefaultBunClient(log.Default(), "test.keymaster.rotate2")
+			if err != nil {
+				t.Fatalf("NewDefaultBunClient: %v", err)
+			}
+			defer c.Close(ctx)
+			fake := &rotateTestConnector{Connector: base}
+			connector.Register("rotate-test", fake)
+
+			acc, err := c.CreateAccount(ctx, "root", "host.example", 22, "", "rotate-test", map[string]string{"succeed": "true"})
+			if err != nil {
+				t.Fatalf("CreateAccount: %v", err)
+			}
+			if tc.setup != nil {
+				tc.setup(c, fake, acc.Id)
+			}
+
+			progress := make(chan client.ProgressAccount, 64)
+			err = c.RotateAccountKey(ctx, nil, progress, acc.Id)
+			close(progress)
+
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("RotateAccountKey: %v", err)
+			}
+			if tc.wantErr != "" && !slices.Contains(messageIds(err), tc.wantErr) {
+				t.Fatalf("error = %v, want %s", err, tc.wantErr)
+			}
+			if len(fake.deployed) == 0 || !strings.Contains(fake.deployed[len(fake.deployed)-1], tc.wantFinal) {
+				t.Fatalf("last deploy used %v, want %s", fake.deployed, tc.wantFinal)
+			}
+			if tc.wantErr == "errors.client.rotate_store" {
+				return
+			}
+			after, err := c.GetAccount(ctx, acc.Id)
+			if err != nil {
+				t.Fatalf("GetAccount: %v", err)
+			}
+			dirty, err := c.IsAccountDirty(ctx, after)
+			if err != nil {
+				t.Fatalf("IsAccountDirty: %v", err)
+			}
+			if dirty != tc.wantDirty {
+				t.Fatalf("dirty = %v, want %v", dirty, tc.wantDirty)
+			}
+		})
 	}
 }

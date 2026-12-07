@@ -34,11 +34,10 @@ type snapshot struct {
 	Links      []db.LinkModel      `json:"links"`
 }
 
-// RotateAccountKey implements [client.Client]. The stored secret and cache are
-// only replaced after the connector proved the new key works. If the process
-// dies between the connector finishing and the secret being saved, the target
-// holds a key Keymaster no longer knows and the account needs to be
-// re-onboarded.
+// RotateAccountKey implements [client.Client]. The connector leaves the old
+// key authorized next to the new one, the new secret is stored, and only then
+// does a deploy with the new secret drop the old key. A failure at any point
+// leaves a secret in the database that can still log in.
 func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error {
 	account, err := c.GetAccount(ctx, id)
 	if err != nil {
@@ -63,9 +62,13 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 		{Key: "connection", Value: fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
 		{Key: "connector", Value: account.Connector},
 	}
-	if rotateErr != nil {
+	var localized *i18n.LocalizedError
+	switch {
+	case errors.As(rotateErr, &localized) && localized.MessageID() == "errors.client.rotate_cleanup_pending":
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "partial"}, client.AuditLogDetail{Key: "error", Value: rotateErr.Error()})
+	case rotateErr != nil:
 		details = append(details, client.AuditLogDetail{Key: "result", Value: "error"}, client.AuditLogDetail{Key: "error", Value: rotateErr.Error()})
-	} else {
+	default:
 		details = append(details, client.AuditLogDetail{Key: "result", Value: "success"})
 	}
 	if err := c.writeAuditLog(ctx, c.bun, "account.rotate_key", details); err != nil {
@@ -75,46 +78,81 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	return rotateErr
 }
 
-// rotateAndStore runs the connector's RotateKey and persists the new secret and
-// cache together.
+// rotateAndStore runs the connector's RotateKey, stores the new secret and
+// deploys with it to drop the old key. If storing fails, the new key is
+// removed again with the old secret.
 func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, account client.Account, userRequester client.UserRequester, progress chan<- client.ProgressAccount) error {
 	deployData, err := c.accountDeployData(ctx, con, account)
 	if err != nil {
 		return err
 	}
+	connectionData := accountConnectionData(account)
 
 	var (
 		newSecret connector.Secret
 		newCache  connector.Cache
-		rotateErr error
 	)
-	connectorProgress := make(chan connector.Progress)
-	go func() {
-		defer close(connectorProgress)
-		newSecret, newCache, rotateErr = con.RotateKey(ctx, deployData, accountConnectionData(account), userRequester, connectorProgress)
-	}()
-	for cp := range connectorProgress {
-		progress <- cp
-	}
-	if rotateErr != nil {
-		return rotateErr
-	}
-
-	serializedSecret, err := newSecret.Serialize()
-	if err != nil {
-		return err
-	}
-	serializedCache, err := newCache.Serialize()
+	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
+		newSecret, newCache, err = con.RotateKey(ctx, deployData, connectionData, userRequester, connectorProgress)
+	})
 	if err != nil {
 		return err
 	}
 
-	_, err = c.bun.NewUpdate().
-		Model(&db.AccountModel{ID: int(account.Id), ConnectorSecret: serializedSecret, ConnectorCache: serializedCache}).
-		Column("connector_secret", "connector_cache").
-		WherePK().
-		Exec(ctx)
-	return err
+	// Both keys work on the target now. Cancelling must not keep the new
+	// secret from being stored, or the cleanup below from running.
+	ctx = context.WithoutCancel(ctx)
+
+	if err := c.storeConnectorState(ctx, account.Id, newSecret, newCache); err != nil {
+		var revertErr error
+		forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
+			_, revertErr = con.Deploy(ctx, deployData, connectionData, userRequester, connectorProgress)
+		})
+		return errors.Join(i18n.WrapError(err, "errors.client.rotate_store"), revertErr)
+	}
+
+	deployData.Secret, deployData.Cache = newSecret, newCache
+	var cache connector.Cache
+	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
+		cache, err = con.Deploy(ctx, deployData, connectionData, userRequester, connectorProgress)
+	})
+	if err == nil {
+		err = c.storeConnectorState(ctx, account.Id, nil, cache)
+	}
+	if err != nil {
+		return i18n.WrapError(err, "errors.client.rotate_cleanup_pending")
+	}
+	return nil
+}
+
+// storeConnectorState writes the account's connector cache and, if given, its
+// secret.
+func (c *Client) storeConnectorState(ctx context.Context, id client.AccountId, secret connector.Secret, cache connector.Cache) error {
+	model := db.AccountModel{ID: int(id)}
+	columns := []string{"connector_cache"}
+	if secret != nil {
+		serialized, err := secret.Serialize()
+		if err != nil {
+			return err
+		}
+		model.ConnectorSecret = serialized
+		columns = append(columns, "connector_secret")
+	}
+	serialized, err := cache.Serialize()
+	if err != nil {
+		return err
+	}
+	model.ConnectorCache = serialized
+
+	result, err := c.bun.NewUpdate().Model(&model).Column(columns...).WherePK().Exec(ctx)
+	if err != nil {
+		return err
+	}
+	// a new secret always changes the row; MySQL counts only changed rows
+	if rows, err := result.RowsAffected(); secret != nil && err == nil && rows == 0 {
+		return i18n.NewError("errors.client.account_not_found", id)
+	}
+	return nil
 }
 
 // ExportData implements [client.Client].

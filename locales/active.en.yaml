@@ -591,6 +591,8 @@ errors.client.account_exists: "account %s@%s already exists"
 errors.client.onboarding_not_found: "onboarding session expired or was cancelled"
 errors.client.onboarding_bad_selection: "invalid key selection: %d"
 errors.client.onboarding_commit: "the host is now managed but saving it failed, its key is lost: %v"
+errors.client.rotate_store: "the new key could not be stored, the target was reset to the old key: %v"
+errors.client.rotate_cleanup_pending: "the new key is stored, but the old key is still on the target; deploy the account to remove it: %v"
 
 # Progress statuses (deploy/verify progress popup, per-account status word)
 client.status.not_started: "not started"

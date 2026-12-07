@@ -124,9 +124,11 @@ type Client interface {
 	DecommissionAccount(ctx context.Context, userRequester UserRequester, progress chan<- DecommissionProgressAccount, id AccountId, force bool) error
 
 	// RotateAccountKey replaces the key Keymaster uses to reach the account's
-	// target. The new key is installed and proven to log in before the account's
-	// stored secret is replaced; if that fails the target and the stored secret
-	// are left as they were. The caller owns progress and must close it.
+	// target. The new key is installed next to the old one and proven to log
+	// in, then stored, then a deploy with it removes the old key. If storing
+	// fails the new key is removed again; if the final deploy fails the account
+	// stays dirty with both keys working until the next deploy. The caller owns
+	// progress and must close it.
 	RotateAccountKey(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId) error
 
 	// CreateAccountTransfer installs a temporary access key, writes its private
