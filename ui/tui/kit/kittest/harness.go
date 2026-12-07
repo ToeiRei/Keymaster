@@ -109,6 +109,13 @@ func (h *Harness) Press(k string) {
 	h.Send(Key(k))
 }
 
+// Type presses one key per rune of s.
+func (h *Harness) Type(s string) {
+	for _, r := range s {
+		h.Send(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+}
+
 func (h *Harness) Click(x, y int) {
 	h.T.Helper()
 	h.Send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
@@ -149,6 +156,9 @@ func Key(k string) tea.KeyPressMsg {
 		break
 	}
 	if code, ok := special[k]; ok {
+		if code == tea.KeySpace && mod == 0 {
+			return tea.KeyPressMsg{Code: code, Text: " "}
+		}
 		return tea.KeyPressMsg{Code: code, Mod: mod}
 	}
 	r := []rune(k)[0]
