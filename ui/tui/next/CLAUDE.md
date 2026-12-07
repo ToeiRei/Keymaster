@@ -29,7 +29,7 @@ log, deploy (dirty/all/verify), onboarding. See "Next steps".
 
 ## Run and test
 
-```
+```sh
 go run ./ui/tui/next/maintest      # new TUI with the test menu
 go test ./ui/...                   # includes prevent_unwanted_imports_test
 go vet ./ui/tui/kit/... ./ui/tui/next/...
@@ -50,10 +50,12 @@ That is expected; only new files must be clean.
   partial structs.
 - Assert every interface a type implements on purpose, directly below the
   type, with one comment and one `var _` per interface:
+
   ```go
   // [List] implements [kit.Keyed]
   var _ kit.Keyed = (*List[any, any, any, int])(nil)
   ```
+
 - Texts are `fmt.Stringer` (`i18n.Text`), resolved at render time. A new key
   goes into all three locale files: `locales/active.{en,de,art-x-ang}.yaml`.
 - Colors come only from `c.Theme()`, never from color literals.
