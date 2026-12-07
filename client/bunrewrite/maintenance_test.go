@@ -281,3 +281,75 @@ func TestRotateAccountKey_TwoPhase(t *testing.T) {
 		})
 	}
 }
+
+func TestImportMerge_MatchesKeysByData(t *testing.T) {
+	ctx := context.Background()
+	const (
+		snapshotKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5mergeK1"
+		otherKey    = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5mergeK2"
+	)
+
+	src, err := NewDefaultBunClient(log.Default(), "test.keymaster.merge.src")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer src.Close(ctx)
+	acc, err := src.CreateAccount(ctx, "root", "a.example.com", 22, "", "mock", map[string]string{"succeed": "true"})
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	key, err := src.CreatePublicKey(ctx, snapshotKey+" alice", "alice", false, time.Time{})
+	if err != nil {
+		t.Fatalf("CreatePublicKey: %v", err)
+	}
+	if _, err := src.CreateLink(ctx, acc.Id, key.Id, time.Time{}); err != nil {
+		t.Fatalf("CreateLink: %v", err)
+	}
+	var buf bytes.Buffer
+	if err := src.ExportData(ctx, &buf); err != nil {
+		t.Fatalf("ExportData: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name         string
+		localKey     string
+		localComment string
+		wantComment  string
+		wantKeys     int
+	}{
+		// the local alice is a different key: it must not gain access
+		{name: "comment taken by other key", localKey: otherKey, localComment: "alice", wantComment: "alice (2)", wantKeys: 2},
+		// the same key under another name is reused, not duplicated
+		{name: "same key other comment", localKey: snapshotKey, localComment: "alice-laptop", wantComment: "alice-laptop", wantKeys: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dst, err := NewDefaultBunClient(log.Default(), "test.keymaster.merge.dst")
+			if err != nil {
+				t.Fatalf("NewDefaultBunClient: %v", err)
+			}
+			defer dst.Close(ctx)
+			if _, err := dst.CreatePublicKey(ctx, tc.localKey+" "+tc.localComment, tc.localComment, false, time.Time{}); err != nil {
+				t.Fatalf("CreatePublicKey: %v", err)
+			}
+
+			if err := dst.ImportData(ctx, strings.NewReader(buf.String()), false); err != nil {
+				t.Fatalf("merge import: %v", err)
+			}
+
+			if keys, err := dst.ListPublicKeys(ctx); err != nil || len(keys) != tc.wantKeys {
+				t.Fatalf("keys = %+v err=%v, want %d", keys, err, tc.wantKeys)
+			}
+			accounts, err := dst.ListAccounts(ctx)
+			if err != nil || len(accounts) != 1 {
+				t.Fatalf("accounts = %+v err=%v", accounts, err)
+			}
+			linked, err := dst.ListPublicKeysLinkedToAccount(ctx, accounts[0].Id, false)
+			if err != nil || len(linked) != 1 {
+				t.Fatalf("linked = %+v err=%v", linked, err)
+			}
+			if linked[0].Comment != tc.wantComment || linked[0].Algorithm+" "+linked[0].Data != snapshotKey {
+				t.Fatalf("linked key = %+v, want %s under %q", linked[0], snapshotKey, tc.wantComment)
+			}
+		})
+	}
+}
