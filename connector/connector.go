@@ -44,9 +44,12 @@ type Connector interface {
 
 	// BeginOnboarding takes over a host that is not managed yet: it establishes
 	// trust in the host, logs in with the temporary credentials and reads what
-	// is already authorized there. Nothing on the host is changed until
-	// OnboardingSession.Complete. The credentials are wiped before it returns.
-	BeginOnboarding(ctx context.Context, connectionData ConnectionData, credentials *BootstrapCredentials, userRequester UserRequester, progress chan<- Progress) (OnboardingSession, error)
+	// is already authorized there. known are the caches of other accounts on
+	// the same target; what they already trust about the target must be
+	// checked rather than asked as a first contact. Nothing on the host is
+	// changed until OnboardingSession.Complete. The credentials are wiped
+	// before it returns.
+	BeginOnboarding(ctx context.Context, connectionData ConnectionData, known []Cache, credentials *BootstrapCredentials, userRequester UserRequester, progress chan<- Progress) (OnboardingSession, error)
 
 	// NewBootstrapKey generates a throwaway key for taking over a host by hand:
 	// the user adds authorizedKey to the host and then onboards with privateKey

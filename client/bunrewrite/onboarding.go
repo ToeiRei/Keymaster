@@ -120,9 +120,14 @@ func (c *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 		return client.HostInspection{}, i18n.NewError("errors.client.account_exists", username, host)
 	}
 
+	known, err := c.knownTargetCaches(ctx, con, connectorKey, host, port)
+	if err != nil {
+		return client.HostInspection{}, err
+	}
+
 	var session connector.OnboardingSession
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
-		session, err = con.BeginOnboarding(ctx, connector.ConnectionData{User: username, Host: host, Port: port}, credentials, userRequester, connectorProgress)
+		session, err = con.BeginOnboarding(ctx, connector.ConnectionData{User: username, Host: host, Port: port}, known, credentials, userRequester, connectorProgress)
 	})
 	if err != nil {
 		return client.HostInspection{}, err
@@ -149,6 +154,30 @@ func (c *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 		})
 	}
 	return inspection, nil
+}
+
+// knownTargetCaches returns the connector caches of the accounts already on
+// the target, so onboarding another user there checks what they trust.
+func (c *Client) knownTargetCaches(ctx context.Context, con connector.Connector, connectorKey string, host string, port int) ([]connector.Cache, error) {
+	var rawCaches []string
+	if err := c.bun.NewSelect().
+		Model((*db.AccountModel)(nil)).
+		Column("connector_cache").
+		Where("connector = ?", connectorKey).
+		Where("host = ?", host).
+		Where("port = ?", port).
+		Scan(ctx, &rawCaches); err != nil {
+		return nil, err
+	}
+	known := make([]connector.Cache, 0, len(rawCaches))
+	for _, raw := range rawCaches {
+		cache, err := con.ParseCache(raw)
+		if err != nil {
+			return nil, err
+		}
+		known = append(known, cache)
+	}
+	return known, nil
 }
 
 func (c *Client) CancelOnboarding(id client.OnboardingId) {

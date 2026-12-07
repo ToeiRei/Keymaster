@@ -14,6 +14,7 @@ import (
 
 	"github.com/toeirei/keymaster/connector"
 	"github.com/toeirei/keymaster/core/deploy"
+	"github.com/toeirei/keymaster/ui/i18n"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -112,7 +113,7 @@ func beginTestOnboarding(t *testing.T, h *fakeHost) (connector.OnboardingSession
 
 	creds := &connector.BootstrapCredentials{Password: []byte("hunter2")}
 	progress := make(chan connector.Progress, 16)
-	session, err := (&Connector{}).BeginOnboarding(context.Background(), connector.ConnectionData{User: "root", Host: "host.example", Port: 22}, creds, trustFirstContact{}, progress)
+	session, err := (&Connector{}).BeginOnboarding(context.Background(), connector.ConnectionData{User: "root", Host: "host.example", Port: 22}, nil, creds, trustFirstContact{}, progress)
 	if err != nil {
 		t.Fatalf("BeginOnboarding: %v", err)
 	}
@@ -194,5 +195,43 @@ func TestNewBootstrapKey(t *testing.T) {
 	pub := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
 	if !strings.Contains(line, pub) || !strings.HasSuffix(line, "keymaster-bootstrap") {
 		t.Fatalf("authorized line does not match the private key: %q", line)
+	}
+}
+
+func TestBeginOnboarding_ChecksHostKeyKnownFromOtherAccounts(t *testing.T) {
+	presented := testHostKey(t)
+	for _, tc := range []struct {
+		name     string
+		known    ssh.PublicKey
+		mismatch bool
+	}{
+		{name: "same key", known: presented},
+		{name: "changed key", known: testHostKey(t), mismatch: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubHostKeyProbe(t, presented, nil)
+			(&fakeHost{}).install(t)
+			requester := &fakeUserRequester{choice: -1}
+			known := []connector.Cache{&cache{}, &cache{KnownHost: marshalKnownHost(tc.known)}}
+
+			progress := make(chan connector.Progress, 16)
+			session, err := (&Connector{}).BeginOnboarding(context.Background(), connector.ConnectionData{User: "deploy", Host: "host.example", Port: 22}, known, &connector.BootstrapCredentials{Password: []byte("pw")}, requester, progress)
+
+			if !tc.mismatch {
+				if err != nil || len(requester.asked) != 0 {
+					t.Fatalf("a host key known from another account needs no prompt: err=%v asked=%d", err, len(requester.asked))
+				}
+				session.Close()
+				return
+			}
+			if err == nil {
+				session.Close()
+				t.Fatal("a declined changed host key must abort")
+			}
+			want := i18n.Text("connector.ssh.hostkey.mismatch.question", "host.example:22", ssh.FingerprintSHA256(presented)).String()
+			if len(requester.asked) != 1 || requester.asked[0].question.String() != want {
+				t.Fatalf("a changed host key must be asked as a mismatch, got %v", requester.asked)
+			}
+		})
 	}
 }

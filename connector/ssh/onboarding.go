@@ -111,7 +111,7 @@ func (c *Connector) NewBootstrapKey() ([]byte, string, error) {
 }
 
 // BeginOnboarding implements [connector.Connector].
-func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connector.ConnectionData, credentials *connector.BootstrapCredentials, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.OnboardingSession, error) {
+func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connector.ConnectionData, known []connector.Cache, credentials *connector.BootstrapCredentials, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.OnboardingSession, error) {
 	defer credentials.Zero()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -126,7 +126,7 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
-	hostKey, knownHost, err := resolveKnownHost(addr, "", userRequester, config.ConnectionTimeout)
+	hostKey, knownHost, err := resolveKnownHost(addr, knownHostOf(known), userRequester, config.ConnectionTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -286,4 +286,15 @@ func (c *Connector) verifyKeyLogin(addr, user string, hostKey ssh.PublicKey, sig
 		return i18n.NewError("errors.connector.drift")
 	}
 	return nil
+}
+
+// knownHostOf returns the first host key pinned by one of the caches, so a
+// target already reached by another account is checked against it.
+func knownHostOf(known []connector.Cache) string {
+	for _, k := range known {
+		if c, ok := k.(*cache); ok && strings.TrimSpace(c.KnownHost) != "" {
+			return c.KnownHost
+		}
+	}
+	return ""
 }

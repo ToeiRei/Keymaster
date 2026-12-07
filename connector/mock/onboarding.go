@@ -14,7 +14,7 @@ import (
 // BeginOnboarding simulates taking over a host. It succeeds when any
 // credential is given and the host reports two existing keys plus one it
 // cannot represent, so callers can exercise the selection flow.
-func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connector.ConnectionData, credentials *connector.BootstrapCredentials, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.OnboardingSession, error) {
+func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connector.ConnectionData, known []connector.Cache, credentials *connector.BootstrapCredentials, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.OnboardingSession, error) {
 	defer credentials.Zero()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
