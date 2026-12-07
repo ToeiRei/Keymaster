@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
@@ -150,5 +151,26 @@ func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
 		UpdateRows: demoRows,
 		ToUpdate:   func(r demoRecord) demoData { return r.demoData },
 		Duplicate:  func(r demoRecord) demoData { d := r.demoData; d.Name += " (copy)"; return d },
+		Search:     true,
+		Filters: []crud.Filter[demoRecord]{{Label: i18n.RawText("Enabled"), Options: []crud.FilterOption[demoRecord]{
+			{Label: i18n.RawText("all")},
+			{Label: i18n.RawText("yes"), Match: func(r demoRecord) bool { return r.Enabled }},
+			{Label: i18n.RawText("no"), Match: func(r demoRecord) bool { return !r.Enabled }},
+		}}},
+		Actions: []crud.Action[demoRecord]{{
+			Key:   key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "toggle")),
+			Label: i18n.RawText("Toggle"),
+			Do: func(c *kit.Ctx, r *demoRecord) tea.Cmd {
+				if r == nil {
+					return nil
+				}
+				s.mu.Lock()
+				if i := slices.IndexFunc(s.recs, func(x demoRecord) bool { return x.ID == r.ID }); i >= 0 {
+					s.recs[i].Enabled = !s.recs[i].Enabled
+				}
+				s.mu.Unlock()
+				return crud.Reload(c)
+			},
+		}},
 	})
 }

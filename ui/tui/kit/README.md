@@ -164,12 +164,19 @@ Notes for the remaining packages:
   press via `form.Do(form.Submit)` etc.; their `Keys` act anywhere in the form.
   A popup form is `c.Open(f)` with `f.Compact = true`. `form.SetValues(c, ...)`
   replaces the old create interceptor (e.g. an import popup filling fields).
+  `OnChange` follows input, `Exit` leaves a form at its ends instead of
+  wrapping, and `Line(...).Wrapping()` flows a row onto more lines, keeping
+  `Grouped()` fields together.
 - **crud** (done, `next/crud`): `crud.New(&crud.Config{...})` is a list page to
   push on a router. Create/edit pages are pushed on the same router, save in a
   progress popup and hand the record back to the still mounted list.
   `Actions` replace `WithListAction` and the list interceptors; they get the
   selected record and can call `crud.Reload(c)`. `ReloadOnNextFocus` is gone.
-  `crud.DiscardGuard` is reusable for any form.
+  `crud.DiscardGuard` is reusable for any form. A toolbar above the table
+  offers every labelled operation as button, plus a search field (`Search`,
+  key `/`) and `Filters` (choose popups), all matched locally. `tab` moves
+  into the toolbar and out at its ends, `esc` returns to the table. Narrow
+  lists wrap the toolbar onto two lines, then drop the buttons (keys stay).
 - **deploy**: operations run in `progress.Open`; on finish, `c.Emit` an event
   such as `dashboard.Reload{}` that interested views handle.
 - **bubbles v2 components** inside a component: forward `Handle` messages (they

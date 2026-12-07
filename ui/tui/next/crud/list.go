@@ -7,10 +7,12 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/form"
@@ -34,16 +36,71 @@ type saved[R any] struct {
 
 // List is the list page. Push it on a router; create and edit pages are
 // pushed on the same router and report back while the list stays mounted.
+// A toolbar above the table offers the operations to the mouse, a search
+// field and the filters; tab or / move into it, esc or tab out of it.
 type List[R, C, U any, ID comparable] struct {
 	cfg     *Config[R, C, U, ID]
+	ops     []op
 	table   *widget.Table[R]
 	spinner *widget.Spinner
 	loading bool
 	ctx     *kit.Ctx
+	// all loaded records; the table shows those passing search and filters
+	all []R
+
+	bar     *form.Form[map[string]any]
+	buttons []*barButton
+	search  *form.Text
+	filters []*form.Picker[int]
+	onBar   bool
+	// layout cache of the last render
+	barShown, compact bool
+}
+
+// op is a list operation, offered as key and, with a label, as button.
+type op struct {
+	key   key.Binding
+	label fmt.Stringer
+	do    func(c *kit.Ctx) tea.Cmd
 }
 
 func New[R, C, U any, ID comparable](cfg *Config[R, C, U, ID]) *List[R, C, U, ID] {
-	return &List[R, C, U, ID]{cfg: cfg, table: widget.NewTable(cfg.Columns...), spinner: widget.NewSpinner(spinner.Points)}
+	l := &List[R, C, U, ID]{cfg: cfg, table: widget.NewTable(cfg.Columns...), spinner: widget.NewSpinner(spinner.Points)}
+	l.ops = l.buildOps()
+	l.bar = l.buildBar()
+	// until the first render tells otherwise
+	l.barShown = l.bar != nil
+	return l
+}
+
+func (l *List[R, C, U, ID]) buildOps() []op {
+	cfg := l.cfg
+	var ops []op
+	if cfg.Create != nil {
+		ops = append(ops, op{keys.Create(), i18n.Text("crud.btn_create"), func(c *kit.Ctx) tea.Cmd {
+			var preset C
+			if cfg.Preset != nil {
+				preset = cfg.Preset()
+			}
+			return l.openCreate(c, preset)
+		}})
+	}
+	if cfg.Update != nil {
+		ops = append(ops, op{keys.Edit(), i18n.Text("crud.btn_edit"), l.withSelected("crud.select_to_edit", l.openUpdate)})
+	}
+	if cfg.Create != nil && cfg.Duplicate != nil {
+		ops = append(ops, op{keys.Duplicate(), i18n.Text("crud.btn_duplicate"), l.withSelected("crud.select_to_duplicate", func(c *kit.Ctx, r R) tea.Cmd {
+			return l.openCreate(c, cfg.Duplicate(r))
+		})})
+	}
+	if cfg.Delete != nil {
+		ops = append(ops, op{keys.Delete(), i18n.Text("crud.delete"), l.withSelected("crud.select_to_delete", l.confirmDelete)})
+	}
+	ops = append(ops, op{keys.Reload(), nil, func(*kit.Ctx) tea.Cmd { return l.Reload() }})
+	for _, a := range cfg.Actions {
+		ops = append(ops, op{a.Key, a.Label, func(c *kit.Ctx) tea.Cmd { return a.Do(c, l.selected()) }})
+	}
+	return ops
 }
 
 type reloader interface{ Reload() tea.Cmd }
@@ -56,8 +113,11 @@ func Reload(c *kit.Ctx) tea.Cmd {
 	return nil
 }
 
-// Records returns the loaded records.
-func (l *List[R, C, U, ID]) Records() []R { return l.table.Rows }
+// Records returns all loaded records, filtered or not.
+func (l *List[R, C, U, ID]) Records() []R { return l.all }
+
+// Visible returns the records passing search and filters.
+func (l *List[R, C, U, ID]) Visible() []R { return l.table.Rows }
 
 // Selected returns the record under the cursor.
 func (l *List[R, C, U, ID]) Selected() (R, bool) { return l.table.Selected() }
@@ -93,7 +153,8 @@ func (l *List[R, C, U, ID]) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 		)
 		return nil
 	}
-	l.table.SetRows(m.records)
+	l.all = m.records
+	l.refilter()
 	return nil
 }
 
@@ -104,19 +165,59 @@ func (l *List[R, C, U, ID]) leave(c *kit.Ctx) {
 }
 
 func (l *List[R, C, U, ID]) Children() []kit.Component {
-	if l.loading {
-		return []kit.Component{l.table, l.spinner}
+	cs := []kit.Component{l.table}
+	if l.bar != nil {
+		cs = append(cs, l.bar)
 	}
-	return []kit.Component{l.table}
+	if l.loading {
+		cs = append(cs, l.spinner)
+	}
+	return cs
 }
 
-func (l *List[R, C, U, ID]) FocusedChild() kit.Component { return l.table }
+func (l *List[R, C, U, ID]) FocusedChild() kit.Component {
+	if l.onBar && l.bar != nil {
+		return l.bar
+	}
+	return l.table
+}
+
+func (l *List[R, C, U, ID]) FocusChild(child kit.Component) bool {
+	switch {
+	case l.bar != nil && child == kit.Component(l.bar):
+		l.onBar = true
+	case child == kit.Component(l.table):
+		l.onBar = false
+	default:
+		return false
+	}
+	return true
+}
 
 func (l *List[R, C, U, ID]) Render(c *kit.Ctx, w, h int) string {
-	if l.loading && len(l.table.Rows) == 0 {
-		return c.Render(l.spinner, 4, 1) + " " + c.Theme().Muted.Render(i18n.T("crud.loading", l.cfg.Plural))
+	var parts []string
+	top := 0
+	if l.bar != nil {
+		l.barShown = l.layoutBar(w) && h > 4
+		if l.barShown {
+			bar := c.RenderAt(l.bar, 0, 0, w, 2)
+			parts = append(parts, bar)
+			top = lipgloss.Height(bar)
+			if h >= 10 {
+				parts = append(parts, "")
+				top++
+			}
+		}
 	}
-	return c.RenderAt(l.table, 0, 0, w, h)
+	if !l.barShown {
+		l.onBar = false
+	}
+	if l.loading && len(l.all) == 0 {
+		parts = append(parts, c.Render(l.spinner, 4, 1)+" "+c.Theme().Muted.Render(i18n.T("crud.loading", l.cfg.Plural)))
+	} else {
+		parts = append(parts, c.RenderAt(l.table, 0, top, w, h-top))
+	}
+	return strings.Join(parts, "\n")
 }
 
 func (l *List[R, C, U, ID]) selected() *R {
@@ -138,35 +239,31 @@ func (l *List[R, C, U, ID]) withSelected(text string, fn func(c *kit.Ctx, r R) t
 	}
 }
 
+func (l *List[R, C, U, ID]) toTable(*kit.Ctx) tea.Cmd { l.onBar = false; return nil }
+
 func (l *List[R, C, U, ID]) Bindings(c *kit.Ctx) []kit.Binding {
-	cfg := l.cfg
-	var bs []kit.Binding
-	if cfg.Create != nil {
-		bs = append(bs, kit.Binding{Key: keys.Create(), Do: func(c *kit.Ctx) tea.Cmd {
-			var preset C
-			if cfg.Preset != nil {
-				preset = cfg.Preset()
-			}
-			return l.openCreate(c, preset)
-		}})
+	bs := make([]kit.Binding, 0, len(l.ops)+4)
+	for _, o := range l.ops {
+		bs = append(bs, kit.Binding{Key: o.key, Do: o.do})
 	}
-	if cfg.Update != nil {
-		bs = append(bs, kit.Binding{Key: keys.Edit(), Do: l.withSelected("crud.select_to_edit", l.openUpdate)})
-	}
-	if cfg.Create != nil && cfg.Duplicate != nil {
-		bs = append(bs, kit.Binding{Key: keys.Duplicate(), Do: l.withSelected("crud.select_to_duplicate", func(c *kit.Ctx, r R) tea.Cmd {
-			return l.openCreate(c, cfg.Duplicate(r))
-		})})
-	}
-	if cfg.Delete != nil {
-		bs = append(bs, kit.Binding{Key: keys.Delete(), Do: l.withSelected("crud.select_to_delete", l.confirmDelete)})
-	}
-	bs = append(bs, kit.Binding{Key: keys.Reload(), Do: func(*kit.Ctx) tea.Cmd { return l.Reload() }})
-	for _, a := range cfg.Actions {
-		bs = append(bs, kit.Binding{Key: a.Key, Do: func(c *kit.Ctx) tea.Cmd { return a.Do(c, l.selected()) }})
+	switch {
+	case l.onBar:
+		bs = append(bs, kit.Binding{Key: keys.Back(), Do: l.toTable})
+	case l.barShown:
+		if l.search != nil {
+			bs = append(bs, kit.Binding{Key: keys.Search(), Do: func(*kit.Ctx) tea.Cmd {
+				l.onBar = true
+				l.bar.FocusID("search")
+				return nil
+			}})
+		}
+		bs = append(bs,
+			kit.Binding{Key: keys.Next(), Do: func(*kit.Ctx) tea.Cmd { l.onBar = true; l.bar.FocusFirst(); return nil }},
+			kit.Binding{Key: keys.Prev(), Do: func(*kit.Ctx) tea.Cmd { l.onBar = true; l.bar.FocusLast(); return nil }, Hidden: true},
+		)
 	}
 	// as the router's base page, leaving is up to the parent
-	if r, ok := kit.Nearest[*layout.Router](c); ok && r.Depth() > 1 {
+	if r, ok := kit.Nearest[*layout.Router](c); ok && r.Depth() > 1 && !l.onBar {
 		bs = append(bs, kit.Binding{Key: keys.Exit(), Do: func(c *kit.Ctx) tea.Cmd { l.leave(c); return nil }})
 	}
 	return bs
@@ -200,17 +297,15 @@ func (l *List[R, C, U, ID]) changed(patch func([]R) []R) tea.Cmd {
 	if l.cfg.ReloadAfterChange {
 		return l.Reload()
 	}
-	l.table.SetRows(patch(slices.Clone(l.table.Rows)))
+	l.all = patch(slices.Clone(l.all))
+	l.refilter()
 	return nil
 }
 
 func (l *List[R, C, U, ID]) created(r R) tea.Cmd {
-	if l.cfg.ReloadAfterChange {
-		return l.Reload()
-	}
-	l.table.SetRows(append(slices.Clone(l.table.Rows), r))
-	l.table.Cursor = len(l.table.Rows) - 1
-	return nil
+	cmd := l.changed(func(rows []R) []R { return append(rows, r) })
+	l.selectID(l.cfg.ID(r))
+	return cmd
 }
 
 func (l *List[R, C, U, ID]) updated(r R) tea.Cmd {
