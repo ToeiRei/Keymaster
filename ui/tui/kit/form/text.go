@@ -73,13 +73,26 @@ func nav(binding key.Binding, a Action, hidden bool) kit.Binding {
 	return kit.Binding{Key: binding, Do: Do(a), Hidden: hidden}
 }
 
+// update forwards msg to an input and reports a changed value to the form.
+func update[M interface{ Value() string }](c *kit.Ctx, m *M, msg tea.Msg, fn func(M, tea.Msg) (M, tea.Cmd)) tea.Cmd {
+	before := (*m).Value()
+	var cmd tea.Cmd
+	*m, cmd = fn(*m, msg)
+	if (*m).Value() != before {
+		return tea.Batch(cmd, Changed(c))
+	}
+	return cmd
+}
+
 // Text is a single line text input.
 type Text struct {
 	Label       fmt.Stringer
 	Placeholder fmt.Stringer
 	Disabled    bool
-	input       textinput.Model
-	styles      *theme.Styles
+	// OnEnter replaces moving on to the next element.
+	OnEnter func(c *kit.Ctx) tea.Cmd
+	input   textinput.Model
+	styles  *theme.Styles
 }
 
 func NewText(label, placeholder fmt.Stringer) *Text {
@@ -108,8 +121,12 @@ func (t *Text) NaturalWidth() int {
 }
 
 func (t *Text) Bindings(c *kit.Ctx) []kit.Binding {
+	enter := nav(keys.NextEnter(), Next, false)
+	if t.OnEnter != nil {
+		enter = kit.Binding{Key: keys.Submit(), Do: t.OnEnter}
+	}
 	return []kit.Binding{
-		nav(keys.NextEnter(), Next, false),
+		enter,
 		nav(keys.DownArrow(), Next, true),
 		nav(keys.UpArrow(), Prev, true),
 	}
@@ -119,16 +136,12 @@ func (t *Text) HandleKey(c *kit.Ctx, k tea.KeyPressMsg) (bool, tea.Cmd) {
 	if t.Disabled || !edits(k, keyMapBindings(t.input.KeyMap)) {
 		return false, nil
 	}
-	var cmd tea.Cmd
-	t.input, cmd = t.input.Update(k)
-	return true, cmd
+	return true, update(c, &t.input, k, textinput.Model.Update)
 }
 
 // Handle forwards pastes and the input's own messages.
 func (t *Text) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
-	var cmd tea.Cmd
-	t.input, cmd = t.input.Update(msg)
-	return cmd
+	return update(c, &t.input, msg, textinput.Model.Update)
 }
 
 func (t *Text) Render(c *kit.Ctx, w, h int) string {
@@ -201,15 +214,11 @@ func (t *TextArea) HandleKey(c *kit.Ctx, k tea.KeyPressMsg) (bool, tea.Cmd) {
 	if t.Disabled || !edits(k, keyMapBindings(t.area.KeyMap)) {
 		return false, nil
 	}
-	var cmd tea.Cmd
-	t.area, cmd = t.area.Update(k)
-	return true, cmd
+	return true, update(c, &t.area, k, textarea.Model.Update)
 }
 
 func (t *TextArea) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
-	var cmd tea.Cmd
-	t.area, cmd = t.area.Update(msg)
-	return cmd
+	return update(c, &t.area, msg, textarea.Model.Update)
 }
 
 func (t *TextArea) Render(c *kit.Ctx, w, h int) string {

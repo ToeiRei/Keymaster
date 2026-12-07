@@ -39,9 +39,9 @@ func demoRows() []form.Row {
 		form.Item("name", form.NewText(i18n.RawText("Name"), i18n.RawText("required"))),
 		form.Item("secret", form.NewText(i18n.RawText("Secret"), i18n.RawText("masked")).Password()),
 		form.Item("notes", form.NewTextArea(i18n.RawText("Notes"), i18n.RawText("several lines"), 2, 5)),
-		form.Item("color", form.NewPicker(i18n.RawText("Color"), func(c *kit.Ctx, current string, set func(string)) tea.Cmd {
+		form.Item("color", form.NewPicker(i18n.RawText("Color"), func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
 			choose.Open(c, i18n.RawText("Color"), colors, func(s string) string { return s }, slices.Index(colors, current),
-				func(s string) tea.Cmd { set(s); return nil })
+				set)
 			return nil
 		}, func(s string) string {
 			if s == "" {

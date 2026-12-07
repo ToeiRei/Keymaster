@@ -113,7 +113,10 @@ func (cb *Checkbox) Focusable() bool { return !cb.Disabled }
 
 func (cb *Checkbox) NaturalWidth() int { return ansi.StringWidth(str(cb.Label)) + 4 }
 
-func (cb *Checkbox) toggle(*kit.Ctx) tea.Cmd { cb.checked = !cb.checked; return nil }
+func (cb *Checkbox) toggle(c *kit.Ctx) tea.Cmd {
+	cb.checked = !cb.checked
+	return Changed(c)
+}
 
 func (cb *Checkbox) Bindings(c *kit.Ctx) []kit.Binding {
 	toggle := key.NewBinding(key.WithKeys("space", "enter"), key.WithHelp("space", i18n.T("keys.toggle")))
@@ -186,16 +189,16 @@ func (hv *Hidden) NaturalWidth() int                  { return 0 }
 func (hv *Hidden) Render(c *kit.Ctx, w, h int) string { return "" }
 
 // Picker holds a value chosen in a popup. Open receives the current value and
-// calls set with the new one.
+// calls set with the new one, returning set's command.
 type Picker[T any] struct {
 	Label    fmt.Stringer
 	Disabled bool
-	Open     func(c *kit.Ctx, current T, set func(T)) tea.Cmd
+	Open     func(c *kit.Ctx, current T, set func(T) tea.Cmd) tea.Cmd
 	Format   func(T) string
 	value    T
 }
 
-func NewPicker[T any](label fmt.Stringer, open func(c *kit.Ctx, current T, set func(T)) tea.Cmd, format func(T) string) *Picker[T] {
+func NewPicker[T any](label fmt.Stringer, open func(c *kit.Ctx, current T, set func(T) tea.Cmd) tea.Cmd, format func(T) string) *Picker[T] {
 	return &Picker[T]{Label: label, Open: open, Format: format}
 }
 
@@ -216,7 +219,10 @@ func (p *Picker[T]) open(c *kit.Ctx) tea.Cmd {
 	if p.Disabled || p.Open == nil {
 		return nil
 	}
-	return p.Open(c, p.value, func(v T) { p.value = v })
+	return p.Open(c, p.value, func(v T) tea.Cmd {
+		p.value = v
+		return Changed(c)
+	})
 }
 
 func (p *Picker[T]) Bindings(c *kit.Ctx) []kit.Binding {

@@ -80,6 +80,11 @@ type Form[T any] struct {
 	// DiscardGuard, when set, is asked before cancel or reset throw away
 	// changes; it calls discard to go ahead.
 	DiscardGuard func(c *kit.Ctx, discard func() tea.Cmd) tea.Cmd
+	// OnChange runs after an element changed its value through input.
+	OnChange func(c *kit.Ctx) tea.Cmd
+	// Exit, when set, runs instead of wrapping when focus would move past
+	// the first (Prev) or last (Next) element, e.g. to leave a toolbar.
+	Exit func(c *kit.Ctx, a Action) tea.Cmd
 	// ResetToInitial restores the initial data on reset instead of zeroing.
 	ResetToInitial bool
 	Align          Align
@@ -176,6 +181,30 @@ func (f *Form[T]) setValues(values map[string]any) {
 	}
 }
 
+// FocusFirst focuses the first focusable element.
+func (f *Form[T]) FocusFirst() { f.active = -1; f.step(1) }
+
+// FocusLast focuses the last focusable element.
+func (f *Form[T]) FocusLast() { f.active = len(f.fields); f.step(-1) }
+
+// move steps focus in direction d; past the ends it wraps or calls Exit.
+func (f *Form[T]) move(c *kit.Ctx, d int) tea.Cmd {
+	if f.Exit != nil {
+		i := f.active + d
+		for i >= 0 && i < len(f.fields) && !f.fields[i].Elem.Focusable() {
+			i += d
+		}
+		if i < 0 || i >= len(f.fields) {
+			if d > 0 {
+				return f.Exit(c, Next)
+			}
+			return f.Exit(c, Prev)
+		}
+	}
+	f.step(d)
+	return nil
+}
+
 // step moves focus to the next focusable element in direction d, wrapping.
 func (f *Form[T]) step(d int) {
 	n := len(f.fields)
@@ -243,14 +272,31 @@ const (
 type actor interface {
 	act(c *kit.Ctx, a Action) tea.Cmd
 	setValues(values map[string]any)
+	changed(c *kit.Ctx) tea.Cmd
+}
+
+func (f *Form[T]) changed(c *kit.Ctx) tea.Cmd {
+	if f.OnChange == nil {
+		return nil
+	}
+	return f.OnChange(c)
+}
+
+// Changed tells the form c belongs to that an element changed its value.
+// Elements call it after input; it runs [Form.OnChange].
+func Changed(c *kit.Ctx) tea.Cmd {
+	if f, ok := kit.Nearest[actor](c); ok {
+		return f.changed(c)
+	}
+	return nil
 }
 
 func (f *Form[T]) act(c *kit.Ctx, a Action) tea.Cmd {
 	switch a {
 	case Next:
-		f.step(1)
+		return f.move(c, 1)
 	case Prev:
-		f.step(-1)
+		return f.move(c, -1)
 	case Submit:
 		return f.Submit(c)
 	case Cancel:
