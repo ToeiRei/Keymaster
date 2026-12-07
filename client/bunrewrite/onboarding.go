@@ -232,6 +232,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		isNew bool
 	}
 	var linked []linkedKey
+	takenComments := map[string]bool{}
 	for _, record := range imported {
 		if global[keyIdentity{record.Algorithm, record.Data}] {
 			continue
@@ -249,7 +250,12 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 			record.Comment = model.Comment
 			record.ExpiresAt = model.ExpiresAt.Time
 		case errors.Is(err, sql.ErrNoRows):
-			model.Comment = record.Comment
+			// comments are unique: settle them before the host is written
+			comment, err := uniqueComment(ctx, c.bun, record.Comment, entry.username+"@"+entry.host, takenComments)
+			if err != nil {
+				return client.Account{}, err
+			}
+			record.Comment, model.Comment = comment, comment
 			linked = append(linked, linkedKey{model, true})
 		default:
 			return client.Account{}, err
@@ -288,8 +294,9 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	}
 
 	// The remote file is already written at this point, so a failure here
-	// leaves the host managed but unknown to the database.
-	err = c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	// leaves the host managed but unknown to the database; cancelling must not
+	// cause one.
+	err = c.bun.RunInTx(context.WithoutCancel(ctx), nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().Model(&accountModel).Exec(ctx); err != nil {
 			return err
 		}
