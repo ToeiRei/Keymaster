@@ -81,6 +81,8 @@ func OpenFor[T any](c *Ctx, comp Component, onResult func(T) tea.Cmd, opts ...La
 	app := c.app
 	resolve := func(result any, resolved bool) tea.Cmd {
 		v, ok := result.(T)
+		// a nil result is the zero T, e.g. a nil error
+		ok = ok || result == nil
 		if !resolved || !ok || !app.mounted(owner) {
 			return nil
 		}
