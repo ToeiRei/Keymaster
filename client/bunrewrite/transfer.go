@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
 
 	"github.com/toeirei/keymaster/client"
 	"github.com/toeirei/keymaster/connector"
@@ -18,10 +19,14 @@ import (
 )
 
 // CreateAccountTransfer implements client.Client.
-func (c *Client) CreateAccountTransfer(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, w io.Writer) error {
+func (c *Client) CreateAccountTransfer(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error {
 	if w == nil {
 		return errors.New("transfer output is required")
 	}
+	if ttl <= 0 || ttl > client.MaxTransferTTL {
+		return i18n.NewError("errors.client.transfer_ttl_invalid", client.MaxTransferTTL)
+	}
+	expiresAt := time.Now().Add(ttl)
 	account, err := c.GetAccount(ctx, id)
 	if err != nil {
 		return err
@@ -43,13 +48,14 @@ func (c *Client) CreateAccountTransfer(ctx context.Context, requester client.Use
 	}
 	if err := c.writeAuditLog(ctx, c.bun, "account.transfer.requested", client.AuditLogDetails{
 		{Key: "accountId", Value: strconv.Itoa(int(id))},
+		{Key: "expiresAt", Value: auditTime(expiresAt)},
 	}); err != nil {
 		return i18n.WrapError(err, "errors.client.audit_write_failed")
 	}
 
 	var preparation connector.TransferPreparation
 	forwardProgress(progress, func(p chan<- connector.Progress) {
-		preparation, err = preparer.PrepareTransfer(ctx, data, accountConnectionData(account), requester, p)
+		preparation, err = preparer.PrepareTransfer(ctx, data, accountConnectionData(account), expiresAt, requester, p)
 	})
 	if err != nil {
 		return err

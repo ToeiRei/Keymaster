@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/client"
@@ -28,10 +29,15 @@ Use the private key to add the same account on the receiving instance. The
 key grants access to the host: transfer it securely and remove any saved copy
 after onboarding. The receiving instance replaces it with its own key.
 
+The key expires on the host after --ttl (default 24h, at most 720h).
 The private key is written to stdout, or to a new file with --out.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		path, err := cmd.Flags().GetString("out")
+		if err != nil {
+			return err
+		}
+		ttl, err := cmd.Flags().GetDuration("ttl")
 		if err != nil {
 			return err
 		}
@@ -40,7 +46,7 @@ The private key is written to stdout, or to a new file with --out.`,
 			if err != nil {
 				return err
 			}
-			return exportTransferKey(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), account, path)
+			return exportTransferKey(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), account, ttl, path)
 		})
 	},
 }
@@ -55,7 +61,7 @@ func (f syncedTransferFile) Write(p []byte) (int, error) {
 	return n, f.Sync()
 }
 
-func exportTransferKey(ctx context.Context, c client.Client, in io.Reader, out, status io.Writer, account client.Account, path string) error {
+func exportTransferKey(ctx context.Context, c client.Client, in io.Reader, out, status io.Writer, account client.Account, ttl time.Duration, path string) error {
 	var file *os.File
 	writer := out
 	if path != "" {
@@ -68,7 +74,7 @@ func exportTransferKey(ctx context.Context, c client.Client, in io.Reader, out, 
 	}
 	progress := make(chan client.ProgressAccount)
 	printed := printAccountProgress(status, progress)
-	err := c.CreateAccountTransfer(ctx, newTerminalRequester(in, status), progress, account.Id, writer)
+	err := c.CreateAccountTransfer(ctx, newTerminalRequester(in, status), progress, account.Id, ttl, writer)
 	close(progress)
 	<-printed
 	if file != nil {
@@ -92,6 +98,9 @@ func exportTransferKey(ctx context.Context, c client.Client, in io.Reader, out, 
 func registerTransferCommands() {
 	if transferCreateCmd.Flags().Lookup("out") == nil {
 		transferCreateCmd.Flags().StringP("out", "o", "", "Write the private key to a new file")
+	}
+	if transferCreateCmd.Flags().Lookup("ttl") == nil {
+		transferCreateCmd.Flags().Duration("ttl", client.DefaultTransferTTL, "How long the transfer key stays valid on the host")
 	}
 	applyDefaultFlags(transferCreateCmd)
 	transferCmd.AddCommand(transferCreateCmd)

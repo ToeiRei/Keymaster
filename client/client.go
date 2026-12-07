@@ -13,6 +13,13 @@ import (
 	"github.com/toeirei/keymaster/connector"
 )
 
+// DefaultTransferTTL is how long a transfer key stays valid unless the caller
+// asks for another lifetime; MaxTransferTTL bounds what may be asked for.
+const (
+	DefaultTransferTTL = 24 * time.Hour
+	MaxTransferTTL     = 30 * 24 * time.Hour
+)
+
 type Client interface {
 	// --- Lifecycle & Initialization ---
 
@@ -132,10 +139,11 @@ type Client interface {
 	RotateAccountKey(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId) error
 
 	// CreateAccountTransfer installs a temporary access key, writes its private
-	// key to w, and deactivates the source account. If writing or deactivation
-	// fails it attempts to remove the temporary key. The caller must protect the
-	// output and close the progress channel.
-	CreateAccountTransfer(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, w io.Writer) error
+	// key to w, and deactivates the source account. The key expires on the
+	// target after ttl (0 < ttl <= MaxTransferTTL), even if it is never removed.
+	// If writing or deactivation fails it attempts to remove the temporary key.
+	// The caller must protect the output and close the progress channel.
+	CreateAccountTransfer(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, ttl time.Duration, w io.Writer) error
 
 	// ExportData writes a JSON snapshot of all public keys, accounts (including
 	// their connector secrets, so protect the output) and links to w. The audit

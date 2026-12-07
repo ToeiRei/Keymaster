@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/toeirei/keymaster/client"
 	"github.com/toeirei/keymaster/client/mock"
@@ -30,9 +31,12 @@ func TestExportTransferKey(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
-				CreateAccountTransfer: func(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, w io.Writer) error {
+				CreateAccountTransfer: func(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error {
 					if id != account.Id {
 						t.Fatalf("unexpected account %d", id)
+					}
+					if ttl != 2*time.Hour {
+						t.Fatalf("ttl = %v, want 2h", ttl)
 					}
 					if _, err := w.Write([]byte("secret-transfer-material")); err != nil {
 						return err
@@ -48,7 +52,7 @@ func TestExportTransferKey(t *testing.T) {
 				path = filepath.Join(t.TempDir(), "key")
 			}
 			var output, status bytes.Buffer
-			err := exportTransferKey(context.Background(), c, strings.NewReader(""), &output, &status, account, path)
+			err := exportTransferKey(context.Background(), c, strings.NewReader(""), &output, &status, account, 2*time.Hour, path)
 			if (err != nil) != tc.fail {
 				t.Fatalf("error = %v", err)
 			}
@@ -76,5 +80,9 @@ func TestTransferCommandUsesClient(t *testing.T) {
 	cmd := findSubcommand(root, "transfer")
 	if cmd == nil || findSubcommand(cmd, "create") == nil {
 		t.Fatal("transfer create must be registered")
+	}
+	ttl := findSubcommand(cmd, "create").Flags().Lookup("ttl")
+	if ttl == nil || ttl.DefValue != client.DefaultTransferTTL.String() {
+		t.Fatalf("--ttl must default to %v", client.DefaultTransferTTL)
 	}
 }

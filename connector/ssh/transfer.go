@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/toeirei/keymaster/connector"
 	"github.com/toeirei/keymaster/core/deploy"
@@ -60,7 +61,7 @@ func (s *transferPreparation) Abort() error {
 
 // PrepareTransfer installs and verifies a temporary key while retaining the
 // source key and every existing line on the host.
-func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployData, target connector.ConnectionData, requester connector.UserRequester, progress chan<- connector.Progress) (connector.TransferPreparation, error) {
+func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployData, target connector.ConnectionData, expiresAt time.Time, requester connector.UserRequester, progress chan<- connector.Progress) (connector.TransferPreparation, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -100,7 +101,7 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 	if content != "" && !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	content += sshInternalKeyOptions + " " + publicKey + " keymaster-transfer\n"
+	content += `expiry-time="` + expiresAt.UTC().Format(expiryTimeLayout) + `Z",` + sshInternalKeyOptions + " " + publicKey + " keymaster-transfer\n"
 	session := &transferPreparation{client: remote, original: string(original), written: content, key: privateKey}
 	if err := ctx.Err(); err != nil {
 		session.Commit()

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/toeirei/keymaster/connector"
 	"github.com/toeirei/keymaster/core/deploy"
@@ -50,9 +51,11 @@ func prepareTransferFixture(t *testing.T, verifyErr error) (*transferDeployer, c
 	progress := make(chan connector.Progress, 16)
 	session, err := (&Connector{}).PrepareTransfer(context.Background(), data, connector.ConnectionData{
 		User: "root", Host: "host.example", Port: 22,
-	}, nil, progress)
+	}, transferExpiry, nil, progress)
 	return remote, session, err
 }
+
+var transferExpiry = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 
 func TestPrepareTransferCommit(t *testing.T) {
 	remote, session, err := prepareTransferFixture(t, nil)
@@ -66,7 +69,7 @@ func TestPrepareTransferCommit(t *testing.T) {
 	}
 	publicKey := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
 	if !strings.HasPrefix(remote.content, "# existing\nssh-ed25519 old source\n") ||
-		!strings.Contains(remote.content, sshInternalKeyOptions+" "+publicKey+" keymaster-transfer\n") {
+		!strings.Contains(remote.content, `expiry-time="20300102030405Z",`+sshInternalKeyOptions+" "+publicKey+" keymaster-transfer\n") {
 		t.Fatalf("unexpected authorized_keys: %q", remote.content)
 	}
 	session.Commit()

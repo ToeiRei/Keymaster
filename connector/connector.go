@@ -56,9 +56,10 @@ type Connector interface {
 }
 
 // TransferPreparer is implemented by connectors that can grant temporary
-// access for transferring an account without replacing its existing key.
+// access for transferring an account without replacing its existing key. The
+// target must stop accepting the temporary key at expiresAt on its own.
 type TransferPreparer interface {
-	PrepareTransfer(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) (TransferPreparation, error)
+	PrepareTransfer(ctx context.Context, deployData DeployData, connectionData ConnectionData, expiresAt time.Time, userRequester UserRequester, progress chan<- Progress) (TransferPreparation, error)
 }
 
 // TransferPreparation owns the connection used to install a temporary key.

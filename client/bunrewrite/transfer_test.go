@@ -12,6 +12,7 @@ import (
 	"log"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/toeirei/keymaster/client"
 	"github.com/toeirei/keymaster/connector"
@@ -34,9 +35,11 @@ type fakeTransferConnector struct {
 	connector.Connector
 	preparation *fakeTransferPreparation
 	err         error
+	expiresAt   time.Time
 }
 
-func (c *fakeTransferConnector) PrepareTransfer(ctx context.Context, data connector.DeployData, target connector.ConnectionData, requester connector.UserRequester, progress chan<- connector.Progress) (connector.TransferPreparation, error) {
+func (c *fakeTransferConnector) PrepareTransfer(ctx context.Context, data connector.DeployData, target connector.ConnectionData, expiresAt time.Time, requester connector.UserRequester, progress chan<- connector.Progress) (connector.TransferPreparation, error) {
+	c.expiresAt = expiresAt
 	if c.err != nil {
 		return nil, c.err
 	}
@@ -99,7 +102,8 @@ func TestCreateAccountTransfer(t *testing.T) {
 				writer = errorWriter{}
 			}
 			progress := make(chan client.ProgressAccount, 16)
-			err = c.CreateAccountTransfer(ctx, nil, progress, account.Id, writer)
+			start := time.Now()
+			err = c.CreateAccountTransfer(ctx, nil, progress, account.Id, time.Hour, writer)
 			wantError := tc.writeFail || tc.disableFail || tc.prepareFail
 			if (err != nil) != wantError {
 				t.Fatalf("error = %v, want error %v", err, wantError)
@@ -114,11 +118,29 @@ func TestCreateAccountTransfer(t *testing.T) {
 			if fake.preparation.committed != !wantError || fake.preparation.aborted != (tc.writeFail || tc.disableFail) {
 				t.Fatalf("preparation = %+v", fake.preparation)
 			}
+			if !tc.prepareFail && (fake.expiresAt.Before(start.Add(time.Hour)) || fake.expiresAt.After(time.Now().Add(time.Hour))) {
+				t.Fatalf("expiresAt = %v, want one hour from now", fake.expiresAt)
+			}
 			if !wantError {
 				if output.String() != "temporary key" {
 					t.Fatal("transfer output must contain the temporary private key")
 				}
 			}
 		})
+	}
+}
+
+func TestCreateAccountTransfer_RejectsInvalidTTL(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.transfer.ttl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close(ctx) })
+
+	for _, ttl := range []time.Duration{0, -time.Hour, client.MaxTransferTTL + time.Second} {
+		if err := c.CreateAccountTransfer(ctx, nil, nil, 1, ttl, io.Discard); err == nil {
+			t.Fatalf("ttl %v must be rejected", ttl)
+		}
 	}
 }

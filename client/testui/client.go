@@ -732,7 +732,7 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 }
 
 // CreateAccountTransfer implements client.Client.
-func (c *Client) CreateAccountTransfer(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, w io.Writer) error {
+func (c *Client) CreateAccountTransfer(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error {
 	return errors.New("client.CreateAccountTransfer not implemented")
 }
 

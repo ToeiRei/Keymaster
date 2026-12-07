@@ -40,7 +40,7 @@ func prepareTransfer(c client.Client, account client.Account, reload tea.Cmd) te
 	var output bytes.Buffer
 	return deploy.RunSingle(context.Background(), i18n.Text("account.transfer.running", account.String()),
 		func(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccount) error {
-			return c.CreateAccountTransfer(ctx, requester, progress, account.Id, &output)
+			return c.CreateAccountTransfer(ctx, requester, progress, account.Id, client.DefaultTransferTTL, &output)
 		},
 		func(err error, cancelled bool) tea.Cmd {
 			if err != nil {
