@@ -22,10 +22,12 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
 )
 
-// Action is an extra list key. selected is nil when the list is empty.
+// Action is an extra list key; with a Label it is also a toolbar button.
+// selected is nil when the list is empty.
 type Action[R any] struct {
-	Key key.Binding
-	Do  func(c *kit.Ctx, selected *R) tea.Cmd
+	Key   key.Binding
+	Label fmt.Stringer
+	Do    func(c *kit.Ctx, selected *R) tea.Cmd
 }
 
 // Config describes the records. R is the record, C the create form data and
@@ -50,6 +52,9 @@ type Config[R, C, U any, ID comparable] struct {
 	// Duplicate, when set, opens the create form from the selected record.
 	Duplicate func(R) C
 	Actions   []Action[R]
+	// Search adds a search field matching the column texts (key /).
+	Search  bool
+	Filters []Filter[R]
 	// ReloadAfterChange reloads the list after a change instead of patching it.
 	ReloadAfterChange bool
 }

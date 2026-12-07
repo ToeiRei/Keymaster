@@ -83,10 +83,12 @@ func rows() []form.Row {
 	}
 }
 
-func setup(t *testing.T, s *store) (*kittest.Harness, *crud.List[rec, data, data, int], *layout.Router) {
+type config = crud.Config[rec, data, data, int]
+
+func setup(t *testing.T, s *store, mods ...func(*config)) (*kittest.Harness, *crud.List[rec, data, data, int], *layout.Router) {
 	t.Helper()
 	i18n.SetLang("en")
-	l := crud.New(&crud.Config[rec, data, data, int]{
+	cfg := &config{
 		Singular: i18n.RawText("Thing"),
 		Plural:   i18n.RawText("Things"),
 		ID:       func(r rec) int { return r.ID },
@@ -101,7 +103,11 @@ func setup(t *testing.T, s *store) (*kittest.Harness, *crud.List[rec, data, data
 		UpdateRows: rows,
 		ToUpdate:   func(r rec) data { return data{r.Name, r.Active} },
 		Duplicate:  func(r rec) data { return data{r.Name + " copy", r.Active} },
-	})
+	}
+	for _, m := range mods {
+		m(cfg)
+	}
+	l := crud.New(cfg)
 	router := layout.NewRouter(&home{})
 	router.Push(l)
 	h := kittest.New(t, router)
