@@ -48,7 +48,7 @@ type Model struct {
 	table    *table.Model
 	controll tablecontroll.Controll[auditRow]
 
-	// cache maps a global index (0 == newest, matching timestamp DESC) to its
+	// cache maps a global index (0 == newest, matching ListAuditLogs) to its
 	// entry. Keyed by global index so it survives page-size changes on resize.
 	cache map[int]client.AuditLog
 	// selectedGlobal is the global index of the highlighted row; page and

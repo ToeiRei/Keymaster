@@ -1261,7 +1261,10 @@ func (c *Client) ListAuditLogs(ctx context.Context, offset int, limit int) ([]cl
 	var auditLogModels []*db.AuditLogModel
 	query := c.bun.NewSelect().
 		Model(&auditLogModels).
-		OrderExpr("timestamp DESC")
+		// The log is append-only, so the id is the insertion order. Timestamps
+		// tie at clock resolution, and SQLite stores them as text with
+		// trailing zeros trimmed, which does not sort chronologically.
+		OrderExpr("id DESC")
 	if offset > 0 {
 		query = query.Offset(offset)
 	}

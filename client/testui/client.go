@@ -659,7 +659,7 @@ func projectSingleAccount(accountId client.AccountId, progress chan<- client.Pro
 // --- Other ---
 
 func (c *Client) ListAuditLogs(ctx context.Context, offset int, limit int) ([]client.AuditLog, error) {
-	// newest-first, mirroring the bunrewrite impl (ORDER BY timestamp DESC)
+	// newest-first, mirroring the bunrewrite impl (ORDER BY id DESC)
 	logs := make([]client.AuditLog, len(c.auditLogs))
 	for i, log := range c.auditLogs {
 		logs[len(c.auditLogs)-1-i] = log
