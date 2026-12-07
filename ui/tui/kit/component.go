@@ -1,0 +1,103 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+// Package kit is the component runtime of the TUI. A single [App] is the only
+// tea.Model; components are pointer types implementing [Component] plus any of
+// the optional interfaces below. Focus, key help and the window title are
+// derived from the component tree on demand instead of being announced.
+package kit
+
+import (
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+)
+
+// Component is the only mandatory interface. Render must not mutate state;
+// w and h are the space the parent grants.
+type Component interface {
+	Render(c *Ctx, w, h int) string
+}
+
+// Mounter is called once when the component enters the tree.
+type Mounter interface {
+	Mount(c *Ctx) tea.Cmd
+}
+
+// Unmounter is called once when the component leaves the tree. Its
+// [Ctx.Context] is cancelled right after.
+type Unmounter interface {
+	Unmount(c *Ctx)
+}
+
+// Handler receives messages addressed to the component ([Ctx.Go], [Ctx.Send])
+// and every broadcast message, regardless of focus or layer.
+type Handler interface {
+	Handle(c *Ctx, msg tea.Msg) tea.Cmd
+}
+
+// Keyed declares key bindings. The same list drives dispatch and key help.
+type Keyed interface {
+	Bindings(c *Ctx) []Binding
+}
+
+// KeyEater gets keys on the focus path its bindings did not match. Returning
+// true consumes the key, so ancestors and fallbacks never see it.
+type KeyEater interface {
+	HandleKey(c *Ctx, k tea.KeyPressMsg) (bool, tea.Cmd)
+}
+
+// MouseHandler gets mouse events over its placed area (see [Ctx.RenderAt]),
+// deepest component first. Returning true stops the bubbling.
+type MouseHandler interface {
+	HandleMouse(c *Ctx, ev MouseEvent) (bool, tea.Cmd)
+}
+
+type MouseKind int
+
+const (
+	MouseClick MouseKind = iota
+	MouseRelease
+	MouseWheel
+	MouseMotion
+)
+
+// MouseEvent carries coordinates local to the receiving component.
+type MouseEvent struct {
+	Kind   MouseKind
+	X, Y   int
+	Button tea.MouseButton
+	Mod    tea.KeyMod
+}
+
+// Titled contributes the window title while on the focus path.
+type Titled interface {
+	Title() string
+}
+
+// Focuser is told when it enters or leaves the focus path. It must only update
+// state; side effects belong in Mount or bindings.
+type Focuser interface {
+	Focused(c *Ctx)
+	Blurred(c *Ctx)
+}
+
+// Container exposes children to the runtime. Children are mounted while
+// listed; FocusedChild (nil for none) continues the focus path.
+type Container interface {
+	Children() []Component
+	FocusedChild() Component
+}
+
+// FocusSetter lets [Ctx.Focus] move focus to a child.
+type FocusSetter interface {
+	FocusChild(child Component) bool
+}
+
+// Binding is a key binding with its action. A nil Do only documents a key
+// handled elsewhere (e.g. by a [KeyEater]) and still shadows outer bindings.
+type Binding struct {
+	Key    key.Binding
+	Do     func(c *Ctx) tea.Cmd
+	Hidden bool
+}
