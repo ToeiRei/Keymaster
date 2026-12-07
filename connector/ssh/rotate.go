@@ -5,6 +5,7 @@ package ssh
 
 import (
 	"context"
+	"strings"
 
 	"github.com/toeirei/keymaster/connector"
 	"github.com/toeirei/keymaster/core/deploy"
@@ -14,9 +15,11 @@ import (
 )
 
 // RotateKey implements [connector.Connector]. The new key is generated here,
-// installed over the old key's connection and proven on a second connection
-// before the old key is let go; if the proof fails the previous file is put
-// back, so the old secret keeps working. The new key is not encrypted.
+// installed next to the old one over the old key's connection and proven on a
+// second connection; if the proof fails the previous file is put back. The old
+// key stays authorized until the next deploy with the new secret, so a failure
+// to store the new secret does not lock Keymaster out. The new key is not
+// encrypted.
 func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
@@ -59,7 +62,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 		return nil, nil, err
 	}
 	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine}
-	content := c.makeAuthorizedKeys(deployData.SystemKeySerial, newSecret.PublicKey, deployData.Records)
+	content := c.withRetiringKey(c.makeAuthorizedKeys(deployData.SystemKeySerial, newSecret.PublicKey, deployData.Records), newSecret.PublicKey, oldSecret.PublicKey)
 
 	progress <- connector.Progress{Progress: 0.5, Status: i18n.Text("connector.status.uploading_keys")}
 	if err := client.DeployAuthorizedKeys(content); err != nil {
@@ -77,4 +80,12 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	return newSecret, &cache{c.hashAuthorizedKeys(content), knownHost}, nil
+}
+
+// withRetiringKey adds the previous system key right below the new one, inside
+// the header block, so the payload hash is unaffected.
+func (c *Connector) withRetiringKey(content, newPublicKey, oldPublicKey string) string {
+	newLine := sshInternalKeyOptions + " " + newPublicKey + " " + sshInternalKeyComment
+	oldLine := sshInternalKeyOptions + " " + oldPublicKey + " " + sshRetiringKeyComment
+	return strings.Replace(content, newLine, newLine+"\n"+oldLine, 1)
 }

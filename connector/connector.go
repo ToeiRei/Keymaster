@@ -35,8 +35,11 @@ type Connector interface {
 	// RotateKey replaces the key Keymaster uses to reach the target. It logs in
 	// with deployData.Secret, installs a fresh key next to deployData.Records,
 	// and checks that the new key can log in; if that fails the previous
-	// content is restored and the old secret stays valid. It returns the secret
-	// and cache to store in place of the old ones.
+	// content is restored and the old secret stays valid. On success both keys
+	// can log in until the next Deploy with the new secret, so the old secret
+	// stays usable if storing the new one fails. It returns the secret and
+	// cache to store in place of the old ones; the cache leaves the account
+	// dirty.
 	RotateKey(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) (newSecret Secret, newCache Cache, err error)
 
 	// BeginOnboarding takes over a host that is not managed yet: it establishes

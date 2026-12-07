@@ -74,14 +74,49 @@ func TestRotateKey(t *testing.T) {
 	if s.PublicKey == "" || s.PublicKey == oldPublic || s.PrivateKey == data.Secret.(*secret).PrivateKey {
 		t.Fatalf("expected a fresh key pair, got %+v", s)
 	}
-	if !strings.Contains(old.deployed, s.PublicKey) || strings.Contains(old.deployed, oldPublic) || !strings.Contains(old.deployed, "alice") {
-		t.Fatalf("deployed file must carry the new key and the records only:\n%s", old.deployed)
+	if !strings.Contains(old.deployed, s.PublicKey) || !strings.Contains(old.deployed, "alice") {
+		t.Fatalf("deployed file must carry the new key and the records:\n%s", old.deployed)
+	}
+	if !strings.Contains(old.deployed, oldPublic+" "+sshRetiringKeyComment) {
+		t.Fatalf("the old key must stay authorized until the new secret is stored:\n%s", old.deployed)
 	}
 	if !old.closed {
 		t.Error("connection must be closed")
 	}
 	if got := newCache.(*cache); got.AuthorizedKeysHash != (&Connector{}).hashAuthorizedKeys(old.deployed) || got.KnownHost == "" {
 		t.Fatalf("cache = %+v", got)
+	}
+}
+
+func TestRotateKey_LeavesAccountDirtyUntilDeployed(t *testing.T) {
+	data, _ := rotationFixture(t)
+	stubRotation(t, "# original\n", nil)
+
+	newSecret, newCache, err := rotate(data)
+	if err != nil {
+		t.Fatalf("RotateKey: %v", err)
+	}
+	data.Secret, data.Cache = newSecret, newCache
+	clean, err := (&Connector{}).VerifyOffline(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if clean {
+		t.Fatal("the account must be dirty while the old key is still on the target")
+	}
+}
+
+func TestWithoutManagedBlock_DropsRetiringKey(t *testing.T) {
+	c := &Connector{}
+	content := c.withRetiringKey(c.makeAuthorizedKeys(1, "ssh-ed25519 NEW", nil), "ssh-ed25519 NEW", "ssh-ed25519 OLD")
+	content += "ssh-ed25519 USER bob\n"
+
+	remaining, removed := c.withoutManagedBlock(content, "ssh-ed25519 NEW")
+	if !removed {
+		t.Fatal("the system key must be removed")
+	}
+	if strings.Contains(remaining, "OLD") || !strings.Contains(remaining, "USER bob") {
+		t.Fatalf("remaining = %q", remaining)
 	}
 }
 

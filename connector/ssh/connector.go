@@ -31,6 +31,10 @@ func init() {
 const sshInternalKeyOptions = `command="internal-sftp",no-port-forwarding,no-x11-forwarding,no-agent-forwarding,no-pty`
 const sshInternalKeyComment = `do not remove`
 
+// sshRetiringKeyComment marks the previous system key while a rotation is in
+// progress; the next deploy drops it.
+const sshRetiringKeyComment = `keymaster-rotating`
+
 // globalKeyCommentPrefix is prepended to the comment of global keys in the
 // deployed authorized_keys file so they can be identified as globally-assigned
 // rather than account-specific.
@@ -260,6 +264,9 @@ func (c *Connector) withoutManagedBlock(content, internalPublicKey string) (rema
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, systemKeyPrefix) {
 			removed = true
+			continue
+		}
+		if strings.HasPrefix(trimmed, sshInternalKeyOptions+" ") && strings.HasSuffix(trimmed, " "+sshRetiringKeyComment) {
 			continue
 		}
 		if slices.ContainsFunc(managedHeaderPrefixes, func(prefix string) bool { return strings.HasPrefix(trimmed, prefix) }) {
