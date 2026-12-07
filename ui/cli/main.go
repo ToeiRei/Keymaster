@@ -27,6 +27,7 @@ import (
 	"github.com/toeirei/keymaster/config"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui"
+	"github.com/toeirei/keymaster/ui/tui/next"
 )
 
 var version = "dev"   // this will be set by the linker
@@ -208,6 +209,10 @@ Running without a subcommand will launch the interactive TUI.`,
 				_ = client.Close(cmd.Context())
 			}()
 			test, _ := cmd.Flags().GetBool("test")
+			if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
+				_ = next.RunWithClient(client, test)
+				return
+			}
 			_ = tui.RunWithClient(client, test, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
 				previous := viper.GetString("dashboard_audit_filter")
 				viper.Set("dashboard_audit_filter", string(filter))
@@ -272,6 +277,8 @@ Running without a subcommand will launch the interactive TUI.`,
 	applyDefaultFlags(cmd)
 	cmd.Flags().Bool("test", false, "Show the developer test menu in the TUI")
 	_ = cmd.Flags().MarkHidden("test")
+	cmd.Flags().Bool("next-tui", false, "Start the new TUI (experimental, not all views migrated)")
+	_ = cmd.Flags().MarkHidden("next-tui")
 	// Add subcommand flags
 	applyDefaultFlags(deployCmd)
 	applyDefaultFlags(auditCmd)
