@@ -146,6 +146,9 @@ func (a *App) dispatchMouse(msg tea.MouseMsg) tea.Cmd {
 	l := a.inputLayer()
 	hit := a.hit(l.node, m.X, m.Y)
 	if hit == nil {
+		if ev.Kind == MouseClick && ev.Button == tea.MouseLeft && l != a.layers[0] {
+			return a.dismiss()
+		}
 		return nil
 	}
 	if ev.Kind == MouseClick {
@@ -166,6 +169,21 @@ func (a *App) dispatchMouse(msg tea.MouseMsg) tea.Cmd {
 		ev.X, ev.Y = m.X-n.x, m.Y-n.y
 		if handled, cmd := mh.HandleMouse(n.ctx, ev); handled {
 			return cmd
+		}
+	}
+	return nil
+}
+
+// dismiss runs the first Dismiss binding on the popup's focus path, leaf to
+// root, after a click beside the popup or on its frame. Capture and fallback
+// bindings are never dismiss actions.
+func (a *App) dismiss() tea.Cmd {
+	_, path, _ := a.scopes()
+	for _, s := range path {
+		for _, b := range s.bindings {
+			if b.Dismiss && b.Do != nil && b.Key.Enabled() {
+				return b.Do(s.node.ctx)
+			}
 		}
 	}
 	return nil

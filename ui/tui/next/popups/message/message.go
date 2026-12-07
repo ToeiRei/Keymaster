@@ -42,9 +42,10 @@ type Popup struct {
 func New(severity Severity, text fmt.Stringer) *Popup {
 	p := &Popup{Severity: severity, Text: text}
 	p.buttons = widget.NewButtons(widget.Button{
-		Label: i18n.Text("popup.ok"),
-		Keys:  []key.Binding{keys.Close()},
-		Press: func(c *kit.Ctx) tea.Cmd { c.Close(); return nil },
+		Label:   i18n.Text("popup.ok"),
+		Keys:    []key.Binding{keys.Close()},
+		Dismiss: true,
+		Press:   func(c *kit.Ctx) tea.Cmd { c.Close(); return nil },
 	})
 	return p
 }
