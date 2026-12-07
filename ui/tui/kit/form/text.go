@@ -91,8 +91,11 @@ type Text struct {
 	Disabled    bool
 	// OnEnter replaces moving on to the next element.
 	OnEnter func(c *kit.Ctx) tea.Cmd
-	input   textinput.Model
-	styles  *theme.Styles
+	// Width, when set, is the natural width instead of one derived from the
+	// texts, e.g. for a compact search field.
+	Width  int
+	input  textinput.Model
+	styles *theme.Styles
 }
 
 func NewText(label, placeholder fmt.Stringer) *Text {
@@ -117,6 +120,9 @@ func (t *Text) Focused(*kit.Ctx) { t.input.Focus() }
 func (t *Text) Blurred(*kit.Ctx) { t.input.Blur() }
 
 func (t *Text) NaturalWidth() int {
+	if t.Width > 0 {
+		return t.Width
+	}
 	return max(ansi.StringWidth(str(t.Label)), ansi.StringWidth(str(t.Placeholder))+3, ansi.StringWidth(t.input.Value())+4, 24)
 }
 

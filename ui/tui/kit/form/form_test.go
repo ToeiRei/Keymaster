@@ -245,3 +245,25 @@ func TestOnEnterReplacesNext(t *testing.T) {
 		t.Fatalf("entered=%d", entered)
 	}
 }
+
+func TestWrappingKeepsGroupsTogether(t *testing.T) {
+	btn := func(s string) form.Field { return form.F(s, form.NewButton(i18n.RawText(s), nil)) }
+	f := form.New[map[string]any](form.Line(btn("aaaa"), btn("bbbb"), btn("cccc").Grouped(), btn("dddd")).Aligned(form.Left).Wrapping())
+	h := kittest.New(t, f)
+	for _, tc := range []struct {
+		width int
+		lines []string
+	}{
+		{40, []string{"[ aaaa ] [ bbbb ] [ cccc ] [ dddd ]"}},
+		{30, []string{"[ aaaa ] [ bbbb ]", "[ cccc ] [ dddd ]"}},
+		{12, []string{"[ aaaa ]", "[ bbbb ]", "[ cccc ]", "[ dddd ]"}},
+	} {
+		h.Send(tea.WindowSizeMsg{Width: tc.width, Height: 10})
+		lines := strings.Split(ansi.Strip(h.View()), "\n")
+		for i, want := range tc.lines {
+			if strings.TrimRight(lines[i], " ") != want {
+				t.Fatalf("width %d line %d = %q, want %q", tc.width, i, lines[i], want)
+			}
+		}
+	}
+}

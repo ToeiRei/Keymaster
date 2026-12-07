@@ -48,24 +48,34 @@ const (
 type Field struct {
 	ID   string
 	Elem Element
+	// Group starts a group that a wrapping row keeps on one line if it can.
+	Group bool
 }
 
 type Row struct {
 	Fields []Field
 	Align  *Align
+	// Wrap continues fields on further lines when they do not fit.
+	Wrap bool
 }
 
 // Item is a row with a single field.
-func Item(id string, elem Element) Row { return Row{[]Field{{id, elem}}, nil} }
+func Item(id string, elem Element) Row { return Row{[]Field{{id, elem, false}}, nil, false} }
 
 // Line is a row with several fields side by side.
-func Line(fields ...Field) Row { return Row{fields, nil} }
+func Line(fields ...Field) Row { return Row{fields, nil, false} }
 
 // F names an element for [Line].
-func F(id string, elem Element) Field { return Field{id, elem} }
+func F(id string, elem Element) Field { return Field{id, elem, false} }
+
+// Grouped marks f as the start of a group (see [Row.Wrapping]).
+func (f Field) Grouped() Field { f.Group = true; return f }
 
 // Aligned overrides the form's default alignment for this row.
 func (r Row) Aligned(a Align) Row { r.Align = &a; return r }
+
+// Wrapping lets the row continue on further lines when it is too narrow.
+func (r Row) Wrapping() Row { r.Wrap = true; return r }
 
 // Form holds rows of elements. T models the data (see package doc).
 type Form[T any] struct {
@@ -96,7 +106,6 @@ type Form[T any] struct {
 	fields  []Field
 	active  int
 	offset  int
-	tops    []int
 }
 
 func New[T any](rows ...Row) *Form[T] {
