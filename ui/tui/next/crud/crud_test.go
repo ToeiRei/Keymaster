@@ -145,6 +145,10 @@ func TestLoadAndCreate(t *testing.T) {
 	if r, _ := l.Selected(); r.Name != "b" {
 		t.Fatalf("new record not selected: %+v", r)
 	}
+	h.Press("esc")
+	if router.Depth() != 1 {
+		t.Fatalf("esc should leave the list: depth=%d", router.Depth())
+	}
 }
 
 func TestSaveErrorKeepsPage(t *testing.T) {

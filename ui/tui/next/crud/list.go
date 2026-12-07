@@ -165,6 +165,10 @@ func (l *List[R, C, U, ID]) Bindings(c *kit.Ctx) []kit.Binding {
 	for _, a := range cfg.Actions {
 		bs = append(bs, kit.Binding{Key: a.Key, Do: func(c *kit.Ctx) tea.Cmd { return a.Do(c, l.selected()) }})
 	}
+	// as the router's base page, leaving is up to the parent
+	if r, ok := kit.Nearest[*layout.Router](c); ok && r.Depth() > 1 {
+		bs = append(bs, kit.Binding{Key: keys.Exit(), Do: func(c *kit.Ctx) tea.Cmd { l.leave(c); return nil }})
+	}
 	return bs
 }
 
