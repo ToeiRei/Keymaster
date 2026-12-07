@@ -1,0 +1,135 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package layout_test
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/ui/tui/kit/layout"
+)
+
+type text struct {
+	s      string
+	got    []tea.Msg
+	clicks int
+	mount  func(c *kit.Ctx) tea.Cmd
+	keys   []kit.Binding
+}
+
+func (t *text) Render(c *kit.Ctx, w, h int) string { return t.s }
+func (t *text) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
+	t.got = append(t.got, msg)
+	return nil
+}
+func (t *text) Mount(c *kit.Ctx) tea.Cmd {
+	if t.mount != nil {
+		return t.mount(c)
+	}
+	return nil
+}
+func (t *text) Bindings(*kit.Ctx) []kit.Binding { return t.keys }
+func (t *text) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
+	t.clicks++
+	return true, nil
+}
+
+func TestStackSizes(t *testing.T) {
+	fit := &text{s: "a\nb\nc"}
+	s := layout.NewStack(layout.Vertical,
+		layout.Item{Comp: &text{s: "head"}, Size: layout.Fixed(2)},
+		layout.Item{Comp: &text{s: "x"}, Size: layout.Flex(1)},
+		layout.Item{Comp: &text{s: "y"}, Size: layout.Flex(3)},
+		layout.Item{Comp: fit, Size: layout.Fit()},
+		layout.Item{Comp: &text{s: "f"}, Size: layout.Func(func(remaining, total int) int { return total / 4 })},
+	)
+	h := kittest.New(t, s)
+	// 24 rows: fixed 2, func 6, fit 3, flex 13 split 1:3 -> 3, 10
+	sizes := sizesOf(t, s)
+	if !slices.Equal(sizes, []int{2, 3, 10, 3, 6}) {
+		t.Fatalf("sizes: %v", sizes)
+	}
+	if got := lipgloss.Height(h.View()); got != 24 {
+		t.Fatalf("height %d", got)
+	}
+}
+
+// sizesOf renders the stack standalone to read its resolved sizes.
+func sizesOf(t *testing.T, s *layout.Stack) []int {
+	var sizes []int
+	probe := &probeComp{fn: func(c *kit.Ctx, w, h int) { sizes = s.Sizes(c, w, h) }}
+	kittest.New(t, probe).View()
+	return sizes
+}
+
+type probeComp struct{ fn func(c *kit.Ctx, w, h int) }
+
+func (p *probeComp) Render(c *kit.Ctx, w, h int) string { p.fn(c, w, h); return "" }
+
+func TestStackClickFocusesItem(t *testing.T) {
+	a, b := &text{s: "a"}, &text{s: "b"}
+	s := layout.NewStack(layout.Horizontal,
+		layout.Item{Comp: a, Size: layout.Fixed(10)},
+		layout.Item{Comp: b, Size: layout.Flex(1)},
+	)
+	h := kittest.New(t, s)
+	h.View()
+	h.Click(20, 5)
+	if s.Focus != 1 || b.clicks != 1 || a.clicks != 0 {
+		t.Fatalf("focus=%d a=%d b=%d", s.Focus, a.clicks, b.clicks)
+	}
+	h.View()
+	h.Click(3, 0)
+	if s.Focus != 0 || a.clicks != 1 {
+		t.Fatalf("focus=%d a=%d", s.Focus, a.clicks)
+	}
+}
+
+type loaded struct{}
+
+func TestRouterKeepsLowerPagesMounted(t *testing.T) {
+	release := make(chan struct{})
+	list := &text{s: "list"}
+	list.mount = func(c *kit.Ctx) tea.Cmd {
+		return c.Go(func(context.Context) tea.Msg { <-release; return loaded{} })
+	}
+	edit := &text{s: "edit"}
+	r := layout.NewRouter(list)
+	edit.keys = []kit.Binding{{Key: key.NewBinding(key.WithKeys("esc")), Do: func(c *kit.Ctx) tea.Cmd {
+		rt, _ := kit.Nearest[*layout.Router](c)
+		rt.Pop()
+		return nil
+	}}}
+	list.keys = []kit.Binding{{Key: key.NewBinding(key.WithKeys("e")), Do: func(c *kit.Ctx) tea.Cmd {
+		rt, _ := kit.Nearest[*layout.Router](c)
+		rt.Push(edit)
+		return nil
+	}}}
+	h := kittest.New(t, r)
+
+	h.Press("e")
+	if !strings.Contains(h.View(), "edit") {
+		t.Fatalf("edit page not shown")
+	}
+	close(release)
+	h.Settle()
+	if !slices.Contains(list.got, tea.Msg(loaded{})) {
+		t.Fatalf("lower page missed its result")
+	}
+	h.Press("esc")
+	if r.Depth() != 1 || !strings.Contains(h.View(), "list") {
+		t.Fatalf("pop failed")
+	}
+	h.Press("e")
+	if r.Depth() != 2 {
+		t.Fatalf("list should be focused again after pop")
+	}
+}
