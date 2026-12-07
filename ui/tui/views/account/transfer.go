@@ -45,6 +45,9 @@ func prepareTransfer(c client.Client, account client.Account, reload tea.Cmd) te
 		func(err error, cancelled bool) tea.Cmd {
 			if err != nil {
 				clear(output.Bytes())
+				if cancelled {
+					return messagepopup.Open(messagepopup.Warning, i18n.Text("deploy.op_cancelled"), reload)
+				}
 				return messagepopup.Open(messagepopup.Error, i18n.Text("account.transfer.failed", err), reload)
 			}
 			return showTransferKey(account, output.Bytes(), reload)

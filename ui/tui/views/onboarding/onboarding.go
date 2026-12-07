@@ -244,6 +244,9 @@ func finish(c client.Client, id client.OnboardingId, description string, selecte
 		func(err error, cancelled bool) tea.Cmd {
 			if err != nil {
 				c.CancelOnboarding(id)
+				if cancelled {
+					return messagepopup.Open(messagepopup.Warning, i18n.Text("deploy.op_cancelled"), reload)
+				}
 				return messagepopup.Open(messagepopup.Error, i18n.WrapError(err, "onboarding.finish_failed"), reload)
 			}
 			return messagepopup.Open(messagepopup.Success, i18n.Text("onboarding.done", account.String()), reload)
