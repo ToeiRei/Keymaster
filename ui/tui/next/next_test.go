@@ -206,36 +206,32 @@ func TestProgressCancel(t *testing.T) {
 	}
 }
 
-func TestClickBesideClosesOrCancelsPopups(t *testing.T) {
-	var cancelled error
+func TestClickBesideClosesMessageButNeverCancelsProgress(t *testing.T) {
+	var result error
+	done := false
 	page := &opener{open: func(c *kit.Ctx) {
-		progress.Open(c, progress.Spinner, i18n.RawText("sticky"), func(ctx context.Context, _ progress.Report) error {
-			<-ctx.Done()
-			return nil
-		}, func(error) tea.Cmd { return nil })
-		progress.Open(c, progress.Spinner, i18n.RawText("cancel me"), func(ctx context.Context, _ progress.Report) error {
+		progress.Open(c, progress.Spinner, i18n.RawText("running"), func(ctx context.Context, _ progress.Report) error {
 			<-ctx.Done()
 			return ctx.Err()
-		}, func(err error) tea.Cmd { cancelled = err; return nil }, progress.Cancellable())
+		}, func(err error) tea.Cmd { result, done = err, true; return nil }, progress.Cancellable())
 		message.Open(c, message.Info, i18n.RawText("hello"), nil)
 	}}
 	h := kittest.New(t, page)
-	if h.App.Layers() != 3 {
+	if h.App.Layers() != 2 {
 		t.Fatalf("layers: %d", h.App.Layers())
 	}
 	h.View()
 	h.Click(0, 0)
-	if h.App.Layers() != 2 {
+	if h.App.Layers() != 1 {
 		t.Fatalf("message popup should close: layers=%d", h.App.Layers())
 	}
 	h.View()
 	h.Click(0, 0)
-	if h.App.Layers() != 1 || cancelled == nil {
-		t.Fatalf("cancellable progress should be cancelled: layers=%d err=%v", h.App.Layers(), cancelled)
+	if h.App.Layers() != 1 || done {
+		t.Fatalf("a click beside must not cancel running work: layers=%d done=%v", h.App.Layers(), done)
 	}
-	h.View()
-	h.Click(0, 0)
-	if h.App.Layers() != 1 {
-		t.Fatalf("non-cancellable progress must stay open")
+	h.Press("esc")
+	if h.App.Layers() != 0 || result == nil {
+		t.Fatalf("esc should still cancel: layers=%d err=%v", h.App.Layers(), result)
 	}
 }

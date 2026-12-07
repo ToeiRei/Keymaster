@@ -109,9 +109,10 @@ not steal focus. Events bubble from the deepest hit to the root until a
 
 A left click beside the topmost popup or on its frame runs the first binding
 marked `Dismiss: true` on the popup's focus path (`widget.Button.Dismiss` for
-buttons). Message, choose and cancellable progress popups mark their esc
-action; popups without one ignore the click. Capture and fallback bindings
-never count as dismiss actions.
+buttons). Only harmless actions should be marked: message and choose popups
+mark their close action. Cancelling work is never a dismiss action, so a
+progress popup ignores the click and only cancels on esc or its button.
+Capture and fallback bindings never count as dismiss actions.
 
 ## Themes and i18n
 

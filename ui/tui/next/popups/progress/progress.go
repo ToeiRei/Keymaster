@@ -79,10 +79,9 @@ func New[T any](mode Mode, title fmt.Stringer, work func(ctx context.Context, re
 	}
 	if s.cancellable {
 		p.buttons = widget.NewButtons(widget.Button{
-			Label:   i18n.Text("crud.btn_cancel"),
-			Keys:    []key.Binding{keys.Cancel()},
-			Dismiss: true,
-			Press:   func(*kit.Ctx) tea.Cmd { p.cancel(); return nil },
+			Label: i18n.Text("crud.btn_cancel"),
+			Keys:  []key.Binding{keys.Cancel()},
+			Press: func(*kit.Ctx) tea.Cmd { p.cancel(); return nil },
 		})
 	}
 	return p
