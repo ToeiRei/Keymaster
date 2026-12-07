@@ -4,6 +4,7 @@
 package widget_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -106,5 +107,24 @@ func TestListKeysWheelAndClick(t *testing.T) {
 	h.Click(1, 0)
 	if picked != "one" {
 		t.Fatalf("click: %q", picked)
+	}
+}
+
+func TestTableScrollsAndClickSelects(t *testing.T) {
+	tb := widget.NewTable(
+		widget.Column[int]{Title: i18n.RawText("N"), Width: 3, Value: func(i int) string { return fmt.Sprint(i) }},
+		widget.Column[int]{Title: i18n.RawText("Square"), Value: func(i int) string { return fmt.Sprint(i * i) }},
+	)
+	tb.SetRows([]int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9})
+	h := kittest.New(t, tb)
+	h.Send(tea.WindowSizeMsg{Width: 20, Height: 4})
+	h.Press("G")
+	lines := strings.Split(ansi.Strip(h.View()), "\n")
+	if !strings.HasPrefix(lines[0], "N   Square") || !strings.HasPrefix(lines[3], "9   81") {
+		t.Fatalf("table:\n%s", strings.Join(lines, "\n"))
+	}
+	h.Click(0, 1)
+	if r, _ := tb.Selected(); r != 7 {
+		t.Fatalf("click selected %d", r)
 	}
 }
