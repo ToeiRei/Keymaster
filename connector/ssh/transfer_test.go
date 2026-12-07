@@ -104,10 +104,24 @@ func TestPrepareTransferAbortPreservesConcurrentChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	remote.content += "another key\n"
-	if err := session.Abort(); err == nil {
-		t.Fatal("expected an error when the remote file has changed")
+	if err := session.Abort(); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.HasSuffix(remote.content, "another key\n") || !remote.closed {
-		t.Fatal("abort must preserve concurrent changes and close the connection")
+	if remote.content != "# existing\nssh-ed25519 old source\nanother key\n" || !remote.closed {
+		t.Fatalf("abort must remove only the transfer key and keep concurrent changes: %q", remote.content)
+	}
+}
+
+func TestPrepareTransferAbortWithoutTransferKey(t *testing.T) {
+	remote, session, err := prepareTransferFixture(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote.content = "replaced by someone else\n"
+	if err := session.Abort(); err != nil {
+		t.Fatal(err)
+	}
+	if remote.content != "replaced by someone else\n" || !remote.closed {
+		t.Fatalf("abort must not touch a file without the transfer key: %q", remote.content)
 	}
 }

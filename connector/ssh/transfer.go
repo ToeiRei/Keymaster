@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/toeirei/keymaster/connector"
@@ -21,18 +22,28 @@ import (
 var _ connector.TransferPreparer = (*Connector)(nil)
 
 type transferPreparation struct {
+	mu       sync.Mutex
 	client   deployerClient
 	original string
 	written  string
+	line     string
 	key      []byte
 	closed   bool
 }
 
 func (s *transferPreparation) PrivateKey() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return append([]byte(nil), s.key...)
 }
 
 func (s *transferPreparation) Commit() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.close()
+}
+
+func (s *transferPreparation) close() {
 	if !s.closed {
 		s.closed = true
 		s.client.Close()
@@ -41,22 +52,44 @@ func (s *transferPreparation) Commit() {
 	}
 }
 
+// Abort puts the original file back. If the file was changed in the meantime,
+// only the temporary key's line is removed and the other changes are kept.
 func (s *transferPreparation) Abort() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.closed {
 		return errors.New("transfer preparation is already closed")
 	}
-	defer s.Commit()
+	defer s.close()
 	current, err := s.client.GetAuthorizedKeys()
 	if err != nil {
 		return i18n.WrapError(err, "errors.connector.read_keys")
 	}
+	restored := s.original
 	if string(current) != s.written {
-		return errors.New("cannot restore authorized_keys: remote file changed during transfer")
+		var removed bool
+		if restored, removed = withoutLine(string(current), s.line); !removed {
+			return nil
+		}
 	}
-	if err := s.client.DeployAuthorizedKeys(s.original); err != nil {
+	if err := s.client.DeployAuthorizedKeys(restored); err != nil {
 		return i18n.WrapError(err, "errors.connector.deploy_keys")
 	}
 	return nil
+}
+
+// withoutLine drops every line of content equal to line, ignoring surrounding
+// whitespace.
+func withoutLine(content, line string) (string, bool) {
+	lines := strings.SplitAfter(content, "\n")
+	kept := lines[:0]
+	for _, l := range lines {
+		if strings.TrimSpace(l) == line {
+			continue
+		}
+		kept = append(kept, l)
+	}
+	return strings.Join(kept, ""), len(kept) != len(lines)
 }
 
 // PrepareTransfer installs and verifies a temporary key while retaining the
@@ -101,8 +134,9 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 	if content != "" && !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	content += `expiry-time="` + expiresAt.UTC().Format(expiryTimeLayout) + `Z",` + sshInternalKeyOptions + " " + publicKey + " keymaster-transfer\n"
-	session := &transferPreparation{client: remote, original: string(original), written: content, key: privateKey}
+	line := `expiry-time="` + expiresAt.UTC().Format(expiryTimeLayout) + `Z",` + sshInternalKeyOptions + " " + publicKey + " keymaster-transfer"
+	content += line + "\n"
+	session := &transferPreparation{client: remote, original: string(original), written: content, line: line, key: privateKey}
 	if err := ctx.Err(); err != nil {
 		session.Commit()
 		return nil, err
