@@ -17,6 +17,7 @@ menu.view_accounts_by_host: "View Accounts by Host"
 menu.view_keys_deployment: "View Keys Deployment"
 menu.navigation: "Navigation"
 menu.language: "Language"
+menu.theme: "Theme"
 menu.settings: "Settings"
 menu.dashboard: "Dashboard"
 menu.window_title: "Menu"
@@ -93,6 +94,8 @@ settings.language.select: "Select a language:"
 settings.dashboard_activity.title: "Dashboard activity"
 settings.dashboard_activity.select: "Select dashboard activity:"
 settings.dashboard_activity.save_failed: "Failed to save dashboard activity setting: %v"
+settings.theme.select: "Select a theme:"
+tui.not_migrated: "This view has not been migrated to the new TUI yet."
 
 
 # Account form translations

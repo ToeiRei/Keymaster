@@ -54,8 +54,8 @@ type Stack struct {
 	Gap   int
 	Items []Item
 	Focus int
-	// FocusFn, when set, derives the focused index instead of Focus.
-	FocusFn func() int
+	// FocusFn, when set, derives the focused index from Focus.
+	FocusFn func(focus int) int
 }
 
 func NewStack(axis Axis, items ...Item) *Stack {
@@ -74,7 +74,7 @@ func (s *Stack) Children() []kit.Component {
 
 func (s *Stack) focusIndex() int {
 	if s.FocusFn != nil {
-		return s.FocusFn()
+		return s.FocusFn(s.Focus)
 	}
 	return s.Focus
 }
@@ -88,9 +88,6 @@ func (s *Stack) FocusedChild() kit.Component {
 }
 
 func (s *Stack) FocusChild(child kit.Component) bool {
-	if s.FocusFn != nil {
-		return false
-	}
 	for i, it := range s.Items {
 		if it.Comp == child {
 			s.Focus = i

@@ -1,0 +1,48 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package next
+
+import (
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/toeirei/keymaster/i18n"
+	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget"
+)
+
+const logoTitle = "🔑 Keymaster"
+
+func rule(c *kit.Ctx, w int) string {
+	return lipgloss.NewStyle().Foreground(c.Theme().Palette.Border).Render(strings.Repeat("─", w))
+}
+
+// header needs a field: pointers to zero-size values may compare equal.
+type header struct{ title string }
+
+func (hd *header) Render(c *kit.Ctx, w, h int) string {
+	st := c.Theme()
+	return lipgloss.JoinVertical(lipgloss.Left,
+		st.Title.Render(hd.title),
+		st.Muted.Render(i18n.T("dashboard.subtitle")),
+		rule(c, w),
+	)
+}
+
+// headerHeight hides the header on short terminals.
+func headerHeight(remaining, total int) int {
+	if total >= 14 {
+		return 3
+	}
+	return 0
+}
+
+type footer struct{ help *widget.KeyHelp }
+
+func (f *footer) Children() []kit.Component   { return []kit.Component{f.help} }
+func (f *footer) FocusedChild() kit.Component { return nil }
+
+func (f *footer) Render(c *kit.Ctx, w, h int) string {
+	return lipgloss.JoinVertical(lipgloss.Left, rule(c, w), c.RenderAt(f.help, 0, 1, w, max(0, h-1)))
+}
