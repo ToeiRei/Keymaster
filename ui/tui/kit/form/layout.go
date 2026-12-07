@@ -44,8 +44,8 @@ func (f *Form[T]) FocusChild(child kit.Component) bool {
 
 func (f *Form[T]) Bindings(c *kit.Ctx) []kit.Binding {
 	bs := []kit.Binding{
-		{Key: keys.Next(), Do: func(c *kit.Ctx) tea.Cmd { f.step(1); return nil }},
-		{Key: keys.Prev(), Do: func(c *kit.Ctx) tea.Cmd { f.step(-1); return nil }},
+		{Key: keys.Next(), Do: func(c *kit.Ctx) tea.Cmd { return f.move(c, 1) }},
+		{Key: keys.Prev(), Do: func(c *kit.Ctx) tea.Cmd { return f.move(c, -1) }},
 	}
 	for _, fd := range f.fields {
 		if g, ok := fd.Elem.(Global); ok {
@@ -115,7 +115,13 @@ func (f *Form[T]) layoutRow(r Row, w int) (xs, ws []int) {
 		}
 		used += ws[i]
 	}
-	used += gap * (n - 1)
+	shown := 0
+	for _, x := range ws {
+		if x > 0 {
+			shown++
+		}
+	}
+	used += gap * max(0, shown-1)
 	free := max(0, w-used)
 
 	xs = make([]int, n)
@@ -128,6 +134,9 @@ func (f *Form[T]) layoutRow(r Row, w int) (xs, ws []int) {
 	}
 	for i := range n {
 		xs[i] = x
+		if ws[i] == 0 {
+			continue
+		}
 		x += ws[i] + gap
 		if align == SpaceBetween && i < n-1 {
 			extra := free / (n - 1 - i)

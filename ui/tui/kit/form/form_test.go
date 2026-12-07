@@ -34,9 +34,8 @@ func newForm(r *result) *form.Form[account] {
 		form.Item("username", form.NewText(i18n.RawText("User"), i18n.RawText("name"))),
 		form.Item("port", form.NewText(i18n.RawText("Port"), nil)),
 		form.Item("active", form.NewCheckbox(i18n.RawText("Active"))),
-		form.Item("group", form.NewPicker(i18n.RawText("Group"), func(c *kit.Ctx, current string, set func(string)) tea.Cmd {
-			set(current + "+")
-			return nil
+		form.Item("group", form.NewPicker(i18n.RawText("Group"), func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
+			return set(current + "+")
 		}, func(s string) string { return s })),
 		form.Line(
 			form.F("_cancel", form.NewButton(i18n.RawText("Cancel"), form.Do(form.Cancel), keys.Cancel())),
@@ -193,5 +192,56 @@ func TestCompactCentered(t *testing.T) {
 	}
 	if !strings.HasPrefix(lines[1], "[ No ] [ Yes ]") {
 		t.Fatalf("buttons: %q", lines[1])
+	}
+}
+
+func TestOnChangeFiresOnInputOnly(t *testing.T) {
+	var r result
+	f := newForm(&r)
+	changes := 0
+	f.OnChange = func(*kit.Ctx) tea.Cmd { changes++; return nil }
+	h := kittest.New(t, f)
+	h.Type("ab")
+	h.Press("left") // moves the cursor, value unchanged
+	h.Press("tab")
+	h.Press("tab")
+	h.Press("space") // checkbox
+	h.Press("tab")
+	h.Press("enter") // picker
+	if changes != 4 {
+		t.Fatalf("changes = %d, want 4", changes)
+	}
+}
+
+func TestExitAtTheEnds(t *testing.T) {
+	var r result
+	f := newForm(&r)
+	var exits []form.Action
+	f.Exit = func(c *kit.Ctx, a form.Action) tea.Cmd { exits = append(exits, a); return nil }
+	h := kittest.New(t, f)
+	h.Press("shift+tab")
+	if len(exits) != 1 || exits[0] != form.Prev || f.FocusedChild() != f.Elem("username") {
+		t.Fatalf("prev at the start: exits=%v", exits)
+	}
+	f.FocusLast()
+	h.Press("tab")
+	if len(exits) != 2 || exits[1] != form.Next || f.FocusedChild() != f.Elem("_save") {
+		t.Fatalf("next at the end: exits=%v", exits)
+	}
+	h.Press("shift+tab")
+	if f.FocusedChild() != f.Elem("_cancel") {
+		t.Fatalf("inside the form focus should still move")
+	}
+}
+
+func TestOnEnterReplacesNext(t *testing.T) {
+	entered := 0
+	text := form.NewText(nil, nil)
+	text.OnEnter = func(*kit.Ctx) tea.Cmd { entered++; return nil }
+	f := form.New[map[string]any](form.Item("q", text), form.Item("other", form.NewText(nil, nil)))
+	h := kittest.New(t, f)
+	h.Press("enter")
+	if entered != 1 || f.FocusedChild() != f.Elem("q") {
+		t.Fatalf("entered=%d", entered)
 	}
 }
