@@ -13,7 +13,8 @@ keymaster --next-tui [--test]        # same, through the CLI (hidden flag)
 | ------------- | -------------------------------------------------------------- |
 | `kit`         | `App` runtime, `Ctx`, interfaces, layers, key and mouse dispatch |
 | `kit/layout`  | `Stack` (fixed/flex/fit/func sizes), `Router` (page stack)     |
-| `kit/widget`  | `KeyHelp`, `Buttons`, `List`, `Spinner`, `ProgressBar`         |
+| `kit/widget`  | `KeyHelp`, `Buttons`, `List`, `Table`, `Spinner`, `ProgressBar` |
+| `kit/form`    | `Form[T]` container and its elements (text, textarea, checkbox, button, label, picker, ...) |
 | `kit/theme`   | `Theme` (light/dark palettes), derived `Styles`; `Default`, `Mono` |
 | `kit/keys`    | shared key bindings with lazily translated help texts          |
 | `kit/kittest` | test harness that drives an `App` like a `tea.Program`         |
@@ -82,6 +83,7 @@ id := c.Open(comp)                                       // close with c.CloseLa
 kit.OpenFor(c, comp, func(v T) tea.Cmd { ... })          // popup calls c.Resolve(v)
 message.Open(c, message.Error, text, nil)
 choose.Open(c, title, items, label, current, onPick)
+choice.Open(c, question, choice.Choice{...}, ...)        // yes/no style questions
 progress.Open(c, progress.Bar, title, work, onDone, progress.Cancellable())
 ```
 
@@ -155,13 +157,19 @@ is pending, or once the remaining commands stay blocked for `kittest.Quiet`
 
 Notes for the remaining packages:
 
-- **form**: the form becomes a container whose elements are components.
-  Text fields wrap bubbles v2 `textinput`/`textarea` as a `KeyEater`; the form
-  binds `tab`/`shift+tab` and submit/cancel. The discard guard is a
-  `kit.OpenFor` confirmation that calls the cancel itself.
-- **crud**: list page loads through `c.Go`; create/edit pages are pushed on the
-  router and get a callback from the list (`onSaved func(T)`). The list stays
-  mounted under the page, so the callback can update it directly.
+- **form** (done, `kit/form`): `form.New[T](form.Item(id, elem), form.Line(...))`,
+  then set `OnSubmit`, `OnCancel`, `DiscardGuard`, `SetInitial`. Elements are
+  components; text fields consume only printable text and their own editing
+  keys, so `tab`, `esc`, `ctrl+s` and `?` reach the form and the app. Buttons
+  press via `form.Do(form.Submit)` etc.; their `Keys` act anywhere in the form.
+  A popup form is `c.Open(f)` with `f.Compact = true`. `form.SetValues(c, ...)`
+  replaces the old create interceptor (e.g. an import popup filling fields).
+- **crud** (done, `next/crud`): `crud.New(&crud.Config{...})` is a list page to
+  push on a router. Create/edit pages are pushed on the same router, save in a
+  progress popup and hand the record back to the still mounted list.
+  `Actions` replace `WithListAction` and the list interceptors; they get the
+  selected record and can call `crud.Reload(c)`. `ReloadOnNextFocus` is gone.
+  `crud.DiscardGuard` is reusable for any form.
 - **deploy**: operations run in `progress.Open`; on finish, `c.Emit` an event
   such as `dashboard.Reload{}` that interested views handle.
 - **bubbles v2 components** inside a component: forward `Handle` messages (they
