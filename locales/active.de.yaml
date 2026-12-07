@@ -809,6 +809,7 @@ keys.prev_page: "Vorherige Seite"
 keys.next_page: "Nächste Seite"
 keys.links: "Verknüpfungen"
 keys.toggle: "Umschalten"
+keys.search: "Suchen"
 keys.reload: "Neu laden"
 keys.import: "Importieren"
 
@@ -837,6 +838,9 @@ crud.discard_guard_question: "Sie haben ungespeicherte Änderungen. Möchten Sie
 crud.btn_discard: "Verwerfen"
 crud.never: "nie"
 crud.none: "keiner"
+crud.btn_edit: "Bearbeiten"
+crud.btn_duplicate: "Duplizieren"
+crud.search_placeholder: "suchen…"
 
 # --- Kontenansicht (neue komponentenbasierte TUI) ---
 account.entity_singular: "Konto"

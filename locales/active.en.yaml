@@ -728,6 +728,7 @@ link_select.hosts_intro: "Checked hosts accept this key. Expiry of existing link
 link_select.keys_title: "Keys with access to %s"
 link_select.keys_intro: "Checked keys can log in to this host. Global keys always can and are not listed."
 keys.toggle: "toggle"
+keys.search: "search"
 keys.reload: "reload"
 keys.import: "import"
 
@@ -756,6 +757,9 @@ crud.discard_guard_question: "You have unsaved changes. Do you want to discard t
 crud.btn_discard: "Discard"
 crud.never: "never"
 crud.none: "none"
+crud.btn_edit: "Edit"
+crud.btn_duplicate: "Duplicate"
+crud.search_placeholder: "search…"
 
 # --- Account view (new component-based TUI) ---
 account.entity_singular: "Account"

@@ -753,6 +753,7 @@ keys.prev_page: "ǣrra tramet"
 keys.next_page: "nēxt tramet"
 keys.links: "bendas"
 keys.toggle: "ġeƿendan"
+keys.search: "sēċan"
 keys.reload: "eft hladan"
 keys.import: "inbringan"
 
@@ -781,6 +782,9 @@ crud.discard_guard_question: "Þū hæfst ungehealdene onwendunga. Ƿilt þū h�
 crud.btn_discard: "Āweorpan"
 crud.never: "nǣfre"
 crud.none: "nān"
+crud.btn_edit: "Bētan"
+crud.btn_duplicate: "Twīfealdian"
+crud.search_placeholder: "sēċan…"
 
 # --- Rǣdmanna scēaƿung (nīƿe TUI) ---
 account.entity_singular: "Rǣdmann"

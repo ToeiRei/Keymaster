@@ -242,3 +242,15 @@ func ForceQuit() key.Binding {
 		key.WithHelp("ctrl+c", i18n.T("keys.quit")),
 	)
 }
+func Search() key.Binding {
+	return key.NewBinding(
+		key.WithKeys("/"),
+		key.WithHelp("/", i18n.T("keys.search")),
+	)
+}
+func Back() key.Binding {
+	return key.NewBinding(
+		key.WithKeys("esc"),
+		key.WithHelp("esc", i18n.T("keys.back")),
+	)
+}
