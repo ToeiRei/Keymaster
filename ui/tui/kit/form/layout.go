@@ -91,12 +91,26 @@ func (f *Form[T]) layoutRow(r Row, w int) (xs, ws []int) {
 	avail := max(0, w-gap*(n-1))
 	align := f.align(r)
 	ws = make([]int, n)
+	// stretch: natural widths plus an even share of the rest, or even shares
+	// if the naturals do not fit
+	needed := 0
+	for _, fd := range r.Fields {
+		needed += natural(fd.Elem, 0)
+	}
+	rest := avail
+	if align == Stretch && needed <= avail {
+		rest = avail - needed
+	}
 	used := 0
 	for i, fd := range r.Fields {
-		share := avail / (n - i)
-		avail -= share
-		ws[i] = share
-		if align != Stretch {
+		share := rest / (n - i)
+		rest -= share
+		switch {
+		case align == Stretch && needed <= avail:
+			ws[i] = natural(fd.Elem, 0) + share
+		case align == Stretch:
+			ws[i] = share
+		default:
 			ws[i] = min(share, natural(fd.Elem, share))
 		}
 		used += ws[i]
