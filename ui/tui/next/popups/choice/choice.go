@@ -29,6 +29,12 @@ type Popup struct {
 	buttons  *widget.Buttons
 }
 
+// [Popup] implements [kit.Component]
+var _ kit.Component = (*Popup)(nil)
+
+// [Popup] implements [kit.Container]
+var _ kit.Container = (*Popup)(nil)
+
 // Open asks question; focus starts on the first choice.
 func Open(c *kit.Ctx, question fmt.Stringer, choices ...Choice) kit.LayerID {
 	return c.Open(New(question, choices...))

@@ -28,6 +28,12 @@ type Root struct {
 	header header
 }
 
+// [Root] implements [kit.Component]
+var _ kit.Component = (*Root)(nil)
+
+// [Root] implements [kit.Container]
+var _ kit.Container = (*Root)(nil)
+
 // New builds the root; test adds the developer "Test" menu.
 func New(c client.Client, test bool) *Root {
 	r := &Root{help: widget.NewKeyHelp(), header: header{logoTitle}}

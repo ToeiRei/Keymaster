@@ -39,6 +39,15 @@ type Popup struct {
 	buttons  *widget.Buttons
 }
 
+// [Popup] implements [kit.Component]
+var _ kit.Component = (*Popup)(nil)
+
+// [Popup] implements [kit.Container]
+var _ kit.Container = (*Popup)(nil)
+
+// [Popup] implements [kit.Titled]
+var _ kit.Titled = (*Popup)(nil)
+
 func New(severity Severity, text fmt.Stringer) *Popup {
 	p := &Popup{Severity: severity, Text: text}
 	p.buttons = widget.NewButtons(widget.Button{

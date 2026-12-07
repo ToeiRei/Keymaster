@@ -34,6 +34,18 @@ type Menu struct {
 	lines  [][]int
 }
 
+// [Menu] implements [kit.Component]
+var _ kit.Component = (*Menu)(nil)
+
+// [Menu] implements [kit.Keyed]
+var _ kit.Keyed = (*Menu)(nil)
+
+// [Menu] implements [kit.MouseHandler]
+var _ kit.MouseHandler = (*Menu)(nil)
+
+// [Menu] implements [kit.Titled]
+var _ kit.Titled = (*Menu)(nil)
+
 func New(items ...Item) *Menu { return &Menu{Items: items, Active: []int{0}} }
 
 func (m *Menu) Title() string { return i18n.T("menu.window_title") }

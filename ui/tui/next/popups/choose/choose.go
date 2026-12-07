@@ -20,6 +20,18 @@ type Popup[T any] struct {
 	list  *widget.List[T]
 }
 
+// [Popup] implements [kit.Component]
+var _ kit.Component = (*Popup[any])(nil)
+
+// [Popup] implements [kit.Container]
+var _ kit.Container = (*Popup[any])(nil)
+
+// [Popup] implements [kit.Keyed]
+var _ kit.Keyed = (*Popup[any])(nil)
+
+// [Popup] implements [kit.Titled]
+var _ kit.Titled = (*Popup[any])(nil)
+
 // Open lets the user pick an item; onPick runs after the popup closed. esc
 // closes without picking.
 func Open[T any](c *kit.Ctx, title fmt.Stringer, items []T, label func(T) string, current int, onPick func(T) tea.Cmd) kit.LayerID {

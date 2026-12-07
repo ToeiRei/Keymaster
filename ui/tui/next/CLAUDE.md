@@ -48,6 +48,12 @@ That is expected; only new files must be clean.
 - Keep comments short and only where they help. No large comment blocks.
 - Use positional struct literals for complete structs and keyed ones for
   partial structs.
+- Assert every interface a type implements on purpose, directly below the
+  type, with one comment and one `var _` per interface:
+  ```go
+  // [List] implements [kit.Keyed]
+  var _ kit.Keyed = (*List[any, any, any, int])(nil)
+  ```
 - Texts are `fmt.Stringer` (`i18n.Text`), resolved at render time. A new key
   goes into all three locale files: `locales/active.{en,de,art-x-ang}.yaml`.
 - Colors come only from `c.Theme()`, never from color literals.

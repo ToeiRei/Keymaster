@@ -57,6 +57,24 @@ type Popup[T any] struct {
 	cancel context.CancelFunc
 }
 
+// [Popup] implements [kit.Component]
+var _ kit.Component = (*Popup[any])(nil)
+
+// [Popup] implements [kit.Container]
+var _ kit.Container = (*Popup[any])(nil)
+
+// [Popup] implements [kit.Handler]
+var _ kit.Handler = (*Popup[any])(nil)
+
+// [Popup] implements [kit.Mounter]
+var _ kit.Mounter = (*Popup[any])(nil)
+
+// [Popup] implements [kit.Unmounter]
+var _ kit.Unmounter = (*Popup[any])(nil)
+
+// [Popup] implements [kit.Titled]
+var _ kit.Titled = (*Popup[any])(nil)
+
 type reportMsg Progress
 type doneMsg[T any] struct{ result T }
 

@@ -57,6 +57,30 @@ type List[R, C, U any, ID comparable] struct {
 	barShown, compact bool
 }
 
+// [List] implements [kit.Component]
+var _ kit.Component = (*List[any, any, any, int])(nil)
+
+// [List] implements [kit.Container]
+var _ kit.Container = (*List[any, any, any, int])(nil)
+
+// [List] implements [kit.FocusSetter]
+var _ kit.FocusSetter = (*List[any, any, any, int])(nil)
+
+// [List] implements [kit.Keyed]
+var _ kit.Keyed = (*List[any, any, any, int])(nil)
+
+// [List] implements [kit.Handler]
+var _ kit.Handler = (*List[any, any, any, int])(nil)
+
+// [List] implements [kit.Mounter]
+var _ kit.Mounter = (*List[any, any, any, int])(nil)
+
+// [List] implements [kit.Titled]
+var _ kit.Titled = (*List[any, any, any, int])(nil)
+
+// [List] implements [reloader]
+var _ reloader = (*List[any, any, any, int])(nil)
+
 // op is a list operation, offered as key and, with a label, as button.
 type op struct {
 	key   key.Binding
@@ -386,6 +410,15 @@ type Page struct {
 	title fmt.Stringer
 	form  kit.Component
 }
+
+// [Page] implements [kit.Component]
+var _ kit.Component = (*Page)(nil)
+
+// [Page] implements [kit.Container]
+var _ kit.Container = (*Page)(nil)
+
+// [Page] implements [kit.Titled]
+var _ kit.Titled = (*Page)(nil)
 
 func (p *Page) Title() string                      { return p.title.String() }
 func (p *Page) Children() []kit.Component          { return []kit.Component{p.form} }
