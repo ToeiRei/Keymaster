@@ -104,7 +104,7 @@ func TestThemeSwitchViaMenu(t *testing.T) {
 	if !strings.Contains(screen(h), "mono") {
 		t.Fatalf("theme list missing:\n%s", screen(h))
 	}
-	h.Press("down")
+	h.Press("end")
 	h.Press("enter")
 	if h.App.Layers() != 0 || h.App.Theme().Name != "mono" {
 		t.Fatalf("theme not applied: layers=%d theme=%s", h.App.Layers(), h.App.Theme().Name)
