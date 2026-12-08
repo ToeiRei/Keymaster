@@ -99,13 +99,17 @@ type Text struct {
 }
 
 func NewText(label, placeholder fmt.Stringer) *Text {
-	t := &Text{Label: label, Placeholder: placeholder, input: textinput.New()}
-	t.input.Prompt = "> "
+	return &Text{Label: label, Placeholder: placeholder, input: newInput()}
+}
+
+func newInput() textinput.Model {
+	in := textinput.New()
+	in.Prompt = "> "
 	// no suggestions; their default keys (tab) belong to the form
-	t.input.KeyMap.AcceptSuggestion.SetEnabled(false)
-	t.input.KeyMap.NextSuggestion.SetEnabled(false)
-	t.input.KeyMap.PrevSuggestion.SetEnabled(false)
-	return t
+	in.KeyMap.AcceptSuggestion.SetEnabled(false)
+	in.KeyMap.NextSuggestion.SetEnabled(false)
+	in.KeyMap.PrevSuggestion.SetEnabled(false)
+	return in
 }
 
 // Password masks the input.

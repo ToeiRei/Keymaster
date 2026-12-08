@@ -281,3 +281,21 @@ func Back() key.Binding {
 		key.WithHelp("esc", i18n.T("keys.back")),
 	)
 }
+func Remove() key.Binding {
+	return key.NewBinding(
+		key.WithKeys("delete", "backspace"),
+		key.WithHelp("del", i18n.T("keys.remove")),
+	)
+}
+func EnterEdit() key.Binding {
+	return key.NewBinding(
+		key.WithKeys("enter"),
+		key.WithHelp("enter", i18n.T("keys.edit")),
+	)
+}
+func EnterRemove() key.Binding {
+	return key.NewBinding(
+		key.WithKeys("enter"),
+		key.WithHelp("enter", i18n.T("keys.remove")),
+	)
+}
