@@ -52,6 +52,33 @@ the row is on the focus path.
 `Dismiss` works through the button's `Keys`: give a dismissable button at
 least one key (usually `esc`).
 
+## Chips
+
+A row of small labels (chips) that wraps onto further lines, e.g. tags or
+active filters.
+
+```go
+ch := widget.NewChips(tags, func(s string) string { return s })
+ch.Edit = func(c *kit.Ctx, i int) tea.Cmd { /* edit ch.Items[i] */ return nil }
+```
+
+| Field       | Meaning                                                               |
+| ----------- | --------------------------------------------------------------------- |
+| `Items`     | the chips; assign freely                                              |
+| `Label`     | text per chip                                                         |
+| `Cursor`    | index of the highlighted chip                                         |
+| `Removable` | `del`/`backspace` and a click on `×` remove (default from `NewChips`) |
+| `Edit`      | runs on `enter` or a click on the highlighted chip                    |
+| `OnChange`  | runs after a chip was removed                                         |
+
+The chip under the cursor uses `Styles.ChipFocused` and shows a `×` while
+focused; the others use `Styles.Chip`. Keys: `←`/`→` move, `del` removes,
+`enter` edits. A click selects a chip, a second click edits it.
+
+Elements that embed chips use `View(c, w, highlight, tail)` (the tail, e.g.
+an input or a `[+]`, follows the last chip), `Hit`, `Move`, `RemoveAt` and
+`Lit` instead of the component methods. See `form.Chips` and `form.Tags`.
+
 ## List
 
 ```go
@@ -83,14 +110,14 @@ l := widget.NewMultiList(items, func(it Item) string { return it.Name },
 A scrollable list with multiselect, as in file managers. It starts with
 nothing selected.
 
-| Field / method                             | Meaning                                  |
-| ------------------------------------------ | ---------------------------------------- |
-| `Items`, `Label`, `Cursor`                 | as in `List`                             |
-| `OnSelect`                                 | runs on `enter` or a double click        |
-| `SetItems(items)`                          | replace items, clear the selection       |
-| `Selected()`, `SelectedIndexes()`          | the selection in list order              |
-| `IsSelected`, `SetSelected`                | read or set one entry                    |
-| `SelectAll()`, `ClearSelection()`          | all or nothing                           |
+| Field / method                    | Meaning                            |
+| --------------------------------- | ---------------------------------- |
+| `Items`, `Label`, `Cursor`        | as in `List`                       |
+| `OnSelect`                        | runs on `enter` or a double click  |
+| `SetItems(items)`                 | replace items, clear the selection |
+| `Selected()`, `SelectedIndexes()` | the selection in list order        |
+| `IsSelected`, `SetSelected`       | read or set one entry              |
+| `SelectAll()`, `ClearSelection()` | all or nothing                     |
 
 Every input is a **click** on an entry with the same modifiers:
 
