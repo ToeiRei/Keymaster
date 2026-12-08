@@ -75,6 +75,7 @@ func newContent(c client.Client, test bool) *content {
 			menu.Entry("test.form", i18n.RawText("Form")),
 			menu.Entry("test.crud", i18n.RawText("CRUD")),
 			menu.Entry("test.multilist", i18n.RawText("MultiList")),
+			menu.Entry("test.layout", i18n.RawText("Layout")),
 		))
 	}
 
@@ -141,6 +142,8 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		ct.router.Push(newDemoCrud())
 	case "test.multilist":
 		ct.router.Push(newDemoMulti())
+	case "test.layout":
+		ct.router.Push(newDemoLayout())
 	default:
 		ct.router.Push(placeholder.New(item.Name))
 	}
