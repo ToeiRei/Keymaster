@@ -5,6 +5,7 @@ package kit
 
 import (
 	"context"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -31,12 +32,7 @@ func (c *Ctx) Theme() *theme.Styles { return c.app.styles }
 
 // Focused reports whether the component is on the focus path.
 func (c *Ctx) Focused() bool {
-	for _, n := range c.app.focus {
-		if n == c.node {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(c.app.focus, c.node)
 }
 
 // Render renders a child without telling the runtime where it is placed;

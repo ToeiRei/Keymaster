@@ -5,6 +5,7 @@ package kit
 
 import (
 	"context"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -153,8 +154,8 @@ func (a *App) updateFocus() {
 		inNext[n] = true
 	}
 	inPrev := make(map[*node]bool, len(a.focus))
-	for i := len(a.focus) - 1; i >= 0; i-- {
-		n := a.focus[i]
+	for _, n := range slices.Backward(a.focus) {
+
 		inPrev[n] = true
 		if !inNext[n] && a.mounted(n) {
 			if f, ok := n.comp.(Focuser); ok {

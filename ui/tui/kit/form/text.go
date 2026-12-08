@@ -51,8 +51,8 @@ func labelView(c *kit.Ctx, label string, w int) string {
 func keyMapBindings(km any) []key.Binding {
 	v := reflect.ValueOf(km)
 	var bs []key.Binding
-	for i := range v.NumField() {
-		if b, ok := v.Field(i).Interface().(key.Binding); ok {
+	for _, field := range v.Fields() {
+		if b, ok := field.Interface().(key.Binding); ok {
 			bs = append(bs, b)
 		}
 	}

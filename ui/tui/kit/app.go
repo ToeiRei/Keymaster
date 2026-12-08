@@ -5,6 +5,7 @@ package kit
 
 import (
 	"context"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -160,9 +161,9 @@ func (a *App) dispatch(msg tea.Msg) tea.Cmd {
 	if isInput(msg) {
 		// paste and key releases go to the focused leaf
 		fp := a.focusPath()
-		for i := len(fp) - 1; i >= 0; i-- {
-			if h, ok := fp[i].comp.(Handler); ok {
-				return h.Handle(fp[i].ctx, msg)
+		for _, f := range slices.Backward(fp) {
+			if h, ok := f.comp.(Handler); ok {
+				return h.Handle(f.ctx, msg)
 			}
 		}
 		return nil
@@ -185,10 +186,10 @@ func (a *App) broadcast(msg tea.Msg) tea.Cmd {
 
 // Title is the deepest title on the focus chains, topmost layer first.
 func (a *App) Title() string {
-	for i := len(a.layers) - 1; i >= 0; i-- {
-		chain := a.chain(a.layers[i])
-		for j := len(chain) - 1; j >= 0; j-- {
-			if t, ok := chain[j].comp.(Titled); ok {
+	for _, v := range slices.Backward(a.layers) {
+		chain := a.chain(v)
+		for _, c := range slices.Backward(chain) {
+			if t, ok := c.comp.(Titled); ok {
 				if title := t.Title(); title != "" {
 					return title
 				}
