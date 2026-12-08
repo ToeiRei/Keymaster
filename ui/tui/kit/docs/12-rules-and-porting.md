@@ -121,8 +121,11 @@ Notes on the bigger building blocks in `ui/tui/next`:
   progress popup and hand the record back to the still mounted list.
   `Actions` get the selected record and can call `crud.Reload(c)`. A toolbar
   above the table offers every labelled operation as a button, a search field
-  (`/`) and filters (choose popups). `crud.DiscardGuard` is reusable for any
-  form.
+  (`/`) and the active filters as chips with a `[ + Filter ]` button. Filter
+  kinds come from `crud.OptionFilter` (choose popup), `crud.FormFilter` (form
+  popup over typed data) or `crud.FlagFilter` (no question); `enter` on a
+  chip edits it, `del` removes it, and a kind is added once unless
+  `.Repeatable()`. `crud.DiscardGuard` is reusable for any form.
 - **deploy**: run operations in `progress.Open`; when they finish, `c.Emit`
   an event such as `dashboard.Reload{}` that interested views handle.
 

@@ -17,13 +17,13 @@ Done:
 
 - `kit`: runtime (`App`, `Ctx`, layers/popups, key + mouse dispatch, derived
   focus/help/title), `layout` (Stack, Router), `widget` (KeyHelp, Buttons,
-  List, Table, Spinner, ProgressBar), `theme` (Catppuccin default, Gruvbox, Nord, Solarized,
+  Chips, List, Table, Spinner, ProgressBar), `theme` (Catppuccin default, Gruvbox, Nord, Solarized,
   Rosé Pine, Tokyo Night, Mono; light/dark),
-  `keys`, `kittest`, `form` (container + elements, mapping to tagged structs
+  `keys`, `kittest`, `form` (container + elements incl. `Chips`/`Tags`, mapping to tagged structs
   or string keyed maps).
 - `next`: root (header/content/footer), menu, dashboard, popups `message`,
   `progress`, `choose`, `choice`; `crud` (list page with toolbar, search,
-  filters, create/edit pages, delete); settings language + theme; test menu
+  filter chips, create/edit pages, delete); settings language + theme; test menu
   with demos (`demo.go`: form popup, crud on an in-memory store).
 - CLI: hidden flag `keymaster --next-tui [--test]`.
 

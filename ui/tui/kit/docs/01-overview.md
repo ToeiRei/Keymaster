@@ -32,15 +32,15 @@ hand and announced keymaps and titles with commands.
 
 ## The packages
 
-| Package       | What it holds                                                                    |
-| ------------- | -------------------------------------------------------------------------------- |
-| `kit`         | `App`, `Ctx`, the component interfaces, layers, key and mouse dispatch           |
-| `kit/layout`  | `Stack` (rows/columns with sizes) and `Router` (page stack)                      |
-| `kit/widget`  | leaf components: `KeyHelp`, `Buttons`, `List`, `Table`, `Spinner`, `ProgressBar` |
-| `kit/form`    | `Form[T]` and its elements (text, text area, checkbox, button, picker, ...)      |
-| `kit/theme`   | color palettes and the styles derived from them                                  |
-| `kit/keys`    | the shared key bindings with translated help texts                               |
-| `kit/kittest` | a harness that runs an `App` in tests like a real program would                  |
+| Package       | What it holds                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| `kit`         | `App`, `Ctx`, the component interfaces, layers, key and mouse dispatch                    |
+| `kit/layout`  | `Stack` (rows/columns with sizes) and `Router` (page stack)                               |
+| `kit/widget`  | leaf components: `KeyHelp`, `Buttons`, `Chips`, `List`, `Table`, `Spinner`, `ProgressBar` |
+| `kit/form`    | `Form[T]` and its elements (text, text area, checkbox, button, picker, ...)               |
+| `kit/theme`   | color palettes and the styles derived from them                                           |
+| `kit/keys`    | the shared key bindings with translated help texts                                        |
+| `kit/kittest` | a harness that runs an `App` in tests like a real program would                           |
 
 Application-specific building blocks (popups such as `message`, `choose`,
 `choice` and `progress`, the `crud` pages) live in `ui/tui/next`, not in

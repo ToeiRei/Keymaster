@@ -217,17 +217,19 @@ known at runtime, such as connector secrets:
 All elements implement `form.Element`, `kit.Component` and (except `Hidden`
 and `Spacer`) the key and mouse interfaces they need.
 
-| Element                                       | Value    | Focusable         | Keys (besides `tab`/`shift+tab`)                                                    |
-| --------------------------------------------- | -------- | ----------------- | ----------------------------------------------------------------------------------- |
-| `NewText(label, placeholder)`                 | `string` | unless `Disabled` | `enter` next (or `OnEnter`), `↓`/`↑` next/prev (hidden), text editing               |
-| `NewText(...).Password()`                     | `string` | as `Text`         | masked input                                                                        |
-| `NewTextArea(label, placeholder, minH, maxH)` | `string` | unless `Disabled` | text editing incl. `enter`; `↑` on the first line / `↓` on the last line leave it   |
-| `NewCheckbox(label)` (`Checkbox`)             | `bool`   | unless `Disabled` | `space`/`enter` toggle; arrows next/prev (hidden)                                   |
-| `NewButton(label, press, keys...)`            | none     | unless `Disabled` | `enter` press; arrows next/prev (hidden); `keys` press it from anywhere in the form |
-| `NewPicker[T](label, open, format)`           | `T`      | unless `Disabled` | `enter` opens the picker; arrows next/prev (hidden)                                 |
-| `NewLabel(text)`                              | none     | no                | static text, wrapped to the width                                                   |
-| `NewSpacer(height)`                           | none     | no                | see [Known issues](#known-issues)                                                   |
-| `NewHidden()`                                 | any      | no                | invisible; carries a value such as an id                                            |
+| Element                                       | Value      | Focusable         | Keys (besides `tab`/`shift+tab`)                                                                        |
+| --------------------------------------------- | ---------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `NewText(label, placeholder)`                 | `string`   | unless `Disabled` | `enter` next (or `OnEnter`), `↓`/`↑` next/prev (hidden), text editing                                   |
+| `NewText(...).Password()`                     | `string`   | as `Text`         | masked input                                                                                            |
+| `NewTextArea(label, placeholder, minH, maxH)` | `string`   | unless `Disabled` | text editing incl. `enter`; `↑` on the first line / `↓` on the last line leave it                       |
+| `NewCheckbox(label)` (`Checkbox`)             | `bool`     | unless `Disabled` | `space`/`enter` toggle; arrows next/prev (hidden)                                                       |
+| `NewButton(label, press, keys...)`            | none       | unless `Disabled` | `enter` press; arrows next/prev (hidden); `keys` press it from anywhere in the form                     |
+| `NewPicker[T](label, open, format)`           | `T`        | unless `Disabled` | `enter` opens the picker; arrows next/prev (hidden)                                                     |
+| `NewChips[T](label, format, add)`             | `[]T`      | unless `Disabled` | `[+]`: `enter` adds; on a chip: `←`/`→` move, `del` removes, `enter` edits (`Edit`) or removes          |
+| `NewTags(label, placeholder)`                 | `[]string` | unless `Disabled` | `enter` adds the text (empty: next); `backspace` on the empty input or `←` at its start enter the chips |
+| `NewLabel(text)`                              | none       | no                | static text, wrapped to the width                                                                       |
+| `NewSpacer(height)`                           | none       | no                | see [Known issues](#known-issues)                                                                       |
+| `NewHidden()`                                 | any        | no                | invisible; carries a value such as an id                                                                |
 
 All labels and texts are `fmt.Stringer`, resolved at render time. Labels of
 inputs are drawn above them, muted, and in the accent color while focused.
@@ -269,6 +271,36 @@ form.NewPicker[Connector](i18n.Text("form.connector"),
 `Open` receives the current value and a `set` function. Call `set` with the
 chosen value (from a popup callback, for example); it stores the value and
 reports the change. `Format` renders the value.
+
+### Chips and Tags
+
+Both show their values as chips (see `widget.Chips`) and hold a list without
+duplicates. An empty list maps to `nil`.
+
+`Chips[T comparable]` ends in `[+]`; `Add` opens a popup and calls `add`
+with the picked value. For records hold their ids and look the name up in
+`Format`, so the value maps onto an `[]int` or `[]string` field:
+
+```go
+hosts := form.NewChips(i18n.Text("form.hosts"), hostName,
+    func(c *kit.Ctx, current []int, add func(int) tea.Cmd) tea.Cmd {
+        left := slices.DeleteFunc(slices.Clone(ids), func(id int) bool { return slices.Contains(current, id) })
+        choose.Open(c, i18n.Text("form.hosts"), left, hostName, 0, add)
+        return nil
+    })
+```
+
+`Add` gets the current values, so the popup can leave them out as above
+(adding a value twice is ignored anyway). `Edit` (same shape, with `set`)
+runs on `enter` on a chip; without it `enter` removes the chip.
+
+`AddLabel` turns `[+]` into `[ + AddLabel ]`; `EditItem(c, v)` runs `Edit`
+for the chip holding `v`. Without `Add` and without values the element shows
+`Placeholder` and cannot take focus.
+
+`Tags` is a text input whose entries become chips: `enter` adds the trimmed
+text; `enter` or `del` on a highlighted chip removes it, typing returns to the
+input. A click on a chip highlights it, a click on its `×` removes it.
 
 ### Writing your own element
 
