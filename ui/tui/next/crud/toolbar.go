@@ -12,19 +12,124 @@ import (
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/form"
+	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/choose"
+	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
 )
 
-// Filter narrows the list to records matching the chosen option. The first
-// option is the initial one; an option with a nil Match passes everything.
+// Filter is a kind of filter the user adds with the toolbar's filter
+// button; each active filter shows as a chip that enter edits and del
+// removes. Build one with [OptionFilter], [FormFilter] or [FlagFilter].
 type Filter[R any] struct {
-	Label   fmt.Stringer
-	Options []FilterOption[R]
+	Label fmt.Stringer
+	// Repeat allows the kind more than once; otherwise adding it again edits
+	// the active one.
+	Repeat bool
+	// configure asks for the filter's data, starting from current (nil for a
+	// new filter), and hands the result to done.
+	configure func(c *kit.Ctx, current any, done func(data any, chip string, match func(R) bool) tea.Cmd) tea.Cmd
 }
+
+// Repeatable returns f allowed more than once.
+func (f Filter[R]) Repeatable() Filter[R] { f.Repeat = true; return f }
 
 type FilterOption[R any] struct {
 	Label fmt.Stringer
 	Match func(R) bool
+}
+
+// OptionFilter picks one of the options in a list popup.
+func OptionFilter[R any](label fmt.Stringer, options ...FilterOption[R]) Filter[R] {
+	indices := make([]int, len(options))
+	for i := range indices {
+		indices[i] = i
+	}
+	name := func(i int) string { return options[i].Label.String() }
+	return Filter[R]{Label: label, configure: func(c *kit.Ctx, current any, done func(any, string, func(R) bool) tea.Cmd) tea.Cmd {
+		at, _ := current.(int)
+		choose.Open(c, label, indices, name, at, func(i int) tea.Cmd {
+			return done(i, label.String()+": "+name(i), options[i].Match)
+		})
+		return nil
+	}}
+}
+
+// FlagFilter is added without asking; label is also the chip text.
+func FlagFilter[R any](label fmt.Stringer, match func(R) bool) Filter[R] {
+	return Filter[R]{Label: label, configure: func(c *kit.Ctx, _ any, done func(any, string, func(R) bool) tea.Cmd) tea.Cmd {
+		return done(nil, label.String(), match)
+	}}
+}
+
+// FormFilter asks for data D in a form popup; build turns it into the chip
+// text and the match, or an error shown to the user.
+func FormFilter[R, D any](label fmt.Stringer, rows func() []form.Row, build func(D) (chip string, match func(R) bool, err error)) Filter[R] {
+	return Filter[R]{Label: label, configure: func(c *kit.Ctx, current any, done func(any, string, func(R) bool) tea.Cmd) tea.Cmd {
+		f := form.New[D](append(rows(), form.Line(
+			form.F("_cancel", form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel())),
+			form.F("_apply", form.NewButton(i18n.Text("crud.btn_apply"), form.Do(form.Submit), keys.Save())),
+		))...)
+		if d, ok := current.(D); ok {
+			f.SetInitial(d)
+		}
+		f.WindowTitle = label
+		f.Compact = true
+		f.OnCancel = func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }
+		f.OnSubmit = func(c *kit.Ctx, d D, err error) tea.Cmd {
+			var chip string
+			var match func(R) bool
+			if err == nil {
+				chip, match, err = build(d)
+			}
+			if err != nil {
+				message.Open(c, message.Error, i18n.RawText(err.Error()), nil)
+				return nil
+			}
+			c.Close()
+			return done(d, chip, match)
+		}
+		c.Open(f)
+		return nil
+	}}
+}
+
+// active is a filter the user added.
+type active[R any] struct {
+	kind  int
+	data  any
+	chip  string
+	match func(R) bool
+}
+
+func (l *List[R, C, U, ID]) addFilter(c *kit.Ctx, current []*active[R], add func(*active[R]) tea.Cmd) tea.Cmd {
+	kinds := l.cfg.Filters
+	start := func(k int) tea.Cmd {
+		if !kinds[k].Repeat {
+			for _, a := range current {
+				if a.kind == k {
+					return l.filters.EditItem(c, a)
+				}
+			}
+		}
+		return kinds[k].configure(c, nil, func(data any, chip string, match func(R) bool) tea.Cmd {
+			return add(&active[R]{k, data, chip, match})
+		})
+	}
+	if len(kinds) == 1 {
+		return start(0)
+	}
+	indices := make([]int, len(kinds))
+	for i := range indices {
+		indices[i] = i
+	}
+	choose.Open(c, i18n.Text("crud.add_filter_title"), indices, func(k int) string { return kinds[k].Label.String() }, 0, start)
+	return nil
+}
+
+func (l *List[R, C, U, ID]) editFilter(c *kit.Ctx, a *active[R], set func(*active[R]) tea.Cmd) tea.Cmd {
+	return l.cfg.Filters[a.kind].configure(c, a.data, func(data any, chip string, match func(R) bool) tea.Cmd {
+		return set(&active[R]{a.kind, data, chip, match})
+	})
 }
 
 // barButton is an operation button that hides when the toolbar is too narrow;
@@ -77,21 +182,11 @@ func (l *List[R, C, U, ID]) buildBar() *form.Form[map[string]any] {
 		l.search.Width = 16
 		fields = append(fields, form.F("search", l.search))
 	}
-	for i, f := range l.cfg.Filters {
-		if len(f.Options) == 0 {
-			continue
-		}
-		indices := make([]int, len(f.Options))
-		for j := range indices {
-			indices[j] = j
-		}
-		label := func(j int) string { return f.Options[j].Label.String() }
-		p := form.NewPicker(nil, func(c *kit.Ctx, current int, set func(int) tea.Cmd) tea.Cmd {
-			choose.Open(c, f.Label, indices, label, current, set)
-			return nil
-		}, func(j int) string { return f.Label.String() + ": " + label(j) })
-		l.filters = append(l.filters, p)
-		fields = append(fields, form.F(fmt.Sprintf("filter.%d", i), p))
+	if len(l.cfg.Filters) > 0 {
+		l.filters = form.NewChips(nil, func(a *active[R]) string { return a.chip }, l.addFilter)
+		l.filters.AddLabel = i18n.Text("crud.add_filter")
+		l.filters.Edit = l.editFilter
+		fields = append(fields, form.F("filters", l.filters))
 	}
 	if len(fields) == 0 {
 		return nil
@@ -130,8 +225,9 @@ func (l *List[R, C, U, ID]) layoutBar(w int) bool {
 	if l.search != nil {
 		rest = append(rest, l.search.NaturalWidth())
 	}
-	for _, p := range l.filters {
-		rest = append(rest, p.NaturalWidth())
+	if l.filters != nil {
+		// chips wrap, so the filter button is what has to fit
+		rest = append(rest, l.filters.MinWidth())
 	}
 	b, r := rowWidth(buttons...), rowWidth(rest...)
 	if b <= w && r <= w {
@@ -142,10 +238,11 @@ func (l *List[R, C, U, ID]) layoutBar(w int) bool {
 }
 
 func (l *List[R, C, U, ID]) matches(r R) bool {
-	for i, p := range l.filters {
-		opt := l.cfg.Filters[i].Options[p.Value().(int)]
-		if opt.Match != nil && !opt.Match(r) {
-			return false
+	if l.filters != nil {
+		for _, a := range l.filters.Items() {
+			if a.match != nil && !a.match(r) {
+				return false
+			}
 		}
 	}
 	if l.search == nil {

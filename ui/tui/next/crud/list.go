@@ -51,7 +51,7 @@ type List[R, C, U any, ID comparable] struct {
 	bar     *form.Form[map[string]any]
 	buttons []*barButton
 	search  *form.Text
-	filters []*form.Picker[int]
+	filters *form.Chips[*active[R]]
 	onBar   bool
 	// layout cache of the last render
 	barShown, compact bool
@@ -224,7 +224,7 @@ func (l *List[R, C, U, ID]) Render(c *kit.Ctx, w, h int) string {
 	if l.bar != nil {
 		l.barShown = l.layoutBar(w) && h > 4
 		if l.barShown {
-			bar := c.RenderAt(l.bar, 0, 0, w, 2)
+			bar := c.RenderAt(l.bar, 0, 0, w, max(2, h/3))
 			parts = append(parts, bar)
 			top = lipgloss.Height(bar)
 			if h >= 10 {

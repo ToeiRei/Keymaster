@@ -845,6 +845,9 @@ crud.none: "keiner"
 crud.btn_edit: "Bearbeiten"
 crud.btn_duplicate: "Duplizieren"
 crud.search_placeholder: "suchen…"
+crud.add_filter: "Filter"
+crud.add_filter_title: "Filter hinzufügen"
+crud.btn_apply: "Anwenden"
 
 # --- Kontenansicht (neue komponentenbasierte TUI) ---
 account.entity_singular: "Konto"

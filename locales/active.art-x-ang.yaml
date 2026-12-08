@@ -789,6 +789,9 @@ crud.none: "nān"
 crud.btn_edit: "Bētan"
 crud.btn_duplicate: "Twīfealdian"
 crud.search_placeholder: "sēċan…"
+crud.add_filter: "Sīfe"
+crud.add_filter_title: "Sīfe ēacian"
+crud.btn_apply: "Brūcan"
 
 # --- Rǣdmanna scēaƿung (nīƿe TUI) ---
 account.entity_singular: "Rǣdmann"

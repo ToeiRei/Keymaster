@@ -764,6 +764,9 @@ crud.none: "none"
 crud.btn_edit: "Edit"
 crud.btn_duplicate: "Duplicate"
 crud.search_placeholder: "search…"
+crud.add_filter: "Filter"
+crud.add_filter_title: "Add filter"
+crud.btn_apply: "Apply"
 
 # --- Account view (new component-based TUI) ---
 account.entity_singular: "Account"
