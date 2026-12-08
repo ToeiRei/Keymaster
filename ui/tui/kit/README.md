@@ -41,7 +41,7 @@ so the two cannot drift apart.
 | `kit/layout`  | `Stack` (fixed/flex/fit/func sizes), `Router` (page stack)                 |
 | `kit/widget`  | `KeyHelp`, `Buttons`, `List`, `Table`, `Spinner`, `ProgressBar`            |
 | `kit/form`    | `Form[T]` and its elements, mapping to tagged structs or maps              |
-| `kit/theme`   | palettes (light/dark) and derived styles; `Default`, `Mono`                |
+| `kit/theme`   | palettes (light/dark), derived styles, one file per built-in theme         |
 | `kit/keys`    | shared key bindings with translated help texts                             |
 | `kit/kittest` | test harness that drives an `App` like a `tea.Program`                     |
 

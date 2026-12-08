@@ -17,7 +17,8 @@ Done:
 
 - `kit`: runtime (`App`, `Ctx`, layers/popups, key + mouse dispatch, derived
   focus/help/title), `layout` (Stack, Router), `widget` (KeyHelp, Buttons,
-  List, Table, Spinner, ProgressBar), `theme` (Default, Mono; light/dark),
+  List, Table, Spinner, ProgressBar), `theme` (Catppuccin default, Gruvbox, Nord, Solarized,
+  Rosé Pine, Tokyo Night, Mono; light/dark),
   `keys`, `kittest`, `form` (container + elements, mapping to tagged structs
   or string keyed maps).
 - `next`: root (header/content/footer), menu, dashboard, popups `message`,
