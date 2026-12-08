@@ -6,6 +6,7 @@ package form
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"unicode"
 
 	"charm.land/bubbles/v2/key"
@@ -135,11 +136,28 @@ func (t *Text) Bindings(c *kit.Ctx) []kit.Binding {
 	if t.OnEnter != nil {
 		enter = kit.Binding{Key: keys.Submit(), Do: t.OnEnter}
 	}
-	return []kit.Binding{
+	bs := []kit.Binding{
 		enter,
 		nav(keys.DownArrow(), Next, true),
 		nav(keys.UpArrow(), Prev, true),
 	}
+	return append(bs, edges(inputEdges(t.input))...)
+}
+
+// edges leaves a text field with ← at its start and → at its end.
+func edges(atStart, atEnd bool) []kit.Binding {
+	var bs []kit.Binding
+	if atStart {
+		bs = append(bs, nav(keys.LeftArrow(), Prev, true))
+	}
+	if atEnd {
+		bs = append(bs, nav(keys.RightArrow(), Next, true))
+	}
+	return bs
+}
+
+func inputEdges(in textinput.Model) (atStart, atEnd bool) {
+	return in.Position() == 0, in.Position() >= len([]rune(in.Value()))
 }
 
 func (t *Text) HandleKey(c *kit.Ctx, k tea.KeyPressMsg) (bool, tea.Cmd) {
@@ -208,16 +226,20 @@ func (t *TextArea) NaturalWidth() int {
 }
 func (t *TextArea) Blurred(*kit.Ctx) { t.area.Blur() }
 
-// Bindings leave the area with the arrows only from its first or last line.
+// Bindings leave the area with ↑/↓ only from its first or last line and with
+// ←/→ only from its very start or end.
 func (t *TextArea) Bindings(c *kit.Ctx) []kit.Binding {
 	var bs []kit.Binding
-	if t.area.Line() == 0 {
+	first, last := t.area.Line() == 0, t.area.Line() >= t.area.LineCount()-1
+	if first {
 		bs = append(bs, nav(keys.UpArrow(), Prev, true))
 	}
-	if t.area.Line() >= t.area.LineCount()-1 {
+	if last {
 		bs = append(bs, nav(keys.DownArrow(), Next, true))
 	}
-	return bs
+	lines := strings.Split(t.area.Value(), "\n")
+	end := last && t.area.Column() >= len([]rune(lines[len(lines)-1]))
+	return append(bs, edges(first && t.area.Column() == 0, end)...)
 }
 
 func (t *TextArea) HandleKey(c *kit.Ctx, k tea.KeyPressMsg) (bool, tea.Cmd) {
