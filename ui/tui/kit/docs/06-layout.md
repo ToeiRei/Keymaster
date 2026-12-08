@@ -18,6 +18,7 @@ s.Focus = 1 // content starts focused
 type Stack struct {
     Axis    Axis              // layout.Vertical or layout.Horizontal
     Gap     int               // empty lines/columns between drawn items
+    Justify Justify           // where free space goes (default Start)
     Items   []Item            // {Comp, Size}
     Focus   int               // index of the focused item
     FocusFn func(focus int) int // optional: derive the focused index from Focus
@@ -36,17 +37,32 @@ width for `Horizontal`). Across the axis every item gets the full size.
 | `Fit()`        | as many cells as the component renders to (measured) |
 | `Flex(weight)` | a share of what is left, proportional to `weight`    |
 
-Sizes are resolved in a fixed order, each step taking from what remains:
+These give an item its **basis**. Two modifiers change how it reacts to space:
 
-1. Gaps between items are subtracted first.
-2. `Fixed` and `Func` items, in item order.
-3. `Fit` items, in item order. Each is rendered (unplaced) into the remaining
-   space and measured.
-4. `Flex` items split the rest by weight (integer division; the last flex
-   item absorbs rounding).
+| Modifier       | Meaning                                                    |
+| -------------- | ---------------------------------------------------------- |
+| `.Grow(w)`     | basis plus a share of the free space, proportional to `w`  |
+| `.Shrink()`    | may get less than its basis when the bases do not fit      |
 
-Every size is clamped to what is left, so later items shrink to zero before
-the stack overflows. Worked example with 24 lines (from `layout_test.go`):
+`Flex(w)` is a basis of 0 that grows with weight `w`. `Fixed(8).Grow(1)` is
+"at least 8, plus a share of the rest".
+
+Sizes are resolved in a fixed order:
+
+1. Gaps between visible items are subtracted first. An item with a nil `Comp`,
+   or `Fixed(0)` without `Grow`, is hidden: it takes no space and no gap.
+2. Bases of `Fixed` and `Func` items, in item order.
+3. Bases of `Fit` items, in item order. Each is rendered (unplaced) into the
+   remaining space and measured.
+4. **If the bases fit**, growing items split the free space by weight
+   (integer division; the last growing item absorbs rounding).
+5. **If they do not fit**, items without `Shrink` keep their basis in item
+   order, clamped to what is left, so later ones shrink to zero first. The
+   rest is shared evenly among `Shrink` items. A shrinking item never gets
+   more than its basis unless it also grows, and the share it leaves unused
+   goes to the others.
+
+Worked example with 24 lines (from `layout_test.go`):
 
 ```text
 Items:  Fixed(2)  Flex(1)  Flex(3)  Fit() [renders 3 lines]  Func(total/4)
@@ -56,8 +72,16 @@ Step 4: Flex(1) → 13*1/4 = 3, Flex(3) → 10         remaining 0
 Result: [2, 3, 10, 3, 6]
 ```
 
-`s.Sizes(c, w, h)` returns the resolved sizes, which is useful in tests or
-when a parent needs to know them.
+`s.Sizes(c, w, h)` returns the resolved sizes, and `s.Layout(c, w, h)` returns
+offsets and sizes. Both are useful in tests or when a parent needs to know
+them.
+
+### Justify
+
+Space left over after sizing (only when nothing grows) is placed by
+`Justify`: `Start` (default: items packed at the start), `Center`, `End`, or
+`SpaceBetween` (first item at the start, last at the end). Forms lay out
+their rows with a horizontal `Stack`, so their `Align` maps onto this.
 
 `Func` is the tool for responsive layouts, such as a header that disappears
 on small terminals:

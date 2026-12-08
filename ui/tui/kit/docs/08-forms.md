@@ -68,9 +68,14 @@ For each row, given the available width:
   Leftover space goes to elements without a natural width, or, with
   `Stretch`, is shared by all of them.
 - **If they do not fit**, the width is shared evenly. With alignments other
-  than `Stretch`, elements never grow beyond their natural width.
+  than `Stretch`, elements never grow beyond their natural width, and the
+  share a narrow element leaves unused goes to the others.
 - Elements reporting a natural width of **0** are hidden: no width, no gap.
 - Fields are separated by a 1-column gap.
+
+A row is laid out by a horizontal `layout.Stack` (see
+[Layout](06-layout.md#sizes)): sized elements are `Fixed(natural).Shrink()`,
+plus `Grow(1)` under `Stretch`, and the others are `Flex(1).Shrink()`.
 
 | `Align`        | Effect of leftover space                          |
 | -------------- | ------------------------------------------------- |
