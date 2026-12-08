@@ -58,11 +58,60 @@ A **`Theme`** has a name and two palettes, `Light` and `Dark`.
 
 ## Built-in themes
 
-| Theme           | Description                                                   |
-| --------------- | ------------------------------------------------------------- |
-| `theme.Default` | the colors the TUI used before themes existed (purple accent) |
-| `theme.Mono`    | only the terminal's default colors plus grays                 |
-| `theme.All`     | both, in display order (for a settings menu)                  |
+Each theme lives in its own file in `kit/theme`. `theme.Builtin()` returns
+them in display order (a fresh slice, for a settings menu):
+
+| Theme              | Name          | Light / dark                |
+| ------------------ | ------------- | --------------------------- |
+| `theme.Catppuccin` | `catppuccin`  | Latte / Mocha               |
+| `theme.Gruvbox`    | `gruvbox`     | light / dark, medium        |
+| `theme.Nord`       | `nord`        | Snow Storm / Polar Night    |
+| `theme.Solarized`  | `solarized`   | light / dark                |
+| `theme.RosePine`   | `rose-pine`   | Dawn / Main                 |
+| `theme.TokyoNight` | `tokyo-night` | Day / Night                 |
+| `theme.Mono`       | `mono`        | terminal colors plus grays  |
+
+`theme.Default` is `Catppuccin`. The palettes are open colorschemes; sources
+and licenses are in [`kit/theme/NOTICE.md`](../theme/NOTICE.md). Only add a
+scheme whose license allows it, and list it there.
+
+## Base palettes
+
+Colorschemes publish surfaces and hues, not semantic tokens. A **`Base`**
+holds them and `theme.FromBase(b)` maps them onto a `Palette`:
+
+| Base field               | Tokens                        |
+| ------------------------ | ----------------------------- |
+| `Bg`                     | `AccentText`                  |
+| `Surface`                | `Dim`, `HelpSep`              |
+| `Overlay`                | `Border`, `HelpDesc`          |
+| `Subtle`                 | `Muted`, `HelpKey`            |
+| `Fg`                     | `Text`                        |
+| `Red`, `Green`, `Yellow` | `Error`, `Success`, `Warning` |
+| `Cyan`                   | `Info`                        |
+| `Accent`                 | `Accent`                      |
+
+`Blue` is kept for schemes and tokens that need it later.
+
+```go
+var Mine = theme.Theme{Name: "mine", Light: theme.FromBase(light), Dark: theme.FromBase(dark)}
+```
+
+## Custom and derived themes
+
+A theme is a plain value; nothing is registered globally. An app builds its
+own list, e.g. `append(theme.Builtin(), mine)`, and looks a theme up by name
+with `theme.Find(list, name)` (for a stored choice).
+
+`t.Derive(name, f)` copies a theme and lets `f` change both palettes:
+
+```go
+contrast := theme.Nord.Derive("nord-contrast", func(p *theme.Palette, dark bool) {
+	if dark {
+		p.Muted = p.Text
+	}
+})
+```
 
 ## Choosing and switching
 
@@ -79,8 +128,9 @@ then broadcast, in case a component cares.
 
 ### Adding a token
 
-1. Add the color to `theme.Palette` and fill it in every palette of every
-   built-in theme (`Default`, `Mono`, light and dark).
+1. Add the color to `theme.Palette`, map it in `FromBase` (add a `Base`
+   field only if no existing one fits) and fill it in `Mono`, which sets
+   its palettes directly.
 2. If components should use it as a style, add a field to `theme.Styles` and
    derive it in `NewStyles`.
 
