@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/ui/tui/kit/layout"
 )
 
 const (
@@ -82,85 +83,31 @@ func (f *Form[T]) align(r Row) Align {
 	return f.Align
 }
 
-// layoutRow returns x offset and width per field.
-func (f *Form[T]) layoutRow(r Row, w int) (xs, ws []int) {
-	n := len(r.Fields)
-	if n == 0 {
-		return nil, nil
-	}
-	// fields reporting a natural width of 0 are hidden: no width, no gap
-	nat := make([]int, n)
-	sized := make([]bool, n)
-	slots, needed := 0, 0
-	for i, fd := range r.Fields {
-		if s, ok := fd.Elem.(Sizer); ok {
-			nat[i], sized[i] = s.NaturalWidth(), true
-		}
-		if !sized[i] || nat[i] > 0 {
-			slots++
-		}
-		needed += nat[i]
-	}
-	avail := max(0, w-gap*max(0, slots-1))
+// layoutRow returns x offset and width per field. Fields with a natural
+// width of 0 are hidden.
+func (f *Form[T]) layoutRow(c *kit.Ctx, r Row, w int) (xs, ws []int) {
 	align := f.align(r)
-	ws = make([]int, n)
-	// natural widths if they fit, the rest shared evenly (stretch) or among
-	// fields without a natural width; otherwise even shares
-	fits := needed <= avail
-	rest := avail
-	if fits {
-		rest -= needed
-	}
-	used, slot := 0, 0
-	for i := range r.Fields {
-		if sized[i] && nat[i] == 0 {
-			continue
+	s := layout.Stack{Axis: layout.Horizontal, Gap: gap, Justify: justify[align]}
+	for _, fd := range r.Fields {
+		size := layout.Flex(1).Shrink()
+		if sz, ok := fd.Elem.(Sizer); ok {
+			nat := sz.NaturalWidth()
+			size = layout.Fixed(nat).Shrink()
+			if align == Stretch && nat > 0 {
+				size = size.Grow(1)
+			}
 		}
-		share := rest / (slots - slot)
-		rest -= share
-		slot++
-		switch {
-		case fits && (align == Stretch || !sized[i]):
-			ws[i] = nat[i] + share
-		case fits:
-			ws[i] = nat[i]
-		case align == Stretch || !sized[i]:
-			ws[i] = share
-		default:
-			ws[i] = min(share, nat[i])
-		}
-		used += ws[i]
+		s.Items = append(s.Items, layout.Item{Comp: fd.Elem, Size: size})
 	}
-	shown := 0
-	for _, x := range ws {
-		if x > 0 {
-			shown++
-		}
-	}
-	used += gap * max(0, shown-1)
-	free := max(0, w-used)
+	return s.Layout(c, w, 1)
+}
 
-	xs = make([]int, n)
-	x := 0
-	switch align {
-	case Center:
-		x = free / 2
-	case Right:
-		x = free
-	}
-	for i := range n {
-		xs[i] = x
-		if ws[i] == 0 {
-			continue
-		}
-		x += ws[i] + gap
-		if align == SpaceBetween && i < n-1 {
-			extra := free / (n - 1 - i)
-			free -= extra
-			x += extra
-		}
-	}
-	return xs, ws
+var justify = map[Align]layout.Justify{
+	Stretch:      layout.Start,
+	Left:         layout.Start,
+	Center:       layout.Center,
+	Right:        layout.End,
+	SpaceBetween: layout.SpaceBetween,
 }
 
 // lines splits wrapping rows that do not fit into w into several rows.
@@ -219,7 +166,7 @@ func (f *Form[T]) Render(c *kit.Ctx, w, h int) string {
 	tops := make([]int, 0, len(rows))
 	activeRow, total := 0, 0
 	for ri, r := range rows {
-		xs[ri], ws[ri] = f.layoutRow(r, w)
+		xs[ri], ws[ri] = f.layoutRow(c, r, w)
 		for i, fd := range r.Fields {
 			if view := c.Render(fd.Elem, ws[ri][i], max(h, 1)); view != "" {
 				heights[ri] = max(heights[ri], lipgloss.Height(view))

@@ -267,3 +267,43 @@ func TestWrappingKeepsGroupsTogether(t *testing.T) {
 		}
 	}
 }
+
+// fill renders its letter across the width it gets.
+type fill struct {
+	r   string
+	nat int
+}
+
+func (e *fill) Render(c *kit.Ctx, w, h int) string { return strings.Repeat(e.r, w) }
+func (e *fill) Value() any                         { return nil }
+func (e *fill) SetValue(any)                       {}
+func (e *fill) Reset()                             {}
+func (e *fill) Focusable() bool                    { return false }
+func (e *fill) NaturalWidth() int                  { return e.nat }
+
+func TestRowWidths(t *testing.T) {
+	for _, tc := range []struct {
+		align form.Align
+		width int
+		want  string
+	}{
+		{form.Stretch, 20, "aaa bbbbbbb cccccccc"},
+		{form.Left, 20, "aa bbbbbb cccccc"},
+		{form.Right, 20, "    aa bbbbbb cccccc"},
+		// overflow: even shares; without Stretch a short field keeps its width
+		{form.Stretch, 14, "aaaa bbbb cccc"},
+		{form.Left, 14, "aa bbbbb ccccc"},
+	} {
+		f := form.New[map[string]any](form.Line(
+			form.F("_a", &fill{"a", 2}),
+			form.F("_hidden", &fill{"h", 0}),
+			form.F("_b", &fill{"b", 6}),
+			form.F("_c", &fill{"c", 6}),
+		).Aligned(tc.align))
+		h := kittest.New(t, f)
+		h.Send(tea.WindowSizeMsg{Width: tc.width, Height: 1})
+		if got := strings.TrimRight(ansi.Strip(h.View()), " "); got != tc.want {
+			t.Errorf("align %d width %d: %q, want %q", tc.align, tc.width, got, tc.want)
+		}
+	}
+}
