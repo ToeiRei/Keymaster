@@ -60,7 +60,7 @@ func (h *Harness) handle(msg tea.Msg) {
 		return
 	}
 	// tea.Sequence yields an unexported []tea.Cmd
-	if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice && v.Type().Elem() == reflect.TypeOf(tea.Cmd(nil)) {
+	if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice && v.Type().Elem() == reflect.TypeFor[tea.Cmd]() {
 		for i := range v.Len() {
 			h.run(v.Index(i).Interface().(tea.Cmd))
 		}

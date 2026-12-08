@@ -6,6 +6,7 @@ package kit_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,12 +58,7 @@ func (b *box) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 }
 
 func (b *box) has(msg tea.Msg) bool {
-	for _, m := range b.got {
-		if m == msg {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(b.got, msg)
 }
 
 // split places two children side by side and tracks focus.

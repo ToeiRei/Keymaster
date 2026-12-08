@@ -30,8 +30,8 @@ func three() *store {
 func click(t *testing.T, h *kittest.Harness, s string) {
 	t.Helper()
 	for y, l := range strings.Split(ansi.Strip(h.View()), "\n") {
-		if x := strings.Index(l, s); x >= 0 {
-			h.Click(ansi.StringWidth(l[:x]), y)
+		if before, _, ok := strings.Cut(l, s); ok {
+			h.Click(ansi.StringWidth(before), y)
 			return
 		}
 	}

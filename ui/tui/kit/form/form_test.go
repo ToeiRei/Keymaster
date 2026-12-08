@@ -137,8 +137,8 @@ func TestClickFocusesAndPresses(t *testing.T) {
 	lines := strings.Split(ansi.Strip(h.View()), "\n")
 	find := func(s string) (int, int) {
 		for y, l := range lines {
-			if x := strings.Index(l, s); x >= 0 {
-				return ansi.StringWidth(l[:x]), y
+			if before, _, ok := strings.Cut(l, s); ok {
+				return ansi.StringWidth(before), y
 			}
 		}
 		t.Fatalf("%q not on screen:\n%s", s, strings.Join(lines, "\n"))

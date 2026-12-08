@@ -4,6 +4,8 @@
 package kit
 
 import (
+	"slices"
+
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 )
@@ -22,8 +24,8 @@ func (a *App) scopes() (capture scope, path []scope, fallback scope) {
 		capture = scope{base, a.opts.capture(base.ctx)}
 	}
 	fp := a.focusPath()
-	for i := len(fp) - 1; i >= 0; i-- {
-		n := fp[i]
+	for _, n := range slices.Backward(fp) {
+
 		s := scope{node: n}
 		if k, ok := n.comp.(Keyed); ok {
 			s.bindings = k.Bindings(n.ctx)
@@ -202,8 +204,8 @@ func (a *App) hit(n *node, x, y int) *node {
 	if n == nil || !n.contains(a.frame, x, y) {
 		return nil
 	}
-	for i := len(n.children) - 1; i >= 0; i-- {
-		if h := a.hit(n.children[i], x, y); h != nil {
+	for _, v := range slices.Backward(n.children) {
+		if h := a.hit(v, x, y); h != nil {
 			return h
 		}
 	}
