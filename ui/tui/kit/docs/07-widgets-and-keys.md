@@ -73,6 +73,69 @@ are hidden in help. The wheel moves the cursor. A click moves the cursor
 **and** selects. The list scrolls to keep the cursor visible. The cursor row
 uses `Styles.Selected` while focused and `Styles.SelectedParent` otherwise.
 
+## MultiList
+
+```go
+l := widget.NewMultiList(items, func(it Item) string { return it.Name },
+    func(c *kit.Ctx, sel []Item) tea.Cmd { /* selected */ return nil })
+```
+
+A scrollable list with multiselect, as in file managers. It starts with
+nothing selected.
+
+| Field / method                             | Meaning                                  |
+| ------------------------------------------ | ---------------------------------------- |
+| `Items`, `Label`, `Cursor`                 | as in `List`                             |
+| `OnSelect`                                 | runs on `enter` or a double click        |
+| `SetItems(items)`                          | replace items, clear the selection       |
+| `Selected()`, `SelectedIndexes()`          | the selection in list order              |
+| `IsSelected`, `SetSelected`                | read or set one entry                    |
+| `SelectAll()`, `ClearSelection()`          | all or nothing                           |
+
+Every input is a **click** on an entry with the same modifiers:
+
+| Click      | Effect                                                        |
+| ---------- | ------------------------------------------------------------- |
+| plain      | select only the entry, set the anchor there                   |
+| ctrl       | toggle the entry, set the anchor there                        |
+| shift      | select anchor..entry, drop everything else                    |
+| ctrl+shift | anchor..entry plus the selection from when the anchor was set |
+
+The **anchor** is where the last plain or ctrl click happened. Shift ranges
+always run from the anchor, so `shift+↓ ↓ ↑` grows and shrinks one range,
+and repeated ctrl+shift clicks move the end of the added range.
+
+Keys map onto clicks:
+
+| Keys                                       | Click                                   |
+| ------------------------------------------ | --------------------------------------- |
+| arrows, `home end pgup pgdown`, `jk gG bf` | on the target entry                     |
+| `shift+`, `ctrl+shift+` arrows/home/end/pg | on the target entry, with the modifiers |
+| `ctrl+` arrows/home/end/pg                 | none: moves the cursor only             |
+| `ctrl+enter`, `space`                      | ctrl click on the cursor                |
+| `ctrl+shift+enter`, `shift+space`          | ctrl+shift click on the cursor          |
+| `shift+enter`                              | shift click on the cursor               |
+| `ctrl+a`                                   | select all                              |
+| `enter`                                    | `OnSelect` with the selection           |
+
+With the mouse, a drag extends like shift (ctrl+shift when the drag started
+with ctrl), a plain double click selects only that entry and runs
+`OnSelect`, and the wheel moves the cursor only.
+
+To build several ranges from the keyboard: `space` at the start, `ctrl+`
+arrows to the end, `ctrl+shift+enter`. Windows Terminal takes
+`ctrl+shift+` and `alt+shift+` arrows for scrolling and panes, so this way
+needs shift only on the last key.
+
+Help shows `↑`/`↓`, `shift+↑/↓`, `space`, `ctrl+shift+enter`, `ctrl+a` and
+`enter`. The cursor row is marked with `›` while focused; selected rows use
+`Styles.Selected` while focused and `Styles.SelectedParent` otherwise.
+
+Terminal limits: without the enhanced keyboard protocol `ctrl+enter` and
+`shift+enter` arrive as `enter`, and some terminals (e.g. Windows Terminal)
+keep shift+click for their own text selection. A drag is only seen while
+the pointer is over the list; there is no auto-scroll.
+
 ## Table
 
 ```go
@@ -168,6 +231,10 @@ follows a language switch immediately.
 | `GotoBottom`               | `end`,`G`                | `keys.goto_end`            |
 | `Submit`                   | `enter`                  | `keys.submit`              |
 | `Select`                   | `enter`                  | `keys.select`              |
+| `Toggle`                   | `space`                  | `keys.toggle`              |
+| `SelectAll`                | `ctrl+a`                 | `keys.select_all`          |
+| `Extend`                   | `shift+up`,`shift+down`  | `keys.extend`              |
+| `ExtendAdd`                | `ctrl+shift+enter`       | `keys.extend_add`          |
 | `Save`                     | `ctrl+s`                 | `keys.save`                |
 | `SaveCreate`               | `ctrl+s`                 | `keys.create`              |
 | `Create`                   | `a`,`ctrl+n`             | `keys.add_new`             |

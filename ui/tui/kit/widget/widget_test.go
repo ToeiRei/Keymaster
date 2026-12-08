@@ -128,3 +128,143 @@ func TestTableScrollsAndClickSelects(t *testing.T) {
 		t.Fatalf("click selected %d", r)
 	}
 }
+
+func newMulti(picked *[]string) *widget.MultiList[string] {
+	return widget.NewMultiList([]string{"a", "b", "c", "d", "e", "f"}, func(s string) string { return s },
+		func(c *kit.Ctx, items []string) tea.Cmd { *picked = items; return nil })
+}
+
+func wantSel(t *testing.T, l *widget.MultiList[string], step string, want ...int) {
+	t.Helper()
+	if got := l.SelectedIndexes(); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("%s: selected %v, want %v", step, got, want)
+	}
+}
+
+func TestMultiListKeys(t *testing.T) {
+	var picked []string
+	l := newMulti(&picked)
+	h := kittest.New(t, l)
+	h.Press("down")
+	wantSel(t, l, "down", 1)
+	h.Press("ctrl+down")
+	h.Press("ctrl+down")
+	wantSel(t, l, "ctrl+down", 1)
+	h.Press("space")
+	wantSel(t, l, "space", 1, 3)
+	h.Press("ctrl+down")
+	h.Press("ctrl+down")
+	h.Press("ctrl+shift+enter")
+	wantSel(t, l, "ctrl+shift+enter", 1, 3, 4, 5)
+	h.Press("shift+up")
+	wantSel(t, l, "shift+up", 3, 4)
+	h.Press("shift+up")
+	wantSel(t, l, "shift+up to anchor", 3)
+	h.Press("shift+up")
+	wantSel(t, l, "shift+up again", 2, 3)
+	h.Press("shift+end")
+	wantSel(t, l, "shift+end", 3, 4, 5)
+	h.Press("ctrl+a")
+	wantSel(t, l, "ctrl+a", 0, 1, 2, 3, 4, 5)
+	h.Press("enter")
+	if len(picked) != 6 {
+		t.Fatalf("enter: %v", picked)
+	}
+	h.Press("home")
+	wantSel(t, l, "home", 0)
+	h.Press("enter")
+	if fmt.Sprint(picked) != "[a]" {
+		t.Fatalf("enter: %v", picked)
+	}
+}
+
+// Keys at the cursor act like a click with the same modifiers there; space
+// is ctrl+enter.
+func TestMultiListKeysAtCursorMatchClicks(t *testing.T) {
+	var picked []string
+	l := newMulti(&picked)
+	h := kittest.New(t, l)
+	h.Press("down")
+	h.Press("ctrl+down")
+	h.Press("ctrl+down")
+	h.Press("shift+enter")
+	wantSel(t, l, "shift+enter", 1, 2, 3)
+	h.Press("ctrl+enter")
+	wantSel(t, l, "ctrl+enter", 1, 2)
+	h.Press("ctrl+down")
+	h.Press("ctrl+down")
+	h.Press("shift+space")
+	wantSel(t, l, "shift+space", 1, 2, 3, 4, 5)
+	h.Press("ctrl+up")
+	h.Press("ctrl+shift+enter")
+	wantSel(t, l, "ctrl+shift+enter shrinks the added range", 1, 2, 3, 4)
+	h.Press("ctrl+shift+down")
+	wantSel(t, l, "ctrl+shift+down", 1, 2, 3, 4, 5)
+	h.Press("space")
+	wantSel(t, l, "space", 1, 2, 3, 4)
+	if picked != nil {
+		t.Fatalf("keys at the cursor submitted: %v", picked)
+	}
+}
+
+func TestMultiListMouse(t *testing.T) {
+	var picked []string
+	l := newMulti(&picked)
+	h := kittest.New(t, l)
+	h.View()
+	click := func(y int, mod tea.KeyMod) {
+		h.Send(tea.MouseClickMsg{X: 1, Y: y, Button: tea.MouseLeft, Mod: mod})
+		h.Send(tea.MouseReleaseMsg{X: 1, Y: y, Button: tea.MouseLeft})
+	}
+	click(1, 0)
+	wantSel(t, l, "click", 1)
+	click(3, tea.ModCtrl)
+	wantSel(t, l, "ctrl+click", 1, 3)
+	click(5, tea.ModShift)
+	wantSel(t, l, "shift+click", 3, 4, 5)
+	click(0, tea.ModCtrl|tea.ModShift)
+	wantSel(t, l, "ctrl+shift+click", 0, 1, 2, 3)
+	click(3, tea.ModCtrl)
+	click(3, tea.ModCtrl)
+	if picked != nil {
+		t.Fatalf("ctrl double click selected %v", picked)
+	}
+
+	h.Send(tea.MouseClickMsg{X: 1, Y: 1, Button: tea.MouseLeft})
+	h.Send(tea.MouseMotionMsg{X: 1, Y: 4, Button: tea.MouseLeft})
+	h.Send(tea.MouseReleaseMsg{X: 1, Y: 4, Button: tea.MouseLeft})
+	wantSel(t, l, "drag", 1, 2, 3, 4)
+	h.Send(tea.MouseMotionMsg{X: 1, Y: 5, Button: tea.MouseLeft})
+	wantSel(t, l, "motion after release", 1, 2, 3, 4)
+	h.Send(tea.MouseClickMsg{X: 1, Y: 0, Button: tea.MouseLeft, Mod: tea.ModCtrl})
+	h.Send(tea.MouseMotionMsg{X: 1, Y: 2, Button: tea.MouseLeft})
+	wantSel(t, l, "ctrl+drag", 0, 1, 2, 3, 4)
+
+	click(2, 0)
+	click(2, 0)
+	if fmt.Sprint(picked) != "[c]" {
+		t.Fatalf("double click: %v", picked)
+	}
+	picked = nil
+	click(2, 0)
+	if picked != nil {
+		t.Fatalf("third click counted as double click: %v", picked)
+	}
+}
+
+func TestMultiListHelp(t *testing.T) {
+	var picked []string
+	h := kittest.New(t, newMulti(&picked))
+	var help []string
+	for _, g := range h.App.Help() {
+		for _, b := range g.Bindings {
+			help = append(help, b.Key.Help().Key)
+		}
+	}
+	got := strings.Join(help, " ")
+	for _, want := range []string{"shift+↑/↓", "ctrl+shift+enter", "space", "ctrl+a", "enter"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("help %q misses %q", got, want)
+		}
+	}
+}

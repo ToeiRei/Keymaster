@@ -18,6 +18,7 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/ui/tui/next/crud"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/choose"
@@ -173,4 +174,51 @@ func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
 			},
 		}},
 	})
+}
+
+// demoMulti shows a MultiList with its selection below.
+type demoMulti struct {
+	list *widget.MultiList[string]
+}
+
+// [demoMulti] implements [kit.Component]
+var _ kit.Component = (*demoMulti)(nil)
+
+// [demoMulti] implements [kit.Container]
+var _ kit.Container = (*demoMulti)(nil)
+
+// [demoMulti] implements [kit.Keyed]
+var _ kit.Keyed = (*demoMulti)(nil)
+
+// [demoMulti] implements [kit.Titled]
+var _ kit.Titled = (*demoMulti)(nil)
+
+func newDemoMulti() *demoMulti {
+	items := make([]string, 40)
+	for i := range items {
+		items[i] = fmt.Sprintf("Item %02d", i+1)
+	}
+	return &demoMulti{widget.NewMultiList(items, func(s string) string { return s },
+		func(c *kit.Ctx, sel []string) tea.Cmd {
+			message.Open(c, message.Info, i18n.RawText(fmt.Sprintf("Selected: %s", strings.Join(sel, ", "))), nil)
+			return nil
+		})}
+}
+
+func (d *demoMulti) Title() string               { return "MultiList" }
+func (d *demoMulti) Children() []kit.Component   { return []kit.Component{d.list} }
+func (d *demoMulti) FocusedChild() kit.Component { return d.list }
+
+func (d *demoMulti) Bindings(c *kit.Ctx) []kit.Binding {
+	return []kit.Binding{{Key: keys.Back(), Do: func(c *kit.Ctx) tea.Cmd {
+		if r, ok := kit.Nearest[*layout.Router](c); ok {
+			r.Pop()
+		}
+		return nil
+	}}}
+}
+
+func (d *demoMulti) Render(c *kit.Ctx, w, h int) string {
+	status := c.Theme().Muted.Render(fmt.Sprintf("%d selected", len(d.list.SelectedIndexes())))
+	return c.RenderAt(d.list, 0, 0, w, max(0, h-2)) + "\n\n" + status
 }

@@ -148,6 +148,10 @@ func Key(k string) tea.KeyPressMsg {
 			mod |= tea.ModCtrl
 			k = k[5:]
 			continue
+		case len(k) > 4 && k[:4] == "alt+":
+			mod |= tea.ModAlt
+			k = k[4:]
+			continue
 		case len(k) > 6 && k[:6] == "shift+":
 			mod |= tea.ModShift
 			k = k[6:]
