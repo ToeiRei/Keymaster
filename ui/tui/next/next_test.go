@@ -235,3 +235,31 @@ func TestClickBesideClosesMessageButNeverCancelsProgress(t *testing.T) {
 		t.Fatalf("esc should still cancel: layers=%d err=%v", h.App.Layers(), result)
 	}
 }
+
+func TestMultiListDemoViaMenu(t *testing.T) {
+	h, _ := start(t, 100, 30)
+	for range 6 {
+		h.Press("down")
+	}
+	h.Press("enter") // test
+	for range 6 {
+		h.Press("down")
+	}
+	h.Press("enter") // multilist
+	if h.App.Title() != "MultiList" {
+		t.Fatalf("demo not open: %q\n%s", h.App.Title(), screen(h))
+	}
+	h.Press("shift+down")
+	if !strings.Contains(screen(h), "2 selected") {
+		t.Fatalf("selection not shown:\n%s", screen(h))
+	}
+	h.Press("enter")
+	if h.App.Layers() != 1 || !strings.Contains(screen(h), "Item 01, Item 02") {
+		t.Fatalf("select popup missing:\n%s", screen(h))
+	}
+	h.Press("esc")
+	h.Press("esc")
+	if !strings.Contains(screen(h), "Managed Accounts") {
+		t.Fatalf("esc did not return to the dashboard:\n%s", screen(h))
+	}
+}
