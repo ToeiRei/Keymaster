@@ -44,3 +44,21 @@ func (t Theme) Palette(dark bool) Palette {
 }
 
 var c = lipgloss.Color
+
+// Derive returns a copy named name with f applied to both palettes.
+func (t Theme) Derive(name string, f func(p *Palette, dark bool)) Theme {
+	t.Name = name
+	f(&t.Light, false)
+	f(&t.Dark, true)
+	return t
+}
+
+// Find returns the theme called name.
+func Find(ts []Theme, name string) (Theme, bool) {
+	for _, t := range ts {
+		if t.Name == name {
+			return t, true
+		}
+	}
+	return Theme{}, false
+}

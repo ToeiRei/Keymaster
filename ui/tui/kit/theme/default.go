@@ -20,6 +20,3 @@ var Default = Theme{
 		HelpKey: c("#909090"), HelpDesc: c("#B2B2B2"), HelpSep: c("#DADADA"),
 	},
 }
-
-// All lists the built-in themes in display order.
-var All = []Theme{Default, Mono}

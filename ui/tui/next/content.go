@@ -204,13 +204,14 @@ func (ct *content) chooseLanguage(c *kit.Ctx) {
 }
 
 func (ct *content) chooseTheme(c *kit.Ctx) {
+	themes := theme.Builtin()
 	current := 0
-	for i, t := range theme.All {
+	for i, t := range themes {
 		if t.Name == c.App().Theme().Name {
 			current = i
 		}
 	}
-	choose.Open(c, i18n.Text("settings.theme.select"), theme.All, func(t theme.Theme) string { return t.Name }, current,
+	choose.Open(c, i18n.Text("settings.theme.select"), themes, func(t theme.Theme) string { return t.Name }, current,
 		func(t theme.Theme) tea.Cmd {
 			c.App().SetTheme(t)
 			return nil
