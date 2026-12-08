@@ -221,7 +221,7 @@ and `Spacer`) the key and mouse interfaces they need.
 | --------------------------------------------- | ---------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
 | `NewText(label, placeholder)`                 | `string`   | unless `Disabled` | `enter` next (or `OnEnter`), `↓`/`↑` next/prev (hidden), text editing                                   |
 | `NewText(...).Password()`                     | `string`   | as `Text`         | masked input                                                                                            |
-| `NewTextArea(label, placeholder, minH, maxH)` | `string`   | unless `Disabled` | text editing incl. `enter`; `↑` on the first line / `↓` on the last line leave it                       |
+| `NewTextArea(label, placeholder, minH, maxH)` | `string`   | unless `Disabled` | text editing incl. `enter`; `↑`/`↓` on the first/last line and `←`/`→` at the very start/end leave it   |
 | `NewCheckbox(label)` (`Checkbox`)             | `bool`     | unless `Disabled` | `space`/`enter` toggle; arrows next/prev (hidden)                                                       |
 | `NewButton(label, press, keys...)`            | none       | unless `Disabled` | `enter` press; arrows next/prev (hidden); `keys` press it from anywhere in the form                     |
 | `NewPicker[T](label, open, format)`           | `T`        | unless `Disabled` | `enter` opens the picker; arrows next/prev (hidden)                                                     |
@@ -245,7 +245,9 @@ toggles, and a picker opens.
 - As `KeyEater`s they consume only **printable text and their own editing
   keys** (cursor movement, delete, ...). Everything else (`tab`, `esc`,
   `ctrl+s`, `?`) bubbles to the form and app. `left`/`right` move the text
-  cursor, not the focus.
+  cursor; only at the start (`left`) or the end (`right`) of the text do they
+  move focus to the previous or next element. `Tags` does the same past its
+  first chip and at the end of its input.
 - Paste goes to the focused text element.
 - `Text.OnEnter` replaces "enter moves on". A search field uses it to submit.
 - `Text.Width` fixes the natural width. Otherwise it is the largest of label,

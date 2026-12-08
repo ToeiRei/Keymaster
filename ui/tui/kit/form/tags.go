@@ -147,7 +147,12 @@ func (t *Tags) Bindings(c *kit.Ctx) []kit.Binding {
 	if t.onChips {
 		return append(bs,
 			kit.Binding{Key: keys.Remove(), Do: func(c *kit.Ctx) tea.Cmd { return t.remove(c, t.chips.Cursor) }},
-			kit.Binding{Key: keys.LeftArrow(), Do: func(*kit.Ctx) tea.Cmd { t.chips.Move(-1); return nil }, Hidden: true},
+			kit.Binding{Key: keys.LeftArrow(), Do: func(c *kit.Ctx) tea.Cmd {
+				if !t.chips.Move(-1) {
+					return Act(c, Prev)
+				}
+				return nil
+			}, Hidden: true},
 			kit.Binding{Key: keys.RightArrow(), Do: func(*kit.Ctx) tea.Cmd {
 				if !t.chips.Move(1) {
 					t.toInput()
@@ -158,7 +163,9 @@ func (t *Tags) Bindings(c *kit.Ctx) []kit.Binding {
 		)
 	}
 	bs = append(bs, kit.Binding{Key: keys.Submit(), Do: t.enter})
-	if len(t.chips.Items) > 0 && t.input.Position() == 0 {
+	atStart, atEnd := inputEdges(t.input)
+	bs = append(bs, edges(atStart && len(t.chips.Items) == 0, atEnd)...)
+	if len(t.chips.Items) > 0 && atStart {
 		into := func(*kit.Ctx) tea.Cmd { t.toChips(); return nil }
 		bs = append(bs, kit.Binding{Key: keys.LeftArrow(), Do: into, Hidden: true})
 		if t.input.Value() == "" {

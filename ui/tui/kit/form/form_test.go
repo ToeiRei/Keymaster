@@ -307,3 +307,21 @@ func TestRowWidths(t *testing.T) {
 		}
 	}
 }
+
+func TestArrowsLeaveTextAtItsEdges(t *testing.T) {
+	var r result
+	f := newForm(&r)
+	f.SetInitial(account{"ab", "22", false, ""})
+	h := kittest.New(t, f)
+	h.Press("left")  // inside the text: moves the cursor
+	h.Press("right") // at the end again
+	h.Press("right") // on to port
+	h.Type("3")
+	h.Press("home")
+	h.Press("left") // back to username, cursor still at its end
+	h.Type("c")
+	h.Press("ctrl+s")
+	if r.data.Username != "abc" || r.data.Port != "223" {
+		t.Fatalf("data = %+v", r.data)
+	}
+}
