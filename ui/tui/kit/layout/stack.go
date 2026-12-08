@@ -19,41 +19,67 @@ const (
 	Horizontal
 )
 
+// Justify places the space items leave free along the stack axis.
+type Justify int
+
+const (
+	Start Justify = iota
+	Center
+	End
+	SpaceBetween
+)
+
 type sizeKind int
 
 const (
 	fixed sizeKind = iota
-	flex
 	fit
 	fn
 )
 
-// Size decides an item's extent along the stack axis.
+// Size decides an item's extent along the stack axis: a basis, optionally
+// growing into free space and shrinking on overflow.
 type Size struct {
-	kind sizeKind
-	n    int
-	fn   func(remaining, total int) int
+	kind   sizeKind
+	n      int
+	fn     func(remaining, total int) int
+	grow   int
+	shrink bool
 }
 
 func Fixed(n int) Size     { return Size{kind: fixed, n: n} }
-func Flex(weight int) Size { return Size{kind: flex, n: weight} }
+func Flex(weight int) Size { return Size{kind: fixed, grow: weight} }
 func Fit() Size            { return Size{kind: fit} }
 func Func(f func(remaining, total int) int) Size {
 	return Size{kind: fn, fn: f}
 }
+
+// Grow adds a share of the free space, proportional to weight, to the basis.
+func (s Size) Grow(weight int) Size { s.grow = weight; return s }
+
+// Shrink lets the item give up cells when the bases do not fit: shrinking
+// items share what is left evenly, capped at their basis unless they grow.
+func (s Size) Shrink() Size { s.shrink = true; return s }
 
 type Item struct {
 	Comp kit.Component
 	Size Size
 }
 
-// Stack lays out items along an axis. Sizes are resolved in the order fixed
-// and func, then fit (measured), then flex (by weight).
+// hidden items take no space and no gap.
+func (it Item) hidden() bool {
+	return it.Comp == nil || it.Size.kind == fixed && it.Size.n <= 0 && it.Size.grow <= 0
+}
+
+// Stack lays out items along an axis. Bases are resolved in the order fixed
+// and func, then fit (measured); free space then goes to growing items by
+// weight.
 type Stack struct {
-	Axis  Axis
-	Gap   int
-	Items []Item
-	Focus int
+	Axis    Axis
+	Gap     int
+	Justify Justify
+	Items   []Item
+	Focus   int
 	// FocusFn, when set, derives the focused index from Focus.
 	FocusFn func(focus int) int
 }
@@ -111,25 +137,43 @@ func (s *Stack) box(main, cross int) (w, h int) {
 	return main, cross
 }
 
-// Sizes resolves the extent of every item for the given main size.
+// Sizes resolves the extent of every item for the given box.
 func (s *Stack) Sizes(c *kit.Ctx, w, h int) []int {
-	total, cross := s.split(w, h)
-	sizes := make([]int, len(s.Items))
-	remaining := max(0, total-s.Gap*max(0, len(s.Items)-1))
+	_, sizes := s.Layout(c, w, h)
+	return sizes
+}
 
+// Layout resolves offset and extent of every item along the stack axis.
+func (s *Stack) Layout(c *kit.Ctx, w, h int) (offsets, sizes []int) {
+	total, cross := s.split(w, h)
+	n := len(s.Items)
+	sizes = make([]int, n)
+	shown := 0
+	for _, it := range s.Items {
+		if !it.hidden() {
+			shown++
+		}
+	}
+	avail := max(0, total-s.Gap*max(0, shown-1))
+
+	bases := make([]int, n)
+	remaining := avail
 	for i, it := range s.Items {
+		if it.hidden() {
+			continue
+		}
 		switch it.Size.kind {
 		case fixed:
-			sizes[i] = clamp(it.Size.n, remaining)
+			bases[i] = max(0, it.Size.n)
 		case fn:
-			sizes[i] = clamp(it.Size.fn(remaining, total), remaining)
+			bases[i] = clamp(it.Size.fn(remaining, total), remaining)
 		default:
 			continue
 		}
-		remaining -= sizes[i]
+		remaining = max(0, remaining-bases[i])
 	}
 	for i, it := range s.Items {
-		if it.Size.kind != fit || it.Comp == nil {
+		if it.hidden() || it.Size.kind != fit {
 			continue
 		}
 		bw, bh := s.box(remaining, cross)
@@ -138,68 +182,154 @@ func (s *Stack) Sizes(c *kit.Ctx, w, h int) []int {
 		if s.Axis == Horizontal {
 			measured = mw
 		}
-		sizes[i] = clamp(measured, remaining)
-		remaining -= sizes[i]
+		bases[i] = clamp(measured, remaining)
+		remaining -= bases[i]
 	}
+
+	needed := 0
+	for _, b := range bases {
+		needed += b
+	}
+	if needed <= avail {
+		copy(sizes, bases)
+		s.grow(sizes, avail-needed)
+	} else {
+		s.shrink(sizes, bases, avail)
+	}
+	return s.offsets(sizes, total), sizes
+}
+
+// grow shares free among growing items by weight.
+func (s *Stack) grow(sizes []int, free int) {
 	weights := 0
 	for _, it := range s.Items {
-		if it.Size.kind == flex {
-			weights += it.Size.n
+		if !it.hidden() {
+			weights += max(0, it.Size.grow)
 		}
 	}
 	for i, it := range s.Items {
-		if it.Size.kind != flex || weights <= 0 {
+		if it.hidden() || it.Size.grow <= 0 || weights <= 0 {
 			continue
 		}
-		sizes[i] = remaining * it.Size.n / weights
-		weights -= it.Size.n
-		remaining -= sizes[i]
+		share := free * it.Size.grow / weights
+		weights -= it.Size.grow
+		free -= share
+		sizes[i] += share
 	}
-	return sizes
+}
+
+// shrink keeps the bases of rigid items in order and shares the rest evenly
+// among shrinking ones; an item capped below its share leaves it to others.
+func (s *Stack) shrink(sizes, bases []int, avail int) {
+	left := avail
+	var flex []int
+	for i, it := range s.Items {
+		if it.hidden() {
+			continue
+		}
+		if it.Size.shrink {
+			flex = append(flex, i)
+			continue
+		}
+		sizes[i] = clamp(bases[i], left)
+		left -= sizes[i]
+	}
+	capped := func(i int) bool { return s.Items[i].Size.grow <= 0 }
+	for {
+		k, done := len(flex), true
+		for j := 0; j < len(flex); j++ {
+			i := flex[j]
+			if capped(i) && bases[i]*k < left {
+				sizes[i] = bases[i]
+				left -= bases[i]
+				flex = append(flex[:j], flex[j+1:]...)
+				done = false
+				break
+			}
+		}
+		if done {
+			break
+		}
+	}
+	for j, i := range flex {
+		share := left / (len(flex) - j)
+		left -= share
+		sizes[i] = share
+	}
+}
+
+// offsets places the sized items, spreading free space per Justify.
+func (s *Stack) offsets(sizes []int, total int) []int {
+	used, visible := 0, 0
+	for _, size := range sizes {
+		if size > 0 {
+			used += size
+			visible++
+		}
+	}
+	used += s.Gap * max(0, visible-1)
+	free := max(0, total-used)
+
+	offsets := make([]int, len(sizes))
+	x := 0
+	switch s.Justify {
+	case Center:
+		x = free / 2
+	case End:
+		x = free
+	}
+	seen := 0
+	for i, size := range sizes {
+		offsets[i] = x
+		if size <= 0 {
+			continue
+		}
+		seen++
+		x += size + s.Gap
+		if s.Justify == SpaceBetween && seen < visible {
+			extra := free / (visible - seen)
+			free -= extra
+			x += extra
+		}
+	}
+	return offsets
 }
 
 func clamp(v, hi int) int { return max(0, min(v, hi)) }
 
 func (s *Stack) Render(c *kit.Ctx, w, h int) string {
-	sizes := s.Sizes(c, w, h)
+	offsets, sizes := s.Layout(c, w, h)
 	_, cross := s.split(w, h)
 
 	parts := make([]string, 0, len(s.Items))
-	offset := 0
+	cursor := 0
 	for i, it := range s.Items {
 		size := sizes[i]
 		if size <= 0 || it.Comp == nil {
 			continue
 		}
-		if len(parts) > 0 {
-			offset += s.Gap
+		if pad := offsets[i] - cursor; pad > 0 {
+			parts = append(parts, s.spacer(pad))
 		}
 		bw, bh := s.box(size, cross)
-		x, y := offset, 0
+		x, y := offsets[i], 0
 		if s.Axis == Vertical {
-			x, y = 0, offset
+			x, y = 0, offsets[i]
 		}
 		view := c.RenderAt(it.Comp, x, y, bw, bh)
 		parts = append(parts, lipgloss.NewStyle().Width(bw).Height(bh).MaxWidth(bw).MaxHeight(bh).Render(view))
-		offset += size
+		cursor = offsets[i] + size
 	}
 
 	if s.Axis == Vertical {
-		return joinWithGap(parts, s.Gap, func(p []string) string { return lipgloss.JoinVertical(lipgloss.Left, p...) }, strings.Repeat("\n", max(0, s.Gap-1)))
+		return lipgloss.JoinVertical(lipgloss.Left, parts...)
 	}
-	return joinWithGap(parts, s.Gap, func(p []string) string { return lipgloss.JoinHorizontal(lipgloss.Top, p...) }, strings.Repeat(" ", s.Gap))
+	return lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 }
 
-func joinWithGap(parts []string, gap int, join func([]string) string, spacer string) string {
-	if gap <= 0 || len(parts) < 2 {
-		return join(parts)
+func (s *Stack) spacer(n int) string {
+	if s.Axis == Vertical {
+		return strings.Repeat("\n", n-1)
 	}
-	spaced := make([]string, 0, len(parts)*2-1)
-	for i, p := range parts {
-		if i > 0 {
-			spaced = append(spaced, spacer)
-		}
-		spaced = append(spaced, p)
-	}
-	return join(spaced)
+	return strings.Repeat(" ", n)
 }
