@@ -3,9 +3,11 @@
 `ui/tui/next` is the new TUI, built on the component runtime in `ui/tui/kit`
 (Bubble Tea v2). It replaces `ui/tui` (v1: `util.Model`, `stack`, `router`,
 `popup.Injector`, keymap/title announcements). Both live side by side until
-a hard cut. **Read [../kit/README.md](../kit/README.md) first**: it describes
-the runtime, its rules and the porting table. This file adds the state of
-the work, conventions and traps.
+a hard cut. **Read [../kit/README.md](../kit/README.md) first**: it links the
+kit documentation (runtime, widgets, forms, testing); the rules and the
+porting table are in
+[../kit/docs/12-rules-and-porting.md](../kit/docs/12-rules-and-porting.md).
+This file adds the state of the work, conventions and traps.
 
 ## State
 
