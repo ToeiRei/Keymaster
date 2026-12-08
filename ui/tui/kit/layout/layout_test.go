@@ -133,3 +133,65 @@ func TestRouterKeepsLowerPagesMounted(t *testing.T) {
 		t.Fatalf("list should be focused again after pop")
 	}
 }
+
+func layoutOf(t *testing.T, s *layout.Stack, w int) (offsets, sizes []int) {
+	probe := &probeComp{fn: func(c *kit.Ctx, _, h int) { offsets, sizes = s.Layout(c, w, h) }}
+	kittest.New(t, probe).View()
+	return offsets, sizes
+}
+
+func row(sizes ...layout.Size) *layout.Stack {
+	s := &layout.Stack{Axis: layout.Horizontal, Gap: 1}
+	for _, size := range sizes {
+		s.Items = append(s.Items, layout.Item{Comp: &text{s: "x"}, Size: size})
+	}
+	return s
+}
+
+func TestStackGrowShrink(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		s              *layout.Stack
+		w              int
+		offsets, sizes []int
+	}{
+		{"basis plus share", row(layout.Fixed(4).Grow(1), layout.Fixed(6).Grow(1)), 20, []int{0, 9}, []int{8, 11}},
+		{"shrink evenly, small basis kept", row(layout.Fixed(2).Shrink(), layout.Fixed(10).Shrink(), layout.Fixed(10).Shrink()), 14, []int{0, 3, 9}, []int{2, 5, 5}},
+		{"growing shrinker is not capped", row(layout.Fixed(2).Shrink().Grow(1), layout.Fixed(10).Shrink()), 11, []int{0, 6}, []int{5, 5}},
+		{"rigid keeps its basis", row(layout.Fixed(8), layout.Fixed(8).Shrink()), 12, []int{0, 9}, []int{8, 3}},
+	} {
+		offsets, sizes := layoutOf(t, tc.s, tc.w)
+		if !slices.Equal(offsets, tc.offsets) || !slices.Equal(sizes, tc.sizes) {
+			t.Errorf("%s: offsets %v sizes %v, want %v %v", tc.name, offsets, sizes, tc.offsets, tc.sizes)
+		}
+	}
+}
+
+func TestStackJustify(t *testing.T) {
+	for j, want := range map[layout.Justify][]int{
+		layout.Start:        {0, 4},
+		layout.Center:       {3, 7},
+		layout.End:          {6, 10},
+		layout.SpaceBetween: {0, 10},
+	} {
+		s := row(layout.Fixed(3), layout.Fixed(3))
+		s.Justify = j
+		if offsets, _ := layoutOf(t, s, 13); !slices.Equal(offsets, want) {
+			t.Errorf("justify %d: offsets %v, want %v", j, offsets, want)
+		}
+	}
+}
+
+func TestStackHiddenItemsTakeNoGap(t *testing.T) {
+	s := row(layout.Fixed(3), layout.Fixed(0), layout.Flex(1))
+	s.Items = slices.Insert(s.Items, 2, layout.Item{Size: layout.Fixed(2)})
+	offsets, sizes := layoutOf(t, s, 10)
+	if !slices.Equal(sizes, []int{3, 0, 0, 6}) || offsets[3] != 4 {
+		t.Fatalf("offsets %v sizes %v", offsets, sizes)
+	}
+	h := kittest.New(t, s)
+	h.Send(tea.WindowSizeMsg{Width: 10, Height: 1})
+	if got := strings.TrimRight(h.View(), " "); got != "x   x" {
+		t.Fatalf("view %q", got)
+	}
+}
