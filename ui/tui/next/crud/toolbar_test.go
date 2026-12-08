@@ -4,22 +4,47 @@
 package crud_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/i18n"
+	"github.com/toeirei/keymaster/ui/tui/kit/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/ui/tui/next/crud"
 )
 
 func searchable(cfg *config) {
 	cfg.Search = true
-	cfg.Filters = []crud.Filter[rec]{{Label: i18n.RawText("State"), Options: []crud.FilterOption[rec]{
-		{Label: i18n.RawText("all")},
-		{Label: i18n.RawText("active"), Match: func(r rec) bool { return r.Active }},
-	}}}
+	cfg.Filters = []crud.Filter[rec]{stateFilter()}
+}
+
+func stateFilter() crud.Filter[rec] {
+	return crud.OptionFilter(i18n.RawText("State"),
+		crud.FilterOption[rec]{Label: i18n.RawText("active"), Match: func(r rec) bool { return r.Active }},
+		crud.FilterOption[rec]{Label: i18n.RawText("idle"), Match: func(r rec) bool { return !r.Active }},
+	)
+}
+
+type nameFilter struct {
+	Text string `form:"text"`
+}
+
+func twoFilters(cfg *config) {
+	cfg.Search = true
+	cfg.Filters = []crud.Filter[rec]{
+		stateFilter(),
+		crud.FormFilter(i18n.RawText("Name contains"), func() []form.Row {
+			return []form.Row{form.Item("text", form.NewText(i18n.RawText("Text"), nil))}
+		}, func(d nameFilter) (string, func(rec) bool, error) {
+			if d.Text == "" {
+				return "", nil, errors.New("text required")
+			}
+			return "name ~ " + d.Text, func(r rec) bool { return strings.Contains(r.Name, d.Text) }, nil
+		}).Repeatable(),
+	}
 }
 
 func three() *store {
@@ -46,7 +71,7 @@ func selectedName(l *crud.List[rec, data, data, int]) string {
 func TestToolbarButtonsKeepFocusOnTable(t *testing.T) {
 	h, l, router := setup(t, three(), searchable)
 	s := screen(h)
-	for _, want := range []string{"[ Create ]", "[ Edit ]", "[ Duplicate ]", "[ Delete ]", "search…", "State: all"} {
+	for _, want := range []string{"[ Create ]", "[ Edit ]", "[ Duplicate ]", "[ Delete ]", "search…", "[ + Filter ]"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("toolbar misses %q:\n%s", want, s)
 		}
@@ -113,8 +138,7 @@ func TestTabWalksThroughToolbarAndBack(t *testing.T) {
 		t.Fatalf("tab past the last element should return to the table")
 	}
 	h.Press("shift+tab") // filter
-	h.Press("enter")
-	h.Press("down")
+	h.Press("enter")     // one kind: straight to its options
 	h.Press("enter")
 	if len(l.Visible()) != 2 || !strings.Contains(screen(h), "State: active") {
 		t.Fatalf("filter: visible=%v\n%s", l.Visible(), screen(h))
@@ -126,10 +150,86 @@ func TestTabWalksThroughToolbarAndBack(t *testing.T) {
 
 func TestFilterByMouse(t *testing.T) {
 	h, l, _ := setup(t, three(), searchable)
-	click(t, h, "State: all")
-	click(t, h, "active")
-	if len(l.Visible()) != 2 {
-		t.Fatalf("visible=%v", l.Visible())
+	click(t, h, "[ + Filter ]")
+	click(t, h, "idle")
+	if len(l.Visible()) != 1 || !strings.Contains(screen(h), "State: idle") {
+		t.Fatalf("visible=%v\n%s", l.Visible(), screen(h))
+	}
+	click(t, h, "State: idle") // select
+	click(t, h, "×")
+	if len(l.Visible()) != 3 || strings.Contains(screen(h), "State:") {
+		t.Fatalf("click on × should remove the filter:\n%s", screen(h))
+	}
+}
+
+func TestFilterChipsAddEditRemove(t *testing.T) {
+	h, l, router := setup(t, three(), twoFilters)
+	click(t, h, "[ + Filter ]")
+	click(t, h, "Name contains")
+	h.Type("et")
+	h.Press("ctrl+s")
+	if len(l.Visible()) != 1 || !strings.Contains(screen(h), "name ~ et") {
+		t.Fatalf("form filter: visible=%v\n%s", l.Visible(), screen(h))
+	}
+	h.Press("enter") // still on [+]: add another one
+	h.Press("down")  // Name
+	h.Press("enter")
+	h.Type("a")
+	h.Press("ctrl+s")
+	if !strings.Contains(screen(h), "name ~ et   name ~ a") || len(l.Visible()) != 1 {
+		t.Fatalf("repeatable filter:\n%s", screen(h))
+	}
+
+	h.Press("left") // name ~ a
+	h.Press("left") // name ~ et
+	h.Press("enter")
+	if !strings.Contains(screen(h), "> et") {
+		t.Fatalf("edit should prefill the form:\n%s", screen(h))
+	}
+	h.Press("backspace")
+	h.Press("backspace")
+	h.Type("mm")
+	h.Press("ctrl+s")
+	if !strings.Contains(screen(h), "name ~ mm") || len(l.Visible()) != 1 || l.Visible()[0].Name != "gamma" {
+		t.Fatalf("edited filter: visible=%v\n%s", l.Visible(), screen(h))
+	}
+
+	h.Press("delete")
+	h.Press("delete")
+	if h.App.Layers() != 0 || len(l.Records()) != 3 || len(l.Visible()) != 3 {
+		t.Fatalf("del on a chip removes the filter, not a record: layers=%d records=%d\n%s", h.App.Layers(), len(l.Records()), screen(h))
+	}
+	if router.Depth() != 2 {
+		t.Fatalf("depth %d", router.Depth())
+	}
+}
+
+func TestFilterOnceEditsActive(t *testing.T) {
+	h, l, _ := setup(t, three(), twoFilters)
+	click(t, h, "[ + Filter ]")
+	h.Press("enter") // State
+	h.Press("enter") // active
+	click(t, h, "[ + Filter ]")
+	h.Press("enter") // State again: edits, so idle can be picked
+	click(t, h, "idle")
+	s := screen(h)
+	if strings.Count(s, "State:") != 1 || !strings.Contains(s, "State: idle") || len(l.Visible()) != 1 {
+		t.Fatalf("adding a filter again should edit it:\n%s", s)
+	}
+}
+
+func TestFormFilterError(t *testing.T) {
+	h, l, _ := setup(t, three(), twoFilters)
+	click(t, h, "[ + Filter ]")
+	click(t, h, "Name contains")
+	h.Press("ctrl+s")
+	if !strings.Contains(screen(h), "text required") {
+		t.Fatalf("build error should show:\n%s", screen(h))
+	}
+	h.Press("enter") // ok
+	h.Press("esc")   // cancel the form
+	if h.App.Layers() != 0 || len(l.Visible()) != 3 || strings.Contains(screen(h), "name ~") {
+		t.Fatalf("cancel adds nothing:\n%s", screen(h))
 	}
 }
 

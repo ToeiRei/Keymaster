@@ -28,11 +28,19 @@ import (
 // Test menu demos for the form and crud packages.
 
 type demoData struct {
-	Name    string `form:"name"`
-	Secret  string `form:"secret"`
-	Notes   string `form:"notes"`
-	Color   string `form:"color"`
-	Enabled bool   `form:"enabled"`
+	Name    string   `form:"name"`
+	Secret  string   `form:"secret"`
+	Notes   string   `form:"notes"`
+	Color   string   `form:"color"`
+	Enabled bool     `form:"enabled"`
+	Labels  []string `form:"labels"`
+	Friends []int    `form:"friends"`
+}
+
+var demoFriends = []string{"Ada", "Brian", "Grace", "Ken", "Linus", "Margaret"}
+
+type demoNameFilter struct {
+	Text string `form:"text"`
 }
 
 func demoRows() []form.Row {
@@ -52,7 +60,29 @@ func demoRows() []form.Row {
 			return s
 		})),
 		form.Item("enabled", form.NewCheckbox(i18n.RawText("Enabled"))),
+		form.Item("labels", form.NewTags(i18n.RawText("Labels"), i18n.RawText("type, enter adds"))),
+		form.Item("friends", demoFriendChips()),
 	}
+}
+
+func demoFriendChips() *form.Chips[int] {
+	name := func(i int) string { return demoFriends[i] }
+	// Add gets the current values, so the list offers only the others;
+	// without Edit, enter on a chip removes it
+	return form.NewChips(i18n.RawText("Friends"), name, func(c *kit.Ctx, current []int, add func(int) tea.Cmd) tea.Cmd {
+		var left []int
+		for i := range demoFriends {
+			if !slices.Contains(current, i) {
+				left = append(left, i)
+			}
+		}
+		if len(left) == 0 {
+			message.Open(c, message.Info, i18n.RawText("Everyone is a friend already."), nil)
+			return nil
+		}
+		choose.Open(c, i18n.RawText("Friend"), left, name, 0, add)
+		return nil
+	})
 }
 
 func openDemoForm(c *kit.Ctx) {
@@ -147,17 +177,29 @@ func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
 			{Title: i18n.RawText("Name"), Value: func(r demoRecord) string { return r.Name }},
 			{Title: i18n.RawText("Color"), Width: 8, Value: func(r demoRecord) string { return r.Color }},
 			{Title: i18n.RawText("Enabled"), Width: 8, Value: func(r demoRecord) string { return fmt.Sprint(r.Enabled) }},
+			{Title: i18n.RawText("Labels"), Width: 14, Value: func(r demoRecord) string { return strings.Join(r.Labels, ", ") }},
 		},
 		CreateRows: demoRows,
 		UpdateRows: demoRows,
 		ToUpdate:   func(r demoRecord) demoData { return r.demoData },
 		Duplicate:  func(r demoRecord) demoData { d := r.demoData; d.Name += " (copy)"; return d },
 		Search:     true,
-		Filters: []crud.Filter[demoRecord]{{Label: i18n.RawText("Enabled"), Options: []crud.FilterOption[demoRecord]{
-			{Label: i18n.RawText("all")},
-			{Label: i18n.RawText("yes"), Match: func(r demoRecord) bool { return r.Enabled }},
-			{Label: i18n.RawText("no"), Match: func(r demoRecord) bool { return !r.Enabled }},
-		}}},
+		Filters: []crud.Filter[demoRecord]{
+			crud.OptionFilter(i18n.RawText("Enabled"),
+				crud.FilterOption[demoRecord]{Label: i18n.RawText("yes"), Match: func(r demoRecord) bool { return r.Enabled }},
+				crud.FilterOption[demoRecord]{Label: i18n.RawText("no"), Match: func(r demoRecord) bool { return !r.Enabled }},
+			),
+			crud.FormFilter(i18n.RawText("Name contains"), func() []form.Row {
+				return []form.Row{form.Item("text", form.NewText(i18n.RawText("Text"), nil))}
+			}, func(d demoNameFilter) (string, func(demoRecord) bool, error) {
+				text := strings.ToLower(strings.TrimSpace(d.Text))
+				if text == "" {
+					return "", nil, errors.New("enter a text")
+				}
+				return "name ~ " + text, func(r demoRecord) bool { return strings.Contains(strings.ToLower(r.Name), text) }, nil
+			}).Repeatable(),
+			crud.FlagFilter(i18n.RawText("Has labels"), func(r demoRecord) bool { return len(r.Labels) > 0 }),
+		},
 		Actions: []crud.Action[demoRecord]{{
 			Key:   key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "toggle")),
 			Label: i18n.RawText("Toggle"),
