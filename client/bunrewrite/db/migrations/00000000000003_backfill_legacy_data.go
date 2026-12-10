@@ -197,7 +197,7 @@ func backfillAccountDeployCache(ctx context.Context, db *bun.DB) error {
 		host := strings.TrimSpace(account.Host)
 		port := strings.TrimSpace(account.Port)
 		if port == "" {
-			// Legacy accounts had no port column; core/deploy already treated a
+			// Legacy accounts had no port column; the legacy deploy code treated a
 			// missing port as 22 when it canonicalized the hostname.
 			port = "22"
 		}

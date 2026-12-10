@@ -28,10 +28,8 @@ func init() {
 // never looks at it again. By the time this migration runs the bridge is done
 // with it for good.
 //
-// known_hosts is still read and written by core/deploy/ssh.go through the
-// global core/db store, which the CLI initializes against the same DSN.
-// Dropping it costs that path its SSH host-key verification until host-key
-// handling is ported into the bunrewrite stack.
+// known_hosts is dropped only after 00000000000003 has salvaged its entries
+// into accounts.deploy_cache.
 func dropLegacyTablesUp(ctx context.Context, db *bun.DB) error {
 	for _, table := range []string{
 		"system_keys", "known_hosts", "bootstrap_sessions", "schema_migrations",

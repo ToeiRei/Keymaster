@@ -3,8 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package db holds the Bun ORM models and schema migrations owned by the
-// bunrewrite client. These are vendored (copied and adapted) from core/db so
-// the rewrite is self-contained and does not depend on the legacy package.
+// bunrewrite client.
 package db
 
 import (

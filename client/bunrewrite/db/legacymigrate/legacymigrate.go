@@ -27,7 +27,7 @@ var embeddedMigrations embed.FS
 // RunMigrations applies the embedded schema migrations for the given database
 // connection. Applied versions are tracked in a schema_migrations bookkeeping
 // table so migrations run at most once. Each migration file is applied inside a
-// transaction. This is a small, self-contained runner adapted from core/db.
+// transaction. This is a small, self-contained runner adapted from the former core/db.
 func RunMigrations(db *sql.DB, dbType string) error {
 	migrationsPath := fmt.Sprintf("migrations/%s", dbType)
 

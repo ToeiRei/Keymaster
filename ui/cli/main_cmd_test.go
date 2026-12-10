@@ -4,16 +4,8 @@
 package cli
 
 import (
-	"bytes"
-	"context"
-	"fmt"
-	"os"
 	"strings"
 	"testing"
-
-	"github.com/toeirei/keymaster/core"
-	"github.com/toeirei/keymaster/core/model"
-	"github.com/toeirei/keymaster/ui/i18n"
 )
 
 func TestNewRootCmd_RegistersSubcommandsAndVersion(t *testing.T) {
@@ -54,57 +46,5 @@ func TestNewRootCmd_RegistersSubcommandsAndVersion(t *testing.T) {
 		if !found {
 			t.Fatalf("expected subcommand %s to be registered", n)
 		}
-	}
-}
-
-func TestRunParallelTasks_PrintsResultsAndLogs(t *testing.T) {
-	// Initialize i18n and in-memory DB so logging doesn't fail
-	i18n.Init("en")
-	if err := core.InitDB("sqlite", ":memory:"); err != nil {
-		t.Fatalf("InitDB failed: %v", err)
-	}
-
-	// Prepare accounts
-	accounts := []model.Account{
-		{ID: 1, Username: "u1", Hostname: "h1"},
-		{ID: 2, Username: "u2", Hostname: "h2"},
-	}
-
-	// Capture stdout
-	old := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-
-	// Use core.ParallelRun and reproduce similar output formatting
-	fmt.Println("START")
-	results := core.ParallelRun(context.Background(), accounts, func(a model.Account) error {
-		if a.ID == 2 {
-			return &os.PathError{Op: "test", Path: "x", Err: os.ErrInvalid}
-		}
-		return nil
-	})
-	for _, r := range results {
-		if r.Error == nil {
-			fmt.Printf("OK %s\n", r.Name)
-		} else {
-			fmt.Printf("FAIL %s: %v\n", r.Name, r.Error)
-		}
-	}
-
-	// Close writer and restore stdout
-	_ = w.Close()
-	var buf bytes.Buffer
-	_, _ = buf.ReadFrom(r)
-	os.Stdout = old
-
-	out := buf.String()
-	if !strings.Contains(out, "START") {
-		t.Fatalf("expected START in output, got: %s", out)
-	}
-	if !strings.Contains(out, "OK u1@h1") && !strings.Contains(out, "OK u1") {
-		t.Fatalf("expected success message for first account, got: %s", out)
-	}
-	if !strings.Contains(out, "FAIL") {
-		t.Fatalf("expected a failure message for second account, got: %s", out)
 	}
 }
