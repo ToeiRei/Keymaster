@@ -105,6 +105,7 @@ func TestIsHostKeyError(t *testing.T) {
 	}{
 		{"nil error", nil, false},
 		{"host key mismatch", errors.New("HOST KEY MISMATCH"), true},
+		{"x/crypto host key mismatch", errors.New("ssh: handshake failed: ssh: host key mismatch"), true},
 		{"unknown host key", errors.New("unknown host key"), true},
 		{"host key verification failed", errors.New("host key verification failed"), true},
 		{"other error", errors.New("timeout"), false},

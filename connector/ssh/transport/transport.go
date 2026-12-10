@@ -513,8 +513,8 @@ func IsHostKeyError(err error) bool {
 		return false
 	}
 
-	errStr := err.Error()
-	return strings.Contains(errStr, "HOST KEY MISMATCH") ||
+	errStr := strings.ToLower(err.Error())
+	return strings.Contains(errStr, "host key mismatch") ||
 		strings.Contains(errStr, "unknown host key") ||
 		strings.Contains(errStr, "host key verification failed")
 }
