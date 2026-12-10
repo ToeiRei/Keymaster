@@ -161,7 +161,7 @@ func TestOpen_LegacyLabelsSurviveInterruptedBridge(t *testing.T) {
 	}
 	ctx := context.Background()
 	for range 2 {
-		if err := captureLegacyAccountLabels(ctx, conn, "sqlite"); err != nil {
+		if err := captureLegacyAccountLabels(ctx, newBunDB(conn), "sqlite"); err != nil {
 			t.Fatalf("capture labels: %v", err)
 		}
 	}

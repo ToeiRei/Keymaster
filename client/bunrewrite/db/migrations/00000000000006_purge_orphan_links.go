@@ -19,11 +19,14 @@ func init() {
 // foreign keys unless enabled per connection, so deleting a key or account
 // left its links behind.
 func purgeOrphanLinksUp(ctx context.Context, db *bun.DB) error {
-	for _, query := range []string{
-		"DELETE FROM links WHERE public_key_id NOT IN (SELECT id FROM public_keys)",
-		"DELETE FROM links WHERE account_id NOT IN (SELECT id FROM accounts)",
+	for _, ref := range [][2]string{
+		{"public_key_id", "public_keys"},
+		{"account_id", "accounts"},
 	} {
-		if _, err := db.ExecContext(ctx, query); err != nil {
+		column, table := ref[0], ref[1]
+		if _, err := db.NewDelete().TableExpr("links").
+			Where("? NOT IN (?)", bun.Ident(column), db.NewSelect().Table(table).Column("id")).
+			Exec(ctx); err != nil {
 			return err
 		}
 	}

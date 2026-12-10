@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/toeirei/keymaster/client/bunrewrite/db/legacymigrate"
 	"github.com/toeirei/keymaster/client/bunrewrite/db/migrations"
@@ -26,7 +27,7 @@ func runMigrations(ctx context.Context, conn *sql.DB, bunDB *bun.DB, dbType stri
 		return fmt.Errorf("initializing migrator: %w", err)
 	}
 
-	if err := bridgeLegacySchema(ctx, conn, migrator, dbType); err != nil {
+	if err := bridgeLegacySchema(ctx, conn, bunDB, migrator, dbType); err != nil {
 		return fmt.Errorf("bridging legacy schema: %w", err)
 	}
 
@@ -47,7 +48,7 @@ func runMigrations(ctx context.Context, conn *sql.DB, bunDB *bun.DB, dbType stri
 //     registered after the baseline is left unapplied and runs for real.
 //  3. Fresh database (neither table exists) - nothing to do; the baseline's
 //     real Up() creates the schema from scratch via the query builder.
-func bridgeLegacySchema(ctx context.Context, conn *sql.DB, migrator *migrate.Migrator, dbType string) error {
+func bridgeLegacySchema(ctx context.Context, conn *sql.DB, bunDB *bun.DB, migrator *migrate.Migrator, dbType string) error {
 	applied, err := migrator.AppliedMigrations(ctx)
 	if err != nil {
 		return err
@@ -64,7 +65,7 @@ func bridgeLegacySchema(ctx context.Context, conn *sql.DB, migrator *migrate.Mig
 		return nil
 	}
 
-	if err := captureLegacyAccountLabels(ctx, conn, dbType); err != nil {
+	if err := captureLegacyAccountLabels(ctx, bunDB, dbType); err != nil {
 		return fmt.Errorf("preserving legacy account labels: %w", err)
 	}
 
@@ -77,7 +78,7 @@ func bridgeLegacySchema(ctx context.Context, conn *sql.DB, migrator *migrate.Mig
 
 // captureLegacyAccountLabels persists labels before the legacy reshape drops
 // them, so an interrupted bridge can resume without losing the values.
-func captureLegacyAccountLabels(ctx context.Context, conn *sql.DB, dbType string) error {
+func captureLegacyAccountLabels(ctx context.Context, bunDB *bun.DB, dbType string) error {
 	var query string
 	switch dbType {
 	case "sqlite":
@@ -90,22 +91,37 @@ func captureLegacyAccountLabels(ctx context.Context, conn *sql.DB, dbType string
 		return fmt.Errorf("unknown db type: %s", dbType)
 	}
 	var exists int
-	if err := conn.QueryRowContext(ctx, query, "label").Scan(&exists); err != nil {
+	if err := bunDB.DB.QueryRowContext(ctx, query, "label").Scan(&exists); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		return fmt.Errorf("checking label column: %w", err)
 	}
 
-	if _, err := conn.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS keymaster_legacy_account_labels (account_id INTEGER PRIMARY KEY, label TEXT NOT NULL)`); err != nil {
+	if _, err := bunDB.NewCreateTable().Model((*migrations.LegacyAccountLabel)(nil)).IfNotExists().Exec(ctx); err != nil {
 		return fmt.Errorf("creating label staging table: %w", err)
 	}
-	if _, err := conn.ExecContext(ctx, `
-		INSERT INTO keymaster_legacy_account_labels (account_id, label)
-		SELECT a.id, a.label FROM accounts AS a
-		WHERE a.label IS NOT NULL AND a.label <> ''
-		  AND NOT EXISTS (SELECT 1 FROM keymaster_legacy_account_labels AS saved WHERE saved.account_id = a.id)
-	`); err != nil {
+
+	var saved []int
+	if err := bunDB.NewSelect().Model((*migrations.LegacyAccountLabel)(nil)).Column("account_id").Scan(ctx, &saved); err != nil {
+		return fmt.Errorf("reading saved account labels: %w", err)
+	}
+	var labels []migrations.LegacyAccountLabel
+	if err := bunDB.NewSelect().Table("accounts").
+		ColumnExpr("? AS ?", bun.Ident("id"), bun.Ident("account_id")).
+		Column("label").
+		Where("label IS NOT NULL").
+		Where("label <> ?", "").
+		Scan(ctx, &labels); err != nil {
+		return fmt.Errorf("reading account labels: %w", err)
+	}
+	labels = slices.DeleteFunc(labels, func(label migrations.LegacyAccountLabel) bool {
+		return slices.Contains(saved, label.AccountID)
+	})
+	if len(labels) == 0 {
+		return nil
+	}
+	if _, err := bunDB.NewInsert().Model(&labels).Exec(ctx); err != nil {
 		return fmt.Errorf("saving account labels: %w", err)
 	}
 	return nil

@@ -10,25 +10,41 @@ import (
 	"github.com/uptrace/bun"
 )
 
+// LegacyAccountLabel is a label saved from a legacy account before the legacy
+// reshape drops the column. The bridge fills the table, this migration empties
+// and drops it.
+type LegacyAccountLabel struct {
+	bun.BaseModel `bun:"table:keymaster_legacy_account_labels"`
+
+	AccountID int    `bun:"account_id,pk"`
+	Label     string `bun:"label,type:text,notnull"`
+}
+
 func init() {
 	Migrations.MustRegister(restoreAccountLabelsUp, restoreAccountLabelsDown)
 }
 
 // restoreAccountLabelsUp moves captured legacy labels to empty descriptions.
 func restoreAccountLabelsUp(ctx context.Context, db *bun.DB) error {
-	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS keymaster_legacy_account_labels (account_id INTEGER PRIMARY KEY, label TEXT NOT NULL)`); err != nil {
+	if _, err := db.NewCreateTable().Model((*LegacyAccountLabel)(nil)).IfNotExists().Exec(ctx); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, `
-		UPDATE accounts SET description = (
-			SELECT label FROM keymaster_legacy_account_labels WHERE account_id = accounts.id
-		)
-		WHERE description = ''
-		  AND EXISTS (SELECT 1 FROM keymaster_legacy_account_labels WHERE account_id = accounts.id)
-	`); err != nil {
+
+	var labels []LegacyAccountLabel
+	if err := db.NewSelect().Model(&labels).Scan(ctx); err != nil {
 		return err
 	}
-	_, err := db.ExecContext(ctx, `DROP TABLE keymaster_legacy_account_labels`)
+	for _, label := range labels {
+		if _, err := db.NewUpdate().Table("accounts").
+			Set("description = ?", label.Label).
+			Where("id = ?", label.AccountID).
+			Where("description = ?", "").
+			Exec(ctx); err != nil {
+			return err
+		}
+	}
+
+	_, err := db.NewDropTable().Model((*LegacyAccountLabel)(nil)).IfExists().Exec(ctx)
 	return err
 }
 
