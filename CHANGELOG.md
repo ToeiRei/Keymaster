@@ -19,17 +19,15 @@ This update focuses on making Keymaster faster, clearer, and easier to use in ev
 - **Per-account key rotation**  
   `rotate-key <account>` (or `--all`) installs and verifies the new key before the old one is removed.
 - **`show-keys` command**  
-  Prints the public keys a deploy would write for an account.
+  Prints the public keys a deploy would write for an account, e.g. for review before deployment.
 - **Account descriptions**  
   Accounts can carry a free-text description.
 - **New TUI framework (in progress)**  
   A modern TUI redesign is underway, replacing the legacy implementation with a cleaner, more maintainable codebase.
-- **Export `authorized_keys` to disk**  
-  Useful for offline environments, air‑gapped systems, or manual review before deployment.
 - **Public‑key expiration support**  
   Keys can now expire automatically. You can filter by status, reactivate expired keys, or deactivate them with one action.
 - **Improved search and filtering**  
-  Faster lookups, better matching, and improved tag suggestions make large installations easier to navigate.
+  Faster lookups and better matching make large installations easier to navigate.
 - **Deployment planning**  
   Keymaster now has a structured plan before applying changes, making updates more predictable and auditable.
 
@@ -43,9 +41,6 @@ This update focuses on making Keymaster faster, clearer, and easier to use in ev
   Broader test coverage and more stable test environments reduce noise and false failures. Tests now run reliably with race detection enabled.
 - **Cleaner internal architecture**  
   Keymaster’s internals were streamlined to reduce duplication and improve long‑term maintainability.
-- **Adapter unification & cleanup (internal)**  
-  Keymaster’s internals were streamlined to reduce duplication and improve long‑term maintainability.
-  (This includes unifying the UI adapter layer — no user‑visible changes.)
 - **Updated dependencies to keep the toolchain current and secure.**  
   Keeps the toolchain current, secure, and compatible with modern environments.
 - **`deploy` without arguments**  
@@ -56,13 +51,13 @@ This update focuses on making Keymaster faster, clearer, and easier to use in ev
   Backups contain public keys, accounts and links; the audit log is not included. `restore` adds what is missing (keys matched by key data) or, with `--full`, replaces everything. Backups written by earlier versions are not accepted by `restore` yet.
 - **CLI elevated to first-class UI**  
   The CLI package now implements definite state management and command execution patterns, establishing it as a fully supported UI layer alongside the TUI. Improves consistency, clarity, and maintenance.
-- **Legacy TUI officially deprecated**  
-  The original TUI implementation (`internal/tui`) is now marked for deprecation. No new features will be added; the codebase is maintained for stability only. The new TUI framework is the recommended path forward.
 - **Unified database layers to Bun**  
   All database operations now run through Bun for consistency and improved performance.
   
 ### Removed — Unreleased
 
+- **Legacy TUI**  
+  The original TUI implementation (`internal/tui`) has been removed; the new TUI replaces it.
 - **Legacy core layer**  
   The former `core` packages, the old tag filter packages and the `cleanup_global_keys` tool are gone; the SSH transport now lives in `connector/ssh/transport`.
 - **CLI commands and flags**  
@@ -77,7 +72,9 @@ This update focuses on making Keymaster faster, clearer, and easier to use in ev
 - **More reliable database tests**  
   Eliminated several intermittent failures in CI through improved test isolation and background goroutine management.
 - **Database portability**  
-  Public keys sort case-insensitively on every database, and the newer migrations no longer use SQLite-only SQL.
+  Fresh installs on PostgreSQL and MySQL no longer fail during the schema migrations, and public keys sort case-insensitively on every database.
+- **Database flags on every command**  
+  `account`, `key` and `debug` subcommands now accept `--database.type` and `--database.dsn` like the other commands.
 - **Build metadata**  
   Release builds now set the version, commit and build date the binary actually reads.
 
