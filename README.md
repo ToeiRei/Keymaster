@@ -31,12 +31,12 @@ setup.
     JSON file, `restore` it for disaster recovery, or `migrate` seamlessly from
     SQLite to PostgreSQL/MySQL.
 - **Robust Operations:**
-  - **Safe Key Rotation:** Rotate system keys without losing access to hosts
-      that were offline during the change.
+  - **Safe Key Rotation:** `rotate-key` installs and tests the new key before
+      the old one is dropped, so a failed rotation keeps the host reachable.
   - **Fleet-Wide Actions:** Deploy key updates or `audit` your entire fleet for
       configuration drift with a single command.
-  - **Resilient Bootstrapping:** A crash-proof bootstrap process ensures no
-      orphaned temporary keys are left on remote hosts.
+  - **Guided Onboarding:** Adding a host verifies its host key, lets you keep
+      the keys already on it and never stores the login credential you used.
 - **Scriptable CLI:** All core features are available as command-line arguments,
     making Keymaster perfect for automation.
 - **Flexible Backend:** Start with the default zero-config SQLite database, and
@@ -91,7 +91,7 @@ An agentless SSH key manager that just does the job.
 1. **Installation:**
 
 ```sh
-go install github.com/toeirei/keymaster/cmd/keymaster@latest
+go install github.com/toeirei/keymaster@latest
 ```
 
 2. **Initialize the Database:**
@@ -107,22 +107,17 @@ go install github.com/toeirei/keymaster/cmd/keymaster@latest
 keymaster
 ```
 
-3. **Generate System Key:**
-    Inside the TUI, navigate to **"Rotate System Keys"** and follow the prompt.
-    This generates the initial key Keymaster will use to manage your hosts.
-
-4. **Bootstrap Your First Host:**
-    This is where the magic happens.
-    - In the TUI, go to **"Manage Accounts"** and select **"Add Account"**.
-    - A dialog will appear with a one-line shell command. Copy it.
-    - Paste and run this command on the remote host you want to manage. It will
-      install a temporary key to allow Keymaster to connect.
-
-5. **Add the Account in Keymaster:**
-    - Back in the TUI, fill in the account details (e.g., `root@your-server`) and
-      confirm. Keymaster will connect using the temporary key, deploy the final
-      `authorized_keys` file (with the hardened system key), and clean up after
-      itself.
+3. **Add Your First Host:**
+    - In the TUI, go to **"Accounts"** and add an account: user, host, port and
+      an optional description.
+    - Choose how Keymaster logs in this one time: your **SSH agent**, a
+      **password** or a **private key** (both used once, never stored), or
+      **add a key to the host yourself** (Keymaster shows the line to append to
+      `authorized_keys`).
+    - Confirm the host key fingerprint and pick which of the keys already on
+      the host Keymaster should import and keep.
+    - Keymaster then generates a key for this account, installs it with
+      SFTP-only restrictions and writes the final `authorized_keys` file.
 
 That's it! The host is now fully managed by Keymaster.
 
@@ -158,10 +153,14 @@ neither instance able to connect; retain independent recovery access.
 keymaster
 ```
 
-- **Deploy to all hosts:**
+- **Deploy pending changes:**
 
 ```sh
+# Deploy to every active account with pending changes
 keymaster deploy
+
+# Deploy to one account (id, host or user@host)
+keymaster deploy user@host
 ```
 
 - **Audit the fleet for drift (full file comparison):**
@@ -170,10 +169,19 @@ keymaster deploy
 keymaster audit
 ```
 
-- **Trust a new host:**
+- **Show what an account would receive:**
 
 ```sh
-keymaster trust-host user@new-host
+keymaster show-keys user@host
+```
+
+- **Rotate the key Keymaster uses for an account:**
+
+```sh
+keymaster rotate-key user@host
+
+# Rotate every active account; failures do not stop the others
+keymaster rotate-key --all
 ```
 
 - **Import keys from a file:**
@@ -197,27 +205,28 @@ keymaster backup
 # Restore from a backup (non-destructive by default)
 keymaster restore ./keymaster-backup.json.zst
 
+# Wipe the database and restore the backup exactly
+keymaster restore ./keymaster-backup.json.zst --full
+
 # Migrate from SQLite to PostgreSQL
 keymaster migrate --type postgres --dsn "host=localhost user=keymaster dbname=keymaster"
+
+# Run VACUUM/OPTIMIZE on the configured database
+keymaster db-maintain
 ```
 
 - **Decommission an account:**
 
 ```sh
-# Remove entire authorized_keys file
-keymaster decommission user@new-host
+# Remove Keymaster's key and header from the host (other keys stay), then
+# delete the account
+keymaster decommission user@hostname
 
-# Remove only Keymaster-managed content, keep other keys
-keymaster decommission user@hostname --keep-file
-
-# Decommission all accounts with a specific tag
-keymaster decommission --tag env:staging
-
-# Skip remote cleanup (database only)
-keymaster decommission user@hostname --skip-remote
-
-# Force decommission even if remote cleanup fails
+# Delete the account even if the host cannot be cleaned up
 keymaster decommission user@hostname --force
+
+# Skip the confirmation prompt
+keymaster decommission user@hostname --yes
 ```
 
 ### Verbose logging
@@ -236,8 +245,8 @@ Keymaster is designed for simplicity, and part of that design involves storing i
 
 Here's how it works and what it means for security:
 
-- **What is stored?** The database stores the *private* key for Keymaster's
-    system identity and the *public* keys of all your users. User private keys
+- **What is stored?** The database stores the *private* key Keymaster uses for
+    each managed account and the *public* keys of all your users. User private keys
     are **never** seen, stored, or handled by Keymaster.
 - **What is deployed?** When you deploy, Keymaster only pushes *public* keys to
     the `authorized_keys` file on remote hosts.
@@ -246,7 +255,7 @@ Here's how it works and what it means for security:
     equivalent in Postgres/MySQL), they will have the private key that grants
     access to all managed accounts.
 
-**Treat your `keymaster.db` file as you would any sensitive secret, like a private key itself.** Ensure it has strict file permissions (e.g., `0600`) and is stored in a secure location. This trade-off—storing one private key for the sake of simplicity—is central to the Keymaster model.
+**Treat your `keymaster.db` file as you would any sensitive secret, like a private key itself.** Ensure it has strict file permissions (e.g., `0600`) and is stored in a secure location. This trade-off—storing Keymaster's own private keys for the sake of simplicity—is central to the Keymaster model.
 
 For details on reporting security vulnerabilities, please see our Security Policy.
 
@@ -254,12 +263,16 @@ For details on reporting security vulnerabilities, please see our Security Polic
 
 To minimize risk, Keymaster automatically applies strict restrictions to its system key upon every deployment. This prevents the key from being used for interactive shell access or other unintended purposes, even if the private key is compromised. This is not something you need to configure; Keymaster handles it for you to enforce the principle of least privilege.
 
-When deployed, the Keymaster system key in the remote `authorized_keys` file will look like this
-and include the current system key serial in a header for traceability:
+When deployed, the Keymaster system key in the remote `authorized_keys` file will look like this,
+below a header that records the serial, the key fingerprint and a hash of the user keys that
+follow, plus a one-line shell command to check that hash on the host:
 
 ```text
 # Keymaster Managed Keys (Serial: 1)
-command="internal-sftp",no-port-forwarding,no-x11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAA... keymaster-system-key
+# Managed Key Fingerprint: SHA256:...
+# Payload Hash: sha256:...
+# Verify: h=$(sed '1,/^$/d' ~/.ssh/authorized_keys | ...) ...
+command="internal-sftp",no-port-forwarding,no-x11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAA... do not remove
 ```
 
 **What these options do:**
