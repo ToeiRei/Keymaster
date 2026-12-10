@@ -5,6 +5,7 @@ keymaster.db
 # Ignore only the top-level built binary; do not ignore the cmd/keymaster package
 /keymaster
 /keymaster.exe
+/dist/
 
 # Go workspace files
 go.work
