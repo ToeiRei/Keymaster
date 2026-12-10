@@ -100,12 +100,7 @@ func backfillAccountDeployment(ctx context.Context, db *bun.DB) error {
 		return err
 	}
 
-	// Legacy accounts had no port column. canonicalSSHAddress already treats 0
-	// as 22, but storing it keeps the value the UI shows honest.
-	if _, err := db.NewUpdate().Table("accounts").
-		Set("port = ?", "22").
-		Where("port = ?", "").
-		Exec(ctx); err != nil {
+	if err := backfillAccountPort(ctx, db); err != nil {
 		return err
 	}
 
@@ -165,6 +160,30 @@ func backfillAccountDeployment(ctx context.Context, db *bun.DB) error {
 		Where("deploy_secret = ?", "").
 		Exec(ctx)
 	return err
+}
+
+// backfillAccountPort stores 22 where a legacy account left the port empty.
+// canonicalSSHAddress already treats 0 as 22, but storing it keeps the value
+// the UI shows honest. Only a SQLite column can hold an empty string here, and
+// comparing an integer column to one is an error on PostgreSQL, so the rows are
+// picked in Go.
+func backfillAccountPort(ctx context.Context, db *bun.DB) error {
+	var accounts []legacyAccountHost
+	if err := db.NewSelect().Model(&accounts).Column("id", "port").Scan(ctx); err != nil {
+		return err
+	}
+	for _, account := range accounts {
+		if strings.TrimSpace(account.Port) != "" {
+			continue
+		}
+		if _, err := db.NewUpdate().Table("accounts").
+			Set("port = ?", 22).
+			Where("id = ?", account.ID).
+			Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // backfillAccountDeployCache salvages the legacy known_hosts table into each
