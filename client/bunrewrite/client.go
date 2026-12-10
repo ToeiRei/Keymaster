@@ -277,7 +277,7 @@ func (c *Client) ListPublicKeys(ctx context.Context) ([]client.PublicKey, error)
 	var publicKeysModel []*db.PublicKeyModel
 	err := c.bun.NewSelect().
 		Model(&publicKeysModel).
-		OrderExpr("comment COLLATE NOCASE, id").
+		OrderExpr("lower(comment), id").
 		Scan(ctx)
 	if err != nil {
 		return nil, err
