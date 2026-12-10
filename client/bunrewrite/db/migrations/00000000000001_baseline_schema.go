@@ -29,9 +29,9 @@ type baselineAccount struct {
 	IsActive             bool           `bun:"is_active,notnull,default:true"`
 	IsDirty              bool           `bun:"is_dirty,notnull,default:true"`
 	DeployMethod         string         `bun:"deploy_method,notnull,default:''"`
-	DeploySecret         string         `bun:"deploy_secret,type:text,notnull,default:''"`
+	DeploySecret         string         `bun:"deploy_secret,type:text,notnull,default:('')"`
 	DeploySecretRollback sql.NullString `bun:"deploy_secret_rollback,type:text"`
-	DeployCache          string         `bun:"deploy_cache,type:text,notnull,default:''"`
+	DeployCache          string         `bun:"deploy_cache,type:text,notnull,default:('')"`
 }
 
 type baselinePublicKey struct {
