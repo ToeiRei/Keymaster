@@ -10,6 +10,18 @@ This update focuses on making Keymaster faster, clearer, and easier to use in ev
 
 ### Added — Unreleased
 
+- **New client and connector stack**  
+  CLI and TUI now share one client API backed by Bun. Each account carries its own connector (currently SSH) and its own Keymaster key, and schema changes run as Go migrations that work the same on SQLite, PostgreSQL and MySQL. Existing databases are upgraded on first start; account labels become descriptions.
+- **Guided host onboarding**  
+  Adding a host logs in once via SSH agent, password, private key or a key you add yourself, verifies the host key, lets you keep the keys already on the host and never stores the login credential.
+- **Account transfer**  
+  `transfer create` hands an account to another Keymaster instance with a temporary key that expires on the host.
+- **Per-account key rotation**  
+  `rotate-key <account>` (or `--all`) installs and verifies the new key before the old one is removed.
+- **`show-keys` command**  
+  Prints the public keys a deploy would write for an account.
+- **Account descriptions**  
+  Accounts can carry a free-text description.
 - **New TUI framework (in progress)**  
   A modern TUI redesign is underway, replacing the legacy implementation with a cleaner, more maintainable codebase.
 - **Export `authorized_keys` to disk**  
@@ -36,8 +48,12 @@ This update focuses on making Keymaster faster, clearer, and easier to use in ev
   (This includes unifying the UI adapter layer — no user‑visible changes.)
 - **Updated dependencies to keep the toolchain current and secure.**  
   Keeps the toolchain current, secure, and compatible with modern environments.
-- **Core refactored for consolidation**  
-  Database, cryptographic operations, SSH key handling, key management, and deployment functions are now centralized in `internal/core`, establishing a single source of truth for business logic. This improves consistency, testability, and reduces duplication across layers.
+- **`deploy` without arguments**  
+  Deploys only to active accounts with pending changes instead of every account.
+- **`decommission` and `account delete`**  
+  Remove Keymaster's key and header from the host, keep all other keys, then delete the account. `--force` now means "delete even if the host cannot be cleaned up"; use `--yes` to skip the prompt.
+- **Backup format**  
+  Backups contain public keys, accounts and links; the audit log is not included. `restore` adds what is missing (keys matched by key data) or, with `--full`, replaces everything. Backups written by earlier versions are not accepted by `restore` yet.
 - **CLI elevated to first-class UI**  
   The CLI package now implements definite state management and command execution patterns, establishing it as a fully supported UI layer alongside the TUI. Improves consistency, clarity, and maintenance.
 - **Legacy TUI officially deprecated**  
@@ -45,6 +61,13 @@ This update focuses on making Keymaster faster, clearer, and easier to use in ev
 - **Unified database layers to Bun**  
   All database operations now run through Bun for consistency and improved performance.
   
+### Removed — Unreleased
+
+- **Legacy core layer**  
+  The former `core` packages, the old tag filter packages and the `cleanup_global_keys` tool are gone; the SSH transport now lives in `connector/ssh/transport`.
+- **CLI commands and flags**  
+  `trust-host` (host keys are confirmed during onboarding and deploy), `audit-compare`, `transfer accept` (the receiving instance onboards with the transfer key) and the `decommission` flags `--keep-file`, `--tag` and `--skip-remote`.
+
 ### Fixed — Unreleased
 
 - **Global key indicator restored**  
@@ -53,6 +76,10 @@ This update focuses on making Keymaster faster, clearer, and easier to use in ev
   The command field now renders at the correct height.
 - **More reliable database tests**  
   Eliminated several intermittent failures in CI through improved test isolation and background goroutine management.
+- **Database portability**  
+  Public keys sort case-insensitively on every database, and the newer migrations no longer use SQLite-only SQL.
+- **Build metadata**  
+  Release builds now set the version, commit and build date the binary actually reads.
 
 ---
 
