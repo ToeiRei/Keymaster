@@ -3,6 +3,8 @@
 # Versioning
 VERSION ?= dev
 GO_BUILD=go build
+MODULE=github.com/toeirei/keymaster
+VERSION_LDFLAGS=-X 'main.version=$(VERSION)' -X '$(MODULE)/ui/cli.version=$(VERSION)' -X '$(MODULE)/buildvars.Version=$(VERSION)'
 
 ifeq ($(OS),Windows_NT)
 BIN_NAME=keymaster.exe
@@ -47,7 +49,7 @@ build:
 # Release (stripped, versioned)
 release:
 	@mkdir -p dist
-	$(GO_BUILD) -ldflags "-s -w -X 'main.version=$(VERSION)'" -o $(RELEASE_BIN) .
+	$(GO_BUILD) -ldflags "-s -w $(VERSION_LDFLAGS)" -o $(RELEASE_BIN) .
 
 # Install to $GOBIN, $GOPATH/bin, or /usr/local/bin
 install: build
