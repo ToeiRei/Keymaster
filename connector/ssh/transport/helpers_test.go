@@ -17,6 +17,7 @@ import (
 
 	"github.com/toeirei/keymaster/util/security"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 )
 
 // mockSftp is a minimal sftpRaw implementation used in tests.
@@ -69,5 +70,24 @@ func TestNewDeployer_RequiresHostKeyCallback(t *testing.T) {
 	_, err := NewDeployerWithConfig("example.com", "user", security.FromString(""), nil, DefaultConnectionConfig())
 	if err == nil || !strings.Contains(err.Error(), "host key verification") {
 		t.Fatalf("expected missing host key callback error, got: %v", err)
+	}
+}
+
+func TestNewDeployer_KeyFailureSurvivesMissingAgent(t *testing.T) {
+	origDial, origAgent := sshDial, sshAgentGetter
+	defer func() { sshDial, sshAgentGetter = origDial, origAgent }()
+
+	_, priv, err := generateEd25519Key("test", "")
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	sshAgentGetter = func() agent.Agent { return nil }
+	sshDial = func(string, string, *ssh.ClientConfig) (sshClientIface, error) {
+		return nil, fmt.Errorf("connection refused")
+	}
+
+	_, err = NewDeployerWithConfig("example.com", "user", security.FromString(priv), nil, testConfig())
+	if err == nil || !strings.Contains(err.Error(), "connection refused") || !strings.Contains(err.Error(), "no authentication method") {
+		t.Fatalf("expected the key's dial error and the missing agent, got: %v", err)
 	}
 }

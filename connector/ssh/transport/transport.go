@@ -297,6 +297,10 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 	addr := CanonicalizeHostPort(host)
 	var client sshClientIface
 
+	// keyErr keeps why the provided key could not be used, so it is not lost
+	// when there is no agent to fall back to.
+	var keyErr error
+
 	// If a private key is provided, use it exclusively. This is the standard path
 	// for deployment and auditing with a Keymaster system key.
 	if len(privateKey) != 0 {
@@ -324,6 +328,10 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 			}
 		}
 
+		if err != nil {
+			keyErr = i18n.WrapError(err, "errors.ssh.parse_private_key")
+		}
+
 		// If we have a valid signer at this point (either unencrypted or successfully decrypted).
 		if err == nil && signer != nil {
 			sshConfig := &ssh.ClientConfig{
@@ -342,6 +350,7 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 				}
 				return &Deployer{client: client, sftp: &sftpClientAdapter{client: sftpClient}, config: config}, nil
 			}
+			keyErr = ClassifyConnectionError(host, err)
 			// If we provided a key and it failed, we will fall through to try the agent.
 		}
 	}
@@ -350,7 +359,7 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 	// This is used for bootstrapping/importing keys.
 	agentClient := sshAgentGetter()
 	if agentClient == nil {
-		return nil, i18n.NewError("errors.ssh.no_auth_method")
+		return nil, errors.Join(keyErr, i18n.NewError("errors.ssh.no_auth_method"))
 	}
 
 	sshConfig := &ssh.ClientConfig{
