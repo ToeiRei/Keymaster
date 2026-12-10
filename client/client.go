@@ -151,8 +151,8 @@ type Client interface {
 	ExportData(ctx context.Context, w io.Writer) error
 
 	// ImportData restores a snapshot written by ExportData. Without full it only
-	// adds what does not exist yet (keys by comment, accounts by user and host,
-	// links by pair) and keeps the current data. With full it first wipes all
+	// adds what does not exist yet (keys by algorithm and data, accounts by user
+	// and host, links by pair) and keeps the current data. With full it first wipes all
 	// keys, accounts and links and restores the snapshot with its ids. Either
 	// way it is applied in one transaction.
 	ImportData(ctx context.Context, r io.Reader, full bool) error

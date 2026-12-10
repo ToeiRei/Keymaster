@@ -157,8 +157,8 @@ var restoreCmd = &cobra.Command{
 	Short: "Restore the database from a compressed JSON backup",
 	Long: `Restores the database from a backup written by 'keymaster backup' (restore).
 
-By default only data that does not exist yet is added (keys by comment, accounts
-by user and host); existing data is kept. With --full all existing keys,
+By default only data that does not exist yet is added (keys by algorithm and
+data, accounts by user and host); existing data is kept. With --full all existing keys,
 accounts and links are wiped first. This cannot be undone.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
