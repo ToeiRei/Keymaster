@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -274,7 +275,7 @@ func TestSecretScanUnsupported(t *testing.T) {
 func TestSecretScanUnsupportedComplex(t *testing.T) {
 	tests := []struct {
 		name  string
-		input interface{}
+		input any
 	}{
 		{"int", 123},
 		{"float", 1.23},
@@ -369,10 +370,8 @@ func TestSecretZeroAndVerify(t *testing.T) {
 
 	// Verify not zero before
 	if err := s.Use(func(b []byte) error {
-		for _, v := range b {
-			if v == 0 {
-				return errors.New("secret already zeroed")
-			}
+		if slices.Contains(b, 0) {
+			return errors.New("secret already zeroed")
 		}
 		return nil
 	}); err != nil {
@@ -398,7 +397,7 @@ func TestSecretZeroAndVerify(t *testing.T) {
 // TestSecretScanImplementsSQLScanner tests Scan signature matches sql.Scanner interface.
 func TestSecretScanImplementsSQLScanner(t *testing.T) {
 	var s Secret
-	var _ interface{ Scan(interface{}) error } = &s
+	var _ interface{ Scan(any) error } = &s
 }
 
 // TestSecretValueImplementsSQLValuer tests Value signature matches sql/driver.Valuer interface.

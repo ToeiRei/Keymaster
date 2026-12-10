@@ -458,7 +458,7 @@ func (c *Client) DeployAccounts(ctx context.Context, userRequester client.UserRe
 
 	deployProgress := client.DeployProgressAccounts{
 		Accounts: slicest.ToMap(accounts, func(account client.Account) (client.AccountId, *client.ProgressAccountWithError) {
-			return account.Id, &client.ProgressAccountWithError{ProgressAccount: client.ProgressAccount{Progress: 0, Status: i18n.Text("client.status.not_started")}}
+			return account.Id, &client.ProgressAccountWithError{Progress: 0, Status: i18n.Text("client.status.not_started")}
 		}),
 	}
 
@@ -554,7 +554,7 @@ func (c *Client) VerifyAccounts(ctx context.Context, userRequester client.UserRe
 
 	verifyProgress := client.VerifyProgressAccounts{
 		Accounts: slicest.ToMap(accounts, func(account client.Account) (client.AccountId, *client.ProgressAccountWithError) {
-			return account.Id, &client.ProgressAccountWithError{ProgressAccount: client.ProgressAccount{Progress: 0, Status: i18n.Text("client.status.not_started")}}
+			return account.Id, &client.ProgressAccountWithError{Progress: 0, Status: i18n.Text("client.status.not_started")}
 		}),
 	}
 

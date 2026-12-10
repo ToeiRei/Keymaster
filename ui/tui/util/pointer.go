@@ -3,7 +3,8 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 package util
 
-func NewPointer[T any](v T) *T { return &v }
+//go:fix inline
+func NewPointer[T any](v T) *T { return new(v) }
 
 func NewZero[T any]() (v T) { return }
 

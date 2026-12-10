@@ -69,7 +69,7 @@ func New(c client.Client, routerControll router.Controll) *Model {
 	return &Model{
 		client:         c,
 		routerControll: routerControll,
-		table:          util.NewPointer(table.New()),
+		table:          new(table.New()),
 		cache:          map[int]client.AuditLog{},
 		total:          totalUnknown,
 		pageSize:       defaultPageSize,

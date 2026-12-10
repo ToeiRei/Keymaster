@@ -310,8 +310,7 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 		})
 		if err != nil {
 			// Check if the error is because the key is encrypted.
-			var pme *ssh.PassphraseMissingError
-			if errors.As(err, &pme) {
+			if _, ok := errors.AsType[*ssh.PassphraseMissingError](err); ok {
 				// If it's encrypted and we have a passphrase, try to parse it again.
 				if len(passphrase) > 0 {
 					err = privateKey.Use(func(b []byte) error {

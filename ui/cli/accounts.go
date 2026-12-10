@@ -5,6 +5,7 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"strconv"
 
@@ -238,9 +239,7 @@ func parseLinkIDs(args []string) (client.AccountId, client.PublicKeyId, error) {
 func secretFromFlags(cmd *cobra.Command) (map[string]string, error) {
 	secret := map[string]string{}
 	values, _ := cmd.Flags().GetStringToString("secret")
-	for k, v := range values {
-		secret[k] = v
-	}
+	maps.Copy(secret, values)
 	files, _ := cmd.Flags().GetStringToString("secret-file")
 	for k, path := range files {
 		data, err := os.ReadFile(path)

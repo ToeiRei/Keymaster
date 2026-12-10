@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -152,9 +153,7 @@ func updateAccount(ctx context.Context, c client.Client, out io.Writer, id clien
 			secret[field.Key] = field.Value
 		}
 	}
-	for k, v := range changes.Secret {
-		secret[k] = v
-	}
+	maps.Copy(secret, changes.Secret)
 
 	var done []string
 	if changes.Username != nil {

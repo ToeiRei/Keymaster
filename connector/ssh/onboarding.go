@@ -166,7 +166,7 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 // without them: dropping a restriction would silently widen its access.
 func parseExistingKeys(content string) (records []connector.DeployRecord, skipped []string) {
 	seen := map[string]bool{}
-	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, sshInternalKeyOptions) {
 			continue

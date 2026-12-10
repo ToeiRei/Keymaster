@@ -60,7 +60,7 @@ func (s Secret) MarshalText() ([]byte, error) { return []byte("[SECRET]"), nil }
 func (s Secret) Value() (driver.Value, error) { return []byte(s), nil }
 
 // Scan implements sql.Scanner to read bytes from DB into a Secret.
-func (s *Secret) Scan(src interface{}) error {
+func (s *Secret) Scan(src any) error {
 	if src == nil {
 		*s = nil
 		return nil

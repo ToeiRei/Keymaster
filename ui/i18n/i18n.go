@@ -132,12 +132,12 @@ func (j joinedText) String() string {
 
 // T is the main translation function. It retrieves a translated string by its ID.
 // It supports pluralization and template variables.
-func T(messageID string, templateData ...interface{}) string {
+func T(messageID string, templateData ...any) string {
 	// Only use pluralization when a template data map provides a Count value.
-	var data map[string]interface{}
-	var pluralCount interface{}
+	var data map[string]any
+	var pluralCount any
 	if len(templateData) > 0 {
-		if m, ok := templateData[0].(map[string]interface{}); ok {
+		if m, ok := templateData[0].(map[string]any); ok {
 			data = m
 			if c, ok := m["Count"]; ok {
 				pluralCount = c
@@ -157,7 +157,7 @@ func T(messageID string, templateData ...interface{}) string {
 
 	// Support for legacy `printf` style formatting when args are provided and not a map.
 	if len(templateData) > 0 {
-		if _, isMap := templateData[0].(map[string]interface{}); !isMap {
+		if _, isMap := templateData[0].(map[string]any); !isMap {
 			return fmt.Sprintf(msg, templateData...)
 		}
 	}

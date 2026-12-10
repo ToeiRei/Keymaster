@@ -122,7 +122,7 @@ func (m *Model) Init() tea.Cmd {
 		)))
 	}
 
-	m.formModel = util.NewPointer(form.New(
+	m.formModel = new(form.New(
 		append([]form.FormOpt[struct{}]{
 			form.WithDefaultRowAlign[struct{}](form.Center),
 			form.WithOnCancel[struct{}](func() tea.Cmd {

@@ -85,8 +85,8 @@ func New[T any](
 		fnLoadRecords:    fnLoadRecords,
 		fnOnRecordSelect: fnOnRecordSelect,
 		tableControll:    tableControll,
-		textModel:        util.NewPointer(textinput.New()),
-		tableModel:       util.NewPointer(table.New()),
+		textModel:        new(textinput.New()),
+		tableModel:       new(table.New()),
 	}
 
 	for _, opt := range opts {

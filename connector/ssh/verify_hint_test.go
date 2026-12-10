@@ -25,7 +25,7 @@ func TestVerifyHeaderCommand(t *testing.T) {
 		{Algorithm: "ssh-ed25519", Data: "AAAAC3NzaC1lZDI1NTE5AAAAIJI8TO82AhJlhSiPbvNt5NqWK94ukqZ44aUmH+ejagRI", Comment: "g", IsGlobal: true},
 	})
 	var verify string
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		if rest, ok := strings.CutPrefix(line, "# Verify: "); ok {
 			verify = rest
 		}

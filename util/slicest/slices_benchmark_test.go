@@ -7,9 +7,9 @@ import "testing"
 
 func benchmarkFlattenInput(groups, groupSize int) [][]int {
 	in := make([][]int, groups)
-	for i := 0; i < groups; i++ {
+	for i := range groups {
 		row := make([]int, groupSize)
-		for j := 0; j < groupSize; j++ {
+		for j := range groupSize {
 			row[j] = i*groupSize + j
 		}
 		in[i] = row

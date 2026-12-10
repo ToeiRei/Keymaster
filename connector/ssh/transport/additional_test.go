@@ -4,6 +4,7 @@
 package transport
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -14,13 +15,7 @@ func TestDeployer_Close_InvokesSftpClose(t *testing.T) {
 	d.Close()
 
 	// Ensure the mock recorded a close call
-	found := false
-	for _, a := range mock.actions {
-		if a == "close" {
-			found = true
-			break
-		}
-	}
+	found := slices.Contains(mock.actions, "close")
 	if !found {
 		t.Fatalf("expected sftp Close to be called, actions: %v", mock.actions)
 	}

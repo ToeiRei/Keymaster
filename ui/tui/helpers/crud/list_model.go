@@ -50,7 +50,7 @@ func NewList[
 ](crud *Crud[TRecord, TRecordCreate, TRecordUpdate, TRecordId, TFilter]) *ListModel[TRecord, TRecordCreate, TRecordUpdate, TRecordId, TFilter] {
 	return &ListModel[TRecord, TRecordCreate, TRecordUpdate, TRecordId, TFilter]{
 		crud:  crud,
-		table: util.NewPointer(table.New()),
+		table: new(table.New()),
 	}
 }
 

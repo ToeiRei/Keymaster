@@ -89,7 +89,7 @@ func (m *CreateModel[TRecord, TRecordCreate, TRecordUpdate, TRecordId, TFilter])
 		form.WithInitialData(m.preset),
 	)
 
-	m.form = util.NewPointer(form.New(formOpts...))
+	m.form = new(form.New(formOpts...))
 
 	return m.form.Init()
 }
