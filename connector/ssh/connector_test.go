@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/core/deploy"
+	"github.com/toeirei/keymaster/connector/ssh/transport"
 	"github.com/toeirei/keymaster/core/security"
 	"github.com/toeirei/keymaster/ui/i18n"
 	"golang.org/x/crypto/ssh"
@@ -57,7 +57,7 @@ func TestConnectorDeploy_WritesRenderedAuthorizedKeysToRemote(t *testing.T) {
 	oldNewDeployer := newDeployer
 	defer func() { newDeployer = oldNewDeployer }()
 
-	newDeployer = func(host, user string, privateKey security.Secret, passphrase []byte, config *deploy.ConnectionConfig, isBootstrap bool) (deployerClient, error) {
+	newDeployer = func(host, user string, privateKey security.Secret, passphrase []byte, config *transport.ConnectionConfig) (deployerClient, error) {
 		if host != "host.example:22" {
 			t.Fatalf("unexpected host: %q", host)
 		}
@@ -70,9 +70,8 @@ func TestConnectorDeploy_WritesRenderedAuthorizedKeysToRemote(t *testing.T) {
 		if config == nil {
 			t.Fatal("expected connection config to be provided")
 		}
-		// The resolved host key has to be pinned on the config: core/deploy's own
-		// callback would look the host up in the global core/db store, which the
-		// bunrewrite client never initializes.
+		// The resolved host key has to be pinned on the config: the transport
+		// refuses to connect without a host key callback.
 		if config.HostKeyCallback == nil {
 			t.Error("expected the resolved host key to be pinned on the connection config")
 		} else {
@@ -82,9 +81,6 @@ func TestConnectorDeploy_WritesRenderedAuthorizedKeysToRemote(t *testing.T) {
 			if err := config.HostKeyCallback("host.example:22", nil, testHostKey(t)); err == nil {
 				t.Error("pinned callback accepted a host key other than the resolved one")
 			}
-		}
-		if isBootstrap {
-			t.Fatal("expected regular deploy path, not bootstrap")
 		}
 		return deployer, nil
 	}
@@ -186,7 +182,7 @@ func TestConnectorHostKeyTrust(t *testing.T) {
 				connected := false
 				oldNewDeployer := newDeployer
 				defer func() { newDeployer = oldNewDeployer }()
-				newDeployer = func(string, string, security.Secret, []byte, *deploy.ConnectionConfig, bool) (deployerClient, error) {
+				newDeployer = func(string, string, security.Secret, []byte, *transport.ConnectionConfig) (deployerClient, error) {
 					connected = true
 					return &fakeSSHDeployer{}, nil
 				}
@@ -270,7 +266,7 @@ func TestConnectorDecommission(t *testing.T) {
 		deployer := &fakeSSHDeployer{remote: []byte(remote)}
 		old := newDeployer
 		t.Cleanup(func() { newDeployer = old })
-		newDeployer = func(string, string, security.Secret, []byte, *deploy.ConnectionConfig, bool) (deployerClient, error) {
+		newDeployer = func(string, string, security.Secret, []byte, *transport.ConnectionConfig) (deployerClient, error) {
 			return deployer, nil
 		}
 		progress := make(chan connector.Progress, 16)

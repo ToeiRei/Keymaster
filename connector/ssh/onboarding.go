@@ -14,15 +14,15 @@ import (
 	"unsafe"
 
 	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/core/deploy"
+	"github.com/toeirei/keymaster/connector/ssh/transport"
 	"github.com/toeirei/keymaster/ui/i18n"
 	"golang.org/x/crypto/ssh"
 )
 
 // newAuthDeployer connects with an explicit set of auth methods. It is a seam
 // so tests can run onboarding without a network.
-var newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, config *deploy.ConnectionConfig) (deployerClient, error) {
-	return deploy.NewDeployerWithAuth(addr, user, auth, config)
+var newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, config *transport.ConnectionConfig) (deployerClient, error) {
+	return transport.NewDeployerWithAuth(addr, user, auth, config)
 }
 
 // bootstrapAuthMethods turns temporary credentials into auth methods in the
@@ -36,7 +36,7 @@ func bootstrapAuthMethods(creds *connector.BootstrapCredentials) ([]ssh.AuthMeth
 
 	var methods []ssh.AuthMethod
 	if creds.UseAgent {
-		if agentAuth := deploy.AgentAuthMethod(); agentAuth != nil {
+		if agentAuth := transport.AgentAuthMethod(); agentAuth != nil {
 			methods = append(methods, agentAuth)
 		}
 	}
@@ -122,7 +122,7 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 		return nil, err
 	}
 
-	config := deploy.DefaultConnectionConfig()
+	config := transport.DefaultConnectionConfig()
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
@@ -269,7 +269,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 // connection holding the old credentials is let go. It also checks that the
 // file on the host is what was written.
 func (c *Connector) verifyKeyLogin(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected string) error {
-	config := deploy.DefaultConnectionConfig()
+	config := transport.DefaultConnectionConfig()
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 
 	verifier, err := newAuthDeployer(addr, user, []ssh.AuthMethod{ssh.PublicKeys(signer)}, config)

@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/core/deploy"
+	"github.com/toeirei/keymaster/connector/ssh/transport"
 	"github.com/toeirei/keymaster/ui/i18n"
 	"golang.org/x/crypto/ssh"
 )
@@ -87,7 +87,7 @@ func (h *fakeHost) install(t *testing.T) {
 	calls := 0
 	old := newAuthDeployer
 	t.Cleanup(func() { newAuthDeployer = old })
-	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, config *deploy.ConnectionConfig) (deployerClient, error) {
+	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, config *transport.ConnectionConfig) (deployerClient, error) {
 		if config.HostKeyCallback == nil || len(auth) == 0 {
 			t.Fatal("host key callback and auth methods are required")
 		}

@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/core/deploy"
+	"github.com/toeirei/keymaster/connector/ssh/transport"
 	"github.com/toeirei/keymaster/core/security"
 	"github.com/toeirei/keymaster/ui/i18n"
 	"golang.org/x/crypto/ssh"
@@ -34,7 +34,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 		return nil, nil, err
 	}
 
-	config := deploy.DefaultConnectionConfig()
+	config := transport.DefaultConnectionConfig()
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
@@ -45,7 +45,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.connecting")}
-	client, err := newDeployer(addr, connectionData.User, security.FromString(oldSecret.PrivateKey), oldSecret.passphraseBytes(), config, false)
+	client, err := newDeployer(addr, connectionData.User, security.FromString(oldSecret.PrivateKey), oldSecret.passphraseBytes(), config)
 	if err != nil {
 		return nil, nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}

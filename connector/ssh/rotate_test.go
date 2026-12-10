@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/core/deploy"
+	"github.com/toeirei/keymaster/connector/ssh/transport"
 	"github.com/toeirei/keymaster/core/security"
 	"golang.org/x/crypto/ssh"
 )
@@ -23,10 +23,10 @@ func stubRotation(t *testing.T, original string, verifyErr error) *fakeSSHDeploy
 
 	oldNewDeployer, oldAuth := newDeployer, newAuthDeployer
 	t.Cleanup(func() { newDeployer, newAuthDeployer = oldNewDeployer, oldAuth })
-	newDeployer = func(string, string, security.Secret, []byte, *deploy.ConnectionConfig, bool) (deployerClient, error) {
+	newDeployer = func(string, string, security.Secret, []byte, *transport.ConnectionConfig) (deployerClient, error) {
 		return old, nil
 	}
-	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, config *deploy.ConnectionConfig) (deployerClient, error) {
+	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, config *transport.ConnectionConfig) (deployerClient, error) {
 		if verifyErr != nil {
 			return nil, verifyErr
 		}

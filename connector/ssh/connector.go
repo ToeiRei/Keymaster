@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/core/deploy"
+	"github.com/toeirei/keymaster/connector/ssh/transport"
 	"github.com/toeirei/keymaster/core/security"
 	"github.com/toeirei/keymaster/ui/i18n"
 	"golang.org/x/crypto/ssh"
@@ -52,8 +52,8 @@ type deployerClient interface {
 	Close()
 }
 
-var newDeployer = func(host, user string, privateKey security.Secret, passphrase []byte, config *deploy.ConnectionConfig, isBootstrap bool) (deployerClient, error) {
-	return deploy.NewDeployerWithConfig(host, user, privateKey, passphrase, config, isBootstrap)
+var newDeployer = func(host, user string, privateKey security.Secret, passphrase []byte, config *transport.ConnectionConfig) (deployerClient, error) {
+	return transport.NewDeployerWithConfig(host, user, privateKey, passphrase, config)
 }
 
 // *[Connector] implements [connector.Connector]
@@ -81,7 +81,7 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 
 	authorizedKeys := c.makeAuthorizedKeys(deployData.SystemKeySerial, internalPublicKey, deployData.Records)
 
-	config := deploy.DefaultConnectionConfig()
+	config := transport.DefaultConnectionConfig()
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.checking_host_key")}
@@ -92,7 +92,7 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
-	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config, false)
+	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config)
 	if err != nil {
 		return nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}
@@ -129,7 +129,7 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 
 	expected := c.makeAuthorizedKeys(deployData.SystemKeySerial, internalPublicKey, deployData.Records)
 
-	config := deploy.DefaultConnectionConfig()
+	config := transport.DefaultConnectionConfig()
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.checking_host_key")}
@@ -140,7 +140,7 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
-	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config, false)
+	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config)
 	if err != nil {
 		return false, nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}
@@ -206,7 +206,7 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 		return err
 	}
 
-	config := deploy.DefaultConnectionConfig()
+	config := transport.DefaultConnectionConfig()
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
@@ -217,7 +217,7 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
-	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config, false)
+	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config)
 	if err != nil {
 		return i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}
