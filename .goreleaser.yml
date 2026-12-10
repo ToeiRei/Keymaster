@@ -27,8 +27,7 @@ builds:
       - arm64
     # Inject the version number into the binary.
     ldflags:
-      - -s -w -X main.version={{.Version}}
-      - -X github.com/toeirei/keymaster/v2/ui/cli.version={{.Version}}
+      - -s -w -X github.com/toeirei/keymaster/v2/ui/cli.version={{.Version}}
       - -X github.com/toeirei/keymaster/v2/ui/cli.gitCommit={{.ShortCommit}}
       - -X github.com/toeirei/keymaster/v2/ui/cli.buildDate={{.Date}}
       - -X github.com/toeirei/keymaster/v2/buildvars.Version={{.Version}}

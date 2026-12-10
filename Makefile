@@ -7,7 +7,7 @@ MODULE=github.com/toeirei/keymaster/v2
 ANALYZER_TOOL=go tool -modfile=tools/analyzers/go.mod
 GIT_COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
-VERSION_LDFLAGS=-X 'main.version=$(VERSION)' -X '$(MODULE)/ui/cli.version=$(VERSION)' -X '$(MODULE)/ui/cli.gitCommit=$(GIT_COMMIT)' -X '$(MODULE)/ui/cli.buildDate=$(BUILD_DATE)' -X '$(MODULE)/buildvars.Version=$(VERSION)'
+VERSION_LDFLAGS=-X '$(MODULE)/ui/cli.version=$(VERSION)' -X '$(MODULE)/ui/cli.gitCommit=$(GIT_COMMIT)' -X '$(MODULE)/ui/cli.buildDate=$(BUILD_DATE)' -X '$(MODULE)/buildvars.Version=$(VERSION)'
 
 ifeq ($(OS),Windows_NT)
 BIN_NAME=keymaster.exe
