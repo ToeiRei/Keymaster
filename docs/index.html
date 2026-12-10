@@ -121,7 +121,7 @@
               <h3>Install Keymaster</h3>
             </div>
             <p class="step-description">Install the CLI using Go (requires Go 1.20 or later)</p>
-            <pre><code>go install github.com/toeirei/keymaster/cmd/keymaster@latest</code></pre>
+            <pre><code>go install github.com/toeirei/keymaster@latest</code></pre>
             <p class="step-note">💡 The binary will be available at <code>$GOPATH/bin/keymaster</code></p>
           </div>
 
@@ -193,8 +193,8 @@
               <span>Create compressed backup</span>
             </div>
             <div class="command-item">
-              <code>keymaster trust-host user@host</code>
-              <span>Add new managed host</span>
+              <code>keymaster rotate-key user@host</code>
+              <span>Rotate an account's key</span>
             </div>
           </div>
         </div>

@@ -14,7 +14,7 @@ This document outlines the development process and conventions we follow. Please
 1.  **Fork & Clone**: Fork the repository on GitHub and clone your fork locally.
 2.  **Build**: The project uses standard Go modules. Build with:
     ```sh
-    go build ./cmd/keymaster
+    go build .
     ```
 3.  **Run**: Launch the TUI with:
     ```sh
@@ -22,7 +22,7 @@ This document outlines the development process and conventions we follow. Please
     ```
     Or run directly:
     ```sh
-    go run ./cmd/keymaster
+    go run .
     ```
 
 ## How to Contribute
