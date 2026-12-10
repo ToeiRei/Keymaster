@@ -50,3 +50,21 @@ func TestResolveBuildVersion_GitCommitFallback(t *testing.T) {
 		t.Fatalf("expected gitCommit fallback got %s", v)
 	}
 }
+
+func TestResolveBuildVersion_InjectedValuesWin(t *testing.T) {
+	oldV, oldC, oldD := version, gitCommit, buildDate
+	t.Cleanup(func() { version, gitCommit, buildDate = oldV, oldC, oldD })
+	version, gitCommit, buildDate = "1.2.3", "abc123", "2026-01-01T00:00:00Z"
+
+	info := &debug.BuildInfo{
+		Main: debug.Module{Path: "github.com/toeirei/keymaster", Version: "v9.9.9"},
+		Settings: []debug.BuildSetting{
+			{Key: "vcs.revision", Value: "def456"},
+			{Key: "vcs.time", Value: "2030-01-01T00:00:00Z"},
+		},
+	}
+	v, c, d := resolveBuildVersion(info)
+	if v != "1.2.3" || c != "abc123" || d != "2026-01-01T00:00:00Z" {
+		t.Fatalf("expected injected values, got %s %s %s", v, c, d)
+	}
+}
