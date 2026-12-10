@@ -72,7 +72,7 @@ This update focuses on making Keymaster faster, clearer, and easier to use in ev
 - **More reliable database tests**  
   Eliminated several intermittent failures in CI through improved test isolation and background goroutine management.
 - **Database portability**  
-  Fresh installs on PostgreSQL and MySQL no longer fail during the schema migrations, and public keys sort case-insensitively on every database.
+  Fresh installs on PostgreSQL and MySQL no longer fail during the schema migrations (MySQL 8.0.13+ or MariaDB 10.5.2+ is required), and public keys sort case-insensitively on every database.
 - **Database flags on every command**  
   `account`, `key` and `debug` subcommands now accept `--database.type` and `--database.dsn` like the other commands.
 - **Build metadata**  
