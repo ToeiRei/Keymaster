@@ -37,33 +37,50 @@ Run `keymaster --help` for the available commands and
 
 ## Configuration
 
-The default user configuration file is `keymaster.yaml` in:
+Keymaster reads `keymaster.yaml` (or `keymaster.yml`) from the first of these
+directories that has one:
 
-- Linux: `~/.config/keymaster/`
-- Windows: `C:\Users\<user>\AppData\Roaming\keymaster\`
-- macOS: `~/Library/Application Support/keymaster/`
+1. the user configuration directory (`$XDG_CONFIG_HOME/keymaster/` if set),
+   - Linux: `~/.config/keymaster/`
+   - Windows: `C:\Users\<user>\AppData\Roaming\keymaster\`
+   - macOS: `~/Library/Application Support/keymaster/`
+2. the system directory: `/etc/keymaster/` or `%ProgramData%\Keymaster\`,
+3. the current directory.
 
-If `XDG_CONFIG_HOME` is set, the location is
-`$XDG_CONFIG_HOME/keymaster/keymaster.yaml` instead. The default configuration
-uses:
+`--config <file>` or `KEYMASTER_CONFIG` names a file instead. A
+`.keymaster.yaml` in the current directory is merged on top. No file is
+written automatically; `keymaster config init` writes the defaults
+(`--system` for the system-wide file).
 
 ```yaml
 database:
-  type: sqlite
+  type: sqlite        # sqlite, postgres or mysql
   dsn: ./keymaster.db
-language: en
+language: en          # TUI language
 dashboard_audit_filter: notable
 ```
+
+Each setting comes from, in rising precedence: its default, the config file,
+its environment variable, its flag.
+
+| Key                      | Environment variable               | Flag                       | Default          |
+| ------------------------ | ---------------------------------- | -------------------------- | ---------------- |
+| `database.type`          | `KEYMASTER_DATABASE_TYPE`          | `--database.type`          | `sqlite`         |
+| `database.dsn`           | `KEYMASTER_DATABASE_DSN`           | `--database.dsn`           | `./keymaster.db` |
+| `language`               | `KEYMASTER_LANGUAGE`               | `--language`               | `en`             |
+| `dashboard_audit_filter` | `KEYMASTER_DASHBOARD_AUDIT_FILTER` | `--dashboard_audit_filter` | `notable`        |
+
+The file is read strictly: unknown keys and values that are not scalars stop
+the start with an error. If the file is not valid YAML, Keymaster reports it
+and runs on the other layers. `keymaster config path` prints the files read and
+`keymaster config show` prints every setting with its source. Settings changed
+in the TUI are saved to the file that was read, or to the user configuration
+file, without touching comments or other keys.
 
 The relative SQLite DSN is resolved against the working directory each time
 Keymaster runs. Set `database.dsn` to a suitable persistent location if you
 start Keymaster from different directories. PostgreSQL and MySQL are also
 supported; see [database migration](#backups-restore-and-database-migration).
-
-Use `--config <file>` to select a configuration file. Without it, Keymaster
-looks for the user configuration, then the system configuration, then
-`keymaster.yaml` in the working directory. For backward compatibility, an
-existing `.keymaster.yaml` in the working directory is also merged.
 
 The configuration can contain database credentials; protect it accordingly.
 

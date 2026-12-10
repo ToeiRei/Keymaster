@@ -82,7 +82,7 @@ All database interactions are abstracted through the `Store` interface in `inter
 
 ### Error Handling
 
-*   In command-line functions (`cobra.Command.Run`), return errors instead of calling `log.Fatalf()`. This allows Cobra to handle error printing.
+*   In command-line actions (`cli.Command.Action`), return errors instead of calling `log.Fatalf()`. This lets urfave/cli handle error printing.
 *   In the TUI, display errors gracefully to the user within the UI. Don't `panic` or `os.Exit`.
 
 ### Security Practices

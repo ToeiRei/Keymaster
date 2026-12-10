@@ -40,12 +40,9 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/davidmz/go-pageant`](https://github.com/davidmz/go-pageant/blob/v1.1.0/LICENSE.txt) | MIT |
 | [`github.com/dustin/go-humanize`](https://github.com/dustin/go-humanize/blob/v1.1.0/LICENSE) | MIT |
 | [`github.com/erikgeiser/coninput`](https://github.com/erikgeiser/coninput/blob/1c3628e74d0f/LICENSE) | MIT |
-| [`github.com/fsnotify/fsnotify`](https://github.com/fsnotify/fsnotify/blob/v1.9.0/LICENSE) | BSD-3-Clause |
 | [`github.com/go-logfmt/logfmt`](https://github.com/go-logfmt/logfmt/blob/v0.6.1/LICENSE) | MIT |
 | [`github.com/go-sql-driver/mysql`](https://github.com/go-sql-driver/mysql/blob/v1.11.0/LICENSE) | MPL-2.0 |
-| [`github.com/go-viper/mapstructure/v2`](https://github.com/go-viper/mapstructure/blob/v2.5.0/LICENSE) | MIT |
 | [`github.com/google/uuid`](https://github.com/google/uuid/blob/v1.6.0/LICENSE) | BSD-3-Clause |
-| [`github.com/inconshreveable/mousetrap`](https://github.com/inconshreveable/mousetrap/blob/v1.1.0/LICENSE) | Apache-2.0 |
 | [`github.com/jackc/pgpassfile`](https://github.com/jackc/pgpassfile/blob/v1.0.0/LICENSE) | MIT |
 | [`github.com/jackc/pgservicefile`](https://github.com/jackc/pgservicefile/blob/5a60cdf6a761/LICENSE) | MIT |
 | [`github.com/jackc/pgx/v5`](https://github.com/jackc/pgx/blob/v5.13.0/LICENSE) | MIT |
@@ -64,23 +61,16 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/muesli/termenv`](https://github.com/muesli/termenv/blob/v0.16.0/LICENSE) | MIT |
 | [`github.com/ncruces/go-strftime`](https://github.com/ncruces/go-strftime/blob/v1.1.0/LICENSE) | MIT |
 | [`github.com/nicksnyder/go-i18n/v2`](https://github.com/nicksnyder/go-i18n/blob/v2.7.0/LICENSE) | MIT |
-| [`github.com/pelletier/go-toml/v2`](https://github.com/pelletier/go-toml/blob/v2.2.4/LICENSE) | MIT |
 | [`github.com/pkg/sftp`](https://github.com/pkg/sftp/blob/v1.13.13/LICENSE) | BSD-2-Clause |
 | [`github.com/puzpuzpuz/xsync/v3`](https://github.com/puzpuzpuz/xsync/blob/v3.5.1/LICENSE) | Apache-2.0 |
 | [`github.com/remyoudompheng/bigfft`](https://github.com/remyoudompheng/bigfft/blob/24d4a6f8daec/LICENSE) | BSD-3-Clause |
 | [`github.com/rivo/uniseg`](https://github.com/rivo/uniseg/blob/v0.4.7/LICENSE.txt) | MIT |
-| [`github.com/sagikazarmark/locafero`](https://github.com/sagikazarmark/locafero/blob/v0.12.0/LICENSE) | MIT |
-| [`github.com/spf13/afero`](https://github.com/spf13/afero/blob/v1.15.0/LICENSE.txt) | Apache-2.0 |
-| [`github.com/spf13/cast`](https://github.com/spf13/cast/blob/v1.10.0/LICENSE) | MIT |
-| [`github.com/spf13/cobra`](https://github.com/spf13/cobra/blob/v1.10.2/LICENSE.txt) | Apache-2.0 |
-| [`github.com/spf13/pflag`](https://github.com/spf13/pflag/blob/v1.1.0/LICENSE) | BSD-3-Clause |
-| [`github.com/spf13/viper`](https://github.com/spf13/viper/blob/v1.21.0/LICENSE) | MIT |
-| [`github.com/subosito/gotenv`](https://github.com/subosito/gotenv/blob/v1.6.0/LICENSE) | MIT |
 | [`github.com/tmthrgd/go-hex`](https://github.com/tmthrgd/go-hex/blob/447a3041c3bc/LICENSE) | BSD-2-Clause / BSD-3-Clause |
 | [`github.com/uptrace/bun`](https://github.com/uptrace/bun/blob/v1.3.0/LICENSE) | BSD-2-Clause |
 | [`github.com/uptrace/bun/dialect/mysqldialect`](https://github.com/uptrace/bun/blob/dialect/mysqldialect/v1.3.0/dialect/mysqldialect/LICENSE) | BSD-2-Clause |
 | [`github.com/uptrace/bun/dialect/pgdialect`](https://github.com/uptrace/bun/blob/dialect/pgdialect/v1.3.0/dialect/pgdialect/LICENSE) | BSD-2-Clause |
 | [`github.com/uptrace/bun/dialect/sqlitedialect`](https://github.com/uptrace/bun/blob/dialect/sqlitedialect/v1.3.0/dialect/sqlitedialect/LICENSE) | BSD-2-Clause |
+| [`github.com/urfave/cli/v3`](https://github.com/urfave/cli/blob/v3.14.0/LICENSE) | MIT |
 | [`github.com/vmihailenco/msgpack/v5`](https://github.com/vmihailenco/msgpack/blob/v5.4.1/LICENSE) | BSD-2-Clause |
 | [`github.com/vmihailenco/tagparser/v2`](https://github.com/vmihailenco/tagparser/blob/v2.0.0/LICENSE) | BSD-2-Clause |
 | [`github.com/xo/terminfo`](https://github.com/xo/terminfo/blob/abceb7e1c41e/LICENSE) | MIT |

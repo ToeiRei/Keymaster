@@ -8,7 +8,23 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Added
 
+- `config` command: `config path` prints the config files read, `config show`
+  every setting with its source, `config init` writes a file with the defaults.
+  `keymaster.yml` is accepted next to `keymaster.yaml`.
+
 ### Changed
+
+- **Configuration is read strictly.** The CLI moved from cobra and viper to
+  urfave/cli v3. Unknown keys in the config file now stop the start with an
+  error and values are kept as written. Precedence stays default < file <
+  environment < flag. Settings chosen in the TUI (language, dashboard activity)
+  are saved without touching the rest of the file.
+
+### Removed
+
+- Keymaster no longer writes a default `keymaster.yaml` on startup; run
+  `keymaster config init`. `KEYMASTER_SHOW_VERSION` is gone; use
+  `keymaster -V`.
 
 ### Fixed
 
