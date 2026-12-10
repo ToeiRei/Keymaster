@@ -18,8 +18,8 @@ import (
 	"time"
 
 	"github.com/pkg/sftp"
-	"github.com/toeirei/keymaster/core/security"
 	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/util/security"
 	"golang.org/x/crypto/ssh"
 )
 

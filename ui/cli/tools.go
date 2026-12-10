@@ -14,7 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/core/sshkey"
+	"github.com/toeirei/keymaster/util/sshkey"
 )
 
 // showKeysCmd represents the 'show-keys' command.

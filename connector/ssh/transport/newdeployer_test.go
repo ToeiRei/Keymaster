@@ -12,7 +12,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/toeirei/keymaster/core/security"
+	"github.com/toeirei/keymaster/util/security"
 )
 
 func TestNewDeployer_PrivateKeyFailsAgentSucceeds(t *testing.T) {

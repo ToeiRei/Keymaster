@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/toeirei/keymaster/core/security"
+	"github.com/toeirei/keymaster/util/security"
 	"golang.org/x/crypto/ssh"
 )
 

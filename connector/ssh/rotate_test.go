@@ -11,7 +11,7 @@ import (
 
 	"github.com/toeirei/keymaster/connector"
 	"github.com/toeirei/keymaster/connector/ssh/transport"
-	"github.com/toeirei/keymaster/core/security"
+	"github.com/toeirei/keymaster/util/security"
 	"golang.org/x/crypto/ssh"
 )
 
