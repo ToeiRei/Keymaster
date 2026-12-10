@@ -257,6 +257,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	cmd.PersistentFlags().String("language", "en", `TUI language ("en", "de")`)
 	applyDefaultFlags(cmd)
 	cmd.Flags().Bool("test", false, "Show the developer test menu in the TUI")
+	_ = cmd.Flags().MarkHidden("test")
 	// Add subcommand flags
 	applyDefaultFlags(deployCmd)
 	applyDefaultFlags(auditCmd)
