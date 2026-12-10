@@ -272,6 +272,12 @@ Running without a subcommand will launch the interactive TUI.`,
 	applyDefaultFlags(showKeysCmd)
 	applyDefaultFlags(importCmd)
 	applyDefaultFlags(exportSSHConfigCmd)
+	applyDefaultFlags(debugCmd)
+	for _, parent := range []*cobra.Command{accountCmd, keyCmd} {
+		for _, c := range parent.Commands() {
+			applyDefaultFlags(c)
+		}
+	}
 
 	// Add a lightweight `version` subcommand so users and CI can run `keymaster version`.
 	versionCmd := &cobra.Command{
