@@ -277,28 +277,7 @@ Running without a subcommand will launch the interactive TUI.`,
 		Use:   "version",
 		Short: "Print version",
 		Run: func(cmd *cobra.Command, args []string) {
-			// Re-resolve build info so the subcommand shows the same values
-			resolvedVersion := version
-			resolvedCommit := gitCommit
-			resolvedDate := buildDate
-			if info, ok := debug.ReadBuildInfo(); ok {
-				if info.Main.Version != "" && info.Main.Version != "(devel)" {
-					resolvedVersion = info.Main.Version
-				}
-				for _, s := range info.Settings {
-					switch s.Key {
-					case "vcs.revision":
-						if s.Value != "" {
-							resolvedCommit = s.Value
-						}
-					case "vcs.time":
-						if s.Value != "" {
-							resolvedDate = s.Value
-						}
-					}
-				}
-			}
-
+			resolvedVersion, resolvedCommit, resolvedDate := resolveBuildVersion(nil)
 			fmt.Printf("version: %s\n", resolvedVersion)
 			fmt.Printf("commit: %s\n", resolvedCommit)
 			if resolvedDate != "" {
@@ -342,8 +321,9 @@ func resolveBuildVersion(info *debug.BuildInfo) (versionOut, commitOut, dateOut 
 		ok = true
 	}
 
+	// Values injected via ldflags win; build info only fills in defaults.
 	if ok && info != nil {
-		if info.Main.Version != "" && info.Main.Version != "(devel)" {
+		if resolvedVersion == "dev" && info.Main.Version != "" && info.Main.Version != "(devel)" {
 			resolvedVersion = info.Main.Version
 		}
 		// If Main doesn't contain the version (some build paths), try to
@@ -360,11 +340,11 @@ func resolveBuildVersion(info *debug.BuildInfo) (versionOut, commitOut, dateOut 
 		for _, s := range info.Settings {
 			switch s.Key {
 			case "vcs.revision":
-				if s.Value != "" {
+				if resolvedCommit == "dev" && s.Value != "" {
 					resolvedCommit = s.Value
 				}
 			case "vcs.time":
-				if s.Value != "" {
+				if resolvedDate == "" && s.Value != "" {
 					resolvedDate = s.Value
 				}
 			}
