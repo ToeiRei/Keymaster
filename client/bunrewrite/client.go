@@ -1268,10 +1268,10 @@ func (c *Client) ListAuditLogs(ctx context.Context, offset int, limit int) ([]cl
 		// trailing zeros trimmed, which does not sort chronologically.
 		OrderExpr("id DESC")
 	if offset > 0 {
-		query = query.Offset(offset)
+		query = query.Offset(int64(offset))
 	}
 	if limit > 0 {
-		query = query.Limit(limit)
+		query = query.Limit(int64(limit))
 	}
 	if err := query.Scan(ctx); err != nil {
 		return nil, err
