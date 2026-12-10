@@ -71,14 +71,14 @@ func TestRunAccountsOperation(t *testing.T) {
 }
 
 func TestOperationCommands(t *testing.T) {
-	root := NewRootCmd()
+	root := newTestApp(t)
 	for _, name := range []string{"deploy", "audit", "decommission", "key", "account"} {
 		c := findSubcommand(root, name)
 		if c == nil {
 			t.Fatalf("%s not found", name)
 		}
 	}
-	if dc := findSubcommand(root, "decommission"); dc.Flags().Lookup("force") == nil || dc.Flags().Lookup("yes") == nil {
+	if dc := findSubcommand(root, "decommission"); !hasFlag(dc, "force", "yes") {
 		t.Error("decommission needs --force and --yes")
 	}
 }

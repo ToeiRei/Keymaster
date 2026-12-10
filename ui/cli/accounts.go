@@ -4,20 +4,22 @@
 package cli
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"strconv"
 
-	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/urfave/cli/v3"
 )
 
-// accountCmd is the root command for account management operations.
-var accountCmd = &cobra.Command{
-	Use:   "account",
-	Short: "Manage SSH accounts (list, create, update, delete, assign keys)",
-	Long: `The 'account' command group provides full account management capabilities:
+func (a *app) accountCmd() *cli.Command {
+	return &cli.Command{
+		Name:  "account",
+		Usage: "Manage SSH accounts (list, create, update, delete, assign keys)",
+		Description: `The 'account' command group provides full account management capabilities:
   - List all accounts with status and assignment info
   - View detailed account information
   - Create new accounts
@@ -25,193 +27,199 @@ var accountCmd = &cobra.Command{
   - Enable/disable accounts (active/inactive status)
   - Delete accounts
   - Assign and unassign SSH keys to/from accounts`,
+		Commands: []*cli.Command{
+			a.accountListCmd(),
+			a.accountShowCmd(),
+			a.accountCreateCmd(),
+			a.accountUpdateCmd(),
+			a.accountActiveCmd("enable", "Enable an account (set to active)", "Enable an account by setting its status to active.", true),
+			a.accountActiveCmd("disable", "Disable an account (set to inactive)", "Disable an account by setting its status to inactive. Bulk deploys skip inactive accounts.", false),
+			a.accountDeleteCmd(),
+			a.accountLinkCmd("assign-key", "Assign a public key to an account", `Assign a public key (by ID) to an account. The key will be deployed
+to this account's authorized_keys file on next deploy.`, assignKey),
+			a.accountLinkCmd("unassign-key", "Unassign a public key from an account", `Remove the assignment of a public key from an account.
+The key will no longer be deployed to this account's authorized_keys.`, unassignKey),
+		},
+	}
 }
 
-// accountListCmd lists all accounts with optional filtering.
-var accountListCmd = &cobra.Command{
-	Use:   "list",
-	Short: "List all accounts",
-	Long: `Display all accounts in table format with their hostnames, descriptions and status.
+func (a *app) accountListCmd() *cli.Command {
+	return &cli.Command{
+		Name:  "list",
+		Usage: "List all accounts",
+		Description: `Display all accounts in table format with their hostnames, descriptions and status.
 You can filter by status (active, inactive) or search by hostname, username or description.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		statusFilter, _ := cmd.Flags().GetString("status")
-		searchTerm, _ := cmd.Flags().GetString("search")
-		return withClient(cmd, func(c client.Client) error {
-			return listAccounts(cmd.Context(), c, cmd.OutOrStdout(), statusFilter, searchTerm)
-		})
-	},
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "status", Usage: "Filter by status (active or inactive)"},
+			&cli.StringFlag{Name: "search", Usage: "Search by username, hostname, or description"},
+		},
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			return a.withClient(ctx, func(c client.Client) error {
+				return listAccounts(ctx, c, stdout(cmd), cmd.String("status"), cmd.String("search"))
+			})
+		},
+	}
 }
 
-// accountShowCmd displays detailed information about a specific account.
-var accountShowCmd = &cobra.Command{
-	Use:   "show <id or hostname>",
-	Short: "Show detailed account information",
-	Long:  `Display full details of an account including assigned SSH keys.`,
-	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return withClient(cmd, func(c client.Client) error {
-			return showAccount(cmd.Context(), c, cmd.OutOrStdout(), args[0])
-		})
-	},
+func (a *app) accountShowCmd() *cli.Command {
+	return &cli.Command{
+		Name:         "show",
+		ArgsUsage:    "<id or hostname>",
+		Usage:        "Show detailed account information",
+		Description:  `Display full details of an account including assigned SSH keys.`,
+		ArgValidator: exactArgs(1),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			return a.withClient(ctx, func(c client.Client) error {
+				return showAccount(ctx, c, stdout(cmd), cmd.Args().First())
+			})
+		},
+	}
 }
 
-// accountCreateCmd creates a new account.
-var accountCreateCmd = &cobra.Command{
-	Use:   "create",
-	Short: "Create a new account",
-	Long: `Create a new account with username, hostname, port and an optional description.
+// secretFlags are the connector secret flags; verb prefixes their usage.
+func secretFlags(verb string) []cli.Flag {
+	return []cli.Flag{
+		&cli.StringMapFlag{Name: "secret", Usage: verb + "connector secret field as key=value (repeatable)"},
+		&cli.StringMapFlag{Name: "secret-file", Usage: verb + "connector secret field read from a file as key=path (repeatable)"},
+	}
+}
+
+func (a *app) accountCreateCmd() *cli.Command {
+	return &cli.Command{
+		Name:  "create",
+		Usage: "Create a new account",
+		Description: `Create a new account with username, hostname, port and an optional description.
 The connector's secret (for ssh: the private key) is passed with --secret key=value
 or --secret-file key=path.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		username, _ := cmd.Flags().GetString("username")
-		hostname, _ := cmd.Flags().GetString("hostname")
-		if username == "" || hostname == "" {
-			return fmt.Errorf("--username and --hostname are required")
-		}
-		port, _ := cmd.Flags().GetInt("port")
-		description, _ := cmd.Flags().GetString("description")
-		connectorKey, _ := cmd.Flags().GetString("connector")
-		secret, err := secretFromFlags(cmd)
-		if err != nil {
-			return err
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return createAccount(cmd.Context(), c, cmd.OutOrStdout(), username, hostname, port, description, connectorKey, secret)
-		})
-	},
+		ArgValidator: exactArgs(0),
+		Flags: append([]cli.Flag{
+			&cli.StringFlag{Name: "username", Aliases: []string{"u"}, Usage: "Username (required)"},
+			&cli.StringFlag{Name: "hostname", Usage: "Hostname or IP (required)"},
+			&cli.IntFlag{Name: "port", Value: 22, Usage: "Port"},
+			&cli.StringFlag{Name: "description", Aliases: []string{"d"}, Usage: "What this host is"},
+			&cli.StringFlag{Name: "connector", Value: "ssh", Usage: "Connector used to reach the host"},
+		}, secretFlags("")...),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			username, hostname := cmd.String("username"), cmd.String("hostname")
+			if username == "" || hostname == "" {
+				return fmt.Errorf("--username and --hostname are required")
+			}
+			secret, err := secretFromFlags(cmd)
+			if err != nil {
+				return err
+			}
+			return a.withClient(ctx, func(c client.Client) error {
+				return createAccount(ctx, c, stdout(cmd), username, hostname, cmd.Int("port"), cmd.String("description"), cmd.String("connector"), secret)
+			})
+		},
+	}
 }
 
-// accountUpdateCmd updates account properties.
-var accountUpdateCmd = &cobra.Command{
-	Use:   "update <id>",
-	Short: "Update account properties",
-	Long: `Update username, hostname, port, description or connector secret of an existing account.
+func (a *app) accountUpdateCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "update",
+		ArgsUsage: "<id>",
+		Usage:     "Update account properties",
+		Description: `Update username, hostname, port, description or connector secret of an existing account.
 Fields that are not given stay as they are.`,
-	Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseAccountID(args[0])
-		if err != nil {
-			return err
-		}
-		var changes accountChanges
-		flags := cmd.Flags()
-		if flags.Changed("username") {
-			v, _ := flags.GetString("username")
-			changes.Username = &v
-		}
-		if flags.Changed("hostname") {
-			v, _ := flags.GetString("hostname")
-			changes.Host = &v
-		}
-		if flags.Changed("port") {
-			v, _ := flags.GetInt("port")
-			changes.Port = &v
-		}
-		if flags.Changed("description") {
-			v, _ := flags.GetString("description")
-			changes.Description = &v
-		}
-		if changes.Secret, err = secretFromFlags(cmd); err != nil {
-			return err
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return updateAccount(cmd.Context(), c, cmd.OutOrStdout(), id, changes)
-		})
-	},
+		ArgValidator: exactArgs(1),
+		Flags: append([]cli.Flag{
+			&cli.StringFlag{Name: "username", Aliases: []string{"u"}, Usage: "Update username"},
+			&cli.StringFlag{Name: "hostname", Usage: "Update hostname"},
+			&cli.IntFlag{Name: "port", Value: 22, Usage: "Update port"},
+			&cli.StringFlag{Name: "description", Aliases: []string{"d"}, Usage: "Update description"},
+		}, secretFlags("Update ")...),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			id, err := parseAccountID(cmd.Args().First())
+			if err != nil {
+				return err
+			}
+			var changes accountChanges
+			if cmd.IsSet("username") {
+				changes.Username = new(cmd.String("username"))
+			}
+			if cmd.IsSet("hostname") {
+				changes.Host = new(cmd.String("hostname"))
+			}
+			if cmd.IsSet("port") {
+				changes.Port = new(cmd.Int("port"))
+			}
+			if cmd.IsSet("description") {
+				changes.Description = new(cmd.String("description"))
+			}
+			if changes.Secret, err = secretFromFlags(cmd); err != nil {
+				return err
+			}
+			return a.withClient(ctx, func(c client.Client) error {
+				return updateAccount(ctx, c, stdout(cmd), id, changes)
+			})
+		},
+	}
 }
 
-// accountEnableCmd enables an account (sets it to active).
-var accountEnableCmd = &cobra.Command{
-	Use:   "enable <id>",
-	Short: "Enable an account (set to active)",
-	Long:  `Enable an account by setting its status to active.`,
-	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseAccountID(args[0])
-		if err != nil {
-			return err
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return setAccountActive(cmd.Context(), c, cmd.OutOrStdout(), id, true)
-		})
-	},
+// accountActiveCmd enables or disables an account.
+func (a *app) accountActiveCmd(name, usage, description string, active bool) *cli.Command {
+	return &cli.Command{
+		Name:         name,
+		ArgsUsage:    "<id>",
+		Usage:        usage,
+		Description:  description,
+		ArgValidator: exactArgs(1),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			id, err := parseAccountID(cmd.Args().First())
+			if err != nil {
+				return err
+			}
+			return a.withClient(ctx, func(c client.Client) error {
+				return setAccountActive(ctx, c, stdout(cmd), id, active)
+			})
+		},
+	}
 }
 
-// accountDisableCmd disables an account (sets it to inactive).
-var accountDisableCmd = &cobra.Command{
-	Use:   "disable <id>",
-	Short: "Disable an account (set to inactive)",
-	Long:  `Disable an account by setting its status to inactive. Bulk deploys skip inactive accounts.`,
-	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseAccountID(args[0])
-		if err != nil {
-			return err
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return setAccountActive(cmd.Context(), c, cmd.OutOrStdout(), id, false)
-		})
-	},
-}
-
-// accountDeleteCmd deletes an account and retreats from its host.
-var accountDeleteCmd = &cobra.Command{
-	Use:   "delete <id>",
-	Short: "Delete an account and remove Keymaster from its host",
-	Long: `Delete an account. Keymaster's key and header are removed from the host's
+func (a *app) accountDeleteCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "delete",
+		ArgsUsage: "<id>",
+		Usage:     "Delete an account and remove Keymaster from its host",
+		Description: `Delete an account. Keymaster's key and header are removed from the host's
 authorized_keys first (other keys stay), then the account and its key
 assignments are deleted.
 
 If the host cannot be cleaned up the account is kept; use --force to delete it
 anyway (Keymaster's key then stays on the host). Use --yes to skip the prompt.`,
-	Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseAccountID(args[0])
-		if err != nil {
-			return err
-		}
-		force, _ := cmd.Flags().GetBool("force")
-		yes, _ := cmd.Flags().GetBool("yes")
-		return withClient(cmd, func(c client.Client) error {
-			return deleteAccountFromHost(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), id, force, yes)
-		})
-	},
+		ArgValidator: exactArgs(1),
+		Flags:        forceYesFlags(),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			id, err := parseAccountID(cmd.Args().First())
+			if err != nil {
+				return err
+			}
+			return a.withClient(ctx, func(c client.Client) error {
+				return deleteAccountFromHost(ctx, c, stdin(cmd), stdout(cmd), id, cmd.Bool("force"), cmd.Bool("yes"))
+			})
+		},
+	}
 }
 
-// accountAssignKeyCmd assigns a key to an account.
-var accountAssignKeyCmd = &cobra.Command{
-	Use:   "assign-key <account-id> <key-id>",
-	Short: "Assign a public key to an account",
-	Long: `Assign a public key (by ID) to an account. The key will be deployed
-to this account's authorized_keys file on next deploy.`,
-	Args: cobra.ExactArgs(2),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		accountID, keyID, err := parseLinkIDs(args)
-		if err != nil {
-			return err
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return assignKey(cmd.Context(), c, cmd.OutOrStdout(), accountID, keyID)
-		})
-	},
-}
-
-// accountUnassignKeyCmd unassigns a key from an account.
-var accountUnassignKeyCmd = &cobra.Command{
-	Use:   "unassign-key <account-id> <key-id>",
-	Short: "Unassign a public key from an account",
-	Long: `Remove the assignment of a public key from an account.
-The key will no longer be deployed to this account's authorized_keys.`,
-	Args: cobra.ExactArgs(2),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		accountID, keyID, err := parseLinkIDs(args)
-		if err != nil {
-			return err
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return unassignKey(cmd.Context(), c, cmd.OutOrStdout(), accountID, keyID)
-		})
-	},
+// accountLinkCmd assigns or unassigns a key with link.
+func (a *app) accountLinkCmd(name, usage, description string, link func(context.Context, client.Client, io.Writer, client.AccountId, client.PublicKeyId) error) *cli.Command {
+	return &cli.Command{
+		Name:         name,
+		ArgsUsage:    "<account-id> <key-id>",
+		Usage:        usage,
+		Description:  description,
+		ArgValidator: exactArgs(2),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			accountID, keyID, err := parseLinkIDs(cmd.Args().Slice())
+			if err != nil {
+				return err
+			}
+			return a.withClient(ctx, func(c client.Client) error {
+				return link(ctx, c, stdout(cmd), accountID, keyID)
+			})
+		},
+	}
 }
 
 func parseAccountID(s string) (client.AccountId, error) {
@@ -236,12 +244,10 @@ func parseLinkIDs(args []string) (client.AccountId, client.PublicKeyId, error) {
 
 // secretFromFlags merges --secret key=value and --secret-file key=path into
 // one connector secret map.
-func secretFromFlags(cmd *cobra.Command) (map[string]string, error) {
+func secretFromFlags(cmd *cli.Command) (map[string]string, error) {
 	secret := map[string]string{}
-	values, _ := cmd.Flags().GetStringToString("secret")
-	maps.Copy(secret, values)
-	files, _ := cmd.Flags().GetStringToString("secret-file")
-	for k, path := range files {
+	maps.Copy(secret, cmd.StringMap("secret"))
+	for k, path := range cmd.StringMap("secret-file") {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read secret file for %q: %w", k, err)
@@ -249,50 +255,4 @@ func secretFromFlags(cmd *cobra.Command) (map[string]string, error) {
 		secret[k] = string(data)
 	}
 	return secret, nil
-}
-
-// registerAccountCommands registers all account-related subcommands.
-func registerAccountCommands() {
-	accountCmd.AddCommand(accountListCmd)
-	accountCmd.AddCommand(accountShowCmd)
-	accountCmd.AddCommand(accountCreateCmd)
-	accountCmd.AddCommand(accountUpdateCmd)
-	accountCmd.AddCommand(accountEnableCmd)
-	accountCmd.AddCommand(accountDisableCmd)
-	accountCmd.AddCommand(accountDeleteCmd)
-	accountCmd.AddCommand(accountAssignKeyCmd)
-	accountCmd.AddCommand(accountUnassignKeyCmd)
-
-	// Setup flags for create (only if not already defined)
-	if accountCreateCmd.Flags().Lookup("username") == nil {
-		accountCreateCmd.Flags().StringP("username", "u", "", "Username (required)")
-		accountCreateCmd.Flags().String("hostname", "", "Hostname or IP (required)")
-		accountCreateCmd.Flags().Int("port", 22, "Port")
-		accountCreateCmd.Flags().StringP("description", "d", "", "What this host is")
-		accountCreateCmd.Flags().String("connector", "ssh", "Connector used to reach the host")
-		accountCreateCmd.Flags().StringToString("secret", nil, "Connector secret field as key=value (repeatable)")
-		accountCreateCmd.Flags().StringToString("secret-file", nil, "Connector secret field read from a file as key=path (repeatable)")
-	}
-
-	// Setup flags for update (only if not already defined)
-	if accountUpdateCmd.Flags().Lookup("hostname") == nil {
-		accountUpdateCmd.Flags().StringP("username", "u", "", "Update username")
-		accountUpdateCmd.Flags().String("hostname", "", "Update hostname")
-		accountUpdateCmd.Flags().Int("port", 22, "Update port")
-		accountUpdateCmd.Flags().StringP("description", "d", "", "Update description")
-		accountUpdateCmd.Flags().StringToString("secret", nil, "Update connector secret field as key=value (repeatable)")
-		accountUpdateCmd.Flags().StringToString("secret-file", nil, "Update connector secret field from a file as key=path (repeatable)")
-	}
-
-	// Setup flags for delete (only if not already defined)
-	if accountDeleteCmd.Flags().Lookup("force") == nil {
-		accountDeleteCmd.Flags().BoolP("force", "f", false, "Delete the account even if Keymaster cannot be removed from the host")
-		accountDeleteCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
-	}
-
-	// Setup flags for list (only if not already defined)
-	if accountListCmd.Flags().Lookup("status") == nil {
-		accountListCmd.Flags().String("status", "", "Filter by status (active or inactive)")
-		accountListCmd.Flags().String("search", "", "Search by username, hostname, or description")
-	}
 }

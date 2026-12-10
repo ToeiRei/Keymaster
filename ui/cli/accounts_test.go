@@ -21,10 +21,6 @@ import (
 )
 
 func TestOpenClientAuditReferrer(t *testing.T) {
-	previousConfig, previousReferrer := appConfig, auditReferrer
-	t.Cleanup(func() {
-		appConfig, auditReferrer = previousConfig, previousReferrer
-	})
 	for _, tc := range []struct {
 		name, referrer, want string
 	}{
@@ -33,12 +29,8 @@ func TestOpenClientAuditReferrer(t *testing.T) {
 		{name: "limited", referrer: strings.Repeat("x", 256), want: strings.Repeat("x", 255)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := NewRootCmd()
-			if err := root.PersistentFlags().Set("referrer", tc.referrer); err != nil {
-				t.Fatal(err)
-			}
-			appConfig = config.Config{Database: config.ConfigDatabase{Type: "sqlite", Dsn: filepath.Join(t.TempDir(), "audit.db")}}
-			c, err := openClient(root)
+			a := &app{cfg: config.Config{Database: config.ConfigDatabase{Type: "sqlite", Dsn: filepath.Join(t.TempDir(), "audit.db")}}, referrer: tc.referrer}
+			c, err := a.openClient()
 			if err != nil {
 				t.Fatal(err)
 			}

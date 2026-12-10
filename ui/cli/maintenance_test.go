@@ -90,20 +90,20 @@ func TestRotateAccountKey(t *testing.T) {
 }
 
 func TestMaintenanceCommands(t *testing.T) {
-	root := NewRootCmd()
+	root := newTestApp(t)
 	for _, name := range []string{"rotate-key", "backup", "restore", "migrate", "db-maintain"} {
 		c := findSubcommand(root, name)
 		if c == nil {
 			t.Errorf("%s should exist", name)
 		}
 	}
-	if findSubcommand(root, "rotate-key").Flags().Lookup("all") == nil {
+	if !hasFlag(findSubcommand(root, "rotate-key"), "all") {
 		t.Error("rotate-key needs --all")
 	}
-	if rc := findSubcommand(root, "restore"); rc.Flags().Lookup("full") == nil || rc.Flags().Lookup("yes") == nil {
+	if rc := findSubcommand(root, "restore"); !hasFlag(rc, "full", "yes") {
 		t.Error("restore needs --full and --yes")
 	}
-	if mc := findSubcommand(root, "migrate"); mc.Flags().Lookup("type") == nil || mc.Flags().Lookup("dsn") == nil {
+	if mc := findSubcommand(root, "migrate"); !hasFlag(mc, "type", "dsn") {
 		t.Error("migrate needs --type and --dsn")
 	}
 }

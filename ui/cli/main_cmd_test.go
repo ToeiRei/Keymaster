@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestNewRootCmd_RegistersSubcommandsAndVersion(t *testing.T) {
+func TestNewApp_RegistersSubcommandsAndVersion(t *testing.T) {
 	// Preserve globals
 	oldV := version
 	oldC := gitCommit
@@ -22,11 +22,7 @@ func TestNewRootCmd_RegistersSubcommandsAndVersion(t *testing.T) {
 		buildDate = oldD
 	}()
 
-	cmd := NewRootCmd()
-	if cmd == nil {
-		t.Fatalf("NewRootCmd returned nil")
-		return
-	}
+	cmd := newTestApp(t)
 
 	// Version should include our values
 	if !strings.Contains(cmd.Version, "v9.9.9") {
@@ -36,14 +32,7 @@ func TestNewRootCmd_RegistersSubcommandsAndVersion(t *testing.T) {
 	// Ensure common subcommands exist
 	names := []string{"deploy", "rotate-key", "audit", "version"}
 	for _, n := range names {
-		found := false
-		for _, c := range cmd.Commands() {
-			if c.Name() == n {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if cmd.Command(n) == nil {
 			t.Fatalf("expected subcommand %s to be registered", n)
 		}
 	}

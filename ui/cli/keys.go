@@ -13,166 +13,163 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/urfave/cli/v3"
 )
 
-// keyCmd is the root command for public key management operations.
-var keyCmd = &cobra.Command{
-	Use:   "key",
-	Short: "Manage SSH public keys (list, add, delete, set-expiry)",
-	Long: `The 'key' command group provides full public key management capabilities:
+func (a *app) keyCmd() *cli.Command {
+	return &cli.Command{
+		Name:  "key",
+		Usage: "Manage SSH public keys (list, add, delete, set-expiry)",
+		Description: `The 'key' command group provides full public key management capabilities:
   - List all public keys with status and metadata
   - View detailed key information
   - Add new public keys
   - Delete public keys
   - Set or clear key expiration dates
   - Enable/disable global deployment status`,
+		Commands: []*cli.Command{
+			a.keyListCmd(),
+			a.keyIDCmd("show", "Show detailed key information", `Display full details of a public key including accounts it's assigned to.`, showKey),
+			a.keyAddCmd(),
+			a.keyDeleteCmd(),
+			a.keySetExpiryCmd(),
+			a.keyIDCmd("enable-global", "Enable global deployment for a key", `Mark a key as global, so it will be deployed to all active accounts automatically.`, keyGlobal(true)),
+			a.keyIDCmd("disable-global", "Disable global deployment for a key", `Remove global status from a key, so it will only be deployed to explicitly assigned accounts.`, keyGlobal(false)),
+		},
+	}
 }
 
-// keyListCmd lists all public keys with optional filtering.
-var keyListCmd = &cobra.Command{
-	Use:   "list",
-	Short: "List all public keys",
-	Long: `Display all public keys in table format with their algorithms, comments, and status.
+func (a *app) keyListCmd() *cli.Command {
+	return &cli.Command{
+		Name:  "list",
+		Usage: "List all public keys",
+		Description: `Display all public keys in table format with their algorithms, comments, and status.
 You can filter by global status or search by comment/algorithm.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		globalFilter, _ := cmd.Flags().GetString("global")
-		searchTerm, _ := cmd.Flags().GetString("search")
-		return withClient(cmd, func(c client.Client) error {
-			return listKeys(cmd.Context(), c, cmd.OutOrStdout(), globalFilter, searchTerm)
-		})
-	},
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "global", Usage: "Filter by global status (yes or no)"},
+			&cli.StringFlag{Name: "search", Usage: "Search by comment or algorithm"},
+		},
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			return a.withClient(ctx, func(c client.Client) error {
+				return listKeys(ctx, c, stdout(cmd), cmd.String("global"), cmd.String("search"))
+			})
+		},
+	}
 }
 
-// keyShowCmd displays detailed information about a specific key.
-var keyShowCmd = &cobra.Command{
-	Use:   "show <id>",
-	Short: "Show detailed key information",
-	Long:  `Display full details of a public key including accounts it's assigned to.`,
-	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseKeyID(args[0])
-		if err != nil {
-			return err
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return showKey(cmd.Context(), c, cmd.OutOrStdout(), id)
-		})
-	},
-}
-
-// keyAddCmd adds a new public key.
-var keyAddCmd = &cobra.Command{
-	Use:   "add",
-	Short: "Add a new public key",
-	Long:  `Add a new SSH public key with algorithm, key data, and comment.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		algorithm, _ := cmd.Flags().GetString("algorithm")
-		keyData, _ := cmd.Flags().GetString("key-data")
-		comment, _ := cmd.Flags().GetString("comment")
-		isGlobal, _ := cmd.Flags().GetBool("global")
-		expiresStr, _ := cmd.Flags().GetString("expires")
-
-		if algorithm == "" {
-			return fmt.Errorf("--algorithm is required")
-		}
-		if keyData == "" {
-			return fmt.Errorf("--key-data is required")
-		}
-		if comment == "" {
-			return fmt.Errorf("--comment is required")
-		}
-		var expiresAt time.Time
-		if expiresStr != "" {
-			parsed, err := time.Parse("2006-01-02", expiresStr)
+// keyIDCmd runs fn on the key given by id.
+func (a *app) keyIDCmd(name, usage, description string, fn func(context.Context, client.Client, io.Writer, client.PublicKeyId) error) *cli.Command {
+	return &cli.Command{
+		Name:         name,
+		ArgsUsage:    "<id>",
+		Usage:        usage,
+		Description:  description,
+		ArgValidator: exactArgs(1),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			id, err := parseKeyID(cmd.Args().First())
 			if err != nil {
-				return fmt.Errorf("invalid expiry date format (use YYYY-MM-DD): %w", err)
+				return err
 			}
-			expiresAt = parsed
-		}
-
-		return withClient(cmd, func(c client.Client) error {
-			return addKey(cmd.Context(), c, cmd.OutOrStdout(), algorithm, keyData, comment, isGlobal, expiresAt)
-		})
-	},
+			return a.withClient(ctx, func(c client.Client) error {
+				return fn(ctx, c, stdout(cmd), id)
+			})
+		},
+	}
 }
 
-// keyDeleteCmd deletes a public key.
-var keyDeleteCmd = &cobra.Command{
-	Use:   "delete <id>",
-	Short: "Delete a public key",
-	Long:  `Delete a public key and remove it from all account assignments.`,
-	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseKeyID(args[0])
-		if err != nil {
-			return err
-		}
-		force, _ := cmd.Flags().GetBool("force")
-		return withClient(cmd, func(c client.Client) error {
-			return deleteKey(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), id, force)
-		})
-	},
+func keyGlobal(global bool) func(context.Context, client.Client, io.Writer, client.PublicKeyId) error {
+	return func(ctx context.Context, c client.Client, out io.Writer, id client.PublicKeyId) error {
+		return setKeyGlobal(ctx, c, out, id, global)
+	}
 }
 
-// keySetExpiryCmd sets or clears the expiration date for a key.
-var keySetExpiryCmd = &cobra.Command{
-	Use:   "set-expiry <id> <date>",
-	Short: "Set or clear key expiration date",
-	Long: `Set the expiration date for a key (format: YYYY-MM-DD) or use 'never' to clear expiration.
+func (a *app) keyAddCmd() *cli.Command {
+	return &cli.Command{
+		Name:         "add",
+		Usage:        "Add a new public key",
+		Description:  `Add a new SSH public key with algorithm, key data, and comment.`,
+		ArgValidator: exactArgs(0),
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "algorithm", Aliases: []string{"a"}, Usage: "Key algorithm (e.g., ssh-ed25519, ssh-rsa)", Required: true},
+			&cli.StringFlag{Name: "key-data", Aliases: []string{"k"}, Usage: "Base64-encoded key data", Required: true},
+			&cli.StringFlag{Name: "comment", Aliases: []string{"c"}, Usage: "Key comment/identifier", Required: true},
+			&cli.BoolFlag{Name: "global", Aliases: []string{"g"}, Usage: "Deploy to all accounts"},
+			&cli.StringFlag{Name: "expires", Usage: "Expiration date (YYYY-MM-DD)"},
+		},
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			algorithm, keyData, comment := cmd.String("algorithm"), cmd.String("key-data"), cmd.String("comment")
+			if algorithm == "" {
+				return fmt.Errorf("--algorithm is required")
+			}
+			if keyData == "" {
+				return fmt.Errorf("--key-data is required")
+			}
+			if comment == "" {
+				return fmt.Errorf("--comment is required")
+			}
+			var expiresAt time.Time
+			if expires := cmd.String("expires"); expires != "" {
+				parsed, err := time.Parse("2006-01-02", expires)
+				if err != nil {
+					return fmt.Errorf("invalid expiry date format (use YYYY-MM-DD): %w", err)
+				}
+				expiresAt = parsed
+			}
+			return a.withClient(ctx, func(c client.Client) error {
+				return addKey(ctx, c, stdout(cmd), algorithm, keyData, comment, cmd.Bool("global"), expiresAt)
+			})
+		},
+	}
+}
+
+func (a *app) keyDeleteCmd() *cli.Command {
+	return &cli.Command{
+		Name:         "delete",
+		ArgsUsage:    "<id>",
+		Usage:        "Delete a public key",
+		Description:  `Delete a public key and remove it from all account assignments.`,
+		ArgValidator: exactArgs(1),
+		Flags: []cli.Flag{
+			&cli.BoolFlag{Name: "force", Aliases: []string{"f"}, Usage: "Skip confirmation prompt"},
+		},
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			id, err := parseKeyID(cmd.Args().First())
+			if err != nil {
+				return err
+			}
+			return a.withClient(ctx, func(c client.Client) error {
+				return deleteKey(ctx, c, stdin(cmd), stdout(cmd), id, cmd.Bool("force"))
+			})
+		},
+	}
+}
+
+func (a *app) keySetExpiryCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "set-expiry",
+		ArgsUsage: "<id> <date>",
+		Usage:     "Set or clear key expiration date",
+		Description: `Set the expiration date for a key (format: YYYY-MM-DD) or use 'never' to clear expiration.
 Keys past their expiration date will not be deployed.`,
-	Args: cobra.ExactArgs(2),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseKeyID(args[0])
-		if err != nil {
-			return err
-		}
-		var expiresAt time.Time
-		if !strings.EqualFold(args[1], "never") {
-			expiresAt, err = time.Parse("2006-01-02", args[1])
+		ArgValidator: exactArgs(2),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			id, err := parseKeyID(cmd.Args().Get(0))
 			if err != nil {
-				return fmt.Errorf("invalid date format (use YYYY-MM-DD or 'never'): %w", err)
+				return err
 			}
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return setKeyExpiry(cmd.Context(), c, cmd.OutOrStdout(), id, expiresAt)
-		})
-	},
-}
-
-// keyEnableGlobalCmd enables global deployment for a key.
-var keyEnableGlobalCmd = &cobra.Command{
-	Use:   "enable-global <id>",
-	Short: "Enable global deployment for a key",
-	Long:  `Mark a key as global, so it will be deployed to all active accounts automatically.`,
-	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseKeyID(args[0])
-		if err != nil {
-			return err
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return setKeyGlobal(cmd.Context(), c, cmd.OutOrStdout(), id, true)
-		})
-	},
-}
-
-// keyDisableGlobalCmd disables global deployment for a key.
-var keyDisableGlobalCmd = &cobra.Command{
-	Use:   "disable-global <id>",
-	Short: "Disable global deployment for a key",
-	Long:  `Remove global status from a key, so it will only be deployed to explicitly assigned accounts.`,
-	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := parseKeyID(args[0])
-		if err != nil {
-			return err
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return setKeyGlobal(cmd.Context(), c, cmd.OutOrStdout(), id, false)
-		})
-	},
+			var expiresAt time.Time
+			if date := cmd.Args().Get(1); !strings.EqualFold(date, "never") {
+				expiresAt, err = time.Parse("2006-01-02", date)
+				if err != nil {
+					return fmt.Errorf("invalid date format (use YYYY-MM-DD or 'never'): %w", err)
+				}
+			}
+			return a.withClient(ctx, func(c client.Client) error {
+				return setKeyExpiry(ctx, c, stdout(cmd), id, expiresAt)
+			})
+		},
+	}
 }
 
 func parseKeyID(s string) (client.PublicKeyId, error) {
@@ -339,40 +336,6 @@ func setKeyGlobal(ctx context.Context, c client.Client, out io.Writer, id client
 		_, _ = fmt.Fprintf(out, "Key %d disabled from global deployment\n", id)
 	}
 	return nil
-}
-
-// registerKeyCommands registers all key-related subcommands.
-func registerKeyCommands() {
-	keyCmd.AddCommand(keyListCmd)
-	keyCmd.AddCommand(keyShowCmd)
-	keyCmd.AddCommand(keyAddCmd)
-	keyCmd.AddCommand(keyDeleteCmd)
-	keyCmd.AddCommand(keySetExpiryCmd)
-	keyCmd.AddCommand(keyEnableGlobalCmd)
-	keyCmd.AddCommand(keyDisableGlobalCmd)
-
-	// Setup flags for add (only if not already defined)
-	if keyAddCmd.Flags().Lookup("algorithm") == nil {
-		keyAddCmd.Flags().StringP("algorithm", "a", "", "Key algorithm (e.g., ssh-ed25519, ssh-rsa) (required)")
-		keyAddCmd.Flags().StringP("key-data", "k", "", "Base64-encoded key data (required)")
-		keyAddCmd.Flags().StringP("comment", "c", "", "Key comment/identifier (required)")
-		keyAddCmd.Flags().BoolP("global", "g", false, "Deploy to all accounts")
-		keyAddCmd.Flags().String("expires", "", "Expiration date (YYYY-MM-DD)")
-		_ = keyAddCmd.MarkFlagRequired("algorithm")
-		_ = keyAddCmd.MarkFlagRequired("key-data")
-		_ = keyAddCmd.MarkFlagRequired("comment")
-	}
-
-	// Setup flags for delete (only if not already defined)
-	if keyDeleteCmd.Flags().Lookup("force") == nil {
-		keyDeleteCmd.Flags().BoolP("force", "f", false, "Skip confirmation prompt")
-	}
-
-	// Setup flags for list (only if not already defined)
-	if keyListCmd.Flags().Lookup("global") == nil {
-		keyListCmd.Flags().String("global", "", "Filter by global status (yes or no)")
-		keyListCmd.Flags().String("search", "", "Search by comment or algorithm")
-	}
 }
 
 // truncateString truncates a string to maxLen characters, adding "..." if truncated.

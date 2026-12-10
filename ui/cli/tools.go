@@ -12,28 +12,30 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/util/sshkey"
+	"github.com/urfave/cli/v3"
 )
 
-// showKeysCmd represents the 'show-keys' command.
-var showKeysCmd = &cobra.Command{
-	Use:   "show-keys <account>",
-	Short: "Show which public keys an account would receive on deploy",
-	Long: `Prints the active public keys (linked and global) that a deploy would write for
+func (a *app) showKeysCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "show-keys",
+		ArgsUsage: "<account>",
+		Usage:     "Show which public keys an account would receive on deploy",
+		Description: `Prints the active public keys (linked and global) that a deploy would write for
 the account, in authorized_keys format. The account is an id, host or user@host.
 Connector-specific content such as the Keymaster header is not included.`,
-	Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return withClient(cmd, func(c client.Client) error {
-			acc, err := findAccount(cmd.Context(), c, args[0])
-			if err != nil {
-				return err
-			}
-			return showAccountKeys(cmd.Context(), c, cmd.OutOrStdout(), acc.Id, time.Now())
-		})
-	},
+		ArgValidator: exactArgs(1),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			return a.withClient(ctx, func(c client.Client) error {
+				acc, err := findAccount(ctx, c, cmd.Args().First())
+				if err != nil {
+					return err
+				}
+				return showAccountKeys(ctx, c, stdout(cmd), acc.Id, time.Now())
+			})
+		},
+	}
 }
 
 // showAccountKeys prints the account's non-expired keys, one per line.
@@ -51,28 +53,30 @@ func showAccountKeys(ctx context.Context, c client.Client, out io.Writer, id cli
 	return nil
 }
 
-// importCmd represents the 'import' command.
-var importCmd = &cobra.Command{
-	Use:   "import <authorized_keys_file>",
-	Short: "Import public keys from an authorized_keys file",
-	Long: `Reads a standard authorized_keys file and imports its public keys. Lines without
+func (a *app) importCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "import",
+		ArgsUsage: "<authorized_keys_file>",
+		Usage:     "Import public keys from an authorized_keys file",
+		Description: `Reads a standard authorized_keys file and imports its public keys. Lines without
 a comment, invalid lines and keys whose comment already exists are skipped.
 Use '-' to read from stdin.`,
-	Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		r := cmd.InOrStdin()
-		if args[0] != "-" {
-			f, err := os.Open(args[0])
-			if err != nil {
-				return err
+		ArgValidator: exactArgs(1),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			r := stdin(cmd)
+			if name := cmd.Args().First(); name != "-" {
+				f, err := os.Open(name)
+				if err != nil {
+					return err
+				}
+				defer func() { _ = f.Close() }()
+				r = f
 			}
-			defer func() { _ = f.Close() }()
-			r = f
-		}
-		return withClient(cmd, func(c client.Client) error {
-			return importAuthorizedKeys(cmd.Context(), c, r, cmd.OutOrStdout())
-		})
-	},
+			return a.withClient(ctx, func(c client.Client) error {
+				return importAuthorizedKeys(ctx, c, r, stdout(cmd))
+			})
+		},
+	}
 }
 
 // importAuthorizedKeys imports every usable line of an authorized_keys stream.
@@ -110,36 +114,40 @@ func importAuthorizedKeys(ctx context.Context, c client.Client, r io.Reader, out
 	return nil
 }
 
-// exportSSHConfigCmd represents the 'export-ssh-client-config' command.
-var exportSSHConfigCmd = &cobra.Command{
-	Use:   "export-ssh-client-config [output-file]",
-	Short: "Export SSH config from active accounts",
-	Long: `Generates an SSH config file with a Host entry for every active account.
+func (a *app) exportSSHConfigCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "export-ssh-client-config",
+		ArgsUsage: "[output-file]",
+		Usage:     "Export SSH config from active accounts",
+		Description: `Generates an SSH config file with a Host entry for every active account.
 The alias is user-host with dots replaced by dashes. Prints to stdout when no
 output file is given.`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return withClient(cmd, func(c client.Client) error {
-			accounts, err := activeAccounts(c)(cmd.Context())
-			if err != nil {
-				return err
-			}
-			if len(accounts) == 0 {
-				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No active accounts to export.")
+		ArgValidator: argsRange(0, 1),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			out := stdout(cmd)
+			return a.withClient(ctx, func(c client.Client) error {
+				accounts, err := activeAccounts(c)(ctx)
+				if err != nil {
+					return err
+				}
+				if len(accounts) == 0 {
+					_, _ = fmt.Fprintln(out, "No active accounts to export.")
+					return nil
+				}
+				config := renderSSHConfig(accounts, time.Now())
+				file := cmd.Args().First()
+				if file == "" {
+					_, err = fmt.Fprint(out, config)
+					return err
+				}
+				if err := os.WriteFile(file, []byte(config), 0o644); err != nil {
+					return err
+				}
+				_, _ = fmt.Fprintf(out, "SSH config written to %s\n", file)
 				return nil
-			}
-			config := renderSSHConfig(accounts, time.Now())
-			if len(args) == 0 {
-				_, err = fmt.Fprint(cmd.OutOrStdout(), config)
-				return err
-			}
-			if err := os.WriteFile(args[0], []byte(config), 0o644); err != nil {
-				return err
-			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "SSH config written to %s\n", args[0])
-			return nil
-		})
-	},
+			})
+		},
+	}
 }
 
 // renderSSHConfig builds an ssh_config with one Host block per account.

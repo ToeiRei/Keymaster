@@ -13,12 +13,13 @@ import (
 	"strings"
 	"time"
 
+	stdlog "log"
+
 	"github.com/klauspost/compress/zstd"
-	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/config"
-	stdlog "log"
+	"github.com/urfave/cli/v3"
 )
 
 // printAccountProgress prints connector progress lines until progress is closed.
@@ -51,42 +52,48 @@ func rotateAccountKey(ctx context.Context, c client.Client, in io.Reader, out io
 	return nil
 }
 
-// rotateKeyCmd represents the 'rotate-key' command.
-var rotateKeyCmd = &cobra.Command{
-	Use:   "rotate-key <account>",
-	Short: "Rotate the key Keymaster uses to reach an account",
-	Long: `Generates a new key pair for the account (id, host or user@host), installs it
+func (a *app) rotateKeyCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "rotate-key",
+		ArgsUsage: "<account>",
+		Usage:     "Rotate the key Keymaster uses to reach an account",
+		Description: `Generates a new key pair for the account (id, host or user@host), installs it
 on the host, verifies that it can log in and only then replaces the stored key.
 If anything fails the host and the stored key stay as they were.
 
 Use --all to rotate every active account; failures do not stop the others.`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		all, _ := cmd.Flags().GetBool("all")
-		if all == (len(args) == 1) {
-			return errors.New("specify exactly one of <account> or --all")
-		}
-		return withClient(cmd, func(c client.Client) error {
-			accounts, err := selectAccounts(cmd.Context(), c, args, activeAccounts(c))
-			if err != nil {
-				return err
+		ArgValidator: argsRange(0, 1),
+		Flags: []cli.Flag{
+			&cli.BoolFlag{Name: "all", Usage: "Rotate the key of every active account"},
+		},
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			args := cmd.Args().Slice()
+			if cmd.Bool("all") == (len(args) == 1) {
+				return errors.New("specify exactly one of <account> or --all")
 			}
-			failed := 0
-			for _, account := range accounts {
-				if err := rotateAccountKey(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), account); err != nil {
-					if len(accounts) == 1 {
-						return err
-					}
-					failed++
-					_, _ = fmt.Fprintln(cmd.OutOrStdout(), err)
+			out := stdout(cmd)
+			return a.withClient(ctx, func(c client.Client) error {
+				accounts, err := selectAccounts(ctx, c, args, activeAccounts(c))
+				if err != nil {
+					return err
 				}
-			}
-			if failed > 0 {
-				return fmt.Errorf("%d of %d accounts failed", failed, len(accounts))
-			}
-			return nil
-		})
-	},
+				failed := 0
+				for _, account := range accounts {
+					if err := rotateAccountKey(ctx, c, stdin(cmd), out, account); err != nil {
+						if len(accounts) == 1 {
+							return err
+						}
+						failed++
+						_, _ = fmt.Fprintln(out, err)
+					}
+				}
+				if failed > 0 {
+					return fmt.Errorf("%d of %d accounts failed", failed, len(accounts))
+				}
+				return nil
+			})
+		},
+	}
 }
 
 // backupFileName returns the output file for a backup, defaulting to a dated name.
@@ -123,136 +130,133 @@ func readBackup(ctx context.Context, c client.Client, r io.Reader, full bool) er
 	return c.ImportData(ctx, zr, full)
 }
 
-// backupCmd represents the 'backup' command.
-var backupCmd = &cobra.Command{
-	Use:   "backup [output-file]",
-	Short: "Create a compressed (zstd) JSON backup of the database",
-	Long: `Writes a backup of the database: all keys, accounts (including their connector secrets) and links into a
+func (a *app) backupCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "backup",
+		ArgsUsage: "[output-file]",
+		Usage:     "Create a compressed (zstd) JSON backup of the database",
+		Description: `Writes a backup of the database: all keys, accounts (including their connector secrets) and links into a
 single Zstandard-compressed JSON file. The audit log is not included.
 Keep the file safe: it contains the private keys Keymaster uses to reach your hosts.
 
 If no output file is given, keymaster-backup-YYYY-MM-DD.json.zst is used; '.zst'
 is appended to a given name if missing.`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		outputFile := backupFileName(args, time.Now())
-		return withClient(cmd, func(c client.Client) error {
-			var buf bytes.Buffer
-			if err := writeBackup(cmd.Context(), c, &buf); err != nil {
-				return fmt.Errorf("backup failed: %w", err)
-			}
-			// 0600: the backup contains private keys
-			if err := os.WriteFile(outputFile, buf.Bytes(), 0o600); err != nil {
-				return fmt.Errorf("could not write backup: %w", err)
-			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Backup written to %s\n", outputFile)
-			return nil
-		})
-	},
+		ArgValidator: argsRange(0, 1),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			outputFile := backupFileName(cmd.Args().Slice(), time.Now())
+			return a.withClient(ctx, func(c client.Client) error {
+				var buf bytes.Buffer
+				if err := writeBackup(ctx, c, &buf); err != nil {
+					return fmt.Errorf("backup failed: %w", err)
+				}
+				// 0600: the backup contains private keys
+				if err := os.WriteFile(outputFile, buf.Bytes(), 0o600); err != nil {
+					return fmt.Errorf("could not write backup: %w", err)
+				}
+				_, _ = fmt.Fprintf(stdout(cmd), "Backup written to %s\n", outputFile)
+				return nil
+			})
+		},
+	}
 }
 
-// restoreCmd represents the 'restore' command.
-var restoreCmd = &cobra.Command{
-	Use:   "restore <backup-file.zst>",
-	Short: "Restore the database from a compressed JSON backup",
-	Long: `Restores the database from a backup written by 'keymaster backup' (restore).
+func (a *app) restoreCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "restore",
+		ArgsUsage: "<backup-file.zst>",
+		Usage:     "Restore the database from a compressed JSON backup",
+		Description: `Restores the database from a backup written by 'keymaster backup' (restore).
 
 By default only data that does not exist yet is added (keys by algorithm and
 data, accounts by user and host); existing data is kept. With --full all existing keys,
 accounts and links are wiped first. This cannot be undone.`,
-	Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		full, _ := cmd.Flags().GetBool("full")
-		yes, _ := cmd.Flags().GetBool("yes")
-		out := cmd.OutOrStdout()
+		ArgValidator: exactArgs(1),
+		Flags: []cli.Flag{
+			&cli.BoolFlag{Name: "full", Usage: "Perform a full, destructive restore (wipes all existing data first)"},
+			&cli.BoolFlag{Name: "yes", Aliases: []string{"y"}, Usage: "Skip confirmation prompt"},
+		},
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			full := cmd.Bool("full")
+			out := stdout(cmd)
 
-		f, err := os.Open(args[0])
-		if err != nil {
-			return fmt.Errorf("could not open backup: %w", err)
-		}
-		defer func() { _ = f.Close() }()
+			f, err := os.Open(cmd.Args().First())
+			if err != nil {
+				return fmt.Errorf("could not open backup: %w", err)
+			}
+			defer func() { _ = f.Close() }()
 
-		if full && !yes {
-			_, _ = fmt.Fprint(out, "This wipes all existing keys, accounts and links. Continue? (yes/no): ")
-			if !strings.EqualFold(newTerminalRequester(cmd.InOrStdin(), out).readLine(), "yes") {
-				_, _ = fmt.Fprintln(out, "Restore cancelled.")
+			if full && !cmd.Bool("yes") {
+				_, _ = fmt.Fprint(out, "This wipes all existing keys, accounts and links. Continue? (yes/no): ")
+				if !strings.EqualFold(newTerminalRequester(stdin(cmd), out).readLine(), "yes") {
+					_, _ = fmt.Fprintln(out, "Restore cancelled.")
+					return nil
+				}
+			}
+
+			return a.withClient(ctx, func(c client.Client) error {
+				if err := readBackup(ctx, c, f, full); err != nil {
+					return fmt.Errorf("restore failed: %w", err)
+				}
+				_, _ = fmt.Fprintln(out, "Restore completed.")
 				return nil
-			}
-		}
-
-		return withClient(cmd, func(c client.Client) error {
-			if err := readBackup(cmd.Context(), c, f, full); err != nil {
-				return fmt.Errorf("restore failed: %w", err)
-			}
-			_, _ = fmt.Fprintln(out, "Restore completed.")
-			return nil
-		})
-	},
+			})
+		},
+	}
 }
 
-// migrateCmd represents the 'migrate' command.
-var migrateCmd = &cobra.Command{
-	Use:   "migrate --type <db-type> --dsn <target-dsn>",
-	Short: "Copy the current database into a new one",
-	Long: `Migrates the database (migrate): exports everything from the configured database and restores it into the target
+func (a *app) migrateCmd() *cli.Command {
+	return &cli.Command{
+		Name:  "migrate",
+		Usage: "Copy the current database into a new one",
+		Description: `Migrates the database (migrate): exports everything from the configured database and restores it into the target
 database given by --type and --dsn. The target's schema is created as needed and
 its keys, accounts and links are replaced (as with 'restore --full').
 Afterwards, point your configuration at the new database.`,
-	Args: cobra.NoArgs,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		targetType, _ := cmd.Flags().GetString("type")
-		targetDsn, _ := cmd.Flags().GetString("dsn")
-		if targetType == "" || targetDsn == "" {
-			return errors.New("both --type and --dsn are required")
-		}
-		return withClient(cmd, func(source client.Client) error {
-			var buf bytes.Buffer
-			if err := source.ExportData(cmd.Context(), &buf); err != nil {
-				return fmt.Errorf("could not export the current database: %w", err)
+		ArgValidator: exactArgs(0),
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "type", Usage: "Target database type (" + strings.Join(config.DatabaseTypes, ", ") + ")"},
+			&cli.StringFlag{Name: "dsn", Usage: "Target database DSN"},
+		},
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			target := config.Config{Database: config.ConfigDatabase{Type: cmd.String("type"), Dsn: cmd.String("dsn")}}
+			if target.Database.Type == "" || target.Database.Dsn == "" {
+				return errors.New("both --type and --dsn are required")
 			}
+			return a.withClient(ctx, func(source client.Client) error {
+				var buf bytes.Buffer
+				if err := source.ExportData(ctx, &buf); err != nil {
+					return fmt.Errorf("could not export the current database: %w", err)
+				}
 
-			target, err := bun.NewBunClient(config.Config{Database: config.ConfigDatabase{Type: targetType, Dsn: targetDsn}}, stdlog.New(io.Discard, "", 0), cliAuditReferrer())
-			if err != nil {
-				return fmt.Errorf("could not open the target database: %w", err)
-			}
-			defer func() { _ = target.Close(cmd.Context()) }()
+				dst, err := bun.NewBunClient(target, stdlog.New(io.Discard, "", 0), a.auditReferrer())
+				if err != nil {
+					return fmt.Errorf("could not open the target database: %w", err)
+				}
+				defer func() { _ = dst.Close(ctx) }()
 
-			if err := target.ImportData(cmd.Context(), &buf, true); err != nil {
-				return fmt.Errorf("could not import into the target database: %w", err)
-			}
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Migration completed. Update your configuration to use the new database.")
-			return nil
-		})
-	},
+				if err := dst.ImportData(ctx, &buf, true); err != nil {
+					return fmt.Errorf("could not import into the target database: %w", err)
+				}
+				_, _ = fmt.Fprintln(stdout(cmd), "Migration completed. Update your configuration to use the new database.")
+				return nil
+			})
+		},
+	}
 }
 
-// dbMaintainCmd represents the 'db-maintain' command.
-var dbMaintainCmd = &cobra.Command{
-	Use:   "db-maintain",
-	Short: "Run database maintenance (VACUUM/OPTIMIZE) for the configured DB",
-	Args:  cobra.NoArgs,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return withClient(cmd, func(c client.Client) error {
-			if err := c.MaintainDatabase(cmd.Context()); err != nil {
-				return fmt.Errorf("maintenance failed: %w", err)
-			}
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Maintenance completed successfully")
-			return nil
-		})
-	},
-}
-
-// registerMaintenanceCommands defines maintenance command flags.
-func registerMaintenanceCommands() {
-	if rotateKeyCmd.Flags().Lookup("all") == nil {
-		rotateKeyCmd.Flags().Bool("all", false, "Rotate the key of every active account")
-	}
-	if restoreCmd.Flags().Lookup("full") == nil {
-		restoreCmd.Flags().Bool("full", false, "Perform a full, destructive restore (wipes all existing data first)")
-		restoreCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
-	}
-	if migrateCmd.Flags().Lookup("type") == nil {
-		migrateCmd.Flags().String("type", "", "Target database type (sqlite, postgres, mysql)")
-		migrateCmd.Flags().String("dsn", "", "Target database DSN")
+func (a *app) dbMaintainCmd() *cli.Command {
+	return &cli.Command{
+		Name:         "db-maintain",
+		Usage:        "Run database maintenance (VACUUM/OPTIMIZE) for the configured DB",
+		ArgValidator: exactArgs(0),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			return a.withClient(ctx, func(c client.Client) error {
+				if err := c.MaintainDatabase(ctx); err != nil {
+					return fmt.Errorf("maintenance failed: %w", err)
+				}
+				_, _ = fmt.Fprintln(stdout(cmd), "Maintenance completed successfully")
+				return nil
+			})
+		},
 	}
 }

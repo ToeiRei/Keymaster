@@ -11,44 +11,42 @@ import (
 	"os"
 	"time"
 
-	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/urfave/cli/v3"
 )
 
-var transferCmd = &cobra.Command{
-	Use:   "transfer",
-	Short: "Transfer an account to another Keymaster instance",
-	Long:  "Create a temporary private key for transfer to another instance.",
-}
-
-var transferCreateCmd = &cobra.Command{
-	Use:   "create <account>",
-	Short: "Create a one-time transfer key and deactivate the account",
-	Long: `Install a temporary key and deactivate the account on this instance.
+func (a *app) transferCmd() *cli.Command {
+	return &cli.Command{
+		Name:        "transfer",
+		Usage:       "Transfer an account to another Keymaster instance",
+		Description: "Create a temporary private key for transfer to another instance.",
+		Commands: []*cli.Command{{
+			Name:      "create",
+			ArgsUsage: "<account>",
+			Usage:     "Create a one-time transfer key and deactivate the account",
+			Description: `Install a temporary key and deactivate the account on this instance.
 Use the private key to add the same account on the receiving instance. The
 key grants access to the host: transfer it securely and remove any saved copy
 after onboarding. The receiving instance replaces it with its own key.
 
 The key expires on the host after --ttl (default 24h, at most 720h).
 The private key is written to stdout, or to a new file with --out.`,
-	Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		path, err := cmd.Flags().GetString("out")
-		if err != nil {
-			return err
-		}
-		ttl, err := cmd.Flags().GetDuration("ttl")
-		if err != nil {
-			return err
-		}
-		return withClient(cmd, func(c client.Client) error {
-			account, err := findAccount(cmd.Context(), c, args[0])
-			if err != nil {
-				return err
-			}
-			return exportTransferKey(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), account, ttl, path)
-		})
-	},
+			ArgValidator: exactArgs(1),
+			Flags: []cli.Flag{
+				&cli.StringFlag{Name: "out", Aliases: []string{"o"}, Usage: "Write the private key to a new file"},
+				&cli.DurationFlag{Name: "ttl", Value: client.DefaultTransferTTL, Usage: "How long the transfer key stays valid on the host"},
+			},
+			Action: func(ctx context.Context, cmd *cli.Command) error {
+				return a.withClient(ctx, func(c client.Client) error {
+					account, err := findAccount(ctx, c, cmd.Args().First())
+					if err != nil {
+						return err
+					}
+					return exportTransferKey(ctx, c, stdin(cmd), stdout(cmd), stderr(cmd), account, cmd.Duration("ttl"), cmd.String("out"))
+				})
+			},
+		}},
+	}
 }
 
 type syncedTransferFile struct{ *os.File }
@@ -93,15 +91,4 @@ func exportTransferKey(ctx context.Context, c client.Client, in io.Reader, out, 
 	}
 	_, err = fmt.Fprintln(status, "Account deactivated. Transfer the private key securely and use it to add the account on the receiving instance.")
 	return err
-}
-
-func registerTransferCommands() {
-	if transferCreateCmd.Flags().Lookup("out") == nil {
-		transferCreateCmd.Flags().StringP("out", "o", "", "Write the private key to a new file")
-	}
-	if transferCreateCmd.Flags().Lookup("ttl") == nil {
-		transferCreateCmd.Flags().Duration("ttl", client.DefaultTransferTTL, "How long the transfer key stays valid on the host")
-	}
-	applyDefaultFlags(transferCreateCmd)
-	transferCmd.AddCommand(transferCreateCmd)
 }

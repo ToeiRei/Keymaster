@@ -9,8 +9,8 @@ import (
 	"io"
 	"sort"
 
-	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/urfave/cli/v3"
 )
 
 // accountsOperation is client.Client's DeployAccounts / VerifyAccounts.
@@ -62,66 +62,79 @@ func runAccountsOperation(ctx context.Context, in io.Reader, out io.Writer, op a
 	return nil
 }
 
-// deployCmd represents the 'deploy' command.
-var deployCmd = &cobra.Command{
-	Use:   "deploy [user@host]",
-	Short: "Deploy authorized_keys to one or all hosts",
-	Long: `Renders the authorized_keys file from the database state and deploys it.
+func (a *app) deployCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "deploy",
+		ArgsUsage: "[user@host]",
+		Usage:     "Deploy authorized_keys to one or all hosts",
+		Description: `Renders the authorized_keys file from the database state and deploys it.
 If an account (id, host or user@host) is specified, deploys only to that account.
 If no account is specified, deploys to all active accounts that have pending changes.`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return withClient(cmd, func(c client.Client) error {
-			accounts, err := selectAccounts(cmd.Context(), c, args, c.ListAccountsDirty)
-			if err != nil {
-				return err
-			}
-			return runAccountsOperation(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), c.DeployAccounts, accounts, "deployed", "deploy failed")
-		})
-	},
+		ArgValidator: argsRange(0, 1),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			return a.withClient(ctx, func(c client.Client) error {
+				accounts, err := selectAccounts(ctx, c, cmd.Args().Slice(), c.ListAccountsDirty)
+				if err != nil {
+					return err
+				}
+				return runAccountsOperation(ctx, stdin(cmd), stdout(cmd), c.DeployAccounts, accounts, "deployed", "deploy failed")
+			})
+		},
+	}
 }
 
-// auditCmd represents the 'audit' command.
-var auditCmd = &cobra.Command{
-	Use:   "audit [user@host]",
-	Short: "Audit hosts for configuration drift",
-	Long: `Connects to the active hosts and verifies that their deployed authorized_keys
+func (a *app) auditCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "audit",
+		ArgsUsage: "[user@host]",
+		Usage:     "Audit hosts for configuration drift",
+		Description: `Connects to the active hosts and verifies that their deployed authorized_keys
 content matches the configuration stored in the database, detecting any drift.
 If an account (id, host or user@host) is specified, only that account is audited.`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return withClient(cmd, func(c client.Client) error {
-			accounts, err := selectAccounts(cmd.Context(), c, args, activeAccounts(c))
-			if err != nil {
-				return err
-			}
-			return runAccountsOperation(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), c.VerifyAccounts, accounts, "in sync", "drift detected")
-		})
-	},
+		ArgValidator: argsRange(0, 1),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			return a.withClient(ctx, func(c client.Client) error {
+				accounts, err := selectAccounts(ctx, c, cmd.Args().Slice(), activeAccounts(c))
+				if err != nil {
+					return err
+				}
+				return runAccountsOperation(ctx, stdin(cmd), stdout(cmd), c.VerifyAccounts, accounts, "in sync", "drift detected")
+			})
+		},
+	}
 }
 
-// decommissionCmd represents the 'decommission' command.
-var decommissionCmd = &cobra.Command{
-	Use:   "decommission <account>",
-	Short: "Remove Keymaster from a host and delete its account",
-	Long: `Removes Keymaster's SSH access from the host (its key and header in
+// forceYesFlags are the flags of commands that delete an account.
+func forceYesFlags() []cli.Flag {
+	return []cli.Flag{
+		&cli.BoolFlag{Name: "force", Aliases: []string{"f"}, Usage: "Delete the account even if Keymaster cannot be removed from the host"},
+		&cli.BoolFlag{Name: "yes", Aliases: []string{"y"}, Usage: "Skip confirmation prompt"},
+	}
+}
+
+func (a *app) decommissionCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "decommission",
+		ArgsUsage: "<account>",
+		Usage:     "Remove Keymaster from a host and delete its account",
+		Description: `Removes Keymaster's SSH access from the host (its key and header in
 authorized_keys; other keys stay) and then deletes the account. The account is an id, host or user@host.
 This is the same as 'account delete'.
 
 If the host cannot be cleaned up the account is kept; use --force to delete it
 anyway. Use --yes to skip the prompt.`,
-	Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		force, _ := cmd.Flags().GetBool("force")
-		yes, _ := cmd.Flags().GetBool("yes")
-		return withClient(cmd, func(c client.Client) error {
-			acc, err := findAccount(cmd.Context(), c, args[0])
-			if err != nil {
-				return err
-			}
-			return deleteAccountFromHost(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), acc.Id, force, yes)
-		})
-	},
+		ArgValidator: exactArgs(1),
+		Flags:        forceYesFlags(),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			return a.withClient(ctx, func(c client.Client) error {
+				acc, err := findAccount(ctx, c, cmd.Args().First())
+				if err != nil {
+					return err
+				}
+				return deleteAccountFromHost(ctx, c, stdin(cmd), stdout(cmd), acc.Id, cmd.Bool("force"), cmd.Bool("yes"))
+			})
+		},
+	}
 }
 
 func activeAccounts(c client.Client) func(context.Context) ([]client.Account, error) {
@@ -151,12 +164,4 @@ func selectAccounts(ctx context.Context, c client.Client, args []string, fallbac
 		return []client.Account{acc}, nil
 	}
 	return fallback(ctx)
-}
-
-// registerOperationCommands defines operation command flags.
-func registerOperationCommands() {
-	if decommissionCmd.Flags().Lookup("force") == nil {
-		decommissionCmd.Flags().BoolP("force", "f", false, "Delete the account even if Keymaster cannot be removed from the host")
-		decommissionCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
-	}
 }

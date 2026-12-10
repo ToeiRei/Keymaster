@@ -60,12 +60,8 @@ var owned = []ownership{
 		[]string{mod + "ui/tui"},
 	},
 	{
-		[]string{"github.com/spf13/cobra"},
+		[]string{"github.com/urfave/cli"},
 		[]string{mod + "ui/cli"},
-	},
-	{
-		[]string{"github.com/spf13/pflag", "github.com/spf13/viper"},
-		[]string{mod + "ui/cli", mod + "config"},
 	},
 }
 

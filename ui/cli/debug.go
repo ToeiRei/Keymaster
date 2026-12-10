@@ -3,57 +3,51 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 package cli
 
-// TODO: consider removal: OWNER_APPROVAL_REQUIRED
-// Candidate: CLI debug command used for local diagnostics. Confirm owner before deleting.
-
 import (
-	"encoding/json"
+	"context"
+	"fmt"
 	"os"
 	"strings"
 
-	log "github.com/charmbracelet/log"
-
-	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
-	"github.com/spf13/viper"
+	"github.com/urfave/cli/v3"
 )
 
-var debugCmd = &cobra.Command{
-	Use:   "debug",
-	Short: "Dump debug information about config, env, flags and settings",
-	Run: func(cmd *cobra.Command, args []string) {
-		log.Info("--- KEYMASTER DEBUG ---")
-		// Config file used
-		used := viper.ConfigFileUsed()
-		log.Infof("Config file used: %s", used)
-
-		// Viper settings
-		settings := viper.AllSettings()
-		b, err := json.MarshalIndent(settings, "", "  ")
-		if err != nil {
-			log.Errorf("could not marshal viper settings: %v", err)
-		} else {
-			log.Info("-- viper.AllSettings() --")
-			log.Info(string(b))
-		}
-
-		// Flags
-		log.Info("-- flags --")
-		cmd.Flags().VisitAll(func(f *pflag.Flag) {
-			val := f.Value.String()
-			log.Infof("%s = %s", f.Name, val)
-		})
-
-		// Environment variables of interest
-		log.Info("-- environment (KEYMASTER_*, KEYMASTER, CONFIG*) --")
-		for _, e := range os.Environ() {
-			if strings.HasPrefix(e, "KEYMASTER_") || strings.HasPrefix(e, "KEYMASTER") || strings.HasPrefix(e, "CONFIG") {
-				log.Info(e)
+func (a *app) debugCmd() *cli.Command {
+	return &cli.Command{
+		Name:         "debug",
+		Usage:        "Dump debug information about config, env, flags and settings",
+		ArgValidator: exactArgs(0),
+		Before:       a.inspect,
+		Action: func(_ context.Context, cmd *cli.Command) error {
+			out := stdout(cmd)
+			_, _ = fmt.Fprintln(out, "--- KEYMASTER DEBUG ---")
+			_, _ = fmt.Fprintln(out, "-- config files --")
+			a.printPaths(out)
+			if a.loadErr != nil {
+				_, _ = fmt.Fprintf(out, "config error: %v\n", a.loadErr)
 			}
-		}
-
-		// Print GO env hints
-		log.Infof("PWD=%s", os.Getenv("PWD"))
-		log.Info("--- END DEBUG ---")
-	},
+			_, _ = fmt.Fprintln(out, "-- settings --")
+			a.printSettings(out)
+			_, _ = fmt.Fprintln(out, "-- flags --")
+			for _, c := range cmd.Lineage() {
+				for _, f := range c.Flags {
+					name := f.Names()[0]
+					if c.IsSet(name) {
+						_, _ = fmt.Fprintf(out, "%s = %v\n", name, c.Value(name))
+					}
+				}
+			}
+			_, _ = fmt.Fprintln(out, "-- environment (KEYMASTER*, CONFIG*) --")
+			for _, e := range os.Environ() {
+				if strings.HasPrefix(e, "KEYMASTER") || strings.HasPrefix(e, "CONFIG") {
+					_, _ = fmt.Fprintln(out, e)
+				}
+			}
+			if wd, err := os.Getwd(); err == nil {
+				_, _ = fmt.Fprintf(out, "cwd: %s\n", wd)
+			}
+			_, _ = fmt.Fprintln(out, "--- END DEBUG ---")
+			return nil
+		},
+	}
 }

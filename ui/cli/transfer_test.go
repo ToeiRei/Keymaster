@@ -10,12 +10,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/mock"
+	"github.com/urfave/cli/v3"
 )
 
 func TestExportTransferKey(t *testing.T) {
@@ -76,13 +78,12 @@ func TestExportTransferKey(t *testing.T) {
 }
 
 func TestTransferCommandUsesClient(t *testing.T) {
-	root := NewRootCmd()
-	cmd := findSubcommand(root, "transfer")
-	if cmd == nil || findSubcommand(cmd, "create") == nil {
+	create := findSubcommand(newTestApp(t), "transfer", "create")
+	if create == nil {
 		t.Fatal("transfer create must be registered")
 	}
-	ttl := findSubcommand(cmd, "create").Flags().Lookup("ttl")
-	if ttl == nil || ttl.DefValue != client.DefaultTransferTTL.String() {
+	i := slices.IndexFunc(create.Flags, func(f cli.Flag) bool { return f.Names()[0] == "ttl" })
+	if i < 0 || create.Flags[i].(*cli.DurationFlag).Value != client.DefaultTransferTTL {
 		t.Fatalf("--ttl must default to %v", client.DefaultTransferTTL)
 	}
 }

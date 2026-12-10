@@ -4,378 +4,245 @@
 package cli
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
-	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/urfave/cli/v3"
 )
 
 // TestRotateKeyCmd_HelpText verifies rotate-key command help text is present
 func TestRotateKeyCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	rotateCmd := findSubcommand(cmd, "rotate-key")
 	if rotateCmd == nil {
 		t.Fatalf("rotate-key command not found")
 		return
 	}
 
-	if rotateCmd.Short == "" {
+	if rotateCmd.Usage == "" {
 		t.Fatalf("rotate-key command missing short help")
 	}
-	if rotateCmd.Long == "" {
+	if rotateCmd.Description == "" {
 		t.Fatalf("rotate-key command missing long help")
 	}
-	if !strings.Contains(rotateCmd.Long, "key") {
-		t.Fatalf("rotate-key help should mention key, got: %s", rotateCmd.Long)
+	if !strings.Contains(rotateCmd.Description, "key") {
+		t.Fatalf("rotate-key help should mention key, got: %s", rotateCmd.Description)
 	}
 }
 
 // TestAuditCmd_HelpText verifies audit command help text is present
 func TestAuditCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	auditCmd := findSubcommand(cmd, "audit")
 	if auditCmd == nil {
 		t.Fatalf("audit command not found")
 		return
 	}
 
-	if auditCmd.Short == "" {
+	if auditCmd.Usage == "" {
 		t.Fatalf("audit command missing short help")
 	}
-	if !strings.Contains(auditCmd.Long, "drift") {
-		t.Fatalf("audit help should mention drift, got: %s", auditCmd.Long)
+	if !strings.Contains(auditCmd.Description, "drift") {
+		t.Fatalf("audit help should mention drift, got: %s", auditCmd.Description)
 	}
 }
 
 // TestDeployCmd_HelpText verifies deploy command help text is present
 func TestDeployCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	deployCmd := findSubcommand(cmd, "deploy")
 	if deployCmd == nil {
 		t.Fatalf("deploy command not found")
 		return
 	}
 
-	if deployCmd.Short == "" {
+	if deployCmd.Usage == "" {
 		t.Fatalf("deploy command missing short help")
 	}
-	if !strings.Contains(deployCmd.Long, "authorized_keys") {
-		t.Fatalf("deploy help should mention authorized_keys, got: %s", deployCmd.Long)
+	if !strings.Contains(deployCmd.Description, "authorized_keys") {
+		t.Fatalf("deploy help should mention authorized_keys, got: %s", deployCmd.Description)
 	}
 }
 
 // TestImportCmd_HelpText verifies import command help text is present
 func TestImportCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	importCmd := findSubcommand(cmd, "import")
 	if importCmd == nil {
 		t.Fatalf("import command not found")
 		return
 	}
 
-	if importCmd.Short == "" {
+	if importCmd.Usage == "" {
 		t.Fatalf("import command missing short help")
 	}
-	if !strings.Contains(importCmd.Long, "import") || !strings.Contains(importCmd.Long, "keys") {
-		t.Fatalf("import help should mention importing keys, got: %s", importCmd.Long)
+	if !strings.Contains(importCmd.Description, "import") || !strings.Contains(importCmd.Description, "keys") {
+		t.Fatalf("import help should mention importing keys, got: %s", importCmd.Description)
 	}
 }
 
 // TestBackupCmd_HelpText verifies backup command help text is present
 func TestBackupCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	backupCmd := findSubcommand(cmd, "backup")
 	if backupCmd == nil {
 		t.Fatalf("backup command not found")
 		return
 	}
 
-	if backupCmd.Short == "" {
+	if backupCmd.Usage == "" {
 		t.Fatalf("backup command missing short help")
 	}
-	if !strings.Contains(backupCmd.Long, "backup") || !strings.Contains(backupCmd.Long, "database") {
-		t.Fatalf("backup help should mention database backup, got: %s", backupCmd.Long)
+	if !strings.Contains(backupCmd.Description, "backup") || !strings.Contains(backupCmd.Description, "database") {
+		t.Fatalf("backup help should mention database backup, got: %s", backupCmd.Description)
 	}
 }
 
 // TestRestoreCmd_HelpText verifies restore command help text is present
 func TestRestoreCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	restoreCmd := findSubcommand(cmd, "restore")
 	if restoreCmd == nil {
 		t.Fatalf("restore command not found")
 		return
 	}
 
-	if restoreCmd.Short == "" {
+	if restoreCmd.Usage == "" {
 		t.Fatalf("restore command missing short help")
 	}
-	if !strings.Contains(restoreCmd.Long, "restore") {
-		t.Fatalf("restore help should mention restore, got: %s", restoreCmd.Long)
+	if !strings.Contains(restoreCmd.Description, "restore") {
+		t.Fatalf("restore help should mention restore, got: %s", restoreCmd.Description)
 	}
 }
 
 // TestDecommissionCmd_HelpText verifies decommission command help text is present
 func TestDecommissionCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	decommCmd := findSubcommand(cmd, "decommission")
 	if decommCmd == nil {
 		t.Fatalf("decommission command not found")
 		return
 	}
 
-	if decommCmd.Short == "" {
+	if decommCmd.Usage == "" {
 		t.Fatalf("decommission command missing short help")
 	}
-	if !strings.Contains(decommCmd.Long, "SSH access") {
-		t.Fatalf("decommission help should mention SSH access, got: %s", decommCmd.Long)
+	if !strings.Contains(decommCmd.Description, "SSH access") {
+		t.Fatalf("decommission help should mention SSH access, got: %s", decommCmd.Description)
 	}
 }
 
 // TestMigrateCmd_HelpText verifies migrate command help text is present
 func TestMigrateCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	migrateCmd := findSubcommand(cmd, "migrate")
 	if migrateCmd == nil {
 		t.Fatalf("migrate command not found")
 		return
 	}
 
-	if migrateCmd.Short == "" {
+	if migrateCmd.Usage == "" {
 		t.Fatalf("migrate command missing short help")
 	}
-	if !strings.Contains(migrateCmd.Long, "migrate") {
-		t.Fatalf("migrate help should mention migrate, got: %s", migrateCmd.Long)
+	if !strings.Contains(migrateCmd.Description, "migrate") {
+		t.Fatalf("migrate help should mention migrate, got: %s", migrateCmd.Description)
 	}
 }
 
 // TestExportSSHConfigCmd_HelpText verifies export-ssh-client-config command help text is present
 func TestExportSSHConfigCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	exportCmd := findSubcommand(cmd, "export-ssh-client-config")
 	if exportCmd == nil {
 		t.Fatalf("export-ssh-client-config command not found")
 		return
 	}
 
-	if exportCmd.Short == "" {
+	if exportCmd.Usage == "" {
 		t.Fatalf("export-ssh-client-config command missing short help")
 	}
-	if !strings.Contains(exportCmd.Long, "SSH") || !strings.Contains(exportCmd.Long, "config") {
-		t.Fatalf("export-ssh-client-config help should mention SSH config, got: %s", exportCmd.Long)
+	if !strings.Contains(exportCmd.Description, "SSH") || !strings.Contains(exportCmd.Description, "config") {
+		t.Fatalf("export-ssh-client-config help should mention SSH config, got: %s", exportCmd.Description)
 	}
 }
 
 // TestDebugCmd_HelpText verifies debug command help text is present
 func TestDebugCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	debugCmd := findSubcommand(cmd, "debug")
 	if debugCmd == nil {
 		t.Fatalf("debug command not found")
 		return
 	}
 
-	if debugCmd.Short == "" {
+	if debugCmd.Usage == "" {
 		t.Fatalf("debug command missing short help")
 	}
-	if !strings.Contains(debugCmd.Short, "debug") || !strings.Contains(debugCmd.Short, "config") {
-		t.Fatalf("debug help should mention debug/config, got: %s", debugCmd.Short)
+	if !strings.Contains(debugCmd.Usage, "debug") || !strings.Contains(debugCmd.Usage, "config") {
+		t.Fatalf("debug help should mention debug/config, got: %s", debugCmd.Usage)
 	}
 }
 
 // TestTransferCmd_HelpText verifies transfer command help text is present
 func TestTransferCmd_HelpText(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	transferCmd := findSubcommand(cmd, "transfer")
 	if transferCmd == nil {
 		t.Fatalf("transfer command not found")
 		return
 	}
 
-	if transferCmd.Short == "" {
+	if transferCmd.Usage == "" {
 		t.Fatalf("transfer command missing short help")
 	}
-	if !strings.Contains(transferCmd.Long, "transfer") {
-		t.Fatalf("transfer help should mention transfer, got: %s", transferCmd.Long)
+	if !strings.Contains(transferCmd.Description, "transfer") {
+		t.Fatalf("transfer help should mention transfer, got: %s", transferCmd.Description)
 	}
 }
 
 // TestRestoreCmd_FullFlag verifies restore command has --full flag
 func TestRestoreCmd_FullFlag(t *testing.T) {
-	cmd := NewRootCmd()
+	cmd := newTestApp(t)
 	restoreCmd := findSubcommand(cmd, "restore")
 	if restoreCmd == nil {
 		t.Fatalf("restore command not found")
 		return
 	}
 
-	fullFlag := restoreCmd.Flags().Lookup("full")
-	if fullFlag == nil {
+	if !hasFlag(restoreCmd, "full") {
 		t.Fatalf("restore command should have --full flag")
-		return
 	}
 }
 
-// TestRootCmd_PersistentFlags verifies root command has persistent flags
-func TestRootCmd_PersistentFlags(t *testing.T) {
-	cmd := NewRootCmd()
-
-	// Check --verbose flag
-	verboseFlag := cmd.PersistentFlags().Lookup("verbose")
-	if verboseFlag == nil {
-		t.Fatalf("root command should have --verbose/-v flag")
-		return
+// TestRootCmd_Flags verifies the root flags and the defaults of the settings
+func TestRootCmd_Flags(t *testing.T) {
+	cmd := newTestApp(t)
+	if !hasFlag(cmd, "verbose", "v", "config", "referrer", "language", "database.type", "database.dsn") {
+		t.Fatalf("root command lacks flags: %v", cmd.Flags)
 	}
-
-	// Check --config flag
-	configFlag := cmd.PersistentFlags().Lookup("config")
-	if configFlag == nil {
-		t.Fatalf("root command should have --config flag")
-		return
-	}
-
-	// Check --language flag
-	langFlag := cmd.PersistentFlags().Lookup("language")
-	if langFlag == nil {
-		t.Fatalf("root command should have --language flag")
-		return
-	}
-	if langFlag.DefValue != "en" {
-		t.Fatalf("expected --language default to be 'en', got %s", langFlag.DefValue)
+	for name, want := range map[string]string{"language": "en", "database.type": "sqlite", "database.dsn": "./keymaster.db"} {
+		i := slices.IndexFunc(cmd.Flags, func(f cli.Flag) bool { return f.Names()[0] == name })
+		if got := cmd.Flags[i].(*cli.StringFlag).Value; got != want {
+			t.Errorf("--%s defaults to %q, want %q", name, got, want)
+		}
 	}
 }
 
-// TestRootCmd_DatabaseFlags verifies database-related flags are present
-func TestRootCmd_DatabaseFlags(t *testing.T) {
-	cmd := NewRootCmd()
-
-	// Check database.type flag
-	dbTypeFlag := cmd.Flags().Lookup("database.type")
-	if dbTypeFlag == nil {
-		t.Fatalf("root command should have --database.type flag")
-		return
-	}
-	if dbTypeFlag.DefValue != "sqlite" {
-		t.Fatalf("expected --database.type default to be 'sqlite', got %s", dbTypeFlag.DefValue)
-	}
-
-	// Check database.dsn flag
-	dbDsnFlag := cmd.Flags().Lookup("database.dsn")
-	if dbDsnFlag == nil {
-		t.Fatalf("root command should have --database.dsn flag")
-		return
-	}
-	if !strings.Contains(dbDsnFlag.DefValue, "keymaster.db") {
-		t.Fatalf("expected --database.dsn default to contain 'keymaster.db', got %s", dbDsnFlag.DefValue)
-	}
-}
-
-func TestRootCmd_StartupDoesNotOpenDatabase(t *testing.T) {
-	for _, path := range [][]string{nil, {"debug"}, {"version"}, {"account", "list"}} {
+func TestStartupDoesNotOpenDatabase(t *testing.T) {
+	for _, path := range [][]string{{"debug"}, {"version"}, {"config", "show"}, {"config", "path"}} {
 		t.Run(strings.Join(path, " "), func(t *testing.T) {
-			viper.Reset()
-			cfgFile = ""
-			t.Cleanup(func() {
-				viper.Reset()
-				cfgFile = ""
-			})
-			tmp := t.TempDir()
-			dbPath := filepath.Join(tmp, "test.db")
-			t.Setenv("XDG_CONFIG_HOME", tmp)
-			t.Setenv("KEYMASTER_DATABASE_TYPE", "sqlite")
+			dbPath := filepath.Join(t.TempDir(), "test.db")
 			t.Setenv("KEYMASTER_DATABASE_DSN", dbPath)
-			root := NewRootCmd()
-			cmd, _, err := root.Find(path)
-			if err != nil || cmd == nil {
-				t.Fatalf("find %v: %v", path, err)
-			}
-			if err := root.PersistentPreRunE(cmd, nil); err != nil {
-				t.Fatalf("startup: %v", err)
-			}
-			if appConfig.Database.Dsn != dbPath {
-				t.Fatalf("database configuration = %q, want %q", appConfig.Database.Dsn, dbPath)
+			if out, err := run(t, newTestApp(t), "", path...); err != nil {
+				t.Fatalf("%v: %v\n%s", path, err, out)
 			}
 			if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
 				t.Fatalf("expected no database at %s, stat err: %v", dbPath, err)
 			}
-			_ = i18n.T("test.key")
 		})
-	}
-}
-
-// TestGetConfigPathFromCli_NoFlag verifies config path extraction when flag not set
-func TestGetConfigPathFromCli_NoFlag(t *testing.T) {
-	cmd := &cobra.Command{}
-	cmd.Flags().String("config", "", "config file")
-
-	path, err := getConfigPathFromCli(cmd)
-	if err != nil {
-		t.Fatalf("expected no error when flag not set, got: %v", err)
-	}
-	if path != nil {
-		t.Fatalf("expected nil path when flag not set, got: %v", *path)
-	}
-}
-
-// TestGetConfigPathFromCli_WithPath verifies config path extraction when flag is set
-func TestGetConfigPathFromCli_WithPath(t *testing.T) {
-	tmp := t.TempDir()
-	configPath := tmp + "/custom.yaml"
-
-	// Create an empty config file
-	f, err := os.Create(configPath)
-	if err != nil {
-		t.Fatalf("failed to create temp config: %v", err)
-	}
-	_ = f.Close()
-
-	cmd := &cobra.Command{}
-	cmd.Flags().String("config", "", "config file")
-	_ = cmd.Flags().Set("config", configPath)
-
-	path, err := getConfigPathFromCli(cmd)
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-	if path == nil {
-		t.Fatalf("expected non-nil path")
-		return
-	}
-	if *path != configPath {
-		t.Fatalf("expected path %s, got: %s", configPath, *path)
-	}
-}
-
-// TestApplyDefaultFlags_AddsExpectedFlags verifies applyDefaultFlags adds database flags
-func TestApplyDefaultFlags_AddsExpectedFlags(t *testing.T) {
-	cmd := &cobra.Command{}
-	applyDefaultFlags(cmd)
-
-	// Verify flags were added
-	if cmd.Flags().Lookup("database.type") == nil {
-		t.Fatalf("applyDefaultFlags should add database.type flag")
-	}
-	if cmd.Flags().Lookup("database.dsn") == nil {
-		t.Fatalf("applyDefaultFlags should add database.dsn flag")
-	}
-}
-
-// TestApplyDefaultFlags_DoesNotDuplicate verifies applyDefaultFlags doesn't panic on duplicate calls
-func TestApplyDefaultFlags_DoesNotDuplicate(t *testing.T) {
-	cmd := &cobra.Command{}
-
-	// Call twice - should not panic
-	applyDefaultFlags(cmd)
-	applyDefaultFlags(cmd) // Second call should detect existing flags and skip
-
-	// Verify flags still exist
-	if cmd.Flags().Lookup("database.type") == nil {
-		t.Fatalf("database.type flag missing after duplicate applyDefaultFlags")
 	}
 }
 
@@ -434,58 +301,19 @@ func TestResolveBuildVersion_DevFallback(t *testing.T) {
 
 // TestVersionCmd_Output verifies version command produces output
 func TestVersionCmd_Output(t *testing.T) {
-	oldV := version
-	oldC := gitCommit
-	oldD := buildDate
-	version = "v2.0.0"
-	gitCommit = "deadbeef"
-	buildDate = "2026-02-01T12:00:00Z"
-	defer func() {
-		version = oldV
-		gitCommit = oldC
-		buildDate = oldD
-	}()
+	oldV, oldC, oldD := version, gitCommit, buildDate
+	t.Cleanup(func() { version, gitCommit, buildDate = oldV, oldC, oldD })
+	version, gitCommit, buildDate = "v2.0.0", "deadbeef", "2026-02-01T12:00:00Z"
 
-	cmd := NewRootCmd()
-	versionCmd := findSubcommand(cmd, "version")
-	if versionCmd == nil {
-		t.Fatalf("version command not found")
-		return
-	}
-
-	// Capture output
-	oldStdout := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-
-	// Execute version command
-	versionCmd.Run(versionCmd, []string{})
-
-	_ = w.Close()
-	os.Stdout = oldStdout
-
-	var buf bytes.Buffer
-	_, _ = buf.ReadFrom(r)
-	output := buf.String()
-
-	// Verify output contains version info
-	if !strings.Contains(output, "v2.0.0") {
-		t.Fatalf("expected version output to contain v2.0.0, got: %s", output)
-	}
-	if !strings.Contains(output, "deadbeef") {
-		t.Fatalf("expected version output to contain commit deadbeef, got: %s", output)
-	}
-	if !strings.Contains(output, "2026-02-01") {
-		t.Fatalf("expected version output to contain build date, got: %s", output)
-	}
-}
-
-// Helper function to find a subcommand by name
-func findSubcommand(cmd *cobra.Command, name string) *cobra.Command {
-	for _, c := range cmd.Commands() {
-		if c.Name() == name {
-			return c
+	for _, args := range [][]string{{"version"}, {"-V"}, {"--version"}} {
+		out, err := run(t, newTestApp(t), "", args...)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		for _, want := range []string{"v2.0.0", "deadbeef", "2026-02-01"} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("%v: output lacks %q: %s", args, want, out)
+			}
 		}
 	}
-	return nil
 }
