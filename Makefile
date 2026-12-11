@@ -4,6 +4,7 @@
 VERSION ?= dev
 GO_BUILD=go build
 MODULE=github.com/toeirei/keymaster
+ANALYZER_TOOL=go tool -modfile=tools/analyzers/go.mod
 GIT_COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
 VERSION_LDFLAGS=-X 'main.version=$(VERSION)' -X '$(MODULE)/ui/cli.version=$(VERSION)' -X '$(MODULE)/ui/cli.gitCommit=$(GIT_COMMIT)' -X '$(MODULE)/ui/cli.buildDate=$(BUILD_DATE)' -X '$(MODULE)/buildvars.Version=$(VERSION)'
@@ -23,23 +24,22 @@ vet:
 	go vet ./...
 
 lint:
-	which golangci-lint >/dev/null 2>&1 || echo "golangci-lint not installed; run 'go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest'"
-	golangci-lint run
+	$(ANALYZER_TOOL) golangci-lint run ./...
 
 test:
 	go test ./... -v -race
 
 
 staticcheck:
-	staticcheck ./...
+	$(ANALYZER_TOOL) staticcheck ./...
 
 vulncheck:
-	govulncheck ./...
+	$(ANALYZER_TOOL) govulncheck ./...
 
 fix:
 	go fix ./...
 
-housekeeping: fmt fix vet staticcheck vulncheck test
+housekeeping: fmt fix vet lint staticcheck vulncheck test
 	@echo "Housekeeping complete."
 
 check: fmt vet lint test

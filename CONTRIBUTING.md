@@ -44,6 +44,14 @@ We've established a consistent style throughout the project. Sticking to it make
 
 All Go code must be formatted with `gofmt`. Most editors can be configured to do this automatically on save.
 
+### Local checks
+
+Run `make housekeeping` for formatting, fixes, vet, lint, staticcheck,
+vulnerability checks, and tests. The analyzers are declared separately in
+`tools/analyzers/go.mod` and built with the Go toolchain selected by the
+project, rather than relying on globally installed binaries. Dependabot tracks
+their releases. A new Go release can still require updated analyzer support.
+
 ### Documentation
 
 This is a big one for us! We take pride in having a well-documented codebase.
