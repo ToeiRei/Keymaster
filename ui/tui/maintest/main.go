@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 
+	"github.com/toeirei/keymaster/v2/buildvars"
 	"github.com/toeirei/keymaster/v2/client"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	tui "github.com/toeirei/keymaster/v2/ui/tui"
@@ -32,5 +33,5 @@ func run() error {
 		_ = cm.Close(context.Background())
 	}()
 
-	return tui.RunWithClient(cm, true, client.AuditNotable, nil, nil)
+	return tui.RunWithClient(cm, true, buildvars.Version, "sqlite", client.AuditNotable, nil, nil)
 }

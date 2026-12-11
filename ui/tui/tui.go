@@ -11,7 +11,7 @@ import (
 
 // RunWithClient starts the TUI on an existing client. test enables the
 // developer "Test" menu. The callbacks persist settings; nil skips saving.
-func RunWithClient(cm client.Client, test bool, dashboardFilter client.AuditFilter, saveFilter func(client.AuditFilter) error, saveLanguage func(code string) error) error {
-	_, err := tea.NewProgram(root.New(cm, test, dashboardFilter, saveFilter, saveLanguage), tea.WithAltScreen()).Run()
+func RunWithClient(cm client.Client, test bool, version, databaseType string, dashboardFilter client.AuditFilter, saveFilter func(client.AuditFilter) error, saveLanguage func(code string) error) error {
+	_, err := tea.NewProgram(root.New(cm, test, version, databaseType, dashboardFilter, saveFilter, saveLanguage), tea.WithAltScreen()).Run()
 	return err
 }

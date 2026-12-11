@@ -341,5 +341,13 @@ or `keymaster debug` to inspect configuration files. Verbose output can include
 configuration-related environment variables; review it for secrets before
 sharing. Use `keymaster version` to report the installed version.
 
+In the TUI, choose **Report an issue** to draft a bug report or feature request
+on GitHub. The draft includes the Keymaster version, OS/architecture and
+configured database type, but no database connection string or key data. If a
+browser cannot be opened, copy the displayed link (press `c` to use the
+clipboard, or remove line breaks when copying manually). Review the draft and
+any logs or screenshots for sensitive information before submitting. Report
+security vulnerabilities privately as described in the [security policy](SECURITY.md).
+
 For command syntax, run `keymaster <command> --help`. For common questions
 about accounts, identity, and security, see the [FAQ](FAQ.md).

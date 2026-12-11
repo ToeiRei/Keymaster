@@ -148,6 +148,10 @@ Keymaster is an open-source project, and contributions are always welcome! Wheth
 
 We are particularly looking for help with **translations**. If you speak a language other than English, you can easily contribute through our [Weblate project](https://weblate.stargazer.at/engage/keymaster/).
 
+Use **Report an issue** in the TUI to prepare a bug report or feature request.
+Review the draft for sensitive information before submitting it on GitHub.
+For vulnerabilities, follow the private reporting process in [SECURITY.md](SECURITY.md).
+
 Please read our [**Contributing Guidelines**](CONTRIBUTING.md) for details on our code conventions and the development process. All contributors are expected to follow our [**Code of Conduct**](CODE_OF_CONDUCT.md).
 
 ---

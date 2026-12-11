@@ -1,33 +1,29 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: Report something that is not working
 title: ''
 labels: ''
 assignees: ''
-
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+## Description
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+## Steps to reproduce
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+1.
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+## Expected behavior
 
-**System Information:**
- - Device: [e.g. PC/x86_64]
- - OS: [e.g. Fedora 42]
- - Go version:
- - Version [e.g. 1.3.0 or git commit]
+## Actual behavior
 
-**Additional context**
-Add any other context about the problem here.
+## Environment
+
+- Keymaster version:
+- OS/architecture:
+- Database: SQLite / PostgreSQL / MySQL
+
+## Additional context
+
+Remove credentials, private keys, database connection strings, and other
+sensitive data before sharing logs or screenshots. Report security
+vulnerabilities privately according to the security policy instead.

@@ -208,7 +208,7 @@ Running without a subcommand will launch the interactive TUI.`,
 				_ = client.Close(cmd.Context())
 			}()
 			test, _ := cmd.Flags().GetBool("test")
-			_ = tui.RunWithClient(client, test, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
+			_ = tui.RunWithClient(client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
 				previous := viper.GetString("dashboard_audit_filter")
 				viper.Set("dashboard_audit_filter", string(filter))
 				if err := config.Save(); err != nil {

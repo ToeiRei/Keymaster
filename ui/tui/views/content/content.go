@@ -40,11 +40,13 @@ type Model struct {
 	saveLanguage    func(code string) error
 	dashboardFilter client.AuditFilter
 	saveFilter      func(client.AuditFilter) error
+	version         string
+	databaseType    string
 }
 
 // New creates the content view. The developer "Test" menu is only added when
 // test is true. Settings callbacks persist choices; nil skips saving.
-func New(c client.Client, test bool, dashboardFilter client.AuditFilter, saveFilter func(client.AuditFilter) error, saveLanguage func(code string) error) *Model {
+func New(c client.Client, test bool, version, databaseType string, dashboardFilter client.AuditFilter, saveFilter func(client.AuditFilter) error, saveLanguage func(code string) error) *Model {
 	// stack {
 	// 	 menu
 	//   router {
@@ -66,6 +68,10 @@ func New(c client.Client, test bool, dashboardFilter client.AuditFilter, saveFil
 			menu.WithItem("settings.language", i18n.Text("menu.language")),
 			menu.WithItem("settings.dashboard_activity", i18n.Text("settings.dashboard_activity.title")),
 		),
+		menu.WithItem("", i18n.Text("report.menu"),
+			menu.WithItem("report.bug", i18n.Text("report.bug")),
+			menu.WithItem("report.feature", i18n.Text("report.feature")),
+		),
 	}
 	if test {
 		items = append(items, menu.WithItem("", i18n.Text("Test"),
@@ -78,7 +84,7 @@ func New(c client.Client, test bool, dashboardFilter client.AuditFilter, saveFil
 		))
 	}
 	menuPtr := util.ModelPointer(menu.New(items...))
-	m := &Model{client: c, dashboardFilter: dashboardFilter, saveFilter: saveFilter, saveLanguage: saveLanguage}
+	m := &Model{client: c, dashboardFilter: dashboardFilter, saveFilter: saveFilter, saveLanguage: saveLanguage, version: version, databaseType: databaseType}
 	dashboardPtr := util.ModelPointer(dashboard.New(c, &m.dashboardFilter))
 	routerModel, routerControll := router.New(dashboardPtr)
 	routerPtr := util.ModelPointer(routerModel)
@@ -100,6 +106,9 @@ func (m *Model) Init() tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	if result, ok := msg.(issueOpenResult); ok {
+		return issueResultCmd(result)
+	}
 	// handle menu messages
 	if msg, ok := msg.(menu.ItemSelected); ok {
 		switch msg.Id {
@@ -114,6 +123,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 
 		case "auditlog.list":
 			return m.routerControll.Push(util.ModelPointer(auditlog.New(m.client, m.routerControll)))
+
+		case "report.bug":
+			return openIssue("bug", m.version, m.databaseType)
+
+		case "report.feature":
+			return openIssue("feature", m.version, m.databaseType)
 
 		case "deploy.dirty":
 			return deploy.DeployDirty(context.Background(), m.client)
