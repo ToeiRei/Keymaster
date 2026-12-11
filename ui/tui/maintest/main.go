@@ -31,5 +31,5 @@ func run() error {
 		_ = cm.Close(context.Background())
 	}()
 
-	return tui.RunWithClient(cm, true)
+	return tui.RunWithClient(cm, true, nil)
 }

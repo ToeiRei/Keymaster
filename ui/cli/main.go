@@ -205,7 +205,10 @@ Running without a subcommand will launch the interactive TUI.`,
 				_ = client.Close(cmd.Context())
 			}()
 			test, _ := cmd.Flags().GetBool("test")
-			_ = tui.RunWithClient(client, test)
+			_ = tui.RunWithClient(client, test, func(code string) error {
+				viper.Set("language", code)
+				return config.Save()
+			})
 		},
 	}
 

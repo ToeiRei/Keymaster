@@ -27,8 +27,9 @@ type Model struct {
 	titleHandler *windowtitle.TitleHandler
 }
 
-// New creates the root view; test enables the developer "Test" menu.
-func New(c client.Client, test bool) *Model {
+// New creates the root view; test enables the developer "Test" menu and
+// saveLanguage persists a language choice (nil skips saving).
+func New(c client.Client, test bool, saveLanguage func(code string) error) *Model {
 	headerPtr := util.ModelPointer(header.New())
 	footerPtr := util.ModelPointer(footer.New(&BaseKeyMap))
 
@@ -39,7 +40,7 @@ func New(c client.Client, test bool) *Model {
 			stack.WithFocusNext(),
 			stack.WithItem(
 				util.ModelPointer(popup.NewInjector(
-					util.ModelPointer(content.New(c, test)),
+					util.ModelPointer(content.New(c, test, saveLanguage)),
 				)),
 				stack.VariableSize(1)),
 			stack.WithItem(footerPtr, footer.SizeConfig),

@@ -10,8 +10,9 @@ import (
 )
 
 // RunWithClient starts the TUI on an existing client. test enables the
-// developer "Test" menu.
-func RunWithClient(cm client.Client, test bool) error {
-	_, err := tea.NewProgram(root.New(cm, test), tea.WithAltScreen()).Run()
+// developer "Test" menu; saveLanguage persists a language choice (nil skips
+// saving).
+func RunWithClient(cm client.Client, test bool, saveLanguage func(code string) error) error {
+	_, err := tea.NewProgram(root.New(cm, test, saveLanguage), tea.WithAltScreen()).Run()
 	return err
 }

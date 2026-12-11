@@ -12,9 +12,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/help"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/spf13/viper"
 	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/config"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/components/menu"
 	"github.com/toeirei/keymaster/ui/tui/components/router"
@@ -39,11 +37,12 @@ type Model struct {
 	router         *util.Model
 	routerControll router.Controll
 	client         client.Client
+	saveLanguage   func(code string) error
 }
 
 // New creates the content view. The developer "Test" menu is only added when
-// test is true.
-func New(c client.Client, test bool) *Model {
+// test is true. saveLanguage persists a language choice; nil skips saving.
+func New(c client.Client, test bool, saveLanguage func(code string) error) *Model {
 	// stack {
 	// 	 menu
 	//   router {
@@ -91,6 +90,7 @@ func New(c client.Client, test bool) *Model {
 		router:         routerPtr,
 		routerControll: routerControll,
 		client:         c,
+		saveLanguage:   saveLanguage,
 	}
 }
 
@@ -137,8 +137,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 				},
 				func(o langOption) tea.Cmd {
 					i18n.SetLang(o.Code)
-					viper.Set("language", o.Code)
-					if err := config.Save(); err != nil {
+					if m.saveLanguage == nil {
+						return nil
+					}
+					if err := m.saveLanguage(o.Code); err != nil {
 						return messagepopup.Open(messagepopup.Error, i18n.WrapError(err, "settings.language.save_failed"), nil)
 					}
 					return nil
