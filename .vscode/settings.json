@@ -28,4 +28,6 @@
     ".\\golangci\\golangci-lint-2.11.4-windows-amd64\\golangci-lint.exe": true
   },
   "better-todo-tree.highlights.enabled": false,
+  "git.rebaseWhenSync": true,
+  "git.autoStash": true,
 }
