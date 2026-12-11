@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	cfg "github.com/toeirei/keymaster/config"
 )
@@ -37,7 +37,7 @@ func TestMergeLegacyConfigViaLoadConfig(t *testing.T) {
 	defer resetViper()
 
 	defaults := map[string]any{"database.type": "sqlite", "database.dsn": "./keymaster.db", "language": "en"}
-	got, err := cfg.LoadConfig[cfg.Config](&cobra.Command{}, defaults, nil)
+	got, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), defaults, nil)
 	// LoadConfig may return ConfigFileNotFoundError when no explicit candidate
 	// was used even if the legacy config was merged. Ensure legacy merge took place.
 	if err == nil {

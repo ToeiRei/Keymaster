@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	cfg "github.com/toeirei/keymaster/config"
 )
@@ -34,7 +34,7 @@ func TestLoadConfig_EnvVarParsing(t *testing.T) {
 	defer resetViper()
 
 	defaults := map[string]any{"database.type": "sqlite", "database.dsn": "./keymaster.db", "language": "en"}
-	got, err := cfg.LoadConfig[cfg.Config](&cobra.Command{}, defaults, nil)
+	got, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), defaults, nil)
 
 	// LoadConfig returns ConfigFileNotFoundError when no file is used, but env vars should still be loaded
 	if err == nil {
@@ -69,15 +69,15 @@ func TestLoadConfig_FlagBindingOverridesEnv(t *testing.T) {
 	resetViper()
 	defer resetViper()
 
-	cmd := &cobra.Command{}
-	cmd.Flags().String("language", "", "language")
+	flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+	flags.String("language", "", "language")
 	// Set flag value (should override env)
-	if err := cmd.Flags().Set("language", "ja"); err != nil {
+	if err := flags.Set("language", "ja"); err != nil {
 		t.Fatalf("failed to set flag: %v", err)
 	}
 
 	defaults := map[string]any{"database.type": "sqlite", "database.dsn": "./keymaster.db", "language": "en"}
-	got, err := cfg.LoadConfig[cfg.Config](cmd, defaults, nil)
+	got, err := cfg.LoadConfig[cfg.Config](flags, defaults, nil)
 
 	if err == nil {
 		t.Fatalf("expected ConfigFileNotFoundError, got nil")
@@ -220,7 +220,7 @@ func TestLoadConfig_ErrorDiagnostics(t *testing.T) {
 	defer resetViper()
 
 	defaults := map[string]any{"database.type": "sqlite", "database.dsn": "./keymaster.db", "language": "en"}
-	_, err := cfg.LoadConfig[cfg.Config](&cobra.Command{}, defaults, &file)
+	_, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), defaults, &file)
 
 	// Should return a parse error
 	if err == nil {
@@ -255,7 +255,7 @@ func TestLoadConfig_MultipleConfigCandidates(t *testing.T) {
 	defer resetViper()
 
 	defaults := map[string]any{"database.type": "postgres", "database.dsn": "./default.db", "language": "fr"}
-	got, err := cfg.LoadConfig[cfg.Config](&cobra.Command{}, defaults, nil)
+	got, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), defaults, nil)
 
 	if err != nil {
 		t.Fatalf("LoadConfig returned error: %v", err)
@@ -294,7 +294,7 @@ func TestLoadConfig_LocalKeymasterYaml(t *testing.T) {
 	defer resetViper()
 
 	defaults := map[string]any{"database.type": "sqlite", "database.dsn": "./default.db", "language": "en"}
-	got, err := cfg.LoadConfig[cfg.Config](&cobra.Command{}, defaults, nil)
+	got, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), defaults, nil)
 
 	if err != nil {
 		t.Fatalf("LoadConfig returned error: %v", err)
@@ -339,7 +339,7 @@ func TestLoadConfig_ExplicitFileOverridesAll(t *testing.T) {
 	defer resetViper()
 
 	defaults := map[string]any{"database.type": "postgres", "database.dsn": "./default.db", "language": "fr"}
-	got, err := cfg.LoadConfig[cfg.Config](&cobra.Command{}, defaults, &explicitPath)
+	got, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), defaults, &explicitPath)
 
 	if err != nil {
 		t.Fatalf("LoadConfig returned error: %v", err)
@@ -386,7 +386,7 @@ func TestMergeLegacyConfig_MergesBothFiles(t *testing.T) {
 	defer resetViper()
 
 	defaults := map[string]any{"database.type": "sqlite", "database.dsn": "./keymaster.db", "language": "en"}
-	got, err := cfg.LoadConfig[cfg.Config](&cobra.Command{}, defaults, nil)
+	got, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), defaults, nil)
 
 	if err != nil {
 		t.Fatalf("LoadConfig returned error: %v", err)
@@ -451,7 +451,7 @@ func TestLoadConfig_EmptyDefaults(t *testing.T) {
 	defer resetViper()
 
 	// No defaults
-	got, err := cfg.LoadConfig[cfg.Config](&cobra.Command{}, map[string]any{}, &file)
+	got, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), map[string]any{}, &file)
 	if err != nil {
 		t.Fatalf("LoadConfig with empty defaults failed: %v", err)
 	}

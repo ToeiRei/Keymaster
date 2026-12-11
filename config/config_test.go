@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	cfg "github.com/toeirei/keymaster/config"
 )
@@ -42,7 +42,7 @@ func TestLoadConfig_EmptyCandidate_TreatedAsNotFound(t *testing.T) {
 
 	var _ cfg.Config
 	defaults := map[string]any{"database.type": "sqlite", "database.dsn": "./keymaster.db", "language": "en"}
-	_, err = cfg.LoadConfig[cfg.Config](&cobra.Command{}, defaults, &emptyPath)
+	_, err = cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), defaults, &emptyPath)
 	if err == nil {
 		t.Fatalf("expected ConfigFileNotFoundError for empty candidate, got nil")
 	}
@@ -89,7 +89,7 @@ func TestLoadConfig_ReadsExplicitFile(t *testing.T) {
 	defer resetViper()
 
 	defaults := map[string]any{"database.type": "sqlite", "database.dsn": "./keymaster.db", "language": "en"}
-	got, err := cfg.LoadConfig[cfg.Config](&cobra.Command{}, defaults, &file)
+	got, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), defaults, &file)
 	if err != nil {
 		t.Fatalf("LoadConfig returned error: %v", err)
 	}
@@ -114,7 +114,7 @@ func TestLoadConfig_BrokenConfig_ReturnsParseError(t *testing.T) {
 	defer resetViper()
 
 	defaults := map[string]any{"database.type": "sqlite", "database.dsn": "./keymaster.db", "language": "en"}
-	_, err := cfg.LoadConfig[cfg.Config](&cobra.Command{}, defaults, &file)
+	_, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), defaults, &file)
 	if err == nil {
 		t.Fatalf("expected parse error for broken yaml, got nil")
 	}

@@ -70,7 +70,7 @@ func setupServices(cmd *cobra.Command) error {
 		"language":      "en",
 	}
 
-	appConfig, err = config.LoadConfig[config.Config](cmd, defauls, optionalConfigPath)
+	appConfig, err = config.LoadConfig[config.Config](cmd.Flags(), defauls, optionalConfigPath)
 	// A "file not found" error is expected on first run, so we handle it specifically.
 	// Other errors during loading are usually fatal, but allow debugging when the
 	// error is due to control characters in YAML (so `keymaster debug` can run).

@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	log "github.com/charmbracelet/log"
-	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	yaml "gopkg.in/yaml.v3"
 )
@@ -59,7 +59,7 @@ func GetConfigPath(system bool) (string, error) {
 	return filepath.Join(configDir, "keymaster.yaml"), nil
 }
 
-func LoadConfig[T any](cmd *cobra.Command, defaults map[string]any, additionalConfigFilePath *string) (T, error) {
+func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additionalConfigFilePath *string) (T, error) {
 	var c T
 
 	// 1. Set defaults
@@ -131,7 +131,7 @@ func LoadConfig[T any](cmd *cobra.Command, defaults map[string]any, additionalCo
 
 	// If a config file was successfully read/merged, log it for easier debugging.
 	used := viper.ConfigFileUsed()
-	verboseFlag, _ := cmd.Flags().GetBool("verbose")
+	verboseFlag, _ := flags.GetBool("verbose")
 	if used != "" {
 		if verboseFlag {
 			log.Infof("using config %s", used)
@@ -170,7 +170,7 @@ func LoadConfig[T any](cmd *cobra.Command, defaults map[string]any, additionalCo
 	// TODO: consider whether flag/env parsing should run earlier for special
 	// cases (e.g., test harnesses or explicit pre-processing). Current flow
 	// binds CLI flags here and then unmarshals into the config object.
-	if err := viper.BindPFlags(cmd.Flags()); err != nil {
+	if err := viper.BindPFlags(flags); err != nil {
 		return c, err
 	}
 
