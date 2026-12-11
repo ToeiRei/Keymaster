@@ -16,8 +16,8 @@ var DatabaseTypes = []string{"sqlite", "postgres", "mysql"}
 // Config is what the client needs to open its database. The frontend fills
 // and stores it; changing it means opening a new client.
 type Config struct {
-	Type string `yaml:"type"`
-	Dsn  string `yaml:"dsn"`
+	Type string `yaml:"type,omitempty"`
+	Dsn  string `yaml:"dsn,omitempty"`
 }
 
 // Validate checks c before a client is opened with it.

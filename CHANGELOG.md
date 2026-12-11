@@ -18,7 +18,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   urfave/cli v3. Unknown keys in the config file now stop the start with an
   error and values are kept as written. Precedence stays default < file <
   environment < flag. Settings chosen in the TUI (language, dashboard activity)
-  are saved without touching the rest of the file.
+  are written back with the file's other values; comments in the file are not
+  kept.
 
 ### Removed
 

@@ -220,7 +220,7 @@ func (a *app) saveLanguage(code string) error {
 	if err != nil {
 		return err
 	}
-	return config.Set(path, "language", code)
+	return config.Update(path, func(c *config.Config) { c.Language = code })
 }
 
 func (a *app) saveDashboardFilter(filter client.AuditFilter) error {
@@ -228,7 +228,7 @@ func (a *app) saveDashboardFilter(filter client.AuditFilter) error {
 	if err != nil {
 		return err
 	}
-	return config.Set(path, "dashboard_audit_filter", string(filter))
+	return config.Update(path, func(c *config.Config) { c.DashboardAuditFilter = string(filter) })
 }
 
 // openClient opens the configured Keymaster client. The caller must close it.

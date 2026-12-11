@@ -22,9 +22,9 @@ var ErrInvalid = errors.New("invalid configuration")
 // database, and the frontend's settings. The CLI fills it from flag
 // defaults, the config file, the environment and the command line.
 type Config struct {
-	Database             bunrewrite.Config `yaml:"database"`
-	Language             string            `yaml:"language"`
-	DashboardAuditFilter string            `yaml:"dashboard_audit_filter"`
+	Database             bunrewrite.Config `yaml:"database,omitempty"`
+	Language             string            `yaml:"language,omitempty"`
+	DashboardAuditFilter string            `yaml:"dashboard_audit_filter,omitempty"`
 }
 
 // Default returns the configuration used when nothing else is set.

@@ -247,7 +247,7 @@ func TestSaveLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(p)
-	if err != nil || string(data) != "# mine\nlanguage: de # keep\n" {
+	if err != nil || string(data) != "language: de\n" {
 		t.Fatalf("got %q, %v", data, err)
 	}
 }

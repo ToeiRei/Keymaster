@@ -38,33 +38,34 @@ func TestWriteRoundTrip(t *testing.T) {
 	}
 }
 
-func TestSetKeepsCommentsAndKeys(t *testing.T) {
+func TestUpdateKeepsFileValues(t *testing.T) {
 	p := write(t, t.TempDir(), "keymaster.yaml", "# my config\ndatabase:\n  type: sqlite # local\n  dsn: ./km.db\nlanguage: en\n")
-	if err := config.Set(p, "language", "de"); err != nil {
+	if err := config.Update(p, func(c *config.Config) { c.Language = "de" }); err != nil {
 		t.Fatal(err)
 	}
-	want := "# my config\ndatabase:\n  type: sqlite # local\n  dsn: ./km.db\nlanguage: de\n"
-	if got := read(t, p); got != want {
+	if got, want := read(t, p), "database:\n  type: sqlite\n  dsn: ./km.db\nlanguage: de\n"; got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 }
 
-func TestSetCreatesFileAndKeys(t *testing.T) {
+func TestUpdateCreatesFile(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "new", "keymaster.yaml")
-	if err := config.Set(p, "database.dsn", "x.db"); err != nil {
+	if err := config.Update(p, func(c *config.Config) { c.Language = "de" }); err != nil {
 		t.Fatal(err)
 	}
-	if err := config.Set(p, "language", "de"); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := read(t, p), "database:\n  dsn: x.db\nlanguage: de\n"; got != want {
+	if got, want := read(t, p), "language: de\n"; got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 }
 
-func TestSetRejectsNonMapping(t *testing.T) {
-	p := write(t, t.TempDir(), "keymaster.yaml", "database: sqlite\n")
-	if err := config.Set(p, "database.type", "postgres"); !errors.Is(err, config.ErrShape) {
-		t.Fatalf("err = %v, want ErrShape", err)
+func TestUpdateRejectsInvalidFile(t *testing.T) {
+	for name, content := range map[string]string{"shape": "database: sqlite\n", "unknown key": "colour: red\n"} {
+		p := write(t, t.TempDir(), "keymaster.yaml", content)
+		if err := config.Update(p, func(c *config.Config) { c.Language = "de" }); !errors.Is(err, config.ErrSyntax) {
+			t.Fatalf("%s: err = %v, want ErrSyntax", name, err)
+		}
+		if got := read(t, p); got != content {
+			t.Fatalf("%s: file changed to %q", name, got)
+		}
 	}
 }
