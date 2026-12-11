@@ -10,9 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/spf13/viper"
 	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/config"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
@@ -35,10 +33,11 @@ const (
 // content is the menu beside a router. A pushed page takes focus; with only
 // the base page, focus stays where the user put it.
 type content struct {
-	client client.Client
-	stack  *layout.Stack
-	menu   *menu.Menu
-	router *layout.Router
+	client       client.Client
+	stack        *layout.Stack
+	menu         *menu.Menu
+	router       *layout.Router
+	saveLanguage func(code string) error
 }
 
 // [content] implements [kit.Component]
@@ -50,7 +49,7 @@ var _ kit.Container = (*content)(nil)
 // [content] implements [kit.Keyed]
 var _ kit.Keyed = (*content)(nil)
 
-func newContent(c client.Client, test bool) *content {
+func newContent(c client.Client, test bool, saveLanguage func(code string) error) *content {
 	items := []menu.Item{
 		menu.Entry("dashboard.show", i18n.Text("menu.dashboard")),
 		menu.Entry("publickey.list", i18n.Text("menu.public_keys")),
@@ -79,7 +78,7 @@ func newContent(c client.Client, test bool) *content {
 		))
 	}
 
-	ct := &content{client: c, menu: menu.New(items...), router: layout.NewRouter(dashboard.New(c))}
+	ct := &content{client: c, menu: menu.New(items...), router: layout.NewRouter(dashboard.New(c)), saveLanguage: saveLanguage}
 	ct.menu.OnSelect = ct.selected
 	ct.stack = layout.NewStack(layout.Horizontal,
 		layout.Item{Comp: ct.menu, Size: layout.Func(ct.menuWidth)},
@@ -195,8 +194,10 @@ func (ct *content) chooseLanguage(c *kit.Ctx) {
 	choose.Open(c, i18n.Text("settings.language.select"), opts, func(o langOption) string { return o.Name }, current,
 		func(o langOption) tea.Cmd {
 			i18n.SetLang(o.Code)
-			viper.Set("language", o.Code)
-			if err := config.Save(); err != nil {
+			if ct.saveLanguage == nil {
+				return nil
+			}
+			if err := ct.saveLanguage(o.Code); err != nil {
 				message.Open(c, message.Error, i18n.WrapError(err, "settings.language.save_failed"), nil)
 			}
 			return nil

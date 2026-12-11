@@ -44,7 +44,7 @@ var rules = []rule{
 	{
 		"tui talks to the client interface only",
 		[]string{mod + "ui/tui/..."},
-		[]string{mod + "ui/tui/maintest"},
+		[]string{mod + "ui/tui/maintest", mod + "ui/tui/next/maintest"},
 		append([]string{mod + "ui/cli", mod + "client/bunrewrite", "github.com/uptrace/bun", "github.com/spf13/"}, drivers...),
 	},
 }

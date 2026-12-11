@@ -7,15 +7,11 @@
 package next
 
 import (
-	"context"
 	"fmt"
-	"log"
-	"os"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/buildvars"
 	"github.com/toeirei/keymaster/client"
-	bun "github.com/toeirei/keymaster/client/bunrewrite"
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/layout"
@@ -34,12 +30,13 @@ var _ kit.Component = (*Root)(nil)
 // [Root] implements [kit.Container]
 var _ kit.Container = (*Root)(nil)
 
-// New builds the root; test adds the developer "Test" menu.
-func New(c client.Client, test bool) *Root {
+// New builds the root; test adds the developer "Test" menu and saveLanguage
+// persists a language choice (nil skips saving).
+func New(c client.Client, test bool, saveLanguage func(code string) error) *Root {
 	r := &Root{help: widget.NewKeyHelp(), header: header{logoTitle}}
 	r.stack = layout.NewStack(layout.Vertical,
 		layout.Item{Comp: &r.header, Size: layout.Func(headerHeight)},
-		layout.Item{Comp: newContent(c, test), Size: layout.Flex(1)},
+		layout.Item{Comp: newContent(c, test, saveLanguage), Size: layout.Flex(1)},
 		layout.Item{Comp: &footer{r.help}, Size: layout.Fit()},
 	)
 	r.stack.Focus = 1
@@ -64,18 +61,7 @@ func (r *Root) Options() []kit.Option {
 	}
 }
 
-// Run opens the default client and starts the TUI.
-func Run(test bool) error {
-	logger := log.New(os.Stdout, "[tui] ", log.LstdFlags)
-	cm, err := bun.NewDefaultBunClient(logger, "keymaster tui")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = cm.Close(context.Background()) }()
-	return RunWithClient(cm, test)
-}
-
-func RunWithClient(c client.Client, test bool) error {
-	r := New(c, test)
+func RunWithClient(c client.Client, test bool, saveLanguage func(code string) error) error {
+	r := New(c, test, saveLanguage)
 	return kit.Run(r, r.Options()...)
 }

@@ -41,7 +41,7 @@ func mockClient() client.Client {
 func start(t *testing.T, w, h int) (*kittest.Harness, *next.Root) {
 	t.Helper()
 	i18n.SetLang("en")
-	r := next.New(mockClient(), true)
+	r := next.New(mockClient(), true, nil)
 	hn := kittest.New(t, r, r.Options()...)
 	hn.Send(tea.WindowSizeMsg{Width: w, Height: h})
 	return hn, r
