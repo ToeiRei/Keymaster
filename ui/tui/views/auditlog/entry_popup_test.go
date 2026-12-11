@@ -59,6 +59,10 @@ func TestEntryPopupShowsCompleteStoredEntryAndScrolls(t *testing.T) {
 	if !m.viewport.AtBottom() {
 		t.Fatal("down key did not reach the bottom")
 	}
+	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	if m.viewport.AtBottom() {
+		t.Fatal("up key did not scroll away from the bottom")
+	}
 	m.Update(tea.KeyMsg{Type: tea.KeyHome})
 	if !m.viewport.AtTop() {
 		t.Fatal("home key did not return to the top")

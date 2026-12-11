@@ -239,7 +239,11 @@ func TestRotateAccountKey_TwoPhase(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewDefaultBunClient: %v", err)
 			}
-			defer c.Close(ctx)
+			defer func() {
+				if err := c.Close(ctx); err != nil {
+					t.Errorf("Close: %v", err)
+				}
+			}()
 			fake := &rotateTestConnector{Connector: base}
 			connector.Register("rotate-test", fake)
 
@@ -293,7 +297,11 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer src.Close(ctx)
+	defer func() {
+		if err := src.Close(ctx); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	}()
 	acc, err := src.CreateAccount(ctx, "root", "a.example.com", 22, "", "mock", map[string]string{"succeed": "true"})
 	if err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -327,7 +335,11 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewDefaultBunClient: %v", err)
 			}
-			defer dst.Close(ctx)
+			defer func() {
+				if err := dst.Close(ctx); err != nil {
+					t.Errorf("Close: %v", err)
+				}
+			}()
 			if _, err := dst.CreatePublicKey(ctx, tc.localKey+" "+tc.localComment, tc.localComment, false, time.Time{}); err != nil {
 				t.Fatalf("CreatePublicKey: %v", err)
 			}

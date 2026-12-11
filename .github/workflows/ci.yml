@@ -9,52 +9,51 @@ permissions:
 on:
   push:
     branches: [ main ]
-    tags:
+    tags-ignore:
       # Run on all tags except for release tags (e.g. v1.2.3)
-      - '!v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
   pull_request:
     branches: [ main ]
 
 jobs:
   test:
-    name: Run tests
+    name: Tests (Go ${{ matrix.label }})
     runs-on: ubuntu-latest
-    env:
-      KEYMASTER_DB_MAX_OPEN_CONNS: '1'
-      KEYMASTER_DB_MAX_IDLE_CONNS: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: go.mod
+            file: go.mod
+            version: ''
+          - label: stable
+            file: ''
+            version: stable
     steps:
       - uses: actions/checkout@v7
         with:
-          # Do not persist the automatically-provided GITHUB_TOKEN to the
-          # checked-out repository. This prevents accidental leakage of the
-          # token to build artifacts or subprocesses that operate on the repo.
           persist-credentials: false
-          # Fetch full history (tags) for version computations when needed.
-          fetch-depth: 0
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
-      - name: Verify Go version
-        run: go version
-      - name: Clean Go module cache (prevent partial-restore issues)
-        run: |
-          rm -rf ~/go/pkg/mod || true
-          rm -rf ~/.cache/go-build || true
+          go-version: ${{ matrix.version }}
+          go-version-file: ${{ matrix.file }}
+      - name: Run tests with race detector
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race ./...
 
-      - name: Cache Go modules
-        uses: actions/cache@v6
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
         with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum','**/go.mod') }}
-          restore-keys: |
-            ${{ runner.os }}-go-${{ hashFiles('**/go.mod') }}
-            ${{ runner.os }}-go-
-      - name: Install tools
-        run: |
-          go install github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - name: Check formatting
         run: |
           echo 'Checking gofmt...'
@@ -65,35 +64,22 @@ jobs:
           fi
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
-        # Fail the job if linter reports issues. Continue-on-error masks problems
-        # and can be abused; require a passing linter in CI for safety.
         with:
-          version: v2.15.0
-          # The action already invokes `golangci-lint run`, so pass only targets.
+          version: v2.16.0
           args: ./...
       - name: Static vet
         run: go vet ./...
-      - name: Run tests (race on Linux)
-        run: |
-          echo "Running tests with race detector on Linux, fallback to non-race on other OS"
-          if [ "${{ runner.os }}" = "Linux" ]; then
-            sudo apt-get update && sudo apt-get install -y build-essential
-            export CGO_ENABLED=1
-            go test ./... -v -race
-          else
-            go test ./... -v
-          fi
 
   build:
     name: Build binary with version
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test, lint]
     steps:
       - uses: actions/checkout@v7
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version-file: go.mod
       - name: Verify Go version
         run: go version
       - name: Compute version and git sha

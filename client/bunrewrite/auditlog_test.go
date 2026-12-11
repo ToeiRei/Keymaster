@@ -17,7 +17,11 @@ func TestListAuditLogs_NewestFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	}()
 
 	// many entries within the same millisecond: ties and trimmed fractions
 	for i := range 50 {

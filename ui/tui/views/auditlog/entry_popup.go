@@ -64,9 +64,9 @@ func (m *entryPopup) Update(msg tea.Msg) tea.Cmd {
 		case key.Matches(msg, entryClose()):
 			return popup.Close()
 		case key.Matches(msg, keys.LineUp()):
-			m.viewport.LineUp(1)
+			m.viewport.ScrollUp(1)
 		case key.Matches(msg, keys.LineDown()):
-			m.viewport.LineDown(1)
+			m.viewport.ScrollDown(1)
 		case key.Matches(msg, keys.PageUp()):
 			m.viewport.PageUp()
 		case key.Matches(msg, keys.PageDown()):

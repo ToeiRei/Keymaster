@@ -39,7 +39,11 @@ func TestInspectHost_PassesCachesOfAccountsOnTheTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	}()
 
 	for _, target := range []struct {
 		user, host, connectorKey string
@@ -107,7 +111,11 @@ func TestOnboardAccount_MakesImportedCommentsUnique(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
-	defer c.Close(ctx)
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	}()
 	if _, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIstored dup", "dup", false, time.Time{}); err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
