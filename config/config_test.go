@@ -22,6 +22,7 @@ func TestValidate(t *testing.T) {
 		{"unknown type", func(c *config.Config) { c.Database.Type = "oracle" }, false},
 		{"empty dsn", func(c *config.Config) { c.Database.Dsn = "" }, false},
 		{"empty language", func(c *config.Config) { c.Language = "" }, false},
+		{"unknown audit filter", func(c *config.Config) { c.DashboardAuditFilter = "some" }, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

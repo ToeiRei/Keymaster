@@ -18,7 +18,6 @@ import (
 	"github.com/klauspost/compress/zstd"
 	"github.com/toeirei/keymaster/v2/client"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
-	"github.com/toeirei/keymaster/v2/config"
 	"github.com/urfave/cli/v3"
 )
 
@@ -214,12 +213,12 @@ its keys, accounts and links are replaced (as with 'restore --full').
 Afterwards, point your configuration at the new database.`,
 		ArgValidator: exactArgs(0),
 		Flags: []cli.Flag{
-			&cli.StringFlag{Name: "type", Usage: "Target database type (" + strings.Join(config.DatabaseTypes, ", ") + ")"},
+			&cli.StringFlag{Name: "type", Usage: "Target database type (" + strings.Join(bun.DatabaseTypes, ", ") + ")"},
 			&cli.StringFlag{Name: "dsn", Usage: "Target database DSN"},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			target := config.Config{Database: config.ConfigDatabase{Type: cmd.String("type"), Dsn: cmd.String("dsn")}}
-			if target.Database.Type == "" || target.Database.Dsn == "" {
+			target := bun.Config{Type: cmd.String("type"), Dsn: cmd.String("dsn")}
+			if target.Type == "" || target.Dsn == "" {
 				return errors.New("both --type and --dsn are required")
 			}
 			return a.withClient(ctx, func(source client.Client) error {

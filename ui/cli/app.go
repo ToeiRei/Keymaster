@@ -71,7 +71,7 @@ func NewApp(dirs []string, overlays ...string) *cli.Command {
 	a.loader = config.NewLoader(&a.cfgPath, dirs, overlays...)
 	def := config.Default()
 	a.settings = []setting{
-		{"database.type", "KEYMASTER_DATABASE_TYPE", &a.cfg.Database.Type, def.Database.Type, "database type (" + strings.Join(config.DatabaseTypes, ", ") + ")"},
+		{"database.type", "KEYMASTER_DATABASE_TYPE", &a.cfg.Database.Type, def.Database.Type, "database type (" + strings.Join(bun.DatabaseTypes, ", ") + ")"},
 		{"database.dsn", "KEYMASTER_DATABASE_DSN", &a.cfg.Database.Dsn, def.Database.Dsn, "database connection string (DSN)"},
 		{"language", "KEYMASTER_LANGUAGE", &a.cfg.Language, def.Language, `TUI language ("en", "de")`},
 		{"dashboard_audit_filter", "KEYMASTER_DASHBOARD_AUDIT_FILTER", &a.cfg.DashboardAuditFilter, def.DashboardAuditFilter, `dashboard activity filter ("all", "notable", "attention")`},
@@ -180,9 +180,6 @@ func (a *app) setup(ctx context.Context, cmd *cli.Command) (context.Context, err
 	if err := a.cfg.Validate(); err != nil {
 		return ctx, err
 	}
-	if !client.AuditFilter(a.cfg.DashboardAuditFilter).Valid() {
-		return ctx, fmt.Errorf("%w: dashboard_audit_filter must be one of all, notable, attention, got %q", config.ErrInvalid, a.cfg.DashboardAuditFilter)
-	}
 	if a.verbose {
 		if files := a.loader.Files(); len(files) > 0 {
 			log.Infof("using config %s", strings.Join(files, ", "))
@@ -201,7 +198,7 @@ func (a *app) runTUI(ctx context.Context, cmd *cli.Command) error {
 	}
 	// The client opens and migrates the database itself.
 	logger := stdlog.New(os.Stdout, "[tui] ", stdlog.LstdFlags)
-	c, err := bun.NewBunClient(a.cfg, logger, a.auditReferrer())
+	c, err := bun.NewBunClient(a.cfg.Database, logger, a.auditReferrer())
 	if err != nil {
 		return fmt.Errorf("failed to initialize TUI client: %w", err)
 	}
@@ -236,7 +233,7 @@ func (a *app) saveDashboardFilter(filter client.AuditFilter) error {
 
 // openClient opens the configured Keymaster client. The caller must close it.
 func (a *app) openClient() (client.Client, error) {
-	c, err := bun.NewBunClient(a.cfg, stdlog.New(io.Discard, "", 0), a.auditReferrer())
+	c, err := bun.NewBunClient(a.cfg.Database, stdlog.New(io.Discard, "", 0), a.auditReferrer())
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize client: %w", err)
 	}

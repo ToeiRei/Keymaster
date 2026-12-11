@@ -30,10 +30,16 @@ var rules = []rule{
 		append([]string{mod + "ui/", mod + "config", mod + "client/bunrewrite", "github.com/charmbracelet/", "github.com/spf13/", "github.com/uptrace/bun"}, drivers...),
 	},
 	{
-		"config has no presentation or persistence deps",
+		"config has no presentation deps",
 		[]string{mod + "config"},
 		nil,
-		append([]string{mod + "ui/", mod + "client", "github.com/charmbracelet/", "github.com/uptrace/bun"}, drivers...),
+		[]string{mod + "ui/", "github.com/charmbracelet/"},
+	},
+	{
+		"client implementations do not know the frontend",
+		[]string{mod + "client/bunrewrite/..."},
+		nil,
+		[]string{mod + "ui/"},
 	},
 	{
 		"connector does not know the client",

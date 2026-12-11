@@ -23,7 +23,6 @@ import (
 	"github.com/bobg/go-generics/v4/slices"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/bunrewrite/db"
-	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/util/slicest"
@@ -35,9 +34,8 @@ import (
 )
 
 type Client struct {
-	config config.Config
-	log    *log.Logger
-	bun    bun.IDB
+	log *log.Logger
+	bun bun.IDB
 	// referer names the frontend implementation;
 	// it is stamped onto every audit log entry this client writes.
 	referer string
@@ -48,20 +46,17 @@ type Client struct {
 // *[Client] implements [client.Client]
 var _ client.Client = (*Client)(nil)
 
-func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Client, error) {
-	dbBun, err := db.Open(config.Database.Type, config.Database.Dsn)
+func NewBunClient(cfg Config, logger *log.Logger, referer string) (*Client, error) {
+	dbBun, err := db.Open(cfg.Type, cfg.Dsn)
 	if err != nil {
 		return nil, err
 	}
 
-	return &Client{config, logger, dbBun, referer, newOnboardingSessions()}, nil
+	return &Client{logger, dbBun, referer, newOnboardingSessions()}, nil
 }
 
 func NewDefaultBunClient(logger *log.Logger, referer string) (*Client, error) {
-	return NewBunClient(config.Config{
-		Database: config.ConfigDatabase{Type: "sqlite", Dsn: ":memory:"},
-		Language: "de",
-	}, logger, referer)
+	return NewBunClient(Config{"sqlite", ":memory:"}, logger, referer)
 }
 
 func (c *Client) Close(ctx context.Context) error {
@@ -74,7 +69,7 @@ func (c *Client) Close(ctx context.Context) error {
 
 func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.onboarding})
+		return fn(ctx, &Client{c.log, tx, c.referer, c.onboarding})
 	})
 }
 

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
+	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/config"
 	"golang.org/x/crypto/ssh"
 )
@@ -29,7 +30,7 @@ func TestOpenClientAuditReferrer(t *testing.T) {
 		{name: "limited", referrer: strings.Repeat("x", 256), want: strings.Repeat("x", 255)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a := &app{cfg: config.Config{Database: config.ConfigDatabase{Type: "sqlite", Dsn: filepath.Join(t.TempDir(), "audit.db")}}, referrer: tc.referrer}
+			a := &app{cfg: config.Config{Database: bun.Config{Type: "sqlite", Dsn: filepath.Join(t.TempDir(), "audit.db")}}, referrer: tc.referrer}
 			c, err := a.openClient()
 			if err != nil {
 				t.Fatal(err)

@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/toeirei/keymaster/v2/client"
-	"github.com/toeirei/keymaster/v2/config"
 
 	_ "modernc.org/sqlite"
 )
@@ -71,11 +70,7 @@ func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "keymaster.db")
 	legacyPrivateKey := seedLegacyDatabase(t, path)
 
-	cfg := config.Config{
-		Database: config.ConfigDatabase{Type: "sqlite", Dsn: path},
-		Language: "de",
-	}
-	c, err := NewBunClient(cfg, log.Default(), "test.keymaster.legacy_upgrade")
+	c, err := NewBunClient(Config{"sqlite", path}, log.Default(), "test.keymaster.legacy_upgrade")
 	if err != nil {
 		t.Fatalf("NewBunClient: %v", err)
 	}

@@ -10,43 +10,38 @@ package config
 import (
 	"errors"
 	"fmt"
-	"slices"
+
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/bunrewrite"
 )
 
 // ErrInvalid wraps every validation error of a Config.
 var ErrInvalid = errors.New("invalid configuration")
 
-// DatabaseTypes are the supported values of database.type.
-var DatabaseTypes = []string{"sqlite", "postgres", "mysql"}
-
-// Config holds the application's configuration. The CLI fills it from flag
+// Config holds the CLI's configuration: the client's own config under
+// database, and the frontend's settings. The CLI fills it from flag
 // defaults, the config file, the environment and the command line.
 type Config struct {
-	Database             ConfigDatabase `yaml:"database"`
-	Language             string         `yaml:"language"`
-	DashboardAuditFilter string         `yaml:"dashboard_audit_filter"`
-}
-
-type ConfigDatabase struct {
-	Type string `yaml:"type"`
-	Dsn  string `yaml:"dsn"`
+	Database             bunrewrite.Config `yaml:"database"`
+	Language             string            `yaml:"language"`
+	DashboardAuditFilter string            `yaml:"dashboard_audit_filter"`
 }
 
 // Default returns the configuration used when nothing else is set.
 func Default() Config {
-	return Config{ConfigDatabase{"sqlite", "./keymaster.db"}, "en", "notable"}
+	return Config{bunrewrite.Config{Type: "sqlite", Dsn: "./keymaster.db"}, "en", "notable"}
 }
 
 // Validate checks the configuration after all layers are applied.
 func (c *Config) Validate() error {
-	if !slices.Contains(DatabaseTypes, c.Database.Type) {
-		return fmt.Errorf("%w: database.type must be one of %v, got %q", ErrInvalid, DatabaseTypes, c.Database.Type)
-	}
-	if c.Database.Dsn == "" {
-		return fmt.Errorf("%w: database.dsn must not be empty", ErrInvalid)
+	if err := c.Database.Validate(); err != nil {
+		return fmt.Errorf("%w: database.%w", ErrInvalid, err)
 	}
 	if c.Language == "" {
 		return fmt.Errorf("%w: language must not be empty", ErrInvalid)
+	}
+	if !client.AuditFilter(c.DashboardAuditFilter).Valid() {
+		return fmt.Errorf("%w: dashboard_audit_filter must be one of all, notable, attention, got %q", ErrInvalid, c.DashboardAuditFilter)
 	}
 	return nil
 }
