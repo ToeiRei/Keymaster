@@ -56,10 +56,7 @@ func TAuditAction(code string) string {
 		return "-"
 	}
 
-	requested := strings.HasSuffix(code, ".requested")
-	if requested {
-		code = strings.TrimSuffix(code, ".requested")
-	}
+	code = strings.TrimSuffix(code, ".requested")
 
 	// Uppercase codes normalize to lower-case; dotted codes pass through.
 	normalized := strings.ToLower(code)
@@ -71,9 +68,6 @@ func TAuditAction(code string) string {
 		label = humanizeActionCode(code)
 	}
 
-	if requested {
-		label = T("audit.action.requested_suffix", label)
-	}
 	return label
 }
 

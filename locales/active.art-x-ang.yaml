@@ -709,7 +709,6 @@ audit.action.public_key.delete: "Ādilga Open Cǣġ"
 audit.action.link.create: "Ġeset Cǣġ"
 audit.action.link.update: "Nīƿa Ġebindnesse"
 audit.action.link.delete: "Unset Cǣġ"
-audit.action.requested_suffix: "%s (ġebeden)"
 
 # --- Cǣġ-help ġecȳþnessa (late ārǣred þurh keys.*-timbrend) ---
 keys.quit: "forlǣtan"

@@ -773,7 +773,6 @@ audit.action.public_key.delete: "Öffentlichen Schlüssel löschen"
 audit.action.link.create: "Schlüssel zuweisen"
 audit.action.link.update: "Zuweisung aktualisieren"
 audit.action.link.delete: "Schlüsselzuweisung aufheben"
-audit.action.requested_suffix: "%s (angefordert)"
 
 # --- Tastenhilfe-Beschreibungen (spät via keys.*-Builder aufgelöst) ---
 keys.quit: "Beenden"

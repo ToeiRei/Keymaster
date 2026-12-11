@@ -40,6 +40,10 @@ func TestLoadWindowResolvesNamesAndSurfacesLookupErrors(t *testing.T) {
 		t.Fatalf("unresolved details: %q", row.Detail)
 	}
 
+	if view := m.View(); !strings.Contains(view, "Alex Server (Sargnagel/ACX)") || !strings.Contains(view, "result=success") || !strings.Contains(view, "Verify Account") {
+		t.Fatalf("account, action and result should be visible at width 140: %q", view)
+	}
+
 	func TestFilterChangeResetsPageAndRejectsStaleResults(t *testing.T) {
 		c := &mock.Client{Overwrites: mock.ClientOverwrites{
 			ListAuditLogs: func(context.Context, int, int) ([]client.AuditLog, error) {
@@ -48,7 +52,7 @@ func TestLoadWindowResolvesNamesAndSurfacesLookupErrors(t *testing.T) {
 					{Id: 1, Action: "account.verify", Details: client.AuditLogDetails{{Key: "result", Value: "error"}}},
 				}, nil
 			},
-			ListAccounts: func(context.Context) ([]client.Account, error) { return nil, nil },
+			ListAccounts:   func(context.Context) ([]client.Account, error) { return nil, nil },
 			ListPublicKeys: func(context.Context) ([]client.PublicKey, error) { return nil, nil },
 		}}
 		m := New(c, router.Controll{})
@@ -68,9 +72,6 @@ func TestLoadWindowResolvesNamesAndSurfacesLookupErrors(t *testing.T) {
 		if len(m.cache) != 1 || m.cache[0].Id != 1 {
 			t.Fatalf("unexpected filtered entries: %+v", m.cache)
 		}
-	}
-	if view := m.View(); !strings.Contains(view, "Alex Server (Sargnagel/ACX)") || !strings.Contains(view, "result=success") || !strings.Contains(view, "Verify Account") {
-		t.Fatalf("account, action and result should be visible at width 140: %q", view)
 	}
 
 	c.Overwrites.ListAccounts = func(context.Context) ([]client.Account, error) { return nil, lookupErr }

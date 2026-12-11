@@ -679,7 +679,6 @@ audit.action.public_key.delete: "Delete Public Key"
 audit.action.link.create: "Assign Key"
 audit.action.link.update: "Update Assignment"
 audit.action.link.delete: "Unassign Key"
-audit.action.requested_suffix: "%s (requested)"
 
 # --- Key-help descriptions (resolved at render via keys.* builders) ---
 keys.quit: "quit"
