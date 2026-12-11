@@ -69,6 +69,18 @@ var owned = []ownership{
 	},
 }
 
+type allowlist struct {
+	packages []string
+	allowed  []string
+}
+
+var internalImports = []allowlist{
+	{
+		[]string{mod + "ui/tui/..."},
+		[]string{mod + "ui/tui", mod + "util", mod + "client", mod + "i18n", mod + "buildvars"},
+	},
+}
+
 func TestDependencyRules(t *testing.T) {
 	for _, r := range rules {
 		t.Run(r.name, func(t *testing.T) {
@@ -92,6 +104,18 @@ func TestLibraryOwnership(t *testing.T) {
 			for _, o := range owned {
 				if hasPrefix(imp, o.libs) && !hasPrefix(pkg, o.owners) {
 					t.Errorf("%s imports %s, reserved for %v", pkg, imp, o.owners)
+				}
+			}
+		}
+	}
+}
+
+func TestInternalImports(t *testing.T) {
+	for _, a := range internalImports {
+		for pkg, imports := range listPackages(t, directImports, a.packages) {
+			for _, imp := range imports {
+				if strings.HasPrefix(imp, mod) && !hasPrefix(imp, a.allowed) {
+					t.Errorf("%s imports %s, allowed are %v", pkg, imp, a.allowed)
 				}
 			}
 		}
