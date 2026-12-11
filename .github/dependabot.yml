@@ -15,6 +15,14 @@ updates:
           - "minor"
           - "patch"
 
+  - package-ecosystem: "gomod"
+    directory: "/tools/analyzers"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "go"
+      - "dependencies"
+
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/" # Look for workflows in `.github/workflows`
