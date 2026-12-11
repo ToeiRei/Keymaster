@@ -4,30 +4,10 @@
 package tui
 
 import (
-	"context"
-	"log"
-	"os"
-
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/toeirei/keymaster/client"
-	bun "github.com/toeirei/keymaster/client/bunrewrite"
 	"github.com/toeirei/keymaster/ui/tui/views/root"
 )
-
-// Run opens the default client and starts the TUI. test enables the developer
-// "Test" menu.
-func Run(test bool) error {
-	logger := log.New(os.Stdout, "[tui] ", log.LstdFlags)
-	cm, err := bun.NewDefaultBunClient(logger, "keymaster tui")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		_ = cm.Close(context.Background())
-	}()
-
-	return RunWithClient(cm, test)
-}
 
 // RunWithClient starts the TUI on an existing client. test enables the
 // developer "Test" menu.
