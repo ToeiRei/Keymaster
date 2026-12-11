@@ -31,7 +31,7 @@ jobs:
         run: |
           NOTES_FILE=$(mktemp)
           VERSION=$(echo "${{ github.ref_name }}" | sed 's/^v//')
-          awk -v ver="## [$VERSION]" '$0 ~ ver {p=1; next} p && /^---/ {exit} p' CHANGELOG.md > "$NOTES_FILE"
+          awk -v ver="## [$VERSION]" 'index($0, ver) == 1 {p=1; next} p && /^---/ {exit} p' CHANGELOG.md > "$NOTES_FILE"
           echo "notes_path=$NOTES_FILE" >> $GITHUB_OUTPUT
 
       - name: Run GoReleaser

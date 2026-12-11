@@ -4,79 +4,44 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ---
 
-## **[Unreleased] – Future Release**
+## [Unreleased]
 
-This update focuses on making Keymaster faster, clearer, and easier to use in everyday operations. It improves performance across the board, adds several highly requested features, and strengthens the reliability of deployments and database handling. Significant architectural improvements centralize core business logic, and the CLI is elevated to a first-class citizen UI with deterministic state management.
+### Added
 
-### Added — Unreleased
+### Changed
 
-- **New client and connector stack**  
-  CLI and TUI now share one client API backed by Bun. Each account carries its own connector (currently SSH) and its own Keymaster key, and schema changes run as Go migrations that work the same on SQLite, PostgreSQL and MySQL. Existing databases are upgraded on first start; account labels become descriptions.
-- **Guided host onboarding**  
-  Adding a host logs in once via SSH agent, password, private key or a key you add yourself, verifies the host key, lets you keep the keys already on the host and never stores the login credential.
-- **Account transfer**  
-  `transfer create` hands an account to another Keymaster instance with a temporary key that expires on the host.
-- **Per-account key rotation**  
-  `rotate-key <account>` (or `--all`) installs and verifies the new key before the old one is removed.
-- **`show-keys` command**  
-  Prints the public keys a deploy would write for an account, e.g. for review before deployment.
-- **Account descriptions**  
-  Accounts can carry a free-text description.
-- **New TUI framework (in progress)**  
-  A modern TUI redesign is underway, replacing the legacy implementation with a cleaner, more maintainable codebase.
-- **Public‑key expiration support**  
-  Keys can now expire automatically. You can filter by status, reactivate expired keys, or deactivate them with one action.
-- **Improved search and filtering**  
-  Faster lookups and better matching make large installations easier to navigate.
-- **Deployment planning**  
-  Keymaster now has a structured plan before applying changes, making updates more predictable and auditable.
+### Fixed
 
-### Changed — Unreleased
+## [2.0.0] - 2026-12-11
 
-- **Faster TUI performance**  
-  Smoother navigation, quicker filtering, and more responsive autocompletion.
-- **More consistent database behavior**  
-  Unified handling across SQLite, PostgreSQL, and MySQL for fewer surprises and more predictable performance.
-- **Improved CI reliability**  
-  Broader test coverage and more stable test environments reduce noise and false failures. Tests now run reliably with race detection enabled.
-- **Cleaner internal architecture**  
-  Keymaster’s internals were streamlined to reduce duplication and improve long‑term maintainability.
-- **Updated dependencies to keep the toolchain current and secure.**  
-  Keeps the toolchain current, secure, and compatible with modern environments.
-- **`deploy` without arguments**  
-  Deploys only to active accounts with pending changes instead of every account.
-- **`decommission` and `account delete`**  
-  Remove Keymaster's key and header from the host, keep all other keys, then delete the account. `--force` now means "delete even if the host cannot be cleaned up"; use `--yes` to skip the prompt.
-- **Backup format**  
-  Backups contain public keys, accounts and links; the audit log is not included. `restore` adds what is missing (keys matched by key data) or, with `--full`, replaces everything. Backups written by earlier versions are not accepted by `restore` yet.
-- **CLI elevated to first-class UI**  
-  The CLI package now implements definite state management and command execution patterns, establishing it as a fully supported UI layer alongside the TUI. Improves consistency, clarity, and maintenance.
-- **Unified database layers to Bun**  
-  All database operations now run through Bun for consistency and improved performance.
-  
-### Removed — Unreleased
+Keymaster 2.0 is a rewrite with a shared client and Bun ORM-backed database
+layer, a new TUI, and a streamlined CLI.
 
-- **Legacy TUI**  
-  The original TUI implementation (`internal/tui`) has been removed; the new TUI replaces it.
-- **Legacy core layer**  
-  The former `core` packages, the old tag filter packages and the `cleanup_global_keys` tool are gone; the SSH transport now lives in `connector/ssh/transport`.
-- **CLI commands and flags**  
-  `trust-host` (host keys are confirmed during onboarding and deploy), `audit-compare`, `transfer accept` (the receiving instance onboards with the transfer key) and the `decommission` flags `--keep-file`, `--tag` and `--skip-remote`.
+### Upgrading
 
-### Fixed — Unreleased
+- **Back up your database before upgrading.** Existing databases are migrated
+  on first start. Account labels become descriptions; legacy tags are removed.
+- **Old backups cannot be restored by 2.0.** New backups contain accounts,
+  public keys, and assignments, but not the audit log.
+- `deploy` without an account now targets only active accounts with pending
+  changes. `decommission` and `account delete` remove Keymaster's access from
+  the host before deleting the account; `--force` deletes it even if cleanup
+  fails.
+- Removed `trust-host`, `audit-compare`, `transfer accept`, and the
+  `decommission` flags `--keep-file`, `--tag`, and `--skip-remote`.
+- MySQL 8.0.13+ or MariaDB 10.5.2+ is required.
 
-- **Global key indicator restored**  
-  Global keys now display correctly in the UI.
-- **Bootstrap command input**  
-  The command field now renders at the correct height.
-- **More reliable database tests**  
-  Eliminated several intermittent failures in CI through improved test isolation and background goroutine management.
-- **Database portability**  
-  Fresh installs on PostgreSQL and MySQL no longer fail during the schema migrations (MySQL 8.0.13+ or MariaDB 10.5.2+ is required), and public keys sort case-insensitively on every database.
-- **Database flags on every command**  
-  `account`, `key` and `debug` subcommands now accept `--database.type` and `--database.dsn` like the other commands.
-- **Build metadata**  
-  Release builds now set the version, commit and build date the binary actually reads.
+### Highlights
+
+- **Guided onboarding:** verify the host key and choose which existing keys to
+  keep. Onboarding rewrites `authorized_keys`; unselected keys are removed.
+- **Safer key management:** rotate account keys after verifying the replacement,
+  or transfer an account using a temporary key. Migrated accounts that shared a
+  system key continue to share it until rotated.
+- **Clearer activity:** inspect audit entries and filter routine checks from the
+  audit log and dashboard.
+- **More useful CLI:** review keys with `show-keys`, and use database flags
+  consistently across commands.
 
 ---
 
