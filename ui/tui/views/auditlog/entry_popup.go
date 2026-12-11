@@ -5,6 +5,7 @@ package auditlog
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -104,8 +105,21 @@ func (m *entryPopup) resize() {
 	m.viewport.SetYOffset(m.viewport.YOffset)
 }
 
-// content quotes stored text so control characters are visible instead of
-// being interpreted by the terminal, while retaining every original field.
+// safeSummary keeps printable characters intact while escaping terminal controls.
+func safeSummary(s string) string {
+	var out strings.Builder
+	for _, r := range s {
+		if strconv.IsPrint(r) {
+			out.WriteRune(r)
+		} else {
+			quoted := strconv.QuoteRune(r)
+			out.WriteString(quoted[1 : len(quoted)-1])
+		}
+	}
+	return out.String()
+}
+
+// content escapes control characters while retaining every original field.
 func (m *entryPopup) content() string {
 	e := m.entry
 	lines := []string{
@@ -117,7 +131,7 @@ func (m *entryPopup) content() string {
 		fmt.Sprintf("%s: %q", i18n.T("auditlog.entry_host"), e.Metadata.Hostname),
 		fmt.Sprintf("%s: %q", i18n.T("auditlog.entry_referrer"), e.Metadata.Referer),
 		"",
-		fmt.Sprintf("%s: %q", i18n.T("auditlog.entry_summary"), m.formatter.Details(e)),
+		fmt.Sprintf("%s: %s", i18n.T("auditlog.entry_summary"), safeSummary(m.formatter.Details(e))),
 		"",
 		i18n.T("auditlog.entry_fields") + ":",
 	}

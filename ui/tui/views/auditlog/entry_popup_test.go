@@ -38,7 +38,7 @@ func TestEntryPopupShowsCompleteStoredEntryAndScrolls(t *testing.T) {
 	content := m.content()
 	for _, want := range []string{
 		"ID: 42", "2026-12-04T00:53:52.000000123Z", "Verify Account", `"account.verify"`,
-		"operator", "workstation", "cli", "Web server", `"accountId": "1"`, longValue, `line one\nline two\x1b[31m`,
+		"operator", "workstation", "cli", `Summary: account="Web server (current)"`, `"accountId": "1"`, longValue, `line one\nline two\x1b[31m`,
 	} {
 		if !strings.Contains(content, want) {
 			t.Errorf("content missing %q: %q", want, content)
