@@ -26,17 +26,18 @@ type KeyMap struct {
 	Down     key.Binding
 	PrevPage key.Binding
 	NextPage key.Binding
+	Open     key.Binding
 	Exit     key.Binding
 }
 
 func (km KeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{keys.Up(), keys.Down(), prevPage(), nextPage(), keys.Exit()}
+	return []key.Binding{keys.Up(), keys.Down(), prevPage(), nextPage(), keys.Open(), keys.Exit()}
 }
 
 func (km KeyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{keys.Up(), keys.Down()},
-		{prevPage(), nextPage(), keys.Exit()},
+		{prevPage(), nextPage(), keys.Open(), keys.Exit()},
 	}
 }
 
@@ -48,5 +49,6 @@ var BaseKeyMap = KeyMap{
 	Down:     keys.Down(),
 	PrevPage: prevPage(),
 	NextPage: nextPage(),
+	Open:     keys.Open(),
 	Exit:     keys.Exit(),
 }

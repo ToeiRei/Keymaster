@@ -16,6 +16,7 @@ import (
 	"github.com/toeirei/keymaster/ui/i18n"
 	"github.com/toeirei/keymaster/ui/tui/components/router"
 	"github.com/toeirei/keymaster/ui/tui/helpers/auditdisplay"
+	"github.com/toeirei/keymaster/ui/tui/helpers/popup"
 	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
 	windowtitle "github.com/toeirei/keymaster/ui/tui/helpers/title"
 	"github.com/toeirei/keymaster/ui/tui/util"
@@ -113,6 +114,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return m.movePage(-1)
 		case key.Matches(msg, BaseKeyMap.NextPage):
 			return m.movePage(1)
+		case key.Matches(msg, BaseKeyMap.Open):
+			if entry, ok := m.cache[m.selectedGlobal]; ok && m.err == nil && (m.total == totalUnknown || m.selectedGlobal < m.total) {
+				return popup.Open(util.ModelPointer(newEntryPopup(entry, m.formatter)))
+			}
 		case key.Matches(msg, BaseKeyMap.Exit):
 			return m.routerControll.Pop(1)
 		}

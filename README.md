@@ -85,6 +85,9 @@ An agentless SSH key manager that just does the job.
 ↑/k up • ↓/j down • →/enter open • ←/esc back • q quit • ? help
 ```
 
+In **Audit Log**, select an entry and press Enter to inspect its complete
+recorded details. Scroll with the arrow keys or `j`/`k`, and close with Esc.
+
 ## Getting Started
 
 1. **Installation:**
