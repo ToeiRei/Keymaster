@@ -8,6 +8,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Added
 
+- Public keys can have an optional description, editable in the TUI and CLI.
+  Different keys may share the same SSH comment.
 - **In-app issue reporting:** draft bug reports and feature requests on GitHub
   with the Keymaster version, OS/architecture, and database type prefilled.
   If a browser cannot be opened, the TUI provides a link to copy.

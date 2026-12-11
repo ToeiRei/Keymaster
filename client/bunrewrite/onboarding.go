@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -232,7 +233,6 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		isNew bool
 	}
 	var linked []linkedKey
-	takenComments := map[string]bool{}
 	for _, record := range imported {
 		if global[keyIdentity{record.Algorithm, record.Data}] {
 			continue
@@ -250,12 +250,11 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 			record.Comment = model.Comment
 			record.ExpiresAt = model.ExpiresAt.Time
 		case errors.Is(err, sql.ErrNoRows):
-			// comments are unique: settle them before the host is written
-			comment, err := uniqueComment(ctx, c.bun, record.Comment, entry.username+"@"+entry.host, takenComments)
-			if err != nil {
-				return client.Account{}, err
+			record.Comment = strings.TrimSpace(record.Comment)
+			if record.Comment == "" {
+				record.Comment = entry.username + "@" + entry.host
 			}
-			record.Comment, model.Comment = comment, comment
+			model.Comment = record.Comment
 			linked = append(linked, linkedKey{model, true})
 		default:
 			return client.Account{}, err

@@ -36,12 +36,13 @@ type AccountModel struct {
 type PublicKeyModel struct {
 	bun.BaseModel `bun:"table:public_keys"`
 
-	ID        int          `bun:"id,pk,autoincrement"`
-	Algorithm string       `bun:"algorithm"`
-	Data      string       `bun:"data"`
-	Comment   string       `bun:"comment"`
-	ExpiresAt sql.NullTime `bun:"expires_at"`
-	IsGlobal  bool         `bun:"is_global"`
+	ID          int          `bun:"id,pk,autoincrement"`
+	Algorithm   string       `bun:"algorithm"`
+	Data        string       `bun:"data"`
+	Comment     string       `bun:"comment"`
+	Description string       `bun:"description"`
+	ExpiresAt   sql.NullTime `bun:"expires_at"`
+	IsGlobal    bool         `bun:"is_global"`
 
 	Links []LinkModel `bun:"rel:has-many,join:id=public_key_id"`
 }

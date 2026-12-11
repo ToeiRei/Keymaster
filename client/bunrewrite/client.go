@@ -186,11 +186,12 @@ func isExpired(expiresAt sql.NullTime, now time.Time) bool {
 
 func modelToClientPublicKey(publicKeyModel db.PublicKeyModel) client.PublicKey {
 	publicKey := client.PublicKey{
-		Id:        client.PublicKeyId(publicKeyModel.ID),
-		Algorithm: publicKeyModel.Algorithm,
-		Data:      publicKeyModel.Data,
-		Comment:   publicKeyModel.Comment,
-		IsGlobal:  publicKeyModel.IsGlobal,
+		Id:          client.PublicKeyId(publicKeyModel.ID),
+		Algorithm:   publicKeyModel.Algorithm,
+		Data:        publicKeyModel.Data,
+		Comment:     publicKeyModel.Comment,
+		Description: publicKeyModel.Description,
+		IsGlobal:    publicKeyModel.IsGlobal,
 	}
 	if publicKeyModel.ExpiresAt.Valid {
 		publicKey.ExpiresAt = publicKeyModel.ExpiresAt.Time
@@ -198,7 +199,7 @@ func modelToClientPublicKey(publicKeyModel db.PublicKeyModel) client.PublicKey {
 	return publicKey
 }
 
-func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
 	// Parse the key to extract algorithm and key data.
 	alg, data, _, err := sshkey.Parse(key)
 	if err != nil {
@@ -206,11 +207,12 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 	}
 
 	publicKeyModel := db.PublicKeyModel{
-		Algorithm: alg,
-		Data:      data,
-		Comment:   comment,
-		IsGlobal:  isGlobal,
-		ExpiresAt: nullTime(expiresAt),
+		Algorithm:   alg,
+		Data:        data,
+		Comment:     comment,
+		Description: description,
+		IsGlobal:    isGlobal,
+		ExpiresAt:   nullTime(expiresAt),
 	}
 
 	err = c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -224,6 +226,7 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 			{Key: "algorithm", Value: alg},
 			{Key: "data", Value: data},
 			{Key: "comment", Value: comment},
+			{Key: "description", Value: description},
 			{Key: "isGlobal", Value: strconv.FormatBool(isGlobal)},
 			{Key: "expiresAt", Value: auditTime(expiresAt)},
 		})
@@ -335,19 +338,20 @@ func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId cl
 	}), nil
 }
 
-func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
 	publicKeyModel := db.PublicKeyModel{
-		ID:        int(id),
-		Comment:   comment,
-		IsGlobal:  isGlobal,
-		ExpiresAt: nullTime(expiresAt),
+		ID:          int(id),
+		Comment:     comment,
+		Description: description,
+		IsGlobal:    isGlobal,
+		ExpiresAt:   nullTime(expiresAt),
 	}
 
 	var updated client.PublicKey
 	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		res, err := tx.NewUpdate().
 			Model(&publicKeyModel).
-			Column("comment", "is_global", "expires_at").
+			Column("comment", "description", "is_global", "expires_at").
 			WherePK().
 			Exec(ctx)
 		if err != nil {
@@ -375,6 +379,7 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 		return c.writeAuditLog(ctx, tx, "public_key.update", client.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(int(id))},
 			{Key: "comment", Value: comment},
+			{Key: "description", Value: description},
 			{Key: "isGlobal", Value: strconv.FormatBool(isGlobal)},
 			{Key: "expiresAt", Value: auditTime(expiresAt)},
 		})

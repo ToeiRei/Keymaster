@@ -56,7 +56,7 @@ var importCmd = &cobra.Command{
 	Use:   "import <authorized_keys_file>",
 	Short: "Import public keys from an authorized_keys file",
 	Long: `Reads a standard authorized_keys file and imports its public keys. Lines without
-a comment, invalid lines and keys whose comment already exists are skipped.
+a comment, invalid lines and keys already present by algorithm and data are skipped.
 Use '-' to read from stdin.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -78,6 +78,15 @@ Use '-' to read from stdin.`,
 // importAuthorizedKeys imports every usable line of an authorized_keys stream.
 func importAuthorizedKeys(ctx context.Context, c client.Client, r io.Reader, out io.Writer) error {
 	imported, skipped := 0, 0
+	existing, err := c.ListPublicKeys(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to list existing keys: %w", err)
+	}
+	type identity struct{ algorithm, data string }
+	seen := make(map[identity]bool, len(existing))
+	for _, key := range existing {
+		seen[identity{key.Algorithm, key.Data}] = true
+	}
 	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -95,11 +104,18 @@ func importAuthorizedKeys(ctx context.Context, c client.Client, r io.Reader, out
 			_, _ = fmt.Fprintln(out, "Skipping key with empty comment")
 			continue
 		}
-		if _, err := c.CreatePublicKey(ctx, alg+" "+data, comment, false, time.Time{}); err != nil {
+		id := identity{alg, data}
+		if seen[id] {
+			skipped++
+			_, _ = fmt.Fprintf(out, "Skipping %s: key already exists\n", comment)
+			continue
+		}
+		if _, err := c.CreatePublicKey(ctx, alg+" "+data, comment, "", false, time.Time{}); err != nil {
 			skipped++
 			_, _ = fmt.Fprintf(out, "Skipping %s: %v\n", comment, err)
 			continue
 		}
+		seen[id] = true
 		imported++
 		_, _ = fmt.Fprintf(out, "Imported key: %s\n", comment)
 	}

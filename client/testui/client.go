@@ -155,7 +155,7 @@ func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Contex
 
 // --- client.PublicKey Management ---
 
-func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
 	c.publicKeyIdCounter++
 	keyParts := strings.Split(key, " ")
 	if len(keyParts) < 2 {
@@ -163,7 +163,7 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 	}
 	// algorithm, data := keyParts[0], strings.Join(slicest.SliceTo(keyParts, 1, len(keyParts)), " ")
 	algorithm, data := keyParts[0], keyParts[1]
-	publicKey := client.PublicKey{Id: c.publicKeyIdCounter, Algorithm: algorithm, Data: data, Comment: comment, IsGlobal: isGlobal, ExpiresAt: expiresAt}
+	publicKey := client.PublicKey{Id: c.publicKeyIdCounter, Algorithm: algorithm, Data: data, Comment: comment, Description: description, IsGlobal: isGlobal, ExpiresAt: expiresAt}
 	c.publicKeys[publicKey.Id] = publicKey
 
 	_ = c.writeAuditLog("public_key.create", client.AuditLogDetails{{Key: "publicKey", Value: fmt.Sprintf("%#v", publicKey)}})
@@ -245,9 +245,10 @@ func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, pub
 	return client.Link{}, fmt.Errorf("link not found: account %v, public key %v", accountId, publicKeyId)
 }
 
-func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
 	if publicKey, ok := c.publicKeys[id]; ok {
 		publicKey.Comment = comment
+		publicKey.Description = description
 		publicKey.IsGlobal = isGlobal
 		publicKey.ExpiresAt = expiresAt
 		c.publicKeys[id] = publicKey

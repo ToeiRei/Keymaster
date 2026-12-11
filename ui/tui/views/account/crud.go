@@ -370,9 +370,13 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 						return slicest.Map(
 							slicest.Filter(publicKeys, func(publicKey client.PublicKey) bool { return !publicKey.IsGlobal }),
 							func(publicKey client.PublicKey) linkselect.Option {
+								label := publicKey.Comment + " (" + publicKey.Algorithm + ")"
+								if publicKey.Description != "" {
+									label = publicKey.Comment + " - " + publicKey.Description + " (" + publicKey.Algorithm + ")"
+								}
 								return linkselect.Option{
 									ID:     int(publicKey.Id),
-									Label:  publicKey.Comment + " (" + publicKey.Algorithm + ")",
+									Label:  label,
 									Linked: linked[publicKey.Id],
 								}
 							},

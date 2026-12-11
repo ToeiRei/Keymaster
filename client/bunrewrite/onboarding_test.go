@@ -94,7 +94,7 @@ func (c *recordsConnector) BeginOnboarding(ctx context.Context, connectionData c
 	return &recordsSession{session, c.records}, nil
 }
 
-func TestOnboardAccount_MakesImportedCommentsUnique(t *testing.T) {
+func TestOnboardAccount_PreservesDuplicateComments(t *testing.T) {
 	ctx := context.Background()
 	base, err := connector.Resolve("mock")
 	if err != nil {
@@ -116,7 +116,7 @@ func TestOnboardAccount_MakesImportedCommentsUnique(t *testing.T) {
 			t.Errorf("Close: %v", err)
 		}
 	}()
-	if _, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIstored dup", "dup", false, time.Time{}); err != nil {
+	if _, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIstored dup", "dup", "", false, time.Time{}); err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
 
@@ -140,7 +140,7 @@ func TestOnboardAccount_MakesImportedCommentsUnique(t *testing.T) {
 		comments = append(comments, key.Comment)
 	}
 	slices.Sort(comments)
-	want := []string{"deploy@host.example", "deploy@host.example (2)", "dup (2)", "dup (3)"}
+	want := []string{"deploy@host.example", "deploy@host.example", "dup", "dup"}
 	if !slices.Equal(comments, want) {
 		t.Fatalf("comments = %q, want %q", comments, want)
 	}

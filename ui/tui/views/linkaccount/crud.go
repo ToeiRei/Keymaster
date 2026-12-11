@@ -51,6 +51,9 @@ func publicKeyToString(publicKey client.PublicKey) string {
 		return lipgloss.NewStyle().Italic(true).Render(i18n.T("crud.none"))
 	}
 	if publicKey.Comment != "" {
+		if publicKey.Description != "" {
+			return fmt.Sprintf("%s - %s (%s)", publicKey.Comment, publicKey.Description, publicKey.Algorithm)
+		}
 		return fmt.Sprintf("%s (%s)", publicKey.Comment, publicKey.Algorithm)
 	}
 	return publicKey.Algorithm
@@ -76,11 +79,13 @@ func createFormRows(c client.Client) func() []form.FormOpt[recordCreateT] {
 						func(r client.PublicKey) tea.Cmd { return returnValue(r) },
 						tablecontroll.New(tablecontroll.Columns[client.PublicKey]{
 							{Title: i18n.Text("public_key.col_comment"), View: func(r client.PublicKey) string { return r.Comment }},
+							{Title: i18n.Text("public_key.col_description"), View: func(r client.PublicKey) string { return r.Description }},
 							{Title: i18n.Text("public_key.col_algorithm"), View: func(r client.PublicKey) string { return r.Algorithm }},
 						}),
 						selectpopup.WithFilter(func(filter string, records []client.PublicKey) []client.PublicKey {
 							return slicest.Filter(records, func(record client.PublicKey) bool {
 								return strings.Contains(record.Comment, filter) ||
+									strings.Contains(record.Description, filter) ||
 									strings.Contains(record.Algorithm, filter)
 							})
 						}),

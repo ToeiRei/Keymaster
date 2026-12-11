@@ -36,17 +36,19 @@ type recordT = struct {
 }
 
 type recordCreateT = struct {
-	Algorithm string `form:"algorithm"`
-	Data      string `form:"data"`
-	Comment   string `form:"comment"`
-	IsGlobal  bool   `form:"is_global"`
-	ExpiresAt string `form:"expires_at"`
+	Algorithm   string `form:"algorithm"`
+	Data        string `form:"data"`
+	Comment     string `form:"comment"`
+	Description string `form:"description"`
+	IsGlobal    bool   `form:"is_global"`
+	ExpiresAt   string `form:"expires_at"`
 }
 
 type recordUpdateT struct {
-	Comment   string `form:"comment"`
-	IsGlobal  bool   `form:"is_global"`
-	ExpiresAt string `form:"expires_at"`
+	Comment     string `form:"comment"`
+	Description string `form:"description"`
+	IsGlobal    bool   `form:"is_global"`
+	ExpiresAt   string `form:"expires_at"`
 }
 
 type recordIdT = client.PublicKeyId
@@ -131,6 +133,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 					ctx,
 					recordCreate.Algorithm+" "+recordCreate.Data,
 					recordCreate.Comment,
+					recordCreate.Description,
 					recordCreate.IsGlobal,
 					expiresAt,
 				)
@@ -155,6 +158,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 					ctx,
 					id,
 					recordCreate.Comment,
+					recordCreate.Description,
 					recordCreate.IsGlobal,
 					expiresAt,
 				)
@@ -173,6 +177,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 
 		tablecontroll.New(tablecontroll.Columns[recordT]{
 			{Title: i18n.Text("public_key.col_comment"), View: func(r recordT) string { return r.publicKey.Comment }},
+			{Title: i18n.Text("public_key.col_description"), View: func(r recordT) string { return r.publicKey.Description }},
 			{Title: i18n.Text("public_key.col_global"), View: func(r recordT) string {
 				if r.publicKey.IsGlobal {
 					return "✓"
@@ -191,6 +196,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 		func(record recordT) recordUpdateT {
 			return recordUpdateT{
 				record.publicKey.Comment,
+				record.publicKey.Description,
 				record.publicKey.IsGlobal,
 				util.StringifyTimeZero(record.publicKey.ExpiresAt),
 			}
@@ -233,6 +239,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 					)), form.ActionNone
 				}))),
 				form.WithRowItem[recordCreateT]("comment", formelement.NewText(i18n.Text("public_key.form.comment_label"), i18n.Text("public_key.form.comment_placeholder"))),
+				form.WithRowItem[recordCreateT]("description", formelement.NewText(i18n.Text("public_key.form.description_label"), i18n.Text("public_key.form.description_placeholder"))),
 				form.WithRowItem[recordCreateT]("algorithm", formelement.NewText(i18n.Text("public_key.form.algorithm_label"), i18n.Text("public_key.form.algorithm_placeholder"))),
 				form.WithRowItem[recordCreateT]("data", formelement.NewText(i18n.Text("public_key.form.data_label"), i18n.Text("public_key.form.data_placeholder"))),
 				form.WithRowItem[recordCreateT]("is_global", formelement.NewCheckbox(i18n.Text("public_key.form.global_label"))),
@@ -242,6 +249,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 		func() []form.FormOpt[recordUpdateT] {
 			return []form.FormOpt[recordUpdateT]{
 				form.WithRowItem[recordUpdateT]("comment", formelement.NewText(i18n.Text("public_key.form.comment_label"), i18n.Text("public_key.form.comment_placeholder"))),
+				form.WithRowItem[recordUpdateT]("description", formelement.NewText(i18n.Text("public_key.form.description_label"), i18n.Text("public_key.form.description_placeholder"))),
 				form.WithRowItem[recordUpdateT]("is_global", formelement.NewCheckbox(i18n.Text("public_key.form.global_label"))),
 				form.WithRowItem[recordUpdateT]("expires_at", formelement.NewText(i18n.Text("public_key.form.expires_at_label"), i18n.Text("public_key.form.expires_at_placeholder"))),
 			}
@@ -254,6 +262,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 				record.publicKey.Algorithm,
 				record.publicKey.Data,
 				record.publicKey.Comment,
+				record.publicKey.Description,
 				record.publicKey.IsGlobal,
 				util.StringifyTimeZero(record.publicKey.ExpiresAt),
 			}

@@ -29,7 +29,7 @@ type Client interface {
 
 	// --- PublicKey Management ---
 
-	CreatePublicKey(ctx context.Context, key string, comment string, isGlobal bool, expiresAt time.Time) (PublicKey, error)
+	CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (PublicKey, error)
 
 	GetPublicKey(ctx context.Context, id PublicKeyId) (PublicKey, error)
 
@@ -38,7 +38,7 @@ type Client interface {
 	ListPublicKeys(ctx context.Context) ([]PublicKey, error)
 	ListPublicKeysLinkedToAccount(ctx context.Context, accountId AccountId, expired bool) ([]PublicKey, error)
 
-	UpdatePublicKey(ctx context.Context, id PublicKeyId, comment string, isGlobal bool, expiresAt time.Time) (PublicKey, error)
+	UpdatePublicKey(ctx context.Context, id PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (PublicKey, error)
 
 	DeletePublicKeys(ctx context.Context, ids ...PublicKeyId) error
 
@@ -167,12 +167,13 @@ type id = int
 // PublicKey represents a public key record.
 type PublicKeyId id
 type PublicKey struct {
-	Id        PublicKeyId
-	Algorithm string
-	Data      string
-	Comment   string
-	IsGlobal  bool
-	ExpiresAt time.Time
+	Id          PublicKeyId
+	Algorithm   string
+	Data        string
+	Comment     string
+	Description string
+	IsGlobal    bool
+	ExpiresAt   time.Time
 }
 
 // Account represents an account on a target host.

@@ -76,7 +76,7 @@ func TestExportImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
-	key, err := src.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 alice", "alice", false, time.Time{})
+	key, err := src.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 alice", "alice", "", false, time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -306,7 +306,7 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
-	key, err := src.CreatePublicKey(ctx, snapshotKey+" alice", "alice", false, time.Time{})
+	key, err := src.CreatePublicKey(ctx, snapshotKey+" alice", "alice", "remote server", false, time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -326,7 +326,7 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 		wantKeys     int
 	}{
 		// the local alice is a different key: it must not gain access
-		{name: "comment taken by other key", localKey: otherKey, localComment: "alice", wantComment: "alice (2)", wantKeys: 2},
+		{name: "comment taken by other key", localKey: otherKey, localComment: "alice", wantComment: "alice", wantKeys: 2},
 		// the same key under another name is reused, not duplicated
 		{name: "same key other comment", localKey: snapshotKey, localComment: "alice-laptop", wantComment: "alice-laptop", wantKeys: 1},
 	} {
@@ -340,7 +340,7 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 					t.Errorf("Close: %v", err)
 				}
 			}()
-			if _, err := dst.CreatePublicKey(ctx, tc.localKey+" "+tc.localComment, tc.localComment, false, time.Time{}); err != nil {
+			if _, err := dst.CreatePublicKey(ctx, tc.localKey+" "+tc.localComment, tc.localComment, "", false, time.Time{}); err != nil {
 				t.Fatalf("CreatePublicKey: %v", err)
 			}
 

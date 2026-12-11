@@ -49,7 +49,7 @@ func TestKeyCommands_Flow(t *testing.T) {
 	var out bytes.Buffer
 
 	alg, data := testKeyParts(t)
-	if err := addKey(ctx, c, &out, alg, data, "test-key@example.com", false, time.Time{}); err != nil {
+	if err := addKey(ctx, c, &out, alg, data, "test-key@example.com", "primary host", false, time.Time{}); err != nil {
 		t.Fatalf("addKey: %v", err)
 	}
 	if !strings.Contains(out.String(), "Key added successfully") {
@@ -101,7 +101,7 @@ func TestSetKeyGlobal(t *testing.T) {
 	ctx := context.Background()
 	c := newTestClient(t)
 	alg, data := testKeyParts(t)
-	key, err := c.CreatePublicKey(ctx, alg+" "+data, "g@example.com", false, time.Time{})
+	key, err := c.CreatePublicKey(ctx, alg+" "+data, "g@example.com", "", false, time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestListKeys_Filtering(t *testing.T) {
 		global  bool
 	}{{"global-key", true}, {"local-key", false}} {
 		alg, data := testKeyParts(t)
-		if _, err := c.CreatePublicKey(ctx, alg+" "+data, k.comment, k.global, time.Time{}); err != nil {
+		if _, err := c.CreatePublicKey(ctx, alg+" "+data, k.comment, "", k.global, time.Time{}); err != nil {
 			t.Fatalf("CreatePublicKey: %v", err)
 		}
 	}

@@ -235,11 +235,9 @@ func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 }
 
 // mergeSnapshot adds what is missing: keys by algorithm and data, accounts by
-// user and host, links by pair. Existing rows are left untouched. A new key
-// whose comment is taken gets a unique one.
+// user and host, links by pair. Existing rows are left untouched.
 func mergeSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 	keyIds := make(map[int]int, len(snap.PublicKeys))
-	takenComments := map[string]bool{}
 	for _, key := range snap.PublicKeys {
 		var existing int
 		err := idb.NewSelect().Model((*db.PublicKeyModel)(nil)).Column("id").
@@ -252,9 +250,6 @@ func mergeSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 			return err
 		}
 
-		if key.Comment, err = uniqueComment(ctx, idb, key.Comment, "imported", takenComments); err != nil {
-			return err
-		}
 		oldId := key.ID
 		key.ID = 0
 		if _, err := idb.NewInsert().Model(&key).Exec(ctx); err != nil {

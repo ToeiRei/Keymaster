@@ -23,12 +23,12 @@ type ClientOverwrites struct {
 	WithTransaction func(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error
 
 	// --- PublicKey Management ---
-	CreatePublicKey               func(ctx context.Context, key string, comment string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error)
+	CreatePublicKey               func(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error)
 	GetPublicKey                  func(ctx context.Context, id client.PublicKeyId) (client.PublicKey, error)
 	GetPublicKeys                 func(ctx context.Context, ids ...client.PublicKeyId) ([]client.PublicKey, error)
 	ListPublicKeys                func(ctx context.Context) ([]client.PublicKey, error)
 	ListPublicKeysLinkedToAccount func(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error)
-	UpdatePublicKey               func(ctx context.Context, id client.PublicKeyId, comment string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error)
+	UpdatePublicKey               func(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error)
 	DeletePublicKeys              func(ctx context.Context, ids ...client.PublicKeyId) error
 
 	// --- Account Management ---
@@ -166,17 +166,17 @@ func (m *Client) WithTransaction(ctx context.Context, fn func(ctx context.Contex
 
 // --- PublicKey Management ---
 
-func (m *Client) CreatePublicKey(ctx context.Context, key string, comment string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (m *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
 	if m.Pre != nil {
-		err := m.Pre("CreatePublicKey", map[string]any{"ctx": ctx, "key": key, "comment": comment, "isGlobal": isGlobal, "expiresAt": expiresAt})
+		err := m.Pre("CreatePublicKey", map[string]any{"ctx": ctx, "key": key, "comment": comment, "description": description, "isGlobal": isGlobal, "expiresAt": expiresAt})
 		if err != nil {
 			return client.PublicKey{}, err
 		}
 	}
 	if m.Overwrites.CreatePublicKey != nil {
-		return m.Overwrites.CreatePublicKey(ctx, key, comment, isGlobal, expiresAt)
+		return m.Overwrites.CreatePublicKey(ctx, key, comment, description, isGlobal, expiresAt)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.CreatePublicKey(ctx, key, comment, isGlobal, expiresAt)
+		return m.BaseClient.CreatePublicKey(ctx, key, comment, description, isGlobal, expiresAt)
 	}
 	panic("Client.CreatePublicKey not implemented")
 }
@@ -241,17 +241,17 @@ func (m *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId cl
 	panic("Client.ListPublicKeysLinkedToAccount not implemented")
 }
 
-func (m *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (m *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
 	if m.Pre != nil {
-		err := m.Pre("UpdatePublicKey", map[string]any{"ctx": ctx, "id": id, "comment": comment, "isGlobal": isGlobal, "expiresAt": expiresAt})
+		err := m.Pre("UpdatePublicKey", map[string]any{"ctx": ctx, "id": id, "comment": comment, "description": description, "isGlobal": isGlobal, "expiresAt": expiresAt})
 		if err != nil {
 			return client.PublicKey{}, err
 		}
 	}
 	if m.Overwrites.UpdatePublicKey != nil {
-		return m.Overwrites.UpdatePublicKey(ctx, id, comment, isGlobal, expiresAt)
+		return m.Overwrites.UpdatePublicKey(ctx, id, comment, description, isGlobal, expiresAt)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.UpdatePublicKey(ctx, id, comment, isGlobal, expiresAt)
+		return m.BaseClient.UpdatePublicKey(ctx, id, comment, description, isGlobal, expiresAt)
 	}
 	panic("Client.UpdatePublicKey not implemented")
 }

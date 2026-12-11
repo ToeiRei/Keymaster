@@ -49,8 +49,8 @@ func TestShowAccountKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	global, _ := c.CreatePublicKey(ctx, alg+" "+data, "global", true, time.Time{})
-	if _, err := c.CreatePublicKey(ctx, alg+" "+data, "unlinked", false, time.Time{}); err != nil {
+	global, _ := c.CreatePublicKey(ctx, alg+" "+data, "global", "", true, time.Time{})
+	if _, err := c.CreatePublicKey(ctx, alg+" "+data, "unlinked", "", false, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
