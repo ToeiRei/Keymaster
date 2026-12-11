@@ -45,8 +45,14 @@ func (f AuditFilter) Matches(entry AuditLog) bool {
 	if attention {
 		return true
 	}
-	return !(entry.Action == "account.verify.requested" && (result == "" || result == "success")) &&
-		!(entry.Action == "account.verify" && result == "success")
+	switch entry.Action {
+	case "account.verify.requested":
+		return result != "" && result != "success"
+	case "account.verify":
+		return result != "success"
+	default:
+		return true
+	}
 }
 
 // ListFilteredAuditLogs filters the complete log before applying offset and limit.
