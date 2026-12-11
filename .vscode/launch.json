@@ -9,7 +9,7 @@
             "type": "go",
             "request": "launch",
             "mode": "auto",
-            "program": "${workspaceFolder}/cmd/keymaster",
+            "program": "${workspaceFolder}",
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal"
         },
@@ -44,7 +44,7 @@
             "type": "go",
             "request": "launch",
             "mode": "auto",
-            "program": "${workspaceFolder}/cmd/keymaster",
+            "program": "${workspaceFolder}",
             "args": ["deploy"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal"
@@ -54,7 +54,7 @@
             "type": "go",
             "request": "launch",
             "mode": "auto",
-            "program": "${workspaceFolder}/cmd/keymaster",
+            "program": "${workspaceFolder}",
             "args": ["audit"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal"
@@ -64,7 +64,7 @@
             "type": "go",
             "request": "launch",
             "mode": "auto",
-            "program": "${workspaceFolder}/cmd/keymaster",
+            "program": "${workspaceFolder}",
             "args": ["backup", "test-backup.json.zst"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal"
@@ -74,7 +74,7 @@
             "type": "go",
             "request": "launch",
             "mode": "auto",
-            "program": "${workspaceFolder}/cmd/keymaster",
+            "program": "${workspaceFolder}",
             "args": ["migrate", "--type", "sqlite", "--dsn", "migrated.db"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal"

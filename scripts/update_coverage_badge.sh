@@ -10,10 +10,10 @@ if [[ -f coverage && ! -f coverage.out ]]; then
   mv coverage coverage.out || true
 fi
 
-# Exclude test utility packages and legacy TUI from coverage metrics (not part of product surface).
+# Exclude testdata from coverage metrics (not part of product surface).
 if [[ -f coverage.out ]]; then
   head -n1 coverage.out > coverage.filtered.out || true
-  tail -n +2 coverage.out | grep -v -E '(^github.com/toeirei/keymaster/v2/tui|testdata)' >> coverage.filtered.out || true
+  tail -n +2 coverage.out | grep -v 'testdata' >> coverage.filtered.out || true
   mv coverage.filtered.out coverage.out || true
 else
   echo "coverage.out not found" >&2

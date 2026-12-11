@@ -27,11 +27,10 @@ if (-not (Test-Path -Path './coverage.out')) {
     exit 1
 }
 
-# Exclude test utility packages and legacy TUI from coverage metrics (not part of product surface).
+# Exclude testdata from coverage metrics (not part of product surface).
 $first = Get-Content -Path './coverage.out' -TotalCount 1
 $rest = Get-Content -Path './coverage.out' | Select-Object -Skip 1
-# Exclude internal test helper packages, legacy TUI, and any testdata paths from coverage
-$filtered = $rest | Where-Object { ($_ -notmatch '^github.com/toeirei/keymaster/v2/tui') -and ($_ -notmatch 'testdata') }
+$filtered = $rest | Where-Object { $_ -notmatch 'testdata' }
 
 # Drop entries that reference missing files (prevents go tool cover parse errors)
 $prefix = 'github.com/toeirei/keymaster/v2/'
