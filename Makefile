@@ -1,4 +1,4 @@
-.PHONY: fmt vet lint test check staticcheck vulncheck fix housekeeping build release install clean
+.PHONY: fmt vet lint test check staticcheck vulncheck fix housekeeping notice build release install clean
 
 # Versioning
 VERSION ?= dev
@@ -38,6 +38,9 @@ vulncheck:
 
 fix:
 	go fix ./...
+
+notice:
+	bash scripts/gen_notice.sh
 
 housekeeping: fmt fix vet lint staticcheck vulncheck test
 	@echo "Housekeeping complete."

@@ -6,6 +6,7 @@ keymaster.db
 /keymaster
 /keymaster.exe
 /dist/
+/third_party_licenses/
 
 # Go workspace files
 go.work

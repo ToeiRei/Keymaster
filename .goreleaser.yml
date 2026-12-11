@@ -9,6 +9,7 @@ project_name: keymaster
 before:
   hooks:
     - go mod tidy
+    - bash scripts/gen_notice.sh --save third_party_licenses
 
 builds:
   - id: keymaster
@@ -50,6 +51,7 @@ archives:
       - NOTICE.md
       - README.md
       - CHANGELOG.md
+      - third_party_licenses/**/*
 
 checksum:
   name_template: 'checksums.txt'

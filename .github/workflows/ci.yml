@@ -70,6 +70,10 @@ jobs:
         run: go tool -modfile=tools/analyzers/go.mod staticcheck ./...
       - name: Run govulncheck
         run: go tool -modfile=tools/analyzers/go.mod govulncheck ./...
+      - name: Check NOTICE.md is up to date
+        run: |
+          bash scripts/gen_notice.sh
+          git diff --exit-code NOTICE.md || { echo 'NOTICE.md is stale, run make notice'; exit 1; }
 
   build:
     name: Build binary with version
