@@ -5,7 +5,7 @@
         "mikestead.dotenv",
         "usernamehw.errorlens",
         "redhat.vscode-yaml",
-        "gruntfuggly.todo-tree",
-        "letmaik.git-tree-compare"
+        "letmaik.git-tree-compare",
+        "fanaticpythoner.better-todo-tree"
     ]
 }
