@@ -15,8 +15,7 @@ builds:
     # Statically compiled binaries for maximum portability.
     env:
       - CGO_ENABLED=0
-    # The main entrypoint for your application.
-    main: ./cmd/keymaster
+    main: .
     # Create builds for the most common platforms.
     goos:
       - linux
@@ -34,7 +33,10 @@ builds:
       - -X github.com/toeirei/keymaster/v2/buildvars.Version={{.Version}}
 
 archives:
-  - format: tar.gz
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
     # this name template makes the OS and Arch compatible with the results of `uname`.
     name_template: >-
       {{ .ProjectName }}_
@@ -43,9 +45,14 @@ archives:
       {{- else if eq .Arch "386" }}i386
       {{- else }}{{ .Arch }}{{ end }}
       {{- if .Arm }}v{{ .Arm }}{{ end }}
+    files:
+      - LICENSE
+      - NOTICE.md
+      - README.md
+      - CHANGELOG.md
 
 checksum:
   name_template: 'checksums.txt'
 
 snapshot:
-  name_template: "{{ incpatch .Version }}-next"
+  version_template: "{{ incpatch .Version }}-next"
