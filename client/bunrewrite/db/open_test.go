@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toeirei/keymaster/client/bunrewrite/db/legacymigrate"
-	"github.com/toeirei/keymaster/client/bunrewrite/db/migrations"
+	"github.com/toeirei/keymaster/v2/client/bunrewrite/db/legacymigrate"
+	"github.com/toeirei/keymaster/v2/client/bunrewrite/db/migrations"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/sqlitedialect"
 	"github.com/uptrace/bun/migrate"

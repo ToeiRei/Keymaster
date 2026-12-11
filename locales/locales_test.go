@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/toeirei/keymaster/locales"
+	"github.com/toeirei/keymaster/v2/locales"
 	"gopkg.in/yaml.v3"
 )
 

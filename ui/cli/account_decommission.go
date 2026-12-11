@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/v2/client"
 )
 
 // terminalRequester answers connector questions (host key trust, ...) on a terminal.

@@ -7,12 +7,12 @@ import (
 	"context"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/helpers/deploy"
-	"github.com/toeirei/keymaster/ui/tui/popups/choicepopup"
-	"github.com/toeirei/keymaster/ui/tui/popups/messagepopup"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/deploy"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/choicepopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/messagepopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 // confirmDelete asks before deleting an account. Deleting a host retreats from

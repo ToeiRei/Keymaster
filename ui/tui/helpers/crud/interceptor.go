@@ -5,7 +5,7 @@ package crud
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/ui/tui/helpers/form"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/form"
 )
 
 type MsgInterceptor[TCtx any] = func(msg tea.Msg, ctx TCtx) (cmd tea.Cmd, done bool)

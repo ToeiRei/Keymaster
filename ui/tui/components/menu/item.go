@@ -10,7 +10,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toeirei/keymaster/util/slicest"
+	"github.com/toeirei/keymaster/v2/util/slicest"
 )
 
 func WithItem(id string, name fmt.Stringer, sub_items ...Item) Item {

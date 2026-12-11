@@ -13,7 +13,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/toeirei/keymaster/util/security"
+	"github.com/toeirei/keymaster/v2/util/security"
 )
 
 // Success path when a valid unencrypted private key is provided.

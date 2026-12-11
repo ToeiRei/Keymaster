@@ -6,7 +6,7 @@ package i18n_test
 import (
 	"testing"
 
-	"github.com/toeirei/keymaster/i18n"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 func TestInitAndAvailableLocales(t *testing.T) {

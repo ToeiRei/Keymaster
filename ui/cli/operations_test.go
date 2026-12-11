@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/v2/client"
 )
 
 func fakeOperation(failing map[client.AccountId]error, opErr error) accountsOperation {

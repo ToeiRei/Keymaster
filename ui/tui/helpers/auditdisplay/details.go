@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/i18n"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 // Formatter holds current display names without retaining account credentials.

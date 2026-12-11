@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toeirei/keymaster/client"
-	bun "github.com/toeirei/keymaster/client/bunrewrite"
+	"github.com/toeirei/keymaster/v2/client"
+	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"golang.org/x/crypto/ssh"
 )
 

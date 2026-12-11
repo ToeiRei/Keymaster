@@ -13,7 +13,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/v2/client"
 )
 
 // accountChanges holds the account fields an update changes; nil fields and an

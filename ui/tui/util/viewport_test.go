@@ -9,7 +9,7 @@ import (
 
 	"github.com/bobg/go-generics/v4/slices"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toeirei/keymaster/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
 )
 
 // Helper to joinLines lines for cleaner test cases

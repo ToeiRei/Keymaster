@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/v2/client"
 )
 
 func TestTransferKeyCopyShortcut(t *testing.T) {

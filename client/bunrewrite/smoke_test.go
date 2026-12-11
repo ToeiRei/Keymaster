@@ -16,8 +16,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/toeirei/keymaster/client"
-	_ "github.com/toeirei/keymaster/connector/mock" // tests drive the client through the mock connector
+	"github.com/toeirei/keymaster/v2/client"
+	_ "github.com/toeirei/keymaster/v2/connector/mock" // tests drive the client through the mock connector
 )
 
 // testPrivateKeyPEM returns a freshly generated, unencrypted OpenSSH private

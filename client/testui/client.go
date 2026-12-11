@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"github.com/jinzhu/copier"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/connector"
-	_ "github.com/toeirei/keymaster/connector/mock" // activate the mock connector so ListConnectorKeys reports it
-	_ "github.com/toeirei/keymaster/connector/ssh"  // activate the ssh connector so ListConnectorKeys reports it
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/util/slicest"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/connector"
+	_ "github.com/toeirei/keymaster/v2/connector/mock" // activate the mock connector so ListConnectorKeys reports it
+	_ "github.com/toeirei/keymaster/v2/connector/ssh"  // activate the ssh connector so ListConnectorKeys reports it
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/util/slicest"
 )
 
 type Client struct {

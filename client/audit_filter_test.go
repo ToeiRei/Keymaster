@@ -9,8 +9,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/client/mock"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/mock"
 )
 
 func TestAuditFilterMatches(t *testing.T) {

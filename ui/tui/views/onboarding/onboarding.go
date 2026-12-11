@@ -13,17 +13,17 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/helpers/deploy"
-	"github.com/toeirei/keymaster/ui/tui/helpers/form"
-	formelement "github.com/toeirei/keymaster/ui/tui/helpers/form/element"
-	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
-	"github.com/toeirei/keymaster/ui/tui/popups/choicepopup"
-	"github.com/toeirei/keymaster/ui/tui/popups/formpopup"
-	"github.com/toeirei/keymaster/ui/tui/popups/messagepopup"
-	"github.com/toeirei/keymaster/ui/tui/popups/selectpopup"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/deploy"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/form"
+	formelement "github.com/toeirei/keymaster/v2/ui/tui/helpers/form/element"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/tablecontroll"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/choicepopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/formpopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/messagepopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/selectpopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 // connectorKey is the only connector offered while the others are unfinished.

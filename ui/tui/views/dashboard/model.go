@@ -13,13 +13,13 @@ import (
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/helpers/auditdisplay"
-	"github.com/toeirei/keymaster/ui/tui/helpers/deploy"
-	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
-	"github.com/toeirei/keymaster/ui/tui/util"
-	"github.com/toeirei/keymaster/util/slicest"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/auditdisplay"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/deploy"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/tablecontroll"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/util/slicest"
 )
 
 // copied from keymaster core for now

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/v2/connector"
 )
 
 // TestVerifyHeaderCommand runs the Verify line written into the file, so the

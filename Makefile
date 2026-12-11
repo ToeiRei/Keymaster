@@ -3,7 +3,7 @@
 # Versioning
 VERSION ?= dev
 GO_BUILD=go build
-MODULE=github.com/toeirei/keymaster
+MODULE=github.com/toeirei/keymaster/v2
 ANALYZER_TOOL=go tool -modfile=tools/analyzers/go.mod
 GIT_COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)

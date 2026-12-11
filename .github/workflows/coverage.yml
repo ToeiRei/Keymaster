@@ -35,7 +35,7 @@ jobs:
             # Keep the first 'mode:' line, filter out entries for internal/tui, then regenerate coverage report.
             head -n1 coverage.out > coverage.filtered.out || true
             # Remove coverage entries for test helpers, legacy TUI, and testdata directories
-            tail -n +2 coverage.out | grep -v -E '(^github.com/toeirei/keymaster/internal/tui|testdata)' >> coverage.filtered.out || true
+            tail -n +2 coverage.out | grep -v -E '(^github.com/toeirei/keymaster/v2/internal/tui|testdata)' >> coverage.filtered.out || true
             mv coverage.filtered.out coverage.out || true
             go tool cover -func=coverage.out > coverage.txt || true
           else

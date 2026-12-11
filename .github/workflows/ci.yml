@@ -102,8 +102,8 @@ jobs:
         run: |
           echo "Building with version ${{ steps.ver.outputs.version }} (git ${GITHUB_SHA::8})"
           BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          CLI=github.com/toeirei/keymaster/ui/cli
-          go build -ldflags "-X 'main.version=${{ steps.ver.outputs.version }}' -X '$CLI.version=${{ steps.ver.outputs.version }}' -X '$CLI.gitCommit=${{ steps.ver.outputs.git_sha }}' -X '$CLI.buildDate=${BUILD_DATE}' -X 'github.com/toeirei/keymaster/buildvars.Version=${{ steps.ver.outputs.version }}'" -o keymaster .
+          CLI=github.com/toeirei/keymaster/v2/ui/cli
+          go build -ldflags "-X 'main.version=${{ steps.ver.outputs.version }}' -X '$CLI.version=${{ steps.ver.outputs.version }}' -X '$CLI.gitCommit=${{ steps.ver.outputs.git_sha }}' -X '$CLI.buildDate=${BUILD_DATE}' -X 'github.com/toeirei/keymaster/v2/buildvars.Version=${{ steps.ver.outputs.version }}'" -o keymaster .
       - name: Upload binary
         uses: actions/upload-artifact@v7
         with:

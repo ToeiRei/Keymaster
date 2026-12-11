@@ -12,13 +12,13 @@ import (
 	"strconv"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/helpers/form"
-	formelement "github.com/toeirei/keymaster/ui/tui/helpers/form/element"
-	"github.com/toeirei/keymaster/ui/tui/popups/formpopup"
-	"github.com/toeirei/keymaster/ui/tui/popups/messagepopup"
-	"github.com/toeirei/keymaster/ui/tui/popups/progresspopup"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/form"
+	formelement "github.com/toeirei/keymaster/v2/ui/tui/helpers/form/element"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/formpopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/messagepopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/progresspopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 // Option is one checkbox: a record on the other side of the link.

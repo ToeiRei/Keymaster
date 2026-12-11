@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
-	cfg "github.com/toeirei/keymaster/config"
+	cfg "github.com/toeirei/keymaster/v2/config"
 )
 
 // TestLoadConfig_EnvVarParsing tests that KEYMASTER_* environment variables are read correctly

@@ -5,8 +5,8 @@ package footer
 
 import (
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toeirei/keymaster/ui/tui/components/stack"
-	"github.com/toeirei/keymaster/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/ui/tui/components/stack"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
 )
 
 var SizeConfig = &sizeConfig{}

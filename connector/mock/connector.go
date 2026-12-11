@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/i18n"
+	"github.com/toeirei/keymaster/v2/connector"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 // register Connector

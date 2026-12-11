@@ -13,14 +13,14 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/helpers/popup"
-	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
-	"github.com/toeirei/keymaster/ui/tui/popups/choicepopup"
-	"github.com/toeirei/keymaster/ui/tui/popups/messagepopup"
-	"github.com/toeirei/keymaster/ui/tui/popups/progresspopup"
-	"github.com/toeirei/keymaster/ui/tui/util"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/popup"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/tablecontroll"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/choicepopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/messagepopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/progresspopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 type (

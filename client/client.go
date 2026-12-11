@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/v2/connector"
 )
 
 // DefaultTransferTTL is how long a transfer key stays valid unless the caller

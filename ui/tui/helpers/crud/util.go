@@ -5,9 +5,9 @@ package crud
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/popups/choicepopup"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/choicepopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 func discardGuard(confirmCmd tea.Cmd) tea.Cmd {

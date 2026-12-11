@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/client/mock"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/mock"
 )
 
 func TestManualOnboardingConnectsOnlyWhenAsked(t *testing.T) {

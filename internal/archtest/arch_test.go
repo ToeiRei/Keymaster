@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-const mod = "github.com/toeirei/keymaster/"
+const mod = "github.com/toeirei/keymaster/v2/"
 
 var drivers = []string{"github.com/go-sql-driver/", "github.com/jackc/pgx", "modernc.org/sqlite"}
 

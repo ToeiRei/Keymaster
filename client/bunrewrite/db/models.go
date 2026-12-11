@@ -10,7 +10,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/v2/client"
 	"github.com/uptrace/bun"
 )
 

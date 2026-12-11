@@ -6,7 +6,7 @@ package mock
 import (
 	"testing"
 
-	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/v2/connector"
 )
 
 func TestParseCache_RoundTrip(t *testing.T) {

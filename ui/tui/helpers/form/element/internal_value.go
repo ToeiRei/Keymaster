@@ -6,9 +6,9 @@ package formelement
 import (
 	"github.com/charmbracelet/bubbles/help"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/ui/tui/helpers/form"
-	"github.com/toeirei/keymaster/ui/tui/util"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/form"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 // *[InternalValue] implements [form.FormElement]

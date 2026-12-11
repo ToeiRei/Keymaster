@@ -17,7 +17,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/toeirei/keymaster/ui/cli"
+	"github.com/toeirei/keymaster/v2/ui/cli"
 )
 
 // version is set at build time using -ldflags, e.g.:

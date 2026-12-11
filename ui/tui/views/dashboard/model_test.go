@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/client/mock"
-	"github.com/toeirei/keymaster/ui/tui/helpers/auditdisplay"
-	"github.com/toeirei/keymaster/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/mock"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/auditdisplay"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
 )
 
 func TestRecentActivityKeepsNewestFirstAndResolvesNames(t *testing.T) {

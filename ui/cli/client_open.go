@@ -9,8 +9,8 @@ import (
 	stdlog "log"
 
 	"github.com/spf13/cobra"
-	"github.com/toeirei/keymaster/client"
-	bun "github.com/toeirei/keymaster/client/bunrewrite"
+	"github.com/toeirei/keymaster/v2/client"
+	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 )
 
 // openClient opens the configured Keymaster client for a command. The caller

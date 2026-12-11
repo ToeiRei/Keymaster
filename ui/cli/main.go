@@ -22,11 +22,11 @@ import (
 	"github.com/spf13/viper"
 
 	log "github.com/charmbracelet/log"
-	kmclient "github.com/toeirei/keymaster/client"
-	bun "github.com/toeirei/keymaster/client/bunrewrite"
-	"github.com/toeirei/keymaster/config"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui"
+	kmclient "github.com/toeirei/keymaster/v2/client"
+	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
+	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
 var version = "dev"   // this will be set by the linker
@@ -351,7 +351,7 @@ func resolveBuildVersion(info *debug.BuildInfo) (versionOut, commitOut, dateOut 
 		// find our module in the dependencies and use that version.
 		if (resolvedVersion == "dev" || resolvedVersion == "(devel)") && info.Deps != nil {
 			for _, dep := range info.Deps {
-				if dep.Path == "github.com/toeirei/keymaster" && dep.Version != "" {
+				if dep.Path == "github.com/toeirei/keymaster/v2" && dep.Version != "" {
 					resolvedVersion = dep.Version
 					break
 				}

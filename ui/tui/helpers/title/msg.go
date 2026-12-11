@@ -5,7 +5,7 @@ package windowtitle
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
 )
 
 type announceTitleMsg string

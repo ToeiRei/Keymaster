@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/config"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/config"
 
 	_ "modernc.org/sqlite"
 )

@@ -5,8 +5,8 @@ package tui
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/ui/tui/views/root"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/ui/tui/views/root"
 )
 
 // RunWithClient starts the TUI on an existing client. test enables the

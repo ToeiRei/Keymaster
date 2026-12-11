@@ -4,7 +4,7 @@
 [![Coverage](coverage.svg)](coverage.svg)
 [![Release](https://img.shields.io/github/v/tag/ToeiRei/Keymaster?label=release)](https://github.com/ToeiRei/Keymaster/releases)
 [![Go](https://img.shields.io/badge/go-1.27.5-blue.svg)](https://golang.org)
-[![PkgGoDev](https://pkg.go.dev/badge/github.com/toeirei/keymaster)](https://pkg.go.dev/github.com/toeirei/keymaster)
+[![PkgGoDev](https://pkg.go.dev/badge/github.com/toeirei/keymaster/v2)](https://pkg.go.dev/github.com/toeirei/keymaster/v2)
 [![License](https://img.shields.io/github/license/ToeiRei/Keymaster)](LICENSE)
 
 A lightweight, agentless SSH key manager that just does the job.
@@ -94,10 +94,11 @@ under **Settings**; filtering does not delete audit entries.
 
 ## Quickstart
 
-1. **Install:**
+1. **Install:** download a prebuilt binary from the
+   [releases page](https://github.com/ToeiRei/Keymaster/releases), or install with Go:
 
    ```sh
-   go install github.com/toeirei/keymaster@latest
+   go install github.com/toeirei/keymaster/v2@latest
    ```
 
 2. **Start Keymaster:**

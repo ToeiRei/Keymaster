@@ -10,10 +10,10 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/helpers/form"
-	"github.com/toeirei/keymaster/ui/tui/util"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/form"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 // *[Checkbox] implements [form.FormElement]

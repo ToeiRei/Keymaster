@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toeirei/keymaster/client/bunrewrite/db/migrations"
+	"github.com/toeirei/keymaster/v2/client/bunrewrite/db/migrations"
 	"github.com/uptrace/bun"
 )
 

@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/toeirei/keymaster/util/security"
+	"github.com/toeirei/keymaster/v2/util/security"
 )
 
 func TestNewDeployer_NoAgentAvailable(t *testing.T) {

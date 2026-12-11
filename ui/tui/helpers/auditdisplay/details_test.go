@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/v2/client"
 )
 
 func TestDetails(t *testing.T) {

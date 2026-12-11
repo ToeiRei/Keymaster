@@ -8,7 +8,7 @@ import (
 	"slices"
 
 	"github.com/charmbracelet/bubbles/table"
-	"github.com/toeirei/keymaster/util/slicest"
+	"github.com/toeirei/keymaster/v2/util/slicest"
 )
 
 type BubblesTableRenderer[T any] func(records []T, width int) ([]table.Column, []table.Row)

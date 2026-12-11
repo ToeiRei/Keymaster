@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/nicksnyder/go-i18n/v2/i18n"
-	"github.com/toeirei/keymaster/locales"
+	"github.com/toeirei/keymaster/v2/locales"
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 	"gopkg.in/yaml.v3"

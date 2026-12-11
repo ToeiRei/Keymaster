@@ -4,7 +4,7 @@
 package router
 
 import (
-	"github.com/toeirei/keymaster/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
 )
 
 // Router invoked messages

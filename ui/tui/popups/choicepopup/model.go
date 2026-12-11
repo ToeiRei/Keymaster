@@ -7,12 +7,12 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/ui/tui/helpers/form"
-	formelement "github.com/toeirei/keymaster/ui/tui/helpers/form/element"
-	"github.com/toeirei/keymaster/ui/tui/helpers/popup"
-	"github.com/toeirei/keymaster/ui/tui/popups/formpopup"
-	"github.com/toeirei/keymaster/ui/tui/util"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/form"
+	formelement "github.com/toeirei/keymaster/v2/ui/tui/helpers/form/element"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/popup"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/formpopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 type Choice struct {

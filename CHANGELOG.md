@@ -30,6 +30,8 @@ layer, a new TUI, and a streamlined CLI.
 - Removed `trust-host`, `audit-compare`, `transfer accept`, and the
   `decommission` flags `--keep-file`, `--tag`, and `--skip-remote`.
 - MySQL 8.0.13+ or MariaDB 10.5.2+ is required.
+- The Go module path is now `github.com/toeirei/keymaster/v2`. Install with
+  `go install github.com/toeirei/keymaster/v2@latest` or use the release binaries.
 
 ### Highlights
 

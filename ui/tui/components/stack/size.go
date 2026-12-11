@@ -9,8 +9,8 @@ import (
 
 	// "github.com/bobg/go-generics/v4/slices"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/ui/tui/util"
-	"github.com/toeirei/keymaster/util/slicest"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/util/slicest"
 )
 
 type SizeConfig interface {

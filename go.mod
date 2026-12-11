@@ -1,4 +1,4 @@
-module github.com/toeirei/keymaster
+module github.com/toeirei/keymaster/v2
 
 go 1.27.5
 

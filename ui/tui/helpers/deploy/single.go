@@ -8,8 +8,8 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/ui/tui/popups/progresspopup"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/progresspopup"
 )
 
 // SingleOperation is a client call that reports progress for one target and may

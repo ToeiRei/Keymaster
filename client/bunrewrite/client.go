@@ -21,17 +21,17 @@ import (
 	"time"
 
 	"github.com/bobg/go-generics/v4/slices"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/client/bunrewrite/db"
-	"github.com/toeirei/keymaster/config"
-	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/util/slicest"
-	"github.com/toeirei/keymaster/util/sshkey"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/bunrewrite/db"
+	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/connector"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/util/slicest"
+	"github.com/toeirei/keymaster/v2/util/sshkey"
 	"github.com/uptrace/bun"
 
 	// for now, directly import/activate connectors here
-	_ "github.com/toeirei/keymaster/connector/ssh"
+	_ "github.com/toeirei/keymaster/v2/connector/ssh"
 )
 
 type Client struct {

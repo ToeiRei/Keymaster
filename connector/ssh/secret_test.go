@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/v2/connector"
 )
 
 func TestParseSecret_RoundTrip(t *testing.T) {

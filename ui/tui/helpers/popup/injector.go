@@ -10,8 +10,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	windowtitle "github.com/toeirei/keymaster/ui/tui/helpers/title"
-	"github.com/toeirei/keymaster/ui/tui/util"
+	windowtitle "github.com/toeirei/keymaster/v2/ui/tui/helpers/title"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
 )
 
 const (

@@ -10,10 +10,10 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toeirei/keymaster/i18n"
-	windowtitle "github.com/toeirei/keymaster/ui/tui/helpers/title"
-	"github.com/toeirei/keymaster/ui/tui/util"
-	"github.com/toeirei/keymaster/util/slicest"
+	"github.com/toeirei/keymaster/v2/i18n"
+	windowtitle "github.com/toeirei/keymaster/v2/ui/tui/helpers/title"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/util/slicest"
 )
 
 type Model struct {

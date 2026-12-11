@@ -6,7 +6,7 @@ package selectpopup
 import (
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 type SelectKeyMap struct {

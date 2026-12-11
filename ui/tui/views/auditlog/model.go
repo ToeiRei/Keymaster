@@ -12,14 +12,14 @@ import (
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/components/router"
-	"github.com/toeirei/keymaster/ui/tui/helpers/auditdisplay"
-	"github.com/toeirei/keymaster/ui/tui/helpers/popup"
-	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
-	windowtitle "github.com/toeirei/keymaster/ui/tui/helpers/title"
-	"github.com/toeirei/keymaster/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/components/router"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/auditdisplay"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/popup"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/tablecontroll"
+	windowtitle "github.com/toeirei/keymaster/v2/ui/tui/helpers/title"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
 )
 
 const (

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/client/mock"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/mock"
 )
 
 // recordingClient fails every call and records the methods that were called.

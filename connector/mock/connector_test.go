@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/v2/connector"
 )
 
 func testDeployData(succeed bool) connector.DeployData {

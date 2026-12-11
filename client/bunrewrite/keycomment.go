@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/toeirei/keymaster/client/bunrewrite/db"
+	"github.com/toeirei/keymaster/v2/client/bunrewrite/db"
 	"github.com/uptrace/bun"
 )
 

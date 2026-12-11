@@ -10,16 +10,16 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/components/router"
-	"github.com/toeirei/keymaster/ui/tui/helpers/crud"
-	"github.com/toeirei/keymaster/ui/tui/helpers/form"
-	formelement "github.com/toeirei/keymaster/ui/tui/helpers/form/element"
-	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
-	"github.com/toeirei/keymaster/ui/tui/popups/selectpopup"
-	"github.com/toeirei/keymaster/ui/tui/util"
-	"github.com/toeirei/keymaster/util/slicest"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/components/router"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/crud"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/form"
+	formelement "github.com/toeirei/keymaster/v2/ui/tui/helpers/form/element"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/tablecontroll"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/selectpopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/util/slicest"
 )
 
 type recordT = struct {

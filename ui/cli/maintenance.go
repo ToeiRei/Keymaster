@@ -15,9 +15,9 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/spf13/cobra"
-	"github.com/toeirei/keymaster/client"
-	bun "github.com/toeirei/keymaster/client/bunrewrite"
-	"github.com/toeirei/keymaster/config"
+	"github.com/toeirei/keymaster/v2/client"
+	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
+	"github.com/toeirei/keymaster/v2/config"
 	stdlog "log"
 )
 

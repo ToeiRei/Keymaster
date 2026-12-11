@@ -4,7 +4,7 @@
 package transport
 
 import (
-	"github.com/toeirei/keymaster/i18n"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"golang.org/x/crypto/ssh"
 )
 

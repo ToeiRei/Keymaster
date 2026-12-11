@@ -9,12 +9,12 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/components/router"
-	"github.com/toeirei/keymaster/ui/tui/helpers/form"
-	"github.com/toeirei/keymaster/ui/tui/popups/messagepopup"
-	"github.com/toeirei/keymaster/ui/tui/util"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/components/router"
+	"github.com/toeirei/keymaster/v2/ui/tui/helpers/form"
+	"github.com/toeirei/keymaster/v2/ui/tui/popups/messagepopup"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 type Option[

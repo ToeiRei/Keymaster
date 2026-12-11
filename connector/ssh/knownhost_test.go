@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toeirei/keymaster/connector"
+	"github.com/toeirei/keymaster/v2/connector"
 	"golang.org/x/crypto/ssh"
 )
 

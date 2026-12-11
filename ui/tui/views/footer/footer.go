@@ -7,8 +7,8 @@ import (
 	"github.com/charmbracelet/bubbles/help"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toeirei/keymaster/ui/tui/components/keyhelp"
-	"github.com/toeirei/keymaster/ui/tui/util"
+	"github.com/toeirei/keymaster/v2/ui/tui/components/keyhelp"
+	"github.com/toeirei/keymaster/v2/ui/tui/util"
 )
 
 type Model struct {

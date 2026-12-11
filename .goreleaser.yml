@@ -28,10 +28,10 @@ builds:
     # Inject the version number into the binary.
     ldflags:
       - -s -w -X main.version={{.Version}}
-      - -X github.com/toeirei/keymaster/ui/cli.version={{.Version}}
-      - -X github.com/toeirei/keymaster/ui/cli.gitCommit={{.ShortCommit}}
-      - -X github.com/toeirei/keymaster/ui/cli.buildDate={{.Date}}
-      - -X github.com/toeirei/keymaster/buildvars.Version={{.Version}}
+      - -X github.com/toeirei/keymaster/v2/ui/cli.version={{.Version}}
+      - -X github.com/toeirei/keymaster/v2/ui/cli.gitCommit={{.ShortCommit}}
+      - -X github.com/toeirei/keymaster/v2/ui/cli.buildDate={{.Date}}
+      - -X github.com/toeirei/keymaster/v2/buildvars.Version={{.Version}}
 
 archives:
   - format: tar.gz

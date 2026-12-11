@@ -3,7 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 package auditlog
 
-import "github.com/toeirei/keymaster/client"
+import "github.com/toeirei/keymaster/v2/client"
 
 // msgPageLoaded carries the result of a single windowed ListAuditLogs fetch.
 // gen is compared against the model's current loadGen so stale results (from a

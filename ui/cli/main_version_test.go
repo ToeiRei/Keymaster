@@ -10,7 +10,7 @@ import (
 
 func TestResolveBuildVersion_MainVersion(t *testing.T) {
 	info := &debug.BuildInfo{
-		Main: debug.Module{Path: "github.com/toeirei/keymaster", Version: "v1.2.3"},
+		Main: debug.Module{Path: "github.com/toeirei/keymaster/v2", Version: "v1.2.3"},
 	}
 	v, c, d := resolveBuildVersion(info)
 	if v != "v1.2.3" {
@@ -26,9 +26,9 @@ func TestResolveBuildVersion_MainVersion(t *testing.T) {
 
 func TestResolveBuildVersion_DependencyFallback(t *testing.T) {
 	info := &debug.BuildInfo{
-		Main: debug.Module{Path: "github.com/toeirei/keymaster", Version: "(devel)"},
+		Main: debug.Module{Path: "github.com/toeirei/keymaster/v2", Version: "(devel)"},
 		Deps: []*debug.Module{
-			{Path: "github.com/toeirei/keymaster", Version: "v1.5.1-0.20251130131337-d1692e4643ee"},
+			{Path: "github.com/toeirei/keymaster/v2", Version: "v1.5.1-0.20251130131337-d1692e4643ee"},
 		},
 	}
 	v, _, _ := resolveBuildVersion(info)
@@ -43,7 +43,7 @@ func TestResolveBuildVersion_GitCommitFallback(t *testing.T) {
 	defer func() { gitCommit = orig }()
 	gitCommit = "deadbeef"
 	info := &debug.BuildInfo{
-		Main: debug.Module{Path: "github.com/toeirei/keymaster", Version: "(devel)"},
+		Main: debug.Module{Path: "github.com/toeirei/keymaster/v2", Version: "(devel)"},
 	}
 	v, _, _ := resolveBuildVersion(info)
 	if v != "deadbeef" {
@@ -57,7 +57,7 @@ func TestResolveBuildVersion_InjectedValuesWin(t *testing.T) {
 	version, gitCommit, buildDate = "1.2.3", "abc123", "2026-01-01T00:00:00Z"
 
 	info := &debug.BuildInfo{
-		Main: debug.Module{Path: "github.com/toeirei/keymaster", Version: "v9.9.9"},
+		Main: debug.Module{Path: "github.com/toeirei/keymaster/v2", Version: "v9.9.9"},
 		Settings: []debug.BuildSetting{
 			{Key: "vcs.revision", Value: "def456"},
 			{Key: "vcs.time", Value: "2030-01-01T00:00:00Z"},

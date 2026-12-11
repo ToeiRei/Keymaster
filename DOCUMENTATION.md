@@ -19,11 +19,14 @@ For an explanation of the terminology and scope, see the [FAQ](FAQ.md).
 
 ## Installation and first run
 
-Install with Go:
+Download a prebuilt binary for Linux, macOS or Windows from the
+[releases page](https://github.com/ToeiRei/Keymaster/releases), or install with Go:
 
 ```sh
-go install github.com/toeirei/keymaster@latest
+go install github.com/toeirei/keymaster/v2@latest
 ```
+
+To install a specific release, use its tag, for example `@v2.0.0`.
 
 Run `keymaster` to start the interactive TUI. The first run uses a SQLite
 database named `keymaster.db` in the **current working directory**. It also

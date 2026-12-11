@@ -8,7 +8,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/help"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
 )
 
 // stubElement stands in for element.Text; the element package cannot be

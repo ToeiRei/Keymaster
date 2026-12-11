@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/client/mock"
-	"github.com/toeirei/keymaster/ui/tui/components/router"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/mock"
+	"github.com/toeirei/keymaster/v2/ui/tui/components/router"
 )
 
 func TestLoadWindowResolvesNamesAndSurfacesLookupErrors(t *testing.T) {

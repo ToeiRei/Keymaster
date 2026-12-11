@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/toeirei/keymaster/client"
+	"github.com/toeirei/keymaster/v2/client"
 )
 
 type Client struct {

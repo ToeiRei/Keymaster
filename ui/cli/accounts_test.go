@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/config"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/config"
 	"golang.org/x/crypto/ssh"
 )
 

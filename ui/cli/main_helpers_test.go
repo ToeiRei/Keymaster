@@ -13,7 +13,7 @@ import (
 
 func TestResolveBuildVersion_WithBuildInfo(t *testing.T) {
 	info := &debug.BuildInfo{
-		Main: debug.Module{Path: "github.com/toeirei/keymaster", Version: "v1.2.3"},
+		Main: debug.Module{Path: "github.com/toeirei/keymaster/v2", Version: "v1.2.3"},
 		Settings: []debug.BuildSetting{
 			{Key: "vcs.revision", Value: "deadbeef"},
 			{Key: "vcs.time", Value: "2025-01-01T00:00:00Z"},

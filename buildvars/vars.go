@@ -9,7 +9,7 @@ import (
 	"runtime/debug"
 )
 
-// Version is set at link time via `-ldflags -X github.com/toeirei/keymaster/buildvars.Version=...`.
+// Version is set at link time via `-ldflags -X github.com/toeirei/keymaster/v2/buildvars.Version=...`.
 var Version string
 
 func init() {

@@ -10,9 +10,9 @@ import (
 	stdlog "log"
 
 	log "github.com/charmbracelet/log"
-	bun "github.com/toeirei/keymaster/client/bunrewrite"
-	_ "github.com/toeirei/keymaster/connector/mock"
-	"github.com/toeirei/keymaster/i18n"
+	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
+	_ "github.com/toeirei/keymaster/v2/connector/mock"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 func main() {
