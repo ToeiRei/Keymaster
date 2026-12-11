@@ -39,11 +39,8 @@ func probeHostKey(addr string, timeout time.Duration) (ssh.PublicKey, error) {
 
 	var presented ssh.PublicKey
 	clientConn, chans, reqs, err := ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
-		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
-			presented = key
-			return nil
-		},
-		Timeout: timeout,
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		Timeout:         timeout,
 	})
 	if err == nil {
 		go ssh.DiscardRequests(reqs)
