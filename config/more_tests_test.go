@@ -6,6 +6,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/pflag"
@@ -64,6 +65,7 @@ func TestSavePersistsViperState(t *testing.T) {
 	viper.Set("database.type", "sqlite")
 	viper.Set("database.dsn", "./persisted.db")
 	viper.Set("language", "es")
+	viper.Set("dashboard_audit_filter", "attention")
 
 	if err := cfg.Save(); err != nil {
 		t.Fatalf("Save failed: %v", err)
@@ -75,5 +77,12 @@ func TestSavePersistsViperState(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("expected saved config at %s, stat error: %v", path, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "dashboard_audit_filter: attention") {
+		t.Fatalf("dashboard filter not persisted: %s", data)
 	}
 }

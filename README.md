@@ -89,6 +89,8 @@ An agentless SSH key manager that just does the job.
 
 In **Audit Log**, select an entry and press Enter to inspect its complete
 recorded details. Scroll with the arrow keys or `j`/`k`, and close with Esc.
+Press `f` to filter activity. The dashboard's activity filter is configurable
+under **Settings**; filtering does not delete audit entries.
 
 ## Quickstart
 

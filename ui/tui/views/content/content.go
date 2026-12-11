@@ -33,16 +33,18 @@ import (
 type langOption struct{ Code, Name string }
 
 type Model struct {
-	stack          *stack.Model
-	router         *util.Model
-	routerControll router.Controll
-	client         client.Client
-	saveLanguage   func(code string) error
+	stack           *stack.Model
+	router          *util.Model
+	routerControll  router.Controll
+	client          client.Client
+	saveLanguage    func(code string) error
+	dashboardFilter client.AuditFilter
+	saveFilter      func(client.AuditFilter) error
 }
 
 // New creates the content view. The developer "Test" menu is only added when
-// test is true. saveLanguage persists a language choice; nil skips saving.
-func New(c client.Client, test bool, saveLanguage func(code string) error) *Model {
+// test is true. Settings callbacks persist choices; nil skips saving.
+func New(c client.Client, test bool, dashboardFilter client.AuditFilter, saveFilter func(client.AuditFilter) error, saveLanguage func(code string) error) *Model {
 	// stack {
 	// 	 menu
 	//   router {
@@ -62,6 +64,7 @@ func New(c client.Client, test bool, saveLanguage func(code string) error) *Mode
 		),
 		menu.WithItem("", i18n.Text("menu.settings"),
 			menu.WithItem("settings.language", i18n.Text("menu.language")),
+			menu.WithItem("settings.dashboard_activity", i18n.Text("settings.dashboard_activity.title")),
 		),
 	}
 	if test {
@@ -75,7 +78,8 @@ func New(c client.Client, test bool, saveLanguage func(code string) error) *Mode
 		))
 	}
 	menuPtr := util.ModelPointer(menu.New(items...))
-	dashboardPtr := util.ModelPointer(dashboard.New(c))
+	m := &Model{client: c, dashboardFilter: dashboardFilter, saveFilter: saveFilter, saveLanguage: saveLanguage}
+	dashboardPtr := util.ModelPointer(dashboard.New(c, &m.dashboardFilter))
 	routerModel, routerControll := router.New(dashboardPtr)
 	routerPtr := util.ModelPointer(routerModel)
 	stackModel := stack.New(
@@ -85,13 +89,10 @@ func New(c client.Client, test bool, saveLanguage func(code string) error) *Mode
 		stack.WithItem(routerPtr, stack.VariableSize(1)),
 	)
 
-	return &Model{
-		stack:          stackModel,
-		router:         routerPtr,
-		routerControll: routerControll,
-		client:         c,
-		saveLanguage:   saveLanguage,
-	}
+	m.stack = stackModel
+	m.router = routerPtr
+	m.routerControll = routerControll
+	return m
 }
 
 func (m *Model) Init() tea.Cmd {
@@ -103,7 +104,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(menu.ItemSelected); ok {
 		switch msg.Id {
 		case "dashboard.show":
-			return m.routerControll.Change(util.ModelPointer(dashboard.New(m.client)))
+			return m.routerControll.Change(util.ModelPointer(dashboard.New(m.client, &m.dashboardFilter)))
 
 		case "publickey.list":
 			return publickey.NewCrud(m.client, m.routerControll).OpenList()
@@ -147,6 +148,26 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 				},
 				tablecontroll.New(tablecontroll.Columns[langOption]{
 					{Title: i18n.Text("menu.language"), View: func(o langOption) string { return o.Name }},
+				}),
+			)
+
+		case "settings.dashboard_activity":
+			return selectpopup.Open(
+				i18n.Text("settings.dashboard_activity.select"),
+				func(_ context.Context) ([]client.AuditFilter, error) {
+					return []client.AuditFilter{client.AuditAll, client.AuditNotable, client.AuditAttention}, nil
+				},
+				func(filter client.AuditFilter) tea.Cmd {
+					if m.saveFilter != nil {
+						if err := m.saveFilter(filter); err != nil {
+							return messagepopup.Open(messagepopup.Error, i18n.WrapError(err, "settings.dashboard_activity.save_failed"), nil)
+						}
+					}
+					m.dashboardFilter = filter
+					return util.TeaMsgToCmd(dashboard.MsgActivityFilterChanged{})
+				},
+				tablecontroll.New(tablecontroll.Columns[client.AuditFilter]{
+					{Title: i18n.Text("settings.dashboard_activity.title"), View: func(filter client.AuditFilter) string { return i18n.T("audit_filter." + string(filter)) }},
 				}),
 			)
 

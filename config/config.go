@@ -21,8 +21,9 @@ const RuntimeOS = runtime.GOOS
 
 // Config holds the application's configuration, loaded from file/env/flags.
 type Config struct {
-	Database ConfigDatabase `mapstructure:"database"`
-	Language string         `mapstructure:"language"`
+	Database             ConfigDatabase `mapstructure:"database"`
+	Language             string         `mapstructure:"language"`
+	DashboardAuditFilter string         `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 }
 type ConfigDatabase struct {
 	Type string `mapstructure:"type"`

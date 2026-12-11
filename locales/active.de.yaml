@@ -83,10 +83,18 @@ auditlog.error_title: "Audit-Log-Fehler"
 auditlog.end_marker: "(Ende)"
 auditlog.page_info: "Seite %d · Einträge %d-%d"
 auditlog.page_info_total: "Seite %d/%d · %d-%d von %d"
+auditlog.filter: "Aktivität: %s"
+auditlog.filter_key: "Aktivitätsfilter ändern"
+audit_filter.all: "Alle Aktivitäten"
+audit_filter.notable: "Wichtige Aktivitäten"
+audit_filter.attention: "Handlungsbedarf"
 
 # Settings view
 settings.language.save_failed: "Spracheinstellung konnte nicht gespeichert werden: %v"
 settings.language.select: "Sprache auswählen:"
+settings.dashboard_activity.title: "Übersichtsaktivität"
+settings.dashboard_activity.select: "Aktivitäten für die Übersicht auswählen:"
+settings.dashboard_activity.save_failed: "Übersichtseinstellung konnte nicht gespeichert werden: %v"
 
 # Account form translations
 account_form.username_label: "Benutzername:"

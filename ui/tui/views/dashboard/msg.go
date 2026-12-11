@@ -6,4 +6,8 @@ package dashboard
 type msgReloadResult struct {
 	data Data
 	err  error
+	gen  int
 }
+
+// MsgActivityFilterChanged requests a refresh after a settings change.
+type MsgActivityFilterChanged struct{}

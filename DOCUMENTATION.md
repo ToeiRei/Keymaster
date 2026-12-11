@@ -49,6 +49,7 @@ database:
   type: sqlite
   dsn: ./keymaster.db
 language: en
+dashboard_audit_filter: notable
 ```
 
 The relative SQLite DSN is resolved against the working directory each time
@@ -178,6 +179,15 @@ database, normalizing line endings and trailing whitespace. It does not repair
 drift. The TUI's **Audit Log** is different: it records Keymaster activity.
 Select a log entry and press Enter to inspect its complete recorded details;
 scroll with the arrow keys or `j`/`k`, and close with Esc.
+Press `f` in the audit log to cycle between all activity, notable activity, and
+activity needing attention. Notable activity hides successful verification
+checks and their requests; activity needing attention shows recorded failures
+and partial outcomes. Unknown or incomplete historical entries remain visible
+under notable activity. Filters never remove recorded entries.
+
+The dashboard defaults to notable activity. Change it under **Settings →
+Dashboard activity**, or set `dashboard_audit_filter` to `all`, `notable`, or
+`attention` in the configuration file.
 
 ## System key and security
 

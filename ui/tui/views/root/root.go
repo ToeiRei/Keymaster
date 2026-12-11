@@ -28,8 +28,8 @@ type Model struct {
 }
 
 // New creates the root view; test enables the developer "Test" menu and
-// saveLanguage persists a language choice (nil skips saving).
-func New(c client.Client, test bool, saveLanguage func(code string) error) *Model {
+// the callbacks persist settings (nil skips saving).
+func New(c client.Client, test bool, dashboardFilter client.AuditFilter, saveFilter func(client.AuditFilter) error, saveLanguage func(code string) error) *Model {
 	headerPtr := util.ModelPointer(header.New())
 	footerPtr := util.ModelPointer(footer.New(&BaseKeyMap))
 
@@ -40,7 +40,7 @@ func New(c client.Client, test bool, saveLanguage func(code string) error) *Mode
 			stack.WithFocusNext(),
 			stack.WithItem(
 				util.ModelPointer(popup.NewInjector(
-					util.ModelPointer(content.New(c, test, saveLanguage)),
+					util.ModelPointer(content.New(c, test, dashboardFilter, saveFilter, saveLanguage)),
 				)),
 				stack.VariableSize(1)),
 			stack.WithItem(footerPtr, footer.SizeConfig),

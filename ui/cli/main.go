@@ -22,6 +22,7 @@ import (
 	"github.com/spf13/viper"
 
 	log "github.com/charmbracelet/log"
+	kmclient "github.com/toeirei/keymaster/client"
 	bun "github.com/toeirei/keymaster/client/bunrewrite"
 	"github.com/toeirei/keymaster/config"
 	"github.com/toeirei/keymaster/i18n"
@@ -63,9 +64,10 @@ func setupServices(cmd *cobra.Command) error {
 
 	// Load config
 	defauls := map[string]any{
-		"database.type": "sqlite",
-		"database.dsn":  "./keymaster.db",
-		"language":      "en",
+		"database.type":          "sqlite",
+		"database.dsn":           "./keymaster.db",
+		"language":               "en",
+		"dashboard_audit_filter": "notable",
 	}
 
 	appConfig, err = config.LoadConfig[config.Config](cmd.Flags(), defauls, optionalConfigPath)
@@ -118,6 +120,9 @@ func setupServices(cmd *cobra.Command) error {
 	if appConfig.Language == "" {
 		appConfig.Language = defauls["language"].(string)
 		viper.Set("language", appConfig.Language)
+	}
+	if !kmclient.AuditFilter(appConfig.DashboardAuditFilter).Valid() {
+		return fmt.Errorf("invalid dashboard_audit_filter %q", appConfig.DashboardAuditFilter)
 	}
 
 	// Initialize i18n
@@ -203,7 +208,15 @@ Running without a subcommand will launch the interactive TUI.`,
 				_ = client.Close(cmd.Context())
 			}()
 			test, _ := cmd.Flags().GetBool("test")
-			_ = tui.RunWithClient(client, test, func(code string) error {
+			_ = tui.RunWithClient(client, test, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
+				previous := viper.GetString("dashboard_audit_filter")
+				viper.Set("dashboard_audit_filter", string(filter))
+				if err := config.Save(); err != nil {
+					viper.Set("dashboard_audit_filter", previous)
+					return err
+				}
+				return nil
+			}, func(code string) error {
 				viper.Set("language", code)
 				return config.Save()
 			})

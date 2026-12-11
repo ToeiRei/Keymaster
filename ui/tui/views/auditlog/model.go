@@ -28,7 +28,7 @@ const (
 	// smallest page we ever render, so tiny terminals stay usable.
 	minPageSize = 3
 	// rows reserved from the content height: 1 table header + 1 footer line.
-	reservedRows = 2
+	reservedRows = 3
 	// totalUnknown marks that we have not yet discovered the end of the log.
 	totalUnknown = -1
 )
@@ -62,6 +62,7 @@ type Model struct {
 	pageSize int
 	// loadGen is bumped on every dispatched fetch so stale results are dropped.
 	loadGen int
+	filter  client.AuditFilter
 
 	focussed bool
 	err      error
@@ -75,6 +76,7 @@ func New(c client.Client, routerControll router.Controll) *Model {
 		cache:          map[int]client.AuditLog{},
 		total:          totalUnknown,
 		pageSize:       defaultPageSize,
+		filter:         client.AuditAll,
 		controll: tablecontroll.New(tablecontroll.Columns[auditRow]{
 			{Title: i18n.Text("auditlog.col_time"), View: func(r auditRow) string { return r.Time }, EvictionOrder: -1},
 			{Title: i18n.Text("auditlog.col_user"), View: func(r auditRow) string { return r.User }, MaxWidth: 0.2, EvictionOrder: -1},
@@ -114,6 +116,21 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return m.movePage(-1)
 		case key.Matches(msg, BaseKeyMap.NextPage):
 			return m.movePage(1)
+		case key.Matches(msg, BaseKeyMap.Filter):
+			switch m.filter {
+			case client.AuditAll:
+				m.filter = client.AuditNotable
+			case client.AuditNotable:
+				m.filter = client.AuditAttention
+			default:
+				m.filter = client.AuditAll
+			}
+			m.cache = map[int]client.AuditLog{}
+			m.selectedGlobal = 0
+			m.total = totalUnknown
+			m.err = nil
+			m.loadGen++
+			return m.ensureLoaded()
 		case key.Matches(msg, BaseKeyMap.Open):
 			if entry, ok := m.cache[m.selectedGlobal]; ok && m.err == nil && (m.total == totalUnknown || m.selectedGlobal < m.total) {
 				return popup.Open(util.ModelPointer(newEntryPopup(entry, m.formatter)))
@@ -128,18 +145,20 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 
 // View implements util.Model.
 func (m *Model) View() string {
+	filter := i18n.T("auditlog.filter", i18n.T("audit_filter."+string(m.filter)))
 	if m.err != nil {
 		title := lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true).Render(i18n.T("auditlog.error_title"))
 		body := lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Width(m.size.Width).Render(m.err.Error())
-		return lipgloss.JoinVertical(lipgloss.Left, title, "", body)
+		return lipgloss.JoinVertical(lipgloss.Left, filter, title, "", body)
 	}
 
 	if m.total == 0 {
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Italic(true).Render(i18n.T("auditlog.empty"))
+		return lipgloss.JoinVertical(lipgloss.Left, filter, lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Italic(true).Render(i18n.T("auditlog.empty")))
 	}
 
 	return lipgloss.JoinVertical(
 		lipgloss.Left,
+		filter,
 		m.table.View(),
 		lipgloss.PlaceHorizontal(m.size.Width, lipgloss.Center, m.footer()),
 	)
@@ -246,9 +265,10 @@ func (m *Model) loadWindow(offset, limit int) tea.Cmd {
 	m.loadGen++
 	gen := m.loadGen
 	c := m.client
+	filter := m.filter
 	return func() tea.Msg {
 		ctx := context.Background()
-		entries, err := c.ListAuditLogs(ctx, offset, limit)
+		entries, err := client.ListFilteredAuditLogs(ctx, c, filter, offset, limit)
 		if err != nil {
 			return msgPageLoaded{gen: gen, err: err}
 		}

@@ -45,19 +45,22 @@ type recentActivityRow struct {
 }
 
 type Model struct {
-	data   Data
-	err    error
-	client client.Client
-	size   util.Size
+	data        Data
+	err         error
+	client      client.Client
+	auditFilter *client.AuditFilter
+	loadGen     int
+	size        util.Size
 }
 
-func New(c client.Client) *Model {
+func New(c client.Client, auditFilter *client.AuditFilter) *Model {
 	return &Model{
-		client: c,
+		client:      c,
+		auditFilter: auditFilter,
 	}
 }
 
-func (m Model) Init() tea.Cmd {
+func (m *Model) Init() tea.Cmd {
 	// TODO setup table model and table controll
 	return m.reload()
 }
@@ -72,7 +75,13 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case deploy.MsgFinished:
 		return m.reload()
 
+	case MsgActivityFilterChanged:
+		return m.reload()
+
 	case msgReloadResult:
+		if msg.gen != m.loadGen {
+			return nil
+		}
 		m.data = msg.data
 		m.err = msg.err
 		// TODO rerender table (only here)
@@ -241,31 +250,33 @@ var _ util.Model = (*Model)(nil)
 
 func (m *Model) reload() tea.Cmd {
 	// TODO add empty skeleton loading state
-
+	m.loadGen++
+	gen := m.loadGen
+	filter := *m.auditFilter
 	return func() tea.Msg {
 		ctx := context.Background()
 
 		accounts, err := m.client.ListAccounts(ctx)
 		if err != nil {
-			return msgReloadResult{err: err}
+			return msgReloadResult{gen: gen, err: err}
 		}
 
 		publicKeys, err := m.client.ListPublicKeys(ctx)
 		if err != nil {
-			return msgReloadResult{err: err}
+			return msgReloadResult{gen: gen, err: err}
 		}
 
 		dirtyAccounts, err := m.client.ListAccountsDirty(ctx)
 		if err != nil {
-			return msgReloadResult{err: err}
+			return msgReloadResult{gen: gen, err: err}
 		}
 
-		auditLogs, err := m.client.ListAuditLogs(ctx, 0, 25)
+		auditLogs, err := client.ListFilteredAuditLogs(ctx, m.client, filter, 0, 25)
 		if err != nil {
-			return msgReloadResult{err: err}
+			return msgReloadResult{gen: gen, err: err}
 		}
 
-		return msgReloadResult{data: Data{
+		return msgReloadResult{gen: gen, data: Data{
 			AccountCount:       len(accounts),
 			ActiveAccountCount: len(slicest.Filter(accounts, func(account client.Account) bool { return account.IsActive })),
 			PublicKeyCount:     len(publicKeys),

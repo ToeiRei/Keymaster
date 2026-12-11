@@ -81,10 +81,18 @@ auditlog.error_title: "Audit Log Error"
 auditlog.end_marker: "(end)"
 auditlog.page_info: "Page %d · entries %d-%d"
 auditlog.page_info_total: "Page %d/%d · %d-%d of %d"
+auditlog.filter: "Activity: %s"
+auditlog.filter_key: "change activity filter"
+audit_filter.all: "All activity"
+audit_filter.notable: "Notable activity"
+audit_filter.attention: "Needs attention"
 
 # Settings view
 settings.language.save_failed: "Failed to save language setting: %v"
 settings.language.select: "Select a language:"
+settings.dashboard_activity.title: "Dashboard activity"
+settings.dashboard_activity.select: "Select dashboard activity:"
+settings.dashboard_activity.save_failed: "Failed to save dashboard activity setting: %v"
 
 
 # Account form translations

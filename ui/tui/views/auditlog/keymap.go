@@ -19,6 +19,9 @@ func prevPage() key.Binding {
 func nextPage() key.Binding {
 	return key.NewBinding(key.WithKeys("right"), key.WithHelp("→", i18n.T("keys.next_page")))
 }
+func filterActivity() key.Binding {
+	return key.NewBinding(key.WithKeys("f"), key.WithHelp("f", i18n.T("auditlog.filter_key")))
+}
 
 // KeyMap describes the audit-log page's key bindings for the help footer.
 type KeyMap struct {
@@ -28,16 +31,17 @@ type KeyMap struct {
 	NextPage key.Binding
 	Open     key.Binding
 	Exit     key.Binding
+	Filter   key.Binding
 }
 
 func (km KeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{keys.Up(), keys.Down(), prevPage(), nextPage(), keys.Open(), keys.Exit()}
+	return []key.Binding{keys.Up(), keys.Down(), prevPage(), nextPage(), keys.Open(), filterActivity(), keys.Exit()}
 }
 
 func (km KeyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{keys.Up(), keys.Down()},
-		{prevPage(), nextPage(), keys.Open(), keys.Exit()},
+		{prevPage(), nextPage(), keys.Open(), filterActivity(), keys.Exit()},
 	}
 }
 
@@ -51,4 +55,5 @@ var BaseKeyMap = KeyMap{
 	NextPage: nextPage(),
 	Open:     keys.Open(),
 	Exit:     keys.Exit(),
+	Filter:   filterActivity(),
 }

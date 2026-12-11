@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 
+	"github.com/toeirei/keymaster/client"
 	bun "github.com/toeirei/keymaster/client/bunrewrite"
 	tui "github.com/toeirei/keymaster/ui/tui"
 )
@@ -31,5 +32,5 @@ func run() error {
 		_ = cm.Close(context.Background())
 	}()
 
-	return tui.RunWithClient(cm, true, nil)
+	return tui.RunWithClient(cm, true, client.AuditNotable, nil, nil)
 }
