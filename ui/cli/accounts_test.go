@@ -17,7 +17,7 @@ import (
 
 	"github.com/toeirei/keymaster/v2/client"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
-	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/ui/cli/config"
 	"golang.org/x/crypto/ssh"
 )
 

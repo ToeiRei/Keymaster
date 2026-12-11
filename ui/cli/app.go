@@ -20,8 +20,8 @@ import (
 
 	"github.com/toeirei/keymaster/v2/client"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
-	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/cli/config"
 	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 

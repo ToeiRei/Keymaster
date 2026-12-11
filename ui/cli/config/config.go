@@ -2,7 +2,7 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// Package config reads Keymaster's configuration: a strict YAML loader for
+// Package config reads the CLI's configuration: a strict YAML loader for
 // dotted keys, the typed configuration with its defaults and validation,
 // and helpers to write config files.
 package config

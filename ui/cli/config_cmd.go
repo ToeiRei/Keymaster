@@ -13,7 +13,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/ui/cli/config"
 )
 
 // noSetup is the Before of commands that work without a usable config.

@@ -15,7 +15,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/ui/cli/config"
 )
 
 // newTestApp builds a command tree that discovers config files in a fresh

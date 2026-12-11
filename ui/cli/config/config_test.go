@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/ui/cli/config"
 )
 
 func TestValidate(t *testing.T) {

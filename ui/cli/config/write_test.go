@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/ui/cli/config"
 )
 
 func read(t *testing.T, p string) string {

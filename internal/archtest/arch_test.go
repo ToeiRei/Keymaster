@@ -27,13 +27,7 @@ var rules = []rule{
 		"core has no presentation or persistence deps",
 		[]string{mod + "client", mod + "client/mock", mod + "client/testui", mod + "connector/...", mod + "i18n", mod + "locales", mod + "util/..."},
 		nil,
-		append([]string{mod + "ui/", mod + "config", mod + "client/bunrewrite", "github.com/charmbracelet/", "github.com/spf13/", "github.com/uptrace/bun"}, drivers...),
-	},
-	{
-		"config has no presentation deps",
-		[]string{mod + "config"},
-		nil,
-		[]string{mod + "ui/", "github.com/charmbracelet/"},
+		append([]string{mod + "ui/", mod + "client/bunrewrite", "github.com/charmbracelet/", "github.com/spf13/", "github.com/uptrace/bun"}, drivers...),
 	},
 	{
 		"client implementations do not know the frontend",
