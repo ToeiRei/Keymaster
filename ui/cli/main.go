@@ -18,8 +18,6 @@ import (
 
 	stdlog "log"
 
-	_ "github.com/go-sql-driver/mysql" // Blank import for migrate command
-	_ "github.com/jackc/pgx/v5/stdlib" // Blank import for migrate command
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 

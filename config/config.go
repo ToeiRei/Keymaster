@@ -5,12 +5,12 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
-	log "github.com/charmbracelet/log"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	yaml "gopkg.in/yaml.v3"
@@ -104,7 +104,7 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 		}
 		if fi, err := os.Stat(p); err == nil {
 			if fi.Size() == 0 {
-				log.Infof("candidate config: %s (empty)", p)
+				slog.Info("candidate config empty", "path", p)
 				// treat empty as absent
 				continue
 			}
@@ -112,9 +112,9 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 			viper.SetConfigFile(p)
 			if rerr := viper.ReadInConfig(); rerr != nil {
 				// If parsing failed, surface diagnostic information
-				log.Errorf("failed reading config %s: %v", p, rerr)
+				slog.Error("failed reading config", "path", p, "err", rerr)
 				// dump candidate info
-				log.Infof("candidate config: %s (size %d)", p, fi.Size())
+				slog.Info("candidate config", "path", p, "size", fi.Size())
 				return c, rerr
 			}
 			foundConfig = true
@@ -134,7 +134,7 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 	verboseFlag, _ := flags.GetBool("verbose")
 	if used != "" {
 		if verboseFlag {
-			log.Infof("using config %s", used)
+			slog.Info("using config", "path", used)
 		}
 	} else {
 		// If none was used, check whether any candidate existed but was zero-length
@@ -153,9 +153,9 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 		}
 		if verboseFlag {
 			if foundEmpty != "" {
-				log.Infof("using config none (found zero-length config %s)", foundEmpty)
+				slog.Info("using config none, found zero-length config", "path", foundEmpty)
 			} else {
-				log.Infof("using config none (defaults)")
+				slog.Info("using config none (defaults)")
 			}
 		}
 	}
@@ -176,17 +176,17 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 
 	// parse config
 	if err := viper.Unmarshal(&c); err != nil {
-		log.Errorf("viper.Unmarshal error: %v", err)
+		slog.Error("viper.Unmarshal failed", "err", err)
 		if used := viper.ConfigFileUsed(); used != "" {
-			log.Infof("viper.ConfigFileUsed: %s", used)
+			slog.Info("viper.ConfigFileUsed", "path", used)
 			if data, rerr := os.ReadFile(used); rerr == nil {
 				sample := data
 				if len(sample) > 512 {
 					sample = sample[:512]
 				}
-				log.Infof("first bytes of %s: %q", used, sample)
+				slog.Info("first bytes of config", "path", used, "sample", string(sample))
 			} else {
-				log.Errorf("could not read used config file %s: %v", used, rerr)
+				slog.Error("could not read used config file", "path", used, "err", rerr)
 			}
 		}
 		// Also dump candidate files if present
@@ -201,15 +201,15 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 						if len(sample) > 256 {
 							sample = sample[:256]
 						}
-						log.Infof("first bytes of candidate %s: %q", p, sample)
+						slog.Info("first bytes of candidate", "path", p, "sample", string(sample))
 					} else {
-						log.Errorf("could not read candidate %s: %v", p, rerr)
+						slog.Error("could not read candidate", "path", p, "err", rerr)
 					}
 				} else {
-					log.Infof("candidate %s is empty", p)
+					slog.Info("candidate is empty", "path", p)
 				}
 			} else {
-				log.Infof("candidate %s not present", p)
+				slog.Info("candidate not present", "path", p)
 			}
 		}
 		return c, err
@@ -227,9 +227,9 @@ func mergeLegacyConfig(v *viper.Viper) {
 		// File exists, let's try to merge it.
 		v.SetConfigFile(legacyConfigFile)
 		if err := v.MergeInConfig(); err != nil {
-			log.Printf("error merging legacy config %s: %v", legacyConfigFile, err)
+			slog.Error("error merging legacy config", "path", legacyConfigFile, "err", err)
 		} else {
-			log.Printf("using config %s", legacyConfigFile)
+			slog.Info("using config", "path", legacyConfigFile)
 		}
 		// Reset the config file path to avoid side effects.
 		v.SetConfigFile("")
