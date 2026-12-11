@@ -13,10 +13,6 @@ import (
 // SystemPath. Discovery also accepts keymaster.yml.
 const FileName = "keymaster.yaml"
 
-// LegacyFile is merged over the main config file when it exists in the
-// current directory.
-const LegacyFile = ".keymaster.yaml"
-
 // UserDir returns the user's Keymaster config directory. XDG_CONFIG_HOME wins
 // over the OS default.
 func UserDir() (string, error) {

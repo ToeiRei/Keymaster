@@ -132,16 +132,6 @@ func TestConfigFlagAnywhere(t *testing.T) {
 	}
 }
 
-func TestLegacyOverlay(t *testing.T) {
-	dir := t.TempDir()
-	main := writeConfig(t, dir, "keymaster.yaml", "language: de\ndatabase:\n  dsn: main.db\n")
-	overlay := writeConfig(t, t.TempDir(), ".keymaster.yaml", "database:\n  dsn: overlay.db\n")
-	got := showSettings(t, NewApp([]string{dir}, overlay))
-	if got["language"] != "de  # "+main || got["database.dsn"] != "overlay.db  # "+overlay {
-		t.Fatalf("got %v", got)
-	}
-}
-
 func TestConfigErrors(t *testing.T) {
 	t.Run("unknown key stops the start", func(t *testing.T) {
 		dir := t.TempDir()

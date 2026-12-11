@@ -33,17 +33,16 @@ var (
 	ErrShape = errors.New("unsupported config value")
 )
 
-// Loader reads the config file lazily and at most once, then merges the
-// overlay files that exist over it. It reports read and parse errors,
+// Loader reads the config file lazily and at most once. It reports read and
+// parse errors,
 // rejects undeclared keys, keeps scalars as written and reads local files
 // only.
 type Loader struct {
-	path     *string  // set by --config / KEYMASTER_CONFIG; empty means discover
-	dirs     []string // discovery directories; the first one with a file decides
-	overlays []string // merged over the main file when they exist
+	path *string  // set by --config / KEYMASTER_CONFIG; empty means discover
+	dirs []string // discovery directories; the first one with a file decides
 
 	once   sync.Once
-	files  []string         // the files actually read, main file first
+	files  []string         // the file actually read, if any
 	values map[string]value // "a.b" -> raw scalar; lists joined with ","
 	used   map[string]bool  // keys declared by settings
 	err    error
@@ -51,10 +50,9 @@ type Loader struct {
 
 // NewLoader returns a loader that reads *path, or discovers keymaster.yaml or
 // keymaster.yml in dirs when *path is empty. path is read on first use, so it
-// may be the destination of the --config flag. Overlays that exist are
-// merged over the main file in order.
-func NewLoader(path *string, dirs []string, overlays ...string) *Loader {
-	return &Loader{path: path, dirs: dirs, overlays: overlays, used: map[string]bool{}}
+// may be the destination of the --config flag.
+func NewLoader(path *string, dirs []string) *Loader {
+	return &Loader{path: path, dirs: dirs, used: map[string]bool{}}
 }
 
 // value is one raw config value and the file it was read from.
@@ -81,15 +79,15 @@ func (l *Loader) Lookup(key string) (raw, file string, ok bool) {
 	return v.raw, v.file, ok
 }
 
-// File returns the main file that was read, or "" if there is none.
+// File returns the file that was read, or "" if there is none.
 func (l *Loader) File() string {
-	if files := l.Files(); len(files) > 0 && !slices.Contains(l.overlays, files[0]) {
+	if files := l.Files(); len(files) > 0 {
 		return files[0]
 	}
 	return ""
 }
 
-// Files returns every file that was read, the main file first.
+// Files returns the file that was read, if any.
 func (l *Loader) Files() []string {
 	l.once.Do(l.load)
 	return l.files
@@ -128,24 +126,11 @@ func (l *Loader) load() {
 		return
 	}
 	if path != "" {
-		if l.err = l.read(path); l.err != nil {
-			return
-		}
-	}
-	for _, overlay := range l.overlays {
-		if overlay == path {
-			continue
-		}
-		if _, err := os.Stat(overlay); err != nil {
-			continue
-		}
-		if l.err = l.read(overlay); l.err != nil {
-			return
-		}
+		l.err = l.read(path)
 	}
 }
 
-// read merges one file into the values; later files win.
+// read reads one file into the values.
 func (l *Loader) read(path string) error {
 	if ext := strings.ToLower(filepath.Ext(path)); ext != ".yaml" && ext != ".yml" {
 		return fmt.Errorf("%s: %w", path, ErrExtension)

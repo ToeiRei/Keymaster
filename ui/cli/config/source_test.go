@@ -117,29 +117,6 @@ func TestDiscovery(t *testing.T) {
 	})
 }
 
-func TestOverlay(t *testing.T) {
-	dir := t.TempDir()
-	main := write(t, dir, "keymaster.yaml", "database:\n  type: sqlite\n  dsn: main.db\nlanguage: de\n")
-	overlay := write(t, dir, ".keymaster.yaml", "database:\n  dsn: overlay.db\nlanguage: ~\n")
-	l := config.NewLoader(new(main), nil, overlay, filepath.Join(dir, "missing.yaml"))
-	got, err := lookup(t, l, "database.type", "database.dsn", "language")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got["database.type"] != "sqlite" || got["database.dsn"] != "overlay.db" || got["language"] != "de" {
-		t.Fatalf("got %v", got)
-	}
-	if files := l.Files(); len(files) != 2 || l.File() != main {
-		t.Fatalf("files = %v, file = %q", files, l.File())
-	}
-	if _, file, _ := l.Lookup("database.dsn"); file != overlay {
-		t.Fatalf("database.dsn read from %q, want %q", file, overlay)
-	}
-	if _, file, _ := l.Lookup("database.type"); file != main {
-		t.Fatalf("database.type read from %q, want %q", file, main)
-	}
-}
-
 func TestFileErrors(t *testing.T) {
 	dir := t.TempDir()
 	tests := []struct {

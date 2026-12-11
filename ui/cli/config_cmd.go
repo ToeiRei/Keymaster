@@ -33,7 +33,6 @@ func (a *app) configCmd() *cli.Command {
 		Description: `Keymaster reads keymaster.yaml or keymaster.yml from the first of these
 directories that has one: the user's config directory, the system directory,
 the current directory. --config (or $KEYMASTER_CONFIG) names a file instead.
-A .keymaster.yaml in the current directory is merged on top.
 
 Each setting comes from, in rising precedence: its default, the config file,
 its environment variable, its command-line flag.`,

@@ -26,6 +26,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Keymaster no longer writes a default `keymaster.yaml` on startup; run
   `keymaster config init`. `KEYMASTER_SHOW_VERSION` is gone; use
   `keymaster -V`.
+- `.keymaster.yaml` in the current directory, the v1 config file, is no longer
+  merged over the config. Rename it to `keymaster.yaml` or move its settings
+  there.
 
 ### Fixed
 

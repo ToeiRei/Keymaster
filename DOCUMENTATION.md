@@ -47,8 +47,7 @@ directories that has one:
 2. the system directory: `/etc/keymaster/` or `%ProgramData%\Keymaster\`,
 3. the current directory.
 
-`--config <file>` or `KEYMASTER_CONFIG` names a file instead. A
-`.keymaster.yaml` in the current directory is merged on top. No file is
+`--config <file>` or `KEYMASTER_CONFIG` names a file instead. No file is
 written automatically; `keymaster config init` writes the defaults
 (`--system` for the system-wide file).
 

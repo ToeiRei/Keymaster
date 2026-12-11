@@ -58,17 +58,17 @@ type app struct {
 
 // Execute runs the CLI with the process arguments.
 func Execute() error {
-	return NewApp(config.SearchDirs(), config.LegacyFile).Run(context.Background(), os.Args)
+	return NewApp(config.SearchDirs()).Run(context.Background(), os.Args)
 }
 
 // NewApp builds the command tree. dirs are the discovery directories for
-// keymaster.yaml / keymaster.yml; overlays are merged over the found file.
+// keymaster.yaml / keymaster.yml.
 //
 // Every setting is declared once: the default is the flag's value, then the
 // config file, then the environment, and the command line wins.
-func NewApp(dirs []string, overlays ...string) *cli.Command {
+func NewApp(dirs []string) *cli.Command {
 	a := &app{dirs: dirs, origins: map[string]string{}}
-	a.loader = config.NewLoader(&a.cfgPath, dirs, overlays...)
+	a.loader = config.NewLoader(&a.cfgPath, dirs)
 	def := config.Default()
 	a.settings = []setting{
 		{"database.type", "KEYMASTER_DATABASE_TYPE", &a.cfg.Database.Type, def.Database.Type, "database type (" + strings.Join(bun.DatabaseTypes, ", ") + ")"},
