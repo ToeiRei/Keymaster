@@ -58,7 +58,10 @@ func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Cl
 }
 
 func NewDefaultBunClient(logger *log.Logger, referer string) (*Client, error) {
-	return NewBunClient(client.NewDefaultConfig(), logger, referer)
+	return NewBunClient(config.Config{
+		Database: config.ConfigDatabase{Type: "sqlite", Dsn: ":memory:"},
+		Language: "de",
+	}, logger, referer)
 }
 
 func (c *Client) Close(ctx context.Context) error {
