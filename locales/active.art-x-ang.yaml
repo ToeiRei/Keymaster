@@ -82,10 +82,18 @@ auditlog.error_title: "Gewritrǣding Gedƿola"
 auditlog.end_marker: "(ende)"
 auditlog.page_info: "Tramet %d · ingongas %d-%d"
 auditlog.page_info_total: "Tramet %d/%d · %d-%d of %d"
+auditlog.filter: "Dǣda: %s"
+auditlog.filter_key: "Dǣda sife ġebītan"
+audit_filter.all: "Ealle dǣda"
+audit_filter.notable: "Mǣre dǣda"
+audit_filter.attention: "Dǣda tō rihtanne"
 
 # Settings view
 settings.language.save_failed: "Ne mihte sprǣċe healdan: %v"
 settings.language.select: "Ċēos sprǣċe:"
+settings.dashboard_activity.title: "Dōmbordes dǣda"
+settings.dashboard_activity.select: "Ċēos dǣda tō þǣm dōmborde:"
+settings.dashboard_activity.save_failed: "Ne mihte dōmbordes dǣda healdan: %v"
 
 # Account form translations
 account_form.username_label: "Brūcendnama:"
