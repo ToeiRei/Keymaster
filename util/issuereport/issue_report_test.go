@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
-package core
+package issuereport
 
 import (
 	"net/url"
@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestIssueReportURL(t *testing.T) {
+func TestURL(t *testing.T) {
 	for _, tc := range []struct {
 		kind, template string
 		headings       []string
@@ -18,7 +18,7 @@ func TestIssueReportURL(t *testing.T) {
 		{"feature", "feature_request.md", []string{"## Problem", "## Proposed solution", "## Alternatives"}},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
-			link, err := IssueReportURL(tc.kind, "v1.2.3 + dev", "linux/amd64", "postgres")
+			link, err := URL(tc.kind, "v1.2.3 + dev", "linux/amd64", "postgres")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -43,7 +43,7 @@ func TestIssueReportURL(t *testing.T) {
 			}
 		})
 	}
-	if _, err := IssueReportURL("invalid", "", "", ""); err == nil {
+	if _, err := URL("invalid", "", "", ""); err == nil {
 		t.Fatal("invalid issue kind accepted")
 	}
 }

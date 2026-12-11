@@ -16,11 +16,11 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/internal/core"
 	"github.com/toeirei/keymaster/v2/ui/tui/helpers/popup"
 	"github.com/toeirei/keymaster/v2/ui/tui/popups/messagepopup"
 	"github.com/toeirei/keymaster/v2/ui/tui/util"
 	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
+	"github.com/toeirei/keymaster/v2/util/issuereport"
 )
 
 type issueOpenResult struct {
@@ -34,7 +34,7 @@ func openIssue(kind, version, database string) tea.Cmd {
 
 func launchIssue(kind, version, database string, open func(string) error) tea.Cmd {
 	return func() tea.Msg {
-		url, err := core.IssueReportURL(kind, version, runtime.GOOS+"/"+runtime.GOARCH, database)
+		url, err := issuereport.URL(kind, version, runtime.GOOS+"/"+runtime.GOARCH, database)
 		if err != nil {
 			return issueOpenResult{err: err}
 		}

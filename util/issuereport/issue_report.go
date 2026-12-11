@@ -1,16 +1,16 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
-package core
+package issuereport
 
 import (
 	"fmt"
 	"net/url"
 )
 
-// IssueReportURL builds a GitHub issue draft containing only the supplied
+// URL builds a GitHub issue draft containing only the supplied
 // version, platform and database type. It does not submit the issue.
-func IssueReportURL(kind, version, platform, database string) (string, error) {
+func URL(kind, version, platform, database string) (string, error) {
 	var template, body string
 	switch kind {
 	case "bug":
