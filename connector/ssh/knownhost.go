@@ -4,6 +4,7 @@
 package ssh
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -25,10 +26,13 @@ const (
 // hand [resolveKnownHost] a key without a network.
 var hostKeyProbe = probeHostKey
 
+// errHostKeyCaptured is how the probe's callback rejects the key it captured.
+var errHostKeyCaptured = errors.New("host key captured")
+
 // probeHostKey opens a throwaway handshake to read the host key a target
-// presents. It offers no authentication method, so the handshake fails right
-// after the key exchange; by then the callback has captured the key, which is
-// all this needs.
+// presents. Its callback rejects every key, so the handshake fails right after
+// the key exchange; by then the callback has captured the key, which is all
+// this needs.
 func probeHostKey(addr string, timeout time.Duration) (ssh.PublicKey, error) {
 	conn, err := net.DialTimeout("tcp", addr, timeout)
 	if err != nil {
@@ -38,19 +42,13 @@ func probeHostKey(addr string, timeout time.Duration) (ssh.PublicKey, error) {
 	_ = conn.SetDeadline(time.Now().Add(timeout))
 
 	var presented ssh.PublicKey
-	clientConn, chans, reqs, err := ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         timeout,
+	_, _, _, err = ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
+		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			presented = key
+			return errHostKeyCaptured
+		},
+		Timeout: timeout,
 	})
-	if err == nil {
-		go ssh.DiscardRequests(reqs)
-		go func() {
-			for ch := range chans {
-				_ = ch.Reject(ssh.Prohibited, "")
-			}
-		}()
-		_ = clientConn.Close()
-	}
 
 	if presented == nil {
 		return nil, i18n.WrapError(err, "errors.connector.hostkey_probe", addr)

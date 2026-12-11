@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,41 @@ func stubHostKeyProbe(t *testing.T, key ssh.PublicKey, err error) {
 	old := hostKeyProbe
 	t.Cleanup(func() { hostKeyProbe = old })
 	hostKeyProbe = func(string, time.Duration) (ssh.PublicKey, error) { return key, err }
+}
+
+func TestProbeHostKey_CapturesPresentedKey(t *testing.T) {
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate host key: %v", err)
+	}
+	signer, err := ssh.NewSignerFromKey(privateKey)
+	if err != nil {
+		t.Fatalf("ssh.NewSignerFromKey: %v", err)
+	}
+	serverConfig := &ssh.ServerConfig{NoClientAuth: true}
+	serverConfig.AddHostKey(signer)
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close() //nolint:errcheck // test server connection
+		_, _, _, _ = ssh.NewServerConn(conn, serverConfig)
+	}()
+
+	got, err := probeHostKey(listener.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatalf("probeHostKey: %v", err)
+	}
+	if marshalKnownHost(got) != marshalKnownHost(signer.PublicKey()) {
+		t.Fatalf("probeHostKey returned %s, want %s", marshalKnownHost(got), marshalKnownHost(signer.PublicKey()))
+	}
 }
 
 func TestResolveKnownHost_MatchNeedsNoPrompt(t *testing.T) {
