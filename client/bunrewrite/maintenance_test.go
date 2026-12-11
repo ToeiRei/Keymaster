@@ -7,6 +7,7 @@ package bunrewrite
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"slices"
@@ -76,7 +77,7 @@ func TestExportImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
-	key, err := src.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 alice", "alice", "", false, time.Time{})
+	key, err := src.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 alice", "alice", "rack 1", false, time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -107,7 +108,7 @@ func TestExportImport(t *testing.T) {
 			t.Fatalf("%s: accounts = %+v err=%v", label, accounts, err)
 		}
 		keys, err := dst.ListPublicKeys(ctx)
-		if err != nil || len(keys) != 1 {
+		if err != nil || len(keys) != 1 || keys[0].Description != "rack 1" {
 			t.Fatalf("%s: keys = %+v err=%v", label, keys, err)
 		}
 		links, err := dst.ListLinksForAccount(ctx, accounts[0].Id, true)
@@ -129,6 +130,31 @@ func TestExportImport(t *testing.T) {
 		t.Fatalf("full import: %v", err)
 	}
 	check("full")
+
+	var oldSnapshot map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(snapshot), &oldSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	var oldKeys []map[string]json.RawMessage
+	if err := json.Unmarshal(oldSnapshot["public_keys"], &oldKeys); err != nil {
+		t.Fatal(err)
+	}
+	delete(oldKeys[0], "Description")
+	oldSnapshot["public_keys"], err = json.Marshal(oldKeys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldData, err := json.Marshal(oldSnapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.ImportData(ctx, bytes.NewReader(oldData), true); err != nil {
+		t.Fatalf("import older snapshot: %v", err)
+	}
+	keys, err := dst.ListPublicKeys(ctx)
+	if err != nil || len(keys) != 1 || keys[0].Description != "" {
+		t.Fatalf("older snapshot keys = %+v, err = %v", keys, err)
+	}
 
 	if err := dst.ImportData(ctx, strings.NewReader(`{"version":99}`), false); err == nil {
 		t.Fatal("unsupported version should be rejected")

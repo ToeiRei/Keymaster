@@ -62,12 +62,12 @@ func TestKeyCommands_Flow(t *testing.T) {
 	id := keys[0].Id
 
 	out.Reset()
-	if err := listKeys(ctx, c, &out, "", ""); err != nil || !strings.Contains(out.String(), "test-key@example.com") {
+	if err := listKeys(ctx, c, &out, "", "PRIMARY HOST"); err != nil || !strings.Contains(out.String(), "primary host") {
 		t.Fatalf("list: %q err=%v", out.String(), err)
 	}
 
 	out.Reset()
-	if err := showKey(ctx, c, &out, id); err != nil || !strings.Contains(out.String(), alg) {
+	if err := showKey(ctx, c, &out, id); err != nil || !strings.Contains(out.String(), "primary host") {
 		t.Fatalf("show: %q err=%v", out.String(), err)
 	}
 
@@ -79,6 +79,18 @@ func TestKeyCommands_Flow(t *testing.T) {
 	out.Reset()
 	if err := setKeyExpiry(ctx, c, &out, id, time.Time{}); err != nil || !strings.Contains(out.String(), "expiration cleared") {
 		t.Fatalf("clear expiry: %q err=%v", out.String(), err)
+	}
+	if key, err := c.GetPublicKey(ctx, id); err != nil || key.Description != "primary host" {
+		t.Fatalf("expiry must preserve description: %+v err=%v", key, err)
+	}
+	if err := setKeyDescription(ctx, c, &out, id, "secondary"); err != nil {
+		t.Fatalf("set description: %v", err)
+	}
+	if err := setKeyDescription(ctx, c, &out, id, ""); err != nil {
+		t.Fatalf("clear description: %v", err)
+	}
+	if key, err := c.GetPublicKey(ctx, id); err != nil || key.Description != "" || key.Comment != "test-key@example.com" {
+		t.Fatalf("clear description: %+v err=%v", key, err)
 	}
 
 	out.Reset()

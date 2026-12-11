@@ -122,9 +122,9 @@ func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier
 	}
 	_, _ = fmt.Fprintln(out, "\nAssigned Keys:")
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "KEY_ID\tALGORITHM\tCOMMENT\tIS_GLOBAL")
+	_, _ = fmt.Fprintln(w, "KEY_ID\tALGORITHM\tCOMMENT\tDESCRIPTION\tIS_GLOBAL")
 	for _, key := range keys {
-		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", key.Id, key.Algorithm, key.Comment, yesNo(key.IsGlobal))
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n", key.Id, key.Algorithm, key.Comment, key.Description, yesNo(key.IsGlobal))
 	}
 	return w.Flush()
 }

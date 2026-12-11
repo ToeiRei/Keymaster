@@ -102,6 +102,7 @@ keymaster account list
 keymaster account show user@host
 keymaster key list
 keymaster key show 1
+keymaster key set-description 1 "Proxmox host 1"
 ```
 
 Replace example IDs with the IDs shown by the list commands. To assign or
@@ -116,7 +117,10 @@ keymaster account unassign-key 1 2
 ```
 
 The first ID is the account; the second is the public key. Global keys apply
-to all accounts while unexpired. `keymaster key --help` describes adding,
+to all accounts while unexpired. Key descriptions are optional local metadata;
+they are not written to `authorized_keys`. Different keys may share an SSH
+comment. Use `--description` when adding a key, or `set-description` to edit
+one (pass an empty string to clear it). `keymaster key --help` describes adding,
 deleting, setting expiry, and changing global status. Account and key changes
 must be [deployed](#deployment-and-audit) to reach hosts.
 

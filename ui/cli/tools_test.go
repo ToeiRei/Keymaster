@@ -17,13 +17,15 @@ func TestImportAuthorizedKeys(t *testing.T) {
 	c := newTestClient(t)
 	ctx := context.Background()
 	alg, data := testKeyParts(t)
+	_, data2 := testKeyParts(t)
 
 	input := strings.Join([]string{
 		"# a comment line",
 		"",
 		alg + " " + data + " alice@laptop",
-		alg + " " + data + " alice@laptop", // duplicate comment
-		alg + " " + data,                   // no comment
+		alg + " " + data + " alice@laptop",  // duplicate comment
+		alg + " " + data2 + " alice@laptop", // different key, same comment
+		alg + " " + data,                    // no comment
 		"not a key",
 	}, "\n")
 
@@ -31,11 +33,11 @@ func TestImportAuthorizedKeys(t *testing.T) {
 	if err := importAuthorizedKeys(ctx, c, strings.NewReader(input), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Imported 1 keys, skipped 3") {
+	if !strings.Contains(out.String(), "Imported 2 keys, skipped 3") {
 		t.Fatalf("unexpected output: %q", out.String())
 	}
 	keys, err := c.ListPublicKeys(ctx)
-	if err != nil || len(keys) != 1 || keys[0].Comment != "alice@laptop" {
+	if err != nil || len(keys) != 2 || keys[0].Comment != "alice@laptop" || keys[1].Comment != "alice@laptop" {
 		t.Fatalf("unexpected keys %v, err %v", keys, err)
 	}
 }

@@ -37,6 +37,35 @@ func testPrivateKeyPEM(t *testing.T) string {
 	return string(pem.EncodeToMemory(block))
 }
 
+func TestPublicKeyDescriptionsAndDuplicateComments(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.key-description")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close(ctx) })
+	first, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1", "root@PVE", "rack one", false, time.Time{})
+	if err != nil || first.Description != "rack one" {
+		t.Fatalf("create first: %+v, %v", first, err)
+	}
+	second, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key2", "root@PVE", "rack two", false, time.Time{})
+	if err != nil {
+		t.Fatalf("create second with same comment: %v", err)
+	}
+	updated, err := c.UpdatePublicKey(ctx, second.Id, second.Comment, "updated", true, time.Time{})
+	if err != nil || updated.Description != "updated" || !updated.IsGlobal {
+		t.Fatalf("update: %+v, %v", updated, err)
+	}
+	keys, err := c.ListPublicKeys(ctx)
+	if err != nil || len(keys) != 2 || keys[0].Description != "rack one" || keys[1].Description != "updated" {
+		t.Fatalf("list: %+v, %v", keys, err)
+	}
+	read, err := c.GetPublicKey(ctx, first.Id)
+	if err != nil || read.Description != "rack one" {
+		t.Fatalf("read: %+v, %v", read, err)
+	}
+}
+
 // TestSmokeCRUD exercises the basic CRUD happy path against an in-memory SQLite
 // database created by the vendored migrations.
 func TestSmokeCRUD(t *testing.T) {

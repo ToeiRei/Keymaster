@@ -105,6 +105,50 @@ func TestRestoreAccountLabelsPreservesExistingDescription(t *testing.T) {
 	}
 }
 
+func TestPublicKeyDescriptionMigrationPreservesLinks(t *testing.T) {
+	db := openMemBunDB(t)
+	exec(t, db, `PRAGMA foreign_keys = ON`)
+	exec(t, db, `CREATE TABLE accounts (id INTEGER PRIMARY KEY)`)
+	exec(t, db, `CREATE TABLE public_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, algorithm TEXT NOT NULL, data TEXT NOT NULL, comment TEXT NOT NULL UNIQUE, is_global BOOLEAN NOT NULL DEFAULT false, expires_at TIMESTAMP)`)
+	exec(t, db, `CREATE TABLE links (account_id INTEGER NOT NULL, public_key_id INTEGER NOT NULL, expires_at TIMESTAMP, PRIMARY KEY (account_id, public_key_id), FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE, FOREIGN KEY (public_key_id) REFERENCES public_keys(id) ON DELETE CASCADE)`)
+	exec(t, db, `INSERT INTO accounts VALUES (1)`)
+	exec(t, db, `INSERT INTO public_keys (id, algorithm, data, comment) VALUES (1, 'ssh', 'one', 'root@PVE'), (50, 'ssh', 'deleted', 'deleted')`)
+	exec(t, db, `DELETE FROM public_keys WHERE id = 50`)
+	exec(t, db, `INSERT INTO links VALUES (1, 1, '2030-01-01')`)
+
+	if err := publicKeyDescriptionUp(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	var description, expiry string
+	if err := db.QueryRow(`SELECT description FROM public_keys WHERE id = 1`).Scan(&description); err != nil || description != "" {
+		t.Fatalf("description = %q, err = %v", description, err)
+	}
+	if err := db.QueryRow(`SELECT CAST(expires_at AS TEXT) FROM links WHERE account_id = 1 AND public_key_id = 1`).Scan(&expiry); err != nil || !strings.HasPrefix(expiry, "2030-01-01") {
+		t.Fatalf("link expiry = %q, err = %v", expiry, err)
+	}
+	exec(t, db, `INSERT INTO public_keys (algorithm, data, comment, description) VALUES ('ssh', 'two', 'root@PVE', 'second host')`)
+	var id int
+	if err := db.QueryRow(`SELECT id FROM public_keys WHERE data = 'two'`).Scan(&id); err != nil || id <= 50 {
+		t.Fatalf("new ID = %d, err = %v; want ID above old sequence", id, err)
+	}
+	if err := publicKeyDescriptionDown(context.Background(), db); err == nil {
+		t.Fatal("rollback must reject duplicate comments")
+	}
+	if err := db.QueryRow(`SELECT description FROM public_keys WHERE id = ?`, id).Scan(&description); err != nil || description != "second host" {
+		t.Fatalf("failed rollback must retain data: %q, %v", description, err)
+	}
+	exec(t, db, `DELETE FROM public_keys WHERE id = ?`, id)
+	if err := publicKeyDescriptionDown(context.Background(), db); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	if err := publicKeyDescriptionUp(context.Background(), db); err != nil {
+		t.Fatalf("reapply: %v", err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM links WHERE account_id = 1 AND public_key_id = 1`).Scan(&id); err != nil || id != 1 {
+		t.Fatalf("link after reapply = %d, err = %v", id, err)
+	}
+}
+
 // TestBaselineName_MatchesFirstRegisteredMigration guards bridge.go's by-name
 // lookup: it always targets whichever migration is registered first, so a
 // future reorder or rename can't silently make it target the wrong one.
