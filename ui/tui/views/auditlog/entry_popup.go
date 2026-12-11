@@ -16,7 +16,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/helpers/auditdisplay"
 	"github.com/toeirei/keymaster/ui/tui/helpers/popup"
 	"github.com/toeirei/keymaster/ui/tui/util"

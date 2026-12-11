@@ -12,7 +12,7 @@ import (
 	log "github.com/charmbracelet/log"
 	bun "github.com/toeirei/keymaster/client/bunrewrite"
 	_ "github.com/toeirei/keymaster/connector/mock"
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 )
 
 func main() {

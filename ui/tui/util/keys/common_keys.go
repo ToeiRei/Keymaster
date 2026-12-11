@@ -5,7 +5,7 @@ package keys
 
 import (
 	"github.com/charmbracelet/bubbles/key"
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 )
 
 // The help descriptions are resolved via i18n.T at call time, so a binding

@@ -25,7 +25,7 @@ import (
 	"github.com/toeirei/keymaster/client/bunrewrite/db"
 	"github.com/toeirei/keymaster/config"
 	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/util/slicest"
 	"github.com/toeirei/keymaster/util/sshkey"
 	"github.com/uptrace/bun"

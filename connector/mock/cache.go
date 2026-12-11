@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 )
 
 // cache holds the fingerprint of the deploy data the mock last saw.

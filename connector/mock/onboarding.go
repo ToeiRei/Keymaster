@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 )
 
 // BeginOnboarding simulates taking over a host. It succeeds when any

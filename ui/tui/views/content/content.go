@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/viper"
 	"github.com/toeirei/keymaster/client"
 	"github.com/toeirei/keymaster/config"
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/components/menu"
 	"github.com/toeirei/keymaster/ui/tui/components/router"
 	"github.com/toeirei/keymaster/ui/tui/components/stack"

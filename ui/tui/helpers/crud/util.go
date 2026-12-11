@@ -5,7 +5,7 @@ package crud
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/popups/choicepopup"
 	"github.com/toeirei/keymaster/ui/tui/util/keys"
 )

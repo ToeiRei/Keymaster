@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/connector"
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 	"golang.org/x/crypto/ssh"
 )
 

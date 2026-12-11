@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 )
 
 // Formatter holds current display names without retaining account credentials.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/i18n"
 )
 
 const (
