@@ -1,0 +1,332 @@
+# Keymaster documentation
+
+Keymaster manages SSH public keys in the `authorized_keys` files of remote
+accounts. It is not an identity provider or a replacement for host security.
+For an explanation of the terminology and scope, see the [FAQ](FAQ.md).
+
+## Contents
+
+- [Installation and first run](#installation-and-first-run)
+- [Configuration](#configuration)
+- [Onboarding an account](#onboarding-an-account)
+- [Managing accounts and keys](#managing-accounts-and-keys)
+- [Deployment and audit](#deployment-and-audit)
+- [System key and security](#system-key-and-security)
+- [Account transfer](#account-transfer)
+- [Backups, restore, and database migration](#backups-restore-and-database-migration)
+- [Decommissioning an account](#decommissioning-an-account)
+- [Troubleshooting](#troubleshooting)
+
+## Installation and first run
+
+Install with Go:
+
+```sh
+go install github.com/toeirei/keymaster@latest
+```
+
+Run `keymaster` to start the interactive TUI. The first run uses a SQLite
+database named `keymaster.db` in the **current working directory**. It also
+creates a user configuration file when one is not already available.
+
+Run `keymaster --help` for the available commands and
+`keymaster <command> --help` for command-specific options.
+
+## Configuration
+
+The default user configuration file is `keymaster.yaml` in:
+
+- Linux: `~/.config/keymaster/`
+- Windows: `C:\Users\<user>\AppData\Roaming\keymaster\`
+- macOS: `~/Library/Application Support/keymaster/`
+
+If `XDG_CONFIG_HOME` is set, the location is
+`$XDG_CONFIG_HOME/keymaster/keymaster.yaml` instead. The default configuration
+uses:
+
+```yaml
+database:
+  type: sqlite
+  dsn: ./keymaster.db
+language: en
+```
+
+The relative SQLite DSN is resolved against the working directory each time
+Keymaster runs. Set `database.dsn` to a suitable persistent location if you
+start Keymaster from different directories. PostgreSQL and MySQL are also
+supported; see [database migration](#backups-restore-and-database-migration).
+
+Use `--config <file>` to select a configuration file. Without it, Keymaster
+looks for the user configuration, then the system configuration, then
+`keymaster.yaml` in the working directory. For backward compatibility, an
+existing `.keymaster.yaml` in the working directory is also merged.
+
+The configuration can contain database credentials; protect it accordingly.
+
+## Onboarding an account
+
+An account represents an existing remote login, such as
+`deploy@server.example.com`, together with its SSH port and an optional
+description. Keymaster does not create that login on the host.
+
+To onboard an SSH account in the TUI:
+
+1. Open **Accounts** and add the user, host, port, and optional description.
+2. Choose a one-time login method: an SSH agent, a password, a private key, or
+   manually adding the displayed public key to the host. A supplied password or
+   private key is used temporarily and is not stored as the connector secret.
+3. Verify the host key fingerprint and choose which existing keys to import.
+4. Review the warnings and confirm. Keymaster generates a system key for the
+   account, installs it with restrictions, and verifies that it can connect.
+
+**Onboarding rewrites `authorized_keys`.** Unselected keys and skipped lines
+are removed if you proceed. Review them carefully and keep independent recovery
+access in case onboarding or rollback fails. Subsequent deployments also
+rewrite the managed file, so manual edits can be overwritten.
+
+When upgrading an older database, account labels become descriptions. Labels
+already discarded by an earlier upgrade cannot be recovered, and legacy account
+tags are discarded. Accounts migrated from a shared system key can still share
+it; rotate each account to give it an independent key.
+
+## Managing accounts and keys
+
+Use **Accounts** and **Public Keys** in the TUI, or use the CLI:
+
+```sh
+keymaster account list
+keymaster account show user@host
+keymaster key list
+keymaster key show 1
+```
+
+Replace example IDs with the IDs shown by the list commands. To assign or
+unassign a key for an account, respectively:
+
+```sh
+keymaster account assign-key 1 2
+```
+
+```sh
+keymaster account unassign-key 1 2
+```
+
+The first ID is the account; the second is the public key. Global keys apply
+to all accounts while unexpired. `keymaster key --help` describes adding,
+deleting, setting expiry, and changing global status. Account and key changes
+must be [deployed](#deployment-and-audit) to reach hosts.
+
+`keymaster account create` creates an account record using the connector secret
+supplied to it; it does not perform the guided host onboarding described above.
+Use the TUI onboarding flow when adding a host for the first time.
+
+To import public keys from an `authorized_keys` file:
+
+```sh
+keymaster import /path/to/authorized_keys
+```
+
+Use `-` instead of a filename to read from standard input. Imported keys are
+not assigned automatically. Invalid lines, lines without comments, and keys
+whose comments already exist are skipped. The importer does **not** preserve
+`authorized_keys` options; do not rely on restrictions in the source file
+being retained when those keys are deployed.
+
+To see an account's active linked and global user keys:
+
+```sh
+keymaster show-keys user@host
+```
+
+This is not the complete remote file: it omits the system key, header, and
+connector-specific options.
+
+To generate SSH client configuration for active accounts:
+
+```sh
+keymaster export-ssh-client-config ./keymaster-ssh-config
+```
+
+The output file is overwritten if it exists. Omit the filename to print the
+generated configuration to standard output; do not overwrite an existing SSH
+configuration unintentionally.
+
+## Deployment and audit
+
+```sh
+# Deploy pending changes to all active accounts
+keymaster deploy
+
+# Deploy to one account
+keymaster deploy user@host
+
+# Check active accounts for drift, or check one account
+keymaster audit
+keymaster audit user@host
+```
+
+Commands that accept an account selector generally accept its ID, hostname, or
+`user@host`. If a hostname or `user@host` matches multiple accounts, use the
+numeric ID from `keymaster account list`.
+
+Deployment renders the managed `authorized_keys` from the database. A
+successful deployment is necessary for assignment changes to take effect on
+the host. Removing a key does not terminate existing SSH sessions.
+
+An audit compares the remote file with the configuration rendered from the
+database, normalizing line endings and trailing whitespace. It does not repair
+drift. The TUI's **Audit Log** is different: it records Keymaster activity.
+Select a log entry and press Enter to inspect its complete recorded details;
+scroll with the arrow keys or `j`/`k`, and close with Esc.
+
+## System key and security
+
+For SSH accounts, Keymaster stores its connector private key in the database
+so it can reconnect without a separate `~/.ssh` directory or SSH agent. Newly
+onboarded SSH accounts receive their own generated Ed25519 key. Legacy
+accounts may still share a migrated key until rotated.
+
+Account connector secrets, including system private keys, are stored
+**unencrypted** in the database and included in backups. Imported user access
+keys are public keys; deployments write public keys to the remote host. Anyone
+who can read the database or a backup can obtain its connector secrets.
+
+**Treat the database, SQLite sidecar files, backups, and database credentials
+as secrets.** Restrict access and file permissions (for example, `0600` where
+supported) and store them securely. The configuration can also contain
+database credentials.
+
+### System key restrictions
+
+For SSH accounts, Keymaster adds restrictions to its system public key when
+deploying. On a server that honors these options, the key directly permits
+SFTP only, not an interactive shell or forwarding. **This is not a filesystem
+sandbox:** SFTP can access files allowed by the remote account's permissions,
+including potentially `authorized_keys`. A compromised system key is still
+dangerous.
+
+The managed file contains a header with the serial, key fingerprint, payload
+hash, and a one-line shell command to check the hash. This example is schematic;
+the actual header contains the full command and key:
+
+```text
+# Keymaster Managed Keys (Serial: 1)
+# Managed Key Fingerprint: SHA256:...
+# Payload Hash: sha256:...
+# Verify: h=$(sed '1,/^$/d' ~/.ssh/authorized_keys | ...) ...
+command="internal-sftp",no-port-forwarding,no-x11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAA... do not remove
+```
+
+`command="internal-sftp"` forces SFTP, the `no-*-forwarding` options disable
+the listed forwarding methods, and `no-pty` prevents terminal allocation.
+The payload hash is a local consistency check, **not a signature**: someone
+able to change the file can also change the recorded hash.
+
+### Rotating the system key
+
+```sh
+keymaster rotate-key user@host
+
+# Rotate every active account; failures do not stop the others
+keymaster rotate-key --all
+```
+
+Rotation installs and tests a new key before removing the old one. If final
+cleanup fails, both keys may remain authorized; investigate and retry
+deployment. Keep independent recovery access in case rotation or rollback
+fails.
+
+For vulnerability reporting, see the [Security Policy](SECURITY.md).
+
+## Account transfer
+
+On the source instance, select the account in the TUI and press **t**, or run:
+
+```sh
+keymaster transfer create user@host --out transfer.key
+```
+
+The TUI can display, copy with **c**, or save the temporary private key. The
+source account is deactivated, but its existing key remains available until
+takeover. The transfer key expires after 24 hours by default; `--ttl` can set
+another duration up to 720 hours. The target SSH server must support the
+`expiry-time` authorized-keys option. The CLI writes to a new file with
+`--out`, or to standard output if it is omitted.
+
+On the receiving instance, add the account using **Private key (used once,
+never stored)**, entering the host, user, and port and supplying the temporary
+private key. Review the existing-key selection and warnings before confirming.
+Successful onboarding replaces the transfer key and the source instance's key
+with the receiving instance's own key. Skipped lines are removed if you
+proceed.
+
+The temporary key grants access to the host. Share it securely and delete saved
+copies after use; a copied key remains in the clipboard until replaced. If
+takeover fails, investigate before retrying or reactivating the source. A
+database failure after the receiving instance changes the host can leave
+neither instance able to connect; retain independent recovery access.
+
+## Backups, restore, and database migration
+
+```sh
+# Create a compressed backup
+keymaster backup ./keymaster-backup.json.zst
+
+# Merge data from a backup, keeping existing records
+keymaster restore ./keymaster-backup.json.zst
+```
+
+For a destructive full restore:
+
+```sh
+# Replace existing accounts, public keys, and assignments after confirmation
+keymaster restore ./keymaster-backup.json.zst --full
+```
+
+Backups contain connector secrets, including system private keys, but **not**
+the audit log. Protect them like the database. An existing output file is
+overwritten; without an output path the name is
+`keymaster-backup-YYYY-MM-DD.json.zst`. A full restore is destructive and does
+not restore the audit log.
+
+To migrate the configured database to a separate PostgreSQL database:
+
+```sh
+keymaster migrate --type postgres --dsn "host=localhost user=keymaster dbname=keymaster"
+```
+
+The target's schema is created as needed and its accounts, keys, and
+assignments are replaced. Migration excludes the audit log. Use a separate
+target, then update `database.type` and `database.dsn` in your configuration.
+The command also supports `sqlite` and `mysql` targets; use a DSN appropriate
+to the chosen backend.
+
+For database maintenance:
+
+```sh
+keymaster db-maintain
+```
+
+This runs the configured database's VACUUM or OPTIMIZE operation.
+
+## Decommissioning an account
+
+```sh
+keymaster decommission user@host
+```
+
+Keymaster removes its system key and header from the host, leaving other keys
+in place, then deletes the account and its assignments. If the host cannot be
+cleaned up, the account is kept. `--force` deletes it anyway, leaving
+Keymaster's key on the host; `--yes` skips the confirmation prompt.
+`keymaster account delete <id>` provides the same operation by account ID.
+
+## Troubleshooting
+
+Use `keymaster -v <command>` for verbose startup and configuration diagnostics,
+or `keymaster debug` to inspect configuration files. Verbose output can include
+configuration-related environment variables; review it for secrets before
+sharing. Use `keymaster version` to report the installed version.
+
+For command syntax, run `keymaster <command> --help`. For common questions
+about accounts, identity, and security, see the [FAQ](FAQ.md).
