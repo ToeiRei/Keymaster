@@ -51,39 +51,39 @@ setup.
 Keymaster features a modern, intuitive Terminal User Interface (TUI) that makes managing your keys a pleasure. The dashboard gives you a complete overview of your fleet's security posture at a glance.
 
 ```text
-   🔑 Keymaster
-
+🔑 Keymaster
 An agentless SSH key manager that just does the job.
-╭──────────────────────────────╮  ╭────────────────────────────────────────────────────────────────────────╮
-│                              │  │                                                                        │
-│  Navigation                  │  │  System Status                                                         │
-│                              │  │                                                                        │
-│  ▸ Manage Accounts           │  │  Managed Accounts: 22 (22 active)                                      │
-│    Manage Public Keys        │  │       Public Keys: 8 (4 global)                                        │
-│    Assign Keys to Accounts   │  │        System Key: Active (Serial #3)                                  │
-│    Rotate System Keys        │  │                                                                        │
-│    Deploy to Fleet           │  │                                                                        │
-│    View Audit Log            │  │  Deployment Status                                                     │
-│    Audit Hosts               │  │                                                                        │
-│    View Accounts by Tag      │  │  Hosts using current key: 21                                           │
-│    Language                  │  │  Hosts using past key(s): 1                                            │
-│                              │  │                                                                        │
-│                              │  │                                                                        │
-│                              │  │  Security Posture                                                      │
-│                              │  │                                                                        │
-│                              │  │  Key-Type Spread: ecdsa-sha2-nistp256: 2, ssh-ed25519: 4, ssh-rsa: 2   │
-│                              │  │                                                                        │
-│                              │  │                                                                        │
-│                              │  │  Recent Activity                                                       │
-│                              │  │                                                                        │
-│                              │  │  09-30T17:35 ROTATE_SYSTEM_KEY new_serial: 3                           │
-│                              │  │  09-30T00:51 TRUST_HOST hostname: 192.168.10.136                       │
-│                              │  │  09-30T00:51 ADD_ACCOUNT account: root@192.168.10.136                  │
-│                              │  │  09-30T00:49 TRUST_HOST hostname: 192.168.10.136                       │
-│                              │  │  09-30T00:49 TRUST_HOST hostname: 192.168.10.136                       │
-│                              │  │                                                                        │
-╰──────────────────────────────╯  ╰────────────────────────────────────────────────────────────────────────╯
- j/k up/down: navigate   enter: select   q: quit   L: language                         
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Dashboard          System Status
+ Public Keys
+ Accounts           Managed Accounts: 19/19 (active/total)
+ Audit Log          Public Keys:      10 (4 global)
+ Deploy
+ Settings           Deployment Status
+
+                    Current: 19
+                    Dirty:    0
+
+                    Security Posture
+
+                    Key-Type Spread: ecdsa-sha2-nistp256: 1, ssh-ed25519: 6, ssh-rsa: 3
+
+                    Recent Activity
+
+                     Time             Action                         Details
+                     Dec 04 00:53     Verify Account                 account="Proxmox VE (current)" result=success keyCount=6 connection=root…
+                     Dec 04 00:53     Verify Account                 account="TrueNAS (current)" result=success keyCount=6 connection=root@19…
+                     Dec 04 00:53     Verify Account                 account="OpenClaw (current)" result=success keyCount=5 connection=root@1…
+                     Dec 04 00:53     Verify Account                 account="Octoprint (current)" result=success keyCount=6 connection=root@…
+                     Dec 04 00:53     Verify Account                 account="Docker (SuSE MicroOS) (current)" result=success keyCount=5 conn…
+                     Dec 04 00:53     Verify Account                 account="OpenClaw Agent (current)" result=success keyCount=5 connection=…
+                     Dec 04 00:53     Verify Account                 account="Webserver (current)" result=success keyCount=4 connection=root@…
+                     Dec 04 00:53     Verify Account                 account="Terminalserver (Gentoo) (current)" result=success keyCount=4 co…
+                     Dec 04 00:53     Verify Account                 account="Kerio (current)" result=success keyCount=5 connection=root@10.0…
+                     Dec 04 00:53     Verify Account                 account="PostgreSQL (current)" result=success keyCount=5 connection=root…
+                     Dec 04 00:53     Verify Account                 account="Redis (current)" result=success keyCount=5 connection=root@10.0…
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+↑/k up • ↓/j down • →/enter open • ←/esc back • q quit • ? help
 ```
 
 ## Getting Started

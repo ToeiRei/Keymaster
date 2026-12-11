@@ -6,7 +6,6 @@ package auditlog
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
@@ -16,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/client"
 	"github.com/toeirei/keymaster/ui/i18n"
 	"github.com/toeirei/keymaster/ui/tui/components/router"
+	"github.com/toeirei/keymaster/ui/tui/helpers/auditdisplay"
 	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
 	windowtitle "github.com/toeirei/keymaster/ui/tui/helpers/title"
 	"github.com/toeirei/keymaster/ui/tui/util"
@@ -50,7 +50,8 @@ type Model struct {
 
 	// cache maps a global index (0 == newest, matching ListAuditLogs) to its
 	// entry. Keyed by global index so it survives page-size changes on resize.
-	cache map[int]client.AuditLog
+	cache     map[int]client.AuditLog
+	formatter auditdisplay.Formatter
 	// selectedGlobal is the global index of the highlighted row; page and
 	// cursor are derived from it, so all navigation just moves this value.
 	selectedGlobal int
@@ -74,10 +75,10 @@ func New(c client.Client, routerControll router.Controll) *Model {
 		total:          totalUnknown,
 		pageSize:       defaultPageSize,
 		controll: tablecontroll.New(tablecontroll.Columns[auditRow]{
-			{Title: i18n.Text("auditlog.col_time"), View: func(r auditRow) string { return r.Time }},
-			{Title: i18n.Text("auditlog.col_user"), View: func(r auditRow) string { return r.User }},
-			{Title: i18n.Text("auditlog.col_action"), View: func(r auditRow) string { return i18n.TAuditAction(r.Action) }},
-			{Title: i18n.Text("auditlog.col_details"), View: func(r auditRow) string { return r.Detail }, EvictionOrder: -1},
+			{Title: i18n.Text("auditlog.col_time"), View: func(r auditRow) string { return r.Time }, EvictionOrder: -1},
+			{Title: i18n.Text("auditlog.col_user"), View: func(r auditRow) string { return r.User }, MaxWidth: 0.2, EvictionOrder: -1},
+			{Title: i18n.Text("auditlog.col_action"), View: func(r auditRow) string { return i18n.TAuditAction(r.Action) }, MaxWidth: 0.25, EvictionOrder: -1},
+			{Title: i18n.Text("auditlog.col_details"), View: func(r auditRow) string { return r.Detail }, MaxWidth: 0.55},
 		}),
 	}
 }
@@ -217,6 +218,7 @@ func (m *Model) handleLoaded(msg msgPageLoaded) tea.Cmd {
 		return nil
 	}
 	m.err = nil
+	m.formatter = auditdisplay.New(msg.accounts, msg.keys)
 
 	for i, entry := range msg.entries {
 		m.cache[msg.offset+i] = entry
@@ -238,10 +240,19 @@ func (m *Model) handleLoaded(msg msgPageLoaded) tea.Cmd {
 func (m *Model) loadWindow(offset, limit int) tea.Cmd {
 	m.loadGen++
 	gen := m.loadGen
-	client := m.client
+	c := m.client
 	return func() tea.Msg {
-		entries, err := client.ListAuditLogs(context.Background(), offset, limit)
-		return msgPageLoaded{gen: gen, offset: offset, limit: limit, entries: entries, err: err}
+		ctx := context.Background()
+		entries, err := c.ListAuditLogs(ctx, offset, limit)
+		if err != nil {
+			return msgPageLoaded{gen: gen, err: err}
+		}
+		accounts, err := c.ListAccounts(ctx)
+		if err != nil {
+			return msgPageLoaded{gen: gen, err: err}
+		}
+		keys, err := c.ListPublicKeys(ctx)
+		return msgPageLoaded{gen: gen, offset: offset, limit: limit, entries: entries, accounts: accounts, keys: keys, err: err}
 	}
 }
 
@@ -251,7 +262,7 @@ func (m *Model) refreshTable(start, end int) {
 	records := make([]auditRow, 0, end-start)
 	for i := start; i < end; i++ {
 		if entry, ok := m.cache[i]; ok {
-			records = append(records, toRow(entry))
+			records = append(records, toRow(entry, m.formatter))
 		} else {
 			records = append(records, auditRow{Time: "…"})
 		}
@@ -340,7 +351,7 @@ func (m *Model) computePageSize() int {
 	return max(m.size.Height-reservedRows, minPageSize)
 }
 
-func toRow(entry client.AuditLog) auditRow {
+func toRow(entry client.AuditLog, formatter auditdisplay.Formatter) auditRow {
 	user := entry.Metadata.Hostuser
 	host := entry.Metadata.Hostname
 	if user == "" {
@@ -354,6 +365,6 @@ func toRow(entry client.AuditLog) auditRow {
 		util.StringifyTime(entry.Timestamp),
 		user + " @ " + host,
 		entry.Action,
-		strings.TrimSpace(strings.ReplaceAll(entry.Details.String(), "\n", " ")),
+		formatter.Details(entry),
 	}
 }

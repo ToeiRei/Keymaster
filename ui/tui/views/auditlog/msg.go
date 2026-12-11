@@ -9,9 +9,11 @@ import "github.com/toeirei/keymaster/client"
 // gen is compared against the model's current loadGen so stale results (from a
 // window the user has since navigated away from) can be dropped.
 type msgPageLoaded struct {
-	gen     int
-	offset  int
-	limit   int
-	entries []client.AuditLog
-	err     error
+	gen      int
+	offset   int
+	limit    int
+	entries  []client.AuditLog
+	accounts []client.Account
+	keys     []client.PublicKey
+	err      error
 }

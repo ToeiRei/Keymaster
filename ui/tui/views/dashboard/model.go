@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/toeirei/keymaster/client"
 	"github.com/toeirei/keymaster/ui/i18n"
+	"github.com/toeirei/keymaster/ui/tui/helpers/auditdisplay"
 	"github.com/toeirei/keymaster/ui/tui/helpers/deploy"
 	"github.com/toeirei/keymaster/ui/tui/helpers/tablecontroll"
 	"github.com/toeirei/keymaster/ui/tui/util"
@@ -32,6 +33,7 @@ type Data = struct {
 	HostsOutdated      int
 	SystemKeySerial    int
 	AuditLogs          []AuditLogEntry
+	AuditFormatter     auditdisplay.Formatter
 }
 
 type AuditLogEntry = client.AuditLog
@@ -110,7 +112,7 @@ func (m Model) View() string {
 	// 	height = 24
 	// }
 
-	recentActivityRows := recentActivityTableRows(m.data.AuditLogs)
+	recentActivityRows := recentActivityTableRows(m.data.AuditLogs, m.data.AuditFormatter)
 	accountsLine := fmt.Sprintf(i18n.T("dashboard.accounts"), m.data.ActiveAccountCount, m.data.AccountCount)
 	publicKeysLine := fmt.Sprintf(i18n.T("dashboard.public_keys"), m.data.PublicKeyCount, m.data.GlobalKeyCount)
 	currentLine := fmt.Sprintf(i18n.T("dashboard.hosts_current_key"), m.data.HostsUpToDate)
@@ -146,9 +148,9 @@ func (m Model) View() string {
 		// }
 
 		recentActivityControll := tablecontroll.New(tablecontroll.Columns[recentActivityRow]{
-			{Title: i18n.Text("dashboard.log_col_time"), View: func(row recentActivityRow) string { return row.Timestamp }},
-			{Title: i18n.Text("dashboard.log_col_action"), View: func(row recentActivityRow) string { return row.Action }},
-			{Title: i18n.Text("dashboard.log_col_details"), View: func(row recentActivityRow) string { return row.Details }, EvictionOrder: -1},
+			{Title: i18n.Text("dashboard.log_col_time"), View: func(row recentActivityRow) string { return row.Timestamp }, EvictionOrder: -1},
+			{Title: i18n.Text("dashboard.log_col_action"), View: func(row recentActivityRow) string { return row.Action }, MaxWidth: 0.3, EvictionOrder: -1},
+			{Title: i18n.Text("dashboard.log_col_details"), View: func(row recentActivityRow) string { return row.Details }, MaxWidth: 0.6},
 		})
 
 		// tableWidth := recentActivityControll.PreferredWidth(recentActivityRows, contentWidth)
@@ -185,16 +187,14 @@ func formatAlgoSpread(algoCounts map[string]int, style lipgloss.Style) string {
 	return strings.Join(parts, ", ")
 }
 
-func recentActivityTableRows(logs []AuditLogEntry) []recentActivityRow {
-	rows := slicest.Map(logs, func(al AuditLogEntry) recentActivityRow {
+func recentActivityTableRows(logs []AuditLogEntry, formatter auditdisplay.Formatter) []recentActivityRow {
+	return slicest.Map(logs, func(al AuditLogEntry) recentActivityRow {
 		return recentActivityRow{
 			Timestamp: al.Timestamp.Format("Jan 02 15:04"),
-			Action:    titleFromUnderscore(strings.TrimSpace(al.Action)),
-			Details:   strings.TrimSpace(strings.ReplaceAll(al.Details.String(), "\n", " ")),
+			Action:    i18n.TAuditAction(al.Action),
+			Details:   formatter.Details(al),
 		}
 	})
-	slices.Reverse(rows)
-	return rows
 }
 
 func renderAlignedPair(line1, line2 string, style1, style2 lipgloss.Style, alignValueRight bool) (string, string) {
@@ -227,22 +227,6 @@ func splitLabelValue(line string) (string, string) {
 	return parts[0] + ":", strings.TrimSpace(parts[1])
 }
 
-// TODO use lipgloss
-func titleFromUnderscore(action string) string {
-	if action == "" {
-		return i18n.T("dashboard.unknown_action")
-	}
-	parts := strings.Split(strings.ToLower(strings.ReplaceAll(action, "_", " ")), " ")
-	for i, p := range parts {
-		if p == "" {
-			continue
-		}
-		r := []rune(p)
-		r[0] = []rune(strings.ToUpper(string(r[0])))[0]
-		parts[i] = string(r)
-	}
-	return strings.Join(parts, " ")
-}
 func (m *Model) Focus(parentKeyMap help.KeyMap) tea.Cmd {
 	return tea.Batch(
 		m.reload(),
@@ -307,6 +291,7 @@ func (m *Model) reload() tea.Cmd {
 			HostsOutdated:   len(dirtyAccounts),
 			SystemKeySerial: 0,
 			AuditLogs:       auditLogs,
+			AuditFormatter:  auditdisplay.New(accounts, publicKeys),
 		}}
 	}
 }
