@@ -209,8 +209,12 @@ Running without a subcommand will launch the interactive TUI.`,
 				_ = client.Close(cmd.Context())
 			}()
 			test, _ := cmd.Flags().GetBool("test")
+			saveLanguage := func(code string) error {
+				viper.Set("language", code)
+				return config.Save()
+			}
 			if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
-				_ = next.RunWithClient(client, test)
+				_ = next.RunWithClient(client, test, saveLanguage)
 				return
 			}
 			_ = tui.RunWithClient(client, test, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
@@ -221,10 +225,7 @@ Running without a subcommand will launch the interactive TUI.`,
 					return err
 				}
 				return nil
-			}, func(code string) error {
-				viper.Set("language", code)
-				return config.Save()
-			})
+			}, saveLanguage)
 		},
 	}
 
