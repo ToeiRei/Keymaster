@@ -1,33 +1,34 @@
 # Security Policy
 
-The Keymaster team takes security seriously. We appreciate your efforts to responsibly disclose your findings, and we will make every effort to acknowledge your contributions.
+The Keymaster project takes security seriously. We appreciate responsible disclosure of security vulnerabilities and will make every reasonable effort to acknowledge and address valid reports.
 
 ## Supported Versions
 
-As a small and actively developed project, we do not have the resources to provide security updates for older versions. Therefore, only the **latest stable release** of Keymaster is supported.
+Keymaster is maintained by a small development team with limited resources. Consequently, **only the latest stable release receives security updates and support**.
 
-| Version  | Supported          |
-| -------- | ------------------ |
-| >= 2.0.1 | :white_check_mark: |
-| < 2.0.1  | :x:                |
+Older releases are not actively maintained and will not receive backported security fixes. Users are strongly encouraged to upgrade to the latest stable release to benefit from the most recent security improvements and bug fixes.
 
-We encourage all users to run the latest version of the software, either by
-downloading it from the [releases page](https://github.com/ToeiRei/Keymaster/releases) or running
-`go install github.com/toeirei/keymaster/v2@latest`
+You can obtain the latest release from the [GitHub releases page](https://github.com/ToeiRei/Keymaster/releases) or install it using:
+
+```bash
+go install github.com/toeirei/keymaster/v2@latest
 
 ## Reporting a Vulnerability
 
-If you believe you have found a security vulnerability in Keymaster, please **do not** open a public issue on GitHub.
+If you believe you have discovered a security vulnerability in Keymaster, please **do not open a public GitHub issue**.
 
-Instead, we ask you to send a private email to **security@stargazer.at**.
+Instead, report it privately via email to:
 
-Please include the following details in your report:
+**security@stargazer.at
+Please include as much of the following information as possible:
 
 - A description of the vulnerability and its potential impact.
-- Steps to reproduce the issue, including any specific configurations or prerequisites.
-- The version of Keymaster you are using.
-- Any proof-of-concept code or scripts, if possible.
+- Steps to reproduce the issue, including relevant configurations or prerequisites.
+- The affected Keymaster version.
+- Proof-of-concept code or scripts, if available.
 
-We will do our best to respond to your report within 48 hours and will work with you to understand and resolve the issue. We will not disclose your report publicly until a fix is available and has been coordinated with you.
+We aim to acknowledge security reports within **48 hours** of receipt. We will investigate reported vulnerabilities and work towards an appropriate fix.
 
-Thank you for helping to keep Keymaster secure.
+We ask reporters to give us reasonable time to investigate and address vulnerabilities before publicly disclosing them. Coordinated disclosure helps protect Keymaster users while a fix is being developed and released.
+
+Thank you for helping keep Keymaster secure.
