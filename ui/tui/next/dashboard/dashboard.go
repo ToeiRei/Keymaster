@@ -8,8 +8,8 @@ package dashboard
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"charm.land/bubbles/v2/spinner"
@@ -81,9 +81,8 @@ func (d *Dashboard) reload(c *kit.Ctx) tea.Cmd {
 		return nil
 	}
 	d.loading = true
-	cl := d.client
 	return c.Go(func(ctx context.Context) tea.Msg {
-		data, err := Load(ctx, cl)
+		data, err := Load(ctx, d.client)
 		return loaded{data, err}
 	})
 }
@@ -177,16 +176,14 @@ func (d *Dashboard) Render(c *kit.Ctx, w, h int) string {
 		fmt.Sprintf(i18n.T("dashboard.hosts_current_key"), data.HostsUpToDate),
 		fmt.Sprintf(i18n.T("dashboard.hosts_past_keys"), data.HostsOutdated))
 
-	heading := func(s string) string {
-		title := st.SectionTitle.Render(i18n.T(s))
-		if s == "dashboard.system_status" && d.loading {
-			title += " " + c.Render(d.spinner, 4, 1)
-		}
-		return title
+	heading := func(id string) string { return st.SectionTitle.Render(i18n.T(id)) }
+	status := heading("dashboard.system_status")
+	if d.loading {
+		status += " " + c.Render(d.spinner, 4, 1)
 	}
 
 	lines := []string{
-		heading("dashboard.system_status"), "", accounts, keysLine, "",
+		status, "", accounts, keysLine, "",
 		heading("dashboard.deployment_status"), "", current, dirty, "",
 		heading("dashboard.security_posture"), "",
 		st.Muted.Render(fmt.Sprintf(i18n.T("dashboard.key_type_spread"), algoSpread(data.AlgoCounts, st.Warning))), "",
@@ -210,8 +207,10 @@ func activity(c *kit.Ctx, logs []client.AuditLog, w int) []string {
 			strings.TrimSpace(strings.ReplaceAll(l.Details.String(), "\n", " ")),
 		})
 	}
-	header := [3]string{i18n.T("dashboard.log_col_time"), i18n.T("dashboard.log_col_action"), i18n.T("dashboard.log_col_details")}
-	widths := [3]int{}
+	header := [3]string{
+		i18n.T("dashboard.log_col_time"), i18n.T("dashboard.log_col_action"), i18n.T("dashboard.log_col_details"),
+	}
+	var widths [3]int
 	for _, r := range append([][3]string{header}, rows...) {
 		for i := range 2 {
 			widths[i] = max(widths[i], lipgloss.Width(r[i]))
@@ -251,25 +250,20 @@ func pair(s1, s2 lipgloss.Style, rightAlign bool, line1, line2 string) (string, 
 }
 
 func split(line string) (string, string) {
-	parts := strings.SplitN(line, ":", 2)
-	if len(parts) < 2 {
+	label, value, ok := strings.Cut(line, ":")
+	if !ok {
 		return line, ""
 	}
-	return parts[0] + ":", strings.TrimSpace(parts[1])
+	return label + ":", strings.TrimSpace(value)
 }
 
 func algoSpread(counts map[string]int, style lipgloss.Style) string {
 	if len(counts) == 0 {
 		return "-"
 	}
-	algos := make([]string, 0, len(counts))
-	for a := range counts {
-		algos = append(algos, a)
-	}
-	sort.Strings(algos)
-	parts := make([]string, len(algos))
-	for i, a := range algos {
-		parts[i] = style.Render(fmt.Sprintf("%s: %d", a, counts[a]))
+	var parts []string
+	for _, a := range slices.Sorted(maps.Keys(counts)) {
+		parts = append(parts, style.Render(fmt.Sprintf("%s: %d", a, counts[a])))
 	}
 	return strings.Join(parts, ", ")
 }

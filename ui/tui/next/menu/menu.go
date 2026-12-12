@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/ui/tui/kit/theme"
 )
 
 type Item struct {
@@ -142,21 +143,11 @@ func (m *Menu) Render(c *kit.Ctx, w, h int) string {
 	lines := make([]string, len(rows))
 	active := 0
 	for i, r := range rows {
-		style := lipgloss.NewStyle()
-		if len(r.item.Sub) > 0 {
-			style = style.Underline(true).Italic(true)
-		}
-		switch {
-		case r.sel && focused:
-			style = style.Inherit(st.Selected)
+		if r.sel {
 			active = i
-		case r.sel || r.open:
-			style = style.Inherit(st.SelectedParent)
-			if r.sel {
-				active = i
-			}
 		}
-		lines[i] = " " + st.Muted.Render(strings.Repeat("│ ", r.depth)) + style.Render(r.item.Name.String())
+		indent := st.Muted.Render(strings.Repeat("│ ", r.depth))
+		lines[i] = " " + indent + rowStyle(st, r, focused).Render(r.item.Name.String())
 	}
 
 	m.offset = 0
@@ -169,6 +160,20 @@ func (m *Menu) Render(c *kit.Ctx, w, h int) string {
 		m.lines = append(m.lines, r.path)
 	}
 	return strings.Join(lines, "\n")
+}
+
+func rowStyle(st *theme.Styles, r row, focused bool) lipgloss.Style {
+	style := lipgloss.NewStyle()
+	if len(r.item.Sub) > 0 {
+		style = style.Underline(true).Italic(true)
+	}
+	switch {
+	case r.sel && focused:
+		return style.Inherit(st.Selected)
+	case r.sel || r.open:
+		return style.Inherit(st.SelectedParent)
+	}
+	return style
 }
 
 func (m *Menu) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
@@ -186,12 +191,12 @@ func (m *Menu) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 			return false, nil
 		}
 		path := m.lines[ev.Y]
-		if m.isOpen(path) {
+		wasOpen := m.isOpen(path)
+		m.Active = slices.Clone(path)
+		if wasOpen {
 			// clicking the parent of the open submenu closes it
-			m.Active = slices.Clone(path)
 			return true, nil
 		}
-		m.Active = slices.Clone(path)
 		return true, m.open(c)
 	}
 	return false, nil

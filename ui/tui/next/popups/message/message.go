@@ -14,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget"
 )
 
@@ -49,14 +50,12 @@ var _ kit.Container = (*Popup)(nil)
 var _ kit.Titled = (*Popup)(nil)
 
 func New(severity Severity, text fmt.Stringer) *Popup {
-	p := &Popup{Severity: severity, Text: text}
-	p.buttons = widget.NewButtons(widget.Button{
+	return &Popup{severity, text, widget.NewButtons(widget.Button{
 		Label:        i18n.Text("popup.ok"),
 		Keys:         []key.Binding{keys.Close()},
 		ClickOutside: true,
 		Press:        func(c *kit.Ctx) tea.Cmd { c.Close(); return nil },
-	})
-	return p
+	})}
 }
 
 // Open shows a message; onClose (may be nil) runs once it is closed.
@@ -73,13 +72,25 @@ func (p *Popup) Title() string { return i18n.T(titles[p.Severity]) }
 func (p *Popup) Children() []kit.Component   { return []kit.Component{p.buttons} }
 func (p *Popup) FocusedChild() kit.Component { return p.buttons }
 
+func (p *Popup) titleStyle(st *theme.Styles) lipgloss.Style {
+	switch p.Severity {
+	case Success:
+		return st.Success
+	case Info:
+		return st.Info
+	case Warning:
+		return st.Warning
+	default:
+		return st.Error
+	}
+}
+
 func (p *Popup) Render(c *kit.Ctx, w, h int) string {
-	st := c.Theme()
-	title := map[Severity]lipgloss.Style{Success: st.Success, Info: st.Info, Warning: st.Warning, Error: st.Error}[p.Severity]
-	text := lipgloss.NewStyle().MaxWidth(w).Width(min(w, max(lipgloss.Width(p.Text.String()), 20))).Render(p.Text.String())
+	text := p.Text.String()
+	text = lipgloss.NewStyle().MaxWidth(w).Width(min(w, max(lipgloss.Width(text), 20))).Render(text)
 	width := lipgloss.Width(text)
 	top := lipgloss.JoinVertical(lipgloss.Center,
-		lipgloss.PlaceHorizontal(width, lipgloss.Center, title.Render(p.Title())),
+		lipgloss.PlaceHorizontal(width, lipgloss.Center, p.titleStyle(c.Theme()).Render(p.Title())),
 		"",
 		text,
 		"",

@@ -63,10 +63,15 @@ type Config[R, C, U any, ID comparable] struct {
 // the harmless answer and the click-outside action; discarding never is.
 func DiscardGuard(c *kit.Ctx, discard func() tea.Cmd) tea.Cmd {
 	choice.Open(c, i18n.Text("crud.discard_guard_question"),
-		choice.Choice{Label: i18n.Text("crud.btn_cancel"), Keys: []key.Binding{keys.Cancel()}, ClickOutside: true},
+		keep(),
 		choice.Choice{Label: i18n.Text("crud.btn_discard"), Do: discard},
 	)
 	return nil
+}
+
+// keep is the harmless cancel answer of a confirmation.
+func keep() choice.Choice {
+	return choice.Choice{Label: i18n.Text("crud.btn_cancel"), Keys: []key.Binding{keys.Cancel()}, ClickOutside: true}
 }
 
 // failed reports err in a message popup; cancellation is not an error.

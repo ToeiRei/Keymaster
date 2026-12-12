@@ -34,7 +34,9 @@ var _ kit.Titled = (*Popup[any])(nil)
 
 // Open lets the user pick an item; onPick runs after the popup closed. esc
 // closes without picking.
-func Open[T any](c *kit.Ctx, title fmt.Stringer, items []T, label func(T) string, current int, onPick func(T) tea.Cmd) kit.LayerID {
+func Open[T any](
+	c *kit.Ctx, title fmt.Stringer, items []T, label func(T) string, current int, onPick func(T) tea.Cmd,
+) kit.LayerID {
 	return kit.OpenFor(c, New(title, items, label, current), onPick)
 }
 

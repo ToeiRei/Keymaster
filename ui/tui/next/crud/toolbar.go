@@ -12,6 +12,7 @@ import (
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/choose"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
@@ -27,8 +28,11 @@ type Filter[R any] struct {
 	Repeat bool
 	// configure asks for the filter's data, starting from current (nil for a
 	// new filter), and hands the result to done.
-	configure func(c *kit.Ctx, current any, done func(data any, chip string, match func(R) bool) tea.Cmd) tea.Cmd
+	configure func(c *kit.Ctx, current any, done filterDone[R]) tea.Cmd
 }
+
+// filterDone receives a configured filter's data, chip text and match.
+type filterDone[R any] func(data any, chip string, match func(R) bool) tea.Cmd
 
 // Repeatable returns f allowed more than once.
 func (f Filter[R]) Repeatable() Filter[R] { f.Repeat = true; return f }
@@ -40,14 +44,10 @@ type FilterOption[R any] struct {
 
 // OptionFilter picks one of the options in a list popup.
 func OptionFilter[R any](label fmt.Stringer, options ...FilterOption[R]) Filter[R] {
-	indices := make([]int, len(options))
-	for i := range indices {
-		indices[i] = i
-	}
 	name := func(i int) string { return options[i].Label.String() }
-	return Filter[R]{Label: label, configure: func(c *kit.Ctx, current any, done func(any, string, func(R) bool) tea.Cmd) tea.Cmd {
+	return Filter[R]{Label: label, configure: func(c *kit.Ctx, current any, done filterDone[R]) tea.Cmd {
 		at, _ := current.(int)
-		choose.Open(c, label, indices, name, at, func(i int) tea.Cmd {
+		choose.Open(c, label, indices(len(options)), name, at, func(i int) tea.Cmd {
 			return done(i, label.String()+": "+name(i), options[i].Match)
 		})
 		return nil
@@ -56,41 +56,56 @@ func OptionFilter[R any](label fmt.Stringer, options ...FilterOption[R]) Filter[
 
 // FlagFilter is added without asking; label is also the chip text.
 func FlagFilter[R any](label fmt.Stringer, match func(R) bool) Filter[R] {
-	return Filter[R]{Label: label, configure: func(c *kit.Ctx, _ any, done func(any, string, func(R) bool) tea.Cmd) tea.Cmd {
+	return Filter[R]{Label: label, configure: func(c *kit.Ctx, _ any, done filterDone[R]) tea.Cmd {
 		return done(nil, label.String(), match)
 	}}
 }
 
 // FormFilter asks for data D in a form popup; build turns it into the chip
 // text and the match, or an error shown to the user.
-func FormFilter[R, D any](label fmt.Stringer, rows func() []form.Part, build func(D) (chip string, match func(R) bool, err error)) Filter[R] {
-	return Filter[R]{Label: label, configure: func(c *kit.Ctx, current any, done func(any, string, func(R) bool) tea.Cmd) tea.Cmd {
+func FormFilter[R, D any](
+	label fmt.Stringer, rows func() []form.Part,
+	build func(D) (chip string, match func(R) bool, err error),
+) Filter[R] {
+	return Filter[R]{Label: label, configure: func(c *kit.Ctx, current any, done filterDone[R]) tea.Cmd {
 		f := form.New[D](append(rows(), form.Row(
 			form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
 			form.NewButton(i18n.Text("crud.btn_apply"), form.Do(form.Submit), keys.Save()),
-		))...)
+		))...).
+			WindowTitle(label).
+			Compact().
+			OnCancel(func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }).
+			OnSubmit(func(c *kit.Ctx, d D, err error) tea.Cmd {
+				if err != nil {
+					return showError(c, err)
+				}
+				chip, match, err := build(d)
+				if err != nil {
+					return showError(c, err)
+				}
+				c.Close()
+				return done(d, chip, match)
+			})
 		if d, ok := current.(D); ok {
 			f.SetInitial(d)
 		}
-		f.WindowTitle(label)
-		f.Compact()
-		f.OnCancel(func(c *kit.Ctx) tea.Cmd { c.Close(); return nil })
-		f.OnSubmit(func(c *kit.Ctx, d D, err error) tea.Cmd {
-			var chip string
-			var match func(R) bool
-			if err == nil {
-				chip, match, err = build(d)
-			}
-			if err != nil {
-				message.Open(c, message.Error, i18n.RawText(err.Error()), nil)
-				return nil
-			}
-			c.Close()
-			return done(d, chip, match)
-		})
 		c.Open(f)
 		return nil
 	}}
+}
+
+func showError(c *kit.Ctx, err error) tea.Cmd {
+	message.Open(c, message.Error, i18n.RawText(err.Error()), nil)
+	return nil
+}
+
+// indices returns 0 to n-1, the items of a choose popup over n options.
+func indices(n int) []int {
+	is := make([]int, n)
+	for i := range n {
+		is[i] = i
+	}
+	return is
 }
 
 // active is a filter the user added.
@@ -103,27 +118,27 @@ type active[R any] struct {
 
 func (l *List[R, C, U, ID]) addFilter(c *kit.Ctx, current []*active[R], add func(*active[R]) tea.Cmd) tea.Cmd {
 	kinds := l.cfg.Filters
-	start := func(k int) tea.Cmd {
-		if !kinds[k].Repeat {
-			for _, a := range current {
-				if a.kind == k {
-					return l.filters.EditItem(c, a)
-				}
-			}
-		}
-		return kinds[k].configure(c, nil, func(data any, chip string, match func(R) bool) tea.Cmd {
-			return add(&active[R]{k, data, chip, match})
-		})
-	}
+	start := func(k int) tea.Cmd { return l.startFilter(c, k, current, add) }
 	if len(kinds) == 1 {
 		return start(0)
 	}
-	indices := make([]int, len(kinds))
-	for i := range indices {
-		indices[i] = i
-	}
-	choose.Open(c, i18n.Text("crud.add_filter_title"), indices, func(k int) string { return kinds[k].Label.String() }, 0, start)
+	name := func(k int) string { return kinds[k].Label.String() }
+	choose.Open(c, i18n.Text("crud.add_filter_title"), indices(len(kinds)), name, 0, start)
 	return nil
+}
+
+// startFilter configures a new filter of kind k, or edits the active one if
+// the kind may not repeat.
+func (l *List[R, C, U, ID]) startFilter(c *kit.Ctx, k int, current []*active[R], add func(*active[R]) tea.Cmd) tea.Cmd {
+	kind := l.cfg.Filters[k]
+	if !kind.Repeat {
+		if i := slices.IndexFunc(current, func(a *active[R]) bool { return a.kind == k }); i >= 0 {
+			return l.filters.EditItem(c, current[i])
+		}
+	}
+	return kind.configure(c, nil, func(data any, chip string, match func(R) bool) tea.Cmd {
+		return add(&active[R]{k, data, chip, match})
+	})
 }
 
 func (l *List[R, C, U, ID]) editFilter(c *kit.Ctx, a *active[R], set func(*active[R]) tea.Cmd) tea.Cmd {
@@ -234,7 +249,7 @@ func (l *List[R, C, U, ID]) layoutBar(w int) bool {
 	return r > 0 && r <= w
 }
 
-func (l *List[R, C, U, ID]) matches(r R) bool {
+func (l *List[R, C, U, ID]) matches(r R, query string) bool {
 	if l.filters != nil {
 		for _, a := range l.filters.Items() {
 			if a.match != nil && !a.match(r) {
@@ -242,31 +257,23 @@ func (l *List[R, C, U, ID]) matches(r R) bool {
 			}
 		}
 	}
+	return query == "" || slices.ContainsFunc(l.cfg.Columns, func(col widget.Column[R]) bool {
+		return strings.Contains(strings.ToLower(col.Value(r)), query)
+	})
+}
+
+func (l *List[R, C, U, ID]) query() string {
 	if l.search == nil {
-		return true
+		return ""
 	}
-	q := strings.ToLower(strings.TrimSpace(l.search.Value().(string)))
-	if q == "" {
-		return true
-	}
-	for _, col := range l.cfg.Columns {
-		if strings.Contains(strings.ToLower(col.Value(r)), q) {
-			return true
-		}
-	}
-	return false
+	return strings.ToLower(strings.TrimSpace(l.search.Value().(string)))
 }
 
 // refilter shows the records passing search and filters; the table keeps
 // the selected record selected if it is still shown.
 func (l *List[R, C, U, ID]) refilter() {
-	var visible []R
-	for _, r := range l.all {
-		if l.matches(r) {
-			visible = append(visible, r)
-		}
-	}
-	l.table.SetItems(visible)
+	q := l.query()
+	l.table.SetItems(slices.DeleteFunc(slices.Clone(l.all), func(r R) bool { return !l.matches(r, q) }))
 }
 
 func (l *List[R, C, U, ID]) selectID(id ID) {

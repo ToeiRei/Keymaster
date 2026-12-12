@@ -79,7 +79,10 @@ type reportMsg Progress
 type doneMsg[T any] struct{ result T }
 
 // Open runs work in a popup; onDone gets its result after the popup closed.
-func Open[T any](c *kit.Ctx, mode Mode, title fmt.Stringer, work func(ctx context.Context, report Report) T, onDone func(T) tea.Cmd, opts ...Option) kit.LayerID {
+func Open[T any](
+	c *kit.Ctx, mode Mode, title fmt.Stringer,
+	work func(ctx context.Context, report Report) T, onDone func(T) tea.Cmd, opts ...Option,
+) kit.LayerID {
 	return kit.OpenFor(c, New(mode, title, work, opts...), onDone)
 }
 
@@ -183,7 +186,8 @@ func (p *Popup[T]) Render(c *kit.Ctx, w, h int) string {
 		)
 	}
 	if p.current.Status != nil {
-		lines = append(lines, lipgloss.PlaceHorizontal(width, lipgloss.Center, st.Muted.Italic(true).Render(p.current.Status.String())))
+		status := st.Muted.Italic(true).Render(p.current.Status.String())
+		lines = append(lines, lipgloss.PlaceHorizontal(width, lipgloss.Center, status))
 	}
 	if p.buttons != nil {
 		lines = append(lines, "")

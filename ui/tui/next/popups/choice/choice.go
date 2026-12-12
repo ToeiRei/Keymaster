@@ -43,15 +43,17 @@ func Open(c *kit.Ctx, question fmt.Stringer, choices ...Choice) kit.LayerID {
 func New(question fmt.Stringer, choices ...Choice) *Popup {
 	items := make([]widget.Button, len(choices))
 	for i, ch := range choices {
-		items[i] = widget.Button{Label: ch.Label, Keys: ch.Keys, ClickOutside: ch.ClickOutside, Press: func(c *kit.Ctx) tea.Cmd {
-			c.Close()
-			if ch.Do == nil {
-				return nil
-			}
-			return ch.Do()
-		}}
+		items[i] = widget.Button{Label: ch.Label, Keys: ch.Keys, ClickOutside: ch.ClickOutside, Press: ch.press}
 	}
 	return &Popup{question, widget.NewButtons(items...)}
+}
+
+func (ch Choice) press(c *kit.Ctx) tea.Cmd {
+	c.Close()
+	if ch.Do == nil {
+		return nil
+	}
+	return ch.Do()
 }
 
 func (p *Popup) Children() []kit.Component   { return []kit.Component{p.buttons} }
