@@ -298,7 +298,8 @@ func (r *rows[E, T]) ClearChecked() {
 func (r *rows[E, T]) SetCollapsed(collapsed bool, path ...string) {
 	var p strings.Builder
 	for _, k := range path {
-		p.WriteString(groupSep + k)
+		p.WriteString(groupSep)
+		p.WriteString(k)
 	}
 	r.setCollapsed(p.String(), collapsed)
 }
