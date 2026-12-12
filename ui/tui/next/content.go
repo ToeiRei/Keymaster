@@ -161,8 +161,7 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "publickeys", "accounts", "auditlog":
 		return ct.show(c, placeholder.New(item.Name))
 	case "settings":
-		settings.Open(c, func(p Prefs) tea.Cmd { return ct.savePrefs(c, p) })
-		return nil
+		return ct.show(c, settings.New(c.App().Theme(), ct.savePrefs))
 	case "help":
 		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser, clipboard.WriteAll})
 		return nil
@@ -182,14 +181,11 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 
 // savePrefs applies the language and persists the prefs; on failure they
 // stay active for the session.
-func (ct *content) savePrefs(c *kit.Ctx, p Prefs) tea.Cmd {
+func (ct *content) savePrefs(p Prefs) error {
 	i18n.SetLang(p.Language)
 	ct.opts.Prefs = p
 	if ct.opts.SavePrefs == nil {
 		return nil
 	}
-	if err := ct.opts.SavePrefs(p); err != nil {
-		message.Open(c, message.Error, i18n.WrapError(err, "settings.save_failed"), nil)
-	}
-	return nil
+	return ct.opts.SavePrefs(p)
 }
