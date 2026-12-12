@@ -40,6 +40,10 @@ report.manual: "Mit c den Link kopieren oder unten kopieren und Zeilenumbrüche 
 report.copy: "Link kopieren"
 report.copied: "Link in die Zwischenablage kopiert."
 report.copy_failed: "Kopieren in die Zwischenablage fehlgeschlagen: %v"
+report.opening: "Der Entwurf der Meldung wird im Browser geöffnet …"
+report.opened: "Der Entwurf der Meldung wurde im Browser geöffnet."
+report.btn_copy: "Link kopieren"
+report.qr_too_small: "Fenster vergrößern, um den Link als QR-Code anzuzeigen."
 
 # Dashboard page translations
 dashboard.title: "Keymaster"

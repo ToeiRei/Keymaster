@@ -204,6 +204,19 @@ func TestSettingsSave(t *testing.T) {
 	i18n.SetLang("en")
 }
 
+func TestHelpOpensAsMenuPopup(t *testing.T) {
+	h := start(t, 100, 30)
+	press(h, "down", 7)
+	h.Press("enter")
+	if h.App.Layers() != 1 || h.App.Title() != i18n.T("menu.help") || !strings.Contains(screen(h), i18n.T("report.bug")) {
+		t.Fatalf("help popup not open: %q\n%s", h.App.Title(), screen(h))
+	}
+	h.Press("esc")
+	if h.App.Layers() != 0 || !menuFocused(h) {
+		t.Fatalf("esc should return to the menu")
+	}
+}
+
 func TestSmallTerminals(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {30, 12}, {16, 5}} {
 		h := start(t, size[0], size[1])

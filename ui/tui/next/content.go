@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/atotto/clipboard"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
@@ -18,9 +19,11 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/demo"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/help"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/menu"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/placeholder"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/settings"
+	"github.com/toeirei/keymaster/v2/util/issuereport"
 )
 
 const (
@@ -160,7 +163,15 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "settings":
 		settings.Open(c, func(p Prefs) tea.Cmd { return ct.savePrefs(c, p) })
 		return nil
-	case "verify", "deploy", "help":
+	case "help":
+		help.Open(c, help.Env{
+			Version:  ct.opts.Version,
+			Database: ct.opts.Database,
+			OpenURL:  issuereport.OpenBrowser,
+			Copy:     clipboard.WriteAll,
+		})
+		return nil
+	case "verify", "deploy":
 		message.Open(c, message.Info, i18n.Text("tui.not_migrated"), nil)
 		return nil
 	}
