@@ -248,48 +248,51 @@ Every function returns a fresh `key.Binding` whose help text is translated
 when the function is called. Since `Bindings` runs on every render, help
 follows a language switch immediately.
 
-| Function                   | Keys                     | Help id                         |
-| -------------------------- | ------------------------ | ------------------------------- |
-| `Quit`                     | `q`                      | `keys.quit`                     |
-| `ForceQuit`                | `ctrl+c`                 | `keys.quit`                     |
-| `Exit`                     | `esc`                    | `keys.exit`                     |
-| `Close`                    | `esc`                    | `keys.close`                    |
-| `Back`                     | `esc`                    | `keys.back`                     |
-| `Cancel`                   | `esc`                    | `keys.cancel`                   |
-| `Help`                     | `?`                      | `keys.help`                     |
-| `Next`                     | `tab`                    | `keys.next`                     |
-| `NextEnter`                | `enter`                  | `keys.next`                     |
-| `Prev`                     | `shift+tab`              | `keys.previous`                 |
-| `Up` / `Down`              | `k`,`up` / `j`,`down`    | `keys.up` / `keys.down`         |
-| `LineUp` / `LineDown`      | `up`,`k` / `down`,`j`    | `keys.up` / `keys.down`         |
-| `Left` / `Right`           | `left` / `right`         | `keys.left` / `keys.right`      |
-| `UpArrow` / `DownArrow`    | `up` / `down` only       | `keys.up` / `keys.down`         |
-| `LeftArrow` / `RightArrow` | `left` / `right` only    | `keys.left` / `keys.right`      |
-| `LeftBack`                 | `left`,`backspace`,`esc` | `keys.back`                     |
-| `RightOpen`                | `right`,`enter`          | `keys.open`                     |
-| `Open`                     | `enter`                  | `keys.open`                     |
-| `PageUp`                   | `b`,`pgup`               | `keys.page_up`                  |
-| `PageDown`                 | `f`,`pgdown`,`space`     | `keys.page_down`                |
-| `HalfPageUp`               | `u`,`ctrl+u`             | `keys.half_page_up`             |
-| `HalfPageDown`             | `d`,`ctrl+d`             | `keys.half_page_down`           |
-| `GotoTop`                  | `home`,`g`               | `keys.goto_start`               |
-| `GotoBottom`               | `end`,`G`                | `keys.goto_end`                 |
-| `Submit`                   | `enter`                  | `keys.submit`                   |
-| `Select`                   | `enter`                  | `keys.select`                   |
-| `Toggle`                   | `space`                  | `keys.toggle`                   |
-| `SelectAll`                | `ctrl+a`                 | `keys.select_all`               |
-| `Collapse` / `Expand`      | `left` / `right`         | `keys.collapse` / `keys.expand` |
-| `Save`                     | `ctrl+s`                 | `keys.save`                     |
-| `SaveCreate`               | `ctrl+s`                 | `keys.create`                   |
-| `Create`                   | `a`,`ctrl+n`             | `keys.add_new`                  |
-| `Edit`                     | `e`,`enter`              | `keys.edit`                     |
-| `Duplicate`                | `d`                      | `keys.duplicate`                |
-| `Delete`                   | `delete`                 | `keys.delete`                   |
-| `Reload`                   | `r`                      | `keys.reload`                   |
-| `Search`                   | `/`                      | `keys.search`                   |
+| Function                   | Keys                               | Help id                         |
+| -------------------------- | ---------------------------------- | ------------------------------- |
+| `Quit`                     | `q`                                | `keys.quit`                     |
+| `ForceQuit`                | `ctrl+c`                           | `keys.quit`                     |
+| `Exit`                     | `esc`                              | `keys.exit`                     |
+| `Close`                    | `esc`                              | `keys.close`                    |
+| `Back`                     | `esc`                              | `keys.back`                     |
+| `Cancel`                   | `esc`                              | `keys.cancel`                   |
+| `Help`                     | `?`                                | `keys.help`                     |
+| `Next`                     | `tab`                              | `keys.next`                     |
+| `NextEnter`                | `enter`                            | `keys.next`                     |
+| `Prev`                     | `shift+tab`                        | `keys.previous`                 |
+| `NextInRow` / `PrevInRow`  | `right`,`tab` / `left`,`shift+tab` | `keys.next` / `keys.previous`   |
+| `Up` / `Down`              | `k`,`up` / `j`,`down`              | `keys.up` / `keys.down`         |
+| `LineUp` / `LineDown`      | `up`,`k` / `down`,`j`              | `keys.up` / `keys.down`         |
+| `Left` / `Right`           | `left` / `right`                   | `keys.left` / `keys.right`      |
+| `UpArrow` / `DownArrow`    | `up` / `down` only                 | `keys.up` / `keys.down`         |
+| `LeftArrow` / `RightArrow` | `left` / `right` only              | `keys.left` / `keys.right`      |
+| `LeftBack`                 | `left`,`backspace`,`esc`           | `keys.back`                     |
+| `RightOpen`                | `right`,`enter`                    | `keys.open`                     |
+| `Open`                     | `enter`                            | `keys.open`                     |
+| `PageUp`                   | `b`,`pgup`                         | `keys.page_up`                  |
+| `PageDown`                 | `f`,`pgdown`,`space`               | `keys.page_down`                |
+| `HalfPageUp`               | `u`,`ctrl+u`                       | `keys.half_page_up`             |
+| `HalfPageDown`             | `d`,`ctrl+d`                       | `keys.half_page_down`           |
+| `GotoTop`                  | `home`,`g`                         | `keys.goto_start`               |
+| `GotoBottom`               | `end`,`G`                          | `keys.goto_end`                 |
+| `Submit`                   | `enter`                            | `keys.submit`                   |
+| `Select`                   | `enter`                            | `keys.select`                   |
+| `Toggle`                   | `space`                            | `keys.toggle`                   |
+| `ToggleEnter`              | `space`,`enter`                    | `keys.toggle`                   |
+| `SelectAll`                | `ctrl+a`                           | `keys.select_all`               |
+| `Collapse` / `Expand`      | `left` / `right`                   | `keys.collapse` / `keys.expand` |
+| `Save`                     | `ctrl+s`                           | `keys.save`                     |
+| `SaveCreate`               | `ctrl+s`                           | `keys.create`                   |
+| `Create`                   | `a`,`ctrl+n`                       | `keys.add_new`                  |
+| `Edit`                     | `e`,`enter`                        | `keys.edit`                     |
+| `Duplicate`                | `d`                                | `keys.duplicate`                |
+| `Delete`                   | `delete`                           | `keys.delete`                   |
+| `Reload`                   | `r`                                | `keys.reload`                   |
+| `Search`                   | `/`                                | `keys.search`                   |
 
 To adjust a shared binding, derive from it instead of copying text, for
-example `key.WithHelp("→/tab", keys.Next().Help().Desc)`.
+example `key.WithHelp("↹", keys.Next().Help().Desc)`; add a constructor
+here when several places need the same variant.
 
 ---
 

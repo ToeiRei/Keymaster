@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget"
 )
 
@@ -106,7 +107,7 @@ func (g *CheckGroup[T]) toggle(c *kit.Ctx, i int) tea.Cmd {
 
 func (g *CheckGroup[T]) Bindings(c *kit.Ctx) []kit.Binding {
 	toggle := func(c *kit.Ctx) tea.Cmd { return g.toggle(c, g.cursor) }
-	return append([]kit.Binding{{Key: toggleKey(), Do: toggle}}, g.bindings(g.move, false)...)
+	return append([]kit.Binding{{Key: keys.ToggleEnter(), Do: toggle}}, g.bindings(g.move, false)...)
 }
 
 func (g *CheckGroup[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {

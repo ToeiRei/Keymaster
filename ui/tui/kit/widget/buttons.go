@@ -84,9 +84,7 @@ func (b *Buttons) Bindings(c *kit.Ctx) []kit.Binding {
 		bs = append(bs, kit.Binding{Key: keys.Select(), Do: func(c *kit.Ctx) tea.Cmd { return b.press(c, b.Focus) }})
 	}
 	if len(b.Items) > 1 {
-		next := key.NewBinding(key.WithKeys("right", "tab"), key.WithHelp("→/tab", keys.Next().Help().Desc))
-		prev := key.NewBinding(key.WithKeys("left", "shift+tab"), key.WithHelp("←", keys.Prev().Help().Desc))
-		bs = append(bs, kit.Binding{Key: next, Do: b.move(1)}, kit.Binding{Key: prev, Do: b.move(-1)})
+		bs = append(bs, kit.Binding{Key: keys.NextInRow(), Do: b.move(1)}, kit.Binding{Key: keys.PrevInRow(), Do: b.move(-1)})
 	}
 
 	return bs

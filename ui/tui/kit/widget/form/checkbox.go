@@ -6,11 +6,10 @@ package form
 import (
 	"fmt"
 
-	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget"
 )
 
@@ -60,14 +59,10 @@ func (cb *Checkbox) toggle(c *kit.Ctx) tea.Cmd {
 }
 
 func (cb *Checkbox) Bindings(c *kit.Ctx) []kit.Binding {
-	return append([]kit.Binding{{Key: toggleKey(), Do: cb.toggle}}, leftRight(true, true)...)
+	return append([]kit.Binding{{Key: keys.ToggleEnter(), Do: cb.toggle}}, leftRight(true, true)...)
 }
 
 // toggleKey toggles with space or enter.
-func toggleKey() key.Binding {
-	return key.NewBinding(key.WithKeys("space", "enter"), key.WithHelp("space", i18n.T("keys.toggle")))
-}
-
 func (cb *Checkbox) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 	if !leftClick(ev) {
 		return false, nil
