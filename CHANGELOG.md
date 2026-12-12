@@ -100,7 +100,7 @@ A major update to the data layer and build pipeline.
 - **Database layer migrated to Bun**, improving consistency and type safety.
 - Updated cryptography and other dependencies.
 
-### Fixed
+### Fixed — 1.5.0
 
 - Duplicate CLI flag definitions.
 - GitHub Actions permission issues.
