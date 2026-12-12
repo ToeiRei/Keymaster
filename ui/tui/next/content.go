@@ -75,6 +75,7 @@ func newContent(c client.Client, test bool, saveLanguage func(code string) error
 			menu.Entry("test.crud", i18n.RawText("CRUD")),
 			menu.Entry("test.multilist", i18n.RawText("MultiList")),
 			menu.Entry("test.layout", i18n.RawText("Layout")),
+			menu.Entry("test.disabled", i18n.RawText("Disabled")),
 		))
 	}
 
@@ -143,6 +144,8 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		ct.router.Push(newDemoMulti())
 	case "test.layout":
 		ct.router.Push(newDemoLayout())
+	case "test.disabled":
+		ct.router.Push(newDemoDisabled())
 	default:
 		ct.router.Push(placeholder.New(item.Name))
 	}
