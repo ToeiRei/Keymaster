@@ -46,8 +46,9 @@ A **`Theme`** has a name and two palettes, `Light` and `Dark`.
 | `Success`, `Warning`, `Error`, `Info` | fg of that color, bold                 | status texts                                        |
 | `Selected`                            | fg `AccentText` on bg `Accent`         | cursor row while focused                            |
 | `SelectedParent`                      | fg `Accent`                            | cursor row while unfocused, focused labels, spinner |
-| `Button`                              | fg `Muted`                             | unfocused button                                    |
+| `Button`                              | fg `Text`                              | unfocused button                                    |
 | `ButtonFocused`                       | fg `AccentText` on bg `Accent`, bold   | focused button                                      |
+| `ButtonDisabled`                      | fg `Muted`, faint                      | disabled button                                     |
 | `Frame`                               | normal border in `Border`, padding 0/1 | popup frame                                         |
 | `Rule`                                | border style in `Border`               | separators                                          |
 | `Dim`                                 | fg `Dim`                               | layers below a modal popup                          |

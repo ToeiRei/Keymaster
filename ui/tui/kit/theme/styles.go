@@ -24,6 +24,7 @@ type Styles struct {
 	SelectedParent lipgloss.Style
 	Button         lipgloss.Style
 	ButtonFocused  lipgloss.Style
+	ButtonDisabled lipgloss.Style
 	Chip           lipgloss.Style
 	ChipFocused    lipgloss.Style
 	Frame          lipgloss.Style
@@ -50,8 +51,9 @@ func NewStyles(p Palette) *Styles {
 		Info:           s.Foreground(p.Info).Bold(true),
 		Selected:       s.Foreground(p.AccentText).Background(p.Accent),
 		SelectedParent: s.Foreground(p.Accent),
-		Button:         s.Foreground(p.Muted),
+		Button:         s.Foreground(p.Text),
 		ButtonFocused:  s.Foreground(p.AccentText).Background(p.Accent).Bold(true),
+		ButtonDisabled: s.Foreground(p.Muted).Faint(true),
 		Chip:           s.Foreground(p.Text).Background(p.Border),
 		ChipFocused:    s.Foreground(p.AccentText).Background(p.Accent),
 		Frame:          s.Border(lipgloss.NormalBorder()).BorderForeground(p.Border).Padding(0, 1),

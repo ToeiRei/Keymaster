@@ -92,7 +92,7 @@ func (b *Button) Render(c *kit.Ctx, w, h int) string {
 	style := st.Button
 	switch {
 	case c.Disabled():
-		style = st.Muted
+		style = st.ButtonDisabled
 	case c.Focused():
 		style = st.ButtonFocused
 	}
