@@ -12,6 +12,12 @@ type Router struct {
 	pages []kit.Component
 }
 
+// [Router] implements [kit.Component]
+var _ kit.Component = (*Router)(nil)
+
+// [Router] implements [kit.Container]
+var _ kit.Container = (*Router)(nil)
+
 func NewRouter(initial kit.Component) *Router {
 	return &Router{pages: []kit.Component{initial}}
 }

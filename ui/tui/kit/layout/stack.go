@@ -6,6 +6,7 @@
 package layout
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -84,6 +85,15 @@ type Stack struct {
 	FocusFn func(focus int) int
 }
 
+// [Stack] implements [kit.Component]
+var _ kit.Component = (*Stack)(nil)
+
+// [Stack] implements [kit.Container]
+var _ kit.Container = (*Stack)(nil)
+
+// [Stack] implements [kit.FocusSetter]
+var _ kit.FocusSetter = (*Stack)(nil)
+
 func NewStack(axis Axis, items ...Item) *Stack {
 	return &Stack{Axis: axis, Items: items}
 }
@@ -114,13 +124,12 @@ func (s *Stack) FocusedChild() kit.Component {
 }
 
 func (s *Stack) FocusChild(child kit.Component) bool {
-	for i, it := range s.Items {
-		if it.Comp == child {
-			s.Focus = i
-			return true
-		}
+	i := slices.IndexFunc(s.Items, func(it Item) bool { return it.Comp == child })
+	if i < 0 {
+		return false
 	}
-	return false
+	s.Focus = i
+	return true
 }
 
 func (s *Stack) split(w, h int) (main, cross int) {
@@ -177,11 +186,7 @@ func (s *Stack) Layout(c *kit.Ctx, w, h int) (offsets, sizes []int) {
 			continue
 		}
 		bw, bh := s.box(remaining, cross)
-		mw, mh := lipgloss.Size(c.Render(it.Comp, bw, bh))
-		measured := mh
-		if s.Axis == Horizontal {
-			measured = mw
-		}
+		measured, _ := s.split(lipgloss.Size(c.Render(it.Comp, bw, bh)))
 		bases[i] = clamp(measured, remaining)
 		remaining -= bases[i]
 	}
@@ -234,22 +239,17 @@ func (s *Stack) shrink(sizes, bases []int, avail int) {
 		sizes[i] = clamp(bases[i], left)
 		left -= sizes[i]
 	}
-	capped := func(i int) bool { return s.Items[i].Size.grow <= 0 }
 	for {
-		k, done := len(flex), true
-		for j := 0; j < len(flex); j++ {
-			i := flex[j]
-			if capped(i) && bases[i]*k < left {
-				sizes[i] = bases[i]
-				left -= bases[i]
-				flex = append(flex[:j], flex[j+1:]...)
-				done = false
-				break
-			}
-		}
-		if done {
+		j := slices.IndexFunc(flex, func(i int) bool {
+			return s.Items[i].Size.grow <= 0 && bases[i]*len(flex) < left
+		})
+		if j < 0 {
 			break
 		}
+		i := flex[j]
+		sizes[i] = bases[i]
+		left -= bases[i]
+		flex = slices.Delete(flex, j, j+1)
 	}
 	for j, i := range flex {
 		share := left / (len(flex) - j)
@@ -312,10 +312,7 @@ func (s *Stack) Render(c *kit.Ctx, w, h int) string {
 			parts = append(parts, s.spacer(pad))
 		}
 		bw, bh := s.box(size, cross)
-		x, y := offsets[i], 0
-		if s.Axis == Vertical {
-			x, y = 0, offsets[i]
-		}
+		x, y := s.box(offsets[i], 0)
 		view := c.RenderAt(it.Comp, x, y, bw, bh)
 		parts = append(parts, lipgloss.NewStyle().Width(bw).Height(bh).MaxWidth(bw).MaxHeight(bh).Render(view))
 		cursor = offsets[i] + size

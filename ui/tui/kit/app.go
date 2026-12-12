@@ -34,6 +34,9 @@ type App struct {
 	styles        *theme.Styles
 }
 
+// [App] implements [tea.Model]
+var _ tea.Model = (*App)(nil)
+
 type options struct {
 	title     string
 	titleSep  string
@@ -160,8 +163,7 @@ func (a *App) dispatch(msg tea.Msg) tea.Cmd {
 	}
 	if isInput(msg) {
 		// paste and key releases go to the focused leaf
-		fp := a.focusPath()
-		for _, f := range slices.Backward(fp) {
+		for _, f := range slices.Backward(a.focusPath()) {
 			if h, ok := f.comp.(Handler); ok {
 				return h.Handle(f.ctx, msg)
 			}
@@ -186,9 +188,8 @@ func (a *App) broadcast(msg tea.Msg) tea.Cmd {
 
 // Title is the deepest title on the focus chains, topmost layer first.
 func (a *App) Title() string {
-	for _, v := range slices.Backward(a.layers) {
-		chain := a.chain(v)
-		for _, c := range slices.Backward(chain) {
+	for _, l := range slices.Backward(a.layers) {
+		for _, c := range slices.Backward(a.chain(l)) {
 			if t, ok := c.comp.(Titled); ok {
 				if title := t.Title(); title != "" {
 					return title

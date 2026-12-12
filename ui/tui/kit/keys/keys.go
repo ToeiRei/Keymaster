@@ -12,287 +12,61 @@ import (
 	"github.com/toeirei/keymaster/i18n"
 )
 
-func Quit() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("q"),
-		key.WithHelp("q", i18n.T("keys.quit")),
-	)
-}
-func Exit() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("esc"),
-		key.WithHelp("esc", i18n.T("keys.exit")),
-	)
-}
-func Close() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("esc"),
-		key.WithHelp("esc", i18n.T("keys.close")),
-	)
-}
-func Help() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("?"),
-		key.WithHelp("?", i18n.T("keys.help")),
-	)
+func bind(help, text string, keys ...string) key.Binding {
+	return key.NewBinding(key.WithKeys(keys...), key.WithHelp(help, i18n.T(text)))
 }
 
-func Next() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("tab"),
-		key.WithHelp("tab", i18n.T("keys.next")),
-	)
-}
-func NextEnter() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("enter"),
-		key.WithHelp("enter", i18n.T("keys.next")),
-	)
-}
-func Prev() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("shift+tab"),
-		key.WithHelp("shift+tab", i18n.T("keys.previous")),
-	)
-}
+func Quit() key.Binding  { return bind("q", "keys.quit", "q") }
+func Exit() key.Binding  { return bind("esc", "keys.exit", "esc") }
+func Close() key.Binding { return bind("esc", "keys.close", "esc") }
+func Help() key.Binding  { return bind("?", "keys.help", "?") }
 
-func Up() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("k", "up"),
-		key.WithHelp("↑/k", i18n.T("keys.up")),
-	)
-}
-func Down() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("j", "down"),
-		key.WithHelp("↓/j", i18n.T("keys.down")),
-	)
-}
-func Left() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("left"),
-		key.WithHelp("←", i18n.T("keys.left")),
-	)
-}
-func Right() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("right"),
-		key.WithHelp("→", i18n.T("keys.right")),
-	)
-}
+func Next() key.Binding      { return bind("tab", "keys.next", "tab") }
+func NextEnter() key.Binding { return bind("enter", "keys.next", "enter") }
+func Prev() key.Binding      { return bind("shift+tab", "keys.previous", "shift+tab") }
 
-func UpArrow() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("up"),
-		key.WithHelp("↑", i18n.T("keys.up")),
-	)
-}
-func DownArrow() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("down"),
-		key.WithHelp("↓", i18n.T("keys.down")),
-	)
-}
-func LeftArrow() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("left"),
-		key.WithHelp("←", i18n.T("keys.left")),
-	)
-}
-func RightArrow() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("right"),
-		key.WithHelp("→", i18n.T("keys.right")),
-	)
-}
+func Up() key.Binding    { return bind("↑/k", "keys.up", "k", "up") }
+func Down() key.Binding  { return bind("↓/j", "keys.down", "j", "down") }
+func Left() key.Binding  { return bind("←", "keys.left", "left") }
+func Right() key.Binding { return bind("→", "keys.right", "right") }
 
-func LeftBack() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("left", "backspace", "esc"),
-		key.WithHelp("←/esc", i18n.T("keys.back")),
-	)
-}
-func RightOpen() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("right", "enter"),
-		key.WithHelp("→/enter", i18n.T("keys.open")),
-	)
-}
+func UpArrow() key.Binding    { return bind("↑", "keys.up", "up") }
+func DownArrow() key.Binding  { return bind("↓", "keys.down", "down") }
+func LeftArrow() key.Binding  { return bind("←", "keys.left", "left") }
+func RightArrow() key.Binding { return bind("→", "keys.right", "right") }
 
-func Open() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("enter"),
-		key.WithHelp("enter", i18n.T("keys.open")),
-	)
-}
+func LeftBack() key.Binding  { return bind("←/esc", "keys.back", "left", "backspace", "esc") }
+func RightOpen() key.Binding { return bind("→/enter", "keys.open", "right", "enter") }
 
-func LineUp() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("up", "k"),
-		key.WithHelp("↑/k", i18n.T("keys.up")),
-	)
-}
-func LineDown() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("down", "j"),
-		key.WithHelp("↓/j", i18n.T("keys.down")),
-	)
-}
-func PageUp() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("b", "pgup"),
-		key.WithHelp("b/pgup", i18n.T("keys.page_up")),
-	)
-}
-func PageDown() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("f", "pgdown", "space"),
-		key.WithHelp("f/pgdn", i18n.T("keys.page_down")),
-	)
-}
-func HalfPageUp() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("u", "ctrl+u"),
-		key.WithHelp("u", i18n.T("keys.half_page_up")),
-	)
-}
-func HalfPageDown() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("d", "ctrl+d"),
-		key.WithHelp("d", i18n.T("keys.half_page_down")),
-	)
-}
-func GotoTop() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("home", "g"),
-		key.WithHelp("g/home", i18n.T("keys.goto_start")),
-	)
-}
-func GotoBottom() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("end", "G"),
-		key.WithHelp("G/end", i18n.T("keys.goto_end")),
-	)
-}
+func Open() key.Binding { return bind("enter", "keys.open", "enter") }
 
-func Submit() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("enter"),
-		key.WithHelp("enter", i18n.T("keys.submit")),
-	)
-}
-func Select() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("enter"),
-		key.WithHelp("enter", i18n.T("keys.select")),
-	)
-}
-func Toggle() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("space"),
-		key.WithHelp("space", i18n.T("keys.toggle")),
-	)
-}
-func SelectAll() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("ctrl+a"),
-		key.WithHelp("ctrl+a", i18n.T("keys.select_all")),
-	)
-}
-func Collapse() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("left"),
-		key.WithHelp("←", i18n.T("keys.collapse")),
-	)
-}
-func Expand() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("right"),
-		key.WithHelp("→", i18n.T("keys.expand")),
-	)
-}
-func Save() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("ctrl+s"),
-		key.WithHelp("ctrl+s", i18n.T("keys.save")),
-	)
-}
-func SaveCreate() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("ctrl+s"),
-		key.WithHelp("ctrl+s", i18n.T("keys.create")),
-	)
-}
-func Cancel() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("esc"),
-		key.WithHelp("esc", i18n.T("keys.cancel")),
-	)
-}
+func LineUp() key.Binding       { return bind("↑/k", "keys.up", "up", "k") }
+func LineDown() key.Binding     { return bind("↓/j", "keys.down", "down", "j") }
+func PageUp() key.Binding       { return bind("b/pgup", "keys.page_up", "b", "pgup") }
+func PageDown() key.Binding     { return bind("f/pgdn", "keys.page_down", "f", "pgdown", "space") }
+func HalfPageUp() key.Binding   { return bind("u", "keys.half_page_up", "u", "ctrl+u") }
+func HalfPageDown() key.Binding { return bind("d", "keys.half_page_down", "d", "ctrl+d") }
+func GotoTop() key.Binding      { return bind("g/home", "keys.goto_start", "home", "g") }
+func GotoBottom() key.Binding   { return bind("G/end", "keys.goto_end", "end", "G") }
 
-func Create() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("a", "ctrl+n"),
-		key.WithHelp("a/ctrl+n", i18n.T("keys.add_new")),
-	)
-}
-func Edit() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("e", "enter"),
-		key.WithHelp("e/enter", i18n.T("keys.edit")),
-	)
-}
-func Duplicate() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("d"),
-		key.WithHelp("d", i18n.T("keys.duplicate")),
-	)
-}
-func Delete() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("delete"),
-		key.WithHelp("del", i18n.T("keys.delete")),
-	)
-}
-func Reload() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("r"),
-		key.WithHelp("r", i18n.T("keys.reload")),
-	)
-}
-func ForceQuit() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("ctrl+c"),
-		key.WithHelp("ctrl+c", i18n.T("keys.quit")),
-	)
-}
-func Search() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("/"),
-		key.WithHelp("/", i18n.T("keys.search")),
-	)
-}
-func Back() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("esc"),
-		key.WithHelp("esc", i18n.T("keys.back")),
-	)
-}
-func Remove() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("delete", "backspace"),
-		key.WithHelp("del", i18n.T("keys.remove")),
-	)
-}
-func EnterEdit() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("enter"),
-		key.WithHelp("enter", i18n.T("keys.edit")),
-	)
-}
-func EnterRemove() key.Binding {
-	return key.NewBinding(
-		key.WithKeys("enter"),
-		key.WithHelp("enter", i18n.T("keys.remove")),
-	)
-}
+func Submit() key.Binding     { return bind("enter", "keys.submit", "enter") }
+func Select() key.Binding     { return bind("enter", "keys.select", "enter") }
+func Toggle() key.Binding     { return bind("space", "keys.toggle", "space") }
+func SelectAll() key.Binding  { return bind("ctrl+a", "keys.select_all", "ctrl+a") }
+func Collapse() key.Binding   { return bind("←", "keys.collapse", "left") }
+func Expand() key.Binding     { return bind("→", "keys.expand", "right") }
+func Save() key.Binding       { return bind("ctrl+s", "keys.save", "ctrl+s") }
+func SaveCreate() key.Binding { return bind("ctrl+s", "keys.create", "ctrl+s") }
+func Cancel() key.Binding     { return bind("esc", "keys.cancel", "esc") }
+
+func Create() key.Binding      { return bind("a/ctrl+n", "keys.add_new", "a", "ctrl+n") }
+func Edit() key.Binding        { return bind("e/enter", "keys.edit", "e", "enter") }
+func Duplicate() key.Binding   { return bind("d", "keys.duplicate", "d") }
+func Delete() key.Binding      { return bind("del", "keys.delete", "delete") }
+func Reload() key.Binding      { return bind("r", "keys.reload", "r") }
+func ForceQuit() key.Binding   { return bind("ctrl+c", "keys.quit", "ctrl+c") }
+func Search() key.Binding      { return bind("/", "keys.search", "/") }
+func Back() key.Binding        { return bind("esc", "keys.back", "esc") }
+func Remove() key.Binding      { return bind("del", "keys.remove", "delete", "backspace") }
+func EnterEdit() key.Binding   { return bind("enter", "keys.edit", "enter") }
+func EnterRemove() key.Binding { return bind("enter", "keys.remove", "enter") }

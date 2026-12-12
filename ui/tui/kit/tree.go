@@ -134,9 +134,9 @@ func (a *App) chain(l *layer) []*node {
 
 // inputLayer is the topmost layer that takes focus.
 func (a *App) inputLayer() *layer {
-	for i := len(a.layers) - 1; i > 0; i-- {
-		if a.layers[i].modal {
-			return a.layers[i]
+	for _, l := range slices.Backward(a.layers[1:]) {
+		if l.modal {
+			return l
 		}
 	}
 	return a.layers[0]
@@ -145,10 +145,8 @@ func (a *App) inputLayer() *layer {
 // focusPath is the input layer's chain up to the first disabled node.
 func (a *App) focusPath() []*node {
 	path := a.chain(a.inputLayer())
-	for i, n := range path {
-		if disabled(n) {
-			return path[:i]
-		}
+	if i := slices.IndexFunc(path, disabled); i >= 0 {
+		return path[:i]
 	}
 	return path
 }
@@ -167,7 +165,6 @@ func (a *App) updateFocus() {
 	}
 	inPrev := make(map[*node]bool, len(a.focus))
 	for _, n := range slices.Backward(a.focus) {
-
 		inPrev[n] = true
 		if !inNext[n] && a.mounted(n) {
 			if f, ok := n.comp.(Focuser); ok {

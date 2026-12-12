@@ -104,6 +104,9 @@ type Disabler interface {
 // Disableable makes a component a [Disabler] when embedded.
 type Disableable struct{ Disabled bool }
 
+// [Disableable] implements [Disabler]
+var _ Disabler = (*Disableable)(nil)
+
 func (d *Disableable) IsDisabled() bool { return d.Disabled }
 
 // Binding is a key binding with its action. A nil Do only documents a key

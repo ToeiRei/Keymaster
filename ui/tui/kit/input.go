@@ -23,9 +23,7 @@ func (a *App) scopes() (capture scope, path []scope, fallback scope) {
 	if a.opts.capture != nil && base != nil {
 		capture = scope{base, a.opts.capture(base.ctx)}
 	}
-	fp := a.focusPath()
-	for _, n := range slices.Backward(fp) {
-
+	for _, n := range slices.Backward(a.focusPath()) {
 		s := scope{node: n}
 		if k, ok := n.comp.(Keyed); ok {
 			s.bindings = k.Bindings(n.ctx)
@@ -38,9 +36,12 @@ func (a *App) scopes() (capture scope, path []scope, fallback scope) {
 	return
 }
 
+// active reports whether the binding runs on its key.
+func (b Binding) active() bool { return b.Do != nil && b.Key.Enabled() }
+
 func matchBinding(k tea.KeyPressMsg, bs []Binding) (Binding, bool) {
 	for _, b := range bs {
-		if b.Do != nil && b.Key.Enabled() && key.Matches(k, b.Key) {
+		if b.active() && key.Matches(k, b.Key) {
 			return b, true
 		}
 	}
@@ -108,20 +109,14 @@ func (a *App) Help() []HelpGroup {
 		return g
 	}
 
+	// capture claims its keys first but is listed last
 	captureGroup := visible(capture)
 	var groups []HelpGroup
 	for _, s := range path {
-		if g := visible(s); len(g.Bindings) > 0 {
-			groups = append(groups, g)
-		}
+		groups = append(groups, visible(s))
 	}
-	if g := visible(fallback); len(g.Bindings) > 0 {
-		groups = append(groups, g)
-	}
-	if len(captureGroup.Bindings) > 0 {
-		groups = append(groups, captureGroup)
-	}
-	return groups
+	groups = append(groups, visible(fallback), captureGroup)
+	return slices.DeleteFunc(groups, func(g HelpGroup) bool { return len(g.Bindings) == 0 })
 }
 
 func (n *node) ctxOrNil() *Ctx {
@@ -133,17 +128,7 @@ func (n *node) ctxOrNil() *Ctx {
 
 func (a *App) dispatchMouse(msg tea.MouseMsg) tea.Cmd {
 	m := msg.Mouse()
-	ev := MouseEvent{Button: m.Button, Mod: m.Mod}
-	switch msg.(type) {
-	case tea.MouseClickMsg:
-		ev.Kind = MouseClick
-	case tea.MouseReleaseMsg:
-		ev.Kind = MouseRelease
-	case tea.MouseWheelMsg:
-		ev.Kind = MouseWheel
-	default:
-		ev.Kind = MouseMotion
-	}
+	ev := MouseEvent{Kind: mouseKind(msg), Button: m.Button, Mod: m.Mod}
 
 	l := a.inputLayer()
 	hit := a.hit(l.node, m.X, m.Y)
@@ -185,6 +170,18 @@ func (a *App) dispatchMouse(msg tea.MouseMsg) tea.Cmd {
 	return nil
 }
 
+func mouseKind(msg tea.MouseMsg) MouseKind {
+	switch msg.(type) {
+	case tea.MouseClickMsg:
+		return MouseClick
+	case tea.MouseReleaseMsg:
+		return MouseRelease
+	case tea.MouseWheelMsg:
+		return MouseWheel
+	}
+	return MouseMotion
+}
+
 // clickOutside runs the first ClickOutside binding on the layer's focus path,
 // leaf to root, after a click outside the layer or on its frame. Capture and
 // fallback bindings never run on a click outside.
@@ -192,7 +189,7 @@ func (a *App) clickOutside() tea.Cmd {
 	_, path, _ := a.scopes()
 	for _, s := range path {
 		for _, b := range s.bindings {
-			if b.ClickOutside && b.Do != nil && b.Key.Enabled() {
+			if b.ClickOutside && b.active() {
 				return b.Do(s.node.ctx)
 			}
 		}

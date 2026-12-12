@@ -94,7 +94,8 @@ func OpenFor[T any](c *Ctx, comp Component, onResult func(T) tea.Cmd, opts ...La
 		}
 		return onResult(v)
 	}
-	return c.app.openLayer(owner.id, comp, append([]LayerOpt{func(l *layer) { l.onClose = resolve }}, opts...))
+	onClose := func(l *layer) { l.onClose = resolve }
+	return c.app.openLayer(owner.id, comp, append([]LayerOpt{onClose}, opts...))
 }
 
 // Close closes the layer this component lives in.

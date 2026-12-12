@@ -8,6 +8,7 @@ package kittest
 
 import (
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -39,22 +40,20 @@ func (h *Harness) run(cmd tea.Cmd) {
 	}
 	h.pending.Add(1)
 	go func() {
-		msg := cmd()
-		h.msgs <- msg
+		h.msgs <- cmd()
 		h.pending.Add(-1)
 	}()
 }
 
 func (h *Harness) handle(msg tea.Msg) {
-	if msg == nil {
+	switch msg := msg.(type) {
+	case nil:
 		return
-	}
-	if _, ok := msg.(tea.QuitMsg); ok {
+	case tea.QuitMsg:
 		h.Quit = true
 		return
-	}
-	if batch, ok := msg.(tea.BatchMsg); ok {
-		for _, cmd := range batch {
+	case tea.BatchMsg:
+		for _, cmd := range msg {
 			h.run(cmd)
 		}
 		return
@@ -111,6 +110,7 @@ func (h *Harness) Press(k string) {
 
 // Type presses one key per rune of s.
 func (h *Harness) Type(s string) {
+	h.T.Helper()
 	for _, r := range s {
 		h.Send(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
@@ -133,33 +133,32 @@ func (h *Harness) Wheel(x, y int, down bool) {
 // View renders a frame, which also refreshes mouse hit areas.
 func (h *Harness) View() string { return h.App.Content() }
 
-var special = map[string]rune{
+var specialKeys = map[string]rune{
 	"esc": tea.KeyEscape, "enter": tea.KeyEnter, "tab": tea.KeyTab, "backspace": tea.KeyBackspace,
 	"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
 	"space": tea.KeySpace, "delete": tea.KeyDelete, "home": tea.KeyHome, "end": tea.KeyEnd,
 	"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown,
 }
 
-func Key(k string) tea.KeyPressMsg {
-	var mod tea.KeyMod
-	for {
-		switch {
-		case len(k) > 5 && k[:5] == "ctrl+":
-			mod |= tea.ModCtrl
-			k = k[5:]
-			continue
-		case len(k) > 4 && k[:4] == "alt+":
-			mod |= tea.ModAlt
-			k = k[4:]
-			continue
-		case len(k) > 6 && k[:6] == "shift+":
-			mod |= tea.ModShift
-			k = k[6:]
-			continue
+var modifiers = []struct {
+	prefix string
+	mod    tea.KeyMod
+}{{"ctrl+", tea.ModCtrl}, {"alt+", tea.ModAlt}, {"shift+", tea.ModShift}}
+
+// cutModifiers splits leading modifiers like "ctrl+" off k.
+func cutModifiers(k string) (tea.KeyMod, string) {
+	for _, m := range modifiers {
+		if rest, ok := strings.CutPrefix(k, m.prefix); ok && rest != "" {
+			mod, rest := cutModifiers(rest)
+			return m.mod | mod, rest
 		}
-		break
 	}
-	if code, ok := special[k]; ok {
+	return 0, k
+}
+
+func Key(k string) tea.KeyPressMsg {
+	mod, k := cutModifiers(k)
+	if code, ok := specialKeys[k]; ok {
 		if code == tea.KeySpace && mod == 0 {
 			return tea.KeyPressMsg{Code: code, Text: " "}
 		}
