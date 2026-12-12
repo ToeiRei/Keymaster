@@ -22,6 +22,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/next/help"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/menu"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/placeholder"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/publickey"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/settings"
 	"github.com/toeirei/keymaster/v2/util/issuereport"
 )
@@ -158,7 +159,9 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	switch item.ID {
 	case "dashboard":
 		return ct.show(c, dashboard.New(ct.opts.Client))
-	case "publickeys", "accounts", "auditlog":
+	case "publickeys":
+		return ct.show(c, publickey.New(ct.opts.Client))
+	case "accounts", "auditlog":
 		return ct.show(c, placeholder.New(item.Name))
 	case "settings":
 		return ct.show(c, settings.New(c.App().Theme(), ct.savePrefs))

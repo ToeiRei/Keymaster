@@ -867,6 +867,9 @@ public_key.form.expires_at_placeholder: "date on which this key will expire and 
 public_key.import: "Import"
 public_key.parse_error: "unable to parse public key"
 public_key.import_error: "Failed to import public key: %v"
+public_key.btn_hosts: "Hosts"
+public_key.import_label: "Key"
+public_key.import_placeholder: "line from authorized_keys or *.pub"
 
 # --- Link views (account<->public key) ---
 link.entity_singular: "Link"

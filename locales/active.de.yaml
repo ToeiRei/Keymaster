@@ -923,6 +923,9 @@ public_key.form.expires_at_placeholder: "Datum, an dem dieser Schlüssel abläuf
 public_key.import: "Importieren"
 public_key.parse_error: "Öffentlicher Schlüssel konnte nicht verarbeitet werden"
 public_key.import_error: "Öffentlicher Schlüssel konnte nicht importiert werden: %v"
+public_key.btn_hosts: "Hosts"
+public_key.import_label: "Schlüssel"
+public_key.import_placeholder: "Zeile aus authorized_keys oder *.pub"
 
 # --- Verknüpfungsansichten (Konto<->öffentlicher Schlüssel) ---
 link.entity_singular: "Verknüpfung"

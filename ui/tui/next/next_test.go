@@ -29,6 +29,8 @@ func mockClient() client.Client {
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) {
 			return []client.PublicKey{{Algorithm: "ssh-ed25519", IsGlobal: true}}, nil
 		},
+		ListLinksForPublicKey:         func(context.Context, client.PublicKeyId, bool) ([]client.Link, error) { return nil, nil },
+		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
 		ListAuditLogs: func(context.Context, int, int) ([]client.AuditLog, error) {
 			return []client.AuditLog{{Timestamp: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Action: "ACCOUNT_CREATE"}}, nil
 		},
@@ -100,7 +102,7 @@ func TestPagesReplaceEachOther(t *testing.T) {
 		t.Fatalf("page not focused: %q", h.App.Title())
 	}
 	h.Press("esc")
-	if !menuFocused(h) || !strings.Contains(screen(h), "not been migrated") {
+	if !menuFocused(h) || !strings.Contains(screen(h), "ssh-ed25519") {
 		t.Fatalf("esc should focus the menu and keep the page:\n%s", screen(h))
 	}
 	h.Press("down")

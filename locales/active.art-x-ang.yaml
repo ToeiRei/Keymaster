@@ -867,6 +867,9 @@ public_key.form.expires_at_placeholder: "dæġ on þǣm þēs cǣġ ateorað and
 public_key.import: "Inbringan"
 public_key.parse_error: "ne mihte open cǣġ tōdǣlan"
 public_key.import_error: "Ne mihte open cǣġ inbringan: %v"
+public_key.btn_hosts: "Hōsas"
+public_key.import_label: "Key"
+public_key.import_placeholder: "line from authorized_keys or *.pub"
 
 # --- Bendes scēaƿunga (rǣdmann<->open cǣġ) ---
 link.entity_singular: "Bend"
