@@ -62,7 +62,7 @@ the row is on the focus path.
 `ClickOutside` works through the button's `Keys`: give such a button at
 least one key (usually `esc`).
 
-A disabled button is drawn in `Styles.Muted`. `Buttons.Disabled` disables
+A disabled button is drawn in `Styles.ButtonDisabled`. `Buttons.Disabled` disables
 the whole row.
 
 ## Chips
@@ -129,6 +129,7 @@ Two independent switches give the modes:
 | `Disable(on)`                     | like setting `Disabled`                                          |
 | `Scroll(mode)`                    | where the cursor stays when not all rows fit (see below)         |
 | `Current()`, `SetCursor(i)`       | the item under the cursor (`false` on a group row), move to item |
+| `CurrentItems()`                  | items of the cursor row: its item, or a group's items once       |
 | `Checked()`, `CheckedCount()`     | checked items, each once, in tree order                          |
 | `IsChecked`, `SetChecked`         | read or set one item by index                                    |
 | `CheckAll()`, `ClearChecked()`    | all or nothing                                                   |
@@ -320,6 +321,7 @@ follows a language switch immediately.
 | `Delete`                   | `delete`                           | `keys.delete`                   |
 | `Reload`                   | `r`                                | `keys.reload`                   |
 | `Search`                   | `/`                                | `keys.search`                   |
+| `Options`                  | `o`                                | `keys.options`                  |
 
 To adjust a shared binding, derive from it instead of copying text, for
 example `key.WithHelp("↹", keys.Next().Help().Desc)`; add a constructor

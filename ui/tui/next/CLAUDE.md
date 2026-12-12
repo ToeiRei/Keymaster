@@ -25,9 +25,12 @@ Done:
   validation with hints and errors, mapping to tagged structs
   or string keyed maps).
 - `next`: root (header/content/footer), menu, dashboard, popups `message`,
-  `progress`, `choose`, `choice`; `crud` (list page with toolbar, search,
-  filter chips, create/edit pages, delete); settings language + theme; test menu
-  with demos (`demo.go`: form popup, crud on an in-memory store).
+  `progress`, `choose`, `choice`; `crud` (fluent list page: read-only, single
+  or multi selection, create/edit pages, single and bulk delete, `One`/`Many`/
+  `Always` actions in an action row below the table, search and filter chips
+  above it, view options for grouping and columns); settings language +
+  theme; test menu with demos (`demo.go`: form popup, crud and a read-only
+  list on an in-memory store).
 - CLI: hidden flag `keymaster --next-tui [--test]`.
 
 Not migrated (menu entries show `placeholder`): public keys, accounts, audit
@@ -114,6 +117,8 @@ That is expected; only new files must be clean.
   convert in create/update); typed elements exist for times and addresses.
 - `keys.HalfPageDown` uses `d`, which collides with crud duplicate. The table
   leaves half-page keys out.
+- Inside a form row (e.g. the crud action row) `up`/`down` move between
+  buttons like `left`/`right`; they do not reach the table.
 - Do not finish a progress popup's work with `finished` and a last report in
   parallel: the result can overtake the report (this was a flaky test).
 - Python on Windows writes CRLF in text mode. Use
@@ -125,14 +130,15 @@ That is expected; only new files must be clean.
 1. **Public keys** on `crud` (old: `ui/tui/views/publickey/crud.go`). The
    import button opens a compact form popup and fills the create form with
    `form.SetValues(c, ...)`; this replaces the create interceptor. List
-   actions become `crud.Action` with `Label`.
+   actions become `crud.One`/`crud.Many`/`crud.Always`.
 2. **Accounts** (`views/account`): `form.Picker` for the connector. The secret
    fields only exist at runtime, so use a form popup with
    `form.New[map[string]string]`. Decommission/transfer become popups via
    `choice`/form.
 3. **linkaccount / linkpublickey** (crud with `ReloadAfterChange`), **audit
-   log** (read-only crud without Create/Update/Delete; may need server-side
-   paging: an optional `List(ctx, filter)` would be the extension).
+   log** (read-only crud with `Open` for the entry popup; may need
+   server-side paging: an optional `List(ctx, filter)` would be the
+   extension).
 4. **Deploy** (dirty/all/verify; old: `ui/tui/helpers/deploy`): run in
    a `progress` popup, then `c.Emit(dashboard.Reload{})`. Requester prompts
    become form popups.

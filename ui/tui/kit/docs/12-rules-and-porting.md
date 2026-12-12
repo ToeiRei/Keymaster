@@ -118,16 +118,36 @@ Porting a view, step by step:
 
 Notes on the bigger building blocks in `ui/tui/next`:
 
-- **crud** (`next/crud`): `crud.New(&crud.Config{...})` is a list page to push
-  on a router. Create and edit pages are pushed on the same router, save in a
-  progress popup and hand the record back to the still mounted list.
-  `Actions` get the selected record and can call `crud.Reload(c)`. A toolbar
-  above the table offers every labelled operation as a button, a search field
-  (`/`) and the active filters as chips with a `[ + Filter ]` button. Filter
-  kinds come from `crud.OptionFilter` (choose popup), `crud.FormFilter` (form
-  popup over typed data) or `crud.FlagFilter` (no question); `enter` on a
-  chip edits it, `del` removes it, and a kind is added once unless
-  `.Repeatable()`. `crud.DiscardGuard` is reusable for any form.
+- **crud** (`next/crud`): `crud.New(singular, plural, id, list)` is a
+  read-only list page to push on a router; chain methods add the rest:
+  `Columns`, `Create(crud.CreateForm(rows, create).Preset(..).Duplicate(..))`,
+  `Update(crud.UpdateForm(rows, toUpdate, update))`, `Delete`, `DeleteMany`,
+  `Multi` (checkboxes), `Open` (enter on a record, e.g. details), `Actions`,
+  `Search`, `Filters`, `Groupings`, `HideableColumns`, `ReloadAfterChange`.
+  Create and edit pages are pushed on the same router, save in a progress
+  popup and hand the record back to the still mounted list.
+  - Actions are `crud.One` (the only checked record, else the cursor's; off
+    while several are checked), `crud.Many` (the checked records, else the
+    cursor row: one record or a whole group) or `crud.Always`. Edit and
+    duplicate are `One`, delete is `Many`. An action whose records are not
+    selected has no key and a muted button. They can call `crud.Reload(c)`.
+  - Deleting several records asks once with their number, then uses
+    `DeleteMany`, or `Delete` per record with a progress bar; records that
+    failed stay and are reported. Checks belong to visible records: search
+    and filters drop the checks of records they hide.
+  - Layout: search, filter chips and `[ View ]` above the table, the
+    labelled actions as an action row below it, both right aligned; the
+    number of checked records stands left of the action row. `tab` walks table → bar → row → table, `/` jumps into the
+    search, `esc` returns to the table. When the width or height does not
+    suffice, the row and then the bar are left out; their keys still work.
+  - Filter kinds come from `crud.OptionFilter` (choose popup),
+    `crud.FormFilter` (form popup over typed data) or `crud.FlagFilter` (no
+    question); `enter` on a chip edits it, `del` removes it, and a kind is
+    added once unless `.Repeatable()`.
+  - `[ View ]` (`o`) opens the view options: grouping (`crud.GroupBy`) and
+    shown columns (`HideableColumns`), as far as configured. Sorting stays
+    with the table (header click, `s`/`S`) and survives hiding columns.
+  - `crud.DiscardGuard` is reusable for any form.
 - **deploy**: run operations in a `progress` popup; when they finish, `c.Emit`
   an event such as `dashboard.Reload{}` that interested views handle.
 
