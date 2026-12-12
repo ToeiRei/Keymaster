@@ -211,7 +211,12 @@ func (s *demoStore) toggle(id int) {
 }
 
 func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
-	s := &demoStore{recs: []demoRecord{{1, demoData{Name: "alpha", Color: "red", Enabled: true}}}, next: 1}
+	s := &demoStore{recs: []demoRecord{
+		{1, demoData{Name: "delta", Color: "red", Enabled: true}},
+		{2, demoData{Name: "Alpha", Color: "green", Labels: []string{"ops"}}},
+		{3, demoData{Name: "charlie", Color: "blue", Enabled: true}},
+		{4, demoData{Name: "bravo", Color: "red", Labels: []string{"dev", "ops"}}},
+	}, next: 4}
 	return crud.New(&crud.Config[demoRecord, demoData, demoData, int]{
 		Singular: i18n.RawText("Demo record"),
 		Plural:   i18n.RawText("Demo records"),
@@ -221,10 +226,10 @@ func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
 		Update:   s.save,
 		Delete:   s.delete,
 		Columns: []widget.Column[demoRecord]{
-			{Title: i18n.RawText("ID"), Width: 4, Value: func(r demoRecord) string { return fmt.Sprint(r.ID) }},
-			{Title: i18n.RawText("Name"), Value: func(r demoRecord) string { return r.Name }},
-			{Title: i18n.RawText("Color"), Width: 8, Value: func(r demoRecord) string { return r.Color }},
-			{Title: i18n.RawText("Enabled"), Width: 8, Value: func(r demoRecord) string { return fmt.Sprint(r.Enabled) }},
+			{Title: i18n.RawText("ID"), Width: 4, Value: func(r demoRecord) string { return fmt.Sprint(r.ID) }, Compare: widget.CompareBy(func(r demoRecord) int { return r.ID })},
+			{Title: i18n.RawText("Name"), Value: func(r demoRecord) string { return r.Name }, Compare: widget.CompareText(func(r demoRecord) string { return r.Name })},
+			{Title: i18n.RawText("Color"), Width: 8, Value: func(r demoRecord) string { return r.Color }, Compare: widget.CompareText(func(r demoRecord) string { return r.Color })},
+			{Title: i18n.RawText("Enabled"), Width: 8, Value: func(r demoRecord) string { return fmt.Sprint(r.Enabled) }, Compare: widget.CompareBool(func(r demoRecord) bool { return r.Enabled })},
 			{Title: i18n.RawText("Labels"), Width: 14, Value: func(r demoRecord) string { return strings.Join(r.Labels, ", ") }},
 		},
 		CreateRows: demoRows,
