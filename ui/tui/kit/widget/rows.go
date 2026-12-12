@@ -253,6 +253,15 @@ func (r *rows[E, T]) Current() (T, bool) {
 	return zero, false
 }
 
+// CurrentItems returns the items of the cursor row: its item, or each item
+// of a group once.
+func (r *rows[E, T]) CurrentItems() []T {
+	if w, ok := r.at(r.cursor); ok {
+		return r.itemsAt(r.rowItems(w))
+	}
+	return nil
+}
+
 // SetCursor moves the cursor to the first visible row of item i.
 func (r *rows[E, T]) SetCursor(i int) {
 	if k := slices.IndexFunc(r.flat, func(w row) bool { return w.item == i }); k >= 0 {

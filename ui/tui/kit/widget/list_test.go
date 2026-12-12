@@ -292,6 +292,21 @@ func TestListItemInSeveralGroups(t *testing.T) {
 	}
 }
 
+func TestListCurrentItems(t *testing.T) {
+	var picked []string
+	l := newGrouped(&picked, member{"x", []string{"A", "B"}}, member{"y", []string{"A"}})
+	if got := names(l.CurrentItems()); fmt.Sprint(got) != "[x y]" {
+		t.Fatalf("group row: %v", got)
+	}
+	l.SetCursor(1)
+	if got := names(l.CurrentItems()); fmt.Sprint(got) != "[y]" {
+		t.Fatalf("item row: %v", got)
+	}
+	if got := widget.NewList(nil, str, nil).CurrentItems(); got != nil {
+		t.Fatalf("empty list: %v", got)
+	}
+}
+
 func TestListIDKeepsChecksAndCursor(t *testing.T) {
 	var picked []string
 	l := newList([]string{"a", "b", "c"}, &picked).Multi(true).ID(str)
