@@ -17,7 +17,8 @@ Done:
 
 - `kit`: runtime (`App`, `Ctx`, layers/popups, key + mouse dispatch, derived
   focus/help/title), `layout` (Stack, Router), `widget` (KeyHelp, Buttons,
-  Chips, List, Table, Spinner, ProgressBar), `theme` (Catppuccin default, Gruvbox, Nord, Solarized,
+  Chips, List and Table on one rows engine with checkboxes and groups,
+  Spinner, ProgressBar), `theme` (Catppuccin default, Gruvbox, Nord, Solarized,
   Rosé Pine, Tokyo Night, Mono; light/dark),
   `keys`, `kittest`, `form` (container + elements incl. `Chips`/`Tags`, mapping to tagged structs
   or string keyed maps).

@@ -154,7 +154,7 @@ func (n *Notes) reload(c *kit.Ctx) tea.Cmd {
 func (n *Notes) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
     if m, ok := msg.(loaded); ok {
         n.loading, n.err = false, m.err
-        n.list.Items = m.notes
+        n.list.SetItems(m.notes)
     }
     return nil
 }
@@ -223,11 +223,12 @@ func (p *Confirm) Render(c *kit.Ctx, w, h int) string {
     return p.Question.String() + "\n\n" + c.RenderAt(p.buttons, 0, 2, w, 1)
 }
 
-// the list's OnSelect
-func (n *Notes) remove(c *kit.Ctx, note string) tea.Cmd {
+// the list's OnActivate; without Multi it gets exactly one item
+func (n *Notes) remove(c *kit.Ctx, picked []string) tea.Cmd {
+    note := picked[0]
     kit.OpenFor(c, NewConfirm(i18n.RawText("Delete "+note+"?")), func(ok bool) tea.Cmd {
         if ok {
-            n.list.Items = slices.DeleteFunc(n.list.Items, func(s string) bool { return s == note })
+            n.list.SetItems(slices.DeleteFunc(n.list.Items(), func(s string) bool { return s == note }))
         }
         return nil
     })
@@ -270,8 +271,8 @@ func TestNotes(t *testing.T) {
     }
     h.Press("right") // focus "Delete"
     h.Press("enter")
-    if h.App.Layers() != 0 || len(notes.list.Items) != 1 {
-        t.Fatalf("delete failed: %v", notes.list.Items)
+    if h.App.Layers() != 0 || len(notes.list.Items()) != 1 {
+        t.Fatalf("delete failed: %v", notes.list.Items())
     }
 }
 ```

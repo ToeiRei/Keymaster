@@ -5,10 +5,10 @@ the shared key bindings they and the pages use.
 
 ## Disabling
 
-`Buttons`, `Chips`, `List`, `MultiList` and `Table` embed `kit.Disableable`:
+`Buttons`, `Chips`, `List` and `Table` embed `kit.Disableable`:
 set `Disabled = true` and the widget takes no keys or mouse input and shows
 no focus (see [Disabler](03-components.md#disabler)). Lists and tables draw
-their rows in `Styles.Muted`; a `MultiList` keeps showing its selection.
+their rows in `Styles.Muted` and keep showing their checkboxes.
 Disabling a container (a page, a form) disables the widgets inside it too.
 
 ## KeyHelp
@@ -91,117 +91,114 @@ Elements that embed chips use `View(c, w, highlight, tail)` (the tail, e.g.
 an input or a `[+]`, follows the last chip), `Hit`, `Move`, `RemoveAt` and
 `Lit` instead of the component methods. See `form.Chips` and `form.Tags`.
 
-## List
+## List and Table
 
 ```go
 l := widget.NewList(items, func(it Item) string { return it.Name },
-    func(c *kit.Ctx, it Item) tea.Cmd { /* selected */ return nil })
-```
+    func(c *kit.Ctx, picked []Item) tea.Cmd { /* activated */ return nil })
 
-A scrollable single-choice list of any type `T`.
-
-| Field      | Meaning                        |
-| ---------- | ------------------------------ |
-| `Items`    | the entries; assign freely     |
-| `Label`    | text per entry                 |
-| `Cursor`   | index of the highlighted entry |
-| `OnSelect` | runs on `enter` or click       |
-
-Keys: `↑`/`k`, `↓`/`j`, `enter` (select). `g`/`home` and `G`/`end` work but
-are hidden in help. The wheel moves the cursor. A click moves the cursor
-**and** selects. The list scrolls to keep the cursor visible. The cursor row
-uses `Styles.Selected` while focused and `Styles.SelectedParent` otherwise.
-
-## MultiList
-
-```go
-l := widget.NewMultiList(items, func(it Item) string { return it.Name },
-    func(c *kit.Ctx, sel []Item) tea.Cmd { /* selected */ return nil })
-```
-
-A scrollable list with multiselect, as in file managers. It starts with
-nothing selected.
-
-| Field / method                    | Meaning                            |
-| --------------------------------- | ---------------------------------- |
-| `Items`, `Label`, `Cursor`        | as in `List`                       |
-| `OnSelect`                        | runs on `enter` or a double click  |
-| `SetItems(items)`                 | replace items, clear the selection |
-| `Selected()`, `SelectedIndexes()` | the selection in list order        |
-| `IsSelected`, `SetSelected`       | read or set one entry              |
-| `SelectAll()`, `ClearSelection()` | all or nothing                     |
-
-Every input is a **click** on an entry with the same modifiers:
-
-| Click      | Effect                                                        |
-| ---------- | ------------------------------------------------------------- |
-| plain      | select only the entry, set the anchor there                   |
-| ctrl       | toggle the entry, set the anchor there                        |
-| shift      | select anchor..entry, drop everything else                    |
-| ctrl+shift | anchor..entry plus the selection from when the anchor was set |
-
-The **anchor** is where the last plain or ctrl click happened. Shift ranges
-always run from the anchor, so `shift+↓ ↓ ↑` grows and shrinks one range,
-and repeated ctrl+shift clicks move the end of the added range.
-
-Keys map onto clicks:
-
-| Keys                                       | Click                                   |
-| ------------------------------------------ | --------------------------------------- |
-| arrows, `home end pgup pgdown`, `jk gG bf` | on the target entry                     |
-| `shift+`, `ctrl+shift+` arrows/home/end/pg | on the target entry, with the modifiers |
-| `ctrl+` arrows/home/end/pg                 | none: moves the cursor only             |
-| `ctrl+enter`, `space`                      | ctrl click on the cursor                |
-| `ctrl+shift+enter`, `shift+space`          | ctrl+shift click on the cursor          |
-| `shift+enter`                              | shift click on the cursor               |
-| `ctrl+a`                                   | select all                              |
-| `enter`                                    | `OnSelect` with the selection           |
-
-With the mouse, a drag extends like shift (ctrl+shift when the drag started
-with ctrl), a plain double click selects only that entry and runs
-`OnSelect`, and the wheel moves the cursor only.
-
-To build several ranges from the keyboard: `space` at the start, `ctrl+`
-arrows to the end, `ctrl+shift+enter`. Windows Terminal takes
-`ctrl+shift+` and `alt+shift+` arrows for scrolling and panes, so this way
-needs shift only on the last key.
-
-Help shows `↑`/`↓`, `shift+↑/↓`, `space`, `ctrl+shift+enter`, `ctrl+a` and
-`enter`. The cursor row is marked with `›` while focused; selected rows use
-`Styles.Selected` while focused and `Styles.SelectedParent` otherwise.
-
-Terminal limits: without the enhanced keyboard protocol `ctrl+enter` and
-`shift+enter` arrive as `enter`, and some terminals (e.g. Windows Terminal)
-keep shift+click for their own text selection. A drag is only seen while
-the pointer is over the list; there is no auto-scroll.
-
-## Table
-
-```go
 t := widget.NewTable(
     widget.Column[User]{Title: i18n.Text("col.name"), Value: func(u User) string { return u.Name }},
     widget.Column[User]{Title: i18n.Text("col.id"), Width: 6, Value: func(u User) string { return u.ID }},
 )
-t.SetRows(users)
-u, ok := t.Selected()
+t.SetItems(users)
 ```
 
-A table with a header line and a cursor.
+`List` and `Table` share one engine: items of any type `T` as scrollable
+rows with a cursor, optional checkboxes and optional groups. The list draws
+`Label`, the table draws `Columns` under a header line. Only the visible
+rows are drawn, so many items are fine.
 
-| Field / method              | Meaning                                                                   |
-| --------------------------- | ------------------------------------------------------------------------- |
-| `Column.Title`              | header text (`fmt.Stringer`)                                              |
-| `Column.Width`              | fixed width; `0` shares the remaining width evenly with other `0` columns |
-| `Column.Value`              | cell text per row; truncated with `…`                                     |
-| `Columns`, `Rows`, `Cursor` | data and cursor                                                           |
-| `SetRows(rows)`             | replace rows, keep the cursor in range                                    |
-| `Selected()`                | the row under the cursor, `false` if there is none                        |
+Two independent switches give the modes:
 
-Keys: `↑`/`k`, `↓`/`j`; hidden: `b`/`pgup`, `f`/`pgdown`/`space` (one page),
-`g`/`home`, `G`/`end`. Half-page keys are left out on purpose, because `d`
-would collide with "duplicate" in crud lists. The wheel moves the cursor. A
-click moves the cursor but does not trigger anything: actions belong to the
-page that owns the table (see `ui/tui/next/crud`).
+| `Multi` | `OnActivate` | Mode                                                         |
+| ------- | ------------ | ------------------------------------------------------------ |
+| `false` | set          | single: `enter` or a click activates the item (one item)     |
+| `false` | `nil`        | read-only: the cursor moves, nothing fires                   |
+| `true`  | set          | multiselect with checkboxes, `enter` activates the checked   |
+| `true`  | `nil`        | checkboxes only; the owner reads `Checked()` for its actions |
+
+| Field / method                         | Meaning                                                           |
+| -------------------------------------- | ----------------------------------------------------------------- |
+| `SetItems(items)`, `Items()`           | replace or read the items                                         |
+| `Multi`                                | checkbox column on the left                                       |
+| `OnActivate(c, items)`                 | the action; same signature in every mode                          |
+| `ID`                                   | optional; keeps checks and the cursor item across `SetItems`      |
+| `SetGroups(levels...)`                 | group levels, outermost first (see below)                         |
+| `Current()`, `SetCursor(i)`            | the item under the cursor (`false` on a group row), move to item  |
+| `Checked()`, `CheckedCount()`          | checked items, each once, in tree order                           |
+| `IsChecked`, `SetChecked`              | read or set one item by index                                     |
+| `CheckAll()`, `ClearChecked()`         | all or nothing                                                    |
+| `SetCollapsed(on, path...)`            | collapse a group by its keys, one per level                       |
+| `Label` (List), `Columns` (Table)      | what a row shows                                                  |
+
+`Column.Width` is fixed; `0` shares the remaining width evenly with other
+`0` columns. Cells are truncated with `…`.
+
+Keys: `↑`/`k`, `↓`/`j`; hidden: `b`/`pgup`, `f`/`pgdown`/`space` (one page,
+`space` only without `Multi`), `g`/`home`, `G`/`end`. The wheel moves the
+cursor. Without `OnActivate`, `enter` and a click on an item only move the
+cursor, so a page can bind `enter` itself (see `ui/tui/next/crud`).
+
+### Multiselect
+
+| Input                   | Effect                                                         |
+| ----------------------- | -------------------------------------------------------------- |
+| click on a box, `space` | toggle the row (a group: all its items)                        |
+| drag starting on a box  | the rows up to the pointer get the state the first box got     |
+| click on a title        | activate only that row (a group: all its items)                |
+| `ctrl+a`                | check all; if all are checked, clear                           |
+| `enter`                 | activate the checked items, or the cursor row if none is       |
+
+A click on a title does not change the checks, and a drag that starts on a
+title does nothing beyond that click. Moving a drag back restores the rows
+it leaves to their state from before the drag. A drag is only seen while
+the pointer is over the rows; there is no auto-scroll.
+
+### Groups
+
+```go
+byEnv := func(h Host) []widget.GroupKey {
+    return []widget.GroupKey{{Key: h.Env, Title: i18n.RawText(h.Env)}}
+}
+l.SetGroups(byEnv, byRole) // environment, then role
+```
+
+```
+[-] ▾ Prod
+[-] │ ▾ web
+[x] │ │ web-1
+[ ] │ │ web-2
+[ ] ▾ No environment
+[ ] │ ▾ untagged
+[ ] │ │ build
+```
+
+A `Group[T]` returns the groups of an item on one level: at least one, or
+`SetItems`/`SetGroups` panics. Items without a natural group go into one of
+your own, such as "untagged". Several groups put the item in each of them
+(the paths multiply over levels). The first title seen for a key wins.
+Groups appear in the order of their first item; items keep their order, so
+sort them first for another order.
+
+- Checked state belongs to the item: all its rows show the same box, and
+  everything that collects items (activation, `Checked()`, groups, drags)
+  handles each item once.
+- A group row shows `[-]` while only some of its items are checked; its box
+  checks or clears all of them.
+- `▾`/`▸` collapse and expand: click it, `←` (collapse, or go to the parent
+  group), `→` (expand). Without an action on groups (single, read-only)
+  `enter` or a click on a group row toggles it as well. Collapsing is only
+  visual: a collapsed group still stands for all its items. The state is
+  kept per group path across `SetItems`.
+- A table draws no tree: the highlight of a group row spans the width,
+  nested groups indent their title, items keep their columns.
+
+The box is drawn by `widget.Check` (`CheckOff`, `CheckOn`, `CheckPartial`,
+`Box()`), which `form.Checkbox` uses too.
+
+The cursor row uses `Styles.Selected` while focused and
+`Styles.SelectedParent` otherwise; tree lines use `Styles.Muted`.
 
 ## Spinner
 
@@ -272,8 +269,7 @@ follows a language switch immediately.
 | `Select`                   | `enter`                  | `keys.select`              |
 | `Toggle`                   | `space`                  | `keys.toggle`              |
 | `SelectAll`                | `ctrl+a`                 | `keys.select_all`          |
-| `Extend`                   | `shift+up`,`shift+down`  | `keys.extend`              |
-| `ExtendAdd`                | `ctrl+shift+enter`       | `keys.extend_add`          |
+| `Collapse` / `Expand`      | `left` / `right`         | `keys.collapse` / `keys.expand` |
 | `Save`                     | `ctrl+s`                 | `keys.save`                |
 | `SaveCreate`               | `ctrl+s`                 | `keys.create`              |
 | `Create`                   | `a`,`ctrl+n`             | `keys.add_new`             |
