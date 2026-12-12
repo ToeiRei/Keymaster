@@ -90,6 +90,7 @@ type op struct {
 
 func New[R, C, U any, ID comparable](cfg *Config[R, C, U, ID]) *List[R, C, U, ID] {
 	l := &List[R, C, U, ID]{cfg: cfg, table: widget.NewTable(cfg.Columns...), spinner: widget.NewSpinner(spinner.Points)}
+	l.table.ID = func(r R) string { return fmt.Sprint(cfg.ID(r)) }
 	l.ops = l.buildOps()
 	l.bar = l.buildBar()
 	// until the first render tells otherwise
@@ -141,10 +142,10 @@ func Reload(c *kit.Ctx) tea.Cmd {
 func (l *List[R, C, U, ID]) Records() []R { return l.all }
 
 // Visible returns the records passing search and filters.
-func (l *List[R, C, U, ID]) Visible() []R { return l.table.Rows }
+func (l *List[R, C, U, ID]) Visible() []R { return l.table.Items() }
 
 // Selected returns the record under the cursor.
-func (l *List[R, C, U, ID]) Selected() (R, bool) { return l.table.Selected() }
+func (l *List[R, C, U, ID]) Selected() (R, bool) { return l.table.Current() }
 
 func (l *List[R, C, U, ID]) Title() string { return l.cfg.Plural.String() }
 
@@ -245,7 +246,7 @@ func (l *List[R, C, U, ID]) Render(c *kit.Ctx, w, h int) string {
 }
 
 func (l *List[R, C, U, ID]) selected() *R {
-	if r, ok := l.table.Selected(); ok {
+	if r, ok := l.table.Current(); ok {
 		return &r
 	}
 	return nil

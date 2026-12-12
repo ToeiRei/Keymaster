@@ -274,7 +274,7 @@ func TestNoToolbarWithoutContent(t *testing.T) {
 	h, _, _ := setup(t, s, func(cfg *config) {
 		cfg.Create, cfg.Update, cfg.Delete = nil, nil, nil
 	})
-	if lines := strings.Split(screen(h), "\n"); !strings.HasPrefix(lines[0], "Name") {
+	if lines := strings.Split(screen(h), "\n"); !strings.HasPrefix(lines[0], " Name") {
 		t.Fatalf("read-only list should start with the table:\n%s", screen(h))
 	}
 }

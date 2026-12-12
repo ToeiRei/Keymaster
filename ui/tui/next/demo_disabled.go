@@ -88,7 +88,7 @@ func newDemoDisabled() *demoDisabled {
 		}
 	}
 	list := widget.NewList([]string{"Alpha", "Bravo", "Charlie", "Delta", "Echo"}, func(s string) string { return s },
-		func(c *kit.Ctx, s string) tea.Cmd { return show("Selected " + s)(c) })
+		func(c *kit.Ctx, s []string) tea.Cmd { return show("Selected " + s[0])(c) })
 	buttons := widget.NewButtons(
 		widget.Button{Label: i18n.RawText("One"), Press: show("One")},
 		widget.Button{Label: i18n.RawText("Two (disabled)"), Disabled: true, Press: show("Two")},

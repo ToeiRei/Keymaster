@@ -11,7 +11,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 )
 
 type Column[T any] struct {
@@ -21,54 +20,33 @@ type Column[T any] struct {
 	Value func(T) string
 }
 
-// Table shows rows with a header and a cursor. A click selects a row.
+// Table is a [List] with columns under a header line. Group rows span the
+// width instead of a tree.
 type Table[T any] struct {
+	rows[T]
 	Columns []Column[T]
-	Rows    []T
-	Cursor  int
-	kit.Disableable
-	offset int
-	// lastHeight is cached by Render for paging
-	lastHeight int
 }
 
-func NewTable[T any](columns ...Column[T]) *Table[T] { return &Table[T]{Columns: columns} }
+// [Table] implements [kit.Component]
+var _ kit.Component = (*Table[any])(nil)
 
-// SetRows replaces the rows and keeps the cursor in range.
-func (t *Table[T]) SetRows(rows []T) {
-	t.Rows = rows
-	t.move(0)
+// [Table] implements [kit.Keyed]
+var _ kit.Keyed = (*Table[any])(nil)
+
+// [Table] implements [kit.MouseHandler]
+var _ kit.MouseHandler = (*Table[any])(nil)
+
+// [Table] implements [kit.Disabler]
+var _ kit.Disabler = (*Table[any])(nil)
+
+func NewTable[T any](columns ...Column[T]) *Table[T] {
+	t := &Table[T]{Columns: columns}
+	t.flatGroups = true
+	t.SetItems(nil)
+	return t
 }
 
-// Selected returns the row under the cursor.
-func (t *Table[T]) Selected() (T, bool) {
-	if t.Cursor < 0 || t.Cursor >= len(t.Rows) {
-		var zero T
-		return zero, false
-	}
-	return t.Rows[t.Cursor], true
-}
-
-func (t *Table[T]) move(d int) {
-	t.Cursor = max(0, min(len(t.Rows)-1, t.Cursor+d))
-}
-
-// page is the number of visible rows at the last render.
-func (t *Table[T]) page() int { return max(1, t.lastHeight-1) }
-
-func (t *Table[T]) Bindings(c *kit.Ctx) []kit.Binding {
-	mv := func(d func() int) func(*kit.Ctx) tea.Cmd {
-		return func(*kit.Ctx) tea.Cmd { t.move(d()); return nil }
-	}
-	return []kit.Binding{
-		{Key: keys.LineUp(), Do: mv(func() int { return -1 })},
-		{Key: keys.LineDown(), Do: mv(func() int { return 1 })},
-		{Key: keys.PageUp(), Do: mv(func() int { return -t.page() }), Hidden: true},
-		{Key: keys.PageDown(), Do: mv(func() int { return t.page() }), Hidden: true},
-		{Key: keys.GotoTop(), Do: mv(func() int { return -len(t.Rows) }), Hidden: true},
-		{Key: keys.GotoBottom(), Do: mv(func() int { return len(t.Rows) }), Hidden: true},
-	}
-}
+func (t *Table[T]) Bindings(c *kit.Ctx) []kit.Binding { return t.bindings(c) }
 
 // widths gives fixed columns their width and splits the rest evenly.
 func (t *Table[T]) widths(w int) []int {
@@ -102,61 +80,22 @@ func cells(values []string, ws []int) string {
 }
 
 func (t *Table[T]) Render(c *kit.Ctx, w, h int) string {
-	st := c.Theme()
-	t.lastHeight = h
-	ws := t.widths(w)
+	ws := t.widths(max(0, w-t.lead(0)-2))
 	titles := make([]string, len(t.Columns))
 	for i, col := range t.Columns {
 		titles[i] = col.Title.String()
 	}
-	lines := []string{st.Title.Render(cells(titles, ws))}
-
-	rows := max(0, h-1)
-	if t.Cursor < t.offset {
-		t.offset = t.Cursor
-	}
-	if t.Cursor >= t.offset+rows {
-		t.offset = t.Cursor - rows + 1
-	}
-	t.offset = max(0, min(t.offset, len(t.Rows)-rows))
-
-	focused, disabled := c.Focused(), c.Disabled()
-	for i := t.offset; i < min(len(t.Rows), t.offset+rows); i++ {
-		values := make([]string, len(t.Columns))
+	lines := []string{strings.Repeat(" ", t.lead(0)) + c.Theme().Title.Render(" "+cells(titles, ws)+" ")}
+	values := make([]string, len(t.Columns))
+	lines = append(lines, t.lines(c, w, h-1, func(i, _ int) string {
 		for j, col := range t.Columns {
-			values[j] = col.Value(t.Rows[i])
+			values[j] = col.Value(t.items[i])
 		}
-		line := cells(values, ws)
-		switch {
-		case disabled:
-			line = st.Muted.Render(line)
-		case i == t.Cursor && focused:
-			line = st.Selected.Render(line)
-		case i == t.Cursor:
-			line = st.SelectedParent.Render(line)
-		}
-		lines = append(lines, line)
-	}
-	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+		return cells(values, ws)
+	})...)
+	return lipgloss.NewStyle().MaxWidth(w).Render(strings.Join(lines, "\n"))
 }
 
 func (t *Table[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
-	switch ev.Kind {
-	case kit.MouseWheel:
-		switch ev.Button {
-		case tea.MouseWheelUp:
-			t.move(-1)
-		case tea.MouseWheelDown:
-			t.move(1)
-		}
-		return true, nil
-	case kit.MouseClick:
-		i := t.offset + ev.Y - 1
-		if ev.Button != tea.MouseLeft || ev.Y < 1 || i >= len(t.Rows) {
-			return false, nil
-		}
-		t.Cursor = i
-		return true, nil
-	}
-	return false, nil
+	return t.mouse(c, ev, 1)
 }

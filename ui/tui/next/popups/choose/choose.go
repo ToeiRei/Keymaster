@@ -39,8 +39,8 @@ func Open[T any](c *kit.Ctx, title fmt.Stringer, items []T, label func(T) string
 }
 
 func New[T any](title fmt.Stringer, items []T, label func(T) string, current int) *Popup[T] {
-	l := widget.NewList(items, label, func(c *kit.Ctx, item T) tea.Cmd { c.Resolve(item); return nil })
-	l.Cursor = max(0, min(current, len(items)-1))
+	l := widget.NewList(items, label, func(c *kit.Ctx, picked []T) tea.Cmd { c.Resolve(picked[0]); return nil })
+	l.SetCursor(current)
 	return &Popup[T]{title: title, list: l}
 }
 
@@ -56,10 +56,10 @@ func (p *Popup[T]) Bindings(c *kit.Ctx) []kit.Binding {
 func (p *Popup[T]) Render(c *kit.Ctx, w, h int) string {
 	title := c.Theme().Title.Render(p.title.String())
 	width := lipgloss.Width(title)
-	for _, it := range p.list.Items {
+	for _, it := range p.list.Items() {
 		width = max(width, lipgloss.Width(p.list.Label(it))+2)
 	}
 	width = min(width, w)
-	rows := max(1, min(len(p.list.Items), h-2))
+	rows := max(1, min(len(p.list.Items()), h-2))
 	return lipgloss.JoinVertical(lipgloss.Left, title, "", c.RenderAt(p.list, 0, 2, width, rows))
 }

@@ -199,19 +199,16 @@ func SelectAll() key.Binding {
 		key.WithHelp("ctrl+a", i18n.T("keys.select_all")),
 	)
 }
-func Extend() key.Binding {
+func Collapse() key.Binding {
 	return key.NewBinding(
-		key.WithKeys("shift+up", "shift+down"),
-		key.WithHelp("shift+↑/↓", i18n.T("keys.extend")),
+		key.WithKeys("left"),
+		key.WithHelp("←", i18n.T("keys.collapse")),
 	)
 }
-
-// ExtendAdd adds a range to the selection. It is not shift+arrows with
-// ctrl, which Windows Terminal takes for scrolling.
-func ExtendAdd() key.Binding {
+func Expand() key.Binding {
 	return key.NewBinding(
-		key.WithKeys("ctrl+shift+enter"),
-		key.WithHelp("ctrl+shift+enter", i18n.T("keys.extend_add")),
+		key.WithKeys("right"),
+		key.WithHelp("→", i18n.T("keys.expand")),
 	)
 }
 func Save() key.Binding {

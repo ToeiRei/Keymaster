@@ -48,7 +48,7 @@ func TestDemoDisabled(t *testing.T) {
 	h.Press("ctrl+n")
 	h.Press("ctrl+t")
 	h.Press("down")
-	if d.list.Cursor != 0 {
+	if cur, _ := d.list.Current(); cur != "Alpha" {
 		t.Fatalf("disabled list moved")
 	}
 	h.Press("ctrl+n")

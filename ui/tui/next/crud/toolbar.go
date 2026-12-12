@@ -260,24 +260,20 @@ func (l *List[R, C, U, ID]) matches(r R) bool {
 	return false
 }
 
-// refilter shows the records passing search and filters and keeps the
-// selected record selected if it is still shown.
+// refilter shows the records passing search and filters; the table keeps
+// the selected record selected if it is still shown.
 func (l *List[R, C, U, ID]) refilter() {
-	sel, had := l.table.Selected()
 	var visible []R
 	for _, r := range l.all {
 		if l.matches(r) {
 			visible = append(visible, r)
 		}
 	}
-	l.table.SetRows(visible)
-	if had {
-		l.selectID(l.cfg.ID(sel))
-	}
+	l.table.SetItems(visible)
 }
 
 func (l *List[R, C, U, ID]) selectID(id ID) {
-	if i := slices.IndexFunc(l.table.Rows, func(r R) bool { return l.cfg.ID(r) == id }); i >= 0 {
-		l.table.Cursor = i
+	if i := slices.IndexFunc(l.table.Items(), func(r R) bool { return l.cfg.ID(r) == id }); i >= 0 {
+		l.table.SetCursor(i)
 	}
 }

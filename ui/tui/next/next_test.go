@@ -236,7 +236,7 @@ func TestClickBesideClosesMessageButNeverCancelsProgress(t *testing.T) {
 	}
 }
 
-func TestMultiListDemoViaMenu(t *testing.T) {
+func TestMultiselectDemoViaMenu(t *testing.T) {
 	h, _ := start(t, 100, 30)
 	for range 6 {
 		h.Press("down")
@@ -245,11 +245,13 @@ func TestMultiListDemoViaMenu(t *testing.T) {
 	for range 6 {
 		h.Press("down")
 	}
-	h.Press("enter") // multilist
-	if h.App.Title() != "MultiList" {
+	h.Press("enter") // multiselect
+	if h.App.Title() != "Multiselect" {
 		t.Fatalf("demo not open: %q\n%s", h.App.Title(), screen(h))
 	}
-	h.Press("shift+down")
+	h.Press("space")
+	h.Press("down")
+	h.Press("space")
 	if !strings.Contains(screen(h), "2 selected") {
 		t.Fatalf("selection not shown:\n%s", screen(h))
 	}

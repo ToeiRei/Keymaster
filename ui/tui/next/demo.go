@@ -218,9 +218,9 @@ func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
 	})
 }
 
-// demoMulti shows a MultiList with its selection below.
+// demoMulti shows a multiselect List with its selection below.
 type demoMulti struct {
-	list *widget.MultiList[string]
+	list *widget.List[string]
 }
 
 // [demoMulti] implements [kit.Component]
@@ -240,14 +240,16 @@ func newDemoMulti() *demoMulti {
 	for i := range items {
 		items[i] = fmt.Sprintf("Item %02d", i+1)
 	}
-	return &demoMulti{widget.NewMultiList(items, func(s string) string { return s },
+	l := widget.NewList(items, func(s string) string { return s },
 		func(c *kit.Ctx, sel []string) tea.Cmd {
 			message.Open(c, message.Info, i18n.RawText(fmt.Sprintf("Selected: %s", strings.Join(sel, ", "))), nil)
 			return nil
-		})}
+		})
+	l.Multi = true
+	return &demoMulti{l}
 }
 
-func (d *demoMulti) Title() string               { return "MultiList" }
+func (d *demoMulti) Title() string               { return "Multiselect" }
 func (d *demoMulti) Children() []kit.Component   { return []kit.Component{d.list} }
 func (d *demoMulti) FocusedChild() kit.Component { return d.list }
 
@@ -261,6 +263,6 @@ func (d *demoMulti) Bindings(c *kit.Ctx) []kit.Binding {
 }
 
 func (d *demoMulti) Render(c *kit.Ctx, w, h int) string {
-	status := c.Theme().Muted.Render(fmt.Sprintf("%d selected", len(d.list.SelectedIndexes())))
+	status := c.Theme().Muted.Render(fmt.Sprintf("%d selected", d.list.CheckedCount()))
 	return c.RenderAt(d.list, 0, 0, w, max(0, h-2)) + "\n\n" + status
 }

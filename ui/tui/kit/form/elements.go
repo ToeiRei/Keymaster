@@ -14,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget"
 )
 
 func leftRight(prev, next bool) []kit.Binding {
@@ -131,10 +132,7 @@ func (cb *Checkbox) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 }
 
 func (cb *Checkbox) Render(c *kit.Ctx, w, h int) string {
-	box := "[ ]"
-	if cb.checked {
-		box = "[x]"
-	}
+	box := widget.CheckOf(cb.checked).Box()
 	if label := str(cb.Label); label != "" {
 		box += " " + label
 	}
