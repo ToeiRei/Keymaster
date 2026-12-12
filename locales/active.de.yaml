@@ -109,6 +109,7 @@ settings.dashboard_activity.title: "Übersichtsaktivität"
 settings.dashboard_activity.select: "Aktivitäten für die Übersicht auswählen:"
 settings.dashboard_activity.save_failed: "Übersichtseinstellung konnte nicht gespeichert werden: %v"
 settings.theme.select: "Farbschema auswählen:"
+settings.save_failed: "Einstellungen konnten nicht gespeichert werden: %v"
 tui.not_migrated: "Diese Ansicht wurde noch nicht in die neue TUI übernommen."
 
 # Account form translations

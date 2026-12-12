@@ -108,6 +108,7 @@ settings.dashboard_activity.title: "Dōmbordes dǣda"
 settings.dashboard_activity.select: "Ċēos dǣda tō þǣm dōmborde:"
 settings.dashboard_activity.save_failed: "Ne mihte dōmbordes dǣda healdan: %v"
 settings.theme.select: "Ċēos hīw:"
+settings.save_failed: "Ġesetnessa ne mihton bēon ġehealdene: %v"
 tui.not_migrated: "Þēos sīde nis ġīet tō þǣm nīwan TUI ġelǣded."
 
 # Account form translations

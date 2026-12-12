@@ -107,6 +107,7 @@ settings.dashboard_activity.title: "Dashboard activity"
 settings.dashboard_activity.select: "Select dashboard activity:"
 settings.dashboard_activity.save_failed: "Failed to save dashboard activity setting: %v"
 settings.theme.select: "Select a theme:"
+settings.save_failed: "Failed to save settings: %v"
 tui.not_migrated: "This view has not been migrated to the new TUI yet."
 
 

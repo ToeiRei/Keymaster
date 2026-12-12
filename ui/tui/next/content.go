@@ -20,6 +20,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/next/demo"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/menu"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/placeholder"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/settings"
 )
 
 const (
@@ -156,7 +157,10 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		return ct.show(c, dashboard.New(ct.opts.Client))
 	case "publickeys", "accounts", "auditlog":
 		return ct.show(c, placeholder.New(item.Name))
-	case "verify", "deploy", "settings", "help":
+	case "settings":
+		settings.Open(c, func(p Prefs) tea.Cmd { return ct.savePrefs(c, p) })
+		return nil
+	case "verify", "deploy", "help":
 		message.Open(c, message.Info, i18n.Text("tui.not_migrated"), nil)
 		return nil
 	}
@@ -166,6 +170,20 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		} else {
 			e.Popup(c)
 		}
+	}
+	return nil
+}
+
+// savePrefs applies the language and persists the prefs; on failure they
+// stay active for the session.
+func (ct *content) savePrefs(c *kit.Ctx, p Prefs) tea.Cmd {
+	i18n.SetLang(p.Language)
+	ct.opts.Prefs = p
+	if ct.opts.SavePrefs == nil {
+		return nil
+	}
+	if err := ct.opts.SavePrefs(p); err != nil {
+		message.Open(c, message.Error, i18n.WrapError(err, "settings.save_failed"), nil)
 	}
 	return nil
 }

@@ -36,9 +36,13 @@ func mockClient() client.Client {
 }
 
 func start(t *testing.T, w, h int) *kittest.Harness {
+	return startWith(t, w, h, nil)
+}
+
+func startWith(t *testing.T, w, h int, save func(next.Prefs) error) *kittest.Harness {
 	t.Helper()
 	i18n.SetLang("en")
-	r := next.New(next.Options{Client: mockClient(), Test: true, Prefs: next.Prefs{Language: "en"}})
+	r := next.New(next.Options{Client: mockClient(), Test: true, Prefs: next.Prefs{Language: "en"}, SavePrefs: save})
 	hn := kittest.New(t, r, r.Options()...)
 	hn.Send(tea.WindowSizeMsg{Width: w, Height: h})
 	return hn
@@ -143,6 +147,61 @@ func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 	if h.App.Layers() != 0 || !strings.Contains(screen(h), "Managed Accounts") || !menuFocused(h) {
 		t.Fatalf("discard should show the dashboard:\n%s", screen(h))
 	}
+}
+
+func openSettings(h *kittest.Harness) {
+	press(h, "down", 6)
+	h.Press("enter")
+}
+
+func TestSettingsPreviewAndCancel(t *testing.T) {
+	h := start(t, 100, 30)
+	orig := h.App.Theme().Name
+	openSettings(h)
+	if h.App.Layers() != 1 || h.App.Title() != i18n.T("menu.settings") {
+		t.Fatalf("settings not open: %q\n%s", h.App.Title(), screen(h))
+	}
+	h.Press("down") // theme
+	h.Press("right")
+	if h.App.Theme().Name == orig {
+		t.Fatalf("no live preview")
+	}
+	h.View()
+	h.Click(0, 0)
+	if h.App.Layers() != 1 {
+		t.Fatalf("a click outside must not discard changes")
+	}
+	h.Press("esc")
+	h.Press("right")
+	h.Press("enter") // discard
+	if h.App.Layers() != 0 || h.App.Theme().Name != orig {
+		t.Fatalf("cancel did not restore %q: layers=%d theme=%q", orig, h.App.Layers(), h.App.Theme().Name)
+	}
+
+	openSettings(h)
+	h.View()
+	h.Click(0, 0)
+	if h.App.Layers() != 0 {
+		t.Fatalf("a click outside should close unchanged settings")
+	}
+}
+
+func TestSettingsSave(t *testing.T) {
+	var saved []next.Prefs
+	h := startWith(t, 100, 30, func(p next.Prefs) error { saved = append(saved, p); return nil })
+	openSettings(h)
+	h.Press("right") // language
+	h.Press("down")
+	h.Press("right") // theme
+	theme := h.App.Theme().Name
+	h.Press("ctrl+s")
+	if h.App.Layers() != 0 || len(saved) != 1 {
+		t.Fatalf("not saved: layers=%d saved=%v", h.App.Layers(), saved)
+	}
+	if saved[0].Theme != theme || saved[0].Language == "en" || i18n.GetLang() != saved[0].Language {
+		t.Fatalf("saved %+v, theme %q, lang %q", saved[0], theme, i18n.GetLang())
+	}
+	i18n.SetLang("en")
 }
 
 func TestSmallTerminals(t *testing.T) {

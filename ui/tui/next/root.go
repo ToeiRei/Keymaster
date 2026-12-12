@@ -15,13 +15,11 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/settings"
 )
 
 // Prefs are the persistent user settings.
-type Prefs struct {
-	Language string `form:"language"`
-	Theme    string `form:"theme"`
-}
+type Prefs = settings.Prefs
 
 type Options struct {
 	Client client.Client
