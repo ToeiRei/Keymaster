@@ -268,3 +268,53 @@ func TestMultiListHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestDisabledButtonIsSkipped(t *testing.T) {
+	pressed := ""
+	press := func(s string) func(*kit.Ctx) tea.Cmd {
+		return func(*kit.Ctx) tea.Cmd { pressed = s; return nil }
+	}
+	b := widget.NewButtons(
+		widget.Button{Label: i18n.RawText("A"), Press: press("a")},
+		widget.Button{Label: i18n.RawText("B"), Keys: []key.Binding{key.NewBinding(key.WithKeys("b"))}, Disabled: true, Press: press("b")},
+		widget.Button{Label: i18n.RawText("C"), Press: press("c")},
+	)
+	h := kittest.New(t, b)
+	h.Press("right")
+	if b.Focus != 2 {
+		t.Fatalf("right did not skip the disabled button: %d", b.Focus)
+	}
+	h.Press("b")
+	line := ansi.Strip(strings.Split(h.View(), "\n")[0])
+	h.Click(strings.Index(line, "B"), 0)
+	if pressed != "" {
+		t.Fatalf("disabled button pressed")
+	}
+}
+
+func TestDisabledWidgetsIgnoreInput(t *testing.T) {
+	var picked string
+	l := widget.NewList([]string{"one", "two", "three"}, func(s string) string { return s },
+		func(c *kit.Ctx, s string) tea.Cmd { picked = s; return nil })
+	l.Disabled = true
+	h := kittest.New(t, l)
+	h.Press("down")
+	h.Press("enter")
+	h.View()
+	h.Wheel(1, 0, true)
+	h.Click(1, 1)
+	if picked != "" || l.Cursor != 0 {
+		t.Fatalf("disabled list took input: picked=%q cursor=%d", picked, l.Cursor)
+	}
+
+	tb := widget.NewTable(widget.Column[string]{Title: i18n.RawText("Name"), Value: func(s string) string { return s }})
+	tb.SetRows([]string{"a", "b"})
+	tb.Disabled = true
+	h = kittest.New(t, tb)
+	h.Press("down")
+	h.View()
+	h.Click(1, 2)
+	if tb.Cursor != 0 {
+		t.Fatalf("disabled table moved: %d", tb.Cursor)
+	}
+}

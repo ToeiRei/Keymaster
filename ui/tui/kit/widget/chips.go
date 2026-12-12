@@ -26,8 +26,9 @@ type Chips[T any] struct {
 	Edit func(c *kit.Ctx, i int) tea.Cmd
 	// OnChange runs after a chip was removed.
 	OnChange func(c *kit.Ctx) tea.Cmd
-	zones    []chipZone
-	tail     chipZone
+	kit.Disableable
+	zones []chipZone
+	tail  chipZone
 }
 
 // [Chips] implements [kit.Component]
@@ -35,6 +36,9 @@ var _ kit.Component = (*Chips[any])(nil)
 
 // [Chips] implements [kit.Keyed]
 var _ kit.Keyed = (*Chips[any])(nil)
+
+// [Chips] implements [kit.Disabler]
+var _ kit.Disabler = (*Chips[any])(nil)
 
 // [Chips] implements [kit.MouseHandler]
 var _ kit.MouseHandler = (*Chips[any])(nil)

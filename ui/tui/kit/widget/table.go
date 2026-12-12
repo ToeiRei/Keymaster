@@ -26,7 +26,8 @@ type Table[T any] struct {
 	Columns []Column[T]
 	Rows    []T
 	Cursor  int
-	offset  int
+	kit.Disableable
+	offset int
 	// lastHeight is cached by Render for paging
 	lastHeight int
 }
@@ -119,7 +120,7 @@ func (t *Table[T]) Render(c *kit.Ctx, w, h int) string {
 	}
 	t.offset = max(0, min(t.offset, len(t.Rows)-rows))
 
-	focused := c.Focused()
+	focused, disabled := c.Focused(), c.Disabled()
 	for i := t.offset; i < min(len(t.Rows), t.offset+rows); i++ {
 		values := make([]string, len(t.Columns))
 		for j, col := range t.Columns {
@@ -127,6 +128,8 @@ func (t *Table[T]) Render(c *kit.Ctx, w, h int) string {
 		}
 		line := cells(values, ws)
 		switch {
+		case disabled:
+			line = st.Muted.Render(line)
 		case i == t.Cursor && focused:
 			line = st.Selected.Render(line)
 		case i == t.Cursor:

@@ -18,7 +18,8 @@ type List[T any] struct {
 	Label    func(T) string
 	Cursor   int
 	OnSelect func(c *kit.Ctx, item T) tea.Cmd
-	offset   int
+	kit.Disableable
+	offset int
 }
 
 func NewList[T any](items []T, label func(T) string, onSelect func(c *kit.Ctx, item T) tea.Cmd) *List[T] {
@@ -58,10 +59,12 @@ func (l *List[T]) Render(c *kit.Ctx, w, h int) string {
 
 	end := min(len(l.Items), l.offset+h)
 	lines := make([]string, 0, end-l.offset)
-	focused := c.Focused()
+	focused, disabled := c.Focused(), c.Disabled()
 	for i := l.offset; i < end; i++ {
 		text := l.Label(l.Items[i])
 		switch {
+		case disabled:
+			text = st.Muted.Render(" " + text + " ")
 		case i == l.Cursor && focused:
 			text = st.Selected.Render(" " + text + " ")
 		case i == l.Cursor:

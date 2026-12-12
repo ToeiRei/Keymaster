@@ -20,7 +20,9 @@ type Button struct {
 	Keys []key.Binding
 	// makes a click outside the layer press this button.
 	ClickOutside bool
-	Press        func(c *kit.Ctx) tea.Cmd
+	// Disabled buttons are skipped by focus and cannot be pressed.
+	Disabled bool
+	Press    func(c *kit.Ctx) tea.Cmd
 }
 
 // Buttons is a row of buttons: arrows/tab move, enter presses, click presses.
@@ -28,13 +30,14 @@ type Buttons struct {
 	Items  []Button
 	Focus  int
 	Center bool
-	zones  [][2]int
+	kit.Disableable
+	zones [][2]int
 }
 
 func NewButtons(items ...Button) *Buttons { return &Buttons{Items: items, Center: true} }
 
 func (b *Buttons) press(c *kit.Ctx, i int) tea.Cmd {
-	if i < 0 || i >= len(b.Items) || b.Items[i].Press == nil {
+	if i < 0 || i >= len(b.Items) || b.Items[i].Disabled || b.Items[i].Press == nil {
 		return nil
 	}
 	b.Focus = i
@@ -43,8 +46,12 @@ func (b *Buttons) press(c *kit.Ctx, i int) tea.Cmd {
 
 func (b *Buttons) move(d int) func(c *kit.Ctx) tea.Cmd {
 	return func(c *kit.Ctx) tea.Cmd {
-		if n := len(b.Items); n > 0 {
-			b.Focus = (b.Focus + d + n) % n
+		n := len(b.Items)
+		for i := 1; i <= n; i++ {
+			if next := ((b.Focus+d*i)%n + n) % n; !b.Items[next].Disabled {
+				b.Focus = next
+				break
+			}
 		}
 		return nil
 	}
@@ -53,11 +60,16 @@ func (b *Buttons) move(d int) func(c *kit.Ctx) tea.Cmd {
 func (b *Buttons) Bindings(c *kit.Ctx) []kit.Binding {
 	var bs []kit.Binding
 	for i, it := range b.Items {
+		if it.Disabled {
+			continue
+		}
 		for _, k := range it.Keys {
 			bs = append(bs, kit.Binding{Key: k, Do: func(c *kit.Ctx) tea.Cmd { return b.press(c, i) }, ClickOutside: it.ClickOutside})
 		}
 	}
-	bs = append(bs, kit.Binding{Key: keys.Select(), Do: func(c *kit.Ctx) tea.Cmd { return b.press(c, b.Focus) }})
+	if b.Focus >= 0 && b.Focus < len(b.Items) && !b.Items[b.Focus].Disabled {
+		bs = append(bs, kit.Binding{Key: keys.Select(), Do: func(c *kit.Ctx) tea.Cmd { return b.press(c, b.Focus) }})
+	}
 	if len(b.Items) > 1 {
 		bs = append(bs,
 			kit.Binding{Key: key.NewBinding(key.WithKeys("right", "tab"), key.WithHelp("→/tab", keys.Next().Help().Desc)), Do: b.move(1)},
@@ -73,7 +85,10 @@ func (b *Buttons) Render(c *kit.Ctx, w, h int) string {
 	parts := make([]string, len(b.Items))
 	for i, it := range b.Items {
 		style := st.Button
-		if focused && i == b.Focus {
+		switch {
+		case it.Disabled:
+			style = st.Muted
+		case focused && i == b.Focus:
 			style = st.ButtonFocused
 		}
 		parts[i] = style.Render("[ " + it.Label.String() + " ]")

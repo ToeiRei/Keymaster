@@ -29,6 +29,7 @@ type MultiList[T any] struct {
 	Label    func(T) string
 	Cursor   int
 	OnSelect func(c *kit.Ctx, items []T) tea.Cmd
+	kit.Disableable
 
 	sel []bool
 	// base is the selection when the anchor was set; added ranges join it
@@ -240,7 +241,7 @@ func (l *MultiList[T]) Render(c *kit.Ctx, w, h int) string {
 
 	end := min(len(l.Items), l.offset+h)
 	lines := make([]string, 0, max(0, end-l.offset))
-	focused := c.Focused()
+	focused, disabled := c.Focused(), c.Disabled()
 	for i := l.offset; i < end; i++ {
 		mark := " "
 		if i == l.Cursor && focused {
@@ -252,6 +253,8 @@ func (l *MultiList[T]) Render(c *kit.Ctx, w, h int) string {
 			text = st.Selected.Render(text)
 		case l.IsSelected(i):
 			text = st.SelectedParent.Render(text)
+		case disabled:
+			text = st.Muted.Render(text)
 		}
 		lines = append(lines, text)
 	}
