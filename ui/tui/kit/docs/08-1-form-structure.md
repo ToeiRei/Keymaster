@@ -54,7 +54,9 @@ The form is a `kit.Container`: `Children()` returns `elems`, and
 `FocusedChild()` returns `elems[active]`. The runtime therefore mounts every
 element as a child node, routes keys to the focused one first and gives each
 a `kit.Ctx`. `FocusChild` (`kit.FocusSetter`) is how a click moves focus: the
-runtime finds the clicked element and the form sets `active` to it.
+runtime finds the clicked element and the form sets `active` to it. The
+form's own `HandleMouse` turns wheel events that no element took into
+focus steps.
 
 `Render` draws elements with `c.RenderAt`, so they are hit targets for the
 mouse and get their own `Focused()`/`Disabled()` state in `Ctx`.
@@ -155,8 +157,9 @@ When it runs (`validate.go`):
    element.
 4. **Heights.** Each element is rendered once at its width; a row is as
    tall as its tallest element.
-5. **Scrolling.** `offset` moves so the row of the active element is
-   visible, then is clamped to the content.
+5. **Scrolling.** `offset` moves so the row of the active element shows as
+   the scroll mode asks (`widget.Scroll.Offset`, shared with List and
+   Table), clamped to the content.
 6. **Drawing.** Visible rows are drawn with `c.RenderAt` at their x and y,
    joined horizontally and cut to the row height.
 

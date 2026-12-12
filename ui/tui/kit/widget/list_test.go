@@ -333,3 +333,44 @@ func TestDisabledListIgnoresInput(t *testing.T) {
 		t.Fatalf("disabled list took input: picked=%v cursor=%q", picked, cur)
 	}
 }
+
+func TestListScrollModes(t *testing.T) {
+	items := make([]string, 20)
+	for i := range items {
+		items[i] = fmt.Sprintf("item%02d", i)
+	}
+	for _, tc := range []struct {
+		name   string
+		scroll widget.Scroll
+		first  string
+	}{
+		{"edge", widget.ScrollEdge(), "item02"},
+		{"margin", widget.ScrollMargin(1), "item03"},
+		{"center", widget.ScrollCenter(), "item04"},
+		{"paged", widget.ScrollPaged(), "item05"},
+	} {
+		l := widget.NewList(items, str, nil).Scroll(tc.scroll)
+		h := kittest.New(t, l)
+		h.Send(tea.WindowSizeMsg{Width: 40, Height: 5})
+		for range 6 {
+			h.Press("down")
+		}
+		if first := strings.Fields(ansi.Strip(h.View()))[0]; first != tc.first {
+			t.Errorf("%s: first visible row %s, want %s", tc.name, first, tc.first)
+		}
+	}
+}
+
+func TestListScrollCenterStopsAtTheEnd(t *testing.T) {
+	items := make([]string, 20)
+	for i := range items {
+		items[i] = fmt.Sprintf("item%02d", i)
+	}
+	h := kittest.New(t, widget.NewList(items, str, nil).Scroll(widget.ScrollCenter()))
+	h.Send(tea.WindowSizeMsg{Width: 40, Height: 5})
+	h.Press("end")
+	lines := strings.Split(ansi.Strip(h.View()), "\n")
+	if first, last := strings.TrimSpace(lines[0]), strings.TrimSpace(lines[len(lines)-1]); first != "item15" || last != "item19" {
+		t.Fatalf("view %q … %q, want item15 … item19", first, last)
+	}
+}

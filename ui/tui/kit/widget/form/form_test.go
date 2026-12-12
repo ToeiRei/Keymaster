@@ -4,6 +4,8 @@
 package form_test
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 )
 
@@ -422,5 +425,55 @@ func TestNaturalWidthSkipsHidden(t *testing.T) {
 	))
 	if w := f.NaturalWidth(); w != 21 {
 		t.Fatalf("natural width = %d, want 21 (no gap for the hidden element)", w)
+	}
+}
+
+func TestFormScrollModes(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		scroll widget.Scroll
+		first  string
+	}{
+		{"edge", widget.ScrollEdge(), "F3"},
+		{"center", widget.ScrollCenter(), "F4"},
+	} {
+		var parts []form.Part
+		for i := range 10 {
+			parts = append(parts, form.NewText(fmt.Sprint("f", i), i18n.RawText(fmt.Sprint("F", i))))
+		}
+		h := kittest.New(t, form.New[map[string]any](parts...).Scroll(tc.scroll))
+		h.Send(tea.WindowSizeMsg{Width: 40, Height: 6})
+		for range 5 {
+			h.Press("tab")
+		}
+		if first := strings.TrimSpace(strings.Split(ansi.Strip(h.View()), "\n")[0]); first != tc.first {
+			t.Errorf("%s: first line %q, want %q", tc.name, first, tc.first)
+		}
+	}
+}
+
+func TestWheelMovesFocus(t *testing.T) {
+	f := form.New[map[string]any](
+		form.NewText("a", i18n.RawText("A")),
+		form.NewNumber("n", i18n.RawText("N")),
+		form.NewText("b", i18n.RawText("B")),
+	)
+	h := kittest.New(t, f)
+	y := slices.IndexFunc(strings.Split(ansi.Strip(h.View()), "\n"), func(l string) bool { return strings.Contains(l, "N") })
+	h.Wheel(1, y, false)
+	if f.FocusedChild() != f.Elem("a") {
+		t.Fatal("wheel up at the top must not wrap")
+	}
+	h.Wheel(1, y, true)
+	if f.FocusedChild() != f.Elem("n") || f.Elem("n").Value() != 0 {
+		t.Fatalf("wheel over the unfocused number should only focus it, value %v", f.Elem("n").Value())
+	}
+	h.Wheel(1, y, false)
+	if f.Elem("n").Value() != 1 {
+		t.Fatalf("wheel over the focused number should step it, got %v", f.Elem("n").Value())
+	}
+	h.Wheel(1, 0, true)
+	if f.FocusedChild() != f.Elem("b") {
+		t.Fatal("wheel down elsewhere should move focus on")
 	}
 }

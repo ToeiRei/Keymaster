@@ -161,16 +161,15 @@ func (f *Form[T]) measure(c *kit.Ctx, w, h int) (rows []placed, total int) {
 	return rows, total
 }
 
-// scroll moves offset so the active row is visible, within the content.
+// scroll moves offset so the active row shows as the scroll mode asks.
 func (f *Form[T]) scroll(rows []placed, total, h int) {
+	top, height := 0, 0
 	if len(rows) > 0 {
 		active := f.current()
 		i := slices.IndexFunc(rows, func(r placed) bool { return slices.Contains(r.elems, active) })
-		r := rows[max(0, i)]
-		f.offset = min(f.offset, r.top)
-		f.offset = max(f.offset, r.top+r.height-h)
+		top, height = rows[max(0, i)].top, rows[max(0, i)].height
 	}
-	f.offset = max(0, min(f.offset, total-h))
+	f.offset = f.scrolling.Offset(f.offset, top, height, h, total)
 }
 
 // drawRow draws r at line y, cut to height h.

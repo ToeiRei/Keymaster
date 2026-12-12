@@ -5,6 +5,7 @@ package widget
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -107,6 +108,41 @@ type drag struct {
 	on          bool
 }
 
+// Scroll decides where the cursor stays when the rows do not fit.
+type Scroll struct {
+	margin int
+	paged  bool
+}
+
+// ScrollEdge scrolls as little as possible: the cursor stops at the edge.
+func ScrollEdge() Scroll { return Scroll{} }
+
+// ScrollMargin keeps n rows above and below the cursor visible.
+func ScrollMargin(n int) Scroll { return Scroll{margin: max(0, n)} }
+
+// ScrollCenter keeps the cursor in the middle, except near the ends.
+func ScrollCenter() Scroll { return Scroll{margin: math.MaxInt} }
+
+// ScrollPaged turns whole pages: the view moves when the cursor leaves it.
+func ScrollPaged() Scroll { return Scroll{paged: true} }
+
+// Offset is the first visible line of a view h lines high over total lines,
+// moved from offset so the target lines [top, top+height) show as the mode
+// asks.
+func (s Scroll) Offset(offset, top, height, h, total int) int {
+	if s.paged {
+		offset = top / max(1, h) * h
+		if top+height > offset+h {
+			offset = top
+		}
+		return offset
+	}
+	m := min(s.margin, max(0, (h-height)/2))
+	offset = min(offset, top-m)
+	offset = max(offset, top+height-h+m)
+	return max(0, min(offset, total-h))
+}
+
 // rows is the engine of [List] and [Table]: items, optionally grouped into a
 // tree, shown as rows with a cursor and, with Multi, checkboxes. Checked
 // state belongs to the item, so all rows of an item share it.
@@ -118,6 +154,7 @@ type rows[E any, T any] struct {
 	multi      bool
 	id         func(T) string
 	onActivate func(c *kit.Ctx, items []T) tea.Cmd
+	scrolling  Scroll
 
 	// flatGroups draws no tree lines: items stay unindented and the highlight
 	// of group rows spans the width (tables)
@@ -176,6 +213,10 @@ func (r *rows[E, T]) OnActivate(fn func(c *kit.Ctx, items []T) tea.Cmd) *E {
 	r.onActivate = fn
 	return r.self
 }
+
+// Scroll sets where the cursor stays when not all rows fit (default
+// [ScrollEdge]).
+func (r *rows[E, T]) Scroll(s Scroll) *E { r.scrolling = s; return r.self }
 
 // Disable disables or enables the rows, like setting Disabled.
 func (r *rows[E, T]) Disable(on bool) *E { r.Disabled = on; return r.self }
@@ -639,9 +680,7 @@ func (r *rows[E, T]) lines(c *kit.Ctx, w, h int, body func(i, tw int) string) []
 // scroll moves the offset so the cursor is within h rows.
 func (r *rows[E, T]) scroll(h int) {
 	r.height = h
-	r.offset = min(r.offset, r.cursor)
-	r.offset = max(r.offset, r.cursor-h+1)
-	r.offset = max(0, min(r.offset, len(r.flat)-h))
+	r.offset = r.scrolling.Offset(r.offset, r.cursor, 1, h, len(r.flat))
 }
 
 // groupText draws the fold mark and title of g; flat groups fill tw.

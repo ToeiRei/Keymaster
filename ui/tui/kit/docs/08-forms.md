@@ -109,7 +109,9 @@ what a popup needs, since popups size to their content.
 
 Each row is as tall as its tallest element (labels above inputs make inputs
 two lines). When the rows do not fit, the form scrolls to keep the focused
-element's row visible.
+element's row visible. `.Scroll(mode)` takes the same modes as List and Table
+(see [Scrolling](07-widgets-and-keys.md#scrolling)): `widget.ScrollEdge()`
+(default), `ScrollMargin(n)`, `ScrollCenter()` or `ScrollPaged()`.
 
 ## Focus and keys
 
@@ -126,7 +128,10 @@ Form-wide keys:
 | each enabled button's `Keys` | press that button, from anywhere in the form (*global* bindings) |
 
 Elements add their own keys, typically arrows to move between elements (see
-the element table). Clicking a focusable element focuses it.
+the element table). Clicking a focusable element focuses it. The mouse
+wheel moves focus like `tab` and `shift+tab`, but stops at the ends: it
+neither wraps nor calls `OnEdge`, so an outer view can scroll on. A focused
+`Number` under the pointer takes the wheel for itself.
 
 With **`OnEdge`** set, moving past the last or first element calls
 `OnEdge(c, form.Next)` or `OnEdge(c, form.Prev)` instead of wrapping. A toolbar
@@ -247,6 +252,7 @@ is a field, so it can be toggled at runtime.
 | `OnEdge`         | runs at the form's ends instead of wrapping, e.g. to leave a toolbar                                                     |
 | `ResetToInitial` | reset restores the initial data (default `true`) instead of zero values                                                  |
 | `Align`          | default row alignment (default `Stretch`)                                                                                |
+| `Scroll`         | where the focused row stays when not all rows fit (default `widget.ScrollEdge()`)                                        |
 | `Compact`        | size to content (for popups)                                                                                             |
 | `WindowTitle`    | `fmt.Stringer` used as window title (`Titled`)                                                                           |
 | `Disabled`       | field: disables the whole form (see [Disabling](#disabling))                                                             |
@@ -325,7 +331,7 @@ and `Disable` are listed below the table.
 | `NewParsed[T](parse, format)`            | `T`          | unless `Disabled` | as `Text`; `Allow` filters characters                                                                   |
 | `NewIPv4`                                | `netip.Addr` | unless `Disabled` | template `ddd.ddd.ddd.ddd`, parts may be typed short                                                    |
 | `NewIP`, `NewIPv6`                       | `netip.Addr` | unless `Disabled` | as `Text`, only address characters                                                                      |
-| `NewNumber`                              | `int`        | unless `Disabled` | as `Text`, digits and `-`; `shift+↑`/`shift+↓` and the wheel step                                       |
+| `NewNumber`                              | `int`        | unless `Disabled` | as `Text`, digits and `-`; `shift+↑`/`shift+↓` and the wheel (when focused) step                        |
 | `NewRadio[T](options, format)`           | `T`          | unless `Disabled` | arrows along the options select, at the ends they leave; click selects                                  |
 | `NewSelect[T](options, format)`          | `T`          | unless `Disabled` | `←`/`→` cycle; `↑`/`↓`/`enter` next/prev (hidden); click on `◂`/`▸`                                     |
 | `NewCheckGroup[T](options, format)`      | `[]T`        | unless `Disabled` | arrows along move, at the ends they leave; `space`/`enter` toggle; click toggles                        |
@@ -449,7 +455,7 @@ The value is zero while the text is empty; a parse error fails with
 `netip.Addr` and accept only address characters.
 
 `Number` is a `Parsed[int]`: digits and `-`, `shift+↑`/`shift+↓` or the
-wheel step by `Step` (default 1). `.Range(min, max)` keeps steps inside the
+wheel (only while focused) step by `Step` (default 1). `.Range(min, max)` keeps steps inside the
 range and fails other values with "must be between min and max". It takes
 any integer from the data and maps back onto any integer field. Unlike the
 other typed elements it shows `0` instead of leaving it empty; `Required`

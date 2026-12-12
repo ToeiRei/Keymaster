@@ -128,7 +128,7 @@ func (n *Number) Bindings(c *kit.Ctx) []kit.Binding {
 }
 
 func (n *Number) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
-	if ev.Kind != kit.MouseWheel {
+	if ev.Kind != kit.MouseWheel || !c.Focused() {
 		return false, nil
 	}
 	switch ev.Button {

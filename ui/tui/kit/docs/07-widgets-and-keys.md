@@ -127,6 +127,7 @@ Two independent switches give the modes:
 | `ID(fn)`                          | optional; keeps checks and the cursor item across `SetItems`     |
 | `Groups(levels...)`               | group levels, outermost first (see below)                        |
 | `Disable(on)`                     | like setting `Disabled`                                          |
+| `Scroll(mode)`                    | where the cursor stays when not all rows fit (see below)         |
 | `Current()`, `SetCursor(i)`       | the item under the cursor (`false` on a group row), move to item |
 | `Checked()`, `CheckedCount()`     | checked items, each once, in tree order                          |
 | `IsChecked`, `SetChecked`         | read or set one item by index                                    |
@@ -134,8 +135,8 @@ Two independent switches give the modes:
 | `SetCollapsed(on, path...)`       | collapse a group by its keys, one per level                      |
 | `Label` (List), `Columns` (Table) | what a row shows                                                 |
 
-`Multi`, `OnActivate`, `ID`, `Groups` and `Disable` are chain methods that
-return the `*List` or `*Table`:
+`Multi`, `OnActivate`, `ID`, `Groups`, `Scroll` and `Disable` are chain
+methods that return the `*List` or `*Table`:
 
 ```go
 t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)
@@ -148,6 +149,25 @@ Keys: `↑`/`k`, `↓`/`j`; hidden: `b`/`pgup`, `f`/`pgdown`/`space` (one page,
 `space` only without `Multi`), `g`/`home`, `G`/`end`. The wheel moves the
 cursor. Without `OnActivate`, `enter` and a click on an item only move the
 cursor, so a page can bind `enter` itself (see `ui/tui/next/crud`).
+
+### Scrolling
+
+Only the visible rows are drawn. When there are more rows than lines, the
+scroll mode decides where the cursor stays:
+
+| Mode              | Effect                                                              |
+| ----------------- | ------------------------------------------------------------------- |
+| `ScrollEdge()`    | default: scroll as little as possible, the cursor stops at the edge |
+| `ScrollMargin(n)` | keep `n` rows above and below the cursor visible                    |
+| `ScrollCenter()`  | keep the cursor in the middle, except near the ends                 |
+| `ScrollPaged()`   | turn whole pages when the cursor leaves the view                    |
+
+```go
+widget.NewList(items, label, open).Scroll(widget.ScrollCenter())
+```
+
+A margin larger than half the height centres the cursor. The mode can be
+changed at any time; the multiselect demo cycles them with `ctrl+o`.
 
 ### Multiselect
 

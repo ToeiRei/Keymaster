@@ -14,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget"
 )
 
 // Form holds rows of elements. T models the data (see package doc).
@@ -32,6 +33,7 @@ type Form[T any] struct {
 	resetToInitial bool
 	align          Align
 	compact        bool
+	scrolling      widget.Scroll
 
 	initial T
 	rows    []*row
@@ -51,6 +53,9 @@ var _ kit.FocusSetter = (*Form[any])(nil)
 
 // [Form] implements [kit.Keyed]
 var _ kit.Keyed = (*Form[any])(nil)
+
+// [Form] implements [kit.MouseHandler]
+var _ kit.MouseHandler = (*Form[any])(nil)
 
 // [Form] implements [kit.Titled]
 var _ kit.Titled = (*Form[any])(nil)
@@ -185,6 +190,10 @@ func (f *Form[T]) ResetToInitial(on bool) *Form[T] { f.resetToInitial = on; retu
 
 // Align is the alignment of rows that set none (default Stretch).
 func (f *Form[T]) Align(a Align) *Form[T] { f.align = a; return f }
+
+// Scroll sets where the focused row stays when not all rows fit (default
+// [widget.ScrollEdge]).
+func (f *Form[T]) Scroll(s widget.Scroll) *Form[T] { f.scrolling = s; return f }
 
 // Compact sizes the form to its content instead of the granted width, as
 // popups need.

@@ -43,6 +43,23 @@ func (f *Form[T]) Bindings(c *kit.Ctx) []kit.Binding {
 	return bs
 }
 
+// HandleMouse moves focus with the wheel like tab and shift+tab, but stops
+// at the ends, so an outer view can scroll on.
+func (f *Form[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
+	if ev.Kind != kit.MouseWheel {
+		return false, nil
+	}
+	d := 1
+	if ev.Button == tea.MouseWheelUp {
+		d = -1
+	}
+	if f.atEdge(d) {
+		return false, nil
+	}
+	f.focus(f.step(f.active, d))
+	return true, nil
+}
+
 // FocusFirst focuses the first focusable element.
 func (f *Form[T]) FocusFirst() { f.active = f.step(-1, 1) }
 

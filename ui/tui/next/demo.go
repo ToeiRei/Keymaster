@@ -265,9 +265,21 @@ func nameContains(d demoNameFilter) (string, func(demoRecord) bool, error) {
 	return "name ~ " + text, match, nil
 }
 
-// demoMulti shows a multiselect List with its selection below.
+// demoMulti shows a multiselect List with its selection below; ctrl+o
+// cycles the scroll modes.
 type demoMulti struct {
-	list *widget.List[string]
+	list   *widget.List[string]
+	scroll int
+}
+
+var demoScrolls = []struct {
+	name   string
+	scroll widget.Scroll
+}{
+	{"edge", widget.ScrollEdge()},
+	{"margin 3", widget.ScrollMargin(3)},
+	{"center", widget.ScrollCenter()},
+	{"paged", widget.ScrollPaged()},
 }
 
 // [demoMulti] implements [kit.Component]
@@ -287,16 +299,25 @@ func newDemoMulti() *demoMulti {
 	for i := range items {
 		items[i] = fmt.Sprintf("Item %02d", i+1)
 	}
-	return &demoMulti{widget.NewList(items, identity, func(c *kit.Ctx, sel []string) tea.Cmd {
+	return &demoMulti{list: widget.NewList(items, identity, func(c *kit.Ctx, sel []string) tea.Cmd {
 		return notify(c, message.Info, "Selected: "+strings.Join(sel, ", "))
 	}).Multi(true)}
 }
 
-func (d *demoMulti) Title() string                   { return "Multiselect" }
-func (d *demoMulti) Children() []kit.Component       { return []kit.Component{d.list} }
-func (d *demoMulti) FocusedChild() kit.Component     { return d.list }
-func (d *demoMulti) Bindings(*kit.Ctx) []kit.Binding { return []kit.Binding{popBinding()} }
+func (d *demoMulti) Title() string               { return "Multiselect" }
+func (d *demoMulti) Children() []kit.Component   { return []kit.Component{d.list} }
+func (d *demoMulti) FocusedChild() kit.Component { return d.list }
+
+func (d *demoMulti) Bindings(*kit.Ctx) []kit.Binding {
+	cycle := key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "scroll mode"))
+	return []kit.Binding{popBinding(), {Key: cycle, Do: func(*kit.Ctx) tea.Cmd {
+		d.scroll = (d.scroll + 1) % len(demoScrolls)
+		d.list.Scroll(demoScrolls[d.scroll].scroll)
+		return nil
+	}}}
+}
 
 func (d *demoMulti) Render(c *kit.Ctx, w, h int) string {
-	return renderWithStatus(c, d.list, w, h, fmt.Sprintf("%d selected", d.list.CheckedCount()))
+	status := fmt.Sprintf("%d selected · scroll: %s", d.list.CheckedCount(), demoScrolls[d.scroll].name)
+	return renderWithStatus(c, d.list, w, h, status)
 }
