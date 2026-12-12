@@ -20,7 +20,7 @@ Done:
   Chips, List and Table on one rows engine with checkboxes and groups,
   Spinner, ProgressBar), `theme` (Catppuccin default, Gruvbox, Nord, Solarized,
   Rosé Pine, Tokyo Night, Mono; light/dark),
-  `keys`, `kittest`, `form` (container + elements incl. `Chips`/`Tags`, mapping to tagged structs
+  `keys`, `kittest`, `widget/form` (container + elements incl. `Chips`/`Tags`, mapping to tagged structs
   or string keyed maps).
 - `next`: root (header/content/footer), menu, dashboard, popups `message`,
   `progress`, `choose`, `choice`; `crud` (list page with toolbar, search,

@@ -6,7 +6,7 @@ package next
 import (
 	"testing"
 
-	"github.com/toeirei/keymaster/ui/tui/kit/form"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
 )
 

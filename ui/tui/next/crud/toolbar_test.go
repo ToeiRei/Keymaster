@@ -11,7 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/kit/form"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/ui/tui/next/crud"
 )

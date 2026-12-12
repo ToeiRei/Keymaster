@@ -99,7 +99,7 @@ the old `ui/tui` (v1) to kit.
 | `popup.Open/OpenWithCallback/Close`          | `c.Open`, `kit.OpenFor` + `c.Resolve`, `c.Close`                     |
 | `progresspopup.Open` + `ProgressChan`        | `progress.Open` with `Report`; the result goes to `onDone`           |
 | `messagepopup`, `choicepopup`, `selectpopup` | `message`, `choice`, `choose` (in `ui/tui/next/popups`)              |
-| v1 form helpers (`ui/tui/helpers/form`)      | `kit/form`: `form.New[T](rows...)`, elements, `form.Do(form.Submit)` |
+| v1 form helpers (`ui/tui/helpers/form`)      | `kit/widget/form`: `form.New[T](rows...)`, `form.Do(form.Submit)`    |
 | create interceptors filling a form           | `form.SetValues(c, values)` from a popup inside the form             |
 | `ReloadOnNextFocus`                          | reload in the result callback, or `c.Emit` an event                  |
 | hard-coded `lipgloss.Color`                  | `c.Theme()` styles and palette                                       |

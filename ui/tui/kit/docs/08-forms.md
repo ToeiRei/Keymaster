@@ -1,8 +1,8 @@
 # 8. Forms
 
-Package `kit/form` provides `Form[T]`, a container that lays out input
-elements in rows, moves focus between them and maps their values to and from
-a Go value of type `T`.
+Package `kit/widget/form` provides `Form[T]`, a composite widget: a
+container that lays out input elements in rows, moves focus between them and
+maps their values to and from a Go value of type `T`.
 
 ## A first form
 

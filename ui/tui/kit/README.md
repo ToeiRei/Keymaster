@@ -35,15 +35,15 @@ so the two cannot drift apart.
 
 ## Packages
 
-| Package       | Contents                                                                   |
-| ------------- | -------------------------------------------------------------------------- |
-| `kit`         | `App` runtime, `Ctx`, component interfaces, layers, key and mouse dispatch |
-| `kit/layout`  | `Stack` (fixed/flex/fit/func sizes), `Router` (page stack)                 |
-| `kit/widget`  | `KeyHelp`, `Buttons`, `List`, `Table`, `Spinner`, `ProgressBar`            |
-| `kit/form`    | `Form[T]` and its elements, mapping to tagged structs or maps              |
-| `kit/theme`   | palettes (light/dark), derived styles, one file per built-in theme         |
-| `kit/keys`    | shared key bindings with translated help texts                             |
-| `kit/kittest` | test harness that drives an `App` like a `tea.Program`                     |
+| Package           | Contents                                                                   |
+| ----------------- | -------------------------------------------------------------------------- |
+| `kit`             | `App` runtime, `Ctx`, component interfaces, layers, key and mouse dispatch |
+| `kit/layout`      | `Stack` (fixed/flex/fit/func sizes), `Router` (page stack)                 |
+| `kit/widget`      | `KeyHelp`, `Buttons`, `Chips`, `List`, `Table`, `Spinner`, `ProgressBar`   |
+| `kit/widget/form` | `Form[T]`, a composite widget, and its elements; maps to structs or maps   |
+| `kit/theme`       | palettes (light/dark), derived styles, one file per built-in theme         |
+| `kit/keys`        | shared key bindings with translated help texts                             |
+| `kit/kittest`     | test harness that drives an `App` like a `tea.Program`                     |
 
 ## Documentation
 
