@@ -33,14 +33,14 @@ func leftClick(ev kit.MouseEvent) bool {
 
 // Button runs Press on enter or click. Keys press it from anywhere in the form.
 type Button struct {
-	Label    fmt.Stringer
-	Keys     []key.Binding
-	Disabled bool
-	Press    func(c *kit.Ctx) tea.Cmd
+	Label fmt.Stringer
+	Keys  []key.Binding
+	kit.Disableable
+	Press func(c *kit.Ctx) tea.Cmd
 }
 
 func NewButton(label fmt.Stringer, press func(c *kit.Ctx) tea.Cmd, keys ...key.Binding) *Button {
-	return &Button{label, keys, false, press}
+	return &Button{label, keys, kit.Disableable{}, press}
 }
 
 func (b *Button) Value() any      { return nil }
@@ -84,7 +84,7 @@ func (b *Button) Render(c *kit.Ctx, w, h int) string {
 	st := c.Theme()
 	style := st.Button
 	switch {
-	case b.Disabled:
+	case c.Disabled():
 		style = st.Muted
 	case c.Focused():
 		style = st.ButtonFocused
@@ -95,9 +95,9 @@ func (b *Button) Render(c *kit.Ctx, w, h int) string {
 
 // Checkbox toggles a bool with space, enter or a click.
 type Checkbox struct {
-	Label    fmt.Stringer
-	Disabled bool
-	checked  bool
+	Label fmt.Stringer
+	kit.Disableable
+	checked bool
 }
 
 func NewCheckbox(label fmt.Stringer) *Checkbox { return &Checkbox{Label: label} }
@@ -124,7 +124,7 @@ func (cb *Checkbox) Bindings(c *kit.Ctx) []kit.Binding {
 }
 
 func (cb *Checkbox) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
-	if !leftClick(ev) || cb.Disabled {
+	if !leftClick(ev) {
 		return false, nil
 	}
 	return true, cb.toggle(c)
@@ -191,11 +191,11 @@ func (hv *Hidden) Render(c *kit.Ctx, w, h int) string { return "" }
 // Picker holds a value chosen in a popup. Open receives the current value and
 // calls set with the new one, returning set's command.
 type Picker[T any] struct {
-	Label    fmt.Stringer
-	Disabled bool
-	Open     func(c *kit.Ctx, current T, set func(T) tea.Cmd) tea.Cmd
-	Format   func(T) string
-	value    T
+	Label fmt.Stringer
+	kit.Disableable
+	Open   func(c *kit.Ctx, current T, set func(T) tea.Cmd) tea.Cmd
+	Format func(T) string
+	value  T
 }
 
 func NewPicker[T any](label fmt.Stringer, open func(c *kit.Ctx, current T, set func(T) tea.Cmd) tea.Cmd, format func(T) string) *Picker[T] {

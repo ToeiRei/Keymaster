@@ -21,7 +21,7 @@ import (
 type Chips[T comparable] struct {
 	Label       fmt.Stringer
 	Placeholder fmt.Stringer
-	Disabled    bool
+	kit.Disableable
 	// AddLabel, when set, turns [+] into [ + AddLabel ].
 	AddLabel fmt.Stringer
 	// Add opens a popup and calls add with the picked value; nil hides [+].
@@ -41,6 +41,9 @@ var _ Sizer = (*Chips[int])(nil)
 
 // [Chips] implements [kit.Keyed]
 var _ kit.Keyed = (*Chips[int])(nil)
+
+// [Chips] implements [kit.Disabler]
+var _ kit.Disabler = (*Chips[int])(nil)
 
 // [Chips] implements [kit.MouseHandler]
 var _ kit.MouseHandler = (*Chips[int])(nil)
@@ -189,7 +192,7 @@ func (e *Chips[T]) Bindings(c *kit.Ctx) []kit.Binding {
 }
 
 func (e *Chips[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
-	if !leftClick(ev) || e.Disabled {
+	if !leftClick(ev) {
 		return false, nil
 	}
 	y := ev.Y

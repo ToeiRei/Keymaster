@@ -89,7 +89,7 @@ func update[M interface{ Value() string }](c *kit.Ctx, m *M, msg tea.Msg, fn fun
 type Text struct {
 	Label       fmt.Stringer
 	Placeholder fmt.Stringer
-	Disabled    bool
+	kit.Disableable
 	// OnEnter replaces moving on to the next element.
 	OnEnter func(c *kit.Ctx) tea.Cmd
 	// Width, when set, is the natural width instead of one derived from the
@@ -161,7 +161,7 @@ func inputEdges(in textinput.Model) (atStart, atEnd bool) {
 }
 
 func (t *Text) HandleKey(c *kit.Ctx, k tea.KeyPressMsg) (bool, tea.Cmd) {
-	if t.Disabled || !edits(k, keyMapBindings(t.input.KeyMap)) {
+	if !edits(k, keyMapBindings(t.input.KeyMap)) {
 		return false, nil
 	}
 	return true, update(c, &t.input, k, textinput.Model.Update)
@@ -199,11 +199,11 @@ func inputStyles(st *theme.Styles) textinput.Styles {
 type TextArea struct {
 	Label       fmt.Stringer
 	Placeholder fmt.Stringer
-	Disabled    bool
-	MinHeight   int
-	MaxHeight   int
-	area        textarea.Model
-	styles      *theme.Styles
+	kit.Disableable
+	MinHeight int
+	MaxHeight int
+	area      textarea.Model
+	styles    *theme.Styles
 }
 
 func NewTextArea(label, placeholder fmt.Stringer, minHeight, maxHeight int) *TextArea {
@@ -243,7 +243,7 @@ func (t *TextArea) Bindings(c *kit.Ctx) []kit.Binding {
 }
 
 func (t *TextArea) HandleKey(c *kit.Ctx, k tea.KeyPressMsg) (bool, tea.Cmd) {
-	if t.Disabled || !edits(k, keyMapBindings(t.area.KeyMap)) {
+	if !edits(k, keyMapBindings(t.area.KeyMap)) {
 		return false, nil
 	}
 	return true, update(c, &t.area, k, textarea.Model.Update)

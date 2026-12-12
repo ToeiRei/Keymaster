@@ -325,3 +325,72 @@ func TestArrowsLeaveTextAtItsEdges(t *testing.T) {
 		t.Fatalf("data = %+v", r.data)
 	}
 }
+
+func TestDisabledFormTakesNoInput(t *testing.T) {
+	var r result
+	f := newForm(&r)
+	f.SetInitial(account{"root", "22", false, "g"})
+	f.Disabled = true
+	h := kittest.New(t, f)
+	h.Type("x")
+	h.Press("tab")
+	h.Press("ctrl+s")
+	x, y := find(t, h.View(), "[ ] Active")
+	h.Click(x, y)
+	if r.called != 0 || f.Changed() || f.FocusedChild() != f.Elem("username") {
+		t.Fatalf("disabled form took input: called=%d changed=%v", r.called, f.Changed())
+	}
+	if len(h.App.Help()) != 0 {
+		t.Fatalf("disabled form shows help: %+v", h.App.Help())
+	}
+	if data, _ := f.Get(); data.Username != "root" {
+		t.Fatalf("disabled form lost its data: %+v", data)
+	}
+
+	f.Disabled = false
+	h.Press("end")
+	h.Type("x")
+	if data, _ := f.Get(); data.Username != "rootx" {
+		t.Fatalf("enabled form ignores typing: %+v", data)
+	}
+}
+
+func TestDisabledElementIsSkipped(t *testing.T) {
+	var r result
+	f := newForm(&r)
+	f.SetInitial(account{"root", "22", false, "g"})
+	f.Elem("port").(*form.Text).Disabled = true
+	h := kittest.New(t, f)
+	h.Press("tab")
+	if f.FocusedChild() != f.Elem("active") {
+		t.Fatalf("tab did not skip the disabled field")
+	}
+	x, y := find(t, h.View(), "22")
+	h.Click(x, y)
+	if f.FocusedChild() != f.Elem("active") {
+		t.Fatalf("click focused the disabled field")
+	}
+
+	f.FocusID("username")
+	f.Elem("username").(*form.Text).Disabled = true
+	h.Type("z")
+	h.Press("tab")
+	if f.FocusedChild() != f.Elem("active") {
+		t.Fatalf("tab did not leave the disabled active field")
+	}
+	if data, _ := f.Get(); data.Username != "root" || data.Port != "22" {
+		t.Fatalf("disabled fields changed or lost: %+v", data)
+	}
+}
+
+func find(t *testing.T, view, s string) (int, int) {
+	t.Helper()
+	lines := strings.Split(ansi.Strip(view), "\n")
+	for y, l := range lines {
+		if before, _, ok := strings.Cut(l, s); ok {
+			return ansi.StringWidth(before), y
+		}
+	}
+	t.Fatalf("%q not on screen:\n%s", s, strings.Join(lines, "\n"))
+	return 0, 0
+}

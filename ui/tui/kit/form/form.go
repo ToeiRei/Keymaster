@@ -100,6 +100,8 @@ type Form[T any] struct {
 	Align          Align
 	// Compact sizes the form to its content instead of the granted width.
 	Compact bool
+	// Disabled disables every element; their values stay in Get.
+	kit.Disableable
 
 	initial T
 	rows    []Row

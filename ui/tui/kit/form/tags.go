@@ -24,11 +24,11 @@ import (
 type Tags struct {
 	Label       fmt.Stringer
 	Placeholder fmt.Stringer
-	Disabled    bool
-	chips       widget.Chips[string]
-	input       textinput.Model
-	styles      *theme.Styles
-	onChips     bool
+	kit.Disableable
+	chips   widget.Chips[string]
+	input   textinput.Model
+	styles  *theme.Styles
+	onChips bool
 }
 
 // [Tags] implements [Element]
@@ -48,6 +48,9 @@ var _ kit.Handler = (*Tags)(nil)
 
 // [Tags] implements [kit.Focuser]
 var _ kit.Focuser = (*Tags)(nil)
+
+// [Tags] implements [kit.Disabler]
+var _ kit.Disabler = (*Tags)(nil)
 
 // [Tags] implements [kit.MouseHandler]
 var _ kit.MouseHandler = (*Tags)(nil)
@@ -176,7 +179,7 @@ func (t *Tags) Bindings(c *kit.Ctx) []kit.Binding {
 }
 
 func (t *Tags) HandleKey(c *kit.Ctx, k tea.KeyPressMsg) (bool, tea.Cmd) {
-	if t.Disabled || !edits(k, keyMapBindings(t.input.KeyMap)) {
+	if !edits(k, keyMapBindings(t.input.KeyMap)) {
 		return false, nil
 	}
 	if t.onChips {
@@ -191,7 +194,7 @@ func (t *Tags) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 }
 
 func (t *Tags) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
-	if !leftClick(ev) || t.Disabled {
+	if !leftClick(ev) {
 		return false, nil
 	}
 	y := ev.Y
