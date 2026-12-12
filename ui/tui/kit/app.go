@@ -97,6 +97,9 @@ func Run(root Component, opts ...Option) error {
 func (a *App) Theme() theme.Theme { return a.theme }
 func (a *App) Dark() bool         { return a.dark }
 
+// Size is the window size.
+func (a *App) Size() (w, h int) { return a.width, a.height }
+
 // SetTheme switches the theme; it shows on the next render.
 func (a *App) SetTheme(t theme.Theme) {
 	a.theme = t
@@ -252,14 +255,16 @@ func (a *App) renderPopup(l *layer, w, h int) (string, int, int) {
 	if l.framed {
 		fw, fh = frame.GetHorizontalFrameSize(), frame.GetVerticalFrameSize()
 	}
-	innerW := max(0, w-2*popupMarginX-fw)
-	innerH := max(0, h-2*popupMarginY-fh)
-
-	// measure first, then place for mouse hits
-	content := a.render(l.root, nil, 0, 0, innerW, innerH)
-	cw, ch := lipgloss.Size(content)
-	ow, oh := cw+fw, ch+fh
-	x, y := max(0, (w-ow)/2), max(0, (h-oh)/2)
+	var cw, ch, x, y int
+	if l.fullscreen {
+		cw, ch = max(0, w-fw), max(0, h-fh)
+	} else {
+		innerW := max(0, w-2*popupMarginX-fw)
+		innerH := max(0, h-2*popupMarginY-fh)
+		// measure first, then place for mouse hits
+		cw, ch = lipgloss.Size(a.render(l.root, nil, 0, 0, innerW, innerH))
+		x, y = max(0, (w-cw-fw)/2), max(0, (h-ch-fh)/2)
+	}
 
 	ix, iy := x, y
 	if l.framed {
@@ -267,7 +272,10 @@ func (a *App) renderPopup(l *layer, w, h int) (string, int, int) {
 		iy += frame.GetBorderTopSize() + frame.GetPaddingTop()
 	}
 	a.place(l, ix, iy, cw, ch)
-	content = a.render(l.root, nil, 0, 0, cw, ch)
+	content := a.render(l.root, nil, 0, 0, cw, ch)
+	if l.fullscreen {
+		content = lipgloss.Place(cw, ch, lipgloss.Left, lipgloss.Top, content)
+	}
 	if l.framed {
 		content = frame.Render(content)
 	}

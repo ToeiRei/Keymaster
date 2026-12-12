@@ -466,6 +466,28 @@ func TestModalPopupBlocksMouseBelow(t *testing.T) {
 	}
 }
 
+func TestFullscreenPopupFillsWindow(t *testing.T) {
+	popup := &box{text: "full"}
+	root := &box{text: "root"}
+	root.bindings = func(c *kit.Ctx) []kit.Binding {
+		return []kit.Binding{bind("o", "open", func(c *kit.Ctx) tea.Cmd { c.Open(popup, kit.Fullscreen()); return nil })}
+	}
+	h := kittest.New(t, root)
+	h.Press("o")
+	h.View()
+	if w, ht := popup.ctx.Size(); w != 76 || ht != 22 {
+		t.Fatalf("fullscreen size: %dx%d", w, ht)
+	}
+	// frame at 0,0: border and padding put the content at 2,1
+	h.Click(2, 1)
+	if len(popup.clicks) != 1 || popup.clicks[0].X != 0 || popup.clicks[0].Y != 0 {
+		t.Fatalf("content origin: %+v", popup.clicks)
+	}
+	if w, ht := h.App.Size(); w != 80 || ht != 24 {
+		t.Fatalf("app size: %dx%d", w, ht)
+	}
+}
+
 func closesOnClickOutside(name string) *box {
 	p := &box{text: name}
 	p.bindings = func(c *kit.Ctx) []kit.Binding {

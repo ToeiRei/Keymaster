@@ -15,11 +15,12 @@ tree.
  layer 0   root page          below a modal: dimmed, no input, still runs
 ```
 
-| Property (`kit.LayerOpt`) | Default | Option            | Effect                                                                |
-| ------------------------- | ------- | ----------------- | --------------------------------------------------------------------- |
-| modal                     | yes     | `kit.NonModal()`  | a modal layer takes focus and input; everything below it is dimmed    |
-| framed                    | yes     | `kit.Unframed()`  | draws the themed border and padding (`Styles.Frame`) around the popup |
-| close callback            | none    | `kit.OnClose(fn)` | `fn` runs when the layer closes, however it closed                    |
+| Property (`kit.LayerOpt`) | Default | Option             | Effect                                                                |
+| ------------------------- | ------- | ------------------ | --------------------------------------------------------------------- |
+| modal                     | yes     | `kit.NonModal()`   | a modal layer takes focus and input; everything below it is dimmed    |
+| framed                    | yes     | `kit.Unframed()`   | draws the themed border and padding (`Styles.Frame`) around the popup |
+| close callback            | none    | `kit.OnClose(fn)`  | `fn` runs when the layer closes, however it closed                    |
+| fullscreen                | no      | `kit.Fullscreen()` | the popup fills the whole window instead of fitting its content       |
 
 Input goes to the **topmost modal layer** only. A non-modal layer is drawn on
 top but never takes focus or keys, which suits a toast or a status overlay.
@@ -39,6 +40,9 @@ The runtime sizes popups to their content:
 2. It renders the popup once and measures the result.
 3. It centres a box of exactly that size on the screen and renders the popup
    again at that size, placing it for mouse hits.
+
+A `kit.Fullscreen()` popup skips the measuring: it gets the whole window
+minus the frame and is placed at 0,0. `App.Size()` returns the window size.
 
 A popup's `Render` should therefore return only the size it needs, not pad
 itself to the offered `w`/`h`. If it needs a minimum width, it should enforce

@@ -13,13 +13,14 @@ import (
 type LayerID uint64
 
 type layer struct {
-	id      LayerID
-	root    Component
-	node    *node
-	owner   ID
-	modal   bool
-	framed  bool
-	onClose func(result any, resolved bool) tea.Cmd
+	id         LayerID
+	root       Component
+	node       *node
+	owner      ID
+	modal      bool
+	framed     bool
+	fullscreen bool
+	onClose    func(result any, resolved bool) tea.Cmd
 }
 
 type LayerOpt func(l *layer)
@@ -29,6 +30,9 @@ func NonModal() LayerOpt { return func(l *layer) { l.modal = false } }
 
 // Unframed layers are drawn without the themed popup frame.
 func Unframed() LayerOpt { return func(l *layer) { l.framed = false } }
+
+// Fullscreen layers fill the whole window instead of fitting their content.
+func Fullscreen() LayerOpt { return func(l *layer) { l.fullscreen = true } }
 
 // OnClose runs when the layer closes, resolved or not.
 func OnClose(fn func() tea.Cmd) LayerOpt {
