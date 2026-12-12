@@ -15,38 +15,23 @@ const mapTag string = "form"
 // contributes its "form"-tagged fields, a string keyed map its entries.
 func mapFrom(input any) (map[string]any, error) {
 	v := reflect.Indirect(reflect.ValueOf(input))
-
 	switch v.Kind() {
 	case reflect.Struct:
-		t := v.Type()
 		result := make(map[string]any)
-
-		for i := range t.NumField() {
-			field := t.Field(i)
-
-			if field.PkgPath != "" {
-				continue
+		for field, fv := range v.Fields() {
+			if tag, ok := field.Tag.Lookup(mapTag); ok && field.IsExported() {
+				result[tag] = fv.Interface()
 			}
-
-			tagValue, ok := field.Tag.Lookup(mapTag)
-			if !ok {
-				continue
-			}
-
-			result[tagValue] = v.Field(i).Interface()
 		}
-
 		return result, nil
 	case reflect.Map:
 		if v.Type().Key().Kind() != reflect.String {
 			return nil, errors.New("mapFrom requires a map with string keys")
 		}
-
 		result := make(map[string]any, v.Len())
-		for iter := v.MapRange(); iter.Next(); {
-			result[iter.Key().String()] = iter.Value().Interface()
+		for key, value := range v.Seq2() {
+			result[key.String()] = value.Interface()
 		}
-
 		return result, nil
 	default:
 		return nil, errors.New("mapFrom requires a struct or a string keyed map, or a pointer to one")
@@ -56,55 +41,35 @@ func mapFrom(input any) (map[string]any, error) {
 // mapTo is the inverse of [mapFrom]. Values that fit no field or key are
 // dropped, as are valueless elements (buttons, labels, ...) reporting nil.
 func mapTo[T any](input map[string]any, result *T) error {
-	resultV := reflect.Indirect(reflect.ValueOf(result))
-
-	switch resultV.Kind() {
+	v := reflect.Indirect(reflect.ValueOf(result))
+	switch v.Kind() {
 	case reflect.Struct:
-		resultT := resultV.Type()
-
-		for i := range resultT.NumField() {
-			resultF := resultT.Field(i)
-			resultFV := resultV.Field(i)
-
-			if !resultFV.CanSet() {
+		for field, fv := range v.Fields() {
+			tag, ok := field.Tag.Lookup(mapTag)
+			if !ok || !fv.CanSet() {
 				continue
 			}
-
-			tagValue, ok := resultF.Tag.Lookup(mapTag)
-			if !ok {
-				continue
-			}
-
-			inputValue, ok := input[tagValue]
-			if !ok {
-				continue
-			}
-
-			if inputValueV, ok := convertTo(inputValue, resultFV.Type()); ok {
-				resultFV.Set(inputValueV)
+			if x, ok := convertTo(input[tag], fv.Type()); ok {
+				fv.Set(x)
 			}
 		}
-
 		return nil
 	case reflect.Map:
-		resultT := resultV.Type()
-		if resultT.Key().Kind() != reflect.String {
+		t := v.Type()
+		if t.Key().Kind() != reflect.String {
 			return errors.New("mapTo requires a map with string keys")
 		}
-
-		if resultV.IsNil() {
-			if !resultV.CanSet() {
+		if v.IsNil() {
+			if !v.CanSet() {
 				return errors.New("mapTo cannot allocate the target map")
 			}
-			resultV.Set(reflect.MakeMapWithSize(resultT, len(input)))
+			v.Set(reflect.MakeMapWithSize(t, len(input)))
 		}
-
-		for key, inputValue := range input {
-			if inputValueV, ok := convertTo(inputValue, resultT.Elem()); ok {
-				resultV.SetMapIndex(reflect.ValueOf(key).Convert(resultT.Key()), inputValueV)
+		for key, value := range input {
+			if x, ok := convertTo(value, t.Elem()); ok {
+				v.SetMapIndex(reflect.ValueOf(key).Convert(t.Key()), x)
 			}
 		}
-
 		return nil
 	default:
 		return errors.New("mapTo requires a pointer to a struct or a string keyed map")

@@ -11,8 +11,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/choose"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
 )
@@ -63,19 +63,19 @@ func FlagFilter[R any](label fmt.Stringer, match func(R) bool) Filter[R] {
 
 // FormFilter asks for data D in a form popup; build turns it into the chip
 // text and the match, or an error shown to the user.
-func FormFilter[R, D any](label fmt.Stringer, rows func() []form.Row, build func(D) (chip string, match func(R) bool, err error)) Filter[R] {
+func FormFilter[R, D any](label fmt.Stringer, rows func() []form.Part, build func(D) (chip string, match func(R) bool, err error)) Filter[R] {
 	return Filter[R]{Label: label, configure: func(c *kit.Ctx, current any, done func(any, string, func(R) bool) tea.Cmd) tea.Cmd {
-		f := form.New[D](append(rows(), form.Line(
-			form.F("_cancel", form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel())),
-			form.F("_apply", form.NewButton(i18n.Text("crud.btn_apply"), form.Do(form.Submit), keys.Save())),
+		f := form.New[D](append(rows(), form.Row(
+			form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
+			form.NewButton(i18n.Text("crud.btn_apply"), form.Do(form.Submit), keys.Save()),
 		))...)
 		if d, ok := current.(D); ok {
 			f.SetInitial(d)
 		}
-		f.WindowTitle = label
-		f.Compact = true
-		f.OnCancel = func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }
-		f.OnSubmit = func(c *kit.Ctx, d D, err error) tea.Cmd {
+		f.WindowTitle(label)
+		f.Compact()
+		f.OnCancel(func(c *kit.Ctx) tea.Cmd { c.Close(); return nil })
+		f.OnSubmit(func(c *kit.Ctx, d D, err error) tea.Cmd {
 			var chip string
 			var match func(R) bool
 			if err == nil {
@@ -87,7 +87,7 @@ func FormFilter[R, D any](label fmt.Stringer, rows func() []form.Row, build func
 			}
 			c.Close()
 			return done(d, chip, match)
-		}
+		})
 		c.Open(f)
 		return nil
 	}}
@@ -142,8 +142,13 @@ type barButton struct {
 // [barButton] implements [form.Element]
 var _ form.Element = (*barButton)(nil)
 
+// [barButton] implements [form.Part]
+var _ form.Part = (*barButton)(nil)
+
 // [barButton] implements [form.Sizer]
 var _ form.Sizer = (*barButton)(nil)
+
+func (b *barButton) Elements() []form.Element { return []form.Element{b} }
 
 func (b *barButton) Focusable() bool { return !*b.hidden && b.Button.Focusable() }
 
@@ -163,8 +168,8 @@ func (b *barButton) Render(c *kit.Ctx, w, h int) string {
 
 // buildBar returns nil when there is nothing to put in the toolbar.
 func (l *List[R, C, U, ID]) buildBar() *form.Form[map[string]any] {
-	var fields []form.Field
-	for i, o := range l.ops {
+	var buttons, rest []form.Element
+	for _, o := range l.ops {
 		if o.label == nil {
 			continue
 		}
@@ -173,33 +178,25 @@ func (l *List[R, C, U, ID]) buildBar() *form.Form[map[string]any] {
 		press := func(c *kit.Ctx) tea.Cmd { l.onBar = false; return do(c) }
 		b := &barButton{form.NewButton(o.label, press), &l.compact}
 		l.buttons = append(l.buttons, b)
-		fields = append(fields, form.F(fmt.Sprintf("op.%d", i), b))
+		buttons = append(buttons, b)
 	}
-	group := len(fields)
 	if l.cfg.Search {
-		l.search = form.NewText(nil, i18n.Text("crud.search_placeholder"))
-		l.search.OnEnter = l.toTable
-		l.search.Width = 16
-		fields = append(fields, form.F("search", l.search))
+		l.search = form.NewText("search", nil).
+			Placeholder(i18n.Text("crud.search_placeholder")).OnEnter(l.toTable).Width(16)
+		rest = append(rest, l.search)
 	}
 	if len(l.cfg.Filters) > 0 {
-		l.filters = form.NewChips(nil, func(a *active[R]) string { return a.chip }, l.addFilter)
-		l.filters.AddLabel = i18n.Text("crud.add_filter")
-		l.filters.Edit = l.editFilter
-		fields = append(fields, form.F("filters", l.filters))
+		l.filters = form.NewChips("filters", nil, func(a *active[R]) string { return a.chip }, l.addFilter).
+			AddLabel(i18n.Text("crud.add_filter")).Edit(l.editFilter)
+		rest = append(rest, l.filters)
 	}
-	if len(fields) == 0 {
+	if len(buttons)+len(rest) == 0 {
 		return nil
 	}
-	if group < len(fields) {
-		// search and filters wrap together, below the buttons
-		fields[group] = fields[group].Grouped()
-	}
-	bar := form.New[map[string]any](form.Line(fields...).Wrapping())
-	bar.Align = form.Left
-	bar.OnChange = func(*kit.Ctx) tea.Cmd { l.refilter(); return nil }
-	bar.OnEdge = func(c *kit.Ctx, _ form.Action) tea.Cmd { return l.toTable(c) }
-	return bar
+	// search and filters wrap together, below the buttons
+	return form.New[map[string]any](form.Row(buttons...).Group(rest...).Left().Wrapping()).
+		OnChange(func(*kit.Ctx) tea.Cmd { l.refilter(); return nil }).
+		OnEdge(func(c *kit.Ctx, _ form.Action) tea.Cmd { return l.toTable(c) })
 }
 
 func rowWidth(widths ...int) int {

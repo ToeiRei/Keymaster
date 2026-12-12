@@ -4,12 +4,11 @@
 package form
 
 import (
+	"slices"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/layout"
 )
 
@@ -17,44 +16,6 @@ const (
 	gap          = 1
 	defaultWidth = 20
 )
-
-func (f *Form[T]) Children() []kit.Component {
-	cs := make([]kit.Component, len(f.fields))
-	for i, fd := range f.fields {
-		cs[i] = fd.Elem
-	}
-	return cs
-}
-
-func (f *Form[T]) FocusedChild() kit.Component {
-	if f.active < 0 || f.active >= len(f.fields) {
-		return nil
-	}
-	return f.fields[f.active].Elem
-}
-
-func (f *Form[T]) FocusChild(child kit.Component) bool {
-	for i, fd := range f.fields {
-		if kit.Component(fd.Elem) == child && fd.Elem.Focusable() {
-			f.active = i
-			return true
-		}
-	}
-	return false
-}
-
-func (f *Form[T]) Bindings(c *kit.Ctx) []kit.Binding {
-	bs := []kit.Binding{
-		{Key: keys.Next(), Do: func(c *kit.Ctx) tea.Cmd { return f.move(c, 1) }},
-		{Key: keys.Prev(), Do: func(c *kit.Ctx) tea.Cmd { return f.move(c, -1) }},
-	}
-	for _, fd := range f.fields {
-		if g, ok := fd.Elem.(Global); ok {
-			bs = append(bs, g.GlobalBindings()...)
-		}
-	}
-	return bs
-}
 
 func natural(e Element, fallback int) int {
 	if s, ok := e.(Sizer); ok {
@@ -67,37 +28,33 @@ func natural(e Element, fallback int) int {
 func (f *Form[T]) NaturalWidth() int {
 	width := 0
 	for _, r := range f.rows {
-		rw := gap * max(0, len(r.Fields)-1)
-		for _, fd := range r.Fields {
-			rw += natural(fd.Elem, defaultWidth)
-		}
-		width = max(width, rw)
+		width = max(width, span(r.elems))
 	}
 	return width
 }
 
-func (f *Form[T]) align(r Row) Align {
-	if r.Align != nil {
-		return *r.Align
+func (f *Form[T]) rowAlign(r *row) Align {
+	if r.align != nil {
+		return *r.align
 	}
-	return f.Align
+	return f.align
 }
 
 // layoutRow returns x offset and width per field. Fields with a natural
 // width of 0 are hidden.
-func (f *Form[T]) layoutRow(c *kit.Ctx, r Row, w int) (xs, ws []int) {
-	align := f.align(r)
+func (f *Form[T]) layoutRow(c *kit.Ctx, r *row, w int) (xs, ws []int) {
+	align := f.rowAlign(r)
 	s := layout.Stack{Axis: layout.Horizontal, Gap: gap, Justify: justify[align]}
-	for _, fd := range r.Fields {
+	for _, e := range r.elems {
 		size := layout.Flex(1).Shrink()
-		if sz, ok := fd.Elem.(Sizer); ok {
+		if sz, ok := e.(Sizer); ok {
 			nat := sz.NaturalWidth()
 			size = layout.Fixed(nat).Shrink()
 			if align == Stretch && nat > 0 {
 				size = size.Grow(1)
 			}
 		}
-		s.Items = append(s.Items, layout.Item{Comp: fd.Elem, Size: size})
+		s.Items = append(s.Items, layout.Item{Comp: e, Size: size})
 	}
 	return s.Layout(c, w, 1)
 }
@@ -111,106 +68,122 @@ var justify = map[Align]layout.Justify{
 }
 
 // lines splits wrapping rows that do not fit into w into several rows.
-func (f *Form[T]) lines(w int) []Row {
-	rows := make([]Row, 0, len(f.rows))
+func (f *Form[T]) lines(w int) []*row {
+	rows := make([]*row, 0, len(f.rows))
 	for _, r := range f.rows {
-		if !r.Wrap {
+		if r.wrap {
+			rows = append(rows, r.wrapped(w)...)
+		} else {
 			rows = append(rows, r)
-			continue
 		}
-		line := Row{Align: r.Align}
-		width := 0
-		for i, fd := range r.Fields {
-			nat := natural(fd.Elem, defaultWidth)
-			if fd.Group {
-				// the whole group, so it moves to a new line together
-				nat = 0
-				for j, g := range r.Fields[i:] {
-					if j > 0 && g.Group {
-						break
-					}
-					if n := natural(g.Elem, defaultWidth); n > 0 {
-						nat += n + gap
-					}
-				}
-				nat = max(0, nat-gap)
-			}
-			if len(line.Fields) > 0 && nat > 0 && width+gap+nat > w {
-				rows = append(rows, line)
-				line = Row{Align: r.Align}
-				width = 0
-			}
-			line.Fields = append(line.Fields, fd)
-			if n := natural(fd.Elem, defaultWidth); n > 0 {
-				if width > 0 {
-					width += gap
-				}
-				width += n
-			}
-		}
-		rows = append(rows, line)
 	}
 	return rows
 }
 
+// wrapped splits r into lines that fit into w, moving a group to a new line
+// as a whole.
+func (r *row) wrapped(w int) []*row {
+	var lines []*row
+	line := &row{align: r.align}
+	for i, e := range r.elems {
+		need := natural(e, defaultWidth)
+		if r.group[i] {
+			need = span(r.elems[i:r.groupEnd(i)])
+		}
+		if len(line.elems) > 0 && need > 0 && span(line.elems)+gap+need > w {
+			lines = append(lines, line)
+			line = &row{align: r.align}
+		}
+		line.elems = append(line.elems, e)
+	}
+	return append(lines, line)
+}
+
+// groupEnd is the index after the group starting at i.
+func (r *row) groupEnd(i int) int {
+	end := i + 1
+	for end < len(r.elems) && !r.group[end] {
+		end++
+	}
+	return end
+}
+
+// span is the width of elems side by side; hidden ones take no gap.
+func span(elems []Element) int {
+	width := -gap
+	for _, e := range elems {
+		if n := natural(e, defaultWidth); n > 0 {
+			width += n + gap
+		}
+	}
+	return max(0, width)
+}
+
+// placed is a row laid out: x offset and width per element, its first line
+// and its height.
+type placed struct {
+	*row
+	xs, ws      []int
+	top, height int
+}
+
 func (f *Form[T]) Render(c *kit.Ctx, w, h int) string {
-	if f.Compact {
+	if f.compact {
 		w = min(w, f.NaturalWidth())
 	}
-	rows := f.lines(w)
-
-	// measure rows
-	xs := make([][]int, len(rows))
-	ws := make([][]int, len(rows))
-	heights := make([]int, len(rows))
-	tops := make([]int, 0, len(rows))
-	activeRow, total := 0, 0
-	for ri, r := range rows {
-		xs[ri], ws[ri] = f.layoutRow(c, r, w)
-		for i, fd := range r.Fields {
-			if view := c.Render(fd.Elem, ws[ri][i], max(h, 1)); view != "" {
-				heights[ri] = max(heights[ri], lipgloss.Height(view))
-			}
-			if f.active >= 0 && fd.Elem == f.fields[f.active].Elem {
-				activeRow = ri
-			}
-		}
-		tops = append(tops, total)
-		total += heights[ri]
-	}
-
-	// keep the active row visible
-	if len(rows) > 0 {
-		top, bottom := tops[activeRow], tops[activeRow]+heights[activeRow]
-		if top < f.offset {
-			f.offset = top
-		}
-		if bottom > f.offset+h {
-			f.offset = bottom - h
-		}
-	}
-	f.offset = max(0, min(f.offset, total-h))
-
+	rows, total := f.measure(c, w, h)
+	f.scroll(rows, total, h)
 	lines := make([]string, 0, len(rows))
-	for ri, r := range rows {
-		y := tops[ri] - f.offset
-		if heights[ri] == 0 || y < 0 || y >= h {
+	for _, r := range rows {
+		y := r.top - f.offset
+		if r.height == 0 || y < 0 || y >= h {
 			continue
 		}
-		rh := min(heights[ri], h-y)
-
-		var parts []string
-		cursor := 0
-		for i, fd := range r.Fields {
-			if pad := xs[ri][i] - cursor; pad > 0 {
-				parts = append(parts, strings.Repeat(" ", pad))
-			}
-			view := c.RenderAt(fd.Elem, xs[ri][i], y, ws[ri][i], rh)
-			parts = append(parts, lipgloss.NewStyle().Width(ws[ri][i]).Render(view))
-			cursor = xs[ri][i] + ws[ri][i]
-		}
-
-		lines = append(lines, lipgloss.NewStyle().MaxHeight(rh).Render(lipgloss.JoinHorizontal(lipgloss.Top, parts...)))
+		lines = append(lines, drawRow(c, r, y, min(r.height, h-y)))
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+}
+
+// measure lays out the lines at width w; a row is as tall as its tallest
+// element.
+func (f *Form[T]) measure(c *kit.Ctx, w, h int) (rows []placed, total int) {
+	for _, r := range f.lines(w) {
+		p := placed{row: r, top: total}
+		p.xs, p.ws = f.layoutRow(c, r, w)
+		for i, e := range r.elems {
+			if view := c.Render(e, p.ws[i], max(h, 1)); view != "" {
+				p.height = max(p.height, lipgloss.Height(view))
+			}
+		}
+		rows = append(rows, p)
+		total += p.height
+	}
+	return rows, total
+}
+
+// scroll moves offset so the active row is visible, within the content.
+func (f *Form[T]) scroll(rows []placed, total, h int) {
+	if len(rows) > 0 {
+		active := f.current()
+		i := slices.IndexFunc(rows, func(r placed) bool { return slices.Contains(r.elems, active) })
+		r := rows[max(0, i)]
+		f.offset = min(f.offset, r.top)
+		f.offset = max(f.offset, r.top+r.height-h)
+	}
+	f.offset = max(0, min(f.offset, total-h))
+}
+
+// drawRow draws r at line y, cut to height h.
+func drawRow(c *kit.Ctx, r placed, y, h int) string {
+	var parts []string
+	cursor := 0
+	for i, e := range r.elems {
+		x, w := r.xs[i], r.ws[i]
+		if pad := x - cursor; pad > 0 {
+			parts = append(parts, strings.Repeat(" ", pad))
+		}
+		parts = append(parts, lipgloss.NewStyle().Width(w).Render(c.RenderAt(e, x, y, w, h)))
+		cursor = x + w
+	}
+	return lipgloss.NewStyle().MaxHeight(h).Render(lipgloss.JoinHorizontal(lipgloss.Top, parts...))
 }

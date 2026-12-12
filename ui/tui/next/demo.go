@@ -16,10 +16,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/next/crud"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/choose"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
@@ -43,13 +43,13 @@ type demoNameFilter struct {
 	Text string `form:"text"`
 }
 
-func demoRows() []form.Row {
+func demoRows() []form.Part {
 	colors := []string{"red", "green", "blue"}
-	return []form.Row{
-		form.Item("name", form.NewText(i18n.RawText("Name"), i18n.RawText("required"))),
-		form.Item("secret", form.NewText(i18n.RawText("Secret"), i18n.RawText("masked")).Password()),
-		form.Item("notes", form.NewTextArea(i18n.RawText("Notes"), i18n.RawText("several lines"), 2, 5)),
-		form.Item("color", form.NewPicker(i18n.RawText("Color"), func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
+	return []form.Part{
+		form.NewText("name", i18n.RawText("Name")).Placeholder(i18n.RawText("required")),
+		form.NewText("secret", i18n.RawText("Secret")).Placeholder(i18n.RawText("masked")).Password(),
+		form.NewTextArea("notes", i18n.RawText("Notes")).Placeholder(i18n.RawText("several lines")).Lines(2, 5),
+		form.NewPicker("color", i18n.RawText("Color"), func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
 			choose.Open(c, i18n.RawText("Color"), colors, func(s string) string { return s }, slices.Index(colors, current),
 				set)
 			return nil
@@ -58,10 +58,10 @@ func demoRows() []form.Row {
 				return i18n.T("crud.none")
 			}
 			return s
-		})),
-		form.Item("enabled", form.NewCheckbox(i18n.RawText("Enabled"))),
-		form.Item("labels", form.NewTags(i18n.RawText("Labels"), i18n.RawText("type, enter adds"))),
-		form.Item("friends", demoFriendChips()),
+		}),
+		form.NewCheckbox("enabled", i18n.RawText("Enabled")),
+		form.NewTags("labels", i18n.RawText("Labels")).Placeholder(i18n.RawText("type, enter adds")),
+		demoFriendChips(),
 	}
 }
 
@@ -69,7 +69,7 @@ func demoFriendChips() *form.Chips[int] {
 	name := func(i int) string { return demoFriends[i] }
 	// Add gets the current values, so the list offers only the others;
 	// without Edit, enter on a chip removes it
-	return form.NewChips(i18n.RawText("Friends"), name, func(c *kit.Ctx, current []int, add func(int) tea.Cmd) tea.Cmd {
+	return form.NewChips("friends", i18n.RawText("Friends"), name, func(c *kit.Ctx, current []int, add func(int) tea.Cmd) tea.Cmd {
 		var left []int
 		for i := range demoFriends {
 			if !slices.Contains(current, i) {
@@ -86,15 +86,15 @@ func demoFriendChips() *form.Chips[int] {
 }
 
 func openDemoForm(c *kit.Ctx) {
-	f := form.New[demoData](append(demoRows(), form.Line(
-		form.F("_cancel", form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel())),
-		form.F("_submit", form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save())),
+	f := form.New[demoData](append(demoRows(), form.Row(
+		form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
+		form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save()),
 	))...)
-	f.WindowTitle = i18n.RawText("Form")
-	f.Compact = true
-	f.DiscardGuard = crud.DiscardGuard
-	f.OnCancel = func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }
-	f.OnSubmit = func(c *kit.Ctx, d demoData, err error) tea.Cmd {
+	f.WindowTitle(i18n.RawText("Form"))
+	f.Compact()
+	f.DiscardGuard(crud.DiscardGuard)
+	f.OnCancel(func(c *kit.Ctx) tea.Cmd { c.Close(); return nil })
+	f.OnSubmit(func(c *kit.Ctx, d demoData, err error) tea.Cmd {
 		if err == nil && d.Name == "" {
 			err = errors.New("name is required")
 		}
@@ -105,7 +105,7 @@ func openDemoForm(c *kit.Ctx) {
 		c.Close()
 		message.Open(c, message.Success, i18n.RawText(fmt.Sprintf("%+v", d)), nil)
 		return nil
-	}
+	})
 	c.Open(f)
 }
 
@@ -189,8 +189,8 @@ func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
 				crud.FilterOption[demoRecord]{Label: i18n.RawText("yes"), Match: func(r demoRecord) bool { return r.Enabled }},
 				crud.FilterOption[demoRecord]{Label: i18n.RawText("no"), Match: func(r demoRecord) bool { return !r.Enabled }},
 			),
-			crud.FormFilter(i18n.RawText("Name contains"), func() []form.Row {
-				return []form.Row{form.Item("text", form.NewText(i18n.RawText("Text"), nil))}
+			crud.FormFilter(i18n.RawText("Name contains"), func() []form.Part {
+				return []form.Part{form.NewText("text", i18n.RawText("Text"))}
 			}, func(d demoNameFilter) (string, func(demoRecord) bool, error) {
 				text := strings.ToLower(strings.TrimSpace(d.Text))
 				if text == "" {

@@ -10,9 +10,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 )
 
 // demoLayout shows form row alignment and Stack justify/grow/shrink; resize
@@ -34,25 +34,25 @@ var _ kit.Keyed = (*demoLayout)(nil)
 var _ kit.Titled = (*demoLayout)(nil)
 
 func newDemoLayout() *demoLayout {
-	btn := func(id, label string) form.Field { return form.F(id, form.NewButton(i18n.RawText(label), nil)) }
-	var rows []form.Row
+	btn := func(label string) *form.Button { return form.NewButton(i18n.RawText(label), nil) }
+	var rows []form.Part
 	for _, a := range []struct {
 		name  string
 		align form.Align
 	}{{"Stretch", form.Stretch}, {"Left", form.Left}, {"Center", form.Center}, {"Right", form.Right}, {"SpaceBetween", form.SpaceBetween}} {
-		rows = append(rows, form.Line(
-			form.F("_l"+a.name, form.NewLabel(i18n.RawText(a.name))),
-			btn("_a"+a.name, "Short"),
-			btn("_b"+a.name, "A longer button"),
-			btn("_c"+a.name, "Medium one"),
-		).Aligned(a.align))
+		rows = append(rows, form.Row(
+			form.NewLabel(i18n.RawText(a.name)),
+			btn("Short"),
+			btn("A longer button"),
+			btn("Medium one"),
+		).Align(a.align))
 	}
-	rows = append(rows, form.Line(
-		form.F("_wl", form.NewLabel(i18n.RawText("Wrapping"))),
-		btn("_w1", "One"), btn("_w2", "Two"),
-		btn("_w3", "Group A").Grouped(), btn("_w4", "Group B"),
-		btn("_w5", "Group C").Grouped(), btn("_w6", "Group D"),
-	).Aligned(form.Left).Wrapping())
+	rows = append(rows, form.Row(
+		form.NewLabel(i18n.RawText("Wrapping")),
+		btn("One"), btn("Two"),
+	).Group(btn("Group A"), btn("Group B")).
+		Group(btn("Group C"), btn("Group D")).
+		Left().Wrapping())
 	f := form.New[map[string]any](rows...)
 
 	justify := func(name string, j layout.Justify) layout.Item {

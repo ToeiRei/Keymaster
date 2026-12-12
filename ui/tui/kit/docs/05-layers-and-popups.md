@@ -43,7 +43,7 @@ The runtime sizes popups to their content:
 A popup's `Render` should therefore return only the size it needs, not pad
 itself to the offered `w`/`h`. If it needs a minimum width, it should enforce
 that itself (`message` uses at least 20 columns for its text, for example).
-`form.Form` has `Compact = true` for this purpose.
+`form.Form` has `.Compact()` for this purpose.
 
 ## Opening a popup
 

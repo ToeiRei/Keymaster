@@ -6,14 +6,14 @@ package next
 import (
 	"testing"
 
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 )
 
 func TestDemoDisabled(t *testing.T) {
 	d := newDemoDisabled()
 	h := kittest.New(t, d)
-	save := d.form.Elem("_save").(*form.Button)
+	save := d.save
 	if !save.Disabled {
 		t.Fatalf("save enabled without a name")
 	}

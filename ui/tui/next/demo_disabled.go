@@ -12,10 +12,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/choose"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
 )
@@ -34,6 +34,7 @@ type demoDisabled struct {
 	form    *form.Form[demoLock]
 	list    *widget.List[string]
 	buttons *widget.Buttons
+	save    *form.Button
 }
 
 // [demoDisabled] implements [kit.Component]
@@ -50,8 +51,8 @@ var _ kit.Titled = (*demoDisabled)(nil)
 
 func newDemoDisabled() *demoDisabled {
 	colors := []string{"red", "green", "blue"}
-	name := form.NewText(i18n.RawText("Name"), i18n.RawText("Save stays disabled while empty"))
-	color := form.NewPicker(i18n.RawText("Color"), func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
+	name := form.NewText("name", i18n.RawText("Name")).Placeholder(i18n.RawText("Save stays disabled while empty"))
+	color := form.NewPicker("color", i18n.RawText("Color"), func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
 		choose.Open(c, i18n.RawText("Color"), colors, func(s string) string { return s }, slices.Index(colors, current), set)
 		return nil
 	}, func(s string) string {
@@ -64,22 +65,22 @@ func newDemoDisabled() *demoDisabled {
 	save.Disabled = true
 
 	f := form.New[demoLock](
-		form.Item("lock", form.NewCheckbox(i18n.RawText("Lock name and color"))),
-		form.Item("name", name),
-		form.Item("color", color),
-		form.Item("labels", form.NewTags(i18n.RawText("Labels"), i18n.RawText("type, enter adds"))),
-		form.Line(form.F("_save", save)).Aligned(form.Right),
+		form.NewCheckbox("lock", i18n.RawText("Lock name and color")),
+		name,
+		color,
+		form.NewTags("labels", i18n.RawText("Labels")).Placeholder(i18n.RawText("type, enter adds")),
+		form.Row(save).Right(),
 	)
-	f.OnChange = func(c *kit.Ctx) tea.Cmd {
+	f.OnChange(func(c *kit.Ctx) tea.Cmd {
 		d, _ := f.Get()
 		name.Disabled, color.Disabled = d.Lock, d.Lock
 		save.Disabled = strings.TrimSpace(d.Name) == ""
 		return nil
-	}
-	f.OnSubmit = func(c *kit.Ctx, d demoLock, err error) tea.Cmd {
+	})
+	f.OnSubmit(func(c *kit.Ctx, d demoLock, err error) tea.Cmd {
 		message.Open(c, message.Success, i18n.RawText(fmt.Sprintf("%+v", d)), nil)
 		return nil
-	}
+	})
 
 	show := func(s string) func(c *kit.Ctx) tea.Cmd {
 		return func(c *kit.Ctx) tea.Cmd {
@@ -106,7 +107,7 @@ func newDemoDisabled() *demoDisabled {
 		layout.Item{Comp: buttons, Size: layout.Fixed(1)},
 	)
 	root.Focus = 1
-	return &demoDisabled{root, body, f, list, buttons}
+	return &demoDisabled{root, body, f, list, buttons, save}
 }
 
 func (d *demoDisabled) Title() string               { return "Disabled" }

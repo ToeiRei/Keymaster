@@ -157,4 +157,4 @@ translation key must be added to all locale files in
 
 ---
 
-Previous: [8. Forms](08-forms.md) · Next: [10. Testing](10-testing.md)
+Previous: [8.2 Custom elements](08-2-custom-elements.md) · Next: [10. Testing](10-testing.md)

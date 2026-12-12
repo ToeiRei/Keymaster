@@ -20,7 +20,9 @@ Done:
   Chips, List and Table on one rows engine with checkboxes and groups,
   Spinner, ProgressBar), `theme` (Catppuccin default, Gruvbox, Nord, Solarized,
   Rosé Pine, Tokyo Night, Mono; light/dark),
-  `keys`, `kittest`, `widget/form` (container + elements incl. `Chips`/`Tags`, mapping to tagged structs
+  `keys`, `kittest`, `widget/form` (container + elements incl. `Chips`/`Tags`, templates with
+  time/date/MAC presets, IP, `Number`, `Radio`/`Select`/`CheckGroup`,
+  validation with hints and errors, mapping to tagged structs
   or string keyed maps).
 - `next`: root (header/content/footer), menu, dashboard, popups `message`,
   `progress`, `choose`, `choice`; `crud` (list page with toolbar, search,
@@ -108,7 +110,8 @@ That is expected; only new files must be clean.
   channels in tests (see `next_test.go`), or sleep before `Settle`.
 - Call `h.View()` before `h.Click`, so hit rects exist.
 - The form mapping does not convert string to int (`"22"` into an `int` field
-  is dropped). Use string fields in form data and convert in create/update.
+  is dropped). Use `form.NewNumber` for integers (or string fields that you
+  convert in create/update); typed elements exist for times and addresses.
 - `keys.HalfPageDown` uses `d`, which collides with crud duplicate. The table
   leaves half-page keys out.
 - Do not finish a progress popup's work with `finished` and a last report in

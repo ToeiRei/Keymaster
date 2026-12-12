@@ -77,6 +77,7 @@ func newContent(c client.Client, test bool, saveLanguage func(code string) error
 			menu.Entry("test.groups", i18n.RawText("Groups")),
 			menu.Entry("test.layout", i18n.RawText("Layout")),
 			menu.Entry("test.disabled", i18n.RawText("Disabled")),
+			menu.Entry("test.elements", i18n.RawText("Form elements")),
 		))
 	}
 
@@ -139,6 +140,8 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		progress.Open(c, progress.Spinner, i18n.RawText("Upper: closes first"), sleepWork(2*time.Second, 1), func(error) tea.Cmd { return nil })
 	case "test.form":
 		openDemoForm(c)
+	case "test.elements":
+		openDemoElements(c)
 	case "test.crud":
 		ct.router.Push(newDemoCrud())
 	case "test.multilist":

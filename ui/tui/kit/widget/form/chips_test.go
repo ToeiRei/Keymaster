@@ -13,9 +13,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 )
 
 type tagged struct {
@@ -25,18 +25,17 @@ type tagged struct {
 }
 
 func tagForm(next *int, submitted *tagged, changes *int) *form.Form[tagged] {
-	hosts := form.NewChips(i18n.RawText("Hosts"), func(id int) string { return fmt.Sprintf("host-%d", id) },
-		func(c *kit.Ctx, current []int, add func(int) tea.Cmd) tea.Cmd { return add(*next) })
-	hosts.Edit = func(c *kit.Ctx, v int, set func(int) tea.Cmd) tea.Cmd { return set(v * 10) }
-	f := form.New[tagged](
-		form.Item("name", form.NewText(i18n.RawText("Name"), nil)),
-		form.Item("labels", form.NewTags(i18n.RawText("Labels"), i18n.RawText("add label"))),
-		form.Item("hosts", hosts),
-		form.Item("_save", form.NewButton(i18n.RawText("Save"), form.Do(form.Submit), keys.Save())),
-	)
-	f.OnSubmit = func(c *kit.Ctx, d tagged, err error) tea.Cmd { *submitted = d; return nil }
-	f.OnChange = func(*kit.Ctx) tea.Cmd { *changes++; return nil }
-	return f
+	return form.New[tagged](
+		form.NewText("name", i18n.RawText("Name")),
+		form.NewTags("labels", i18n.RawText("Labels")).Placeholder(i18n.RawText("add label")),
+		form.NewChips("hosts", i18n.RawText("Hosts"),
+			func(id int) string { return fmt.Sprintf("host-%d", id) },
+			func(c *kit.Ctx, current []int, add func(int) tea.Cmd) tea.Cmd { return add(*next) },
+		).Edit(func(c *kit.Ctx, v int, set func(int) tea.Cmd) tea.Cmd { return set(v * 10) }),
+		form.NewButton(i18n.RawText("Save"), form.Do(form.Submit), keys.Save()),
+	).
+		OnSubmit(func(c *kit.Ctx, d tagged, err error) tea.Cmd { *submitted = d; return nil }).
+		OnChange(func(*kit.Ctx) tea.Cmd { *changes++; return nil })
 }
 
 func TestTagsEnterAddsAndBackspaceRemoves(t *testing.T) {
@@ -159,8 +158,8 @@ func TestTagsStayOnTheirLineWhenHighlighted(t *testing.T) {
 }
 
 func TestChipsEnterRemovesWithoutEdit(t *testing.T) {
-	e := form.NewChips(nil, func(id int) string { return fmt.Sprint(id) }, nil)
-	f := form.New[map[string]any](form.Item("ids", e))
+	e := form.NewChips("ids", nil, func(id int) string { return fmt.Sprint(id) }, nil)
+	f := form.New[map[string]any](e)
 	f.SetInitial(map[string]any{"ids": []int{1, 2, 3}})
 	// without Add the element only takes focus once it has values
 	f.FocusFirst()

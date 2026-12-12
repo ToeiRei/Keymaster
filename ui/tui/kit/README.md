@@ -62,6 +62,8 @@ Read in order; each chapter builds on the previous ones.
 7. [Widgets and keys](docs/07-widgets-and-keys.md): the widget set and the
    shared bindings
 8. [Forms](docs/08-forms.md): `Form[T]`, elements, data mapping
+   - 8.1 [Form structure](docs/08-1-form-structure.md): how the package works inside
+   - 8.2 [Custom elements](docs/08-2-custom-elements.md): writing and using your own elements
 9. [Theming and i18n](docs/09-theming-and-i18n.md): palettes, styles,
    translated texts
 10. [Testing](docs/10-testing.md): `kittest`

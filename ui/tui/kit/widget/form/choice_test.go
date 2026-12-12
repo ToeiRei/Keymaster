@@ -1,0 +1,78 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package form_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/toeirei/keymaster/i18n"
+	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
+)
+
+type prefs struct {
+	Size  string   `form:"size"`
+	Level int      `form:"level"`
+	Days  []string `form:"days"`
+}
+
+func newPrefs() *form.Form[prefs] {
+	return form.New[prefs](
+		form.NewHeading(i18n.RawText("Prefs")),
+		form.NewRadio("size", i18n.RawText("Size"), []string{"S", "M", "L"}, nil).Required(),
+		form.NewSeparator(),
+		form.NewSelect("level", i18n.RawText("Level"), []int{1, 2, 3}, nil).Placeholder(i18n.RawText("pick")),
+		form.NewCheckGroup("days", i18n.RawText("Days"), []string{"mo", "tu", "we"}, nil).Vertical(),
+	)
+}
+
+func TestRadioSelectCheckGroupKeys(t *testing.T) {
+	f := newPrefs()
+	h := kittest.New(t, f)
+	if f.Validate() {
+		t.Fatalf("required radio without selection must fail")
+	}
+	h.Press("right") // selects S
+	h.Press("right") // M
+	h.Press("down")  // to the select
+	h.Press("left")  // wraps to 3
+	h.Press("down")  // to the days
+	h.Press("space") // mo
+	h.Press("down")
+	h.Press("down")
+	h.Press("enter") // we
+	got, _ := f.Get()
+	if got.Size != "M" || got.Level != 3 || !slices.Equal(got.Days, []string{"mo", "we"}) {
+		t.Fatalf("got %+v", got)
+	}
+	h.Press("down") // past the last day: wraps to the radio
+	h.Press("right")
+	h.Press("right") // at L the radio leaves to the select
+	if got, _ := f.Get(); got.Size != "L" || got.Level != 3 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestOptionsRenderAndClick(t *testing.T) {
+	f := newPrefs()
+	f.SetInitial(prefs{Size: "L", Days: []string{"tu"}})
+	h := kittest.New(t, f)
+	s := ansi.Strip(h.View())
+	for _, want := range []string{"Prefs", "Size *", "( ) S  ( ) M  (•) L", "───", "◂ pick ▸", "[ ] mo", "[x] tu"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q in:\n%s", want, s)
+		}
+	}
+	lines := strings.Split(s, "\n")
+	y := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "( ) M") })
+	h.Click(strings.Index(lines[y], "( ) M"), y)
+	y = slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "[ ] mo") })
+	h.Click(1, y)
+	if got, _ := f.Get(); got.Size != "M" || !slices.Equal(got.Days, []string{"mo", "tu"}) {
+		t.Fatalf("got %+v", got)
+	}
+}

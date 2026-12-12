@@ -1,7 +1,8 @@
 # 7. Widgets and keys
 
 Package `kit/widget` holds reusable leaf components. Package `kit/keys` holds
-the shared key bindings they and the pages use.
+the shared key bindings they and the pages use. The composite form widget
+lives in `kit/widget/form` and has its own chapter, [8. Forms](08-forms.md).
 
 ## Disabling
 

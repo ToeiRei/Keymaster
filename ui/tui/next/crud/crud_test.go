@@ -16,10 +16,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/next/crud"
 )
 
@@ -76,10 +76,10 @@ func (s *store) delete(_ context.Context, id int) error {
 	return nil
 }
 
-func rows() []form.Row {
-	return []form.Row{
-		form.Item("name", form.NewText(i18n.RawText("Name"), nil)),
-		form.Item("active", form.NewCheckbox(i18n.RawText("Active"))),
+func rows() []form.Part {
+	return []form.Part{
+		form.NewText("name", i18n.RawText("Name")),
+		form.NewCheckbox("active", i18n.RawText("Active")),
 	}
 }
 

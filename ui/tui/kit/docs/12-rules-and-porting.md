@@ -78,11 +78,10 @@ the old `ui/tui` (v1) to kit.
 | Clicking focuses the wrong thing               | the clicked component is not `Keyed`/`KeyEater`/`Focuser`, so focus goes to the nearest ancestor that is        |
 | A popup's result callback never runs           | the popup called `Close` instead of `Resolve`, resolved a value of another type, or the opener was unmounted    |
 | `onDone` never runs for a nil `error` result   | fixed: a nil result is the zero `T`; keep the regression test                                                   |
-| A form field does not reach the struct         | missing `form` tag, or a type that cannot be converted (string → int is dropped)                                |
+| A form field does not reach the struct         | missing `form` tag, or a type that cannot be converted (string → int is dropped: use `form.NewNumber`)          |
 | `Resolve`/`Open` from test code has no effect  | it is queued until the next update; trigger it through `Press`/`Send`                                           |
 | A test is flaky after `Settle`                 | async work still runs after `Quiet`; gate it with a channel                                                     |
 | Half-page keys conflict with "duplicate" (`d`) | the table leaves half-page keys out on purpose                                                                  |
-| `form.Spacer` shows nothing                    | known issue, see [8. Forms](08-forms.md#known-issues)                                                           |
 
 ## Porting from `ui/tui` (v1)
 
@@ -99,7 +98,7 @@ the old `ui/tui` (v1) to kit.
 | `popup.Open/OpenWithCallback/Close`          | `c.Open`, `kit.OpenFor` + `c.Resolve`, `c.Close`                     |
 | `progresspopup.Open` + `ProgressChan`        | `progress.Open` with `Report`; the result goes to `onDone`           |
 | `messagepopup`, `choicepopup`, `selectpopup` | `message`, `choice`, `choose` (in `ui/tui/next/popups`)              |
-| v1 form helpers (`ui/tui/helpers/form`)      | `kit/widget/form`: `form.New[T](rows...)`, `form.Do(form.Submit)`    |
+| v1 form helpers (`ui/tui/helpers/form`)      | `kit/widget/form`: `form.New[T](parts...)`, `form.Do(form.Submit)`   |
 | create interceptors filling a form           | `form.SetValues(c, values)` from a popup inside the form             |
 | `ReloadOnNextFocus`                          | reload in the result callback, or `c.Emit` an event                  |
 | hard-coded `lipgloss.Color`                  | `c.Theme()` styles and palette                                       |

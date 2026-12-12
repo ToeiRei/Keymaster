@@ -11,9 +11,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 )
 
 type account struct {
@@ -30,24 +30,22 @@ type result struct {
 }
 
 func newForm(r *result) *form.Form[account] {
-	f := form.New[account](
-		form.Item("username", form.NewText(i18n.RawText("User"), i18n.RawText("name"))),
-		form.Item("port", form.NewText(i18n.RawText("Port"), nil)),
-		form.Item("active", form.NewCheckbox(i18n.RawText("Active"))),
-		form.Item("group", form.NewPicker(i18n.RawText("Group"), func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
+	return form.New[account](
+		form.NewText("username", i18n.RawText("User")).Placeholder(i18n.RawText("name")),
+		form.NewText("port", i18n.RawText("Port")),
+		form.NewCheckbox("active", i18n.RawText("Active")),
+		form.NewPicker("group", i18n.RawText("Group"), func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
 			return set(current + "+")
-		}, func(s string) string { return s })),
-		form.Line(
-			form.F("_cancel", form.NewButton(i18n.RawText("Cancel"), form.Do(form.Cancel), keys.Cancel())),
-			form.F("_save", form.NewButton(i18n.RawText("Save"), form.Do(form.Submit), keys.Save())),
+		}, func(s string) string { return s }),
+		form.Row(
+			form.NewButton(i18n.RawText("Cancel"), form.Do(form.Cancel), keys.Cancel()),
+			form.NewButton(i18n.RawText("Save"), form.Do(form.Submit), keys.Save()),
 		),
-	)
-	f.OnSubmit = func(c *kit.Ctx, data account, err error) tea.Cmd {
+	).OnSubmit(func(c *kit.Ctx, data account, err error) tea.Cmd {
 		r.data, r.err = data, err
 		r.called++
 		return nil
-	}
-	return f
+	})
 }
 
 func TestTypeNavigateSubmit(t *testing.T) {
@@ -90,9 +88,9 @@ func TestDiscardGuard(t *testing.T) {
 	var r result
 	cancelled, guarded := 0, 0
 	var discard func() tea.Cmd
-	f := newForm(&r)
-	f.OnCancel = func(c *kit.Ctx) tea.Cmd { cancelled++; return nil }
-	f.DiscardGuard = func(c *kit.Ctx, d func() tea.Cmd) tea.Cmd { guarded++; discard = d; return nil }
+	f := newForm(&r).
+		OnCancel(func(c *kit.Ctx) tea.Cmd { cancelled++; return nil }).
+		DiscardGuard(func(c *kit.Ctx, d func() tea.Cmd) tea.Cmd { guarded++; discard = d; return nil })
 	f.SetInitial(account{"root", "22", false, ""})
 	h := kittest.New(t, f)
 
@@ -122,8 +120,8 @@ func TestResetRestoresInitialData(t *testing.T) {
 		t.Fatalf("form should be changed")
 	}
 	f.Reset(nil)
-	if f.Changed() {
-		t.Fatalf("reset kept changes: %+v", func() account { d, _ := f.Get(); return d }())
+	if d, _ := f.Get(); f.Changed() {
+		t.Fatalf("reset kept changes: %+v", d)
 	}
 	if f.FocusedChild() != f.Elem("username") {
 		t.Fatalf("reset should focus the first element")
@@ -134,23 +132,12 @@ func TestClickFocusesAndPresses(t *testing.T) {
 	var r result
 	f := newForm(&r)
 	h := kittest.New(t, f)
-	lines := strings.Split(ansi.Strip(h.View()), "\n")
-	find := func(s string) (int, int) {
-		for y, l := range lines {
-			if before, _, ok := strings.Cut(l, s); ok {
-				return ansi.StringWidth(before), y
-			}
-		}
-		t.Fatalf("%q not on screen:\n%s", s, strings.Join(lines, "\n"))
-		return 0, 0
-	}
-	x, y := find("[ ] Active")
+	x, y := find(t, h.View(), "[ ] Active")
 	h.Click(x, y)
 	if f.FocusedChild() != f.Elem("active") || f.Elem("active").Value() != true {
 		t.Fatalf("click on checkbox: focused=%v value=%v", f.FocusedChild() == f.Elem("active"), f.Elem("active").Value())
 	}
-	h.View()
-	x, y = find("Save")
+	x, y = find(t, h.View(), "Save")
 	h.Click(x, y)
 	if r.called != 1 {
 		t.Fatalf("click on save did not submit")
@@ -178,13 +165,12 @@ func TestScrollKeepsFocusVisible(t *testing.T) {
 
 func TestCompactCentered(t *testing.T) {
 	f := form.New[struct{}](
-		form.Item("_q", form.NewLabel(i18n.RawText("Sure?"))),
-		form.Line(
-			form.F("_no", form.NewButton(i18n.RawText("No"), nil)),
-			form.F("_yes", form.NewButton(i18n.RawText("Yes"), nil)),
+		form.NewLabel(i18n.RawText("Sure?")),
+		form.Row(
+			form.NewButton(i18n.RawText("No"), nil),
+			form.NewButton(i18n.RawText("Yes"), nil),
 		),
-	)
-	f.Compact, f.Align = true, form.Center
+	).Compact().Align(form.Center)
 	h := kittest.New(t, f)
 	lines := strings.Split(ansi.Strip(h.View()), "\n")
 	if got := strings.TrimRight(lines[0], " "); got != "    Sure?" && got != "   Sure?" {
@@ -197,9 +183,8 @@ func TestCompactCentered(t *testing.T) {
 
 func TestOnChangeFiresOnInputOnly(t *testing.T) {
 	var r result
-	f := newForm(&r)
 	changes := 0
-	f.OnChange = func(*kit.Ctx) tea.Cmd { changes++; return nil }
+	f := newForm(&r).OnChange(func(*kit.Ctx) tea.Cmd { changes++; return nil })
 	h := kittest.New(t, f)
 	h.Type("ab")
 	h.Press("left") // moves the cursor, value unchanged
@@ -215,9 +200,8 @@ func TestOnChangeFiresOnInputOnly(t *testing.T) {
 
 func TestOnEdgeAtTheEnds(t *testing.T) {
 	var r result
-	f := newForm(&r)
 	var edges []form.Action
-	f.OnEdge = func(c *kit.Ctx, a form.Action) tea.Cmd { edges = append(edges, a); return nil }
+	f := newForm(&r).OnEdge(func(c *kit.Ctx, a form.Action) tea.Cmd { edges = append(edges, a); return nil })
 	h := kittest.New(t, f)
 	h.Press("shift+tab")
 	if len(edges) != 1 || edges[0] != form.Prev || f.FocusedChild() != f.Elem("username") {
@@ -225,20 +209,22 @@ func TestOnEdgeAtTheEnds(t *testing.T) {
 	}
 	f.FocusLast()
 	h.Press("tab")
-	if len(edges) != 2 || edges[1] != form.Next || f.FocusedChild() != f.Elem("_save") {
+	last := f.FocusedChild()
+	if len(edges) != 2 || edges[1] != form.Next {
 		t.Fatalf("next at the end: edges=%v", edges)
 	}
 	h.Press("shift+tab")
-	if f.FocusedChild() != f.Elem("_cancel") {
+	if f.FocusedChild() == last {
 		t.Fatalf("inside the form focus should still move")
 	}
 }
 
 func TestOnEnterReplacesNext(t *testing.T) {
 	entered := 0
-	text := form.NewText(nil, nil)
-	text.OnEnter = func(*kit.Ctx) tea.Cmd { entered++; return nil }
-	f := form.New[map[string]any](form.Item("q", text), form.Item("other", form.NewText(nil, nil)))
+	f := form.New[map[string]any](
+		form.NewText("q", nil).OnEnter(func(*kit.Ctx) tea.Cmd { entered++; return nil }),
+		form.NewText("other", nil),
+	)
 	h := kittest.New(t, f)
 	h.Press("enter")
 	if entered != 1 || f.FocusedChild() != f.Elem("q") {
@@ -247,8 +233,8 @@ func TestOnEnterReplacesNext(t *testing.T) {
 }
 
 func TestWrappingKeepsGroupsTogether(t *testing.T) {
-	btn := func(s string) form.Field { return form.F(s, form.NewButton(i18n.RawText(s), nil)) }
-	f := form.New[map[string]any](form.Line(btn("aaaa"), btn("bbbb"), btn("cccc").Grouped(), btn("dddd")).Aligned(form.Left).Wrapping())
+	btn := func(s string) *form.Button { return form.NewButton(i18n.RawText(s), nil) }
+	f := form.New[map[string]any](form.Row(btn("aaaa"), btn("bbbb")).Group(btn("cccc"), btn("dddd")).Left().Wrapping())
 	h := kittest.New(t, f)
 	for _, tc := range []struct {
 		width int
@@ -294,12 +280,12 @@ func TestRowWidths(t *testing.T) {
 		{form.Stretch, 14, "aaaa bbbb cccc"},
 		{form.Left, 14, "aa bbbbb ccccc"},
 	} {
-		f := form.New[map[string]any](form.Line(
-			form.F("_a", &fill{"a", 2}),
-			form.F("_hidden", &fill{"h", 0}),
-			form.F("_b", &fill{"b", 6}),
-			form.F("_c", &fill{"c", 6}),
-		).Aligned(tc.align))
+		f := form.New[map[string]any](form.Row(
+			&fill{"a", 2},
+			&fill{"h", 0},
+			&fill{"b", 6},
+			&fill{"c", 6},
+		).Align(tc.align))
 		h := kittest.New(t, f)
 		h.Send(tea.WindowSizeMsg{Width: tc.width, Height: 1})
 		if got := strings.TrimRight(ansi.Strip(h.View()), " "); got != tc.want {
@@ -393,4 +379,48 @@ func find(t *testing.T, view, s string) (int, int) {
 	}
 	t.Fatalf("%q not on screen:\n%s", s, strings.Join(lines, "\n"))
 	return 0, 0
+}
+
+func TestSpacerTakesItsHeight(t *testing.T) {
+	f := form.New[struct{}](
+		form.NewLabel(i18n.RawText("A")),
+		form.NewSpacer(2),
+		form.NewLabel(i18n.RawText("B")),
+	)
+	h := kittest.New(t, f)
+	lines := strings.Split(ansi.Strip(h.View()), "\n")
+	if len(lines) < 4 || !strings.HasPrefix(lines[3], "B") {
+		t.Fatalf("spacer should add two lines:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+func TestFocusID(t *testing.T) {
+	var r result
+	f := newForm(&r)
+	h := kittest.New(t, f)
+	f.FocusID("group")
+	h.Press("enter")
+	if d, _ := f.Get(); d.Group != "+" {
+		t.Fatalf("FocusID did not focus the picker: %+v", d)
+	}
+}
+
+func TestPickerWithoutFormat(t *testing.T) {
+	f := form.New[map[string]any](form.NewPicker[int]("n", i18n.RawText("N"), nil, nil))
+	f.Set(map[string]any{"n": 42})
+	h := kittest.New(t, f)
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "[ 42 ]") {
+		t.Fatalf("value not shown:\n%s", s)
+	}
+}
+
+func TestNaturalWidthSkipsHidden(t *testing.T) {
+	f := form.New[map[string]any](form.Row(
+		form.NewText("a", nil).Width(10),
+		form.NewHidden("h"),
+		form.NewText("b", nil).Width(10),
+	))
+	if w := f.NaturalWidth(); w != 21 {
+		t.Fatalf("natural width = %d, want 21 (no gap for the hidden element)", w)
+	}
 }

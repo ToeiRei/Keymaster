@@ -15,10 +15,10 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/choice"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/progress"
@@ -345,10 +345,10 @@ func (l *List[R, C, U, ID]) updated(r R) tea.Cmd {
 
 func (l *List[R, C, U, ID]) openCreate(c *kit.Ctx, preset C) tea.Cmd {
 	cfg := l.cfg
-	f := form.New[C](append(cfg.CreateRows(), form.Line(
-		form.F("_reset", form.NewButton(i18n.Text("crud.btn_reset"), form.Do(form.Reset))),
-		form.F("_cancel", form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel())),
-		form.F("_create", form.NewButton(i18n.Text("crud.btn_create"), form.Do(form.Submit), keys.SaveCreate())),
+	f := form.New[C](append(cfg.CreateRows(), form.Row(
+		form.NewButton(i18n.Text("crud.btn_reset"), form.Do(form.Reset)),
+		form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
+		form.NewButton(i18n.Text("crud.btn_create"), form.Do(form.Submit), keys.SaveCreate()),
 	))...)
 	f.SetInitial(preset)
 	return push(l, c, f, func(ctx context.Context, data C) (R, error) { return cfg.Create(ctx, data) },
@@ -357,10 +357,10 @@ func (l *List[R, C, U, ID]) openCreate(c *kit.Ctx, preset C) tea.Cmd {
 
 func (l *List[R, C, U, ID]) openUpdate(c *kit.Ctx, r R) tea.Cmd {
 	cfg := l.cfg
-	f := form.New[U](append(cfg.UpdateRows(), form.Line(
-		form.F("_reset", form.NewButton(i18n.Text("crud.btn_reset"), form.Do(form.Reset))),
-		form.F("_cancel", form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel())),
-		form.F("_save", form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save())),
+	f := form.New[U](append(cfg.UpdateRows(), form.Row(
+		form.NewButton(i18n.Text("crud.btn_reset"), form.Do(form.Reset)),
+		form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
+		form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save()),
 	))...)
 	f.SetInitial(cfg.ToUpdate(r))
 	return push(l, c, f, func(ctx context.Context, data U) (R, error) { return cfg.Update(ctx, cfg.ID(r), data) },
@@ -380,9 +380,9 @@ func push[R, C, U, T any, ID comparable](l *List[R, C, U, ID], c *kit.Ctx, f *fo
 			router.Pop()
 		}
 	}
-	f.DiscardGuard = DiscardGuard
-	f.OnCancel = func(*kit.Ctx) tea.Cmd { leave(); return nil }
-	f.OnSubmit = func(c *kit.Ctx, data T, err error) tea.Cmd {
+	f.DiscardGuard(DiscardGuard)
+	f.OnCancel(func(*kit.Ctx) tea.Cmd { leave(); return nil })
+	f.OnSubmit(func(c *kit.Ctx, data T, err error) tea.Cmd {
 		if err != nil {
 			return failed(c, err, failure, l.cfg.Singular)
 		}
@@ -401,7 +401,7 @@ func push[R, C, U, T any, ID comparable](l *List[R, C, U, ID], c *kit.Ctx, f *fo
 			progress.Cancellable(),
 		)
 		return nil
-	}
+	})
 	router.Push(p)
 	return nil
 }

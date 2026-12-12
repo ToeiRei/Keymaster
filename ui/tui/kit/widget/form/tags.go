@@ -10,7 +10,6 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/ui/tui/kit"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
@@ -22,13 +21,12 @@ import (
 // is a []string without duplicates. Backspace on the empty input or left at
 // its start moves into the chips.
 type Tags struct {
-	Label       fmt.Stringer
-	Placeholder fmt.Stringer
-	kit.Disableable
-	chips   widget.Chips[string]
-	input   textinput.Model
-	styles  *theme.Styles
-	onChips bool
+	Base[Tags, []string]
+	placeholder fmt.Stringer
+	chips       widget.Chips[string]
+	input       textinput.Model
+	styles      *theme.Styles
+	onChips     bool
 }
 
 // [Tags] implements [Element]
@@ -57,28 +55,19 @@ var _ kit.MouseHandler = (*Tags)(nil)
 
 const tagsPrompt = "> "
 
-func NewTags(label, placeholder fmt.Stringer) *Tags {
-	t := &Tags{Label: label, Placeholder: placeholder, input: newInput()}
+func NewTags(id string, label fmt.Stringer) *Tags {
+	t := &Tags{chips: widget.Chips[string]{Label: func(s string) string { return s }, Removable: true}, input: newInput()}
+	t.Init(t, id, label)
 	// the prompt leads the whole line, chips included (see Render)
 	t.input.Prompt = ""
-	t.chips.Label = func(s string) string { return s }
-	t.chips.Removable = true
 	return t
 }
 
-func (t *Tags) Value() any {
-	if len(t.chips.Items) == 0 {
-		return []string(nil)
-	}
-	return slices.Clone(t.chips.Items)
-}
+// Placeholder is shown while the input is empty.
+func (t *Tags) Placeholder(s fmt.Stringer) *Tags { t.placeholder = s; return t }
 
-func (t *Tags) SetValue(v any) {
-	if items, ok := v.([]string); ok {
-		t.chips.Items = unique(items)
-		t.chips.Clamp()
-	}
-}
+func (t *Tags) Value() any     { return chipsValue(&t.chips) }
+func (t *Tags) SetValue(v any) { setChips(&t.chips, v) }
 
 func (t *Tags) Reset() {
 	t.chips.Items, t.chips.Cursor = nil, 0
@@ -108,7 +97,7 @@ func (t *Tags) toChips() {
 }
 
 func (t *Tags) inputWidth() int {
-	return max(12, ansi.StringWidth(str(t.Placeholder))+1, ansi.StringWidth(t.input.Value())+2)
+	return max(12, ansi.StringWidth(str(t.placeholder))+1, ansi.StringWidth(t.input.Value())+2)
 }
 
 func (t *Tags) NaturalWidth() int {
@@ -117,7 +106,7 @@ func (t *Tags) NaturalWidth() int {
 		w++
 	}
 	w += len(tagsPrompt) + t.inputWidth() + 1
-	return max(ansi.StringWidth(str(t.Label)), w, 24)
+	return max(t.LabelWidth(), w, 24)
 }
 
 // enter adds the typed text as a chip; an empty input moves on.
@@ -142,6 +131,24 @@ func (t *Tags) remove(c *kit.Ctx, i int) tea.Cmd {
 	return Changed(c)
 }
 
+func (t *Tags) removeCursor(c *kit.Ctx) tea.Cmd { return t.remove(c, t.chips.Cursor) }
+
+// chipLeft moves along the chips, then out.
+func (t *Tags) chipLeft(c *kit.Ctx) tea.Cmd {
+	if !t.chips.Move(-1) {
+		return Act(c, Prev)
+	}
+	return nil
+}
+
+// chipRight moves along the chips, then back to the input.
+func (t *Tags) chipRight(*kit.Ctx) tea.Cmd {
+	if !t.chips.Move(1) {
+		t.toInput()
+	}
+	return nil
+}
+
 func (t *Tags) Bindings(c *kit.Ctx) []kit.Binding {
 	bs := []kit.Binding{
 		nav(keys.UpArrow(), Prev, true),
@@ -149,31 +156,26 @@ func (t *Tags) Bindings(c *kit.Ctx) []kit.Binding {
 	}
 	if t.onChips {
 		return append(bs,
-			kit.Binding{Key: keys.Remove(), Do: func(c *kit.Ctx) tea.Cmd { return t.remove(c, t.chips.Cursor) }},
-			kit.Binding{Key: keys.LeftArrow(), Do: func(c *kit.Ctx) tea.Cmd {
-				if !t.chips.Move(-1) {
-					return Act(c, Prev)
-				}
-				return nil
-			}, Hidden: true},
-			kit.Binding{Key: keys.RightArrow(), Do: func(*kit.Ctx) tea.Cmd {
-				if !t.chips.Move(1) {
-					t.toInput()
-				}
-				return nil
-			}, Hidden: true},
-			kit.Binding{Key: keys.EnterRemove(), Do: func(c *kit.Ctx) tea.Cmd { return t.remove(c, t.chips.Cursor) }},
+			kit.Binding{Key: keys.Remove(), Do: t.removeCursor},
+			kit.Binding{Key: keys.LeftArrow(), Do: t.chipLeft, Hidden: true},
+			kit.Binding{Key: keys.RightArrow(), Do: t.chipRight, Hidden: true},
+			kit.Binding{Key: keys.EnterRemove(), Do: t.removeCursor},
 		)
 	}
-	bs = append(bs, kit.Binding{Key: keys.Submit(), Do: t.enter})
+	return append(bs, t.inputBindings()...)
+}
+
+func (t *Tags) inputBindings() []kit.Binding {
+	hasChips := len(t.chips.Items) > 0
 	atStart, atEnd := inputEdges(t.input)
-	bs = append(bs, edges(atStart && len(t.chips.Items) == 0, atEnd)...)
-	if len(t.chips.Items) > 0 && atStart {
-		into := func(*kit.Ctx) tea.Cmd { t.toChips(); return nil }
-		bs = append(bs, kit.Binding{Key: keys.LeftArrow(), Do: into, Hidden: true})
-		if t.input.Value() == "" {
-			bs = append(bs, kit.Binding{Key: keys.Remove(), Do: into, Hidden: true})
-		}
+	bs := append([]kit.Binding{{Key: keys.Submit(), Do: t.enter}}, edges(atStart && !hasChips, atEnd)...)
+	if !hasChips || !atStart {
+		return bs
+	}
+	into := func(*kit.Ctx) tea.Cmd { t.toChips(); return nil }
+	bs = append(bs, kit.Binding{Key: keys.LeftArrow(), Do: into, Hidden: true})
+	if t.input.Value() == "" {
+		bs = append(bs, kit.Binding{Key: keys.Remove(), Do: into, Hidden: true})
 	}
 	return bs
 }
@@ -197,11 +199,7 @@ func (t *Tags) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 	if !leftClick(ev) {
 		return false, nil
 	}
-	y := ev.Y
-	if str(t.Label) != "" {
-		y--
-	}
-	i, onX, tail := t.chips.Hit(ev.X-len(tagsPrompt), y)
+	i, onX, tail := t.chips.Hit(ev.X-len(tagsPrompt), ev.Y-t.Top())
 	switch {
 	case tail:
 		t.toInput()
@@ -222,23 +220,13 @@ func (t *Tags) Render(c *kit.Ctx, w, h int) string {
 		t.input.SetStyles(inputStyles(st))
 	}
 	cw := max(1, w-len(tagsPrompt))
-	t.input.Placeholder = str(t.Placeholder)
+	t.input.Placeholder = str(t.placeholder)
 	t.input.SetWidth(max(1, min(t.inputWidth(), cw-1)))
-	lines := strings.Split(t.chips.View(c, cw, c.Focused() && t.onChips, t.input.View()), "\n")
-	style := c.Theme().Muted
+	view := t.chips.View(c, cw, c.Focused() && t.onChips, t.input.View())
+	prompt := c.Theme().Muted
 	if c.Focused() {
-		style = c.Theme().SelectedParent
+		prompt = c.Theme().SelectedParent
 	}
-	for i := range lines {
-		indent := strings.Repeat(" ", len(tagsPrompt))
-		if i == 0 {
-			indent = style.Render(tagsPrompt)
-		}
-		lines[i] = indent + lines[i]
-	}
-	view := strings.Join(lines, "\n")
-	if label := labelView(c, str(t.Label), w); label != "" {
-		return lipgloss.JoinVertical(lipgloss.Left, label, view)
-	}
-	return view
+	indent := strings.Repeat(" ", len(tagsPrompt))
+	return t.Frame(c, w, prompt.Render(tagsPrompt)+strings.ReplaceAll(view, "\n", "\n"+indent))
 }

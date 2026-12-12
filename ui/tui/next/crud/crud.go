@@ -15,9 +15,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/choice"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
 )
@@ -43,8 +43,8 @@ type Config[R, C, U any, ID comparable] struct {
 	Delete func(ctx context.Context, id ID) error
 
 	Columns    []widget.Column[R]
-	CreateRows func() []form.Row
-	UpdateRows func() []form.Row
+	CreateRows func() []form.Part
+	UpdateRows func() []form.Part
 	ToUpdate   func(R) U
 
 	// Preset fills a new create form; nil starts empty.

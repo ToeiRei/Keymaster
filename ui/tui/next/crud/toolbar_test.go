@@ -11,8 +11,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/ui/tui/next/crud"
 )
 
@@ -36,8 +36,8 @@ func twoFilters(cfg *config) {
 	cfg.Search = true
 	cfg.Filters = []crud.Filter[rec]{
 		stateFilter(),
-		crud.FormFilter(i18n.RawText("Name contains"), func() []form.Row {
-			return []form.Row{form.Item("text", form.NewText(i18n.RawText("Text"), nil))}
+		crud.FormFilter(i18n.RawText("Name contains"), func() []form.Part {
+			return []form.Part{form.NewText("text", i18n.RawText("Text"))}
 		}, func(d nameFilter) (string, func(rec) bool, error) {
 			if d.Text == "" {
 				return "", nil, errors.New("text required")
