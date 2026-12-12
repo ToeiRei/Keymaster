@@ -10,7 +10,7 @@ import (
 	"os"
 
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
-	"github.com/toeirei/keymaster/v2/ui/tui/next"
+	"github.com/toeirei/keymaster/v2/ui/tui/nextold"
 )
 
 func main() {
@@ -28,5 +28,5 @@ func run() error {
 		return err
 	}
 	defer func() { _ = cm.Close(context.Background()) }()
-	return next.RunWithClient(cm, true, nil)
+	return nextold.RunWithClient(cm, true, nil)
 }

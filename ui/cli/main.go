@@ -27,7 +27,7 @@ import (
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui"
-	"github.com/toeirei/keymaster/v2/ui/tui/next"
+	next "github.com/toeirei/keymaster/v2/ui/tui/nextold"
 )
 
 var version = "dev"   // this will be set by the linker

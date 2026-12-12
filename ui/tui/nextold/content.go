@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
-package next
+package nextold
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"slices"
-	"time"
+	"strconv"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
@@ -19,10 +19,10 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/dashboard"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/menu"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/placeholder"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/demo"
+	"github.com/toeirei/keymaster/v2/ui/tui/nextold/dashboard"
+	"github.com/toeirei/keymaster/v2/ui/tui/nextold/menu"
+	"github.com/toeirei/keymaster/v2/ui/tui/nextold/placeholder"
 )
 
 const (
@@ -67,19 +67,11 @@ func newContent(c client.Client, test bool, saveLanguage func(code string) error
 		),
 	}
 	if test {
-		items = append(items, menu.Entry("", i18n.RawText("Test"),
-			menu.Entry("test.message", i18n.RawText("Message")),
-			menu.Entry("test.progress.spinner", i18n.RawText("Progress Spinner")),
-			menu.Entry("test.progress.bar", i18n.RawText("Progress Bar")),
-			menu.Entry("test.progress.stacked", i18n.RawText("Stacked Progress")),
-			menu.Entry("test.form", i18n.RawText("Form")),
-			menu.Entry("test.crud", i18n.RawText("CRUD")),
-			menu.Entry("test.multilist", i18n.RawText("Multiselect")),
-			menu.Entry("test.groups", i18n.RawText("Groups")),
-			menu.Entry("test.layout", i18n.RawText("Layout")),
-			menu.Entry("test.disabled", i18n.RawText("Disabled")),
-			menu.Entry("test.elements", i18n.RawText("Form elements")),
-		))
+		var sub []menu.Item
+		for i, e := range demo.Entries() {
+			sub = append(sub, menu.Entry(fmt.Sprintf("test.%d", i), i18n.RawText(e.Name)))
+		}
+		items = append(items, menu.Entry("", i18n.RawText("Test"), sub...))
 	}
 
 	ct := &content{
@@ -127,74 +119,24 @@ func (ct *content) Bindings(c *kit.Ctx) []kit.Binding {
 }
 
 func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
-	switch item.ID {
-	case "dashboard.show":
+	switch {
+	case item.ID == "dashboard.show":
 		ct.router.Reset(dashboard.New(ct.client))
-	case "settings.language":
+	case item.ID == "settings.language":
 		ct.chooseLanguage(c)
-	case "settings.theme":
+	case item.ID == "settings.theme":
 		ct.chooseTheme(c)
-	case "test.message":
-		message.Open(c, message.Info, i18n.RawText("Popups stack, close themselves and restore title and key help."), nil)
-	case "test.progress.spinner":
-		progress.New(progress.Spinner, i18n.RawText("Test Progress Spinner"), sleepWork(2*time.Second, 1)).Open(c, done(c))
-	case "test.progress.bar":
-		progress.New(progress.Bar, i18n.RawText("Test Progress Bar"), sleepWork(25*time.Millisecond, 100)).
-			Cancellable().
-			Open(c, done(c))
-	case "test.progress.stacked":
-		progress.New(progress.Bar, i18n.RawText("Lower: keeps running"), sleepWork(80*time.Millisecond, 50)).
-			Cancellable().
-			Open(c, done(c))
-		progress.New(progress.Spinner, i18n.RawText("Upper: closes first"), sleepWork(2*time.Second, 1)).
-			Open(c, func(error) tea.Cmd { return nil })
-	case "test.form":
-		openDemoForm(c)
-	case "test.elements":
-		openDemoElements(c)
-	case "test.crud":
-		ct.router.Push(newDemoCrud())
-	case "test.readonly":
-		ct.router.Push(newDemoReadOnly())
-	case "test.multilist":
-		ct.router.Push(newDemoMulti())
-	case "test.groups":
-		ct.router.Push(newDemoGroups())
-	case "test.layout":
-		ct.router.Push(newDemoLayout())
-	case "test.disabled":
-		ct.router.Push(newDemoDisabled())
+	case strings.HasPrefix(item.ID, "test."):
+		i, _ := strconv.Atoi(strings.TrimPrefix(item.ID, "test."))
+		if e := demo.Entries()[i]; e.Page != nil {
+			ct.router.Push(e.Page())
+		} else {
+			e.Popup(c)
+		}
 	default:
 		ct.router.Push(placeholder.New(item.Name))
 	}
 	return nil
-}
-
-// sleepWork simulates work in steps and honours cancellation.
-func sleepWork(step time.Duration, steps int) func(ctx context.Context, report progress.Report) error {
-	return func(ctx context.Context, report progress.Report) error {
-		for i := range steps {
-			select {
-			case <-time.After(step):
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-			if steps > 1 {
-				status := i18n.RawText(fmt.Sprintf("%d / %d", i+1, steps))
-				report(progress.Progress{Percent: float64(i+1) / float64(steps), Status: status})
-			}
-		}
-		return nil
-	}
-}
-
-func done(c *kit.Ctx) func(error) tea.Cmd {
-	return func(err error) tea.Cmd {
-		if err != nil {
-			return notify(c, message.Warning, err.Error())
-		}
-		return notify(c, message.Success, "Done.")
-	}
 }
 
 type langOption struct{ Code, Name string }

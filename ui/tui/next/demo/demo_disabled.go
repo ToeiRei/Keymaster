@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
-package next
+package demo
 
 import (
 	"fmt"
@@ -119,9 +119,9 @@ func toggle(keyName, what string, disabled *bool) kit.Binding {
 	}
 }
 
-func (d *demoDisabled) Bindings(*kit.Ctx) []kit.Binding {
+func (d *demoDisabled) Bindings(c *kit.Ctx) []kit.Binding {
 	return []kit.Binding{
-		popBinding(),
+		popBinding(c),
 		{Key: key.NewBinding(key.WithKeys("ctrl+n"), key.WithHelp("ctrl+n", "next pane")), Do: d.nextPane},
 		toggle("ctrl+l", "form", &d.form.Disabled),
 		toggle("ctrl+t", "list", &d.list.Disabled),

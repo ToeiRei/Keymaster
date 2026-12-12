@@ -4,7 +4,7 @@
 
 // Package next is the TUI built on the kit runtime. It runs beside the old
 // TUI until every view is migrated.
-package next
+package nextold
 
 import (
 	tea "charm.land/bubbletea/v2"

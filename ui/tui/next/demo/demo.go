@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
-package next
+package demo
 
 import (
 	"cmp"
@@ -28,14 +28,13 @@ import (
 
 // Test menu demos for the form and crud packages, and helpers shared by all demos.
 
-// popBinding goes back to the page below.
-func popBinding() kit.Binding {
-	return kit.Binding{Key: keys.Back(), Do: func(c *kit.Ctx) tea.Cmd {
-		if r, ok := kit.Nearest[*layout.Router](c); ok {
-			r.Pop()
-		}
-		return nil
-	}}
+// popBinding goes back to the page below; as the base page it leaves esc to
+// the parent.
+func popBinding(c *kit.Ctx) kit.Binding {
+	back := keys.Back()
+	r, ok := kit.Nearest[*layout.Router](c)
+	back.SetEnabled(ok && r.Depth() > 1)
+	return kit.Binding{Key: back, Do: func(*kit.Ctx) tea.Cmd { r.Pop(); return nil }}
 }
 
 // renderWithStatus renders comp with a muted status line below.
@@ -365,9 +364,9 @@ func (d *demoMulti) Title() string               { return "Multiselect" }
 func (d *demoMulti) Children() []kit.Component   { return []kit.Component{d.list} }
 func (d *demoMulti) FocusedChild() kit.Component { return d.list }
 
-func (d *demoMulti) Bindings(*kit.Ctx) []kit.Binding {
+func (d *demoMulti) Bindings(c *kit.Ctx) []kit.Binding {
 	cycle := key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "scroll mode"))
-	return []kit.Binding{popBinding(), {Key: cycle, Do: func(*kit.Ctx) tea.Cmd {
+	return []kit.Binding{popBinding(c), {Key: cycle, Do: func(*kit.Ctx) tea.Cmd {
 		d.scroll = (d.scroll + 1) % len(demoScrolls)
 		d.list.Scroll(demoScrolls[d.scroll].scroll)
 		return nil

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
-package next_test
+package nextold_test
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
-	"github.com/toeirei/keymaster/v2/ui/tui/next"
+	"github.com/toeirei/keymaster/v2/ui/tui/nextold"
 )
 
 func mockClient() client.Client {
@@ -39,10 +39,10 @@ func mockClient() client.Client {
 	}))
 }
 
-func start(t *testing.T, w, h int) (*kittest.Harness, *next.Root) {
+func start(t *testing.T, w, h int) (*kittest.Harness, *nextold.Root) {
 	t.Helper()
 	i18n.SetLang("en")
-	r := next.New(mockClient(), true, nil)
+	r := nextold.New(mockClient(), true, nil)
 	hn := kittest.New(t, r, r.Options()...)
 	hn.Send(tea.WindowSizeMsg{Width: w, Height: h})
 	return hn, r
@@ -243,7 +243,7 @@ func TestMultiselectDemoViaMenu(t *testing.T) {
 		h.Press("down")
 	}
 	h.Press("enter") // test
-	for range 6 {
+	for range 8 {
 		h.Press("down")
 	}
 	h.Press("enter") // multiselect

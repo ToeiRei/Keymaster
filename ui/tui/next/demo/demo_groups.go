@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
-package next
+package demo
 
 import (
 	"fmt"
@@ -98,13 +98,13 @@ func (d *demoGroups) Title() string               { return "Groups" }
 func (d *demoGroups) Children() []kit.Component   { return []kit.Component{d.stack} }
 func (d *demoGroups) FocusedChild() kit.Component { return d.stack }
 
-func (d *demoGroups) Bindings(*kit.Ctx) []kit.Binding {
+func (d *demoGroups) Bindings(c *kit.Ctx) []kit.Binding {
 	mode := "single"
 	if !d.list.IsMulti() {
 		mode = "multi"
 	}
 	return []kit.Binding{
-		popBinding(),
+		popBinding(c),
 		{Key: keys.Next(), Do: func(*kit.Ctx) tea.Cmd { d.stack.Focus = 1 - d.stack.Focus; return nil }},
 		{Key: key.NewBinding(key.WithKeys("ctrl+t"), key.WithHelp("ctrl+t", mode)), Do: func(*kit.Ctx) tea.Cmd {
 			multi := !d.list.IsMulti()

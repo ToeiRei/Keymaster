@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
-package next
+package demo
 
 import (
 	"fmt"
@@ -101,7 +101,7 @@ func (d *demoLayout) Title() string               { return "Layout" }
 func (d *demoLayout) Children() []kit.Component   { return []kit.Component{d.root} }
 func (d *demoLayout) FocusedChild() kit.Component { return d.root }
 
-func (d *demoLayout) Bindings(*kit.Ctx) []kit.Binding { return []kit.Binding{popBinding()} }
+func (d *demoLayout) Bindings(c *kit.Ctx) []kit.Binding { return []kit.Binding{popBinding(c)} }
 
 func (d *demoLayout) Render(c *kit.Ctx, w, h int) string { return c.RenderAt(d.root, 0, 0, w, h) }
 
