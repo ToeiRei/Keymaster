@@ -6,13 +6,14 @@ package deploy
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/toeirei/keymaster/v2/client"
 )
 
 func newUserRequester(ctx context.Context) *userRequester {
-	return &userRequester{ctx, make(chan any), make(chan any)}
+	return &userRequester{ctx: ctx, request: make(chan any), reply: make(chan any)}
 }
 
 type TextRequest fmt.Stringer
@@ -30,19 +31,21 @@ type userRequester struct {
 	ctx     context.Context
 	request chan any
 	reply   chan any
-}
-
-func (ur *userRequester) Close() {
-	close(ur.request)
-	close(ur.reply)
+	mu      sync.Mutex
 }
 
 func (ur *userRequester) ReplyText(text string) {
-	ur.reply <- TextReply(text)
+	select {
+	case ur.reply <- TextReply(text):
+	case <-ur.ctx.Done():
+	}
 }
 
 func (ur *userRequester) ReplyChoice(index int) {
-	ur.reply <- ChoiceReply(index)
+	select {
+	case ur.reply <- ChoiceReply(index):
+	case <-ur.ctx.Done():
+	}
 }
 
 // replyTextCmd wraps the blocking [userRequester.ReplyText] send in a [tea.Cmd]
@@ -62,10 +65,10 @@ var _ client.UserRequester = (*userRequester)(nil)
 
 // RequestText sends a text request to the TUI and blocks until the user
 // replies. It selects on the context so a cancelled operation unblocks the
-// parked connector goroutine, returning "" as an abort sentinel. It also
-// degrades to "" instead of panicking on a closed channel or unexpected
-// reply type.
+// parked connector goroutine, returning "" as an abort sentinel.
 func (ur *userRequester) RequestText(promt fmt.Stringer) string {
+	ur.mu.Lock()
+	defer ur.mu.Unlock()
 	select {
 	case ur.request <- TextRequest(promt):
 	case <-ur.ctx.Done():
@@ -88,10 +91,10 @@ func (ur *userRequester) RequestText(promt fmt.Stringer) string {
 
 // RequestChoice sends a choice request to the TUI and blocks until the user
 // replies. It selects on the context so a cancelled operation unblocks the
-// parked connector goroutine, returning -1 as an abort sentinel. It also
-// degrades to -1 instead of panicking on a closed channel or unexpected
-// reply type.
+// parked connector goroutine, returning -1 as an abort sentinel.
 func (ur *userRequester) RequestChoice(question fmt.Stringer, choices []fmt.Stringer) int {
+	ur.mu.Lock()
+	defer ur.mu.Unlock()
 	select {
 	case ur.request <- ChoiceRequest{Question: question, Choices: choices}:
 	case <-ur.ctx.Done():

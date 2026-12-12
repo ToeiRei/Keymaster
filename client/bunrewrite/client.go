@@ -1088,12 +1088,26 @@ func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connec
 	var wg sync.WaitGroup
 	for _, account := range accounts {
 		wg.Add(1)
-		semaphore <- struct{}{}
-
 		go func(account client.Account) {
 			defer wg.Done()
+			select {
+			case semaphore <- struct{}{}:
+			case <-ctx.Done():
+				accountProgressChan <- accountProgressUpdate{account.Id, client.ProgressAccountWithError{
+					ProgressAccount: client.ProgressAccount{Progress: 1, Status: i18n.Text("client.status.canceled")},
+					Err:             ctx.Err(),
+				}}
+				return
+			}
 			defer func() { <-semaphore }()
 
+			if err := ctx.Err(); err != nil {
+				accountProgressChan <- accountProgressUpdate{account.Id, client.ProgressAccountWithError{
+					ProgressAccount: client.ProgressAccount{Progress: 1, Status: i18n.Text("client.status.canceled")},
+					Err:             err,
+				}}
+				return
+			}
 			c.runAccount(ctx, account, selectOp, action, accountProgressChan, userRequester)
 		}(account)
 	}
@@ -1105,7 +1119,12 @@ func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connec
 
 	for accountProgress := range accountProgressChan {
 		*progressMap[accountProgress.accountId] = accountProgress.progress
-		progress <- client.ProgressAccounts{Accounts: progressMap}
+		snapshot := make(map[client.AccountId]*client.ProgressAccountWithError, len(progressMap))
+		for id, p := range progressMap {
+			copy := *p
+			snapshot[id] = &copy
+		}
+		progress <- client.ProgressAccounts{Accounts: snapshot}
 	}
 
 	return nil

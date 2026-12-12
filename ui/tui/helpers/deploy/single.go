@@ -48,7 +48,6 @@ func RunSingle(parent context.Context, title fmt.Stringer, op SingleOperation, d
 			select {
 			case p, ok := <-progress:
 				if !ok {
-					requester.Close()
 					cancelled := ctx.Err() != nil
 					cancel()
 					return done(opErr, cancelled)

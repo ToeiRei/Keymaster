@@ -18,6 +18,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Fixed
 
+- Deploy and verify no longer stall when the fleet exceeds the worker limit;
+  the Cancel button stays visible for long account lists. Cancelling stops
+  queued work and prevents later SSH deployment steps.
+
 ## [2.0.0] - 2026-12-11
 
 Keymaster 2.0 is a rewrite with a shared client and Bun ORM-backed database

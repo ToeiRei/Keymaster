@@ -5,6 +5,7 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -69,19 +70,28 @@ func runInteractive(parent context.Context, title, noun fmt.Stringer, start acco
 
 	finalMessage := func(dp client.ProgressAccounts) tea.Cmd {
 		onClose := util.TeaMsgToCmd(MsgFinished{})
-		if opErr != nil {
+		if opErr != nil && (ctx.Err() == nil || !errors.Is(opErr, ctx.Err())) {
 			return messagepopup.Open(messagepopup.Error, i18n.WrapError(opErr, "deploy.op_failed"), onClose)
 		}
+		if ctx.Err() != nil {
+			lines := []fmt.Stringer{i18n.Text("deploy.op_cancelled")}
+			for _, id := range ids {
+				if p := dp.Accounts[id]; p != nil {
+					if p.Err != nil {
+						lines = append(lines, i18n.Text("deploy.op_account_error", accountNameRenderer.Render(accountNamesMap[id]), p.Err.Error()))
+					} else {
+						lines = append(lines, i18n.RawText(fmt.Sprintf("%s [%s]", accountNameRenderer.Render(accountNamesMap[id]), p.Status)))
+					}
+				}
+			}
+			return messagepopup.Open(messagepopup.Warning, i18n.Join("\n", lines...), onClose)
+		}
 		if dp.Accounts == nil {
-			// The operation ended before any progress was reported (e.g. it was
-			// cancelled immediately).
-			return messagepopup.Open(messagepopup.Warning, i18n.Text("deploy.op_cancelled"), onClose)
+			return messagepopup.Open(messagepopup.Error, i18n.Text("deploy.op_failed", "no progress reported"), onClose)
 		}
 
 		severity := messagepopup.Success
 		switch {
-		case ctx.Err() != nil:
-			severity = messagepopup.Warning
 		case slicest.Contains(slicest.MapValues(dp.Accounts), func(dpa *client.ProgressAccountWithError) bool { return dpa.Err != nil }):
 			severity = messagepopup.Error
 		}
@@ -119,8 +129,9 @@ func runInteractive(parent context.Context, title, noun fmt.Stringer, start acco
 			case dp, ok := <-dpc:
 				if !ok {
 					// All accounts finished (or fully wound down after cancel).
-					requester.Close()
-					return finalMessage(last)
+					cmd := finalMessage(last)
+					cancel()
+					return cmd
 				}
 				last = dp
 				pc <- progresspopup.Progress{Progress: dp.Progress(), Status: statusText(dp)}

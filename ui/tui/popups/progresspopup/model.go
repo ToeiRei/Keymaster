@@ -6,6 +6,7 @@ package progresspopup
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync/atomic"
 
 	"github.com/charmbracelet/bubbles/help"
@@ -190,11 +191,28 @@ func (m Model) View() string {
 		blocks = append(blocks, m.barModel.ViewAs(m.progress))
 	}
 
+	formView := m.formModel.ViewLazy()
 	if m.status != nil {
-		blocks = append(blocks, lipgloss.NewStyle().Italic(true).Render(m.status.String()))
+		status := m.status.String()
+		if m.size.Height > 0 {
+			available := m.size.Height
+			for _, block := range blocks {
+				available -= lipgloss.Height(block)
+			}
+			if formView != "" {
+				available -= lipgloss.Height(formView)
+			}
+			if available <= 0 {
+				status = ""
+			} else if lines := strings.Split(status, "\n"); len(lines) > available {
+				status = strings.Join(append(lines[:available-1], "..."), "\n")
+			}
+		}
+		if status != "" {
+			blocks = append(blocks, lipgloss.NewStyle().Italic(true).Render(status))
+		}
 	}
 
-	formView := m.formModel.ViewLazy()
 	if formView != "" {
 		blocks = append(blocks, formView)
 	}

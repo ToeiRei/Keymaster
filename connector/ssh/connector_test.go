@@ -10,6 +10,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"strings"
 	"testing"
 
@@ -37,6 +38,53 @@ func (f *fakeSSHDeployer) GetAuthorizedKeys() ([]byte, error) {
 
 func (f *fakeSSHDeployer) Close() {
 	f.closed = true
+}
+
+func TestDeployVerifyCancellationBeforeRemoteIO(t *testing.T) {
+	privateKey, err := generateTestPrivateKeyPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicKey, _, err := publicKeyFromPrivateKey(privateKey, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostKey := testHostKey(t)
+	stubHostKeyProbe(t, hostKey, nil)
+	for _, operation := range []string{"deploy", "verify"} {
+		t.Run(operation, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			deployer := &fakeSSHDeployer{}
+			old := newDeployer
+			newDeployer = func(string, string, security.Secret, []byte, *transport.ConnectionConfig) (deployerClient, error) {
+				cancel()
+				return deployer, nil
+			}
+			t.Cleanup(func() { newDeployer = old })
+			data := connector.DeployData{
+				Secret: &secret{privateKey, "", false, publicKey},
+				Cache:  &cache{KnownHost: marshalKnownHost(hostKey)},
+			}
+			progress := make(chan connector.Progress, 10)
+			if operation == "deploy" {
+				_, err = (&Connector{}).Deploy(ctx, data, connector.ConnectionData{Host: "host.example", Port: 22}, nil, progress)
+			} else {
+				_, _, err = (&Connector{}).Verify(ctx, data, connector.ConnectionData{Host: "host.example", Port: 22}, nil, progress)
+			}
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("expected cancellation, got %v", err)
+			}
+			if !deployer.closed || deployer.deployed != "" {
+				t.Fatalf("connection not closed or deploy ran after cancellation: %+v", deployer)
+			}
+			for len(progress) > 0 {
+				if p := <-progress; p.Progress >= 0.6 {
+					t.Fatalf("remote IO started after cancellation: %+v", p)
+				}
+			}
+		})
+	}
 }
 
 func TestConnectorDeploy_WritesRenderedAuthorizedKeysToRemote(t *testing.T) {

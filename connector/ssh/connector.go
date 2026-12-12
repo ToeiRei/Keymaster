@@ -89,6 +89,9 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	if err != nil {
 		return nil, err
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
@@ -98,7 +101,13 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	}
 	defer client.Close()
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.uploading_keys")}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := client.DeployAuthorizedKeys(authorizedKeys); err != nil {
 		return nil, i18n.WrapError(err, "errors.connector.deploy_keys")
 	}
@@ -137,6 +146,9 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 	if err != nil {
 		return false, nil, err
 	}
+	if err := ctx.Err(); err != nil {
+		return false, nil, err
+	}
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
@@ -146,7 +158,13 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 	}
 	defer client.Close()
 
+	if err := ctx.Err(); err != nil {
+		return false, nil, err
+	}
 	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.reading_keys")}
+	if err := ctx.Err(); err != nil {
+		return false, nil, err
+	}
 	remoteBytes, err := client.GetAuthorizedKeys()
 	if err != nil {
 		return false, nil, i18n.WrapError(err, "errors.connector.read_keys")
