@@ -92,17 +92,16 @@ func newContent(c client.Client, test bool, saveLanguage func(code string) error
 	ct.stack = layout.NewStack(layout.Horizontal,
 		layout.Item{Comp: ct.menu, Size: layout.Func(ct.menuWidth)},
 		layout.Item{Comp: ct.router, Size: layout.Flex(1)},
-	)
-	ct.stack.FocusFn = func(focus int) int {
+	).FocusFn(func(focus int) int {
 		if ct.router.Depth() > 1 {
 			return 1
 		}
 		return focus
-	}
+	})
 	return ct
 }
 
-func (ct *content) menuFocused() bool { return ct.stack.FocusFn(ct.stack.Focus) == 0 }
+func (ct *content) menuFocused() bool { return ct.stack.FocusedChild() == ct.menu }
 
 func (ct *content) menuWidth(remaining, _ int) int {
 	if !ct.menuFocused() {

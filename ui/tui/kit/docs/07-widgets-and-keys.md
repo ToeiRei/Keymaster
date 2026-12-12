@@ -112,26 +112,34 @@ rows are drawn, so many items are fine.
 
 Two independent switches give the modes:
 
-| `Multi` | `OnActivate` | Mode                                                         |
-| ------- | ------------ | ------------------------------------------------------------ |
-| `false` | set          | single: `enter` or a click activates the item (one item)     |
-| `false` | `nil`        | read-only: the cursor moves, nothing fires                   |
-| `true`  | set          | multiselect with checkboxes, `enter` activates the checked   |
-| `true`  | `nil`        | checkboxes only; the owner reads `Checked()` for its actions |
+| `Multi(on)` | `OnActivate(fn)` | Mode                                                         |
+| ----------- | ---------------- | ------------------------------------------------------------ |
+| `false`     | set              | single: `enter` or a click activates the item (one item)     |
+| `false`     | `nil`            | read-only: the cursor moves, nothing fires                   |
+| `true`      | set              | multiselect with checkboxes, `enter` activates the checked   |
+| `true`      | `nil`            | checkboxes only; the owner reads `Checked()` for its actions |
 
-| Field / method                         | Meaning                                                           |
-| -------------------------------------- | ----------------------------------------------------------------- |
-| `SetItems(items)`, `Items()`           | replace or read the items                                         |
-| `Multi`                                | checkbox column on the left                                       |
-| `OnActivate(c, items)`                 | the action; same signature in every mode                          |
-| `ID`                                   | optional; keeps checks and the cursor item across `SetItems`      |
-| `SetGroups(levels...)`                 | group levels, outermost first (see below)                         |
-| `Current()`, `SetCursor(i)`            | the item under the cursor (`false` on a group row), move to item  |
-| `Checked()`, `CheckedCount()`          | checked items, each once, in tree order                           |
-| `IsChecked`, `SetChecked`              | read or set one item by index                                     |
-| `CheckAll()`, `ClearChecked()`         | all or nothing                                                    |
-| `SetCollapsed(on, path...)`            | collapse a group by its keys, one per level                       |
-| `Label` (List), `Columns` (Table)      | what a row shows                                                  |
+| Field / method                    | Meaning                                                          |
+| --------------------------------- | ---------------------------------------------------------------- |
+| `SetItems(items)`, `Items()`      | replace or read the items                                        |
+| `Multi(on)`, `IsMulti()`          | checkbox column on the left; may be switched at runtime          |
+| `OnActivate(fn)`                  | the action, `fn(c, items)`; same signature in every mode         |
+| `ID(fn)`                          | optional; keeps checks and the cursor item across `SetItems`     |
+| `Groups(levels...)`               | group levels, outermost first (see below)                        |
+| `Disable(on)`                     | like setting `Disabled`                                          |
+| `Current()`, `SetCursor(i)`       | the item under the cursor (`false` on a group row), move to item |
+| `Checked()`, `CheckedCount()`     | checked items, each once, in tree order                          |
+| `IsChecked`, `SetChecked`         | read or set one item by index                                    |
+| `CheckAll()`, `ClearChecked()`    | all or nothing                                                   |
+| `SetCollapsed(on, path...)`       | collapse a group by its keys, one per level                      |
+| `Label` (List), `Columns` (Table) | what a row shows                                                 |
+
+`Multi`, `OnActivate`, `ID`, `Groups` and `Disable` are chain methods that
+return the `*List` or `*Table`:
+
+```go
+t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)
+```
 
 `Column.Width` is fixed; `0` shares the remaining width evenly with other
 `0` columns. Cells are truncated with `…`.
@@ -143,13 +151,13 @@ cursor, so a page can bind `enter` itself (see `ui/tui/next/crud`).
 
 ### Multiselect
 
-| Input                   | Effect                                                         |
-| ----------------------- | -------------------------------------------------------------- |
-| click on a box, `space` | toggle the row (a group: all its items)                        |
-| drag starting on a box  | the rows up to the pointer get the state the first box got     |
-| click on a title        | activate only that row (a group: all its items)                |
-| `ctrl+a`                | check all; if all are checked, clear                           |
-| `enter`                 | activate the checked items, or the cursor row if none is       |
+| Input                   | Effect                                                     |
+| ----------------------- | ---------------------------------------------------------- |
+| click on a box, `space` | toggle the row (a group: all its items)                    |
+| drag starting on a box  | the rows up to the pointer get the state the first box got |
+| click on a title        | activate only that row (a group: all its items)            |
+| `ctrl+a`                | check all; if all are checked, clear                       |
+| `enter`                 | activate the checked items, or the cursor row if none is   |
 
 A click on a title does not change the checks, and a drag that starts on a
 title does nothing beyond that click. Moving a drag back restores the rows
@@ -162,7 +170,7 @@ the pointer is over the rows; there is no auto-scroll.
 byEnv := func(h Host) []widget.GroupKey {
     return []widget.GroupKey{{Key: h.Env, Title: i18n.RawText(h.Env)}}
 }
-l.SetGroups(byEnv, byRole) // environment, then role
+l.Groups(byEnv, byRole) // environment, then role
 ```
 
 ```
@@ -176,7 +184,7 @@ l.SetGroups(byEnv, byRole) // environment, then role
 ```
 
 A `Group[T]` returns the groups of an item on one level: at least one, or
-`SetItems`/`SetGroups` panics. Items without a natural group go into one of
+`SetItems`/`Groups` panics. Items without a natural group go into one of
 your own, such as "untagged". Several groups put the item in each of them
 (the paths multiply over levels). The first title seen for a key wins.
 Groups appear in the order of their first item; items keep their order, so
@@ -240,45 +248,45 @@ Every function returns a fresh `key.Binding` whose help text is translated
 when the function is called. Since `Bindings` runs on every render, help
 follows a language switch immediately.
 
-| Function                   | Keys                     | Help id                    |
-| -------------------------- | ------------------------ | -------------------------- |
-| `Quit`                     | `q`                      | `keys.quit`                |
-| `ForceQuit`                | `ctrl+c`                 | `keys.quit`                |
-| `Exit`                     | `esc`                    | `keys.exit`                |
-| `Close`                    | `esc`                    | `keys.close`               |
-| `Back`                     | `esc`                    | `keys.back`                |
-| `Cancel`                   | `esc`                    | `keys.cancel`              |
-| `Help`                     | `?`                      | `keys.help`                |
-| `Next`                     | `tab`                    | `keys.next`                |
-| `NextEnter`                | `enter`                  | `keys.next`                |
-| `Prev`                     | `shift+tab`              | `keys.previous`            |
-| `Up` / `Down`              | `k`,`up` / `j`,`down`    | `keys.up` / `keys.down`    |
-| `LineUp` / `LineDown`      | `up`,`k` / `down`,`j`    | `keys.up` / `keys.down`    |
-| `Left` / `Right`           | `left` / `right`         | `keys.left` / `keys.right` |
-| `UpArrow` / `DownArrow`    | `up` / `down` only       | `keys.up` / `keys.down`    |
-| `LeftArrow` / `RightArrow` | `left` / `right` only    | `keys.left` / `keys.right` |
-| `LeftBack`                 | `left`,`backspace`,`esc` | `keys.back`                |
-| `RightOpen`                | `right`,`enter`          | `keys.open`                |
-| `Open`                     | `enter`                  | `keys.open`                |
-| `PageUp`                   | `b`,`pgup`               | `keys.page_up`             |
-| `PageDown`                 | `f`,`pgdown`,`space`     | `keys.page_down`           |
-| `HalfPageUp`               | `u`,`ctrl+u`             | `keys.half_page_up`        |
-| `HalfPageDown`             | `d`,`ctrl+d`             | `keys.half_page_down`      |
-| `GotoTop`                  | `home`,`g`               | `keys.goto_start`          |
-| `GotoBottom`               | `end`,`G`                | `keys.goto_end`            |
-| `Submit`                   | `enter`                  | `keys.submit`              |
-| `Select`                   | `enter`                  | `keys.select`              |
-| `Toggle`                   | `space`                  | `keys.toggle`              |
-| `SelectAll`                | `ctrl+a`                 | `keys.select_all`          |
+| Function                   | Keys                     | Help id                         |
+| -------------------------- | ------------------------ | ------------------------------- |
+| `Quit`                     | `q`                      | `keys.quit`                     |
+| `ForceQuit`                | `ctrl+c`                 | `keys.quit`                     |
+| `Exit`                     | `esc`                    | `keys.exit`                     |
+| `Close`                    | `esc`                    | `keys.close`                    |
+| `Back`                     | `esc`                    | `keys.back`                     |
+| `Cancel`                   | `esc`                    | `keys.cancel`                   |
+| `Help`                     | `?`                      | `keys.help`                     |
+| `Next`                     | `tab`                    | `keys.next`                     |
+| `NextEnter`                | `enter`                  | `keys.next`                     |
+| `Prev`                     | `shift+tab`              | `keys.previous`                 |
+| `Up` / `Down`              | `k`,`up` / `j`,`down`    | `keys.up` / `keys.down`         |
+| `LineUp` / `LineDown`      | `up`,`k` / `down`,`j`    | `keys.up` / `keys.down`         |
+| `Left` / `Right`           | `left` / `right`         | `keys.left` / `keys.right`      |
+| `UpArrow` / `DownArrow`    | `up` / `down` only       | `keys.up` / `keys.down`         |
+| `LeftArrow` / `RightArrow` | `left` / `right` only    | `keys.left` / `keys.right`      |
+| `LeftBack`                 | `left`,`backspace`,`esc` | `keys.back`                     |
+| `RightOpen`                | `right`,`enter`          | `keys.open`                     |
+| `Open`                     | `enter`                  | `keys.open`                     |
+| `PageUp`                   | `b`,`pgup`               | `keys.page_up`                  |
+| `PageDown`                 | `f`,`pgdown`,`space`     | `keys.page_down`                |
+| `HalfPageUp`               | `u`,`ctrl+u`             | `keys.half_page_up`             |
+| `HalfPageDown`             | `d`,`ctrl+d`             | `keys.half_page_down`           |
+| `GotoTop`                  | `home`,`g`               | `keys.goto_start`               |
+| `GotoBottom`               | `end`,`G`                | `keys.goto_end`                 |
+| `Submit`                   | `enter`                  | `keys.submit`                   |
+| `Select`                   | `enter`                  | `keys.select`                   |
+| `Toggle`                   | `space`                  | `keys.toggle`                   |
+| `SelectAll`                | `ctrl+a`                 | `keys.select_all`               |
 | `Collapse` / `Expand`      | `left` / `right`         | `keys.collapse` / `keys.expand` |
-| `Save`                     | `ctrl+s`                 | `keys.save`                |
-| `SaveCreate`               | `ctrl+s`                 | `keys.create`              |
-| `Create`                   | `a`,`ctrl+n`             | `keys.add_new`             |
-| `Edit`                     | `e`,`enter`              | `keys.edit`                |
-| `Duplicate`                | `d`                      | `keys.duplicate`           |
-| `Delete`                   | `delete`                 | `keys.delete`              |
-| `Reload`                   | `r`                      | `keys.reload`              |
-| `Search`                   | `/`                      | `keys.search`              |
+| `Save`                     | `ctrl+s`                 | `keys.save`                     |
+| `SaveCreate`               | `ctrl+s`                 | `keys.create`                   |
+| `Create`                   | `a`,`ctrl+n`             | `keys.add_new`                  |
+| `Edit`                     | `e`,`enter`              | `keys.edit`                     |
+| `Duplicate`                | `d`                      | `keys.duplicate`                |
+| `Delete`                   | `delete`                 | `keys.delete`                   |
+| `Reload`                   | `r`                      | `keys.reload`                   |
+| `Search`                   | `/`                      | `keys.search`                   |
 
 To adjust a shared binding, derive from it instead of copying text, for
 example `key.WithHelp("→/tab", keys.Next().Help().Desc)`.

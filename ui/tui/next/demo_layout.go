@@ -59,16 +59,14 @@ func newDemoLayout() *demoLayout {
 		Wrapping())
 
 	justify := func(name string, j layout.Justify) layout.Item {
-		inner := layout.NewStack(layout.Horizontal,
+		return line(name, layout.NewStack(layout.Horizontal,
 			layout.Item{Comp: block{}, Size: layout.Fixed(6)},
 			layout.Item{Comp: block{}, Size: layout.Fixed(10)},
 			layout.Item{Comp: block{}, Size: layout.Fixed(4)},
-		)
-		inner.Gap, inner.Justify = 1, j
-		return line(name, inner)
+		).Gap(1).Justify(j))
 	}
 	sized := func(name string, sizes ...layout.Size) layout.Item {
-		inner := &layout.Stack{Axis: layout.Horizontal, Gap: 1}
+		inner := layout.NewStack(layout.Horizontal).Gap(1)
 		for _, s := range sizes {
 			inner.Items = append(inner.Items, layout.Item{Comp: block{}, Size: s})
 		}
@@ -87,8 +85,7 @@ func newDemoLayout() *demoLayout {
 		sized("4+g1 8+g2 g1", layout.Fixed(4).Grow(1), layout.Fixed(8).Grow(2), layout.Flex(1)),
 		sized("4s 30s 30s", layout.Fixed(4).Shrink(), layout.Fixed(30).Shrink(), layout.Fixed(30).Shrink()),
 		sized("30 30s", layout.Fixed(30), layout.Fixed(30).Shrink()),
-	)
-	root.FocusFn = func(int) int { return 1 }
+	).FocusFn(func(int) int { return 1 })
 	return &demoLayout{root}
 }
 

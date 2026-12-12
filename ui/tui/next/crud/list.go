@@ -84,10 +84,9 @@ type op struct {
 func New[R, C, U any, ID comparable](cfg *Config[R, C, U, ID]) *List[R, C, U, ID] {
 	l := &List[R, C, U, ID]{
 		cfg:     cfg,
-		table:   widget.NewTable(cfg.Columns...),
+		table:   widget.NewTable(cfg.Columns...).ID(func(r R) string { return fmt.Sprint(cfg.ID(r)) }),
 		spinner: widget.NewSpinner(spinner.Points),
 	}
-	l.table.ID = func(r R) string { return fmt.Sprint(cfg.ID(r)) }
 	l.ops = l.buildOps()
 	l.bar = l.buildBar()
 	// until the first render tells otherwise

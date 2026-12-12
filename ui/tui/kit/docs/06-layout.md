@@ -16,13 +16,22 @@ s.Focus = 1 // content starts focused
 
 ```go
 type Stack struct {
-    Axis    Axis              // layout.Vertical or layout.Horizontal
-    Gap     int               // empty lines/columns between drawn items
-    Justify Justify           // where free space goes (default Start)
-    Items   []Item            // {Comp, Size}
-    Focus   int               // index of the focused item
-    FocusFn func(focus int) int // optional: derive the focused index from Focus
+    Axis  Axis   // layout.Vertical or layout.Horizontal
+    Items []Item // {Comp, Size}
+    Focus int    // index of the focused item
 }
+```
+
+Options are chain methods that return the stack:
+
+| Method       | Effect                                                      |
+| ------------ | ----------------------------------------------------------- |
+| `Gap(n)`     | empty lines/columns between drawn items                     |
+| `Justify(j)` | where free space goes (default `Start`)                     |
+| `FocusFn(f)` | derive the focused index from `Focus` (see [Focus](#focus)) |
+
+```go
+row := layout.NewStack(layout.Horizontal, items...).Gap(1).Justify(layout.End)
 ```
 
 ### Sizes
@@ -39,10 +48,10 @@ width for `Horizontal`). Across the axis every item gets the full size.
 
 These give an item its **basis**. Two modifiers change how it reacts to space:
 
-| Modifier       | Meaning                                                    |
-| -------------- | ---------------------------------------------------------- |
-| `.Grow(w)`     | basis plus a share of the free space, proportional to `w`  |
-| `.Shrink()`    | may get less than its basis when the bases do not fit      |
+| Modifier    | Meaning                                                   |
+| ----------- | --------------------------------------------------------- |
+| `.Grow(w)`  | basis plus a share of the free space, proportional to `w` |
+| `.Shrink()` | may get less than its basis when the bases do not fit     |
 
 `Flex(w)` is a basis of 0 that grows with weight `w`. `Fixed(8).Grow(1)` is
 "at least 8, plus a share of the rest".
@@ -104,8 +113,8 @@ layout.Func(func(remaining, total int) int {
 
 ### Focus
 
-`FocusedChild()` is `Items[Focus]` (or `Items[FocusFn(Focus)]` if `FocusFn`
-is set). An out-of-range index ends the focus path at the stack.
+`FocusedChild()` is `Items[Focus]`, or `Items[f(Focus)]` with
+`FocusFn(f)`. An out-of-range index ends the focus path at the stack.
 
 `Stack` has **no key bindings**: it does not move focus between items by
 itself, because which keys should do that depends on the page. Change

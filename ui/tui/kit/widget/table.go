@@ -23,7 +23,7 @@ type Column[T any] struct {
 // Table is a [List] with columns under a header line. Group rows span the
 // width instead of a tree.
 type Table[T any] struct {
-	rows[T]
+	rows[Table[T], T]
 	Columns []Column[T]
 }
 
@@ -40,9 +40,9 @@ var _ kit.MouseHandler = (*Table[any])(nil)
 var _ kit.Disabler = (*Table[any])(nil)
 
 func NewTable[T any](columns ...Column[T]) *Table[T] {
-	t := &Table[T]{flatGroups: true, Columns: columns}
+	t := &Table[T]{Columns: columns}
+	t.self, t.flatGroups = t, true
 	t.SetItems(nil)
-
 	return t
 }
 

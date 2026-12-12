@@ -83,8 +83,7 @@ func TestListReadOnly(t *testing.T) {
 
 func TestListMultiKeys(t *testing.T) {
 	var picked []string
-	l := newList([]string{"a", "b", "c", "d", "e", "f"}, &picked)
-	l.Multi = true
+	l := newList([]string{"a", "b", "c", "d", "e", "f"}, &picked).Multi(true)
 	h := kittest.New(t, l)
 	h.Press("space")
 	wantChecked(t, l, "space", "a")
@@ -111,8 +110,7 @@ func TestListMultiKeys(t *testing.T) {
 
 func TestListMultiMouse(t *testing.T) {
 	var picked []string
-	l := newList([]string{"a", "b", "c", "d", "e", "f"}, &picked)
-	l.Multi = true
+	l := newList([]string{"a", "b", "c", "d", "e", "f"}, &picked).Multi(true)
 	h := kittest.New(t, l)
 	if got := lines(h)[0]; !strings.HasPrefix(got, "[ ] a") {
 		t.Fatalf("row: %q", got)
@@ -171,9 +169,7 @@ func newGrouped(picked *[]string, ms ...member) *widget.List[member] {
 			*picked = append(*picked, m.name)
 		}
 		return nil
-	})
-	l.Multi = true
-	l.SetGroups(memberGroups)
+	}).Multi(true).Groups(memberGroups)
 	return l
 }
 
@@ -248,7 +244,7 @@ func TestListGroups(t *testing.T) {
 func TestListGroupsSingle(t *testing.T) {
 	var picked []string
 	l := newGrouped(&picked, member{"alice", []string{"ops"}}, member{"bob", []string{"dev"}})
-	l.Multi = false
+	l.Multi(false)
 	h := kittest.New(t, l)
 	wantRows(t, h, "tree", " ▾ ops", " │ alice", " ▾ dev", " │ bob")
 	h.Press("enter")
@@ -298,9 +294,7 @@ func TestListItemInSeveralGroups(t *testing.T) {
 
 func TestListIDKeepsChecksAndCursor(t *testing.T) {
 	var picked []string
-	l := newList([]string{"a", "b", "c"}, &picked)
-	l.Multi = true
-	l.ID = str
+	l := newList([]string{"a", "b", "c"}, &picked).Multi(true).ID(str)
 	l.SetChecked(0, true)
 	l.SetChecked(1, true)
 	l.SetCursor(0)
@@ -316,8 +310,7 @@ func TestListManyItems(t *testing.T) {
 	for i := range items {
 		items[i] = fmt.Sprint(i)
 	}
-	l := widget.NewList(items, str, nil)
-	l.Multi = true
+	l := widget.NewList(items, str, nil).Multi(true)
 	h := kittest.New(t, l)
 	h.Press("G")
 	ls := lines(h)

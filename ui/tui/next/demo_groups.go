@@ -77,24 +77,20 @@ func newDemoGroups() *demoGroups {
 		}
 		return notify(c, message.Info, "Activated: "+strings.Join(names, ", "))
 	}
-	l := widget.NewList(demoHosts, func(h demoHost) string { return h.name }, show)
-	l.Multi = true
-	l.SetGroups(byEnv, byRole)
+	l := widget.NewList(demoHosts, func(h demoHost) string { return h.name }, show).
+		Multi(true).
+		Groups(byEnv, byRole)
 
 	t := widget.NewTable(
 		widget.Column[demoHost]{Title: i18n.RawText("Host"), Width: 10, Value: func(h demoHost) string { return h.name }},
 		widget.Column[demoHost]{Title: i18n.RawText("Roles"), Value: func(h demoHost) string { return strings.Join(h.roles, ", ") }},
-	)
-	t.Multi = true
-	t.OnActivate = show
-	t.SetGroups(byEnv, byRole)
+	).Multi(true).OnActivate(show).Groups(byEnv, byRole)
 	t.SetItems(demoHosts)
 
 	s := layout.NewStack(layout.Horizontal,
 		layout.Item{Comp: l, Size: layout.Fixed(24)},
 		layout.Item{Comp: t, Size: layout.Flex(1)},
-	)
-	s.Gap = 2
+	).Gap(2)
 	return &demoGroups{s, l, t}
 }
 
@@ -104,14 +100,16 @@ func (d *demoGroups) FocusedChild() kit.Component { return d.stack }
 
 func (d *demoGroups) Bindings(*kit.Ctx) []kit.Binding {
 	mode := "single"
-	if !d.list.Multi {
+	if !d.list.IsMulti() {
 		mode = "multi"
 	}
 	return []kit.Binding{
 		popBinding(),
 		{Key: keys.Next(), Do: func(*kit.Ctx) tea.Cmd { d.stack.Focus = 1 - d.stack.Focus; return nil }},
 		{Key: key.NewBinding(key.WithKeys("ctrl+t"), key.WithHelp("ctrl+t", mode)), Do: func(*kit.Ctx) tea.Cmd {
-			d.list.Multi, d.table.Multi = !d.list.Multi, !d.table.Multi
+			multi := !d.list.IsMulti()
+			d.list.Multi(multi)
+			d.table.Multi(multi)
 			return nil
 		}},
 	}

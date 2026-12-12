@@ -287,11 +287,9 @@ func newDemoMulti() *demoMulti {
 	for i := range items {
 		items[i] = fmt.Sprintf("Item %02d", i+1)
 	}
-	l := widget.NewList(items, identity, func(c *kit.Ctx, sel []string) tea.Cmd {
+	return &demoMulti{widget.NewList(items, identity, func(c *kit.Ctx, sel []string) tea.Cmd {
 		return notify(c, message.Info, "Selected: "+strings.Join(sel, ", "))
-	})
-	l.Multi = true
-	return &demoMulti{l}
+	}).Multi(true)}
 }
 
 func (d *demoMulti) Title() string                   { return "Multiselect" }

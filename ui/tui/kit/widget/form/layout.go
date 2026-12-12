@@ -44,7 +44,7 @@ func (f *Form[T]) rowAlign(r *row) Align {
 // width of 0 are hidden.
 func (f *Form[T]) layoutRow(c *kit.Ctx, r *row, w int) (xs, ws []int) {
 	align := f.rowAlign(r)
-	s := layout.Stack{Axis: layout.Horizontal, Gap: gap, Justify: justify[align]}
+	s := layout.NewStack(layout.Horizontal).Gap(gap).Justify(justify[align])
 	for _, e := range r.elems {
 		size := layout.Flex(1).Shrink()
 		if sz, ok := e.(Sizer); ok {

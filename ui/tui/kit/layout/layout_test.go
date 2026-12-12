@@ -141,7 +141,7 @@ func layoutOf(t *testing.T, s *layout.Stack, w int) (offsets, sizes []int) {
 }
 
 func row(sizes ...layout.Size) *layout.Stack {
-	s := &layout.Stack{Axis: layout.Horizontal, Gap: 1}
+	s := layout.NewStack(layout.Horizontal).Gap(1)
 	for _, size := range sizes {
 		s.Items = append(s.Items, layout.Item{Comp: &text{s: "x"}, Size: size})
 	}
@@ -174,8 +174,7 @@ func TestStackJustify(t *testing.T) {
 		layout.End:          {6, 10},
 		layout.SpaceBetween: {0, 10},
 	} {
-		s := row(layout.Fixed(3), layout.Fixed(3))
-		s.Justify = j
+		s := row(layout.Fixed(3), layout.Fixed(3)).Justify(j)
 		if offsets, _ := layoutOf(t, s, 13); !slices.Equal(offsets, want) {
 			t.Errorf("justify %d: offsets %v, want %v", j, offsets, want)
 		}

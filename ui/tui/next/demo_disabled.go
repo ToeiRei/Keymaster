@@ -81,8 +81,7 @@ func newDemoDisabled() *demoDisabled {
 	body := layout.NewStack(layout.Horizontal,
 		layout.Item{Comp: f, Size: layout.Flex(1)},
 		layout.Item{Comp: list, Size: layout.Fixed(20)},
-	)
-	body.Gap = 2
+	).Gap(2)
 	root := layout.NewStack(layout.Vertical,
 		layout.Item{Comp: caption("The checkbox disables Name and Color; Save needs a name."), Size: layout.Fixed(1)},
 		layout.Item{Comp: body, Size: layout.Flex(1)},

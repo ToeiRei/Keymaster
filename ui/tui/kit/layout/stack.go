@@ -76,13 +76,13 @@ func (it Item) hidden() bool {
 // and func, then fit (measured); free space then goes to growing items by
 // weight.
 type Stack struct {
-	Axis    Axis
-	Gap     int
-	Justify Justify
-	Items   []Item
-	Focus   int
-	// FocusFn, when set, derives the focused index from Focus.
-	FocusFn func(focus int) int
+	Axis  Axis
+	Items []Item
+	Focus int
+
+	gap     int
+	justify Justify
+	focusFn func(focus int) int
 }
 
 // [Stack] implements [kit.Component]
@@ -98,6 +98,15 @@ func NewStack(axis Axis, items ...Item) *Stack {
 	return &Stack{Axis: axis, Items: items}
 }
 
+// Gap is the space between visible items.
+func (s *Stack) Gap(n int) *Stack { s.gap = n; return s }
+
+// Justify places the space the items leave free (default Start).
+func (s *Stack) Justify(j Justify) *Stack { s.justify = j; return s }
+
+// FocusFn derives the focused index from Focus.
+func (s *Stack) FocusFn(fn func(focus int) int) *Stack { s.focusFn = fn; return s }
+
 func (s *Stack) Children() []kit.Component {
 	cs := make([]kit.Component, 0, len(s.Items))
 	for _, it := range s.Items {
@@ -109,8 +118,8 @@ func (s *Stack) Children() []kit.Component {
 }
 
 func (s *Stack) focusIndex() int {
-	if s.FocusFn != nil {
-		return s.FocusFn(s.Focus)
+	if s.focusFn != nil {
+		return s.focusFn(s.Focus)
 	}
 	return s.Focus
 }
@@ -163,7 +172,7 @@ func (s *Stack) Layout(c *kit.Ctx, w, h int) (offsets, sizes []int) {
 			shown++
 		}
 	}
-	avail := max(0, total-s.Gap*max(0, shown-1))
+	avail := max(0, total-s.gap*max(0, shown-1))
 
 	bases := make([]int, n)
 	remaining := avail
@@ -267,12 +276,12 @@ func (s *Stack) offsets(sizes []int, total int) []int {
 			visible++
 		}
 	}
-	used += s.Gap * max(0, visible-1)
+	used += s.gap * max(0, visible-1)
 	free := max(0, total-used)
 
 	offsets := make([]int, len(sizes))
 	x := 0
-	switch s.Justify {
+	switch s.justify {
 	case Center:
 		x = free / 2
 	case End:
@@ -285,8 +294,8 @@ func (s *Stack) offsets(sizes []int, total int) []int {
 			continue
 		}
 		seen++
-		x += size + s.Gap
-		if s.Justify == SpaceBetween && seen < visible {
+		x += size + s.gap
+		if s.justify == SpaceBetween && seen < visible {
 			extra := free / (visible - seen)
 			free -= extra
 			x += extra

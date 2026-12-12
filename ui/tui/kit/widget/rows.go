@@ -110,15 +110,14 @@ type drag struct {
 // rows is the engine of [List] and [Table]: items, optionally grouped into a
 // tree, shown as rows with a cursor and, with Multi, checkboxes. Checked
 // state belongs to the item, so all rows of an item share it.
-type rows[T any] struct {
-	// Multi shows checkboxes; enter then activates the checked items.
-	Multi bool
-	// ID keeps the checked items and the cursor across SetItems.
-	ID func(T) string
-	// OnActivate runs on enter or a click; nil makes the rows read-only.
-	// Without Multi it gets exactly one item.
-	OnActivate func(c *kit.Ctx, items []T) tea.Cmd
+//
+// E is the widget embedding it, so the chain methods return it.
+type rows[E any, T any] struct {
 	kit.Disableable
+	self       *E
+	multi      bool
+	id         func(T) string
+	onActivate func(c *kit.Ctx, items []T) tea.Cmd
 
 	// flatGroups draws no tree lines: items stay unindented and the highlight
 	// of group rows spans the width (tables)
@@ -139,7 +138,7 @@ type rows[T any] struct {
 
 // SetItems replaces the items. Checked state and the cursor item are kept
 // through ID; without it the checks are cleared.
-func (r *rows[T]) SetItems(items []T) {
+func (r *rows[E, T]) SetItems(items []T) {
 	keep := r.checkedIDs()
 	cur, had := r.rowKey(r.cursor)
 
@@ -147,7 +146,7 @@ func (r *rows[T]) SetItems(items []T) {
 	r.rebuild()
 	if keep != nil {
 		for i, it := range items {
-			if keep[r.ID(it)] {
+			if keep[r.id(it)] {
 				r.set(i, true)
 			}
 		}
@@ -162,8 +161,27 @@ func (r *rows[T]) SetItems(items []T) {
 	r.drag = nil
 }
 
-// SetGroups sets the group levels, outermost first, and keeps the checks.
-func (r *rows[T]) SetGroups(groups ...Group[T]) {
+// Multi shows checkboxes; enter then activates the checked items.
+func (r *rows[E, T]) Multi(on bool) *E { r.multi = on; return r.self }
+
+// IsMulti reports whether checkboxes are shown.
+func (r *rows[E, T]) IsMulti() bool { return r.multi }
+
+// ID keeps the checked items and the cursor across SetItems.
+func (r *rows[E, T]) ID(fn func(T) string) *E { r.id = fn; return r.self }
+
+// OnActivate runs on enter or a click; nil makes the rows read-only.
+// Without Multi it gets exactly one item.
+func (r *rows[E, T]) OnActivate(fn func(c *kit.Ctx, items []T) tea.Cmd) *E {
+	r.onActivate = fn
+	return r.self
+}
+
+// Disable disables or enables the rows, like setting Disabled.
+func (r *rows[E, T]) Disable(on bool) *E { r.Disabled = on; return r.self }
+
+// Groups sets the group levels, outermost first, and keeps the checks.
+func (r *rows[E, T]) Groups(groups ...Group[T]) *E {
 	old := r.checked
 	r.groups = groups
 	r.SetItems(r.items)
@@ -172,13 +190,14 @@ func (r *rows[T]) SetGroups(groups ...Group[T]) {
 			r.set(i, true)
 		}
 	}
+	return r.self
 }
 
-func (r *rows[T]) Items() []T { return r.items }
+func (r *rows[E, T]) Items() []T { return r.items }
 
 // Current returns the item under the cursor; false on a group row or when
 // there are no items.
-func (r *rows[T]) Current() (T, bool) {
+func (r *rows[E, T]) Current() (T, bool) {
 	if w, ok := r.at(r.cursor); ok && !w.group() {
 		return r.items[w.item], true
 	}
@@ -187,39 +206,39 @@ func (r *rows[T]) Current() (T, bool) {
 }
 
 // SetCursor moves the cursor to the first visible row of item i.
-func (r *rows[T]) SetCursor(i int) {
+func (r *rows[E, T]) SetCursor(i int) {
 	if k := slices.IndexFunc(r.flat, func(w row) bool { return w.item == i }); k >= 0 {
 		r.cursor = k
 	}
 }
 
 // Checked returns the checked items, each once, in tree order.
-func (r *rows[T]) Checked() []T { return r.itemsAt(r.checkedItems()) }
+func (r *rows[E, T]) Checked() []T { return r.itemsAt(r.checkedItems()) }
 
-func (r *rows[T]) CheckedCount() int { return r.nChecked }
+func (r *rows[E, T]) CheckedCount() int { return r.nChecked }
 
-func (r *rows[T]) IsChecked(i int) bool { return i >= 0 && i < len(r.checked) && r.checked[i] }
+func (r *rows[E, T]) IsChecked(i int) bool { return i >= 0 && i < len(r.checked) && r.checked[i] }
 
-func (r *rows[T]) SetChecked(i int, on bool) {
+func (r *rows[E, T]) SetChecked(i int, on bool) {
 	if i >= 0 && i < len(r.checked) {
 		r.set(i, on)
 	}
 }
 
-func (r *rows[T]) CheckAll() {
+func (r *rows[E, T]) CheckAll() {
 	for i := range r.checked {
 		r.set(i, true)
 	}
 }
 
-func (r *rows[T]) ClearChecked() {
+func (r *rows[E, T]) ClearChecked() {
 	for i := range r.checked {
 		r.set(i, false)
 	}
 }
 
 // SetCollapsed collapses or expands the group at path, one key per level.
-func (r *rows[T]) SetCollapsed(collapsed bool, path ...string) {
+func (r *rows[E, T]) SetCollapsed(collapsed bool, path ...string) {
 	var p strings.Builder
 	for _, k := range path {
 		p.WriteString(groupSep + k)
@@ -227,7 +246,7 @@ func (r *rows[T]) SetCollapsed(collapsed bool, path ...string) {
 	r.setCollapsed(p.String(), collapsed)
 }
 
-func (r *rows[T]) order() []int {
+func (r *rows[E, T]) order() []int {
 	if r.root == nil {
 		return nil
 	}
@@ -235,7 +254,7 @@ func (r *rows[T]) order() []int {
 }
 
 // checkedItems returns the indices of the checked items in tree order.
-func (r *rows[T]) checkedItems() []int {
+func (r *rows[E, T]) checkedItems() []int {
 	var is []int
 	for _, i := range r.order() {
 		if r.checked[i] {
@@ -246,20 +265,20 @@ func (r *rows[T]) checkedItems() []int {
 }
 
 // checkedIDs returns the IDs of the checked items; nil without ID.
-func (r *rows[T]) checkedIDs() map[string]bool {
-	if r.ID == nil {
+func (r *rows[E, T]) checkedIDs() map[string]bool {
+	if r.id == nil {
 		return nil
 	}
 	ids := map[string]bool{}
 	for i, on := range r.checked {
 		if on {
-			ids[r.ID(r.items[i])] = true
+			ids[r.id(r.items[i])] = true
 		}
 	}
 	return ids
 }
 
-func (r *rows[T]) itemsAt(is []int) []T {
+func (r *rows[E, T]) itemsAt(is []int) []T {
 	var items []T
 	for _, i := range is {
 		items = append(items, r.items[i])
@@ -267,7 +286,7 @@ func (r *rows[T]) itemsAt(is []int) []T {
 	return items
 }
 
-func (r *rows[T]) rebuild() {
+func (r *rows[E, T]) rebuild() {
 	r.checked = make([]bool, len(r.items))
 	r.nChecked = 0
 	r.root = &node{depth: -1}
@@ -288,7 +307,7 @@ func (r *rows[T]) rebuild() {
 	r.gather(r.root, make([]int, len(r.items)), &stamp)
 }
 
-func (r *rows[T]) place(n *node, i int, gks [][]GroupKey, level int) {
+func (r *rows[E, T]) place(n *node, i int, gks [][]GroupKey, level int) {
 	if level == len(gks) {
 		n.kids = append(n.kids, kid{nil, i})
 		return
@@ -301,7 +320,7 @@ func (r *rows[T]) place(n *node, i int, gks [][]GroupKey, level int) {
 }
 
 // gather fills the items of n and its groups, and memberOf.
-func (r *rows[T]) gather(n *node, mark []int, stamp *int) {
+func (r *rows[E, T]) gather(n *node, mark []int, stamp *int) {
 	for _, k := range n.kids {
 		if k.g != nil {
 			r.gather(k.g, mark, stamp)
@@ -330,12 +349,12 @@ func (r *rows[T]) gather(n *node, mark []int, stamp *int) {
 	}
 }
 
-func (r *rows[T]) flatten() {
+func (r *rows[E, T]) flatten() {
 	r.flat = r.flat[:0]
 	r.flattenGroup(r.root)
 }
 
-func (r *rows[T]) flattenGroup(n *node) {
+func (r *rows[E, T]) flattenGroup(n *node) {
 	for _, k := range n.kids {
 		if k.g == nil {
 			r.flat = append(r.flat, row{k.item, n})
@@ -349,17 +368,17 @@ func (r *rows[T]) flattenGroup(n *node) {
 }
 
 // keyOf identifies a row across SetItems; items only with ID.
-func (r *rows[T]) keyOf(w row) string {
+func (r *rows[E, T]) keyOf(w row) string {
 	switch {
 	case w.group():
 		return "g" + w.g.path
-	case r.ID != nil:
-		return "i" + w.g.path + groupSep + r.ID(r.items[w.item])
+	case r.id != nil:
+		return "i" + w.g.path + groupSep + r.id(r.items[w.item])
 	}
 	return ""
 }
 
-func (r *rows[T]) rowKey(k int) (string, bool) {
+func (r *rows[E, T]) rowKey(k int) (string, bool) {
 	w, ok := r.at(k)
 	if !ok {
 		return "", false
@@ -368,16 +387,16 @@ func (r *rows[T]) rowKey(k int) (string, bool) {
 	return key, key != ""
 }
 
-func (r *rows[T]) at(k int) (row, bool) {
+func (r *rows[E, T]) at(k int) (row, bool) {
 	if k < 0 || k >= len(r.flat) {
 		return row{}, false
 	}
 	return r.flat[k], true
 }
 
-func (r *rows[T]) move(k int) { r.cursor = max(0, min(len(r.flat)-1, k)) }
+func (r *rows[E, T]) move(k int) { r.cursor = max(0, min(len(r.flat)-1, k)) }
 
-func (r *rows[T]) set(i int, on bool) {
+func (r *rows[E, T]) set(i int, on bool) {
 	if r.checked[i] == on {
 		return
 	}
@@ -394,7 +413,7 @@ func (r *rows[T]) set(i int, on bool) {
 	}
 }
 
-func (r *rows[T]) state(w row) Check {
+func (r *rows[E, T]) state(w row) Check {
 	if !w.group() {
 		return CheckOf(r.checked[w.item])
 	}
@@ -407,7 +426,7 @@ func (r *rows[T]) state(w row) Check {
 	return CheckPartial
 }
 
-func (r *rows[T]) rowItems(w row) []int {
+func (r *rows[E, T]) rowItems(w row) []int {
 	if w.group() {
 		return w.g.items
 	}
@@ -415,7 +434,7 @@ func (r *rows[T]) rowItems(w row) []int {
 }
 
 // toggle flips the box of row k and returns its new state.
-func (r *rows[T]) toggle(k int) bool {
+func (r *rows[E, T]) toggle(k int) bool {
 	w, ok := r.at(k)
 	if !ok {
 		return false
@@ -427,7 +446,7 @@ func (r *rows[T]) toggle(k int) bool {
 	return on
 }
 
-func (r *rows[T]) toggleAll() {
+func (r *rows[E, T]) toggleAll() {
 	if r.nChecked == len(r.items) {
 		r.ClearChecked()
 	} else {
@@ -435,7 +454,7 @@ func (r *rows[T]) toggleAll() {
 	}
 }
 
-func (r *rows[T]) setCollapsed(path string, on bool) {
+func (r *rows[E, T]) setCollapsed(path string, on bool) {
 	if r.collapsed[path] == on {
 		return
 	}
@@ -467,10 +486,10 @@ func (r *rows[T]) setCollapsed(path string, on bool) {
 	r.move(r.cursor)
 }
 
-func (r *rows[T]) flipCollapsed(w row) { r.setCollapsed(w.g.path, !r.collapsed[w.g.path]) }
+func (r *rows[E, T]) flipCollapsed(w row) { r.setCollapsed(w.g.path, !r.collapsed[w.g.path]) }
 
 // left collapses an expanded group or goes to the parent group.
-func (r *rows[T]) left() {
+func (r *rows[E, T]) left() {
 	w, ok := r.at(r.cursor)
 	if !ok {
 		return
@@ -486,10 +505,10 @@ func (r *rows[T]) left() {
 
 // multiActive is a multiselect with an action: group rows activate their
 // items instead of collapsing.
-func (r *rows[T]) multiActive() bool { return r.Multi && r.OnActivate != nil }
+func (r *rows[E, T]) multiActive() bool { return r.multi && r.onActivate != nil }
 
 // pick is enter or a title click on row k.
-func (r *rows[T]) pick(c *kit.Ctx, k int) tea.Cmd {
+func (r *rows[E, T]) pick(c *kit.Ctx, k int) tea.Cmd {
 	w, ok := r.at(k)
 	if !ok {
 		return nil
@@ -501,31 +520,31 @@ func (r *rows[T]) pick(c *kit.Ctx, k int) tea.Cmd {
 	return r.fire(c, r.rowItems(w))
 }
 
-func (r *rows[T]) pickCursor(c *kit.Ctx) tea.Cmd { return r.pick(c, r.cursor) }
+func (r *rows[E, T]) pickCursor(c *kit.Ctx) tea.Cmd { return r.pick(c, r.cursor) }
 
 // submit activates the checked items, or the cursor row if none is.
-func (r *rows[T]) submit(c *kit.Ctx) tea.Cmd {
+func (r *rows[E, T]) submit(c *kit.Ctx) tea.Cmd {
 	if r.nChecked == 0 {
 		return r.pickCursor(c)
 	}
 	return r.fire(c, r.checkedItems())
 }
 
-func (r *rows[T]) fire(c *kit.Ctx, is []int) tea.Cmd {
-	if r.OnActivate == nil || len(is) == 0 {
+func (r *rows[E, T]) fire(c *kit.Ctx, is []int) tea.Cmd {
+	if r.onActivate == nil || len(is) == 0 {
 		return nil
 	}
-	return r.OnActivate(c, r.itemsAt(is))
+	return r.onActivate(c, r.itemsAt(is))
 }
 
-func (r *rows[T]) page() int { return max(1, r.height) }
+func (r *rows[E, T]) page() int { return max(1, r.height) }
 
-func (r *rows[T]) bindings(*kit.Ctx) []kit.Binding {
+func (r *rows[E, T]) bindings(*kit.Ctx) []kit.Binding {
 	bs := []kit.Binding{
 		{Key: keys.Up(), Do: act(func() { r.move(r.cursor - 1) })},
 		{Key: keys.Down(), Do: act(func() { r.move(r.cursor + 1) })},
 	}
-	if r.Multi {
+	if r.multi {
 		bs = append(bs,
 			kit.Binding{Key: keys.Toggle(), Do: act(func() { r.toggle(r.cursor) })},
 			kit.Binding{Key: keys.SelectAll(), Do: act(r.toggleAll)},
@@ -543,7 +562,7 @@ func (r *rows[T]) bindings(*kit.Ctx) []kit.Binding {
 		}
 		enter := key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", desc))
 		bs = append(bs, kit.Binding{Key: enter, Do: r.pickCursor})
-	case ok && r.OnActivate != nil:
+	case ok && r.onActivate != nil:
 		bs = append(bs, kit.Binding{Key: keys.Select(), Do: r.pickCursor})
 	}
 	if ok && len(r.groups) > 0 {
@@ -568,8 +587,8 @@ func act(f func()) func(*kit.Ctx) tea.Cmd {
 }
 
 // lead is the width of checkbox and tree lines before a row's text.
-func (r *rows[T]) lead(depth int) int {
-	if r.Multi {
+func (r *rows[E, T]) lead(depth int) int {
+	if r.multi {
 		return 3 + 2*depth
 	}
 	return 2 * depth
@@ -577,7 +596,7 @@ func (r *rows[T]) lead(depth int) int {
 
 // lines scrolls the cursor into h rows and renders them w wide; body draws
 // item i in tw columns.
-func (r *rows[T]) lines(c *kit.Ctx, w, h int, body func(i, tw int) string) []string {
+func (r *rows[E, T]) lines(c *kit.Ctx, w, h int, body func(i, tw int) string) []string {
 	r.scroll(h)
 	st := c.Theme()
 	focused, disabled := c.Focused(), c.Disabled()
@@ -590,7 +609,7 @@ func (r *rows[T]) lines(c *kit.Ctx, w, h int, body func(i, tw int) string) []str
 			d = 0
 		}
 		box := ""
-		if r.Multi {
+		if r.multi {
 			box = r.state(x).Box()
 			if disabled {
 				box = st.Muted.Render(box)
@@ -618,7 +637,7 @@ func (r *rows[T]) lines(c *kit.Ctx, w, h int, body func(i, tw int) string) []str
 }
 
 // scroll moves the offset so the cursor is within h rows.
-func (r *rows[T]) scroll(h int) {
+func (r *rows[E, T]) scroll(h int) {
 	r.height = h
 	r.offset = min(r.offset, r.cursor)
 	r.offset = max(r.offset, r.cursor-h+1)
@@ -626,7 +645,7 @@ func (r *rows[T]) scroll(h int) {
 }
 
 // groupText draws the fold mark and title of g; flat groups fill tw.
-func (r *rows[T]) groupText(g *node, sel lipgloss.Style, tw int) string {
+func (r *rows[E, T]) groupText(g *node, sel lipgloss.Style, tw int) string {
 	mark := "▾ "
 	if r.collapsed[g.path] {
 		mark = "▸ "
@@ -639,7 +658,7 @@ func (r *rows[T]) groupText(g *node, sel lipgloss.Style, tw int) string {
 	return text
 }
 
-func (r *rows[T]) tree(depth int) string {
+func (r *rows[E, T]) tree(depth int) string {
 	if r.flatGroups {
 		return strings.Repeat("  ", depth)
 	}
@@ -647,7 +666,7 @@ func (r *rows[T]) tree(depth int) string {
 }
 
 // mouse handles events over the rows, which start top lines down.
-func (r *rows[T]) mouse(c *kit.Ctx, ev kit.MouseEvent, top int) (bool, tea.Cmd) {
+func (r *rows[E, T]) mouse(c *kit.Ctx, ev kit.MouseEvent, top int) (bool, tea.Cmd) {
 	switch ev.Kind {
 	case kit.MouseWheel:
 		switch ev.Button {
@@ -669,7 +688,7 @@ func (r *rows[T]) mouse(c *kit.Ctx, ev kit.MouseEvent, top int) (bool, tea.Cmd) 
 	return false, nil
 }
 
-func (r *rows[T]) click(c *kit.Ctx, ev kit.MouseEvent, top int) (bool, tea.Cmd) {
+func (r *rows[E, T]) click(c *kit.Ctx, ev kit.MouseEvent, top int) (bool, tea.Cmd) {
 	k := r.offset + ev.Y - top
 	if ev.Button != tea.MouseLeft || ev.Y < top || k >= len(r.flat) {
 		return false, nil
@@ -678,7 +697,7 @@ func (r *rows[T]) click(c *kit.Ctx, ev kit.MouseEvent, top int) (bool, tea.Cmd) 
 	w := r.flat[k]
 	lead := r.lead(w.depth())
 	switch {
-	case r.Multi && ev.X < 3:
+	case r.multi && ev.X < 3:
 		base := slices.Clone(r.checked)
 		r.drag = &drag{k, k, base, r.toggle(k)}
 	case w.group() && ev.X >= lead && ev.X <= lead+2:
@@ -691,7 +710,7 @@ func (r *rows[T]) click(c *kit.Ctx, ev kit.MouseEvent, top int) (bool, tea.Cmd) 
 
 // dragMotion follows the pointer during a drag and ends it once no button
 // is held.
-func (r *rows[T]) dragMotion(ev kit.MouseEvent, top int) bool {
+func (r *rows[E, T]) dragMotion(ev kit.MouseEvent, top int) bool {
 	if r.drag == nil {
 		return false
 	}
@@ -706,7 +725,7 @@ func (r *rows[T]) dragMotion(ev kit.MouseEvent, top int) bool {
 }
 
 // dragTo moves the end of the drag to row k.
-func (r *rows[T]) dragTo(k int) {
+func (r *rows[E, T]) dragTo(k int) {
 	d := r.drag
 	r.dragRange(d.last, func(i int) { r.set(i, d.base[i]) })
 	d.last = k
@@ -715,7 +734,7 @@ func (r *rows[T]) dragTo(k int) {
 
 // dragRange calls f for the items of the rows from the drag start to k.
 // Expanded groups other than the start are left to their item rows.
-func (r *rows[T]) dragRange(k int, f func(i int)) {
+func (r *rows[E, T]) dragRange(k int, f func(i int)) {
 	d := r.drag
 	for j := min(d.start, k); j <= max(d.start, k); j++ {
 		w := r.flat[j]

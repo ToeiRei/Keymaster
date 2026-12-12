@@ -40,10 +40,10 @@ func TestTableScrollsAndClickMovesCursor(t *testing.T) {
 
 func TestTableMultiWithGroups(t *testing.T) {
 	var picked []int
-	tb := squares()
-	tb.Multi = true
-	tb.OnActivate = func(c *kit.Ctx, items []int) tea.Cmd { picked = items; return nil }
-	tb.SetGroups(func(i int) []widget.GroupKey {
+	tb := squares().
+		Multi(true).
+		OnActivate(func(c *kit.Ctx, items []int) tea.Cmd { picked = items; return nil }).
+		Groups(func(i int) []widget.GroupKey {
 		if i%2 == 0 {
 			return []widget.GroupKey{{Key: "even", Title: i18n.RawText("Even")}}
 		}

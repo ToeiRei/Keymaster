@@ -15,7 +15,7 @@ import (
 // List is a scrollable list of items, optionally grouped and with
 // checkboxes (Multi). Without OnActivate it is read-only.
 type List[T any] struct {
-	rows[T]
+	rows[List[T], T]
 	Label func(T) string
 }
 
@@ -32,9 +32,9 @@ var _ kit.MouseHandler = (*List[any])(nil)
 var _ kit.Disabler = (*List[any])(nil)
 
 func NewList[T any](items []T, label func(T) string, onActivate func(c *kit.Ctx, items []T) tea.Cmd) *List[T] {
-	l := &List[T]{OnActivate: onActivate, Label: label}
+	l := &List[T]{Label: label}
+	l.self, l.onActivate = l, onActivate
 	l.SetItems(items)
-
 	return l
 }
 
