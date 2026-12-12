@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
 
 func squares() *widget.Table[int] {

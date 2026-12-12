@@ -11,10 +11,10 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/message"
 )
 
 // demoElements shows every form element with validation; "admin" as name

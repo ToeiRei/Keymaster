@@ -8,12 +8,12 @@ package next
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/toeirei/keymaster/buildvars"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/keys"
-	"github.com/toeirei/keymaster/ui/tui/kit/layout"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/v2/buildvars"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
 
 type Root struct {

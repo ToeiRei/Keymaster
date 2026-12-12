@@ -8,8 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 )
 
 // Picker holds a value chosen in a popup. open receives the current value

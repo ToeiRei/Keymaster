@@ -14,7 +14,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 )
 
 type Harness struct {

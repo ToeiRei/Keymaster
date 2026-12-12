@@ -10,10 +10,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/keys"
-	"github.com/toeirei/keymaster/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 )
 
 type Page struct{ Name fmt.Stringer }

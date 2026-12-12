@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 )
 
 // Parsed is a text input whose value is T, parsed from the text, e.g. an

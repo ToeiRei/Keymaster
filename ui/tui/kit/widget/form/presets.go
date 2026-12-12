@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/toeirei/keymaster/i18n"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 // layoutTokens are the parts of a Go time layout a template supports, with

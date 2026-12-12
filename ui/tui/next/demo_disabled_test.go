@@ -6,8 +6,8 @@ package next
 import (
 	"testing"
 
-	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 )
 
 func TestDemoDisabled(t *testing.T) {

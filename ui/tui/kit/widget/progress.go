@@ -7,7 +7,7 @@ import (
 	"charm.land/bubbles/v2/progress"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
-	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 )
 
 // Spinner animates while mounted; ticks stop once it unmounts.

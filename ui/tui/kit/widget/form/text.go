@@ -6,7 +6,7 @@ package form
 import (
 	"fmt"
 
-	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 )
 
 // Text is a single line text input.

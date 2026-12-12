@@ -12,14 +12,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/toeirei/keymaster/client"
-	"github.com/toeirei/keymaster/client/mock"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
-	"github.com/toeirei/keymaster/ui/tui/next"
-	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
-	"github.com/toeirei/keymaster/ui/tui/next/popups/progress"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/mock"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/tui/next"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/message"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/progress"
 )
 
 func mockClient() client.Client {

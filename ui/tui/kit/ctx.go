@@ -9,7 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/toeirei/keymaster/ui/tui/kit/theme"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 )
 
 // Ctx is a mounted component's handle to the runtime.

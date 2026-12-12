@@ -15,11 +15,11 @@ import (
 
     "charm.land/bubbles/v2/key"
     tea "charm.land/bubbletea/v2"
-    "github.com/toeirei/keymaster/ui/i18n"
-    "github.com/toeirei/keymaster/ui/tui/kit"
-    "github.com/toeirei/keymaster/ui/tui/kit/keys"
-    "github.com/toeirei/keymaster/ui/tui/kit/layout"
-    "github.com/toeirei/keymaster/ui/tui/kit/widget"
+    "github.com/toeirei/keymaster/v2/ui/i18n"
+    "github.com/toeirei/keymaster/v2/ui/tui/kit"
+    "github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+    "github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+    "github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
 ```
 

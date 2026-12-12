@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 )
 
 type Axis int

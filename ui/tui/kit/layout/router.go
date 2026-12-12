@@ -3,7 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 package layout
 
-import "github.com/toeirei/keymaster/ui/tui/kit"
+import "github.com/toeirei/keymaster/v2/ui/tui/kit"
 
 // Router is a page stack. The top page is shown and focused; pages below stay
 // mounted, so their pending results still arrive. Pages reach it via

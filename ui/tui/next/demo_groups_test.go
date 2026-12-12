@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/toeirei/keymaster/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 )
 
 func TestDemoGroups(t *testing.T) {

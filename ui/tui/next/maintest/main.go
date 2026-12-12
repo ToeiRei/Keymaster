@@ -9,8 +9,8 @@ import (
 	"log"
 	"os"
 
-	bun "github.com/toeirei/keymaster/client/bunrewrite"
-	"github.com/toeirei/keymaster/ui/tui/next"
+	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
+	"github.com/toeirei/keymaster/v2/ui/tui/next"
 )
 
 func main() {

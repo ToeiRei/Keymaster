@@ -7,10 +7,10 @@ import (
 	"fmt"
 
 	"charm.land/lipgloss/v2"
-	"github.com/toeirei/keymaster/i18n"
-	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/layout"
-	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 )
 
 // demoLayout shows form row alignment and Stack justify/grow/shrink; resize

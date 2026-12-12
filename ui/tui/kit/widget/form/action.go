@@ -5,7 +5,7 @@ package form
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 )
 
 // Action is something an element asks its form to do.

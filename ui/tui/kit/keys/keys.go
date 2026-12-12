@@ -9,7 +9,7 @@ package keys
 
 import (
 	"charm.land/bubbles/v2/key"
-	"github.com/toeirei/keymaster/i18n"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 func bind(help, text string, keys ...string) key.Binding {
