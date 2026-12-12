@@ -41,9 +41,10 @@ func (c Code) Cells(quiet int) (w, h int) {
 	return n, (n + 1) / 2
 }
 
-// Text renders the code with a quiet zone. A drawn block is a dark module, a
-// space a light one: show it dark on light, also in dark terminals.
-func (c Code) Text(quiet int) []string {
+// Text renders the code with a quiet zone. Blocks are the dark modules; with
+// light they are the light ones instead, for drawing in a light color on a
+// dark terminal. Either way the code must end up dark on light to scan.
+func (c Code) Text(quiet int, light bool) []string {
 	w, h := c.Cells(quiet)
 	lines := make([]string, h)
 	var b strings.Builder
@@ -51,7 +52,7 @@ func (c Code) Text(quiet int) []string {
 		b.Reset()
 		for col := range w {
 			x, y := col-quiet, 2*row-quiet
-			switch top, bottom := c.Black(x, y), c.Black(x, y+1); {
+			switch top, bottom := c.Black(x, y) != light, c.Black(x, y+1) != light; {
 			case top && bottom:
 				b.WriteRune('█')
 			case top:

@@ -16,7 +16,7 @@ func TestTextHalfBlocks(t *testing.T) {
 	//            . X
 	grid := [][]bool{{true, false}, {true, true}, {false, true}}
 	c := Code{3, func(x, y int) bool { return x < 2 && grid[y][x] }}
-	got := c.Text(0)
+	got := c.Text(0, false)
 	want := []string{"█▄ ", " ▀ "}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
@@ -24,9 +24,13 @@ func TestTextHalfBlocks(t *testing.T) {
 	if w, h := c.Cells(1); w != 5 || h != 3 {
 		t.Fatalf("cells with quiet zone: %dx%d", w, h)
 	}
-	quiet := c.Text(1)
+	quiet := c.Text(1, false)
 	if quiet[0] != " ▄   " || strings.TrimSpace(quiet[2]) != "" {
 		t.Fatalf("quiet zone: %q", quiet)
+	}
+	light := c.Text(1, true)
+	if light[0] != "█▀███" || light[2] != "█████" {
+		t.Fatalf("light modules: %q", light)
 	}
 }
 
@@ -40,7 +44,7 @@ func TestEncodeURL(t *testing.T) {
 	if a.Size() < 21 || (a.Size()-17)%4 != 0 {
 		t.Fatalf("not a QR size: %d", a.Size())
 	}
-	if !slices.Equal(a.Text(2), b.Text(2)) {
+	if !slices.Equal(a.Text(2, false), b.Text(2, false)) {
 		t.Fatalf("encoding is not deterministic")
 	}
 	// finder pattern: dark corner, light separator
@@ -48,7 +52,7 @@ func TestEncodeURL(t *testing.T) {
 		t.Fatalf("finder pattern missing")
 	}
 	w, h := a.Cells(2)
-	lines := a.Text(2)
+	lines := a.Text(2, true)
 	if len(lines) != h || utf8.RuneCountInString(lines[0]) != w {
 		t.Fatalf("text %dx%d, cells %dx%d", utf8.RuneCountInString(lines[0]), len(lines), w, h)
 	}
