@@ -147,6 +147,9 @@ A `Router` is a stack of pages. The top page is shown and focused.
 | `Reset(page)`   | drop all pages and show `page`                                |
 | `Top()`         | the top page                                                  |
 | `Depth()`       | number of pages                                               |
+| `Unsaved()`     | whether any page has unsaved changes (`kit.Guarded`)          |
+| `Leave(c, then)`  | run `then`, asking `Guard` first if a page has unsaved changes |
+| `Navigate(c, page)` | `Reset(page)`, guarded like `Leave`                       |
 
 Pages **below the top stay mounted**. A list page that pushed an edit page
 still receives the result of its pending load, and the edit page can hand a
@@ -157,6 +160,23 @@ Changes take effect within the current update: after `Push`, the new page is
 mounted and focused before the next frame. No messages are needed. Pages
 find their router with `kit.Nearest[*layout.Router](c)` instead of receiving
 it as a parameter.
+
+### Unsaved changes
+
+Set `Guard` to ask before pages with unsaved changes are thrown away. It
+has the signature of a form's `DiscardGuard`, so `crud.DiscardGuard` fits:
+
+```go
+r.Guard = crud.DiscardGuard
+return r.Navigate(c, publicKeys) // asks first if an edit page has changes
+```
+
+`Unsaved` walks the `Children()` of every page and stops at the first
+`kit.Guarded` component, which answers for its subtree. A form counts only
+when it has a `DiscardGuard` (see [8. Forms](08-forms.md)), so search bars
+never block navigation, while crud create and edit pages always do. Without
+`Guard`, `Leave` and `Navigate` never ask. Use `Leave` for other ways out,
+e.g. `r.Leave(c, func() tea.Cmd { return tea.Quit })`.
 
 ---
 

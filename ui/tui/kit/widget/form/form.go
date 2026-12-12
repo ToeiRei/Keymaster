@@ -60,6 +60,9 @@ var _ kit.MouseHandler = (*Form[any])(nil)
 // [Form] implements [kit.Titled]
 var _ kit.Titled = (*Form[any])(nil)
 
+// [Form] implements [kit.Guarded]
+var _ kit.Guarded = (*Form[any])(nil)
+
 // [Form] implements [kit.Disabler]
 var _ kit.Disabler = (*Form[any])(nil)
 
@@ -115,6 +118,10 @@ func (f *Form[T]) Changed() bool {
 	data, err := f.Get()
 	return err != nil || !reflect.DeepEqual(data, f.initial)
 }
+
+// Unsaved reports changes a [Form.DiscardGuard] protects; forms without a
+// guard (e.g. a search bar) never count as unsaved.
+func (f *Form[T]) Unsaved() bool { return f.discardGuard != nil && f.Changed() }
 
 // Elem returns the element with the given id, or nil.
 func (f *Form[T]) Elem(id string) Element {

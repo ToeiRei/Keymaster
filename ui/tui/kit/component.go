@@ -94,6 +94,29 @@ type FocusSetter interface {
 	FocusChild(child Component) bool
 }
 
+// Guarded reports unsaved changes in its subtree, e.g. a form with edits.
+// Like Title it must be a pure function of state.
+type Guarded interface {
+	Unsaved() bool
+}
+
+// Unsaved reports whether any of comps or their descendants has unsaved
+// changes. A [Guarded] component answers for its whole subtree.
+func Unsaved(comps ...Component) bool {
+	for _, comp := range comps {
+		if g, ok := comp.(Guarded); ok {
+			if g.Unsaved() {
+				return true
+			}
+			continue
+		}
+		if ct, ok := comp.(Container); ok && Unsaved(ct.Children()...) {
+			return true
+		}
+	}
+	return false
+}
+
 // Disabler is a component that can be disabled. A disabled component and its
 // subtree are left off the focus path and ignore the mouse; they still get
 // addressed and broadcast messages. Render asks [Ctx.Disabled].

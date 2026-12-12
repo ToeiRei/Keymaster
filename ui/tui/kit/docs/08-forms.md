@@ -271,6 +271,7 @@ when the user confirms. `ui/tui/kit/widget/crud` exports a reusable one
 | `SetInitial(data T)` | `Set`, then remember the (normalised) result as the unchanged state; chains                       |
 | `Initial() T`        | the remembered state                                                                              |
 | `Changed() bool`     | whether `Get()` differs from `Initial()` (`reflect.DeepEqual`); a mapping error counts as changed |
+| `Unsaved() bool`     | `Changed()` on a form with a `DiscardGuard` (`kit.Guarded`); routers ask before leaving it         |
 | `Elem(id) Element`   | the element with that id, or nil                                                                  |
 
 `New` remembers the zero state as initial, so a fresh create form is

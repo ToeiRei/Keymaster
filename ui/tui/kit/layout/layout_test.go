@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 )
 
 type text struct {
@@ -192,5 +193,75 @@ func TestStackHiddenItemsTakeNoGap(t *testing.T) {
 	h.Send(tea.WindowSizeMsg{Width: 10, Height: 1})
 	if got := strings.TrimRight(h.View(), " "); got != "x   x" {
 		t.Fatalf("view %q", got)
+	}
+}
+
+// box nests a child one level deeper and, with next, navigates on ctrl+n.
+type box struct {
+	child kit.Component
+	next  kit.Component
+}
+
+func (b *box) Children() []kit.Component          { return []kit.Component{b.child} }
+func (b *box) FocusedChild() kit.Component        { return b.child }
+func (b *box) Render(c *kit.Ctx, w, h int) string { return c.Render(b.child, w, h) }
+func (b *box) Bindings(*kit.Ctx) []kit.Binding {
+	if b.next == nil {
+		return nil
+	}
+	return []kit.Binding{{Key: key.NewBinding(key.WithKeys("ctrl+n")), Do: func(c *kit.Ctx) tea.Cmd {
+		rt, _ := kit.Nearest[*layout.Router](c)
+		return rt.Navigate(c, b.next)
+	}}}
+}
+
+func TestRouterNavigateGuardsUnsavedForms(t *testing.T) {
+	var discard func() tea.Cmd
+	guard := func(c *kit.Ctx, d func() tea.Cmd) tea.Cmd { discard = d; return nil }
+	newForm := func(guarded bool) *form.Form[map[string]any] {
+		f := form.New[map[string]any](form.NewText("name", nil))
+		if guarded {
+			f.DiscardGuard(guard)
+		}
+		return f
+	}
+
+	for _, tc := range []struct {
+		name          string
+		guarded, edit bool
+		asks          bool
+	}{
+		{"clean", true, false, false},
+		{"unguarded form", false, true, false},
+		{"unsaved", true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			discard = nil
+			f := newForm(tc.guarded)
+			next := &text{s: "next"}
+			page := &box{&box{f, nil}, next}
+			r := layout.NewRouter(page)
+			r.Guard = guard
+			h := kittest.New(t, r)
+			if tc.edit {
+				h.Type("x")
+			}
+			if r.Unsaved() != tc.asks {
+				t.Fatalf("unsaved: %v", r.Unsaved())
+			}
+			h.Press("ctrl+n")
+			if (discard != nil) != tc.asks {
+				t.Fatalf("guard asked: %v", discard != nil)
+			}
+			if tc.asks {
+				if r.Top() != kit.Component(page) {
+					t.Fatalf("navigated before discard")
+				}
+				discard()
+			}
+			if r.Top() != kit.Component(next) || r.Depth() != 1 {
+				t.Fatalf("not navigated")
+			}
+		})
 	}
 }

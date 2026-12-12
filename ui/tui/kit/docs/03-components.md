@@ -23,6 +23,7 @@ you only implement what you need.
 | `Titled`       | `Title() string`                                     | the window title is computed                                    |
 | `Focuser`      | `Focused(c)`, `Blurred(c)`                           | the component enters or leaves the focus path                   |
 | `Disabler`     | `IsDisabled() bool`                                  | the focus path is built, a mouse event is dispatched            |
+| `Guarded`      | `Unsaved() bool`                                     | someone asks before throwing the subtree away (`kit.Unsaved`)   |
 
 ### Component
 
@@ -210,6 +211,18 @@ In `Render`, use `c.Disabled()`, which is also true when an ancestor is
 disabled, to draw the component muted (`Styles.Muted`). `c.Focused()` is
 false while disabled. All form elements, `form.Form` and the widgets that
 take input embed `kit.Disableable`.
+
+### Guarded
+
+```go
+Unsaved() bool
+```
+
+Reports unsaved changes in the component's subtree. Like `Title` it is a pure
+function of state; nothing is registered or announced. `kit.Unsaved(comps...)`
+walks `Children()` and stops at the first `Guarded` component, which answers
+for everything below it. `layout.Router` uses it to ask before it leaves pages
+(see [6. Layout](06-layout.md#unsaved-changes)); `form.Form` implements it.
 
 ## Lifecycle
 
