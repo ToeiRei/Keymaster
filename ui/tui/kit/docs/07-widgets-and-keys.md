@@ -134,9 +134,10 @@ Two independent switches give the modes:
 | `CheckAll()`, `ClearChecked()`    | all or nothing                                                   |
 | `SetCollapsed(on, path...)`       | collapse a group by its keys, one per level                      |
 | `Label` (List), `Columns` (Table) | what a row shows                                                 |
+| `SortBy(col, dir)`, `Sorted()`    | Table: sort by a column with `Compare`; `-1`/`SortNone` unsorts  |
 
-`Multi`, `OnActivate`, `ID`, `Groups`, `Scroll` and `Disable` are chain
-methods that return the `*List` or `*Table`:
+`Multi`, `OnActivate`, `ID`, `Groups`, `Scroll`, `Disable` and `SortBy` are
+chain methods that return the `*List` or `*Table`:
 
 ```go
 t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)
@@ -144,6 +145,16 @@ t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)
 
 `Column.Width` is fixed; `0` shares the remaining width evenly with other
 `0` columns. Cells are truncated with `…`.
+
+A column with `Compare` is sortable; `widget.CompareBy(key)`,
+`widget.CompareText(text)` (case-insensitive) and `widget.CompareBool(flag)`
+(false first) build one. A sortable column is
+unsorted, ascending (`▲`) or descending (`▼`); at most one is sorted. A click
+on its header goes unsorted → ascending → descending → unsorted. `s` sorts
+ascending by the next sortable column and, after the last, unsorts; `S` does
+the same descending. A column sorted the other way first just turns. Items are sorted within their groups, the groups
+keep their order. The sort survives `SetItems`; `Items()` and item indices
+stay in data order.
 
 Keys: `↑`/`k`, `↓`/`j`; hidden: `b`/`pgup`, `f`/`pgdown`/`space` (one page,
 `space` only without `Multi`), `g`/`home`, `G`/`end`. The wheel moves the

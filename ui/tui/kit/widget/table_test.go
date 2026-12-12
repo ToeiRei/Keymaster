@@ -84,3 +84,147 @@ func TestDisabledTableIgnoresInput(t *testing.T) {
 		t.Fatalf("disabled table moved: %q", r)
 	}
 }
+
+type person struct {
+	name string
+	age  int
+	note string
+}
+
+func people() *widget.Table[person] {
+	tb := widget.NewTable(
+		widget.Column[person]{Title: i18n.RawText("Name"), Width: 6, Value: func(p person) string { return p.name }, Compare: widget.CompareText(func(p person) string { return p.name })},
+		widget.Column[person]{Title: i18n.RawText("Age"), Width: 4, Value: func(p person) string { return fmt.Sprint(p.age) }, Compare: widget.CompareBy(func(p person) int { return p.age })},
+		widget.Column[person]{Title: i18n.RawText("Note"), Value: func(p person) string { return p.note }},
+	)
+	tb.SetItems([]person{{"bob", 30, "x"}, {"Alice", 40, "y"}, {"carl", 20, "z"}})
+	return tb
+}
+
+// firstWords returns the first word of each row below the header.
+func firstWords(h *kittest.Harness) string {
+	var ns []string
+	for _, l := range lines(h)[1:] {
+		if f := strings.Fields(strings.TrimLeft(l, "[ ]x")); len(f) > 0 {
+			ns = append(ns, f[0])
+		}
+	}
+	return strings.Join(ns, " ")
+}
+
+func wantOrder(t *testing.T, h *kittest.Harness, step, want string) {
+	t.Helper()
+	if got := firstWords(h); got != want {
+		t.Fatalf("%s: rows %q, want %q\n%s", step, got, want, strings.Join(lines(h), "\n"))
+	}
+}
+
+func TestTableHeaderClickCyclesSort(t *testing.T) {
+	tb := people()
+	h := kittest.New(t, tb)
+	h.Send(tea.WindowSizeMsg{Width: 30, Height: 6})
+	wantOrder(t, h, "unsorted", "bob Alice carl")
+	h.Click(2, 0)
+	wantRows(t, h, "asc header", " Name ▲ Age  Note")
+	wantOrder(t, h, "name asc", "Alice bob carl")
+	h.Click(2, 0)
+	wantRows(t, h, "desc header", " Name ▼ Age  Note")
+	wantOrder(t, h, "name desc", "carl bob Alice")
+	h.Click(2, 0)
+	wantRows(t, h, "unsorted header", " Name   Age  Note")
+	wantOrder(t, h, "unsorted again", "bob Alice carl")
+	h.Click(14, 0)
+	if col, _ := tb.Sorted(); col != -1 {
+		t.Fatalf("column without Compare sorted: %d", col)
+	}
+	h.Click(9, 0)
+	wantOrder(t, h, "age asc", "carl bob Alice")
+}
+
+func TestTableSortKeys(t *testing.T) {
+	tb := people()
+	h := kittest.New(t, tb)
+	h.Send(tea.WindowSizeMsg{Width: 30, Height: 6})
+	if ks := helpKeys(h); !strings.Contains(ks, "s") || !strings.Contains(ks, "S") {
+		t.Fatalf("help: %s", ks)
+	}
+	h.Press("s")
+	wantOrder(t, h, "name asc", "Alice bob carl")
+	h.Press("s")
+	if col, dir := tb.Sorted(); col != 1 || dir != widget.SortAsc {
+		t.Fatalf("s twice: %d %d", col, dir)
+	}
+	wantOrder(t, h, "age asc", "carl bob Alice")
+	h.Press("s")
+	wantOrder(t, h, "unsorted after asc", "bob Alice carl")
+	h.Press("S")
+	wantOrder(t, h, "name desc", "carl bob Alice")
+	h.Press("S")
+	wantOrder(t, h, "age desc", "Alice bob carl")
+	h.Press("s")
+	if col, dir := tb.Sorted(); col != 1 || dir != widget.SortAsc {
+		t.Fatalf("s on age desc turns it: %d %d", col, dir)
+	}
+	h.Press("S")
+	h.Press("S")
+	wantOrder(t, h, "unsorted after desc", "bob Alice carl")
+}
+
+func TestTableSortKeepsChecksCursorAndItems(t *testing.T) {
+	tb := people().Multi(true)
+	h := kittest.New(t, tb)
+	h.Send(tea.WindowSizeMsg{Width: 30, Height: 6})
+	h.Press("space")
+	h.Press("down")
+	tb.SortBy(0, widget.SortAsc)
+	if p, _ := tb.Current(); p.name != "Alice" {
+		t.Fatalf("cursor moved to %q", p.name)
+	}
+	if got := tb.Checked(); len(got) != 1 || got[0].name != "bob" {
+		t.Fatalf("checked %v", got)
+	}
+	tb.SetItems([]person{{"dora", 50, ""}, {"bob", 30, ""}, {"Alice", 40, ""}})
+	wantOrder(t, h, "new items", "Alice bob dora")
+}
+
+func TestTableSortWithinGroups(t *testing.T) {
+	tb := widget.NewTable(
+		widget.Column[int]{Title: i18n.RawText("N"), Width: 3, Value: func(i int) string { return fmt.Sprint(i) }, Compare: widget.CompareBy(func(i int) int { return i })},
+	).Groups(func(i int) []widget.GroupKey {
+		if i%2 == 0 {
+			return []widget.GroupKey{{Key: "even", Title: i18n.RawText("Even")}}
+		}
+		return []widget.GroupKey{{Key: "odd", Title: i18n.RawText("Odd")}}
+	}).SortBy(0, widget.SortDesc)
+	tb.SetItems([]int{1, 2, 3, 4})
+	h := kittest.New(t, tb)
+	wantRows(t, h, "groups", " N ▼", " ▾ Odd", " 3", " 1", " ▾ Even", " 4", " 2")
+}
+
+func TestCompareBool(t *testing.T) {
+	type flag struct {
+		name string
+		on   bool
+	}
+	tb := widget.NewTable(
+		widget.Column[flag]{Title: i18n.RawText("Name"), Value: func(f flag) string { return f.name }},
+		widget.Column[flag]{Title: i18n.RawText("On"), Width: 5, Value: func(f flag) string { return fmt.Sprint(f.on) }, Compare: widget.CompareBool(func(f flag) bool { return f.on })},
+	)
+	tb.SetItems([]flag{{"a", true}, {"b", false}, {"c", true}, {"d", false}})
+	h := kittest.New(t, tb)
+	h.Press("s")
+	wantOrder(t, h, "false first", "b d a c")
+	h.Press("S")
+	wantOrder(t, h, "true first", "a c b d")
+}
+
+func TestDisabledTableIgnoresHeaderClick(t *testing.T) {
+	tb := people()
+	tb.Disabled = true
+	h := kittest.New(t, tb)
+	h.View()
+	h.Click(2, 0)
+	if col, _ := tb.Sorted(); col != -1 {
+		t.Fatalf("disabled table sorted by %d", col)
+	}
+}

@@ -56,6 +56,8 @@ func Select() key.Binding      { return bind("enter", "keys.select", "enter") }
 func Toggle() key.Binding      { return bind("space", "keys.toggle", "space") }
 func ToggleEnter() key.Binding { return bind("space", "keys.toggle", "space", "enter") }
 func SelectAll() key.Binding   { return bind("ctrl+a", "keys.select_all", "ctrl+a") }
+func SortAsc() key.Binding     { return bind("s", "keys.sort_asc", "s") }
+func SortDesc() key.Binding    { return bind("S", "keys.sort_desc", "S") }
 func Collapse() key.Binding    { return bind("←", "keys.collapse", "left") }
 func Expand() key.Binding      { return bind("→", "keys.expand", "right") }
 func Save() key.Binding        { return bind("ctrl+s", "keys.save", "ctrl+s") }

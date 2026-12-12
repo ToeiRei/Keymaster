@@ -155,6 +155,8 @@ type rows[E any, T any] struct {
 	id         func(T) string
 	onActivate func(c *kit.Ctx, items []T) tea.Cmd
 	scrolling  Scroll
+	// sorter orders the items within each group; nil keeps their order
+	sorter func(a, b T) int
 
 	// flatGroups draws no tree lines: items stay unindented and the highlight
 	// of group rows spans the width (tables)
@@ -223,15 +225,20 @@ func (r *rows[E, T]) Disable(on bool) *E { r.Disabled = on; return r.self }
 
 // Groups sets the group levels, outermost first, and keeps the checks.
 func (r *rows[E, T]) Groups(groups ...Group[T]) *E {
-	old := r.checked
 	r.groups = groups
+	r.relayout()
+	return r.self
+}
+
+// relayout rebuilds the rows from the items and keeps the checks.
+func (r *rows[E, T]) relayout() {
+	old := r.checked
 	r.SetItems(r.items)
 	for i, on := range old {
 		if on {
 			r.set(i, true)
 		}
 	}
-	return r.self
 }
 
 func (r *rows[E, T]) Items() []T { return r.items }
@@ -344,6 +351,9 @@ func (r *rows[E, T]) rebuild() {
 		}
 		r.place(r.root, i, gks, 0)
 	}
+	if r.sorter != nil {
+		r.sortKids(r.root)
+	}
 	stamp := 0
 	r.gather(r.root, make([]int, len(r.items)), &stamp)
 }
@@ -358,6 +368,22 @@ func (r *rows[E, T]) place(n *node, i int, gks [][]GroupKey, level int) {
 			r.place(n.child(gk), i, gks, level+1)
 		}
 	}
+}
+
+// sortKids orders the items of n and its groups; groups keep their order.
+// A node holds either groups or items.
+func (r *rows[E, T]) sortKids(n *node) {
+	for _, k := range n.kids {
+		if k.g != nil {
+			r.sortKids(k.g)
+		}
+	}
+	slices.SortStableFunc(n.kids, func(a, b kid) int {
+		if a.g != nil || b.g != nil {
+			return 0
+		}
+		return r.sorter(r.items[a.item], r.items[b.item])
+	})
 }
 
 // gather fills the items of n and its groups, and memberOf.
