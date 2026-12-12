@@ -73,7 +73,8 @@ func newContent(c client.Client, test bool, saveLanguage func(code string) error
 			menu.Entry("test.progress.stacked", i18n.RawText("Stacked Progress")),
 			menu.Entry("test.form", i18n.RawText("Form")),
 			menu.Entry("test.crud", i18n.RawText("CRUD")),
-			menu.Entry("test.multilist", i18n.RawText("MultiList")),
+			menu.Entry("test.multilist", i18n.RawText("Multiselect")),
+			menu.Entry("test.groups", i18n.RawText("Groups")),
 			menu.Entry("test.layout", i18n.RawText("Layout")),
 			menu.Entry("test.disabled", i18n.RawText("Disabled")),
 		))
@@ -142,6 +143,8 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		ct.router.Push(newDemoCrud())
 	case "test.multilist":
 		ct.router.Push(newDemoMulti())
+	case "test.groups":
+		ct.router.Push(newDemoGroups())
 	case "test.layout":
 		ct.router.Push(newDemoLayout())
 	case "test.disabled":
