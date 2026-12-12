@@ -290,3 +290,26 @@ func TestActionsGetSelectionAndReload(t *testing.T) {
 }
 
 func kittestBinding(k string) key.Binding { return key.NewBinding(key.WithKeys(k)) }
+
+// The toolbar takes clicks only on the lines it draws, not on the table
+// header below it.
+func TestHeaderClickUnderToolbarSorts(t *testing.T) {
+	s := &store{recs: []rec{{1, "b", false}, {2, "a", false}, {3, "c", false}}, next: 3}
+	h, l, _ := setup(t, s, func(c *config) {
+		c.Search = true
+		c.Columns[0].Compare = widget.CompareText(func(r rec) string { return r.Name })
+	})
+	h.Settle()
+	y := slices.IndexFunc(strings.Split(screen(h), "\n"), func(l string) bool { return strings.HasPrefix(l, " Name") })
+	if y < 0 {
+		t.Fatalf("no header:\n%s", screen(h))
+	}
+	h.Click(3, y)
+	if !strings.Contains(screen(h), "Name ▲") {
+		t.Fatalf("header click did not sort:\n%s", screen(h))
+	}
+	h.Click(3, y+1)
+	if r, _ := l.Selected(); r.Name != "a" {
+		t.Fatalf("click on the first row selected %q", r.Name)
+	}
+}

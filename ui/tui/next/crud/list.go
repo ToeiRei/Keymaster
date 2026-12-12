@@ -235,6 +235,11 @@ func (l *List[R, C, U, ID]) Render(c *kit.Ctx, w, h int) string {
 	l.barShown = l.bar != nil && l.layoutBar(w) && h > 4
 	if l.barShown {
 		bar := c.RenderAt(l.bar, 0, 0, w, max(2, h/3))
+		// place it again at its drawn height, so it does not take the
+		// table's clicks
+		if bh := lipgloss.Height(bar); bh < max(2, h/3) {
+			bar = c.RenderAt(l.bar, 0, 0, w, bh)
+		}
 		parts = append(parts, bar)
 		top = lipgloss.Height(bar)
 		if h >= 10 {
