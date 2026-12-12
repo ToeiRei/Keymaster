@@ -147,8 +147,10 @@ Notes on the bigger building blocks:
   - `[ View ]` (`o`) opens the view options: grouping (`crud.GroupBy`) and
     shown columns (`HideableColumns`), as far as configured. Sorting stays
     with the table (header click, `s`/`S`) and survives hiding columns.
-  - `crud.DiscardGuard` is reusable for any form.
-- **deploy**: run operations in a `progress` popup; when they finish, `c.Emit`
+  - `crud.DiscardGuard` is reusable for any form. Create and edit forms set
+    it, so they count as unsaved for a router with a `Guard`: leaving them
+    through `Router.Leave`/`Navigate` asks first.
+- **deploy**: see `ui/tui/next/deploy` (run popup with connector questions); when a run finishes, `c.Emit`
   an event such as `dashboard.Reload{}` that interested views handle.
 
 ---
