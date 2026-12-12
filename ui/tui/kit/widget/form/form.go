@@ -78,12 +78,13 @@ func New[T any](parts ...Part) *Form[T] {
 func (f *Form[T]) Initial() T { return f.initial }
 
 // SetInitial fills the elements and remembers the result as unchanged state.
-func (f *Form[T]) SetInitial(data T) {
+func (f *Form[T]) SetInitial(data T) *Form[T] {
 	_ = f.Set(data)
 	if normalized, err := f.Get(); err == nil {
 		data = normalized
 	}
 	f.initial = data
+	return f
 }
 
 func (f *Form[T]) Get() (T, error) {

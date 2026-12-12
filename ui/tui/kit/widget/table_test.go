@@ -44,11 +44,11 @@ func TestTableMultiWithGroups(t *testing.T) {
 		Multi(true).
 		OnActivate(func(c *kit.Ctx, items []int) tea.Cmd { picked = items; return nil }).
 		Groups(func(i int) []widget.GroupKey {
-		if i%2 == 0 {
-			return []widget.GroupKey{{Key: "even", Title: i18n.RawText("Even")}}
-		}
-		return []widget.GroupKey{{Key: "odd", Title: i18n.RawText("Odd")}}
-	})
+			if i%2 == 0 {
+				return []widget.GroupKey{{Key: "even", Title: i18n.RawText("Even")}}
+			}
+			return []widget.GroupKey{{Key: "odd", Title: i18n.RawText("Odd")}}
+		})
 	tb.SetItems([]int{1, 2, 3, 4})
 	h := kittest.New(t, tb)
 	wantRows(t, h, "table",

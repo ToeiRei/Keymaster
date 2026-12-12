@@ -32,9 +32,9 @@ f := form.New[Account](
         form.NewButton(i18n.Text("form.cancel"), form.Do(form.Cancel), keys.Cancel()),
         form.NewButton(i18n.Text("form.save"), form.Do(form.Submit), keys.Save()),
     ).Right(),
-).OnSubmit(func(c *kit.Ctx, a Account, err error) tea.Cmd { /* save */ return nil }).
+).SetInitial(existing). // fill the fields, remember as "unchanged"
+    OnSubmit(func(c *kit.Ctx, a Account, err error) tea.Cmd { /* save */ return nil }).
     OnCancel(func(c *kit.Ctx) tea.Cmd { /* leave */ return nil })
-f.SetInitial(existing) // fill the fields, remember as "unchanged"
 ```
 
 A form is a component: push it on a router as a page, or open it as a popup
@@ -262,7 +262,7 @@ when the user confirms. `ui/tui/next/crud` exports a reusable one
 | -------------------- | ------------------------------------------------------------------------------------------------- |
 | `Get() (T, error)`   | current values as `T`                                                                             |
 | `Set(data T) error`  | fill elements from `data`                                                                         |
-| `SetInitial(data T)` | `Set`, then remember the (normalised) result as the unchanged state                               |
+| `SetInitial(data T)` | `Set`, then remember the (normalised) result as the unchanged state; chains                       |
 | `Initial() T`        | the remembered state                                                                              |
 | `Changed() bool`     | whether `Get()` differs from `Initial()` (`reflect.DeepEqual`); a mapping error counts as changed |
 | `Elem(id) Element`   | the element with that id, or nil                                                                  |

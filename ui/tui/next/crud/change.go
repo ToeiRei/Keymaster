@@ -26,15 +26,15 @@ type saved[R any] struct {
 
 func (l *List[R, C, U, ID]) openCreate(c *kit.Ctx, preset C) tea.Cmd {
 	cfg := l.cfg
-	f := form.New[C](formParts(cfg.CreateRows(), i18n.Text("crud.btn_create"), keys.SaveCreate())...)
-	f.SetInitial(preset)
+	f := form.New[C](formParts(cfg.CreateRows(), i18n.Text("crud.btn_create"), keys.SaveCreate())...).
+		SetInitial(preset)
 	return push(l, c, f, cfg.Create, "crud.creating", "crud.error_creating", l.created)
 }
 
 func (l *List[R, C, U, ID]) openUpdate(c *kit.Ctx, r R) tea.Cmd {
 	cfg := l.cfg
-	f := form.New[U](formParts(cfg.UpdateRows(), i18n.Text("crud.btn_save"), keys.Save())...)
-	f.SetInitial(cfg.ToUpdate(r))
+	f := form.New[U](formParts(cfg.UpdateRows(), i18n.Text("crud.btn_save"), keys.Save())...).
+		SetInitial(cfg.ToUpdate(r))
 	update := func(ctx context.Context, data U) (R, error) { return cfg.Update(ctx, cfg.ID(r), data) }
 	return push(l, c, f, update, "crud.updating", "crud.error_updating", l.updated)
 }
