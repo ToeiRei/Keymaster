@@ -117,8 +117,8 @@ Form-wide keys:
 Elements add their own keys, typically arrows to move between elements (see
 the element table). Clicking a focusable element focuses it.
 
-With **`Exit`** set, moving past the last or first element calls
-`Exit(c, form.Next)` or `Exit(c, form.Prev)` instead of wrapping. A toolbar
+With **`OnEdge`** set, moving past the last or first element calls
+`OnEdge(c, form.Next)` or `OnEdge(c, form.Prev)` instead of wrapping. A toolbar
 form uses this to hand focus back to the table below it.
 
 Programmatic focus: `f.FocusFirst()`, `f.FocusLast()`, `f.FocusID(id)`.
@@ -130,8 +130,8 @@ Elements talk to their form through **actions**, found with
 
 | Action        | Effect                                                          |
 | ------------- | --------------------------------------------------------------- |
-| `form.Next`   | focus the next element (or `Exit`)                              |
-| `form.Prev`   | focus the previous element (or `Exit`)                          |
+| `form.Next`   | focus the next element (or `OnEdge`)                            |
+| `form.Prev`   | focus the previous element (or `OnEdge`)                        |
 | `form.Submit` | `OnSubmit(c, data, err)` with the current data                  |
 | `form.Cancel` | `OnCancel`, asking `DiscardGuard` first if data changed         |
 | `form.Reset`  | reset all elements, asking `DiscardGuard` first if data changed |
@@ -158,7 +158,7 @@ The same operations exist as methods on the form: `f.Submit(c)`,
 | `OnReset`        | runs after a reset                                                                                                       |
 | `DiscardGuard`   | `func(c, discard func() tea.Cmd) tea.Cmd`; asked before cancel or reset throw away changes; call `discard()` to go ahead |
 | `OnChange`       | runs after any element changed its value by input                                                                        |
-| `Exit`           | leave the form at its ends instead of wrapping                                                                           |
+| `OnEdge`         | runs at the form's ends instead of wrapping, e.g. to leave a toolbar                                                     |
 | `ResetToInitial` | reset restores the initial data (default `true`) instead of zero values                                                  |
 | `Align`          | default row alignment (default `Stretch`)                                                                                |
 | `Compact`        | size to content (for popups)                                                                                             |

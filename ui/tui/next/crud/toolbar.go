@@ -198,7 +198,7 @@ func (l *List[R, C, U, ID]) buildBar() *form.Form[map[string]any] {
 	bar := form.New[map[string]any](form.Line(fields...).Wrapping())
 	bar.Align = form.Left
 	bar.OnChange = func(*kit.Ctx) tea.Cmd { l.refilter(); return nil }
-	bar.Exit = func(c *kit.Ctx, _ form.Action) tea.Cmd { return l.toTable(c) }
+	bar.OnEdge = func(c *kit.Ctx, _ form.Action) tea.Cmd { return l.toTable(c) }
 	return bar
 }
 

@@ -92,9 +92,9 @@ type Form[T any] struct {
 	DiscardGuard func(c *kit.Ctx, discard func() tea.Cmd) tea.Cmd
 	// OnChange runs after an element changed its value through input.
 	OnChange func(c *kit.Ctx) tea.Cmd
-	// Exit, when set, runs instead of wrapping when focus would move past
-	// the first (Prev) or last (Next) element, e.g. to leave a toolbar.
-	Exit func(c *kit.Ctx, a Action) tea.Cmd
+	// OnEdge, when set, runs instead of wrapping when focus would move past
+	// the first (Prev) or last (Next) element.
+	OnEdge func(c *kit.Ctx, a Action) tea.Cmd
 	// ResetToInitial restores the initial data on reset instead of zeroing.
 	ResetToInitial bool
 	Align          Align
@@ -196,18 +196,18 @@ func (f *Form[T]) FocusFirst() { f.active = -1; f.step(1) }
 // FocusLast focuses the last focusable element.
 func (f *Form[T]) FocusLast() { f.active = len(f.fields); f.step(-1) }
 
-// move steps focus in direction d; past the ends it wraps or calls Exit.
+// move steps focus in direction d; past the ends it wraps or calls OnEdge.
 func (f *Form[T]) move(c *kit.Ctx, d int) tea.Cmd {
-	if f.Exit != nil {
+	if f.OnEdge != nil {
 		i := f.active + d
 		for i >= 0 && i < len(f.fields) && !f.fields[i].Elem.Focusable() {
 			i += d
 		}
 		if i < 0 || i >= len(f.fields) {
 			if d > 0 {
-				return f.Exit(c, Next)
+				return f.OnEdge(c, Next)
 			}
-			return f.Exit(c, Prev)
+			return f.OnEdge(c, Prev)
 		}
 	}
 	f.step(d)

@@ -213,20 +213,20 @@ func TestOnChangeFiresOnInputOnly(t *testing.T) {
 	}
 }
 
-func TestExitAtTheEnds(t *testing.T) {
+func TestOnEdgeAtTheEnds(t *testing.T) {
 	var r result
 	f := newForm(&r)
-	var exits []form.Action
-	f.Exit = func(c *kit.Ctx, a form.Action) tea.Cmd { exits = append(exits, a); return nil }
+	var edges []form.Action
+	f.OnEdge = func(c *kit.Ctx, a form.Action) tea.Cmd { edges = append(edges, a); return nil }
 	h := kittest.New(t, f)
 	h.Press("shift+tab")
-	if len(exits) != 1 || exits[0] != form.Prev || f.FocusedChild() != f.Elem("username") {
-		t.Fatalf("prev at the start: exits=%v", exits)
+	if len(edges) != 1 || edges[0] != form.Prev || f.FocusedChild() != f.Elem("username") {
+		t.Fatalf("prev at the start: edges=%v", edges)
 	}
 	f.FocusLast()
 	h.Press("tab")
-	if len(exits) != 2 || exits[1] != form.Next || f.FocusedChild() != f.Elem("_save") {
-		t.Fatalf("next at the end: exits=%v", exits)
+	if len(edges) != 2 || edges[1] != form.Next || f.FocusedChild() != f.Elem("_save") {
+		t.Fatalf("next at the end: edges=%v", edges)
 	}
 	h.Press("shift+tab")
 	if f.FocusedChild() != f.Elem("_cancel") {
