@@ -15,7 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/message"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 )
 
 type demoLock struct {

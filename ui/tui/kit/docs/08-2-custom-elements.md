@@ -314,7 +314,7 @@ func (b *barButton) NaturalWidth() int {
 }
 ```
 
-`ui/tui/next/crud/toolbar.go` uses this to hide toolbar buttons when there is
+`ui/tui/kit/widget/crud/toolbar.go` uses this to hide toolbar buttons when there is
 no room.
 
 ### Picking a value in a popup

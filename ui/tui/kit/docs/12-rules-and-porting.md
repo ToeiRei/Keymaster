@@ -97,7 +97,7 @@ the old `ui/tui` (v1) to kit.
 | `router.New`, `Controll`, `InitMsg`          | `layout.Router`, `kit.Nearest[*layout.Router](c)`                    |
 | `popup.Open/OpenWithCallback/Close`          | `c.Open`, `kit.OpenFor` + `c.Resolve`, `c.Close`                     |
 | `progresspopup.Open` + `ProgressChan`        | `progress.New(...).Open(c, onDone)` with `Report`                    |
-| `messagepopup`, `choicepopup`, `selectpopup` | `message`, `choice`, `choose` (in `ui/tui/next/popups`)              |
+| `messagepopup`, `choicepopup`, `selectpopup` | `message`, `choice`, `choose` (in `kit/widget/popup`)                |
 | v1 form helpers (`ui/tui/helpers/form`)      | `kit/widget/form`: `form.New[T](parts...)`, `form.Do(form.Submit)`   |
 | create interceptors filling a form           | `form.SetValues(c, values)` from a popup inside the form             |
 | `ReloadOnNextFocus`                          | reload in the result callback, or `c.Emit` an event                  |
@@ -111,14 +111,14 @@ Porting a view, step by step:
    into `Handle`. Drop every `focused` guard, because only the focus path gets
    keys anyway.
 4. Replace announcements with `Bindings` and `Title`.
-5. Replace popups with `c.Open`/`kit.OpenFor` and the `next/popups`
+5. Replace popups with `c.Open`/`kit.OpenFor` and the `kit/widget/popup`
    packages.
 6. Replace colors with `c.Theme()` and texts with `i18n.Text`.
 7. Write a `kittest` test, including small terminal sizes.
 
-Notes on the bigger building blocks in `ui/tui/next`:
+Notes on the bigger building blocks:
 
-- **crud** (`next/crud`): `crud.New(singular, plural, id, list)` is a
+- **crud** (`kit/widget/crud`): `crud.New(singular, plural, id, list)` is a
   read-only list page to push on a router; chain methods add the rest:
   `Columns`, `Create(crud.CreateForm(rows, create).Preset(..).Duplicate(..))`,
   `Update(crud.UpdateForm(rows, toUpdate, update))`, `Delete`, `DeleteMany`,

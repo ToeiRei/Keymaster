@@ -242,7 +242,7 @@ and focus returns to the list. Only harmless actions such as "Keep" may be
 marked `ClickOutside`; see [5. Layers and popups](05-layers-and-popups.md#click-outside).
 
 In the real application you would use the ready-made `choice` popup from
-`ui/tui/next/popups/choice` instead of writing `Confirm` yourself.
+`ui/tui/kit/widget/popup/choice` instead of writing `Confirm` yourself.
 
 ## Step 6: a test
 

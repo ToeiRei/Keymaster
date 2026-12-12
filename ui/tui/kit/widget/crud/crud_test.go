@@ -20,8 +20,8 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/crud"
 )
 
 type rec struct {

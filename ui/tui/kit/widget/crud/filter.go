@@ -14,7 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/choose"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
 )
 
 // Filter is a kind of filter the user adds with the toolbar's filter

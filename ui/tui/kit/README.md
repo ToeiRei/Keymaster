@@ -41,6 +41,8 @@ so the two cannot drift apart.
 | `kit/layout`      | `Stack` (fixed/flex/fit/func sizes), `Router` (page stack)                 |
 | `kit/widget`      | `KeyHelp`, `Buttons`, `Chips`, `List`, `Table`, `Spinner`, `ProgressBar`   |
 | `kit/widget/form` | `Form[T]`, a composite widget, and its elements; maps to structs or maps   |
+| `kit/widget/popup` | ready-made popups: `message`, `choice`, `choose`, `progress`              |
+| `kit/widget/crud` | fluent list page with create/edit pages, delete, actions, search, filters |
 | `kit/theme`       | palettes (light/dark), derived styles, one file per built-in theme         |
 | `kit/keys`        | shared key bindings with translated help texts                             |
 | `kit/kittest`     | test harness that drives an `App` like a `tea.Program`                     |

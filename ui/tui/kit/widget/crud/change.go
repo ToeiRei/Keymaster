@@ -16,8 +16,8 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/choice"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/progress"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
 )
 
 // host is what a create or edit page needs from its list.

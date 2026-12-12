@@ -14,8 +14,8 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/crud"
 )
 
 func stateFilter() crud.Filter[rec] {

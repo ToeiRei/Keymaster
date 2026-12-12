@@ -97,7 +97,7 @@ plus `Grow(1)` under `Stretch`, and the others are `Flex(1).Shrink()`.
 
 **Wrapping rows** (`Wrapping()`) break onto a new line when the next element
 (or the whole group added with `Group`) would exceed the width.
-`ui/tui/next/crud` uses this for its toolbar,
+`ui/tui/kit/widget/crud` uses this for its toolbar,
 `form.Row(buttons...).Group(search, filters).Left().Wrapping()`: search and
 filters move to a second line together on narrow screens.
 
@@ -258,7 +258,7 @@ is a field, so it can be toggled at runtime.
 | `Disabled`       | field: disables the whole form (see [Disabling](#disabling))                                                             |
 
 A typical `DiscardGuard` opens a confirmation popup and calls `discard` only
-when the user confirms. `ui/tui/next/crud` exports a reusable one
+when the user confirms. `ui/tui/kit/widget/crud` exports a reusable one
 (`crud.DiscardGuard`). Its "keep editing" choice is the click-outside action, never
 "discard".
 
@@ -483,7 +483,7 @@ options are ignored by `SetValue`.
 ### Picker
 
 With a hypothetical `Connector` type and the `choose` popup from
-`ui/tui/next`:
+`kit/widget/popup`:
 
 ```go
 form.NewPicker[Connector]("connector", i18n.Text("form.connector"),

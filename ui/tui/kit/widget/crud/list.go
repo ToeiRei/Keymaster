@@ -15,7 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/choice"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
 )
 
 type loaded[R any] struct {

@@ -38,13 +38,14 @@ hand and announced keymaps and titles with commands.
 | `kit/layout`      | `Stack` (rows/columns with sizes) and `Router` (page stack)                               |
 | `kit/widget`      | leaf components: `KeyHelp`, `Buttons`, `Chips`, `List`, `Table`, `Spinner`, `ProgressBar` |
 | `kit/widget/form` | `Form[T]`, a composite widget, and its elements (text, template, checkbox, ...)           |
+| `kit/widget/popup` | ready-made popups: `message`, `choice`, `choose`, `progress`                             |
+| `kit/widget/crud` | a fluent list page with create/edit pages, delete, actions, search and filters            |
 | `kit/theme`       | color palettes and the styles derived from them                                           |
 | `kit/keys`        | the shared key bindings with translated help texts                                        |
 | `kit/kittest`     | a harness that runs an `App` in tests like a real program would                           |
 
-Application-specific building blocks (popups such as `message`, `choose`,
-`choice` and `progress`, the `crud` pages) live in `ui/tui/next`, not in
-kit. They are mentioned where they show how kit is meant to be used.
+Application pages (dashboard, menu, the keymaster views) live in
+`ui/tui/next`, not in kit.
 
 ## The mental model
 

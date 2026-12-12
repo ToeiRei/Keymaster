@@ -20,10 +20,10 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/crud"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/choose"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/message"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 )
 
 // Test menu demos for the form and crud packages, and helpers shared by all demos.

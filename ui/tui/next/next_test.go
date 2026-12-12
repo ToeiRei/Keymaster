@@ -17,9 +17,9 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
 	"github.com/toeirei/keymaster/v2/ui/tui/next"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/message"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/progress"
 )
 
 func mockClient() client.Client {

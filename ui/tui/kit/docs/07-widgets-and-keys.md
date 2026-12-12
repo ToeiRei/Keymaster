@@ -166,7 +166,7 @@ stay in data order.
 Keys: `↑`/`k`, `↓`/`j`; hidden: `b`/`pgup`, `f`/`pgdown`/`space` (one page,
 `space` only without `Multi`), `g`/`home`, `G`/`end`. The wheel moves the
 cursor. Without `OnActivate`, `enter` and a click on an item only move the
-cursor, so a page can bind `enter` itself (see `ui/tui/next/crud`).
+cursor, so a page can bind `enter` itself (see `ui/tui/kit/widget/crud`).
 
 ### Scrolling
 

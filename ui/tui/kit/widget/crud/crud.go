@@ -25,8 +25,8 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/choice"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/popups/message"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 )
 
 // List is the list page. Push it on a router; create and edit pages are

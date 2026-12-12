@@ -145,10 +145,9 @@ Guidelines:
 - Run background work with `c.Go` from `Mount`. The popup's context is
   cancelled when it closes.
 
-## Popups in `ui/tui/next`
+## Ready-made popups
 
-Kit has no ready-made popups. These live in `ui/tui/next/popups` and show the
-patterns above:
+These live in `ui/tui/kit/widget/popup` and show the patterns above:
 
 | Package    | Call                                                                          | Purpose                                                                 |
 | ---------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
