@@ -43,6 +43,7 @@ report.copy_failed: "Kopieren in die Zwischenablage fehlgeschlagen: %v"
 report.opening: "Der Entwurf der Meldung wird im Browser geöffnet …"
 report.opened: "Der Entwurf der Meldung wurde im Browser geöffnet."
 report.btn_copy: "Link kopieren"
+report.btn_qr: "QR-Code"
 report.qr_too_small: "Fenster vergrößern, um den Link als QR-Code anzuzeigen."
 
 # Dashboard page translations

@@ -43,6 +43,7 @@ report.copy_failed: "Could not copy to clipboard: %v"
 report.opening: "Opening the issue draft in your browser…"
 report.opened: "The issue draft was opened in your browser."
 report.btn_copy: "Copy link"
+report.btn_qr: "QR code"
 report.qr_too_small: "Enlarge the window to show the link as a QR code."
 
 # Dashboard page translations

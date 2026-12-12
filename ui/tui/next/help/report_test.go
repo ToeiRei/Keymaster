@@ -105,8 +105,18 @@ func TestReportQRCodeFollowsResize(t *testing.T) {
 	hasCode := func(s string) bool { return strings.Count(s, "█") > qw }
 	fullscreen := func(s string) bool { return strings.HasPrefix(s, "┌") }
 
-	resize(qw+textWidth+20, qh+20)
+	resize(80, 24)
 	h.Press("r")
+	h.Press("q")
+	if s := ansi.Strip(h.View()); hasCode(s) || !strings.Contains(s, "Enlarge the window") || r.showQR {
+		t.Fatalf("small window: the QR button must be disabled\n%s", s)
+	}
+
+	resize(qw+textWidth+20, qh+20)
+	if s := ansi.Strip(h.View()); hasCode(s) || strings.Contains(s, "Enlarge the window") {
+		t.Fatalf("wide window: no code before the button, no hint\n%s", s)
+	}
+	h.Press("q")
 	if s := ansi.Strip(h.View()); !hasCode(s) || fullscreen(s) {
 		t.Fatalf("wide window: want code in a fitted popup\n%s", s)
 	}

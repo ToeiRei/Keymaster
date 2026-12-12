@@ -19,6 +19,13 @@ import (
 	"github.com/toeirei/keymaster/v2/util/qr"
 )
 
+// button positions
+const (
+	copyButton = iota
+	qrButton
+	okButton
+)
+
 const (
 	textWidth    = 72
 	minTextWidth = 30
@@ -30,13 +37,15 @@ type (
 	copied struct{ err error }
 )
 
-// Report shows an issue link after trying to open it in the browser, with a
-// QR code of the full link when the window has room for it.
+// Report shows an issue link after trying to open it in the browser. The QR
+// code button shows the full link as QR code; it is enabled while the window
+// has room for it.
 type Report struct {
 	url     string
 	env     Env
 	code    qr.Code
 	hasCode bool
+	showQR  bool
 	status  fmt.Stringer
 	buttons *widget.Buttons
 	// self addresses async results to the report, also from button presses.
@@ -66,8 +75,14 @@ func OpenReport(c *kit.Ctx, url string, env Env) kit.LayerID { return c.Open(New
 // Fullscreen fills the window when only then the QR code fits; it follows
 // resizes.
 func (r *Report) Fullscreen(c *kit.Ctx) bool {
-	return r.hasCode && !r.fits(c.App().PopupSize(false)) && r.fits(c.App().PopupSize(true))
+	return r.showQR && !r.fits(c.App().PopupSize(false)) && r.fits(c.App().PopupSize(true))
 }
+
+// room reports whether the QR code fits, at least fullscreen.
+func (r *Report) room(c *kit.Ctx) bool { return r.fits(c.App().PopupSize(true)) }
+
+// syncQRButton enables the QR code button while there is room.
+func (r *Report) syncQRButton(c *kit.Ctx) { r.buttons.Items[qrButton].Disabled = !r.room(c) }
 
 func NewReport(url string, env Env) *Report {
 	r := &Report{url: url, env: env, status: i18n.Text("report.opening")}
@@ -79,13 +94,19 @@ func NewReport(url string, env Env) *Report {
 			Press: r.copy,
 		},
 		widget.Button{
+			Label:    i18n.Text("report.btn_qr"),
+			Keys:     []key.Binding{key.NewBinding(key.WithKeys("q"), key.WithHelp("q", i18n.T("report.btn_qr")))},
+			Disabled: true,
+			Press:    func(*kit.Ctx) tea.Cmd { r.showQR = !r.showQR; return nil },
+		},
+		widget.Button{
 			Label:        i18n.Text("popup.ok"),
 			Keys:         []key.Binding{keys.Close()},
 			ClickOutside: true,
 			Press:        func(c *kit.Ctx) tea.Cmd { c.Close(); return nil },
 		},
 	)
-	r.buttons.Focus = 1
+	r.buttons.Focus = okButton
 	return r
 }
 
@@ -98,6 +119,7 @@ func (r *Report) Title() string { return i18n.T("report.title") }
 
 func (r *Report) Mount(c *kit.Ctx) tea.Cmd {
 	r.self = c
+	r.syncQRButton(c)
 	if r.env.OpenURL == nil {
 		return nil
 	}
@@ -151,8 +173,8 @@ const (
 	below
 )
 
-// arrange picks where the QR code goes in w x h, and the text width: beside
-// the text if wide enough, else below it, else not at all.
+// arrange picks where the QR code would go in w x h, and the text width:
+// beside the text if wide enough, else below it, else not at all.
 func (r *Report) arrange(w, h int) (arrangement, int) {
 	if r.hasCode {
 		qw, qh := r.code.Cells(qrQuiet)
@@ -181,7 +203,12 @@ func (r *Report) textHeight(w int) int {
 }
 
 func (r *Report) Render(c *kit.Ctx, w, h int) string {
+	// layout cache: the window size decides whether the button can show the code
+	r.syncQRButton(c)
 	arr, tw := r.arrange(w, h)
+	if !r.showQR {
+		arr, tw = noCode, min(w, textWidth)
+	}
 	text := r.text(c, tw)
 	var body string
 	switch arr {
@@ -191,7 +218,7 @@ func (r *Report) Render(c *kit.Ctx, w, h int) string {
 		body = lipgloss.JoinVertical(lipgloss.Left, text, "", lipgloss.PlaceHorizontal(tw, lipgloss.Center, r.renderCode(c)))
 	default:
 		body = text
-		if r.hasCode {
+		if !r.room(c) {
 			body = lipgloss.JoinVertical(lipgloss.Left, text, "", c.Theme().Muted.Width(tw).Render(i18n.T("report.qr_too_small")))
 		}
 	}
