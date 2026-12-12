@@ -23,6 +23,7 @@ const RuntimeOS = runtime.GOOS
 type Config struct {
 	Database             ConfigDatabase `mapstructure:"database"`
 	Language             string         `mapstructure:"language"`
+	Theme                string         `mapstructure:"theme" yaml:"theme,omitempty"`
 	DashboardAuditFilter string         `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 }
 type ConfigDatabase struct {
