@@ -4,9 +4,17 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ---
 
-## [Unreleased]
+## [unreleased]
 
 ### Added
+
+### Fixed
+
+### Changed
+
+## [2.0.1]
+
+### Added - 2.0.1
 
 - Public keys can have an optional description, editable in the TUI and CLI.
   Different keys may share the same SSH comment.
@@ -14,9 +22,7 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   with the Keymaster version, OS/architecture, and database type prefilled.
   If a browser cannot be opened, the TUI provides a link to copy.
 
-### Changed
-
-### Fixed
+### Fixed - 2.0.1
 
 - Deploy and verify no longer stall when the fleet exceeds the worker limit;
   the Cancel button stays visible for long account lists. Cancelling stops
