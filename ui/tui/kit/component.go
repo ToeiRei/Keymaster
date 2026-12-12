@@ -94,6 +94,12 @@ type FocusSetter interface {
 	FocusChild(child Component) bool
 }
 
+// Fullscreener is a popup root that decides on every frame whether it fills
+// the window, e.g. when only then its content fits. [Fullscreen] still forces it.
+type Fullscreener interface {
+	Fullscreen(c *Ctx) bool
+}
+
 // Guarded reports unsaved changes in its subtree, e.g. a form with edits.
 // Like Title it must be a pure function of state.
 type Guarded interface {

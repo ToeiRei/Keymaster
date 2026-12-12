@@ -100,6 +100,16 @@ func (a *App) Dark() bool         { return a.dark }
 // Size is the window size.
 func (a *App) Size() (w, h int) { return a.width, a.height }
 
+// PopupSize is the most a framed popup's content gets, e.g. to choose
+// [Fullscreen] before opening.
+func (a *App) PopupSize(fullscreen bool) (w, h int) {
+	w, h = a.width-a.styles.Frame.GetHorizontalFrameSize(), a.height-a.styles.Frame.GetVerticalFrameSize()
+	if !fullscreen {
+		w, h = w-2*popupMarginX, h-2*popupMarginY
+	}
+	return max(0, w), max(0, h)
+}
+
 // SetTheme switches the theme; it shows on the next render.
 func (a *App) SetTheme(t theme.Theme) {
 	a.theme = t
@@ -256,7 +266,11 @@ func (a *App) renderPopup(l *layer, w, h int) (string, int, int) {
 		fw, fh = frame.GetHorizontalFrameSize(), frame.GetVerticalFrameSize()
 	}
 	var cw, ch, x, y int
-	if l.fullscreen {
+	fullscreen := l.fullscreen
+	if f, ok := l.root.(Fullscreener); ok && l.node != nil {
+		fullscreen = fullscreen || f.Fullscreen(l.node.ctx)
+	}
+	if fullscreen {
 		cw, ch = max(0, w-fw), max(0, h-fh)
 	} else {
 		innerW := max(0, w-2*popupMarginX-fw)
@@ -273,7 +287,7 @@ func (a *App) renderPopup(l *layer, w, h int) (string, int, int) {
 	}
 	a.place(l, ix, iy, cw, ch)
 	content := a.render(l.root, nil, 0, 0, cw, ch)
-	if l.fullscreen {
+	if fullscreen {
 		content = lipgloss.Place(cw, ch, lipgloss.Left, lipgloss.Top, content)
 	}
 	if l.framed {

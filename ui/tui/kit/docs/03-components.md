@@ -24,6 +24,7 @@ you only implement what you need.
 | `Focuser`      | `Focused(c)`, `Blurred(c)`                           | the component enters or leaves the focus path                   |
 | `Disabler`     | `IsDisabled() bool`                                  | the focus path is built, a mouse event is dispatched            |
 | `Guarded`      | `Unsaved() bool`                                     | someone asks before throwing the subtree away (`kit.Unsaved`)   |
+| `Fullscreener` | `Fullscreen(c) bool`                                 | a popup root is drawn; true fills the window                    |
 
 ### Component
 

@@ -486,6 +486,39 @@ func TestFullscreenPopupFillsWindow(t *testing.T) {
 	if w, ht := h.App.Size(); w != 80 || ht != 24 {
 		t.Fatalf("app size: %dx%d", w, ht)
 	}
+	if w, ht := h.App.PopupSize(true); w != 76 || ht != 22 {
+		t.Fatalf("fullscreen popup size: %dx%d", w, ht)
+	}
+	if w, ht := h.App.PopupSize(false); w != 72 || ht != 20 {
+		t.Fatalf("popup size: %dx%d", w, ht)
+	}
+}
+
+// growing fills the window while full is set.
+type growing struct {
+	box
+	full bool
+}
+
+func (g *growing) Fullscreen(*kit.Ctx) bool { return g.full }
+
+func TestFullscreenerDecidesPerFrame(t *testing.T) {
+	popup := &growing{text: "grow"}
+	root := &box{text: "root"}
+	root.bindings = func(c *kit.Ctx) []kit.Binding {
+		return []kit.Binding{bind("o", "open", func(c *kit.Ctx) tea.Cmd { c.Open(popup); return nil })}
+	}
+	h := kittest.New(t, root)
+	h.Press("o")
+	h.View()
+	if w, _ := popup.ctx.Size(); w != 4 {
+		t.Fatalf("fitted size: %d", w)
+	}
+	popup.full = true
+	h.View()
+	if w, ht := popup.ctx.Size(); w != 76 || ht != 22 {
+		t.Fatalf("fullscreen size: %dx%d", w, ht)
+	}
 }
 
 func closesOnClickOutside(name string) *box {

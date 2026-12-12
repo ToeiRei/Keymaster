@@ -42,7 +42,12 @@ The runtime sizes popups to their content:
    again at that size, placing it for mouse hits.
 
 A `kit.Fullscreen()` popup skips the measuring: it gets the whole window
-minus the frame and is placed at 0,0. `App.Size()` returns the window size.
+minus the frame and is placed at 0,0. `App.Size()` returns the window size;
+`App.PopupSize(fullscreen)` the most a popup's content gets either way.
+
+A popup root implementing `kit.Fullscreener` (`Fullscreen(c) bool`) decides
+on every frame instead, so it can switch when the window is resized, e.g.
+fill the window only when its content fits nowhere else.
 
 A popup's `Render` should therefore return only the size it needs, not pad
 itself to the offered `w`/`h`. If it needs a minimum width, it should enforce
