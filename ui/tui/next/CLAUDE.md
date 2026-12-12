@@ -26,8 +26,9 @@ go build ./... && go test ./ui/...
   unsaved changes asks first (`router.Guard = crud.DiscardGuard`). Any form
   with a `DiscardGuard` counts (`kit.Guarded`); nothing to register.
 - Pages: dashboard (takes no keys, the menu keeps focus, `r` reloads it via
-  `dashboard.Reload`), settings, deploy/verify, placeholders for public keys,
-  accounts and audit log. Popups: help (`choose` posing as a menu).
+  `dashboard.Reload`), public keys (crud; import popup fills the create
+  form via `form.SetValues`; hosts open a `links` page), settings,
+  deploy/verify, placeholders for accounts and audit log. Popups: help (`choose` posing as a menu).
 - The menu marks the page on display (`Menu.Current`) apart from the cursor.
   Enter on a page focuses it; `esc`/`←` on a base page returns to the menu;
   above the base page (crud edit) focus stays in the router.
@@ -54,7 +55,8 @@ go build ./... && go test ./ui/...
 
 ## Next steps
 
-1. Port public keys, accounts and audit log one at a time, agreeing each
+1. Port accounts and audit log one at a time (accounts can reuse `links`
+   for its keys action), agreeing each
    deviation with the user (old notes: `nextold/CLAUDE.md`, "Next steps").
 2. Hard cut: `tui.Run` → `next`, drop the `--next-tui` flag, delete v1 and
    `nextold`, `go mod tidy`, check `internal/archtest`.
