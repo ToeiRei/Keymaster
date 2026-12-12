@@ -202,6 +202,16 @@ func (s *demoStore) delete(ctx context.Context, id int) error {
 	return nil
 }
 
+func (s *demoStore) deleteMany(ctx context.Context, ids []int) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.recs = slices.DeleteFunc(s.recs, func(r demoRecord) bool { return slices.Contains(ids, r.ID) })
+	return nil
+}
+
 func (s *demoStore) toggle(id int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -210,34 +220,64 @@ func (s *demoStore) toggle(id int) {
 	}
 }
 
-func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
-	s := &demoStore{recs: []demoRecord{
+func newDemoStore() *demoStore {
+	return &demoStore{recs: []demoRecord{
 		{1, demoData{Name: "delta", Color: "red", Enabled: true}},
 		{2, demoData{Name: "Alpha", Color: "green", Labels: []string{"ops"}}},
 		{3, demoData{Name: "charlie", Color: "blue", Enabled: true}},
 		{4, demoData{Name: "bravo", Color: "red", Labels: []string{"dev", "ops"}}},
 	}, next: 4}
-	return crud.New(&crud.Config[demoRecord, demoData, demoData, int]{
-		Singular: i18n.RawText("Demo record"),
-		Plural:   i18n.RawText("Demo records"),
-		ID:       func(r demoRecord) int { return r.ID },
-		List:     s.list,
-		Create:   s.create,
-		Update:   s.save,
-		Delete:   s.delete,
-		Columns: []widget.Column[demoRecord]{
-			{Title: i18n.RawText("ID"), Width: 4, Value: func(r demoRecord) string { return fmt.Sprint(r.ID) }, Compare: widget.CompareBy(func(r demoRecord) int { return r.ID })},
-			{Title: i18n.RawText("Name"), Value: func(r demoRecord) string { return r.Name }, Compare: widget.CompareText(func(r demoRecord) string { return r.Name })},
-			{Title: i18n.RawText("Color"), Width: 8, Value: func(r demoRecord) string { return r.Color }, Compare: widget.CompareText(func(r demoRecord) string { return r.Color })},
-			{Title: i18n.RawText("Enabled"), Width: 8, Value: func(r demoRecord) string { return fmt.Sprint(r.Enabled) }, Compare: widget.CompareBool(func(r demoRecord) bool { return r.Enabled })},
-			{Title: i18n.RawText("Labels"), Width: 14, Value: func(r demoRecord) string { return strings.Join(r.Labels, ", ") }},
-		},
-		CreateRows: demoRows,
-		UpdateRows: demoRows,
-		ToUpdate:   func(r demoRecord) demoData { return r.demoData },
-		Duplicate:  func(r demoRecord) demoData { d := r.demoData; d.Name += " (copy)"; return d },
-		Search:     true,
-		Filters: []crud.Filter[demoRecord]{
+}
+
+func demoColumns() []widget.Column[demoRecord] {
+	return []widget.Column[demoRecord]{
+		{Title: i18n.RawText("ID"), Width: 4, Value: func(r demoRecord) string { return fmt.Sprint(r.ID) }, Compare: widget.CompareBy(func(r demoRecord) int { return r.ID })},
+		{Title: i18n.RawText("Name"), Value: func(r demoRecord) string { return r.Name }, Compare: widget.CompareText(func(r demoRecord) string { return r.Name })},
+		{Title: i18n.RawText("Color"), Width: 8, Value: func(r demoRecord) string { return r.Color }, Compare: widget.CompareText(func(r demoRecord) string { return r.Color })},
+		{Title: i18n.RawText("Enabled"), Width: 8, Value: func(r demoRecord) string { return fmt.Sprint(r.Enabled) }, Compare: widget.CompareBool(func(r demoRecord) bool { return r.Enabled })},
+		{Title: i18n.RawText("Labels"), Width: 14, Value: func(r demoRecord) string { return strings.Join(r.Labels, ", ") }},
+	}
+}
+
+func byColor(r demoRecord) []widget.GroupKey {
+	return []widget.GroupKey{{Key: r.Color, Title: i18n.RawText(cmp.Or(r.Color, "no color"))}}
+}
+
+func byEnabled(r demoRecord) []widget.GroupKey {
+	if r.Enabled {
+		return []widget.GroupKey{{Key: "on", Title: i18n.RawText("enabled")}}
+	}
+	return []widget.GroupKey{{Key: "off", Title: i18n.RawText("disabled")}}
+}
+
+// byLabel puts a record in the group of each label; records without a label
+// need a group of their own.
+func byLabel(r demoRecord) []widget.GroupKey {
+	groups := make([]widget.GroupKey, 0, len(r.Labels))
+	for _, label := range r.Labels {
+		if label := strings.TrimSpace(label); label != "" {
+			groups = append(groups, widget.GroupKey{Key: label, Title: i18n.RawText(label)})
+		}
+	}
+	if len(groups) == 0 {
+		return []widget.GroupKey{{Key: "__no_label", Title: i18n.RawText("no label")}}
+	}
+	return groups
+}
+
+func newDemoCrud() *crud.List[demoRecord, int] {
+	s := newDemoStore()
+	toggle := key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "toggle"))
+	return crud.New(i18n.RawText("Demo record"), i18n.RawText("Demo records"), func(r demoRecord) int { return r.ID }, s.list).
+		Columns(demoColumns()...).
+		Create(crud.CreateForm(demoRows, s.create).
+			Duplicate(func(r demoRecord) demoData { d := r.demoData; d.Name += " (copy)"; return d })).
+		Update(crud.UpdateForm(demoRows, func(r demoRecord) demoData { return r.demoData }, s.save)).
+		Delete(s.delete).
+		DeleteMany(s.deleteMany).
+		Multi().
+		Search().
+		Filters(
 			crud.OptionFilter(i18n.RawText("Enabled"),
 				crud.FilterOption[demoRecord]{Label: i18n.RawText("yes"), Match: func(r demoRecord) bool { return r.Enabled }},
 				crud.FilterOption[demoRecord]{Label: i18n.RawText("no"), Match: func(r demoRecord) bool { return !r.Enabled }},
@@ -246,19 +286,31 @@ func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
 				return []form.Part{form.NewText("text", i18n.RawText("Text"))}
 			}, nameContains).Repeatable(),
 			crud.FlagFilter(i18n.RawText("Has labels"), func(r demoRecord) bool { return len(r.Labels) > 0 }),
-		},
-		Actions: []crud.Action[demoRecord]{{
-			Key:   key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "toggle")),
-			Label: i18n.RawText("Toggle"),
-			Do: func(c *kit.Ctx, r *demoRecord) tea.Cmd {
-				if r == nil {
-					return nil
-				}
+		).
+		Groupings(
+			crud.GroupBy(i18n.RawText("Color"), byColor),
+			crud.GroupBy(i18n.RawText("Enabled"), byEnabled),
+			crud.GroupBy(i18n.RawText("Label"), byLabel),
+			crud.GroupBy(i18n.RawText("Enabled, then color"), byEnabled, byColor),
+		).
+		HideableColumns(0, 4).
+		Actions(crud.Many(i18n.RawText("Toggle"), toggle, func(c *kit.Ctx, rs []demoRecord) tea.Cmd {
+			for _, r := range rs {
 				s.toggle(r.ID)
-				return crud.Reload(c)
-			},
-		}},
-	})
+			}
+			return crud.Reload(c)
+		}))
+}
+
+// newDemoReadOnly lists the demo records without changing them; enter shows
+// a record.
+func newDemoReadOnly() *crud.List[demoRecord, int] {
+	s := newDemoStore()
+	return crud.New(i18n.RawText("Demo record"), i18n.RawText("Read-only records"), func(r demoRecord) int { return r.ID }, s.list).
+		Columns(demoColumns()...).
+		Open(func(c *kit.Ctx, r demoRecord) tea.Cmd { return notify(c, message.Info, fmt.Sprintf("%+v", r)) }).
+		Search().
+		Groupings(crud.GroupBy(i18n.RawText("Color"), byColor))
 }
 
 func nameContains(d demoNameFilter) (string, func(demoRecord) bool, error) {

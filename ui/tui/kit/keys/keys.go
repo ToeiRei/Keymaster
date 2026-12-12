@@ -71,6 +71,7 @@ func Delete() key.Binding      { return bind("del", "keys.delete", "delete") }
 func Reload() key.Binding      { return bind("r", "keys.reload", "r") }
 func ForceQuit() key.Binding   { return bind("ctrl+c", "keys.quit", "ctrl+c") }
 func Search() key.Binding      { return bind("/", "keys.search", "/") }
+func Options() key.Binding     { return bind("o", "keys.options", "o") }
 func Back() key.Binding        { return bind("esc", "keys.back", "esc") }
 func Remove() key.Binding      { return bind("del", "keys.remove", "delete", "backspace") }
 func EnterEdit() key.Binding   { return bind("enter", "keys.edit", "enter") }

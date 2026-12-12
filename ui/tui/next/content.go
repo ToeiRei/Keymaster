@@ -154,6 +154,8 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		openDemoElements(c)
 	case "test.crud":
 		ct.router.Push(newDemoCrud())
+	case "test.readonly":
+		ct.router.Push(newDemoReadOnly())
 	case "test.multilist":
 		ct.router.Push(newDemoMulti())
 	case "test.groups":
