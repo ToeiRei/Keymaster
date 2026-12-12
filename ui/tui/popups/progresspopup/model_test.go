@@ -25,18 +25,18 @@ func TestCancelProgressWithEscape(t *testing.T) {
 	if ctx.Err() != context.Canceled {
 		t.Fatal("escape did not cancel the operation")
 	}
+}
 
-	func TestLongStatusKeepsCancelVisible(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		m := &Model{mode: Bar, title: i18n.RawText("Deploy"), ctx: ctx, ctxCancel: cancel}
-		m.Init()
-		m.Focus(util.EmptyKeyMap{})
-		m.Update(tea.WindowSizeMsg{Width: 80, Height: 10})
-		m.status = i18n.RawText(strings.Repeat("account working\n", 20))
-		view := m.View()
-		if lipgloss.Height(view) > 10 || !strings.Contains(view, i18n.T("crud.btn_cancel")) || !strings.Contains(view, "...") {
-			t.Fatalf("long status obscured cancel: %q", view)
-		}
+func TestLongStatusKeepsCancelVisible(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m := &Model{mode: Bar, title: i18n.RawText("Deploy"), ctx: ctx, ctxCancel: cancel}
+	m.Init()
+	m.Focus(util.EmptyKeyMap{})
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 10})
+	m.status = i18n.RawText(strings.Repeat("account working\n", 20))
+	view := m.View()
+	if lipgloss.Height(view) > 10 || !strings.Contains(view, i18n.T("crud.btn_cancel")) || !strings.Contains(view, "...") {
+		t.Fatalf("long status obscured cancel: %q", view)
 	}
 }
