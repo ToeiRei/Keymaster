@@ -5,6 +5,7 @@ package publickey
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -20,19 +21,24 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 )
 
-// fake keeps keys and links in memory.
+// fake keeps keys and links in memory and logs link changes.
 type fake struct {
 	mu       sync.Mutex
 	keys     []client.PublicKey
 	links    []client.Link
 	accounts []client.Account
-	created  []string
+	log      []string
+}
+
+func (f *fake) record(format string, args ...any) {
+	f.log = append(f.log, fmt.Sprintf(format, args...))
 }
 
 func (f *fake) client() client.Client {
 	var cl client.Client
 	cl = mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
 		WithTransaction: func(ctx context.Context, fn func(context.Context, client.Client) error) error { return fn(ctx, cl) },
+		ListAccounts:    func(context.Context) ([]client.Account, error) { return f.accounts, nil },
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -41,11 +47,19 @@ func (f *fake) client() client.Client {
 		CreatePublicKey: func(_ context.Context, key, comment, description string, global bool, expires time.Time) (client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			f.created = append(f.created, key+" | "+comment)
+			f.record("create %s | %s", key, comment)
 			alg, data, _ := strings.Cut(key, " ")
 			k := client.PublicKey{client.PublicKeyId(len(f.keys) + 1), alg, data, comment, description, global, expires}
 			f.keys = append(f.keys, k)
 			return k, nil
+		},
+		UpdatePublicKey: func(_ context.Context, id client.PublicKeyId, comment, description string, global bool, expires time.Time) (client.PublicKey, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			i := slices.IndexFunc(f.keys, func(k client.PublicKey) bool { return k.Id == id })
+			k := &f.keys[i]
+			k.Comment, k.Description, k.IsGlobal, k.ExpiresAt = comment, description, global, expires
+			return *k, nil
 		},
 		ListLinksForPublicKey: func(_ context.Context, id client.PublicKeyId, _ bool) ([]client.Link, error) {
 			f.mu.Lock()
@@ -59,17 +73,24 @@ func (f *fake) client() client.Client {
 			return out, nil
 		},
 		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
-		ListAccounts:                  func(context.Context) ([]client.Account, error) { return f.accounts, nil },
-		CreateLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId, _ time.Time) (client.Link, error) {
+		CreateLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId, expires time.Time) (client.Link, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			l := client.Link{AccountId: a, PublicKeyId: k}
+			f.record("link %d", a)
+			l := client.Link{a, k, expires}
 			f.links = append(f.links, l)
 			return l, nil
+		},
+		UpdateLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId, expires time.Time) (client.Link, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.record("expire %d", a)
+			return client.Link{a, k, expires}, nil
 		},
 		DeleteLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId) error {
 			f.mu.Lock()
 			defer f.mu.Unlock()
+			f.record("unlink %d", a)
 			f.links = slices.DeleteFunc(f.links, func(l client.Link) bool { return l.AccountId == a && l.PublicKeyId == k })
 			return nil
 		},
@@ -88,56 +109,84 @@ func startList(t *testing.T, f *fake) *kittest.Harness {
 	return h
 }
 
+func someAccounts() []client.Account {
+	return []client.Account{{Id: 1, Username: "root", Host: "alpha"}, {Id: 2, Username: "deploy", Host: "beta"}}
+}
+
 func TestParseKey(t *testing.T) {
-	alg, data, comment, err := parseKey("  ssh-ed25519 AAAAC3 jannes@laptop work key ")
-	if err != nil || alg != "ssh-ed25519" || data != "AAAAC3" || comment != "jannes@laptop work key" {
-		t.Fatalf("got %q %q %q %v", alg, data, comment, err)
+	k, err := parseKey(`from="10.0.0.1" ssh-ed25519 AAAAC3 jannes@laptop work key`)
+	if err != nil || k != (authorizedKey{"ssh-ed25519", "AAAAC3", "jannes@laptop work key"}) {
+		t.Fatalf("got %+v %v", k, err)
 	}
-	if _, _, _, err := parseKey("ssh-ed25519"); err == nil {
+	if k.String() != "ssh-ed25519 AAAAC3 jannes@laptop work key" {
+		t.Fatalf("String: %q", k.String())
+	}
+	if _, err := parseKey("ssh-ed25519"); err == nil {
 		t.Fatal("a line without data must fail")
 	}
 }
 
-func TestImportFillsCreateForm(t *testing.T) {
+func TestSyncLinks(t *testing.T) {
+	soon, later := time.Now().Add(time.Hour), time.Now().Add(48*time.Hour)
 	f := &fake{}
+	old := []client.Link{{1, 7, time.Time{}}, {2, 7, soon}, {3, 7, soon}}
+	want := []link{{2, "", later}, {3, "", soon}, {4, "", time.Time{}}}
+	if err := syncLinks(context.Background(), f.client(), 7, old, want); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.log, []string{"expire 2", "link 4", "unlink 1"}) {
+		t.Fatalf("changes %v", f.log)
+	}
+}
+
+func TestCreateTakesCommentFromKey(t *testing.T) {
+	f := &fake{accounts: someAccounts()}
 	h := startList(t, f)
 	h.Press("a")
-	h.Press("ctrl+o")
 	h.Type("ssh-ed25519 AAAAC3key me@host")
 	h.Press("ctrl+s")
 	h.Settle()
-	s := screen(h)
-	if !strings.Contains(s, "AAAAC3key") || !strings.Contains(s, "me@host") {
-		t.Fatalf("import did not fill the form:\n%s", s)
-	}
-	h.Press("ctrl+s")
-	h.Settle()
-	if len(f.created) != 1 || f.created[0] != "ssh-ed25519 AAAAC3key | me@host" {
-		t.Fatalf("created %v", f.created)
+	if !slices.Equal(f.log, []string{"create ssh-ed25519 AAAAC3key | me@host"}) {
+		t.Fatalf("changes %v", f.log)
 	}
 	if s := screen(h); !strings.Contains(s, "me@host") || !strings.Contains(s, "never") {
 		t.Fatalf("list misses the new key:\n%s", s)
 	}
 }
 
-func TestHostsLinksAccounts(t *testing.T) {
+func TestEditShowsAccountChips(t *testing.T) {
+	expires := time.Date(2030, 1, 2, 3, 4, 0, 0, time.UTC)
 	f := &fake{
+		accounts: someAccounts(),
 		keys:     []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}},
-		accounts: []client.Account{{Id: 1, Username: "root", Host: "alpha"}, {Id: 2, Username: "deploy", Host: "beta"}},
-		links:    []client.Link{{AccountId: 2, PublicKeyId: 1}},
+		links:    []client.Link{{1, 1, time.Time{}}, {2, 1, expires}},
 	}
 	h := startList(t, f)
-	h.Press("h")
+	h.Press("e")
+	s := screen(h)
+	if !strings.Contains(s, "root@alpha") || !strings.Contains(s, "deploy@beta:0 · until "+formatTime(expires)) {
+		t.Fatalf("edit form misses account chips:\n%s", s)
+	}
+}
+
+func TestAccountsPageLinks(t *testing.T) {
+	f := &fake{
+		accounts: someAccounts(),
+		keys:     []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}},
+		links:    []client.Link{{2, 1, time.Time{}}},
+	}
+	h := startList(t, f)
+	h.Press("l")
 	h.Settle()
 	s := screen(h)
 	if !strings.Contains(s, "alpha") || !strings.Contains(s, "[x]") {
-		t.Fatalf("hosts page misses accounts or link state:\n%s", s)
+		t.Fatalf("accounts page misses accounts or link state:\n%s", s)
 	}
 	h.Press("space")
 	h.Press("ctrl+s")
 	h.Settle()
-	if len(f.links) != 2 {
-		t.Fatalf("links %v", f.links)
+	if !slices.Equal(f.log, []string{"link 1"}) {
+		t.Fatalf("changes %v", f.log)
 	}
 	if s := screen(h); !strings.Contains(s, "2/2") {
 		t.Fatalf("list not reloaded after linking:\n%s", s)

@@ -26,9 +26,12 @@ go build ./... && go test ./ui/...
   unsaved changes asks first (`router.Guard = crud.DiscardGuard`). Any form
   with a `DiscardGuard` counts (`kit.Guarded`); nothing to register.
 - Pages: dashboard (takes no keys, the menu keeps focus, `r` reloads it via
-  `dashboard.Reload`), public keys (crud; import popup fills the create
-  form via `form.SetValues`; hosts open a `links` page), settings,
-  deploy/verify, placeholders for accounts and audit log. Popups: help (`choose` posing as a menu).
+  `dashboard.Reload`), public keys, settings, deploy/verify, placeholders
+  for accounts and audit log. Popups: help (`choose` posing as a menu).
+- Public keys: one parsed field takes the authorized_keys line (empty
+  comment = the key's); links are account chips in the form (enter edits
+  the expiry, saved via `syncLinks`), `l` opens the `links` checkbox page.
+  Times are entered and shown in local time; the database keeps UTC.
 - The menu marks the page on display (`Menu.Current`) apart from the cursor.
   Enter on a page focuses it; `esc`/`←` on a base page returns to the menu;
   above the base page (crud edit) focus stays in the router.
