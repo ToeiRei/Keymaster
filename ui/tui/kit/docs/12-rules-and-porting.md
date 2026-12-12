@@ -42,8 +42,8 @@ the old `ui/tui` (v1) to kit.
   `tea.Sequence` or send messages to apply them.
 - Results of popups come back through **`kit.OpenFor` + `c.Resolve`**. The
   callback only runs if the opener is still mounted.
-- **Dismiss only harmless actions.** A click beside a popup may close a
-  message or keep something; it never cancels, discards or deletes.
+- **Click outside runs only harmless actions.** A click outside a popup may
+  close a message or keep something; it never cancels, discards or deletes.
 
 ### Keys, help, title
 

@@ -460,17 +460,17 @@ func TestModalPopupBlocksMouseBelow(t *testing.T) {
 	}
 }
 
-func dismissable(name string) *box {
+func closesOnClickOutside(name string) *box {
 	p := &box{text: name}
 	p.bindings = func(c *kit.Ctx) []kit.Binding {
 		b := bind("esc", "close", func(c *kit.Ctx) tea.Cmd { c.Close(); return nil })
-		b.Dismiss = true
+		b.ClickOutside = true
 		return []kit.Binding{b}
 	}
 	return p
 }
 
-func TestClickBesidePopupRunsDismiss(t *testing.T) {
+func TestClickOutsideRunsBinding(t *testing.T) {
 	var open func(c *kit.Ctx)
 	root := &box{text: "root"}
 	root.bindings = func(c *kit.Ctx) []kit.Binding {
@@ -479,25 +479,25 @@ func TestClickBesidePopupRunsDismiss(t *testing.T) {
 	fallbackRan := false
 	h := kittest.New(t, root, kit.WithFallback(func(c *kit.Ctx) []kit.Binding {
 		b := bind("esc", "never", func(c *kit.Ctx) tea.Cmd { fallbackRan = true; return nil })
-		b.Dismiss = true
+		b.ClickOutside = true
 		return []kit.Binding{b}
 	}))
 
 	// popup "popup": frame at x 35..43, y 10..12, content at 37..41, y 11
-	open = func(c *kit.Ctx) { c.Open(dismissable("popup")) }
+	open = func(c *kit.Ctx) { c.Open(closesOnClickOutside("popup")) }
 	h.Press("o")
 	h.View()
 	h.Click(39, 11)
 	if h.App.Layers() != 1 {
-		t.Fatalf("click into the content must not dismiss")
+		t.Fatalf("click into the content must not run the click-outside binding")
 	}
 	h.View()
 	h.Click(35, 11)
 	if h.App.Layers() != 0 {
-		t.Fatalf("click on the frame should dismiss")
+		t.Fatalf("click on the frame should run the click-outside binding")
 	}
 
-	open = func(c *kit.Ctx) { c.Open(dismissable("lower")); c.Open(dismissable("upper")) }
+	open = func(c *kit.Ctx) { c.Open(closesOnClickOutside("lower")); c.Open(closesOnClickOutside("upper")) }
 	h.Press("o")
 	h.View()
 	h.Click(0, 0)
@@ -515,7 +515,7 @@ func TestClickBesidePopupRunsDismiss(t *testing.T) {
 	h.View()
 	h.Click(0, 0)
 	if h.App.Layers() != 1 || fallbackRan {
-		t.Fatalf("popup without dismiss binding must stay; fallback must not run: layers=%d fallback=%v", h.App.Layers(), fallbackRan)
+		t.Fatalf("popup without click-outside binding must stay; fallback must not run: layers=%d fallback=%v", h.App.Layers(), fallbackRan)
 	}
 }
 

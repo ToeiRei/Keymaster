@@ -30,26 +30,26 @@ A row of buttons, used for popup answers.
 
 ```go
 b := widget.NewButtons(
-    widget.Button{Label: i18n.Text("popup.ok"), Keys: []key.Binding{keys.Close()}, Dismiss: true,
+    widget.Button{Label: i18n.Text("popup.ok"), Keys: []key.Binding{keys.Close()}, ClickOutside: true,
         Press: func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }},
 )
 ```
 
-| Field            | Meaning                                                                  |
-| ---------------- | ------------------------------------------------------------------------ |
-| `Button.Label`   | `fmt.Stringer`, resolved at render                                       |
-| `Button.Keys`    | extra keys that press this button directly, wherever focus is in the row |
-| `Button.Dismiss` | a click beside the popup presses this button (via its `Keys`)            |
-| `Button.Press`   | the action; `nil` makes the button inert                                 |
-| `Buttons.Focus`  | index of the focused button                                              |
-| `Buttons.Center` | centre the row (default `true` from `NewButtons`)                        |
+| Field                 | Meaning                                                                  |
+| --------------------- | ------------------------------------------------------------------------ |
+| `Button.Label`        | `fmt.Stringer`, resolved at render                                       |
+| `Button.Keys`         | extra keys that press this button directly, wherever focus is in the row |
+| `Button.ClickOutside` | a click outside the popup presses this button (via its `Keys`)           |
+| `Button.Press`        | the action; `nil` makes the button inert                                 |
+| `Buttons.Focus`       | index of the focused button                                              |
+| `Buttons.Center`      | centre the row (default `true` from `NewButtons`)                        |
 
 Keys: `enter` presses the focused button. With more than one button,
 `→`/`tab` and `←`/`shift+tab` move focus, wrapping around. A click presses
 the button under the pointer. The focused button is highlighted only while
 the row is on the focus path.
 
-`Dismiss` works through the button's `Keys`: give a dismissable button at
+`ClickOutside` works through the button's `Keys`: give such a button at
 least one key (usually `esc`).
 
 ## Chips

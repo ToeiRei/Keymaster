@@ -166,7 +166,7 @@ The same operations exist as methods on the form: `f.Submit(c)`,
 
 A typical `DiscardGuard` opens a confirmation popup and calls `discard` only
 when the user confirms. `ui/tui/next/crud` exports a reusable one
-(`crud.DiscardGuard`). Its "keep editing" choice is the dismiss action, never
+(`crud.DiscardGuard`). Its "keep editing" choice is the click-outside action, never
 "discard".
 
 ## Data

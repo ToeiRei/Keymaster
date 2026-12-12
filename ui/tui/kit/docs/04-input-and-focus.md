@@ -89,10 +89,10 @@ bubbles model.
 
 ```go
 type Binding struct {
-    Key     key.Binding          // keys and help text (bubbles/key)
-    Do      func(c *kit.Ctx) tea.Cmd
-    Hidden  bool                 // acts, but is not shown in help
-    Dismiss bool                 // run by a click beside a popup
+    Key          key.Binding     // keys and help text (bubbles/key)
+    Do           func(c *kit.Ctx) tea.Cmd
+    Hidden       bool            // acts, but is not shown in help
+    ClickOutside bool            // run by a click outside the top layer
 }
 ```
 
@@ -225,18 +225,18 @@ Wheel, release and motion events bubble the same way without changing focus.
 Motion events need a mouse mode that reports them; the default is
 `tea.MouseModeCellMotion` (`kit.WithMouse` changes it).
 
-### Dismiss
+### Click outside
 
-A left click that hits nothing in the topmost popup, either beside it or on
-its frame, *dismisses* it. The runtime runs the **first binding marked
-`Dismiss: true`** on the popup's focus path, leaf to root. If there is none,
+A left click that hits nothing in the topmost popup, either outside it or on
+its frame, is a *click outside*. The runtime runs the **first binding marked
+`ClickOutside: true`** on the popup's focus path, leaf to root. If there is none,
 the click does nothing. Capture and fallback bindings never count.
 
 Only **harmless** actions may be marked: "Ok" on a message, "Close" on a
 chooser, "Keep" in a delete confirmation. Never mark cancel, discard or
 delete. A stray click must not throw away work. This is why a progress
-popup has no dismiss action and only cancels on `esc` or its button.
-`widget.Button.Dismiss` sets the flag on a button's keys.
+popup has no click-outside action and only cancels on `esc` or its button.
+`widget.Button.ClickOutside` sets the flag on a button's keys.
 
 ## Window title
 

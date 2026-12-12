@@ -296,7 +296,7 @@ func (l *List[R, C, U, ID]) Bindings(c *kit.Ctx) []kit.Binding {
 func (l *List[R, C, U, ID]) confirmDelete(c *kit.Ctx, r R) tea.Cmd {
 	cfg := l.cfg
 	choice.Open(c, i18n.Text("crud.confirm_delete", cfg.Singular),
-		choice.Choice{Label: i18n.Text("crud.btn_cancel"), Keys: []key.Binding{keys.Cancel()}, Dismiss: true},
+		choice.Choice{Label: i18n.Text("crud.btn_cancel"), Keys: []key.Binding{keys.Cancel()}, ClickOutside: true},
 		choice.Choice{Label: i18n.Text("crud.delete"), Do: func() tea.Cmd {
 			progress.Open(c, progress.Spinner, i18n.Text("crud.deleting", cfg.Singular),
 				func(ctx context.Context, _ progress.Report) error { return cfg.Delete(ctx, cfg.ID(r)) },

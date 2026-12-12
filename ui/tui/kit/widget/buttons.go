@@ -18,9 +18,9 @@ type Button struct {
 	Label fmt.Stringer
 	// Keys press the button directly, wherever focus is in the row.
 	Keys []key.Binding
-	// Dismiss makes a click beside the popup press this button.
-	Dismiss bool
-	Press   func(c *kit.Ctx) tea.Cmd
+	// makes a click outside the layer press this button.
+	ClickOutside bool
+	Press        func(c *kit.Ctx) tea.Cmd
 }
 
 // Buttons is a row of buttons: arrows/tab move, enter presses, click presses.
@@ -54,7 +54,7 @@ func (b *Buttons) Bindings(c *kit.Ctx) []kit.Binding {
 	var bs []kit.Binding
 	for i, it := range b.Items {
 		for _, k := range it.Keys {
-			bs = append(bs, kit.Binding{Key: k, Do: func(c *kit.Ctx) tea.Cmd { return b.press(c, i) }, Dismiss: it.Dismiss})
+			bs = append(bs, kit.Binding{Key: k, Do: func(c *kit.Ctx) tea.Cmd { return b.press(c, i) }, ClickOutside: it.ClickOutside})
 		}
 	}
 	bs = append(bs, kit.Binding{Key: keys.Select(), Do: func(c *kit.Ctx) tea.Cmd { return b.press(c, b.Focus) }})

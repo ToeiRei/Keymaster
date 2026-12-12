@@ -109,8 +109,8 @@ components are rendered with a temporary detached node.
 containing the point, using only rects whose `frame` equals the current
 frame. That is why stale or undrawn components are never hit, and why tests
 must render before clicking. If nothing is hit in a popup layer and the event
-is a left click, `dismiss()` runs the first `Dismiss` binding on the focus
-path.
+is a left click, `clickOutside()` runs the first `ClickOutside` binding on
+the focus path.
 
 ## Extending kit
 

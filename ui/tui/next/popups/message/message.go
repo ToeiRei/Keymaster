@@ -51,15 +51,15 @@ var _ kit.Titled = (*Popup)(nil)
 func New(severity Severity, text fmt.Stringer) *Popup {
 	p := &Popup{Severity: severity, Text: text}
 	p.buttons = widget.NewButtons(widget.Button{
-		Label:   i18n.Text("popup.ok"),
-		Keys:    []key.Binding{keys.Close()},
-		Dismiss: true,
-		Press:   func(c *kit.Ctx) tea.Cmd { c.Close(); return nil },
+		Label:        i18n.Text("popup.ok"),
+		Keys:         []key.Binding{keys.Close()},
+		ClickOutside: true,
+		Press:        func(c *kit.Ctx) tea.Cmd { c.Close(); return nil },
 	})
 	return p
 }
 
-// Open shows a message; onClose (may be nil) runs once it is dismissed.
+// Open shows a message; onClose (may be nil) runs once it is closed.
 func Open(c *kit.Ctx, severity Severity, text fmt.Stringer, onClose func() tea.Cmd) kit.LayerID {
 	var opts []kit.LayerOpt
 	if onClose != nil {

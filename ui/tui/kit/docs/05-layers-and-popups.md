@@ -104,12 +104,12 @@ cancelled). Focus returns to the next modal layer down, exactly where it was.
 
 `App.Layers()` returns the number of open popups (layer 0 not counted).
 
-## Dismiss
+## Click outside
 
-A left click beside the topmost popup, or on its frame, runs the first
-binding with `Dismiss: true` on the popup's focus path (leaf to root). If
+A left click outside the topmost popup, or on its frame, runs the first
+binding with `ClickOutside: true` on the popup's focus path (leaf to root). If
 there is none, the click does nothing. Mark only harmless actions. See
-[4. Input and focus](04-input-and-focus.md#dismiss).
+[4. Input and focus](04-input-and-focus.md#click-outside).
 
 ## Writing a popup
 
@@ -148,9 +148,9 @@ patterns above:
 
 | Package    | Call                                                                          | Purpose                                                                 |
 | ---------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `message`  | `message.Open(c, message.Error, text, onClose)`                               | a message with an Ok button (dismissable)                               |
-| `choice`   | `choice.Open(c, question, choice.Choice{Label, Keys, Dismiss, Do}, ...)`      | a question with buttons, e.g. a delete confirmation                     |
-| `choose`   | `choose.Open(c, title, items, label, current, onPick)`                        | pick one item from a list (dismissable)                                 |
+| `message`  | `message.Open(c, message.Error, text, onClose)`                               | a message with an Ok button (closes on a click outside)                 |
+| `choice`   | `choice.Open(c, question, choice.Choice{Label, Keys, ClickOutside, Do}, ...)` | a question with buttons, e.g. a delete confirmation                     |
+| `choose`   | `choose.Open(c, title, items, label, current, onPick)`                        | pick one item from a list (closes on a click outside)                   |
 | `progress` | `progress.Open(c, progress.Bar, title, work, onDone, progress.Cancellable())` | run `work(ctx, report)` with a spinner or bar; `onDone` gets its result |
 
 `progress` is a good example of a popup with async work. `Mount` starts

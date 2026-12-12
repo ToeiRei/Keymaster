@@ -57,7 +57,7 @@ Read in order; each chapter builds on the previous ones.
 4. [Input and focus](docs/04-input-and-focus.md): message routes, key
    dispatch, help, focus, mouse
 5. [Layers and popups](docs/05-layers-and-popups.md): `Open`, `OpenFor`,
-   `Resolve`, dismiss
+   `Resolve`, click outside
 6. [Layout](docs/06-layout.md): `Stack` and `Router`
 7. [Widgets and keys](docs/07-widgets-and-keys.md): the widget set and the
    shared bindings

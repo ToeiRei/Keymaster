@@ -205,8 +205,8 @@ func NewConfirm(q fmt.Stringer) *Confirm {
     p.buttons = widget.NewButtons(
         widget.Button{
             Label: i18n.RawText("Keep"), Keys: []key.Binding{keys.Cancel()},
-            Dismiss: true, // a click beside the popup presses "Keep"
-            Press:   func(c *kit.Ctx) tea.Cmd { c.Resolve(false); return nil },
+            ClickOutside: true, // a click outside the popup presses "Keep"
+            Press: func(c *kit.Ctx) tea.Cmd { c.Resolve(false); return nil },
         },
         widget.Button{
             Label: i18n.RawText("Delete"),
@@ -238,7 +238,7 @@ func (n *Notes) remove(c *kit.Ctx, note string) tea.Cmd {
 The runtime frames the popup, centres it, dims the page below and moves focus
 into it. Keys now go only to the popup. When it resolves, the layer closes
 and focus returns to the list. Only harmless actions such as "Keep" may be
-marked `Dismiss`; see [5. Layers and popups](05-layers-and-popups.md#dismiss).
+marked `ClickOutside`; see [5. Layers and popups](05-layers-and-popups.md#click-outside).
 
 In the real application you would use the ready-made `choice` popup from
 `ui/tui/next/popups/choice` instead of writing `Confirm` yourself.
@@ -282,7 +282,7 @@ func TestNotes(t *testing.T) {
 | --------------------------------------------- | ----------------------------------------------- |
 | `Render`, `Ctx`, lifecycle, `Mount`, `Handle` | [3. Components](03-components.md)               |
 | bindings, help, focus path, mouse             | [4. Input and focus](04-input-and-focus.md)     |
-| `OpenFor`, `Resolve`, dismiss                 | [5. Layers and popups](05-layers-and-popups.md) |
+| `OpenFor`, `Resolve`, click outside           | [5. Layers and popups](05-layers-and-popups.md) |
 | `Stack`, `Router`                             | [6. Layout](06-layout.md)                       |
 | `List`, `Buttons`, `KeyHelp`, `keys`          | [7. Widgets and keys](07-widgets-and-keys.md)   |
 | `kittest`                                     | [10. Testing](10-testing.md)                    |

@@ -16,12 +16,12 @@ import (
 )
 
 // Choice is one answer. Do (may be nil) runs after the popup closed. Mark
-// only a harmless answer as Dismiss, never one that discards or deletes.
+// only a harmless answer as ClickOutside, never one that discards or deletes.
 type Choice struct {
-	Label   fmt.Stringer
-	Keys    []key.Binding
-	Dismiss bool
-	Do      func() tea.Cmd
+	Label        fmt.Stringer
+	Keys         []key.Binding
+	ClickOutside bool
+	Do           func() tea.Cmd
 }
 
 type Popup struct {
@@ -43,7 +43,7 @@ func Open(c *kit.Ctx, question fmt.Stringer, choices ...Choice) kit.LayerID {
 func New(question fmt.Stringer, choices ...Choice) *Popup {
 	items := make([]widget.Button, len(choices))
 	for i, ch := range choices {
-		items[i] = widget.Button{Label: ch.Label, Keys: ch.Keys, Dismiss: ch.Dismiss, Press: func(c *kit.Ctx) tea.Cmd {
+		items[i] = widget.Button{Label: ch.Label, Keys: ch.Keys, ClickOutside: ch.ClickOutside, Press: func(c *kit.Ctx) tea.Cmd {
 			c.Close()
 			if ch.Do == nil {
 				return nil

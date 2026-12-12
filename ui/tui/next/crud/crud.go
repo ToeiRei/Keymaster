@@ -60,10 +60,10 @@ type Config[R, C, U any, ID comparable] struct {
 }
 
 // DiscardGuard asks before a form throws away changes. Keeping the changes is
-// the harmless answer and the dismiss action; discarding never is.
+// the harmless answer and the click-outside action; discarding never is.
 func DiscardGuard(c *kit.Ctx, discard func() tea.Cmd) tea.Cmd {
 	choice.Open(c, i18n.Text("crud.discard_guard_question"),
-		choice.Choice{Label: i18n.Text("crud.btn_cancel"), Keys: []key.Binding{keys.Cancel()}, Dismiss: true},
+		choice.Choice{Label: i18n.Text("crud.btn_cancel"), Keys: []key.Binding{keys.Cancel()}, ClickOutside: true},
 		choice.Choice{Label: i18n.Text("crud.btn_discard"), Do: discard},
 	)
 	return nil

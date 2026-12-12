@@ -62,9 +62,9 @@ That is expected; only new files must be clean.
 - Texts are `fmt.Stringer` (`i18n.Text`), resolved at render time. A new key
   goes into all three locale files: `locales/active.{en,de,art-x-ang}.yaml`.
 - Colors come only from `c.Theme()`, never from color literals.
-- **Dismiss (a click beside a popup) may only trigger harmless actions**,
+- **ClickOutside (a click outside a popup) may only trigger harmless actions**,
   e.g. message ok, choose close, or "keep" in a confirm. Never mark cancel,
-  discard or delete as dismiss. The user decided this explicitly.
+  discard or delete as ClickOutside. The user decided this explicitly.
 - One feature or port at a time; show the result before going broad. The user
   likes design questions answered with a recommendation first.
 
