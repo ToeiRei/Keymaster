@@ -39,11 +39,20 @@ var _ kit.Keyed = (*Chips[any])(nil)
 // [Chips] implements [kit.MouseHandler]
 var _ kit.MouseHandler = (*Chips[any])(nil)
 
-// chipZone is a hit area on line y; xX is the × column or -1.
+const (
+	// chipPad is the space on each side of a chip's label, together.
+	chipPad = 2
+	// xWidth is the room " ×" takes in a highlighted chip.
+	xWidth = 2
+)
+
+// chipZone is a hit area on line y from x0 to x1; close is the × column or -1.
 type chipZone struct {
-	y, x0, x1, xX int
-	lit           bool
+	y, x0, x1, close int
+	lit              bool
 }
+
+func (z chipZone) contains(x, y int) bool { return y == z.y && x >= z.x0 && x < z.x1 }
 
 func NewChips[T any](items []T, label func(T) string) *Chips[T] {
 	return &Chips[T]{Items: items, Label: label, Removable: true}
@@ -78,12 +87,11 @@ func (ch *Chips[T]) RemoveAt(i int) {
 // for none. tail reports a hit on the tail passed to [Chips.View].
 func (ch *Chips[T]) Hit(x, y int) (i int, onX, tail bool) {
 	for i, z := range ch.zones {
-		if y == z.y && x >= z.x0 && x < z.x1 {
-			return i, z.xX >= 0 && x >= z.xX, false
+		if z.contains(x, y) {
+			return i, z.close >= 0 && x >= z.close, false
 		}
 	}
-	t := ch.tail
-	return -1, false, y == t.y && x >= t.x0 && x < t.x1
+	return -1, false, ch.tail.contains(x, y)
 }
 
 // Lit reports whether chip i was highlighted in the last view.
@@ -93,84 +101,106 @@ func (ch *Chips[T]) Lit(i int) bool { return i >= 0 && i < len(ch.zones) && ch.z
 // highlight is set. tail (one line, e.g. an input or a button) follows the
 // last chip.
 func (ch *Chips[T]) View(c *kit.Ctx, w int, highlight bool, tail string) string {
-	st := c.Theme()
 	w = max(w, 1)
-	ch.zones = ch.zones[:0]
-	var lines []string
-	var line strings.Builder
-	// x is the cell, base the cell without the ×. Lines break on base with
-	// room for the × reserved, so highlighting never moves a chip or the tail
-	// to another line.
-	x, base, y := 0, 0, 0
 	reserve := 0
 	if ch.Removable && len(ch.Items) > 0 {
 		reserve = xWidth
 	}
-	place := func(s string, extra int) int {
-		sw := lipgloss.Width(s)
-		if base > 0 && base+1+sw-extra > w-reserve {
-			lines = append(lines, line.String())
-			line.Reset()
-			x, base = 0, 0
-			y++
-		}
-		if x > 0 {
-			line.WriteString(" ")
-			x++
-			base++
-		}
-		x0 := x
-		line.WriteString(s)
-		x += sw
-		base += sw - extra
-		return x0
-	}
+	f := &flow{width: w - reserve}
+	ch.zones = ch.zones[:0]
 	for i, it := range ch.Items {
 		lit := highlight && i == ch.Cursor
-		suffix := ""
-		if lit && ch.Removable {
-			suffix = " ×"
-		}
-		text := " " + ansi.Truncate(ch.Label(it), max(1, w-2-reserve), "…") + suffix + " "
-		style := st.Chip
-		if lit {
-			style = st.ChipFocused
-		}
-		tw := ansi.StringWidth(text)
-		x0 := place(style.Render(text), ansi.StringWidth(suffix))
-		xX := -1
-		if suffix != "" {
-			xX = x0 + tw - 2
-		}
-		ch.zones = append(ch.zones, chipZone{y, x0, x0 + tw, xX, lit})
+		ch.zones = append(ch.zones, ch.placeChip(c, f, it, lit, max(1, w-chipPad-reserve)))
 	}
 	ch.tail = chipZone{-1, 0, 0, -1, false}
 	if tail != "" {
-		x0 := place(tail, 0)
-		ch.tail = chipZone{y, x0, x0 + lipgloss.Width(tail), -1, false}
+		x0 := f.place(tail, 0)
+		ch.tail = chipZone{f.y, x0, x0 + lipgloss.Width(tail), -1, false}
 	}
-	if line.Len() > 0 || len(lines) == 0 {
-		lines = append(lines, line.String())
-	}
-	return strings.Join(lines, "\n")
+	return f.String()
 }
 
-// xWidth is the room " ×" takes in a highlighted chip.
-const xWidth = 2
+// placeChip renders one chip into f, with " ×" before the right pad when it is
+// lit and removable, and returns its zone.
+func (ch *Chips[T]) placeChip(c *kit.Ctx, f *flow, it T, lit bool, maxLabel int) chipZone {
+	suffix := ""
+	if lit && ch.Removable {
+		suffix = " ×"
+	}
+	text := " " + ansi.Truncate(ch.Label(it), maxLabel, "…") + suffix + " "
+	style := c.Theme().Chip
+	if lit {
+		style = c.Theme().ChipFocused
+	}
+	x0 := f.place(style.Render(text), ansi.StringWidth(suffix))
+	z := chipZone{f.y, x0, x0 + ansi.StringWidth(text), -1, lit}
+	if suffix != "" {
+		z.close = z.x1 - 2 // the × sits before the right pad
+	}
+	return z
+}
 
 // NaturalWidth is the width of all chips on one line, with room for the ×.
 func (ch *Chips[T]) NaturalWidth() int {
 	if len(ch.Items) == 0 {
 		return 0
 	}
-	w := -1
-	for _, it := range ch.Items {
-		w += ansi.StringWidth(ch.Label(it)) + 3
+	w := 0
+	for i, it := range ch.Items {
+		if i > 0 {
+			w++
+		}
+		w += ansi.StringWidth(ch.Label(it)) + chipPad
 	}
 	if ch.Removable {
 		w += xWidth
 	}
 	return w
+}
+
+// flow places items left to right, one space apart, and wraps onto further
+// lines. Lines break on the stable width, which leaves out the ×, against
+// width, which has room for the × reserved; so highlighting a chip never moves
+// it or anything after it to another line.
+type flow struct {
+	width     int
+	lines     []string
+	line      strings.Builder
+	x, stable int
+	y         int
+}
+
+// place appends s, whose last extra cells are the ×, and returns its column.
+func (f *flow) place(s string, extra int) int {
+	sw := lipgloss.Width(s)
+	if f.stable > 0 && f.stable+1+sw-extra > f.width {
+		f.newline()
+	}
+	if f.x > 0 {
+		f.line.WriteString(" ")
+		f.x++
+		f.stable++
+	}
+	x0 := f.x
+	f.line.WriteString(s)
+	f.x += sw
+	f.stable += sw - extra
+	return x0
+}
+
+func (f *flow) newline() {
+	f.lines = append(f.lines, f.line.String())
+	f.line.Reset()
+	f.x, f.stable = 0, 0
+	f.y++
+}
+
+func (f *flow) String() string {
+	lines := f.lines
+	if f.line.Len() > 0 || len(lines) == 0 {
+		lines = append(lines, f.line.String())
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (ch *Chips[T]) remove(c *kit.Ctx) tea.Cmd {
