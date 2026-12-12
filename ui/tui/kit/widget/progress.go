@@ -15,6 +15,15 @@ type Spinner struct {
 	model spinner.Model
 }
 
+// [Spinner] implements [kit.Component]
+var _ kit.Component = (*Spinner)(nil)
+
+// [Spinner] implements [kit.Mounter]
+var _ kit.Mounter = (*Spinner)(nil)
+
+// [Spinner] implements [kit.Handler]
+var _ kit.Handler = (*Spinner)(nil)
+
 func NewSpinner(s spinner.Spinner) *Spinner {
 	return &Spinner{spinner.New(spinner.WithSpinner(s))}
 }
@@ -39,6 +48,9 @@ type ProgressBar struct {
 	MaxWidth int
 }
 
+// [ProgressBar] implements [kit.Component]
+var _ kit.Component = (*ProgressBar)(nil)
+
 func NewProgressBar() *ProgressBar { return &ProgressBar{MaxWidth: 40} }
 
 func (p *ProgressBar) Render(c *kit.Ctx, w, h int) string {
@@ -46,10 +58,10 @@ func (p *ProgressBar) Render(c *kit.Ctx, w, h int) string {
 	if p.MaxWidth <= 0 {
 		width = w
 	}
-	bar := progress.New(
+	return progress.New(
 		progress.WithoutPercentage(),
 		progress.WithWidth(width),
 		progress.WithColors(c.Theme().Palette.Accent),
-	)
-	return bar.ViewAs(p.Percent)
+	).ViewAs(p.Percent)
+
 }

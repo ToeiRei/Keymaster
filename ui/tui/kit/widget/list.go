@@ -32,9 +32,9 @@ var _ kit.MouseHandler = (*List[any])(nil)
 var _ kit.Disabler = (*List[any])(nil)
 
 func NewList[T any](items []T, label func(T) string, onActivate func(c *kit.Ctx, items []T) tea.Cmd) *List[T] {
-	l := &List[T]{Label: label}
-	l.OnActivate = onActivate
+	l := &List[T]{OnActivate: onActivate, Label: label}
 	l.SetItems(items)
+
 	return l
 }
 

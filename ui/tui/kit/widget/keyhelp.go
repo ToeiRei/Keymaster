@@ -20,6 +20,12 @@ type KeyHelp struct {
 	zones    []zone
 }
 
+// [KeyHelp] implements [kit.Component]
+var _ kit.Component = (*KeyHelp)(nil)
+
+// [KeyHelp] implements [kit.MouseHandler]
+var _ kit.MouseHandler = (*KeyHelp)(nil)
+
 type zone struct {
 	x0, x1, y int
 	group     kit.HelpGroup
@@ -51,41 +57,39 @@ func (k *KeyHelp) short(c *kit.Ctx, groups []kit.HelpGroup, w int) string {
 	tail := st.HelpSep.Render(" …")
 	sepW, tailW := lipgloss.Width(sep), lipgloss.Width(tail)
 
-	var b strings.Builder
-	used := 0
-	total := 0
+	var entries []zone
 	for _, g := range groups {
-		total += len(g.Bindings)
-	}
-	i := 0
-	for _, g := range groups {
-		for _, bind := range g.Bindings {
-			item := k.entry(c, bind)
-			itemW := lipgloss.Width(item)
-			lead := 0
-			if i > 0 {
-				lead = sepW
-			}
-			reserve := tailW
-			if i == total-1 {
-				reserve = 0
-			}
-			if used+lead+itemW+reserve > w {
-				if used+tailW <= w {
-					b.WriteString(tail)
-				}
-				return b.String()
-			}
-			if i > 0 {
-				b.WriteString(sep)
-			}
-			k.zones = append(k.zones, zone{used + lead, used + lead + itemW, 0, g, bind})
-			b.WriteString(item)
-			used += lead + itemW
-			i++
+		for _, b := range g.Bindings {
+			entries = append(entries, zone{group: g, binding: b})
 		}
 	}
-	return b.String()
+	var line strings.Builder
+	used := 0
+	for i, z := range entries {
+		item := k.entry(c, z.binding)
+		itemW := lipgloss.Width(item)
+		lead, reserve := 0, tailW
+		if i > 0 {
+			lead = sepW
+		}
+		if i == len(entries)-1 {
+			reserve = 0
+		}
+		if used+lead+itemW+reserve > w {
+			if used+tailW <= w {
+				line.WriteString(tail)
+			}
+			return line.String()
+		}
+		if i > 0 {
+			line.WriteString(sep)
+		}
+		z.x0, z.x1 = used+lead, used+lead+itemW
+		k.zones = append(k.zones, z)
+		line.WriteString(item)
+		used += lead + itemW
+	}
+	return line.String()
 }
 
 func (k *KeyHelp) full(c *kit.Ctx, groups []kit.HelpGroup, w int) string {

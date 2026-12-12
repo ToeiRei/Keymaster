@@ -34,6 +34,18 @@ type Buttons struct {
 	zones [][2]int
 }
 
+// [Buttons] implements [kit.Component]
+var _ kit.Component = (*Buttons)(nil)
+
+// [Buttons] implements [kit.Keyed]
+var _ kit.Keyed = (*Buttons)(nil)
+
+// [Buttons] implements [kit.Disabler]
+var _ kit.Disabler = (*Buttons)(nil)
+
+// [Buttons] implements [kit.MouseHandler]
+var _ kit.MouseHandler = (*Buttons)(nil)
+
 func NewButtons(items ...Button) *Buttons { return &Buttons{Items: items, Center: true} }
 
 func (b *Buttons) press(c *kit.Ctx, i int) tea.Cmd {
@@ -64,18 +76,19 @@ func (b *Buttons) Bindings(c *kit.Ctx) []kit.Binding {
 			continue
 		}
 		for _, k := range it.Keys {
-			bs = append(bs, kit.Binding{Key: k, Do: func(c *kit.Ctx) tea.Cmd { return b.press(c, i) }, ClickOutside: it.ClickOutside})
+			press := func(c *kit.Ctx) tea.Cmd { return b.press(c, i) }
+			bs = append(bs, kit.Binding{Key: k, Do: press, ClickOutside: it.ClickOutside})
 		}
 	}
 	if b.Focus >= 0 && b.Focus < len(b.Items) && !b.Items[b.Focus].Disabled {
 		bs = append(bs, kit.Binding{Key: keys.Select(), Do: func(c *kit.Ctx) tea.Cmd { return b.press(c, b.Focus) }})
 	}
 	if len(b.Items) > 1 {
-		bs = append(bs,
-			kit.Binding{Key: key.NewBinding(key.WithKeys("right", "tab"), key.WithHelp("→/tab", keys.Next().Help().Desc)), Do: b.move(1)},
-			kit.Binding{Key: key.NewBinding(key.WithKeys("left", "shift+tab"), key.WithHelp("←", keys.Prev().Help().Desc)), Do: b.move(-1)},
-		)
+		next := key.NewBinding(key.WithKeys("right", "tab"), key.WithHelp("→/tab", keys.Next().Help().Desc))
+		prev := key.NewBinding(key.WithKeys("left", "shift+tab"), key.WithHelp("←", keys.Prev().Help().Desc))
+		bs = append(bs, kit.Binding{Key: next, Do: b.move(1)}, kit.Binding{Key: prev, Do: b.move(-1)})
 	}
+
 	return bs
 }
 

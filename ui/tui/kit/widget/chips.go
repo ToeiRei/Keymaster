@@ -227,8 +227,8 @@ func (ch *Chips[T]) Bindings(c *kit.Ctx) []kit.Binding {
 		return nil
 	}
 	bs := []kit.Binding{
-		{Key: keys.LeftArrow(), Do: func(*kit.Ctx) tea.Cmd { ch.Move(-1); return nil }},
-		{Key: keys.RightArrow(), Do: func(*kit.Ctx) tea.Cmd { ch.Move(1); return nil }},
+		{Key: keys.LeftArrow(), Do: act(func() { ch.Move(-1) })},
+		{Key: keys.RightArrow(), Do: act(func() { ch.Move(1) })},
 	}
 	if ch.Removable {
 		bs = append(bs, kit.Binding{Key: keys.Remove(), Do: ch.remove})

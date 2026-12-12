@@ -40,9 +40,9 @@ var _ kit.MouseHandler = (*Table[any])(nil)
 var _ kit.Disabler = (*Table[any])(nil)
 
 func NewTable[T any](columns ...Column[T]) *Table[T] {
-	t := &Table[T]{Columns: columns}
-	t.flatGroups = true
+	t := &Table[T]{flatGroups: true, Columns: columns}
 	t.SetItems(nil)
+
 	return t
 }
 
