@@ -75,8 +75,7 @@ func newDemoGroups() *demoGroups {
 		for i, h := range hs {
 			names[i] = h.name
 		}
-		message.Open(c, message.Info, i18n.RawText("Activated: "+strings.Join(names, ", ")), nil)
-		return nil
+		return notify(c, message.Info, "Activated: "+strings.Join(names, ", "))
 	}
 	l := widget.NewList(demoHosts, func(h demoHost) string { return h.name }, show)
 	l.Multi = true
@@ -103,18 +102,13 @@ func (d *demoGroups) Title() string               { return "Groups" }
 func (d *demoGroups) Children() []kit.Component   { return []kit.Component{d.stack} }
 func (d *demoGroups) FocusedChild() kit.Component { return d.stack }
 
-func (d *demoGroups) Bindings(c *kit.Ctx) []kit.Binding {
+func (d *demoGroups) Bindings(*kit.Ctx) []kit.Binding {
 	mode := "single"
 	if !d.list.Multi {
 		mode = "multi"
 	}
 	return []kit.Binding{
-		{Key: keys.Back(), Do: func(c *kit.Ctx) tea.Cmd {
-			if r, ok := kit.Nearest[*layout.Router](c); ok {
-				r.Pop()
-			}
-			return nil
-		}},
+		popBinding(),
 		{Key: keys.Next(), Do: func(*kit.Ctx) tea.Cmd { d.stack.Focus = 1 - d.stack.Focus; return nil }},
 		{Key: key.NewBinding(key.WithKeys("ctrl+t"), key.WithHelp("ctrl+t", mode)), Do: func(*kit.Ctx) tea.Cmd {
 			d.list.Multi, d.table.Multi = !d.list.Multi, !d.table.Multi
@@ -124,6 +118,6 @@ func (d *demoGroups) Bindings(c *kit.Ctx) []kit.Binding {
 }
 
 func (d *demoGroups) Render(c *kit.Ctx, w, h int) string {
-	status := c.Theme().Muted.Render(fmt.Sprintf("list %d checked · table %d checked", d.list.CheckedCount(), d.table.CheckedCount()))
-	return c.RenderAt(d.stack, 0, 0, w, max(0, h-2)) + "\n\n" + status
+	status := fmt.Sprintf("list %d checked · table %d checked", d.list.CheckedCount(), d.table.CheckedCount())
+	return renderWithStatus(c, d.stack, w, h, status)
 }

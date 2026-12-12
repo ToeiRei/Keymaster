@@ -5,6 +5,7 @@ package next_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -172,15 +173,7 @@ func TestStackedProgressPopups(t *testing.T) {
 	if h.App.Layers() != 1 || h.App.Title() != "A" {
 		t.Fatalf("B should have closed itself: layers=%d title=%q", h.App.Layers(), h.App.Title())
 	}
-	if !strings.Contains(strings.Join(func() []string {
-		var out []string
-		for _, g := range h.App.Help() {
-			for _, b := range g.Bindings {
-				out = append(out, b.Key.Help().Key)
-			}
-		}
-		return out
-	}(), ","), "esc") {
+	if !slices.Contains(helpKeys(h), "esc") {
 		t.Fatalf("cancel key missing from help of A")
 	}
 	gateA <- struct{}{}
@@ -189,6 +182,16 @@ func TestStackedProgressPopups(t *testing.T) {
 	if h.App.Layers() != 0 || strings.Join(results, ",") != "b,a" {
 		t.Fatalf("layers=%d results=%v", h.App.Layers(), results)
 	}
+}
+
+func helpKeys(h *kittest.Harness) []string {
+	var out []string
+	for _, g := range h.App.Help() {
+		for _, b := range g.Bindings {
+			out = append(out, b.Key.Help().Key)
+		}
+	}
+	return out
 }
 
 func TestProgressCancel(t *testing.T) {

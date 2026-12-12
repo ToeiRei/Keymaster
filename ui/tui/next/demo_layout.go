@@ -6,11 +6,9 @@ package next
 import (
 	"fmt"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/i18n"
 	"github.com/toeirei/keymaster/ui/tui/kit"
-	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
 )
@@ -35,11 +33,18 @@ var _ kit.Titled = (*demoLayout)(nil)
 
 func newDemoLayout() *demoLayout {
 	btn := func(label string) *form.Button { return form.NewButton(i18n.RawText(label), nil) }
-	var rows []form.Part
-	for _, a := range []struct {
+	aligns := []struct {
 		name  string
 		align form.Align
-	}{{"Stretch", form.Stretch}, {"Left", form.Left}, {"Center", form.Center}, {"Right", form.Right}, {"SpaceBetween", form.SpaceBetween}} {
+	}{
+		{"Stretch", form.Stretch},
+		{"Left", form.Left},
+		{"Center", form.Center},
+		{"Right", form.Right},
+		{"SpaceBetween", form.SpaceBetween},
+	}
+	var rows []form.Part
+	for _, a := range aligns {
 		rows = append(rows, form.Row(
 			form.NewLabel(i18n.RawText(a.name)),
 			btn("Short"),
@@ -47,13 +52,11 @@ func newDemoLayout() *demoLayout {
 			btn("Medium one"),
 		).Align(a.align))
 	}
-	rows = append(rows, form.Row(
-		form.NewLabel(i18n.RawText("Wrapping")),
-		btn("One"), btn("Two"),
-	).Group(btn("Group A"), btn("Group B")).
+	rows = append(rows, form.Row(form.NewLabel(i18n.RawText("Wrapping")), btn("One"), btn("Two")).
+		Group(btn("Group A"), btn("Group B")).
 		Group(btn("Group C"), btn("Group D")).
-		Left().Wrapping())
-	f := form.New[map[string]any](rows...)
+		Left().
+		Wrapping())
 
 	justify := func(name string, j layout.Justify) layout.Item {
 		inner := layout.NewStack(layout.Horizontal,
@@ -74,7 +77,7 @@ func newDemoLayout() *demoLayout {
 
 	root := layout.NewStack(layout.Vertical,
 		layout.Item{Comp: caption("Form rows (Tab moves focus)"), Size: layout.Fixed(1)},
-		layout.Item{Comp: f, Size: layout.Fit()},
+		layout.Item{Comp: form.New[map[string]any](rows...), Size: layout.Fit()},
 		layout.Item{Comp: caption(""), Size: layout.Fixed(1)},
 		layout.Item{Comp: caption("Stack: blocks show their width"), Size: layout.Fixed(1)},
 		justify("Start", layout.Start),
@@ -101,14 +104,7 @@ func (d *demoLayout) Title() string               { return "Layout" }
 func (d *demoLayout) Children() []kit.Component   { return []kit.Component{d.root} }
 func (d *demoLayout) FocusedChild() kit.Component { return d.root }
 
-func (d *demoLayout) Bindings(c *kit.Ctx) []kit.Binding {
-	return []kit.Binding{{Key: keys.Back(), Do: func(c *kit.Ctx) tea.Cmd {
-		if r, ok := kit.Nearest[*layout.Router](c); ok {
-			r.Pop()
-		}
-		return nil
-	}}}
-}
+func (d *demoLayout) Bindings(*kit.Ctx) []kit.Binding { return []kit.Binding{popBinding()} }
 
 func (d *demoLayout) Render(c *kit.Ctx, w, h int) string { return c.RenderAt(d.root, 0, 0, w, h) }
 

@@ -4,6 +4,7 @@
 package next
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,7 +26,53 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
 )
 
-// Test menu demos for the form and crud packages.
+// Test menu demos for the form and crud packages, and helpers shared by all demos.
+
+// popBinding goes back to the page below.
+func popBinding() kit.Binding {
+	return kit.Binding{Key: keys.Back(), Do: func(c *kit.Ctx) tea.Cmd {
+		if r, ok := kit.Nearest[*layout.Router](c); ok {
+			r.Pop()
+		}
+		return nil
+	}}
+}
+
+// renderWithStatus renders comp with a muted status line below.
+func renderWithStatus(c *kit.Ctx, comp kit.Component, w, h int, status string) string {
+	return c.RenderAt(comp, 0, 0, w, max(0, h-2)) + "\n\n" + c.Theme().Muted.Render(status)
+}
+
+func notify(c *kit.Ctx, severity message.Severity, text string) tea.Cmd {
+	message.Open(c, severity, i18n.RawText(text), nil)
+	return nil
+}
+
+func closePopup(c *kit.Ctx) tea.Cmd { c.Close(); return nil }
+
+func identity(s string) string { return s }
+
+// popupForm makes f a compact popup that closes on cancel.
+func popupForm[T any](f *form.Form[T], title string) *form.Form[T] {
+	return f.WindowTitle(i18n.RawText(title)).Compact().DiscardGuard(crud.DiscardGuard).OnCancel(closePopup)
+}
+
+func cancelSaveButtons() []form.Element {
+	return []form.Element{
+		form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
+		form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save()),
+	}
+}
+
+var demoColors = []string{"red", "green", "blue"}
+
+func demoColorPicker() *form.Picker[string] {
+	pick := func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
+		choose.Open(c, i18n.RawText("Color"), demoColors, identity, slices.Index(demoColors, current), set)
+		return nil
+	}
+	return form.NewPicker("color", i18n.RawText("Color"), pick, func(s string) string { return cmp.Or(s, i18n.T("crud.none")) })
+}
 
 type demoData struct {
 	Name    string   `form:"name"`
@@ -44,21 +91,11 @@ type demoNameFilter struct {
 }
 
 func demoRows() []form.Part {
-	colors := []string{"red", "green", "blue"}
 	return []form.Part{
 		form.NewText("name", i18n.RawText("Name")).Placeholder(i18n.RawText("required")),
 		form.NewText("secret", i18n.RawText("Secret")).Placeholder(i18n.RawText("masked")).Password(),
 		form.NewTextArea("notes", i18n.RawText("Notes")).Placeholder(i18n.RawText("several lines")).Lines(2, 5),
-		form.NewPicker("color", i18n.RawText("Color"), func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
-			choose.Open(c, i18n.RawText("Color"), colors, func(s string) string { return s }, slices.Index(colors, current),
-				set)
-			return nil
-		}, func(s string) string {
-			if s == "" {
-				return i18n.T("crud.none")
-			}
-			return s
-		}),
+		demoColorPicker(),
 		form.NewCheckbox("enabled", i18n.RawText("Enabled")),
 		form.NewTags("labels", i18n.RawText("Labels")).Placeholder(i18n.RawText("type, enter adds")),
 		demoFriendChips(),
@@ -69,7 +106,7 @@ func demoFriendChips() *form.Chips[int] {
 	name := func(i int) string { return demoFriends[i] }
 	// Add gets the current values, so the list offers only the others;
 	// without Edit, enter on a chip removes it
-	return form.NewChips("friends", i18n.RawText("Friends"), name, func(c *kit.Ctx, current []int, add func(int) tea.Cmd) tea.Cmd {
+	add := func(c *kit.Ctx, current []int, add func(int) tea.Cmd) tea.Cmd {
 		var left []int
 		for i := range demoFriends {
 			if !slices.Contains(current, i) {
@@ -77,36 +114,28 @@ func demoFriendChips() *form.Chips[int] {
 			}
 		}
 		if len(left) == 0 {
-			message.Open(c, message.Info, i18n.RawText("Everyone is a friend already."), nil)
-			return nil
+			return notify(c, message.Info, "Everyone is a friend already.")
 		}
 		choose.Open(c, i18n.RawText("Friend"), left, name, 0, add)
 		return nil
-	})
+	}
+	return form.NewChips("friends", i18n.RawText("Friends"), name, add)
 }
 
 func openDemoForm(c *kit.Ctx) {
-	f := form.New[demoData](append(demoRows(), form.Row(
-		form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
-		form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save()),
-	))...)
-	f.WindowTitle(i18n.RawText("Form"))
-	f.Compact()
-	f.DiscardGuard(crud.DiscardGuard)
-	f.OnCancel(func(c *kit.Ctx) tea.Cmd { c.Close(); return nil })
-	f.OnSubmit(func(c *kit.Ctx, d demoData, err error) tea.Cmd {
-		if err == nil && d.Name == "" {
-			err = errors.New("name is required")
-		}
-		if err != nil {
-			message.Open(c, message.Error, i18n.RawText(err.Error()), nil)
-			return nil
-		}
-		c.Close()
-		message.Open(c, message.Success, i18n.RawText(fmt.Sprintf("%+v", d)), nil)
-		return nil
-	})
-	c.Open(f)
+	f := form.New[demoData](append(demoRows(), form.Row(cancelSaveButtons()...))...)
+	c.Open(popupForm(f, "Form").OnSubmit(submitDemoForm))
+}
+
+func submitDemoForm(c *kit.Ctx, d demoData, err error) tea.Cmd {
+	if err == nil && d.Name == "" {
+		err = errors.New("name is required")
+	}
+	if err != nil {
+		return notify(c, message.Error, err.Error())
+	}
+	c.Close()
+	return notify(c, message.Success, fmt.Sprintf("%+v", d))
 }
 
 type demoRecord struct {
@@ -114,6 +143,7 @@ type demoRecord struct {
 	demoData
 }
 
+// demoStore is the slow in-memory backend of the crud demo.
 type demoStore struct {
 	mu   sync.Mutex
 	recs []demoRecord
@@ -129,49 +159,67 @@ func (s *demoStore) wait(ctx context.Context) error {
 	}
 }
 
+func (s *demoStore) list(ctx context.Context) ([]demoRecord, error) {
+	if err := s.wait(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.recs), nil
+}
+
+func (s *demoStore) create(ctx context.Context, d demoData) (demoRecord, error) {
+	return s.save(ctx, 0, d)
+}
+
+// save creates a record for id 0 and updates it otherwise.
+func (s *demoStore) save(ctx context.Context, id int, d demoData) (demoRecord, error) {
+	if err := s.wait(ctx); err != nil {
+		return demoRecord{}, err
+	}
+	if strings.TrimSpace(d.Name) == "" {
+		return demoRecord{}, errors.New("name is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id == 0 {
+		s.next++
+		s.recs = append(s.recs, demoRecord{s.next, d})
+		return s.recs[len(s.recs)-1], nil
+	}
+	i := slices.IndexFunc(s.recs, func(r demoRecord) bool { return r.ID == id })
+	s.recs[i] = demoRecord{id, d}
+	return s.recs[i], nil
+}
+
+func (s *demoStore) delete(ctx context.Context, id int) error {
+	if err := s.wait(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.recs = slices.DeleteFunc(s.recs, func(r demoRecord) bool { return r.ID == id })
+	return nil
+}
+
+func (s *demoStore) toggle(id int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := slices.IndexFunc(s.recs, func(r demoRecord) bool { return r.ID == id }); i >= 0 {
+		s.recs[i].Enabled = !s.recs[i].Enabled
+	}
+}
+
 func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
 	s := &demoStore{recs: []demoRecord{{1, demoData{Name: "alpha", Color: "red", Enabled: true}}}, next: 1}
-	save := func(ctx context.Context, id int, d demoData) (demoRecord, error) {
-		if err := s.wait(ctx); err != nil {
-			return demoRecord{}, err
-		}
-		if strings.TrimSpace(d.Name) == "" {
-			return demoRecord{}, errors.New("name is required")
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if id == 0 {
-			s.next++
-			id = s.next
-			s.recs = append(s.recs, demoRecord{id, d})
-		}
-		i := slices.IndexFunc(s.recs, func(r demoRecord) bool { return r.ID == id })
-		s.recs[i] = demoRecord{id, d}
-		return s.recs[i], nil
-	}
 	return crud.New(&crud.Config[demoRecord, demoData, demoData, int]{
 		Singular: i18n.RawText("Demo record"),
 		Plural:   i18n.RawText("Demo records"),
 		ID:       func(r demoRecord) int { return r.ID },
-		List: func(ctx context.Context) ([]demoRecord, error) {
-			if err := s.wait(ctx); err != nil {
-				return nil, err
-			}
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			return slices.Clone(s.recs), nil
-		},
-		Create: func(ctx context.Context, d demoData) (demoRecord, error) { return save(ctx, 0, d) },
-		Update: save,
-		Delete: func(ctx context.Context, id int) error {
-			if err := s.wait(ctx); err != nil {
-				return err
-			}
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			s.recs = slices.DeleteFunc(s.recs, func(r demoRecord) bool { return r.ID == id })
-			return nil
-		},
+		List:     s.list,
+		Create:   s.create,
+		Update:   s.save,
+		Delete:   s.delete,
 		Columns: []widget.Column[demoRecord]{
 			{Title: i18n.RawText("ID"), Width: 4, Value: func(r demoRecord) string { return fmt.Sprint(r.ID) }},
 			{Title: i18n.RawText("Name"), Value: func(r demoRecord) string { return r.Name }},
@@ -191,13 +239,7 @@ func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
 			),
 			crud.FormFilter(i18n.RawText("Name contains"), func() []form.Part {
 				return []form.Part{form.NewText("text", i18n.RawText("Text"))}
-			}, func(d demoNameFilter) (string, func(demoRecord) bool, error) {
-				text := strings.ToLower(strings.TrimSpace(d.Text))
-				if text == "" {
-					return "", nil, errors.New("enter a text")
-				}
-				return "name ~ " + text, func(r demoRecord) bool { return strings.Contains(strings.ToLower(r.Name), text) }, nil
-			}).Repeatable(),
+			}, nameContains).Repeatable(),
 			crud.FlagFilter(i18n.RawText("Has labels"), func(r demoRecord) bool { return len(r.Labels) > 0 }),
 		},
 		Actions: []crud.Action[demoRecord]{{
@@ -207,15 +249,20 @@ func newDemoCrud() *crud.List[demoRecord, demoData, demoData, int] {
 				if r == nil {
 					return nil
 				}
-				s.mu.Lock()
-				if i := slices.IndexFunc(s.recs, func(x demoRecord) bool { return x.ID == r.ID }); i >= 0 {
-					s.recs[i].Enabled = !s.recs[i].Enabled
-				}
-				s.mu.Unlock()
+				s.toggle(r.ID)
 				return crud.Reload(c)
 			},
 		}},
 	})
+}
+
+func nameContains(d demoNameFilter) (string, func(demoRecord) bool, error) {
+	text := strings.ToLower(strings.TrimSpace(d.Text))
+	if text == "" {
+		return "", nil, errors.New("enter a text")
+	}
+	match := func(r demoRecord) bool { return strings.Contains(strings.ToLower(r.Name), text) }
+	return "name ~ " + text, match, nil
 }
 
 // demoMulti shows a multiselect List with its selection below.
@@ -240,29 +287,18 @@ func newDemoMulti() *demoMulti {
 	for i := range items {
 		items[i] = fmt.Sprintf("Item %02d", i+1)
 	}
-	l := widget.NewList(items, func(s string) string { return s },
-		func(c *kit.Ctx, sel []string) tea.Cmd {
-			message.Open(c, message.Info, i18n.RawText(fmt.Sprintf("Selected: %s", strings.Join(sel, ", "))), nil)
-			return nil
-		})
+	l := widget.NewList(items, identity, func(c *kit.Ctx, sel []string) tea.Cmd {
+		return notify(c, message.Info, "Selected: "+strings.Join(sel, ", "))
+	})
 	l.Multi = true
 	return &demoMulti{l}
 }
 
-func (d *demoMulti) Title() string               { return "Multiselect" }
-func (d *demoMulti) Children() []kit.Component   { return []kit.Component{d.list} }
-func (d *demoMulti) FocusedChild() kit.Component { return d.list }
-
-func (d *demoMulti) Bindings(c *kit.Ctx) []kit.Binding {
-	return []kit.Binding{{Key: keys.Back(), Do: func(c *kit.Ctx) tea.Cmd {
-		if r, ok := kit.Nearest[*layout.Router](c); ok {
-			r.Pop()
-		}
-		return nil
-	}}}
-}
+func (d *demoMulti) Title() string                   { return "Multiselect" }
+func (d *demoMulti) Children() []kit.Component       { return []kit.Component{d.list} }
+func (d *demoMulti) FocusedChild() kit.Component     { return d.list }
+func (d *demoMulti) Bindings(*kit.Ctx) []kit.Binding { return []kit.Binding{popBinding()} }
 
 func (d *demoMulti) Render(c *kit.Ctx, w, h int) string {
-	status := c.Theme().Muted.Render(fmt.Sprintf("%d selected", d.list.CheckedCount()))
-	return c.RenderAt(d.list, 0, 0, w, max(0, h-2)) + "\n\n" + status
+	return renderWithStatus(c, d.list, w, h, fmt.Sprintf("%d selected", d.list.CheckedCount()))
 }

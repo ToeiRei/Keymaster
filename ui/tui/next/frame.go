@@ -34,7 +34,7 @@ func (hd *header) Render(c *kit.Ctx, w, h int) string {
 }
 
 // headerHeight hides the header on short terminals.
-func headerHeight(remaining, total int) int {
+func headerHeight(_, total int) int {
 	if total >= 14 {
 		return 3
 	}

@@ -6,7 +6,8 @@ package next
 import (
 	"context"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -81,7 +82,12 @@ func newContent(c client.Client, test bool, saveLanguage func(code string) error
 		))
 	}
 
-	ct := &content{client: c, menu: menu.New(items...), router: layout.NewRouter(dashboard.New(c)), saveLanguage: saveLanguage}
+	ct := &content{
+		client:       c,
+		menu:         menu.New(items...),
+		router:       layout.NewRouter(dashboard.New(c)),
+		saveLanguage: saveLanguage,
+	}
 	ct.menu.OnSelect = ct.selected
 	ct.stack = layout.NewStack(layout.Horizontal,
 		layout.Item{Comp: ct.menu, Size: layout.Func(ct.menuWidth)},
@@ -168,7 +174,8 @@ func sleepWork(step time.Duration, steps int) func(ctx context.Context, report p
 				return ctx.Err()
 			}
 			if steps > 1 {
-				report(progress.Progress{Percent: float64(i+1) / float64(steps), Status: i18n.RawText(fmt.Sprintf("%d / %d", i+1, steps))})
+				status := i18n.RawText(fmt.Sprintf("%d / %d", i+1, steps))
+				report(progress.Progress{Percent: float64(i+1) / float64(steps), Status: status})
 			}
 		}
 		return nil
@@ -178,49 +185,38 @@ func sleepWork(step time.Duration, steps int) func(ctx context.Context, report p
 func done(c *kit.Ctx) func(error) tea.Cmd {
 	return func(err error) tea.Cmd {
 		if err != nil {
-			message.Open(c, message.Warning, i18n.RawText(err.Error()), nil)
-		} else {
-			message.Open(c, message.Success, i18n.RawText("Done."), nil)
+			return notify(c, message.Warning, err.Error())
 		}
-		return nil
+		return notify(c, message.Success, "Done.")
 	}
 }
 
 type langOption struct{ Code, Name string }
 
 func (ct *content) chooseLanguage(c *kit.Ctx) {
-	var opts []langOption
-	for code, name := range i18n.GetAvailableLocales() {
-		opts = append(opts, langOption{code, name})
+	locales := i18n.GetAvailableLocales()
+	opts := make([]langOption, 0, len(locales))
+	for _, code := range slices.Sorted(maps.Keys(locales)) {
+		opts = append(opts, langOption{code, locales[code]})
 	}
-	sort.Slice(opts, func(i, j int) bool { return opts[i].Code < opts[j].Code })
-	current := 0
-	for i, o := range opts {
-		if o.Code == i18n.GetLang() {
-			current = i
-		}
-	}
+	current := max(0, slices.IndexFunc(opts, func(o langOption) bool { return o.Code == i18n.GetLang() }))
 	choose.Open(c, i18n.Text("settings.language.select"), opts, func(o langOption) string { return o.Name }, current,
-		func(o langOption) tea.Cmd {
-			i18n.SetLang(o.Code)
-			if ct.saveLanguage == nil {
-				return nil
-			}
-			if err := ct.saveLanguage(o.Code); err != nil {
-				message.Open(c, message.Error, i18n.WrapError(err, "settings.language.save_failed"), nil)
-			}
-			return nil
-		})
+		func(o langOption) tea.Cmd { ct.setLanguage(c, o.Code); return nil })
+}
+
+func (ct *content) setLanguage(c *kit.Ctx, code string) {
+	i18n.SetLang(code)
+	if ct.saveLanguage == nil {
+		return
+	}
+	if err := ct.saveLanguage(code); err != nil {
+		message.Open(c, message.Error, i18n.WrapError(err, "settings.language.save_failed"), nil)
+	}
 }
 
 func (ct *content) chooseTheme(c *kit.Ctx) {
 	themes := theme.Builtin()
-	current := 0
-	for i, t := range themes {
-		if t.Name == c.App().Theme().Name {
-			current = i
-		}
-	}
+	current := max(0, slices.IndexFunc(themes, func(t theme.Theme) bool { return t.Name == c.App().Theme().Name }))
 	choose.Open(c, i18n.Text("settings.theme.select"), themes, func(t theme.Theme) string { return t.Name }, current,
 		func(t theme.Theme) tea.Cmd {
 			c.App().SetTheme(t)

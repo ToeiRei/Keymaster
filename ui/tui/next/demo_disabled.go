@@ -5,7 +5,6 @@ package next
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -16,7 +15,6 @@ import (
 	"github.com/toeirei/keymaster/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/ui/tui/next/popups/choose"
 	"github.com/toeirei/keymaster/ui/tui/next/popups/message"
 )
 
@@ -50,46 +48,30 @@ var _ kit.Keyed = (*demoDisabled)(nil)
 var _ kit.Titled = (*demoDisabled)(nil)
 
 func newDemoDisabled() *demoDisabled {
-	colors := []string{"red", "green", "blue"}
 	name := form.NewText("name", i18n.RawText("Name")).Placeholder(i18n.RawText("Save stays disabled while empty"))
-	color := form.NewPicker("color", i18n.RawText("Color"), func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
-		choose.Open(c, i18n.RawText("Color"), colors, func(s string) string { return s }, slices.Index(colors, current), set)
-		return nil
-	}, func(s string) string {
-		if s == "" {
-			return i18n.T("crud.none")
-		}
-		return s
-	})
-	save := form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save())
-	save.Disabled = true
-
+	color := demoColorPicker()
+	save := form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save()).Disable(true)
 	f := form.New[demoLock](
 		form.NewCheckbox("lock", i18n.RawText("Lock name and color")),
 		name,
 		color,
 		form.NewTags("labels", i18n.RawText("Labels")).Placeholder(i18n.RawText("type, enter adds")),
 		form.Row(save).Right(),
-	)
-	f.OnChange(func(c *kit.Ctx) tea.Cmd {
+	).OnSubmit(func(c *kit.Ctx, d demoLock, _ error) tea.Cmd {
+		return notify(c, message.Success, fmt.Sprintf("%+v", d))
+	})
+	f.OnChange(func(*kit.Ctx) tea.Cmd {
 		d, _ := f.Get()
 		name.Disabled, color.Disabled = d.Lock, d.Lock
 		save.Disabled = strings.TrimSpace(d.Name) == ""
 		return nil
 	})
-	f.OnSubmit(func(c *kit.Ctx, d demoLock, err error) tea.Cmd {
-		message.Open(c, message.Success, i18n.RawText(fmt.Sprintf("%+v", d)), nil)
-		return nil
-	})
 
-	show := func(s string) func(c *kit.Ctx) tea.Cmd {
-		return func(c *kit.Ctx) tea.Cmd {
-			message.Open(c, message.Info, i18n.RawText(s), nil)
-			return nil
-		}
+	show := func(s string) func(*kit.Ctx) tea.Cmd {
+		return func(c *kit.Ctx) tea.Cmd { return notify(c, message.Info, s) }
 	}
-	list := widget.NewList([]string{"Alpha", "Bravo", "Charlie", "Delta", "Echo"}, func(s string) string { return s },
-		func(c *kit.Ctx, s []string) tea.Cmd { return show("Selected " + s[0])(c) })
+	list := widget.NewList([]string{"Alpha", "Bravo", "Charlie", "Delta", "Echo"}, identity,
+		func(c *kit.Ctx, s []string) tea.Cmd { return notify(c, message.Info, "Selected "+s[0]) })
 	buttons := widget.NewButtons(
 		widget.Button{Label: i18n.RawText("One"), Press: show("One")},
 		widget.Button{Label: i18n.RawText("Two (disabled)"), Disabled: true, Press: show("Two")},
@@ -138,14 +120,9 @@ func toggle(keyName, what string, disabled *bool) kit.Binding {
 	}
 }
 
-func (d *demoDisabled) Bindings(c *kit.Ctx) []kit.Binding {
+func (d *demoDisabled) Bindings(*kit.Ctx) []kit.Binding {
 	return []kit.Binding{
-		{Key: keys.Back(), Do: func(c *kit.Ctx) tea.Cmd {
-			if r, ok := kit.Nearest[*layout.Router](c); ok {
-				r.Pop()
-			}
-			return nil
-		}},
+		popBinding(),
 		{Key: key.NewBinding(key.WithKeys("ctrl+n"), key.WithHelp("ctrl+n", "next pane")), Do: d.nextPane},
 		toggle("ctrl+l", "form", &d.form.Disabled),
 		toggle("ctrl+t", "list", &d.list.Disabled),
@@ -153,12 +130,13 @@ func (d *demoDisabled) Bindings(c *kit.Ctx) []kit.Binding {
 }
 
 func (d *demoDisabled) Render(c *kit.Ctx, w, h int) string {
-	state := func(disabled bool) string {
-		if disabled {
-			return "disabled"
-		}
-		return "enabled"
+	status := fmt.Sprintf("form %s · list %s", disabledText(d.form.Disabled), disabledText(d.list.Disabled))
+	return renderWithStatus(c, d.root, w, h, status)
+}
+
+func disabledText(disabled bool) string {
+	if disabled {
+		return "disabled"
 	}
-	status := c.Theme().Muted.Render(fmt.Sprintf("form %s · list %s", state(d.form.Disabled), state(d.list.Disabled)))
-	return c.RenderAt(d.root, 0, 0, w, max(0, h-2)) + "\n\n" + status
+	return "enabled"
 }

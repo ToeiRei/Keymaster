@@ -7,8 +7,6 @@
 package next
 
 import (
-	"fmt"
-
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/buildvars"
 	"github.com/toeirei/keymaster/client"
@@ -51,7 +49,7 @@ func (r *Root) Render(c *kit.Ctx, w, h int) string { return c.RenderAt(r.stack, 
 // Options are the app-wide settings: title, ctrl+c and the help toggle.
 func (r *Root) Options() []kit.Option {
 	return []kit.Option{
-		kit.WithTitle(fmt.Sprintf("Keymaster %s", buildvars.Version), " | "),
+		kit.WithTitle("Keymaster "+buildvars.Version, " | "),
 		kit.WithCapture(func(*kit.Ctx) []kit.Binding {
 			return []kit.Binding{{Key: keys.ForceQuit(), Do: func(*kit.Ctx) tea.Cmd { return tea.Quit }, Hidden: true}}
 		}),

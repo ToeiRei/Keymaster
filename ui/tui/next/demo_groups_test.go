@@ -15,7 +15,11 @@ func TestDemoGroups(t *testing.T) {
 	d := newDemoGroups()
 	h := kittest.New(t, d)
 	view := ansi.Strip(h.View())
-	for _, want := range []string{"[ ] ▾ Prod", "[ ] │ ▾ web", "[ ] │ │ web-1", "[ ] │ ▾ backup", "[ ] ▾ No environment", "[ ] │ ▾ untagged", "[ ] │ │ build", "    Host", "[ ]   ▾ backup"} {
+	for _, want := range []string{
+		"[ ] ▾ Prod", "[ ] │ ▾ web", "[ ] │ │ web-1", "[ ] │ ▾ backup",
+		"[ ] ▾ No environment", "[ ] │ ▾ untagged", "[ ] │ │ build",
+		"    Host", "[ ]   ▾ backup",
+	} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q:\n%s", want, view)
 		}
