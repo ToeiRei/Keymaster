@@ -40,10 +40,11 @@ type loaded struct {
 // Page loads the options and saves only the difference, so existing links
 // (and their expiry) stay untouched.
 type Page struct {
-	title, intro fmt.Stringer
-	load         func(context.Context) ([]Option, error)
-	apply        func(ctx context.Context, add, remove []int) error
-	done         func() tea.Cmd
+	// empty is shown when there is nothing to link
+	title, intro, empty fmt.Stringer
+	load                func(context.Context) ([]Option, error)
+	apply               func(ctx context.Context, add, remove []int) error
+	done                func() tea.Cmd
 
 	options []Option
 	form    *form.Form[selection]
@@ -71,7 +72,7 @@ var _ kit.Titled = (*Page)(nil)
 
 // Open pushes the page on the router c belongs to; done runs after saving.
 func Open(
-	c *kit.Ctx, title, intro fmt.Stringer,
+	c *kit.Ctx, title, intro, empty fmt.Stringer,
 	load func(context.Context) ([]Option, error),
 	apply func(ctx context.Context, add, remove []int) error,
 	done func() tea.Cmd,
@@ -80,7 +81,7 @@ func Open(
 	if !ok {
 		return nil
 	}
-	router.Push(&Page{title: title, intro: intro, load: load, apply: apply, done: done})
+	router.Push(&Page{title: title, intro: intro, empty: empty, load: load, apply: apply, done: done})
 	return nil
 }
 
@@ -198,7 +199,7 @@ func (p *Page) Render(c *kit.Ctx, w, h int) string {
 	case p.err != nil:
 		body = st.Error.Width(w).Render(i18n.T("link_select.load_failed", p.err))
 	case p.form == nil:
-		body = st.Muted.Render(i18n.T("link_select.none"))
+		body = st.Muted.Width(w).Render(p.empty.String())
 	default:
 		body = c.RenderAt(p.form, 0, top, w, max(0, h-top))
 	}

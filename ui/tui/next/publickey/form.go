@@ -105,7 +105,12 @@ func (l link) String() string {
 
 // addAccount picks one of the accounts not linked yet.
 func (k *store) addAccount(c *kit.Ctx, current []link, add func(link) tea.Cmd) tea.Cmd {
-	free := slices.DeleteFunc(slices.Clone(k.knownAccounts()), func(a client.Account) bool {
+	accounts := k.knownAccounts()
+	if len(accounts) == 0 {
+		message.Open(c, message.Info, i18n.Text("public_key.no_accounts"), nil)
+		return nil
+	}
+	free := slices.DeleteFunc(slices.Clone(accounts), func(a client.Account) bool {
 		return slices.ContainsFunc(current, func(l link) bool { return l.account == a.Id })
 	})
 	if len(free) == 0 {

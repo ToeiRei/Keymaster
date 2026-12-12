@@ -192,3 +192,27 @@ func TestAccountsPageLinks(t *testing.T) {
 		t.Fatalf("list not reloaded after linking:\n%s", s)
 	}
 }
+
+func TestNoAccountsToLink(t *testing.T) {
+	f := &fake{keys: []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}}}
+	h := startList(t, f)
+	h.Press("e")
+	press(h, "tab", 4)
+	h.Press("enter") // [+]
+	if s := screen(h); !strings.Contains(s, "There are no accounts yet") || strings.Contains(s, "linked already") {
+		t.Fatalf("chips should say there are no accounts:\n%s", s)
+	}
+	h.Press("enter") // ok
+	h.Press("esc")   // leave the unchanged form
+	h.Press("l")
+	h.Settle()
+	if s := screen(h); !strings.Contains(s, "There are no accounts yet") {
+		t.Fatalf("accounts page should say there are no accounts:\n%s", s)
+	}
+}
+
+func press(h *kittest.Harness, k string, n int) {
+	for range n {
+		h.Press(k)
+	}
+}

@@ -223,7 +223,7 @@ func (k *store) openAccounts(c *kit.Ctx, r record) tea.Cmd {
 		})
 	}
 	return links.Open(c, i18n.Text("link_select.accounts_title", pk.Comment), i18n.Text("link_select.accounts_intro"),
-		load, apply, func() tea.Cmd { return crud.Reload(c) })
+		i18n.Text("public_key.no_accounts"), load, apply, func() tea.Cmd { return crud.Reload(c) })
 }
 
 // formatTime shows a time in the local zone; the zero time is never.

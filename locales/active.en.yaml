@@ -876,6 +876,7 @@ public_key.link_until: "%s · until %s"
 public_key.link_expired: "%s · expired %s"
 public_key.add_account: "Add account"
 public_key.all_accounts_linked: "All accounts are linked already."
+public_key.no_accounts: "There are no accounts yet. Create one under Accounts first."
 link_select.accounts_title: "Accounts accepting key '%s'"
 link_select.accounts_intro: "Checked accounts accept this key. Expiry of existing links is kept."
 

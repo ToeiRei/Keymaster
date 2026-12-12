@@ -932,6 +932,7 @@ public_key.link_until: "%s · bis %s"
 public_key.link_expired: "%s · abgelaufen %s"
 public_key.add_account: "Account hinzufügen"
 public_key.all_accounts_linked: "Alle Accounts sind bereits verknüpft."
+public_key.no_accounts: "Es gibt noch keine Accounts. Lege zuerst unter Accounts einen an."
 link_select.accounts_title: "Accounts mit Schlüssel '%s'"
 link_select.accounts_intro: "Markierte Accounts akzeptieren diesen Schlüssel. Das Ablaufdatum bestehender Verknüpfungen bleibt erhalten."
 
