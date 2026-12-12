@@ -8,8 +8,8 @@ As a small and actively developed project, we do not have the resources to provi
 
 | Version  | Supported          |
 | -------- | ------------------ |
-| >= 2.0.0 | :white_check_mark: |
-| < 2.0.0  | :x:                |
+| >= 2.0.1 | :white_check_mark: |
+| < 2.0.1  | :x:                |
 
 We encourage all users to run the latest version of the software, either by
 downloading it from the [releases page](https://github.com/ToeiRei/Keymaster/releases) or running
