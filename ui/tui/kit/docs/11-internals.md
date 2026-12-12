@@ -62,7 +62,9 @@ Nodes not seen are unmounted. Then new nodes get `Mount`, in creation order
 
 `chain(layer)` follows `FocusedChild()` from the layer's root node as long as
 the result is a node whose parent is the current node. `inputLayer()` is the
-topmost modal layer. `focusPath()` is `chain(inputLayer())`. `updateFocus`
+topmost modal layer. `focusPath()` is `chain(inputLayer())`, cut before the first
+`Disabler` that reports disabled; `Title` uses the uncut chain, so a disabled
+form popup keeps its title. `updateFocus`
 compares it with the stored path: nodes that left get `Blurred` (leaf
 first, only if still mounted), and nodes that joined get `Focused` (root
 first).

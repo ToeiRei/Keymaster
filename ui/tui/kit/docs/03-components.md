@@ -22,6 +22,7 @@ you only implement what you need.
 | `MouseHandler` | `HandleMouse(c, ev) (bool, tea.Cmd)`                 | a mouse event hits the component or a descendant                |
 | `Titled`       | `Title() string`                                     | the window title is computed                                    |
 | `Focuser`      | `Focused(c)`, `Blurred(c)`                           | the component enters or leaves the focus path                   |
+| `Disabler`     | `IsDisabled() bool`                                  | the focus path is built, a mouse event is dispatched            |
 
 ### Component
 
@@ -176,6 +177,40 @@ Load in `Mount`, from a binding, or on a broadcast event instead.
 `Blurred` is only called while the component is still mounted. A component
 that leaves the tree gets `Unmount`, not `Blurred`.
 
+### Disabler
+
+```go
+IsDisabled() bool
+```
+
+A disabled component **and its whole subtree** take no input:
+
+- the focus path ends before it, so it and its descendants get no keys, no
+  paste and no help entries, and are `Blurred`; the parent above it becomes
+  the leaf, so page keys like `esc` keep working;
+- mouse events over it go to its parent, and clicks do not focus it;
+- addressed and broadcast messages still arrive (`c.Go` results, ticks).
+
+Containers keep their focus state, so focus returns to the same child when
+it is enabled again. The state is read on every update, like `Bindings`:
+just change the field.
+
+Embed `kit.Disableable` to get a `Disabled bool` field and the method:
+
+```go
+type Panel struct {
+    kit.Disableable
+    // ...
+}
+
+p.Disabled = true
+```
+
+In `Render`, use `c.Disabled()`, which is also true when an ancestor is
+disabled, to draw the component muted (`Styles.Muted`). `c.Focused()` is
+false while disabled. All form elements, `form.Form` and the widgets that
+take input embed `kit.Disableable`.
+
 ## Lifecycle
 
 ```text
@@ -266,6 +301,7 @@ always act on behalf of *that* component.
 | `c.Size() (w, h int)`                        | the size granted by the last render                                        |
 | `c.Theme() *theme.Styles`                    | the current styles                                                         |
 | `c.Focused() bool`                           | whether the component is on the focus path                                 |
+| `c.Disabled() bool`                          | whether the component or an ancestor is disabled (see `Disabler`)          |
 | `c.Render(child, w, h) string`               | render a child without placing it (not a mouse target)                     |
 | `c.RenderAt(child, x, y, w, h) string`       | render a child placed at `x,y` relative to this component (a mouse target) |
 | `c.Go(fn) tea.Cmd`                           | run `fn(ctx)` off the loop; its message goes to this `Handle`              |

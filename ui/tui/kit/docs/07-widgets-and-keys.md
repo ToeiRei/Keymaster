@@ -3,6 +3,14 @@
 Package `kit/widget` holds reusable leaf components. Package `kit/keys` holds
 the shared key bindings they and the pages use.
 
+## Disabling
+
+`Buttons`, `Chips`, `List`, `MultiList` and `Table` embed `kit.Disableable`:
+set `Disabled = true` and the widget takes no keys or mouse input and shows
+no focus (see [Disabler](03-components.md#disabler)). Lists and tables draw
+their rows in `Styles.Muted`; a `MultiList` keeps showing its selection.
+Disabling a container (a page, a form) disables the widgets inside it too.
+
 ## KeyHelp
 
 ```go
@@ -41,6 +49,7 @@ b := widget.NewButtons(
 | `Button.Keys`         | extra keys that press this button directly, wherever focus is in the row |
 | `Button.ClickOutside` | a click outside the popup presses this button (via its `Keys`)           |
 | `Button.Press`        | the action; `nil` makes the button inert                                 |
+| `Button.Disabled`     | skipped by the arrow keys, not pressed by `enter`, its keys or a click   |
 | `Buttons.Focus`       | index of the focused button                                              |
 | `Buttons.Center`      | centre the row (default `true` from `NewButtons`)                        |
 
@@ -51,6 +60,9 @@ the row is on the focus path.
 
 `ClickOutside` works through the button's `Keys`: give such a button at
 least one key (usually `esc`).
+
+A disabled button is drawn in `Styles.Muted`. `Buttons.Disabled` disables
+the whole row.
 
 ## Chips
 

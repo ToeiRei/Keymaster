@@ -168,6 +168,10 @@ Everything on that chain is focused (`c.Focused()` is true) and contributes
 bindings and possibly a title. Components *off* the path keep their state;
 they are simply not asked for keys.
 
+The path **ends before the first disabled component** (see
+[Disabler](03-components.md#disabler)). Disabling a form inside a page makes
+the page the leaf: the form's keys and help disappear, the page's stay.
+
 ### Moving focus
 
 Focus is state of the containers: `Stack.Focus`, `Form`'s active element,
@@ -213,7 +217,9 @@ clicking.
 ### Dispatch
 
 1. Find the **deepest placed component** under the pointer in the topmost
-   modal layer. Later children win overlaps.
+   modal layer. Later children win overlaps. If it lies in a disabled
+   subtree, the parent above the outermost disabled component takes its
+   place.
 2. On a **click**, walk up from it to the first component that takes keys
    (`Keyed`, `KeyEater` or `Focuser`) and focus it as `c.Focus()` would.
    Clicking a header or the key help therefore does not steal focus.

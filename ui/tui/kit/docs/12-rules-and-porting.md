@@ -53,6 +53,9 @@ the old `ui/tui` (v1) to kit.
   Disabled bindings neither act nor show up.
 - Text input consumes printable text and its own editing keys only, so
   navigation and global keys keep working inside fields.
+- **Disable by state, not by guards.** Embed `kit.Disableable` and set
+  `Disabled`; the runtime keeps keys, paste and mouse away from the whole
+  subtree. `Render` checks `c.Disabled()`, which includes ancestors.
 
 ### Looks and texts
 

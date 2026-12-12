@@ -123,6 +123,27 @@ form uses this to hand focus back to the table below it.
 
 Programmatic focus: `f.FocusFirst()`, `f.FocusLast()`, `f.FocusID(id)`.
 
+## Disabling
+
+Every input element and the form itself embed `kit.Disableable` (see
+[Disabler](03-components.md#disabler)):
+
+```go
+f.Elem("username").(*form.Text).Disabled = true // one field
+f.Disabled = true                               // the whole form
+```
+
+- A **disabled element** is skipped by `tab`, the arrows and clicks, takes
+  no keys and is drawn muted. A disabled button's global keys do nothing.
+  If the focused element gets disabled, `tab` moves on from it.
+- A **disabled form** takes no input at all: no element keys, no `tab`, no
+  global button keys, no clicks. Its keys disappear from the help, and the
+  keys of the page around it keep working. Every element is drawn muted.
+- Values of disabled elements **stay in `Get()`** and `Changed()`, so a
+  field locked while editing (an id, say) still reaches `OnSubmit`.
+- Disabling changes no focus state, so the same element is focused again
+  when the form or element is enabled.
+
 ## Actions
 
 Elements talk to their form through **actions**, found with
@@ -163,6 +184,7 @@ The same operations exist as methods on the form: `f.Submit(c)`,
 | `Align`          | default row alignment (default `Stretch`)                                                                                |
 | `Compact`        | size to content (for popups)                                                                                             |
 | `WindowTitle`    | `fmt.Stringer` used as window title (`Titled`)                                                                           |
+| `Disabled`       | disables the whole form (see [Disabling](#disabling))                                                                    |
 
 A typical `DiscardGuard` opens a confirmation popup and calls `discard` only
 when the user confirms. `ui/tui/next/crud` exports a reusable one
@@ -324,7 +346,10 @@ Optionally:
   element;
 - `form.Global` (`GlobalBindings() []kit.Binding`) for keys that act from
   anywhere in the form;
-- `kit.Keyed`, `kit.KeyEater`, `kit.MouseHandler`, `kit.Focuser` as needed.
+- `kit.Keyed`, `kit.KeyEater`, `kit.MouseHandler`, `kit.Focuser` as needed;
+- embed `kit.Disableable`, return `!Disabled` from `Focusable`, check
+  `Disabled` in `GlobalBindings`, and draw with `c.Disabled()` in mind. The
+  runtime keeps keys and mouse away from a disabled element.
 
 Call `form.Changed(c)` after the user changed the value, and use
 `form.Act(c, form.Next)` and friends to navigate.
