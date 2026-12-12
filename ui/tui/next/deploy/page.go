@@ -1,0 +1,175 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+// Package deploy holds the deploy and verify pages: pick the accounts, then
+// watch the run in a popup.
+package deploy
+
+import (
+	"context"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/dashboard"
+)
+
+type Kind int
+
+const (
+	Deploy Kind = iota
+	Verify
+)
+
+func (k Kind) title() string {
+	if k == Verify {
+		return "menu.verify"
+	}
+	return "menu.deploy"
+}
+
+func (k Kind) runTitle() string {
+	if k == Verify {
+		return "deploy.op_title_verify"
+	}
+	return "deploy.op_title_deploy"
+}
+
+func (k Kind) op(cl client.Client) operation {
+	if k == Verify {
+		return cl.VerifyAccounts
+	}
+	return cl.DeployAccounts
+}
+
+// Scopes of a run.
+const (
+	ScopeDirty = "dirty"
+	ScopeAll   = "all"
+)
+
+type start struct {
+	Scope string `form:"scope"`
+}
+
+type loaded struct {
+	all, dirty []client.Account
+	err        error
+}
+
+// Page asks which accounts to run on and starts the run.
+type Page struct {
+	kind    Kind
+	client  client.Client
+	form    *form.Form[start]
+	all     []client.Account
+	dirty   []client.Account
+	loading bool
+	err     error
+}
+
+// [Page] implements [kit.Component]
+var _ kit.Component = (*Page)(nil)
+
+// [Page] implements [kit.Container]
+var _ kit.Container = (*Page)(nil)
+
+// [Page] implements [kit.Handler]
+var _ kit.Handler = (*Page)(nil)
+
+// [Page] implements [kit.Mounter]
+var _ kit.Mounter = (*Page)(nil)
+
+// [Page] implements [kit.Titled]
+var _ kit.Titled = (*Page)(nil)
+
+func New(kind Kind, cl client.Client) *Page {
+	p := &Page{kind: kind, client: cl}
+	label := func(scope string) string { return i18n.T("deploy.scope_" + scope) }
+	p.form = form.New[start](
+		form.NewRadio("scope", i18n.Text("deploy.scope"), []string{ScopeDirty, ScopeAll}, label),
+		form.Row(form.NewButton(i18n.Text("deploy.start"), form.Do(form.Submit))).Center(),
+	).
+		SetInitial(start{ScopeDirty}).
+		Compact().
+		OnSubmit(p.start)
+	return p
+}
+
+func (p *Page) Title() string { return i18n.T(p.kind.title()) }
+
+func (p *Page) Mount(c *kit.Ctx) tea.Cmd { return p.load(c) }
+
+func (p *Page) load(c *kit.Ctx) tea.Cmd {
+	p.loading = true
+	return c.Go(func(ctx context.Context) tea.Msg {
+		all, err := p.client.ListAccounts(ctx)
+		if err != nil {
+			return loaded{nil, nil, err}
+		}
+		dirty, err := p.client.ListAccountsDirty(ctx)
+		return loaded{all, dirty, err}
+	})
+}
+
+func (p *Page) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
+	if msg, ok := msg.(loaded); ok {
+		p.loading, p.err = false, msg.err
+		p.all, p.dirty = msg.all, msg.dirty
+	}
+	return nil
+}
+
+// selected are the accounts of the chosen scope.
+func (p *Page) selected() []client.Account {
+	data, _ := p.form.Get()
+	if data.Scope == ScopeAll {
+		return p.all
+	}
+	return p.dirty
+}
+
+func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {
+	if err != nil || p.loading || p.err != nil {
+		return nil
+	}
+	accounts := p.selected()
+	if len(accounts) == 0 {
+		message.Open(c, message.Info, i18n.Text("deploy.op_no_accounts", i18n.Text("deploy.scope_"+data.Scope)), nil)
+		return nil
+	}
+	OpenRun(c, p.kind, p.kind.op(p.client), accounts, func(bool) tea.Cmd {
+		return tea.Batch(p.load(c), c.Emit(dashboard.Reload{}))
+	})
+	return nil
+}
+
+func (p *Page) Children() []kit.Component   { return []kit.Component{p.form} }
+func (p *Page) FocusedChild() kit.Component { return p.form }
+
+// info is the line below the form: how many accounts the run would cover.
+func (p *Page) info(c *kit.Ctx) string {
+	st := c.Theme()
+	switch {
+	case p.err != nil:
+		return st.Error.Render(i18n.T("deploy.op_list_accounts_failed", p.err))
+	case p.loading && p.all == nil:
+		return st.Muted.Render(i18n.T("crud.loading", i18n.T("menu.accounts")))
+	}
+	return st.Muted.Render(i18n.T("deploy.affected", len(p.selected())))
+}
+
+// Render centers the form and the info line in the page.
+func (p *Page) Render(c *kit.Ctx, w, h int) string {
+	fw, fh := lipgloss.Size(c.Render(p.form, w, h))
+	info := p.info(c)
+	bw := max(fw, lipgloss.Width(info))
+	x, y := max(0, (w-bw)/2), max(0, (h-fh-2)/2)
+	block := lipgloss.JoinVertical(lipgloss.Left, c.RenderAt(p.form, x, y, fw, fh), "", info)
+	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, block)
+}

@@ -16,9 +16,9 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/demo"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/help"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/menu"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/placeholder"
@@ -165,9 +165,10 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "help":
 		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser, clipboard.WriteAll})
 		return nil
-	case "verify", "deploy":
-		message.Open(c, message.Info, i18n.Text("tui.not_migrated"), nil)
-		return nil
+	case "verify":
+		return ct.show(c, deploy.New(deploy.Verify, ct.opts.Client))
+	case "deploy":
+		return ct.show(c, deploy.New(deploy.Deploy, ct.opts.Client))
 	}
 	if i, err := strconv.Atoi(strings.TrimPrefix(item.ID, "test.")); err == nil && i < len(ct.demos) {
 		if e := ct.demos[i]; e.Page != nil {
