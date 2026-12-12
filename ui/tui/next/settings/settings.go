@@ -61,7 +61,7 @@ func New(current theme.Theme, save func(Prefs) error) *Page {
 		form.Row(
 			form.NewButton(i18n.Text("crud.btn_reset"), form.Do(form.Reset)),
 			form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save()),
-		).Center(),
+		),
 	).
 		SetInitial(Prefs{i18n.GetLang(), current.Name}).
 		Compact().
@@ -104,9 +104,8 @@ func (p *Page) Title() string               { return i18n.T("menu.settings") }
 func (p *Page) Children() []kit.Component   { return []kit.Component{p.form} }
 func (p *Page) FocusedChild() kit.Component { return p.form }
 
-// Render centers the form in the page.
+// Render puts the form top left at its natural width.
 func (p *Page) Render(c *kit.Ctx, w, h int) string {
 	fw, fh := lipgloss.Size(c.Render(p.form, w, h))
-	x, y := max(0, (w-fw)/2), max(0, (h-fh)/2)
-	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, c.RenderAt(p.form, x, y, fw, fh))
+	return c.RenderAt(p.form, 0, 0, fw, fh)
 }
