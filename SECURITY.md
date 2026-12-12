@@ -12,6 +12,7 @@ You can obtain the latest release from the [GitHub releases page](https://github
 
 ```bash
 go install github.com/toeirei/keymaster/v2@latest
+```
 
 ## Reporting a Vulnerability
 
@@ -19,7 +20,7 @@ If you believe you have discovered a security vulnerability in Keymaster, please
 
 Instead, report it privately via email to:
 
-**security@stargazer.at
+**security@stargazer.at**
 Please include as much of the following information as possible:
 
 - A description of the vulnerability and its potential impact.
