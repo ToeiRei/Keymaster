@@ -47,7 +47,7 @@ func OptionFilter[R any](label fmt.Stringer, options ...FilterOption[R]) Filter[
 	name := func(i int) string { return options[i].Label.String() }
 	return Filter[R]{Label: label, configure: func(c *kit.Ctx, current any, done filterDone[R]) tea.Cmd {
 		at, _ := current.(int)
-		choose.Open(c, label, indices(len(options)), name, at, func(i int) tea.Cmd {
+		choose.New(label, indices(len(options)), name).Current(at).Open(c, func(i int) tea.Cmd {
 			return done(i, label.String()+": "+name(i), options[i].Match)
 		})
 		return nil
@@ -123,7 +123,7 @@ func (l *List[R, C, U, ID]) addFilter(c *kit.Ctx, current []*active[R], add func
 		return start(0)
 	}
 	name := func(k int) string { return kinds[k].Label.String() }
-	choose.Open(c, i18n.Text("crud.add_filter_title"), indices(len(kinds)), name, 0, start)
+	choose.New(i18n.Text("crud.add_filter_title"), indices(len(kinds)), name).Open(c, start)
 	return nil
 }
 

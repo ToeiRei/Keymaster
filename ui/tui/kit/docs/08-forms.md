@@ -482,7 +482,7 @@ With a hypothetical `Connector` type and the `choose` popup from
 ```go
 form.NewPicker[Connector]("connector", i18n.Text("form.connector"),
     func(c *kit.Ctx, current Connector, set func(Connector) tea.Cmd) tea.Cmd {
-        choose.Open(c, i18n.Text("form.connector"), all, Connector.Name, indexOf(current), set)
+        choose.New(i18n.Text("form.connector"), all, Connector.Name).Current(indexOf(current)).Open(c, set)
         return nil
     },
     func(v Connector) string { return v.Name() },
@@ -506,7 +506,7 @@ with the picked value. For records hold their ids and look the name up in
 form.NewChips("hosts", i18n.Text("form.hosts"), hostName,
     func(c *kit.Ctx, current []int, add func(int) tea.Cmd) tea.Cmd {
         left := slices.DeleteFunc(slices.Clone(ids), func(id int) bool { return slices.Contains(current, id) })
-        choose.Open(c, i18n.Text("form.hosts"), left, hostName, 0, add)
+        choose.New(i18n.Text("form.hosts"), left, hostName).Open(c, add)
         return nil
     }).AddLabel(i18n.Text("form.add_host"))
 ```

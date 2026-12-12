@@ -158,8 +158,8 @@ func TestStackedProgressPopups(t *testing.T) {
 	}
 	collect := func(s string) tea.Cmd { results = append(results, s); return nil }
 	page := &opener{open: func(c *kit.Ctx) {
-		progress.Open(c, progress.Bar, i18n.RawText("A"), gated("a", gateA, 3), collect, progress.Cancellable())
-		progress.Open(c, progress.Bar, i18n.RawText("B"), gated("b", gateB, 1), collect)
+		progress.New(progress.Bar, i18n.RawText("A"), gated("a", gateA, 3)).Cancellable().Open(c, collect)
+		progress.New(progress.Bar, i18n.RawText("B"), gated("b", gateB, 1)).Open(c, collect)
 	}}
 	h := kittest.New(t, page)
 	if h.App.Layers() != 2 {
@@ -197,10 +197,9 @@ func helpKeys(h *kittest.Harness) []string {
 func TestProgressCancel(t *testing.T) {
 	var result error
 	page := &opener{open: func(c *kit.Ctx) {
-		progress.Open(c, progress.Spinner, i18n.RawText("wait"), func(ctx context.Context, _ progress.Report) error {
-			<-ctx.Done()
-			return ctx.Err()
-		}, func(err error) tea.Cmd { result = err; return nil }, progress.Cancellable())
+		progress.New(progress.Spinner, i18n.RawText("wait"), waitCancel).
+			Cancellable().
+			Open(c, func(err error) tea.Cmd { result = err; return nil })
 	}}
 	h := kittest.New(t, page)
 	h.Press("esc")
@@ -213,10 +212,9 @@ func TestClickBesideClosesMessageButNeverCancelsProgress(t *testing.T) {
 	var result error
 	done := false
 	page := &opener{open: func(c *kit.Ctx) {
-		progress.Open(c, progress.Spinner, i18n.RawText("running"), func(ctx context.Context, _ progress.Report) error {
-			<-ctx.Done()
-			return ctx.Err()
-		}, func(err error) tea.Cmd { result, done = err, true; return nil }, progress.Cancellable())
+		progress.New(progress.Spinner, i18n.RawText("running"), waitCancel).
+			Cancellable().
+			Open(c, func(err error) tea.Cmd { result, done = err, true; return nil })
 		message.Open(c, message.Info, i18n.RawText("hello"), nil)
 	}}
 	h := kittest.New(t, page)
@@ -267,4 +265,10 @@ func TestMultiselectDemoViaMenu(t *testing.T) {
 	if !strings.Contains(screen(h), "Managed Accounts") {
 		t.Fatalf("esc did not return to the dashboard:\n%s", screen(h))
 	}
+}
+
+// waitCancel is progress work that runs until it is cancelled.
+func waitCancel(ctx context.Context, _ progress.Report) error {
+	<-ctx.Done()
+	return ctx.Err()
 }

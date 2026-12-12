@@ -96,7 +96,7 @@ the old `ui/tui` (v1) to kit.
 | `stack.New(...)`, `SizeConfig`               | `layout.NewStack`, `Fixed`/`Flex`/`Fit`/`Func`                       |
 | `router.New`, `Controll`, `InitMsg`          | `layout.Router`, `kit.Nearest[*layout.Router](c)`                    |
 | `popup.Open/OpenWithCallback/Close`          | `c.Open`, `kit.OpenFor` + `c.Resolve`, `c.Close`                     |
-| `progresspopup.Open` + `ProgressChan`        | `progress.Open` with `Report`; the result goes to `onDone`           |
+| `progresspopup.Open` + `ProgressChan`        | `progress.New(...).Open(c, onDone)` with `Report`                    |
 | `messagepopup`, `choicepopup`, `selectpopup` | `message`, `choice`, `choose` (in `ui/tui/next/popups`)              |
 | v1 form helpers (`ui/tui/helpers/form`)      | `kit/widget/form`: `form.New[T](parts...)`, `form.Do(form.Submit)`   |
 | create interceptors filling a form           | `form.SetValues(c, values)` from a popup inside the form             |
@@ -128,7 +128,7 @@ Notes on the bigger building blocks in `ui/tui/next`:
   popup over typed data) or `crud.FlagFilter` (no question); `enter` on a
   chip edits it, `del` removes it, and a kind is added once unless
   `.Repeatable()`. `crud.DiscardGuard` is reusable for any form.
-- **deploy**: run operations in `progress.Open`; when they finish, `c.Emit`
+- **deploy**: run operations in a `progress` popup; when they finish, `c.Emit`
   an event such as `dashboard.Reload{}` that interested views handle.
 
 ---

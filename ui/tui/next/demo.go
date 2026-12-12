@@ -68,7 +68,7 @@ var demoColors = []string{"red", "green", "blue"}
 
 func demoColorPicker() *form.Picker[string] {
 	pick := func(c *kit.Ctx, current string, set func(string) tea.Cmd) tea.Cmd {
-		choose.Open(c, i18n.RawText("Color"), demoColors, identity, slices.Index(demoColors, current), set)
+		choose.New(i18n.RawText("Color"), demoColors, identity).Current(slices.Index(demoColors, current)).Open(c, set)
 		return nil
 	}
 	return form.NewPicker("color", i18n.RawText("Color"), pick, func(s string) string { return cmp.Or(s, i18n.T("crud.none")) })
@@ -116,7 +116,7 @@ func demoFriendChips() *form.Chips[int] {
 		if len(left) == 0 {
 			return notify(c, message.Info, "Everyone is a friend already.")
 		}
-		choose.Open(c, i18n.RawText("Friend"), left, name, 0, add)
+		choose.New(i18n.RawText("Friend"), left, name).Open(c, add)
 		return nil
 	}
 	return form.NewChips("friends", i18n.RawText("Friends"), name, add)

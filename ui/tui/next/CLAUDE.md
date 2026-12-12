@@ -82,7 +82,7 @@ That is expected; only new files must be clean.
   inside an update (binding, Handle, Mount, callback). Calling
   `ctx.Resolve(...)` from test code outside a dispatch does nothing.
 - Popup results: `kit.OpenFor(c, comp, func(T) tea.Cmd)`; the popup calls
-  `c.Resolve(v)`. `progress.Open(c, mode, title, work, onDone, ...)`. The
+  `c.Resolve(v)`. `progress.New(mode, title, work).Cancellable().Open(c, onDone)`. The
   callback runs only if the opener is still mounted.
 - `Bindings(c)` is called on every dispatch and every render. Make bindings
   conditional on state instead of tracking them (see `form.TextArea`,
@@ -134,7 +134,7 @@ That is expected; only new files must be clean.
    log** (read-only crud without Create/Update/Delete; may need server-side
    paging: an optional `List(ctx, filter)` would be the extension).
 4. **Deploy** (dirty/all/verify; old: `ui/tui/helpers/deploy`): run in
-   `progress.Open`, then `c.Emit(dashboard.Reload{})`. Requester prompts
+   a `progress` popup, then `c.Emit(dashboard.Reload{})`. Requester prompts
    become form popups.
 5. **Onboarding**, `linkselect`, `selectpopup` (becomes `choose` plus
    loading).

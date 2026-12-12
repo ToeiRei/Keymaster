@@ -24,8 +24,6 @@ func Help() key.Binding  { return bind("?", "keys.help", "?") }
 func Next() key.Binding      { return bind("tab", "keys.next", "tab") }
 func NextEnter() key.Binding { return bind("enter", "keys.next", "enter") }
 func Prev() key.Binding      { return bind("shift+tab", "keys.previous", "shift+tab") }
-
-// NextInRow and PrevInRow move along a row of buttons.
 func NextInRow() key.Binding { return bind("→/tab", "keys.next", "right", "tab") }
 func PrevInRow() key.Binding { return bind("←", "keys.previous", "left", "shift+tab") }
 
@@ -53,11 +51,9 @@ func HalfPageDown() key.Binding { return bind("d", "keys.half_page_down", "d", "
 func GotoTop() key.Binding      { return bind("g/home", "keys.goto_start", "home", "g") }
 func GotoBottom() key.Binding   { return bind("G/end", "keys.goto_end", "end", "G") }
 
-func Submit() key.Binding { return bind("enter", "keys.submit", "enter") }
-func Select() key.Binding { return bind("enter", "keys.select", "enter") }
-func Toggle() key.Binding { return bind("space", "keys.toggle", "space") }
-
-// ToggleEnter toggles with space or enter, for checkboxes in forms.
+func Submit() key.Binding      { return bind("enter", "keys.submit", "enter") }
+func Select() key.Binding      { return bind("enter", "keys.select", "enter") }
+func Toggle() key.Binding      { return bind("space", "keys.toggle", "space") }
 func ToggleEnter() key.Binding { return bind("space", "keys.toggle", "space", "enter") }
 func SelectAll() key.Binding   { return bind("ctrl+a", "keys.select_all", "ctrl+a") }
 func Collapse() key.Binding    { return bind("←", "keys.collapse", "left") }

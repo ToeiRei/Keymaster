@@ -71,20 +71,19 @@ func push[R, C, U, T any, ID comparable](
 			if err != nil {
 				return failed(c, err, failure, singular)
 			}
-			progress.Open(c, progress.Spinner, i18n.Text(busy, singular),
-				func(ctx context.Context, _ progress.Report) saved[R] {
-					r, err := save(ctx, data)
-					return saved[R]{r, err}
-				},
-				func(s saved[R]) tea.Cmd {
+			work := func(ctx context.Context, _ progress.Report) saved[R] {
+				r, err := save(ctx, data)
+				return saved[R]{r, err}
+			}
+			progress.New(progress.Spinner, i18n.Text(busy, singular), work).
+				Cancellable().
+				Open(c, func(s saved[R]) tea.Cmd {
 					if s.err != nil {
 						return failed(c, s.err, failure, singular)
 					}
 					leave()
 					return done(s.record)
-				},
-				progress.Cancellable(),
-			)
+				})
 			return nil
 		})
 	router.Push(p)
@@ -101,18 +100,17 @@ func (l *List[R, C, U, ID]) confirmDelete(c *kit.Ctx, r R) tea.Cmd {
 
 func (l *List[R, C, U, ID]) delete(c *kit.Ctx, id ID) tea.Cmd {
 	cfg := l.cfg
-	progress.Open(c, progress.Spinner, i18n.Text("crud.deleting", cfg.Singular),
-		func(ctx context.Context, _ progress.Report) error { return cfg.Delete(ctx, id) },
-		func(err error) tea.Cmd {
+	work := func(ctx context.Context, _ progress.Report) error { return cfg.Delete(ctx, id) }
+	progress.New(progress.Spinner, i18n.Text("crud.deleting", cfg.Singular), work).
+		Cancellable().
+		Open(c, func(err error) tea.Cmd {
 			if err != nil {
 				return failed(c, err, "crud.error_deleting", cfg.Singular)
 			}
 			return l.changed(func(rows []R) []R {
 				return slices.DeleteFunc(rows, func(r R) bool { return cfg.ID(r) == id })
 			})
-		},
-		progress.Cancellable(),
-	)
+		})
 	return nil
 }
 

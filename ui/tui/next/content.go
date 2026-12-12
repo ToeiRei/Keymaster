@@ -137,12 +137,17 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "test.message":
 		message.Open(c, message.Info, i18n.RawText("Popups stack, close themselves and restore title and key help."), nil)
 	case "test.progress.spinner":
-		progress.Open(c, progress.Spinner, i18n.RawText("Test Progress Spinner"), sleepWork(2*time.Second, 1), done(c))
+		progress.New(progress.Spinner, i18n.RawText("Test Progress Spinner"), sleepWork(2*time.Second, 1)).Open(c, done(c))
 	case "test.progress.bar":
-		progress.Open(c, progress.Bar, i18n.RawText("Test Progress Bar"), sleepWork(25*time.Millisecond, 100), done(c), progress.Cancellable())
+		progress.New(progress.Bar, i18n.RawText("Test Progress Bar"), sleepWork(25*time.Millisecond, 100)).
+			Cancellable().
+			Open(c, done(c))
 	case "test.progress.stacked":
-		progress.Open(c, progress.Bar, i18n.RawText("Lower: keeps running"), sleepWork(80*time.Millisecond, 50), done(c), progress.Cancellable())
-		progress.Open(c, progress.Spinner, i18n.RawText("Upper: closes first"), sleepWork(2*time.Second, 1), func(error) tea.Cmd { return nil })
+		progress.New(progress.Bar, i18n.RawText("Lower: keeps running"), sleepWork(80*time.Millisecond, 50)).
+			Cancellable().
+			Open(c, done(c))
+		progress.New(progress.Spinner, i18n.RawText("Upper: closes first"), sleepWork(2*time.Second, 1)).
+			Open(c, func(error) tea.Cmd { return nil })
 	case "test.form":
 		openDemoForm(c)
 	case "test.elements":
@@ -199,8 +204,9 @@ func (ct *content) chooseLanguage(c *kit.Ctx) {
 		opts = append(opts, langOption{code, locales[code]})
 	}
 	current := max(0, slices.IndexFunc(opts, func(o langOption) bool { return o.Code == i18n.GetLang() }))
-	choose.Open(c, i18n.Text("settings.language.select"), opts, func(o langOption) string { return o.Name }, current,
-		func(o langOption) tea.Cmd { ct.setLanguage(c, o.Code); return nil })
+	choose.New(i18n.Text("settings.language.select"), opts, func(o langOption) string { return o.Name }).
+		Current(current).
+		Open(c, func(o langOption) tea.Cmd { ct.setLanguage(c, o.Code); return nil })
 }
 
 func (ct *content) setLanguage(c *kit.Ctx, code string) {
@@ -216,9 +222,7 @@ func (ct *content) setLanguage(c *kit.Ctx, code string) {
 func (ct *content) chooseTheme(c *kit.Ctx) {
 	themes := theme.Builtin()
 	current := max(0, slices.IndexFunc(themes, func(t theme.Theme) bool { return t.Name == c.App().Theme().Name }))
-	choose.Open(c, i18n.Text("settings.theme.select"), themes, func(t theme.Theme) string { return t.Name }, current,
-		func(t theme.Theme) tea.Cmd {
-			c.App().SetTheme(t)
-			return nil
-		})
+	choose.New(i18n.Text("settings.theme.select"), themes, func(t theme.Theme) string { return t.Name }).
+		Current(current).
+		Open(c, func(t theme.Theme) tea.Cmd { c.App().SetTheme(t); return nil })
 }

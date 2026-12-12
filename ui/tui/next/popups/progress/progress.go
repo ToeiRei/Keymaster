@@ -36,13 +36,6 @@ type Progress struct {
 // Report publishes progress. It never blocks past cancellation.
 type Report func(Progress)
 
-type Option func(p *settings)
-
-type settings struct{ cancellable bool }
-
-// Cancellable adds a cancel button (esc) that cancels the work's context.
-func Cancellable() Option { return func(s *settings) { s.cancellable = true } }
-
 type Popup[T any] struct {
 	mode    Mode
 	title   fmt.Stringer
@@ -78,19 +71,10 @@ var _ kit.Titled = (*Popup[any])(nil)
 type reportMsg Progress
 type doneMsg[T any] struct{ result T }
 
-// Open runs work in a popup; onDone gets its result after the popup closed.
-func Open[T any](
-	c *kit.Ctx, mode Mode, title fmt.Stringer,
-	work func(ctx context.Context, report Report) T, onDone func(T) tea.Cmd, opts ...Option,
-) kit.LayerID {
-	return kit.OpenFor(c, New(mode, title, work, opts...), onDone)
-}
-
-func New[T any](mode Mode, title fmt.Stringer, work func(ctx context.Context, report Report) T, opts ...Option) *Popup[T] {
-	var s settings
-	for _, opt := range opts {
-		opt(&s)
-	}
+// New is a popup that runs work:
+//
+//	progress.New(progress.Spinner, title, work).Cancellable().Open(c, onDone)
+func New[T any](mode Mode, title fmt.Stringer, work func(ctx context.Context, report Report) T) *Popup[T] {
 	p := &Popup[T]{mode: mode, title: title, work: work}
 	switch mode {
 	case Spinner:
@@ -98,14 +82,22 @@ func New[T any](mode Mode, title fmt.Stringer, work func(ctx context.Context, re
 	case Bar:
 		p.bar = widget.NewProgressBar()
 	}
-	if s.cancellable {
-		p.buttons = widget.NewButtons(widget.Button{
-			Label: i18n.Text("crud.btn_cancel"),
-			Keys:  []key.Binding{keys.Cancel()},
-			Press: func(*kit.Ctx) tea.Cmd { p.cancel(); return nil },
-		})
-	}
 	return p
+}
+
+// Cancellable adds a cancel button (esc) that cancels the work's context.
+func (p *Popup[T]) Cancellable() *Popup[T] {
+	p.buttons = widget.NewButtons(widget.Button{
+		Label: i18n.Text("crud.btn_cancel"),
+		Keys:  []key.Binding{keys.Cancel()},
+		Press: func(*kit.Ctx) tea.Cmd { p.cancel(); return nil },
+	})
+	return p
+}
+
+// Open runs the work; onDone gets its result after the popup closed.
+func (p *Popup[T]) Open(c *kit.Ctx, onDone func(T) tea.Cmd) kit.LayerID {
+	return kit.OpenFor(c, p, onDone)
 }
 
 func (p *Popup[T]) Mount(c *kit.Ctx) tea.Cmd {

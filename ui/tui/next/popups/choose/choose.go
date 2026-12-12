@@ -32,18 +32,21 @@ var _ kit.Keyed = (*Popup[any])(nil)
 // [Popup] implements [kit.Titled]
 var _ kit.Titled = (*Popup[any])(nil)
 
-// Open lets the user pick an item; onPick runs after the popup closed. esc
-// closes without picking.
-func Open[T any](
-	c *kit.Ctx, title fmt.Stringer, items []T, label func(T) string, current int, onPick func(T) tea.Cmd,
-) kit.LayerID {
-	return kit.OpenFor(c, New(title, items, label, current), onPick)
+// New is a popup to pick one of items, shown with label:
+//
+//	choose.New(title, items, label).Current(i).Open(c, onPick)
+func New[T any](title fmt.Stringer, items []T, label func(T) string) *Popup[T] {
+	l := widget.NewList(items, label, func(c *kit.Ctx, picked []T) tea.Cmd { c.Resolve(picked[0]); return nil })
+	return &Popup[T]{title: title, list: l}
 }
 
-func New[T any](title fmt.Stringer, items []T, label func(T) string, current int) *Popup[T] {
-	l := widget.NewList(items, label, func(c *kit.Ctx, picked []T) tea.Cmd { c.Resolve(picked[0]); return nil })
-	l.SetCursor(current)
-	return &Popup[T]{title: title, list: l}
+// Current puts the cursor on the item at index i.
+func (p *Popup[T]) Current(i int) *Popup[T] { p.list.SetCursor(i); return p }
+
+// Open lets the user pick an item; onPick runs after the popup closed. esc
+// closes without picking.
+func (p *Popup[T]) Open(c *kit.Ctx, onPick func(T) tea.Cmd) kit.LayerID {
+	return kit.OpenFor(c, p, onPick)
 }
 
 func (p *Popup[T]) Title() string { return p.title.String() }

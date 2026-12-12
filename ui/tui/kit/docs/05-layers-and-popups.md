@@ -150,8 +150,8 @@ patterns above:
 | ---------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `message`  | `message.Open(c, message.Error, text, onClose)`                               | a message with an Ok button (closes on a click outside)                 |
 | `choice`   | `choice.Open(c, question, choice.Choice{Label, Keys, ClickOutside, Do}, ...)` | a question with buttons, e.g. a delete confirmation                     |
-| `choose`   | `choose.Open(c, title, items, label, current, onPick)`                        | pick one item from a list (closes on a click outside)                   |
-| `progress` | `progress.Open(c, progress.Bar, title, work, onDone, progress.Cancellable())` | run `work(ctx, report)` with a spinner or bar; `onDone` gets its result |
+| `choose`   | `choose.New(title, items, label).Current(i).Open(c, onPick)`                  | pick one item from a list (closes on a click outside)                   |
+| `progress` | `progress.New(progress.Bar, title, work).Cancellable().Open(c, onDone)`       | run `work(ctx, report)` with a spinner or bar; `onDone` gets its result |
 
 `progress` is a good example of a popup with async work. `Mount` starts
 `work` with `c.Go` and listens for `report` calls in a second `c.Go`. When the
