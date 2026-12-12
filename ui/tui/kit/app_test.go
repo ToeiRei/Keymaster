@@ -29,7 +29,13 @@ type box struct {
 	got      []tea.Msg
 	clicks   []kit.MouseEvent
 	ctx      *kit.Ctx
+
+	focused, blurred int
+	kit.Disableable
 }
+
+func (b *box) Focused(*kit.Ctx) { b.focused++ }
+func (b *box) Blurred(*kit.Ctx) { b.blurred++ }
 
 func (b *box) Render(c *kit.Ctx, w, h int) string { return b.text }
 func (b *box) Title() string                      { return b.title }
@@ -533,4 +539,72 @@ func TestOpenForDeliversNilAsZeroValue(t *testing.T) {
 	if !called || got != nil || h.App.Layers() != 0 {
 		t.Fatalf("nil error not delivered: called=%v err=%v layers=%d", called, got, h.App.Layers())
 	}
+}
+
+func TestDisabledSubtreeGetsNoKeys(t *testing.T) {
+	var fired []string
+	record := func(s string) func(*kit.Ctx) tea.Cmd {
+		return func(*kit.Ctx) tea.Cmd { fired = append(fired, s); return nil }
+	}
+	leaf := &box{text: "leaf"}
+	leaf.bindings = func(*kit.Ctx) []kit.Binding { return []kit.Binding{bind("x", "leaf", record("leaf"))} }
+	mid := &wrapper{child: leaf}
+	outer := &disabledWrapper{child: mid}
+	outer.bindings = []kit.Binding{bind("x", "outer", record("outer")), bind("y", "outer", record("outer"))}
+	h := kittest.New(t, outer)
+
+	leaf.Disabled = true
+	h.Press("x")
+	if got := strings.Join(helpTexts(h.App), ","); got != "x:outer,y:outer" {
+		t.Fatalf("help shows disabled bindings: %s", got)
+	}
+	if leaf.blurred != 1 {
+		t.Fatalf("disabling did not blur: %d", leaf.blurred)
+	}
+
+	leaf.Disabled = false
+	h.Press("x")
+	if leaf.focused != 2 {
+		t.Fatalf("enabling did not refocus: %d", leaf.focused)
+	}
+
+	outer.Disabled = true
+	h.Press("y")
+	if !slices.Equal(fired, []string{"outer", "leaf"}) {
+		t.Fatalf("fired %v", fired)
+	}
+	if len(h.App.Help()) != 0 {
+		t.Fatalf("disabled root still has help")
+	}
+}
+
+func TestDisabledSubtreeIgnoresMouse(t *testing.T) {
+	left, right := &box{text: "L"}, &box{text: "R"}
+	left.Disabled = true
+	root := &split{left: left, right: right, focus: 1}
+	h := kittest.New(t, root)
+	h.View()
+
+	h.Click(5, 3)
+	if root.focus != 1 || len(left.clicks) != 0 {
+		t.Fatalf("disabled pane took the click: focus=%d clicks=%v", root.focus, left.clicks)
+	}
+}
+
+func TestCtxDisabledInheritsFromAncestors(t *testing.T) {
+	leaf := &box{text: "leaf"}
+	outer := &disabledWrapper{child: &wrapper{child: leaf}}
+	kittest.New(t, outer)
+	if leaf.ctx.Disabled() {
+		t.Fatalf("enabled tree reports disabled")
+	}
+	outer.Disabled = true
+	if !leaf.ctx.Disabled() {
+		t.Fatalf("leaf does not inherit disabled")
+	}
+}
+
+type disabledWrapper struct {
+	wrapper
+	kit.Disableable
 }

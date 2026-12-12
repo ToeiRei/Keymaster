@@ -94,6 +94,18 @@ type FocusSetter interface {
 	FocusChild(child Component) bool
 }
 
+// Disabler is a component that can be disabled. A disabled component and its
+// subtree are left off the focus path and ignore the mouse; they still get
+// addressed and broadcast messages. Render asks [Ctx.Disabled].
+type Disabler interface {
+	IsDisabled() bool
+}
+
+// Disableable makes a component a [Disabler] when embedded.
+type Disableable struct{ Disabled bool }
+
+func (d *Disableable) IsDisabled() bool { return d.Disabled }
+
 // Binding is a key binding with its action. A nil Do only documents a key
 // handled elsewhere (e.g. by a [KeyEater]) and still shadows outer bindings.
 // ClickOutside marks the action a left click outside the top layer (or on its

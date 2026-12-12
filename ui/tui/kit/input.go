@@ -153,6 +153,15 @@ func (a *App) dispatchMouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		return nil
 	}
+	// a disabled subtree ignores the mouse; the parent above it gets the event
+	for n := hit; n != nil; n = n.parent {
+		if disabled(n) {
+			hit = n.parent
+		}
+	}
+	if hit == nil {
+		return nil
+	}
 	if ev.Kind == MouseClick {
 		// only components that take keys take focus; clicking a header or
 		// the key help must not steal it

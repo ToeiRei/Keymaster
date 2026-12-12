@@ -35,6 +35,16 @@ func (c *Ctx) Focused() bool {
 	return slices.Contains(c.app.focus, c.node)
 }
 
+// Disabled reports whether the component or one of its ancestors is disabled.
+func (c *Ctx) Disabled() bool {
+	for n := c.node; n != nil; n = n.parent {
+		if disabled(n) {
+			return true
+		}
+	}
+	return false
+}
+
 // Render renders a child without telling the runtime where it is placed;
 // mouse events over it go to the nearest placed ancestor.
 func (c *Ctx) Render(child Component, w, h int) string {

@@ -142,8 +142,20 @@ func (a *App) inputLayer() *layer {
 	return a.layers[0]
 }
 
+// focusPath is the input layer's chain up to the first disabled node.
 func (a *App) focusPath() []*node {
-	return a.chain(a.inputLayer())
+	path := a.chain(a.inputLayer())
+	for i, n := range path {
+		if disabled(n) {
+			return path[:i]
+		}
+	}
+	return path
+}
+
+func disabled(n *node) bool {
+	d, ok := n.comp.(Disabler)
+	return ok && d.IsDisabled()
 }
 
 // updateFocus tells components that entered or left the focus path.
