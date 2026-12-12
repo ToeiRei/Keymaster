@@ -1,0 +1,86 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+// Package next is the TUI built on the kit runtime. It runs beside the old
+// TUI until every view is migrated.
+package next
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/toeirei/keymaster/v2/buildvars"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
+)
+
+// Prefs are the persistent user settings.
+type Prefs struct {
+	Language string `form:"language"`
+	Theme    string `form:"theme"`
+}
+
+type Options struct {
+	Client client.Client
+	// Test adds the developer "Test" menu.
+	Test bool
+	// Version and Database go into issue reports.
+	Version, Database string
+	Prefs             Prefs
+	// SavePrefs persists changed settings; nil keeps them for the session.
+	SavePrefs func(Prefs) error
+}
+
+type Root struct {
+	opts   Options
+	stack  *layout.Stack
+	help   *widget.KeyHelp
+	header header
+}
+
+// [Root] implements [kit.Component]
+var _ kit.Component = (*Root)(nil)
+
+// [Root] implements [kit.Container]
+var _ kit.Container = (*Root)(nil)
+
+func New(o Options) *Root {
+	r := &Root{opts: o, help: widget.NewKeyHelp(), header: header{logoTitle}}
+	r.stack = layout.NewStack(layout.Vertical,
+		layout.Item{Comp: &r.header, Size: layout.Func(headerHeight)},
+		layout.Item{Comp: newContent(o), Size: layout.Flex(1)},
+		layout.Item{Comp: &footer{r.help}, Size: layout.Fit()},
+	)
+	r.stack.Focus = 1
+	return r
+}
+
+func (r *Root) Children() []kit.Component   { return []kit.Component{r.stack} }
+func (r *Root) FocusedChild() kit.Component { return r.stack }
+
+func (r *Root) Render(c *kit.Ctx, w, h int) string { return c.RenderAt(r.stack, 0, 0, w, h) }
+
+// Options are the app-wide settings: title, theme, ctrl+c and the help toggle.
+func (r *Root) Options() []kit.Option {
+	opts := []kit.Option{
+		kit.WithTitle("Keymaster "+buildvars.Version, " | "),
+		kit.WithCapture(func(*kit.Ctx) []kit.Binding {
+			return []kit.Binding{{Key: keys.ForceQuit(), Do: func(*kit.Ctx) tea.Cmd { return tea.Quit }, Hidden: true}}
+		}),
+		kit.WithFallback(func(*kit.Ctx) []kit.Binding {
+			return []kit.Binding{r.help.Binding()}
+		}),
+	}
+	if t, ok := theme.Find(theme.Builtin(), r.opts.Prefs.Theme); ok {
+		opts = append(opts, kit.WithTheme(t))
+	}
+	return opts
+}
+
+func Run(o Options) error {
+	r := New(o)
+	return kit.Run(r, r.Options()...)
+}

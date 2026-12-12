@@ -1,0 +1,161 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package next_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/mock"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/tui/next"
+)
+
+func mockClient() client.Client {
+	return mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
+		ListAccounts: func(context.Context) ([]client.Account, error) {
+			return []client.Account{{Username: "root", Host: "a", IsActive: true}, {Username: "deploy", Host: "b"}}, nil
+		},
+		ListAccountsDirty: func(context.Context) ([]client.Account, error) {
+			return []client.Account{{Username: "deploy", Host: "b"}}, nil
+		},
+		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) {
+			return []client.PublicKey{{Algorithm: "ssh-ed25519", IsGlobal: true}}, nil
+		},
+		ListAuditLogs: func(context.Context, int, int) ([]client.AuditLog, error) {
+			return []client.AuditLog{{Timestamp: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Action: "ACCOUNT_CREATE"}}, nil
+		},
+	}))
+}
+
+func start(t *testing.T, w, h int) *kittest.Harness {
+	t.Helper()
+	i18n.SetLang("en")
+	r := next.New(next.Options{Client: mockClient(), Test: true, Prefs: next.Prefs{Language: "en"}})
+	hn := kittest.New(t, r, r.Options()...)
+	hn.Send(tea.WindowSizeMsg{Width: w, Height: h})
+	return hn
+}
+
+func screen(h *kittest.Harness) string { return ansi.Strip(h.View()) }
+
+func menuFocused(h *kittest.Harness) bool { return h.App.Title() == i18n.T("menu.window_title") }
+
+// clickMenu clicks the menu entry with the given label.
+func clickMenu(t *testing.T, h *kittest.Harness, label string) {
+	t.Helper()
+	lines := strings.Split(screen(h), "\n")
+	for y, l := range lines {
+		if x := strings.Index(l, label); x >= 0 && x < 25 {
+			h.Click(x, y)
+			return
+		}
+	}
+	t.Fatalf("menu entry %q not found:\n%s", label, screen(h))
+}
+
+func press(h *kittest.Harness, k string, n int) {
+	for range n {
+		h.Press(k)
+	}
+}
+
+func TestDashboardKeepsMenuFocused(t *testing.T) {
+	h := start(t, 100, 30)
+	s := screen(h)
+	for _, want := range []string{"Managed Accounts", "Account Create", "Verify", "Help", "reload", "quit"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("screen misses %q", want)
+		}
+	}
+	if !menuFocused(h) {
+		t.Fatalf("menu not focused: %q", h.App.Title())
+	}
+	h.Click(60, 10) // on the dashboard
+	if !menuFocused(h) {
+		t.Fatalf("a click focused the dashboard: %q", h.App.Title())
+	}
+	h.Press("enter") // dashboard again
+	if !menuFocused(h) {
+		t.Fatalf("selecting the dashboard moved focus: %q", h.App.Title())
+	}
+}
+
+func TestPagesReplaceEachOther(t *testing.T) {
+	h := start(t, 100, 30)
+	h.Press("down")
+	h.Press("enter") // public keys
+	if h.App.Title() != i18n.T("menu.public_keys") {
+		t.Fatalf("page not focused: %q", h.App.Title())
+	}
+	h.Press("esc")
+	if !menuFocused(h) || !strings.Contains(screen(h), "not been migrated") {
+		t.Fatalf("esc should focus the menu and keep the page:\n%s", screen(h))
+	}
+	h.Press("down")
+	h.Press("enter") // accounts
+	h.Press("left")
+	press(h, "up", 2)
+	h.Press("enter") // dashboard
+	if !menuFocused(h) || !strings.Contains(screen(h), "Managed Accounts") {
+		t.Fatalf("dashboard not shown:\n%s", screen(h))
+	}
+	// a stacked router would need two backs; one page means esc does nothing
+	h.Press("esc")
+	if !strings.Contains(screen(h), "Managed Accounts") {
+		t.Fatalf("pages were stacked:\n%s", screen(h))
+	}
+}
+
+func TestNavigationGuardsUnsavedEdit(t *testing.T) {
+	h := start(t, 100, 40)
+	press(h, "down", 8)
+	h.Press("enter") // test
+	press(h, "down", 6)
+	h.Press("enter") // crud
+	time.Sleep(500 * time.Millisecond)
+	h.Settle()
+	if !strings.Contains(screen(h), "delta") {
+		t.Fatalf("crud not loaded:\n%s", screen(h))
+	}
+	h.Press("e")
+	h.Type("x")
+
+	clickMenu(t, h, "Dashboard")
+	if h.App.Layers() != 1 {
+		t.Fatalf("guard not asked:\n%s", screen(h))
+	}
+	h.Press("esc") // keep
+	if h.App.Layers() != 0 || strings.Contains(screen(h), "Managed Accounts") {
+		t.Fatalf("keep should stay on the edit page:\n%s", screen(h))
+	}
+
+	clickMenu(t, h, "Dashboard")
+	h.Press("right")
+	h.Press("enter") // discard
+	if h.App.Layers() != 0 || !strings.Contains(screen(h), "Managed Accounts") || !menuFocused(h) {
+		t.Fatalf("discard should show the dashboard:\n%s", screen(h))
+	}
+}
+
+func TestSmallTerminals(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {30, 12}, {16, 5}} {
+		h := start(t, size[0], size[1])
+		lines := strings.Split(screen(h), "\n")
+		if len(lines) != size[1] {
+			t.Errorf("%v: %d lines", size, len(lines))
+		}
+		for _, l := range lines {
+			if w := ansi.StringWidth(l); w > size[0] {
+				t.Errorf("%v: line too wide (%d): %q", size, w, l)
+			}
+		}
+	}
+}

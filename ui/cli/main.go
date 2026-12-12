@@ -27,7 +27,7 @@ import (
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui"
-	next "github.com/toeirei/keymaster/v2/ui/tui/nextold"
+	"github.com/toeirei/keymaster/v2/ui/tui/next"
 )
 
 var version = "dev"   // this will be set by the linker
@@ -213,8 +213,26 @@ Running without a subcommand will launch the interactive TUI.`,
 				viper.Set("language", code)
 				return config.Save()
 			}
+			savePrefs := func(p next.Prefs) error {
+				prevLang, prevTheme := viper.GetString("language"), viper.GetString("theme")
+				viper.Set("language", p.Language)
+				viper.Set("theme", p.Theme)
+				if err := config.Save(); err != nil {
+					viper.Set("language", prevLang)
+					viper.Set("theme", prevTheme)
+					return err
+				}
+				return nil
+			}
 			if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
-				_ = next.RunWithClient(client, test, saveLanguage)
+				_ = next.Run(next.Options{
+					Client:    client,
+					Test:      test,
+					Version:   cmd.Version,
+					Database:  appConfig.Database.Type,
+					Prefs:     next.Prefs{Language: appConfig.Language, Theme: appConfig.Theme},
+					SavePrefs: savePrefs,
+				})
 				return
 			}
 			_ = tui.RunWithClient(client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
