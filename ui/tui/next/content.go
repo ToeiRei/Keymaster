@@ -164,12 +164,7 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		settings.Open(c, func(p Prefs) tea.Cmd { return ct.savePrefs(c, p) })
 		return nil
 	case "help":
-		help.Open(c, help.Env{
-			Version:  ct.opts.Version,
-			Database: ct.opts.Database,
-			OpenURL:  issuereport.OpenBrowser,
-			Copy:     clipboard.WriteAll,
-		})
+		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser, clipboard.WriteAll})
 		return nil
 	case "verify", "deploy":
 		message.Open(c, message.Info, i18n.Text("tui.not_migrated"), nil)

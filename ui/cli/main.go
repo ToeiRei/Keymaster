@@ -225,14 +225,8 @@ Running without a subcommand will launch the interactive TUI.`,
 				return nil
 			}
 			if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
-				_ = next.Run(next.Options{
-					Client:    client,
-					Test:      test,
-					Version:   cmd.Version,
-					Database:  appConfig.Database.Type,
-					Prefs:     next.Prefs{Language: appConfig.Language, Theme: appConfig.Theme},
-					SavePrefs: savePrefs,
-				})
+				prefs := next.Prefs{appConfig.Language, appConfig.Theme}
+				_ = next.Run(next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
 				return
 			}
 			_ = tui.RunWithClient(client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
