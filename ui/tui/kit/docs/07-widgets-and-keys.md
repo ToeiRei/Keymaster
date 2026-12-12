@@ -16,7 +16,7 @@ Disabling a container (a page, a form) disables the widgets inside it too.
 
 ```go
 help := widget.NewKeyHelp()
-help.Toggle() // switch between short and full view
+kit.WithFallback(func(*kit.Ctx) []kit.Binding { return []kit.Binding{help.Binding()} })
 ```
 
 Shows `App.Help()`, the bindings that act right now (see
@@ -24,14 +24,20 @@ Shows `App.Help()`, the bindings that act right now (see
 typically in a footer with `layout.Fit()`.
 
 - **Short** (default): one line, entries separated by `•`, cut with `…` when
-  the width runs out.
-- **Full** (`Expanded = true`): one column per help group, most specific
-  group first. Groups that do not fit the width are left out.
+  the width runs out. The entry for `KeyHelp.Key` (default `?`) always comes
+  last.
+- **Full** (`Expanded = true`): all entries in their order, filled into
+  columns top to bottom, left to right, with as few rows as the width allows.
+  Keys are aligned per column.
+- **Popup**: below `widget.KeyHelpPopupBelow` (80) window columns, `Toggle`
+  opens a fullscreen list instead of expanding. `enter` or a click runs an
+  entry and closes the list; `esc` or the help key closes it.
 - **Clickable**: clicking an entry runs its binding like the key would. This
   needs the help to be placed with `c.RenderAt`.
 - It does not take keys itself, so clicking it does not steal focus.
 
-The app usually toggles it through a fallback binding on `?`.
+`Binding()` returns the toggle binding on `Key`; `Toggle(c)` collapses the
+full view or closes the popup, otherwise expands or opens it.
 
 ## Buttons
 

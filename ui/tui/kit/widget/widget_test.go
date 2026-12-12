@@ -4,6 +4,7 @@
 package widget_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -63,6 +64,99 @@ func TestKeyHelpTruncates(t *testing.T) {
 	line := ansi.Strip(strings.Split(h.View(), "\n")[0])
 	if !strings.Contains(line, "…") || len([]rune(strings.TrimRight(line[1:], " "))) > 40 {
 		t.Fatalf("not truncated: %q", line)
+	}
+}
+
+func numbered(n int, fired *string) []kit.Binding {
+	var bs []kit.Binding
+	for i := range n {
+		k := fmt.Sprintf("k%d", i)
+		bs = append(bs, kit.Binding{
+			Key: key.NewBinding(key.WithKeys(k), key.WithHelp(k, fmt.Sprintf("desc %d", i))),
+			Do:  func(*kit.Ctx) tea.Cmd { *fired = k; return nil },
+		})
+	}
+	return bs
+}
+
+func TestKeyHelpPinsToggleLast(t *testing.T) {
+	var fired string
+	help := widget.NewKeyHelp()
+	root := layout.NewStack(layout.Horizontal,
+		layout.Item{Comp: &keyed{bindings: numbered(8, &fired)}, Size: layout.Fixed(1)},
+		layout.Item{Comp: help, Size: layout.Fixed(40)},
+	)
+	h := kittest.New(t, root, kit.WithFallback(func(*kit.Ctx) []kit.Binding { return []kit.Binding{help.Binding()} }))
+	line := strings.TrimRight(ansi.Strip(strings.Split(h.View(), "\n")[0])[1:], " ")
+	if !strings.HasSuffix(line, "… • ? help") || len([]rune(line)) > 40 {
+		t.Fatalf("toggle not pinned last: %q", line)
+	}
+	h.Click(1+len([]rune(line))-2, 0)
+	if !help.Expanded {
+		t.Fatalf("click on the pinned entry did not toggle")
+	}
+}
+
+func TestKeyHelpFullFlowsIntoColumns(t *testing.T) {
+	var fired string
+	help := widget.NewKeyHelp()
+	help.Expanded = true
+	root := layout.NewStack(layout.Vertical,
+		layout.Item{Comp: &keyed{bindings: numbered(10, &fired)}, Size: layout.Flex(1)},
+		layout.Item{Comp: help, Size: layout.Fit()},
+	)
+	h := kittest.New(t, root)
+	lines := strings.Split(ansi.Strip(h.View()), "\n")
+	// 10 entries of width 9 with gap 2: 5 columns of 2 rows fit 80
+	first, second := lines[22], lines[23]
+	if !strings.HasPrefix(first, "k0 desc 0  k2 desc 2") || !strings.HasPrefix(second, "k1 desc 1  k3 desc 3") ||
+		!strings.Contains(first, "k8 desc 8") || !strings.Contains(second, "k9 desc 9") {
+		t.Fatalf("columns:\n%s\n%s", first, second)
+	}
+	h.Click(strings.Index(second, "k3"), 23)
+	if fired != "k3" {
+		t.Fatalf("click in column 2: %q", fired)
+	}
+}
+
+func TestKeyHelpPopupBelow80Columns(t *testing.T) {
+	var fired string
+	help := widget.NewKeyHelp()
+	root := layout.NewStack(layout.Vertical,
+		layout.Item{Comp: &keyed{bindings: numbered(4, &fired)}, Size: layout.Flex(1)},
+		layout.Item{Comp: help, Size: layout.Fixed(1)},
+	)
+	h := kittest.New(t, root, kit.WithFallback(func(*kit.Ctx) []kit.Binding { return []kit.Binding{help.Binding()} }))
+	h.Send(tea.WindowSizeMsg{Width: 60, Height: 20})
+
+	for _, closeKey := range []string{"esc", "?"} {
+		h.Press("?")
+		if h.App.Layers() != 1 || help.Expanded {
+			t.Fatalf("? should open the popup: layers=%d expanded=%v", h.App.Layers(), help.Expanded)
+		}
+		h.Press(closeKey)
+		if h.App.Layers() != 0 {
+			t.Fatalf("%s should close the popup", closeKey)
+		}
+	}
+
+	h.Press("?")
+	h.Press("down")
+	h.Press("enter")
+	if fired != "k1" || h.App.Layers() != 0 {
+		t.Fatalf("enter: fired=%q layers=%d", fired, h.App.Layers())
+	}
+
+	h.Press("?")
+	lines := strings.Split(ansi.Strip(h.View()), "\n")
+	for y, l := range lines {
+		if x := strings.Index(l, "k2 desc 2"); x >= 0 {
+			h.Click(x, y)
+			break
+		}
+	}
+	if fired != "k2" || h.App.Layers() != 0 {
+		t.Fatalf("click: fired=%q layers=%d", fired, h.App.Layers())
 	}
 }
 

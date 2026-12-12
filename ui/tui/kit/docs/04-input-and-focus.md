@@ -73,7 +73,7 @@ kit.Run(root,
         return []kit.Binding{{Key: keys.ForceQuit(), Do: func(*kit.Ctx) tea.Cmd { return tea.Quit }, Hidden: true}}
     }),
     kit.WithFallback(func(*kit.Ctx) []kit.Binding {
-        return []kit.Binding{{Key: keys.Help(), Do: func(*kit.Ctx) tea.Cmd { help.Toggle(); return nil }}}
+        return []kit.Binding{help.Binding()}
     }),
 )
 ```

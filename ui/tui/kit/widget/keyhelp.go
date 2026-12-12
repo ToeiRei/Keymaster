@@ -6,18 +6,29 @@
 package widget
 
 import (
+	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/ui/tui/kit"
+	"github.com/toeirei/keymaster/ui/tui/kit/keys"
 )
 
+// KeyHelpPopupBelow is the window width below which Toggle opens the help
+// as a fullscreen list instead of expanding inline.
+const KeyHelpPopupBelow = 80
+
 // KeyHelp shows the bindings that currently act (kit.App.Help). Clicking an
-// entry triggers it like the key would.
+// entry triggers it like the key would. Key is its own toggle key; the short
+// view always shows it last.
 type KeyHelp struct {
 	Expanded bool
+	Key      key.Binding
 	zones    []zone
+	popup    kit.LayerID
 }
 
 // [KeyHelp] implements [kit.Component]
@@ -32,17 +43,50 @@ type zone struct {
 	binding   kit.Binding
 }
 
-func NewKeyHelp() *KeyHelp { return &KeyHelp{} }
+func NewKeyHelp() *KeyHelp { return &KeyHelp{Key: keys.Help()} }
 
-func (k *KeyHelp) Toggle() { k.Expanded = !k.Expanded }
+// Binding toggles the help on Key, typically as an app fallback.
+func (k *KeyHelp) Binding() kit.Binding { return kit.Binding{Key: k.Key, Do: k.Toggle} }
+
+// Toggle collapses the full view or closes the popup; otherwise it expands
+// inline, or opens a fullscreen list on narrow windows.
+func (k *KeyHelp) Toggle(c *kit.Ctx) tea.Cmd {
+	switch {
+	case k.popup != 0 && c.App().LayerOpen(k.popup):
+		c.CloseLayer(k.popup)
+		k.popup = 0
+	case k.Expanded:
+		k.Expanded = false
+	case k.narrow(c):
+		k.popup = c.Open(newHelpPopup(c.App().Help(), k.Key), kit.Fullscreen())
+	default:
+		k.Expanded = true
+	}
+	return nil
+}
+
+func (k *KeyHelp) narrow(c *kit.Ctx) bool {
+	w, _ := c.App().Size()
+	return w < KeyHelpPopupBelow
+}
 
 func (k *KeyHelp) Render(c *kit.Ctx, w, h int) string {
 	k.zones = k.zones[:0]
-	groups := c.App().Help()
+	entries := flatten(c.App().Help())
 	if k.Expanded {
-		return k.full(c, groups, w)
+		return k.full(c, entries, w)
 	}
-	return k.short(c, groups, w)
+	return k.short(c, entries, w)
+}
+
+func flatten(groups []kit.HelpGroup) []zone {
+	var entries []zone
+	for _, g := range groups {
+		for _, b := range g.Bindings {
+			entries = append(entries, zone{group: g, binding: b})
+		}
+	}
+	return entries
 }
 
 func (k *KeyHelp) entry(c *kit.Ctx, b kit.Binding) string {
@@ -51,18 +95,32 @@ func (k *KeyHelp) entry(c *kit.Ctx, b kit.Binding) string {
 	return st.HelpKey.Render(help.Key) + " " + st.HelpDesc.Render(help.Desc)
 }
 
-func (k *KeyHelp) short(c *kit.Ctx, groups []kit.HelpGroup, w int) string {
+func (k *KeyHelp) short(c *kit.Ctx, entries []zone, w int) string {
 	st := c.Theme()
 	sep := st.HelpSep.Render(" • ")
 	tail := st.HelpSep.Render(" …")
 	sepW, tailW := lipgloss.Width(sep), lipgloss.Width(tail)
 
-	var entries []zone
-	for _, g := range groups {
-		for _, b := range g.Bindings {
-			entries = append(entries, zone{group: g, binding: b})
+	var pinned *zone
+	if i := slices.IndexFunc(entries, func(z zone) bool { return slices.Equal(z.binding.Key.Keys(), k.Key.Keys()) }); i >= 0 {
+		pinned = &entries[i]
+		entries = slices.Delete(slices.Clone(entries), i, i+1)
+	}
+	avail, pinItem, pinW := w, "", 0
+	if pinned != nil {
+		pinItem = k.entry(c, pinned.binding)
+		pinW = lipgloss.Width(pinItem)
+		avail = w - pinW
+		if len(entries) > 0 {
+			avail -= sepW
+		}
+		if avail < 0 {
+			pinned.x0, pinned.x1 = 0, min(pinW, w)
+			k.zones = append(k.zones, *pinned)
+			return ansi.Truncate(pinItem, w, "…")
 		}
 	}
+
 	var line strings.Builder
 	used := 0
 	for i, z := range entries {
@@ -75,11 +133,12 @@ func (k *KeyHelp) short(c *kit.Ctx, groups []kit.HelpGroup, w int) string {
 		if i == len(entries)-1 {
 			reserve = 0
 		}
-		if used+lead+itemW+reserve > w {
-			if used+tailW <= w {
+		if used+lead+itemW+reserve > avail {
+			if used+tailW <= avail {
 				line.WriteString(tail)
+				used += tailW
 			}
-			return line.String()
+			break
 		}
 		if i > 0 {
 			line.WriteString(sep)
@@ -89,44 +148,89 @@ func (k *KeyHelp) short(c *kit.Ctx, groups []kit.HelpGroup, w int) string {
 		line.WriteString(item)
 		used += lead + itemW
 	}
+	if pinned != nil {
+		if used > 0 {
+			line.WriteString(sep)
+			used += sepW
+		}
+		pinned.x0, pinned.x1 = used, used+pinW
+		k.zones = append(k.zones, *pinned)
+		line.WriteString(pinItem)
+	}
 	return line.String()
 }
 
-func (k *KeyHelp) full(c *kit.Ctx, groups []kit.HelpGroup, w int) string {
-	st := c.Theme()
-	const gap = 4
-	var cols []string
-	x := 0
-	for _, g := range groups {
-		keyW := 0
-		for _, b := range g.Bindings {
-			keyW = max(keyW, lipgloss.Width(b.Key.Help().Key))
+const fullGap = 2
+
+// helpColumn is a run of entries in the full view, keys aligned.
+type helpColumn struct {
+	entries     []zone
+	keyW, width int
+}
+
+// columns splits entries into columns of the given height, in order.
+func columns(entries []zone, rows int) ([]helpColumn, int) {
+	var cols []helpColumn
+	total := 0
+	for chunk := range slices.Chunk(entries, rows) {
+		col := helpColumn{entries: chunk}
+		descW := 0
+		for _, z := range chunk {
+			help := z.binding.Key.Help()
+			col.keyW = max(col.keyW, lipgloss.Width(help.Key))
+			descW = max(descW, lipgloss.Width(help.Desc))
 		}
-		lines := make([]string, len(g.Bindings))
-		colW := 0
-		for i, b := range g.Bindings {
-			help := b.Key.Help()
-			lines[i] = st.HelpKey.Width(keyW).Render(help.Key) + " " + st.HelpDesc.Render(help.Desc)
-			colW = max(colW, lipgloss.Width(lines[i]))
-		}
-		lead := 0
+		col.width = col.keyW + 1 + descW
 		if len(cols) > 0 {
-			lead = gap
+			total += fullGap
 		}
-		if x+lead+colW > w {
+		total += col.width
+		cols = append(cols, col)
+	}
+	return cols, total
+}
+
+// full fills columns top to bottom, left to right, with as few rows as the
+// width allows.
+func (k *KeyHelp) full(c *kit.Ctx, entries []zone, w int) string {
+	if len(entries) == 0 {
+		return ""
+	}
+	st := c.Theme()
+	cols, _ := columns(entries, len(entries))
+	for rows := 1; rows < len(entries); rows++ {
+		if cs, total := columns(entries, rows); total <= w {
+			cols = cs
 			break
 		}
-		for i, b := range g.Bindings {
-			k.zones = append(k.zones, zone{x + lead, x + lead + colW, i, g, b})
-		}
-		col := strings.Join(lines, "\n")
-		if lead > 0 {
-			col = lipgloss.JoinHorizontal(lipgloss.Top, strings.Repeat(" ", lead), col)
-		}
-		cols = append(cols, col)
-		x += lead + colW
 	}
-	return lipgloss.JoinHorizontal(lipgloss.Top, cols...)
+	lines := make([]strings.Builder, len(cols[0].entries))
+	x := 0
+	for j, col := range cols {
+		if j > 0 {
+			x += fullGap
+		}
+		for i, z := range col.entries {
+			help := z.binding.Key.Help()
+			cell := st.HelpKey.Width(col.keyW).Render(help.Key) + " " + st.HelpDesc.Render(help.Desc)
+			cellW := lipgloss.Width(cell)
+			if j > 0 {
+				lines[i].WriteString(strings.Repeat(" ", fullGap))
+			}
+			lines[i].WriteString(cell)
+			if j < len(cols)-1 {
+				lines[i].WriteString(strings.Repeat(" ", col.width-cellW))
+			}
+			z.x0, z.x1, z.y = x, min(x+cellW, w), i
+			k.zones = append(k.zones, z)
+		}
+		x += col.width
+	}
+	out := make([]string, len(lines))
+	for i := range lines {
+		out[i] = ansi.Truncate(lines[i].String(), w, "…")
+	}
+	return strings.Join(out, "\n")
 }
 
 func (k *KeyHelp) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
@@ -139,4 +243,56 @@ func (k *KeyHelp) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 		}
 	}
 	return false, nil
+}
+
+// helpPopup lists the help entries fullscreen; enter or a click runs one.
+type helpPopup struct {
+	key  key.Binding
+	list *List[zone]
+}
+
+// [helpPopup] implements [kit.Container]
+var _ kit.Container = (*helpPopup)(nil)
+
+// [helpPopup] implements [kit.Keyed]
+var _ kit.Keyed = (*helpPopup)(nil)
+
+// [helpPopup] implements [kit.Titled]
+var _ kit.Titled = (*helpPopup)(nil)
+
+func newHelpPopup(groups []kit.HelpGroup, toggle key.Binding) *helpPopup {
+	entries := flatten(groups)
+	keyW := 0
+	for _, z := range entries {
+		keyW = max(keyW, lipgloss.Width(z.binding.Key.Help().Key))
+	}
+	label := func(z zone) string {
+		help := z.binding.Key.Help()
+		return help.Key + strings.Repeat(" ", keyW-lipgloss.Width(help.Key)+1) + help.Desc
+	}
+	run := func(c *kit.Ctx, zs []zone) tea.Cmd {
+		c.Close()
+		if len(zs) == 0 {
+			return nil
+		}
+		return zs[0].group.Run(zs[0].binding)
+	}
+	return &helpPopup{key: toggle, list: NewList(entries, label, run)}
+}
+
+func (p *helpPopup) Title() string               { return keys.Help().Help().Desc }
+func (p *helpPopup) Children() []kit.Component   { return []kit.Component{p.list} }
+func (p *helpPopup) FocusedChild() kit.Component { return p.list }
+
+func (p *helpPopup) Bindings(c *kit.Ctx) []kit.Binding {
+	closeHelp := func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }
+	return []kit.Binding{
+		{Key: keys.Close(), Do: closeHelp},
+		{Key: p.key, Do: closeHelp},
+	}
+}
+
+func (p *helpPopup) Render(c *kit.Ctx, w, h int) string {
+	title := c.Theme().Title.Render(p.Title())
+	return title + "\n" + c.RenderAt(p.list, 0, 1, w, max(0, h-1))
 }
