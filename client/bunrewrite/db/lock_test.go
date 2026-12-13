@@ -55,7 +55,7 @@ func TestLock_ExpiredLockIsTakenOver(t *testing.T) {
 	if _, err := crashed.NewCreateTable().Model((*lockRow)(nil)).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := crashed.NewInsert().Model(&lockRow{ID: 1, Owner: "crashed", ExpiresAt: time.Now().Add(-time.Second).Unix()}).Exec(ctx); err != nil {
+	if _, err := crashed.NewInsert().Model(&lockRow{ID: 1, Owner: "crashed", ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := crashed.Close(); err != nil {
