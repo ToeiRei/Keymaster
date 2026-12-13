@@ -227,6 +227,10 @@ func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId cl
 	return result, nil
 }
 
+// Note: the expiry rule is also in bunrewrite.isExpired, in the SQL of
+// bunrewrite (expires_at > now) and in ui/tui; at expires == now the Go
+// checks call a key active, the SQL expired.
+//
 // publicKeyActive reports whether a public key is currently valid: a zero
 // ExpiresAt never expires, and the expired flag bypasses the check entirely.
 func publicKeyActive(publicKey client.PublicKey, expired bool) bool {
@@ -447,21 +451,7 @@ func (c *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) 
 			return fmt.Errorf("link not found: account %v, public key %v", ch.AccountId, ch.PublicKeyId)
 		}
 	}
-	for _, ch := range changes {
-		var err error
-		switch ch.Kind {
-		case client.LinkCreate:
-			_, err = c.CreateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
-		case client.LinkUpdate:
-			_, err = c.UpdateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
-		default:
-			err = c.DeleteLink(ctx, ch.AccountId, ch.PublicKeyId)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	return client.ApplyLinkChanges(ctx, c, changes)
 }
 
 // --- Deploy & Verify ---

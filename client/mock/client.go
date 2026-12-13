@@ -538,21 +538,7 @@ func (m *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) 
 		if err := client.CheckLinkChanges(changes); err != nil {
 			return err
 		}
-		for _, ch := range changes {
-			var err error
-			switch ch.Kind {
-			case client.LinkCreate:
-				_, err = m.CreateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
-			case client.LinkUpdate:
-				_, err = m.UpdateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
-			default:
-				err = m.DeleteLink(ctx, ch.AccountId, ch.PublicKeyId)
-			}
-			if err != nil {
-				return err
-			}
-		}
-		return nil
+		return client.ApplyLinkChanges(ctx, m, changes)
 	} else if m.BaseClient != nil {
 		return m.BaseClient.ChangeLinks(ctx, changes...)
 	}

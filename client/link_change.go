@@ -5,6 +5,7 @@
 package client
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -52,6 +53,26 @@ func CheckLinkChanges(changes []LinkChange) error {
 			return i18n.NewError("errors.client.link_change_duplicate", ch.AccountId, ch.PublicKeyId)
 		}
 		seen[ch.Pair()] = true
+	}
+	return nil
+}
+
+// ApplyLinkChanges runs the changes one by one through CreateLink, UpdateLink
+// and DeleteLink of cl and stops at the first error.
+func ApplyLinkChanges(ctx context.Context, cl Client, changes []LinkChange) error {
+	for _, ch := range changes {
+		var err error
+		switch ch.Kind {
+		case LinkCreate:
+			_, err = cl.CreateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
+		case LinkUpdate:
+			_, err = cl.UpdateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
+		case LinkDelete:
+			err = cl.DeleteLink(ctx, ch.AccountId, ch.PublicKeyId)
+		}
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }

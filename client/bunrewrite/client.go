@@ -194,6 +194,10 @@ func auditOrigin() (hostname, username string, err error) {
 
 // isExpired reports whether an expiry is still active at time now. A NULL/zero
 // expiry never expires.
+//
+// Note: the same rule is in the SQL of ListPublicKeysLinkedToAccount
+// (expires_at > now), in testui.publicKeyActive and in ui/tui. At
+// expires == now this calls the link active, the SQL expired.
 func isExpired(expiresAt sql.NullTime, now time.Time) bool {
 	return expiresAt.Valid && now.After(expiresAt.Time)
 }
