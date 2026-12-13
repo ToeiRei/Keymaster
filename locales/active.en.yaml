@@ -598,6 +598,7 @@ errors.connector.onboarding_restore: "the new key could not log in and the origi
 errors.connector.generate_key: "failed to generate a key for the account: %v"
 errors.connector.unknown_key_type: "unknown key type %q, choose one of: %s"
 errors.connector.key_type_unsupported: "the host runs OpenSSH %s, which cannot accept %s keys (they need OpenSSH %s or later); nothing was changed on the host"
+errors.connector.key_type_not_listed: "the host does not name %s keys among the public key algorithms it accepts (it names: %s); nothing was changed on the host"
 errors.connector.drift: "the authorized_keys on the host is not what was written"
 errors.connector.parse_private_key: "failed to parse private key from secret: %v"
 errors.connector.missing_private_key: "a private key is required"
@@ -674,6 +675,8 @@ connector.ssh.hostkey.unknown.question: "%s is not known yet.\nHost key fingerpr
 connector.ssh.hostkey.mismatch.question: "HOST KEY OF %s CHANGED!\nThe host now presents: %s\nThis could be a man-in-the-middle attack."
 connector.ssh.hostkey.once: "Connect once"
 connector.ssh.hostkey.trust: "Trust and remember"
+connector.ssh.keytype.unlisted.question: "%s does not name %s keys among the public key algorithms it accepts.\nIt names: %s\nSome servers accept more than they name. If the new key cannot log in, the previous authorized_keys is restored."
+connector.ssh.keytype.unlisted.try: "Try it anyway"
 connector.mock.secret.succeed: "Succeed (true/false)"
 
 # --- Audit log action labels (display-only; stored action codes are unchanged) ---

@@ -17,10 +17,12 @@ import (
 )
 
 // stubRotation wires a fake old-key connection and a verifier connection. The
-// verifier reads what the old connection wrote unless verifyErr is set.
+// verifier reads what the old connection wrote unless verifyErr is set. The
+// target names no accepted algorithms unless a test stubs that after this.
 func stubRotation(t *testing.T, original string, verifyErr error) *fakeSSHDeployer {
 	t.Helper()
 	old := &fakeSSHDeployer{remote: []byte(original)}
+	stubSigAlgs(t, nil, nil)
 
 	oldNewDeployer, oldAuth := newDeployer, newAuthDeployer
 	t.Cleanup(func() { newDeployer, newAuthDeployer = oldNewDeployer, oldAuth })
