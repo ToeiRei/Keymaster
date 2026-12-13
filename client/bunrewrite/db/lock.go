@@ -57,7 +57,8 @@ func dbNowMs(bunDB *bun.DB) (bun.Safe, error) {
 	case dialect.PG:
 		return "CAST(EXTRACT(EPOCH FROM clock_timestamp()) * 1000 AS BIGINT)", nil
 	case dialect.MySQL:
-		return "CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS SIGNED)", nil
+		// UNIX_TIMESTAMP(NOW()) would go through the session time zone
+		return "TIMESTAMPDIFF(MICROSECOND, '1970-01-01', UTC_TIMESTAMP(6)) DIV 1000", nil
 	default:
 		return "", fmt.Errorf("unsupported database dialect: %s", bunDB.Dialect().Name())
 	}
@@ -117,7 +118,7 @@ func acquireLock(ctx context.Context, bunDB *bun.DB) (lock context.Context, rele
 	}, nil
 }
 
-// keepLock extends the lock every lockTTL/3 until ctx ends; a failed
+// keepLock extends the lock every lockTTL/6 until ctx ends; a failed
 // extension is retried on the next tick. It calls lose when the lock is owned
 // by someone else, or lockTTL/3 before it may expire, which leaves that long
 // for statements in flight. The expiry is measured from before the last
@@ -129,7 +130,7 @@ func keepLock(ctx context.Context, lose context.CancelCauseFunc, bunDB *bun.DB, 
 		lose(canceledError{fmt.Errorf("%w: not extended for %s", ErrLockLost, stopAfter)})
 	})
 	defer expire.Stop()
-	ticker := time.NewTicker(lockTTL / 3)
+	ticker := time.NewTicker(lockTTL / 6)
 	defer ticker.Stop()
 	for {
 		select {
@@ -207,7 +208,8 @@ func (h lockHook) tx(ctx context.Context) *lockTx {
 }
 
 func (h lockHook) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
-	if h.tx(ctx) != nil {
+	// a transaction begun in another's context still gets its own lockTx
+	if event.QueryTemplate != "BEGIN" && h.tx(ctx) != nil {
 		return ctx
 	}
 	if h.lock.Err() != nil {

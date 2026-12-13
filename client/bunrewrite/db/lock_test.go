@@ -221,3 +221,23 @@ func TestLock_ReleaseStopsTx(t *testing.T) {
 		t.Fatalf("commit after release: got %v, want errLockReleased", err)
 	}
 }
+
+func TestLock_TxBegunInAnothersContextKeepsItAlive(t *testing.T) {
+	ctx := context.Background()
+	bunDB, _, closeDB := openWithTable(t)
+	defer func() { _ = closeDB(ctx) }()
+
+	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, inner bun.Tx) error {
+			_, err := inner.NewSelect().Table("t").Count(ctx)
+			return err
+		}); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO t VALUES (1)")
+		return err
+	})
+	if err != nil {
+		t.Fatalf("outer tx after an inner one: %v", err)
+	}
+}
