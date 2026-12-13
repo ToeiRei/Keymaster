@@ -26,6 +26,7 @@ type Tags struct {
 	chips       widget.Chips[string]
 	input       textinput.Model
 	styles      *theme.Styles
+	disabled    bool
 	onChips     bool
 }
 
@@ -106,7 +107,7 @@ func (t *Tags) NaturalWidth() int {
 		w++
 	}
 	w += len(tagsPrompt) + t.inputWidth() + 1
-	return max(t.LabelWidth(), w, 24)
+	return max(t.TextWidth(), w, 24)
 }
 
 // enter adds the typed text as a chip; an empty input moves on.
@@ -215,18 +216,15 @@ func (t *Tags) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 }
 
 func (t *Tags) Render(c *kit.Ctx, w, h int) string {
-	if st := c.Theme(); st != t.styles {
-		t.styles = st
-		t.input.SetStyles(inputStyles(st))
+	if st, off := c.Theme(), c.Disabled(); st != t.styles || off != t.disabled {
+		t.styles, t.disabled = st, off
+		t.input.SetStyles(inputStyles(st, off))
 	}
 	cw := max(1, w-len(tagsPrompt))
 	t.input.Placeholder = str(t.placeholder)
 	t.input.SetWidth(max(1, min(t.inputWidth(), cw-1)))
 	view := t.chips.View(c, cw, c.Focused() && t.onChips, t.input.View())
-	prompt := c.Theme().Muted
-	if c.Focused() {
-		prompt = c.Theme().SelectedParent
-	}
+	prompt := LookOf(c).Decor
 	indent := strings.Repeat(" ", len(tagsPrompt))
 	return t.Frame(c, w, prompt.Render(tagsPrompt)+strings.ReplaceAll(view, "\n", "\n"+indent))
 }

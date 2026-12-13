@@ -242,7 +242,7 @@ func (t *Template[T]) Reset()          { t.clear() }
 func (t *Template[T]) Focusable() bool { return !t.Disabled }
 
 func (t *Template[T]) NaturalWidth() int {
-	return max(t.LabelWidth(), len(templatePrompt)+len(t.cells)+1)
+	return max(t.TextWidth(), len(templatePrompt)+len(t.cells)+1)
 }
 
 // nextSlot is the first slot at or after i, or len(cells).
@@ -509,23 +509,16 @@ func (t *Template[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd)
 }
 
 func (t *Template[T]) Render(c *kit.Ctx, w, h int) string {
-	st := c.Theme()
+	l := LookOf(c)
 	focused := c.Focused()
-	text, prompt := st.Muted, st.Muted
-	if focused {
-		text, prompt = st.Text, st.SelectedParent
-	}
 	cells := t.shown(focused)
 	ph := t.placeholderRunes()
 	empty := t.Empty()
 	var b strings.Builder
-	b.WriteString(prompt.Render(templatePrompt))
+	b.WriteString(l.Decor.Render(templatePrompt))
 	for i := range cells {
 		r, muted := t.glyph(cells, i, ph, empty, focused)
-		style := text
-		if muted {
-			style = st.Muted
-		}
+		style := l.ValueOr(muted)
 		if focused && i == t.cursor {
 			style = style.Reverse(true)
 		}

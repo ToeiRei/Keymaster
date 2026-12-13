@@ -56,7 +56,7 @@ func (s *Select[T]) SetValue(v any)    { s.selectValue(v) }
 func (s *Select[T]) Reset()            { s.sel = -1 }
 func (s *Select[T]) Focusable() bool   { return !s.Disabled && len(s.options) > 0 }
 func (s *Select[T]) Empty() bool       { return s.empty() }
-func (s *Select[T]) NaturalWidth() int { return max(s.LabelWidth(), s.widest(s.placeholder)+4) }
+func (s *Select[T]) NaturalWidth() int { return max(s.TextWidth(), s.widest(s.placeholder)+4) }
 
 // open shows the options in a popup, the cursor on the selected one.
 func (s *Select[T]) open(c *kit.Ctx) tea.Cmd {
@@ -91,14 +91,7 @@ func (s *Select[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 }
 
 func (s *Select[T]) Render(c *kit.Ctx, w, h int) string {
-	st := c.Theme()
-	brackets, text := st.Muted, st.Muted
-	if c.Focused() {
-		brackets, text = st.SelectedParent, st.Text.Bold(true)
-	}
-	if s.Empty() {
-		text = st.Muted
-	}
+	l := LookOf(c)
 	value := ansi.Truncate(s.text(s.placeholder), max(0, w-4), "…")
-	return s.Frame(c, w, brackets.Render("[ ")+text.Render(value)+brackets.Render(" ]"))
+	return s.Frame(c, w, l.Decor.Render("[ ")+l.ValueOr(s.Empty()).Render(value)+l.Decor.Render(" ]"))
 }

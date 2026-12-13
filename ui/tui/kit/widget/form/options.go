@@ -108,15 +108,11 @@ func optionText[T any](format func(T) string, v T) string {
 	return format(v)
 }
 
-// optionStyle is the style of an option: muted unless the element is
-// focused, the one under the cursor highlighted.
+// optionStyle is the style of an option: the one under the cursor of a
+// focused element highlighted.
 func optionStyle(c *kit.Ctx, cursor bool) lipgloss.Style {
-	st := c.Theme()
-	switch {
-	case !c.Focused():
-		return st.Muted
-	case cursor:
-		return st.SelectedParent.Bold(true)
+	if cursor && c.Focused() && !c.Disabled() {
+		return c.Theme().SelectedParent.Bold(true)
 	}
-	return st.Text
+	return LookOf(c).Value
 }

@@ -54,7 +54,7 @@ func (r *Rating) SetValue(v any) {
 
 func (r *Rating) Reset()            { r.stars = 0 }
 func (r *Rating) Focusable() bool   { return !r.Disabled }
-func (r *Rating) NaturalWidth() int { return max(r.LabelWidth(), 7) }
+func (r *Rating) NaturalWidth() int { return max(r.TextWidth(), 7) }
 
 func (r *Rating) set(c *kit.Ctx, n int) tea.Cmd {
 	n = min(max(n, 1), 5)
@@ -84,10 +84,7 @@ func (r *Rating) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 }
 
 func (r *Rating) Render(c *kit.Ctx, w, h int) string {
-	style := c.Theme().Muted
-	if c.Focused() {
-		style = c.Theme().Text
-	}
+	style := form.LookOf(c).Value
 	stars := strings.Repeat("★ ", r.stars) + strings.Repeat("☆ ", 5-r.stars)
 	return r.Frame(c, w, style.Render(ansi.Truncate(stars, w, "…")))
 }

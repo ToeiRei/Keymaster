@@ -96,7 +96,7 @@ func (e *Chips[T]) NaturalWidth() int {
 	case w == 0:
 		w = ansi.StringWidth(str(e.placeholder))
 	}
-	return max(e.LabelWidth(), w)
+	return max(e.TextWidth(), w)
 }
 
 // plus reports whether [+] has the focus within the element.
@@ -224,12 +224,14 @@ func (e *Chips[T]) Render(c *kit.Ctx, w, h int) string {
 func (e *Chips[T]) tail(c *kit.Ctx, w int) string {
 	st := c.Theme()
 	switch {
+	case e.addFn != nil && c.Disabled():
+		return st.ButtonDisabled.Render(e.plusText())
 	case e.addFn != nil && c.Focused() && e.plus():
 		return st.ButtonFocused.Render(e.plusText())
 	case e.addFn != nil:
 		return st.Button.Render(e.plusText())
 	case len(e.chips.Items) == 0:
-		return st.Muted.Render(ansi.Truncate(str(e.placeholder), w, "…"))
+		return LookOf(c).Placeholder.Render(ansi.Truncate(str(e.placeholder), w, "…"))
 	}
 	return ""
 }

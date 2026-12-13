@@ -21,7 +21,7 @@ A **`Palette`** is a set of semantic colors for one background brightness:
 | Token                                 | Used for                                     |
 | ------------------------------------- | -------------------------------------------- |
 | `Text`                                | normal text                                  |
-| `Muted`                               | secondary text, unfocused inputs and buttons |
+| `Muted`                               | secondary text, placeholders, decoration     |
 | `Accent`                              | selection background, focused prompts        |
 | `AccentText`                          | text on an `Accent` background               |
 | `Success`, `Warning`, `Error`, `Info` | status colors                                |
@@ -38,7 +38,7 @@ A **`Theme`** has a name and two palettes, `Light` and `Dark`.
 | Style                                 | Derived as                             | Typical use                                         |
 | ------------------------------------- | -------------------------------------- | --------------------------------------------------- |
 | `Text`                                | fg `Text`                              | body text                                           |
-| `Muted`                               | fg `Muted`                             | hints, disabled, unfocused                          |
+| `Muted`                               | fg `Muted`                             | hints, placeholders, brackets and prompts           |
 | `Bold`                                | bold                                   | emphasis                                            |
 | `Title`                               | bold                                   | headings, table header                              |
 | `SectionTitle`                        | fg `Info`, bold                        | section headings                                    |
@@ -48,7 +48,7 @@ A **`Theme`** has a name and two palettes, `Light` and `Dark`.
 | `SelectedParent`                      | fg `Accent`                            | cursor row while unfocused, focused labels, spinner |
 | `Button`                              | fg `Text`                              | unfocused button                                    |
 | `ButtonFocused`                       | fg `AccentText` on bg `Accent`, bold   | focused button                                      |
-| `ButtonDisabled`                      | fg `Muted`, faint                      | disabled button                                     |
+| `ButtonDisabled`                      | fg `Muted`, faint                      | disabled buttons and form elements                  |
 | `Frame`                               | normal border in `Border`, padding 0/1 | popup frame                                         |
 | `Rule`                                | border style in `Border`               | separators                                          |
 | `Dim`                                 | fg `Dim`                               | layers below a modal popup                          |
