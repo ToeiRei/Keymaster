@@ -23,13 +23,14 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Open resolves the SQL driver for dbType, opens a connection to dsn, applies
-// the embedded schema migrations, and returns a bun database with the client's
-// models registered.
-func Open(dbType, dsn string) (*bun.DB, error) {
+// Open resolves the SQL driver for dbType, opens a connection to dsn, takes
+// the database lock, applies the embedded schema migrations, and returns a bun
+// database with the client's models registered. closeDB releases the lock and
+// closes the database.
+func Open(dbType, dsn string) (bunDB *bun.DB, closeDB func(context.Context) error, err error) {
 	driver, dialect, err := resolveDriver(dbType)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if driver == "sqlite" && strings.Contains(dsn, ":memory:") {
@@ -51,7 +52,7 @@ func Open(dbType, dsn string) (*bun.DB, error) {
 
 	conn, err := sql.Open(driver, dsn)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open database: %w", err)
+		return nil, nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
 	// SQLite in-memory databases live per-connection; pin the pool to a single
@@ -61,16 +62,24 @@ func Open(dbType, dsn string) (*bun.DB, error) {
 		conn.SetMaxIdleConns(1)
 	}
 
-	bunDB := bun.NewDB(conn, dialect)
+	bunDB = bun.NewDB(conn, dialect)
+	ctx := context.Background()
+	release, err := acquireLock(ctx, bunDB)
+	if err != nil {
+		return nil, nil, errors.Join(err, bunDB.Close())
+	}
+	closeDB = func(ctx context.Context) error {
+		return errors.Join(release(ctx), bunDB.Close())
+	}
 
 	// register the links junction so account<->public_key m2m relations resolve
 	bunDB.RegisterModel((*LinkModel)(nil))
 
-	if err := runMigrations(context.Background(), conn, bunDB, dbType); err != nil {
-		return nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, bunDB.Close()))
+	if err := runMigrations(ctx, conn, bunDB, dbType); err != nil {
+		return nil, nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, closeDB(ctx)))
 	}
 
-	return bunDB, nil
+	return bunDB, closeDB, nil
 }
 
 // resolveDriver maps a configured database type to its database/sql driver name

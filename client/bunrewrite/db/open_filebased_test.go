@@ -198,22 +198,22 @@ func TestOpen_FileBackedLegacyStages(t *testing.T) {
 				t.Fatalf("close seed connection: %v", err)
 			}
 
-			bunDB, err := Open("sqlite", path)
+			bunDB, closeDB, err := Open("sqlite", path)
 			if err != nil {
 				t.Fatalf("Open: %v", err)
 			}
 			assertBridgedCorrectly(t, bunDB)
-			if err := bunDB.Close(); err != nil {
+			if err := closeDB(context.Background()); err != nil {
 				t.Fatalf("close bunDB: %v", err)
 			}
 
 			// simulate an app restart against the same on-disk file
-			bunDB2, err := Open("sqlite", path)
+			bunDB2, closeDB2, err := Open("sqlite", path)
 			if err != nil {
 				t.Fatalf("second Open (restart): %v", err)
 			}
 			defer func() {
-				if err := bunDB2.Close(); err != nil {
+				if err := closeDB2(context.Background()); err != nil {
 					t.Errorf("close bunDB2: %v", err)
 				}
 			}()
@@ -260,9 +260,9 @@ func TestOpen_RejectsUnknownAppliedMigrations(t *testing.T) {
 				t.Fatalf("close seed connection: %v", err)
 			}
 
-			opened, err := Open("sqlite", path)
+			_, closeDB, err := Open("sqlite", path)
 			if err == nil {
-				_ = opened.Close()
+				_ = closeDB(ctx)
 				t.Fatal("Open succeeded with an unknown migration")
 			}
 			if !strings.Contains(err.Error(), tc.unknown) || !strings.Contains(err.Error(), "upgrade Keymaster") {

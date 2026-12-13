@@ -45,24 +45,21 @@ type Client struct {
 	origin auditOrigin
 	// onboarding is shared with transaction-bound copies.
 	onboarding *onboardingSessions
-	db         *bun.DB
-	operations *db.OperationLock
+	// closeDB releases the database lock and closes the database; nil on
+	// transaction-bound copies.
+	closeDB func(context.Context) error
 }
 
 // *[Client] implements [client.Client]
 var _ client.Client = (*Client)(nil)
 
 func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Client, error) {
-	dbBun, err := db.Open(config.Database.Type, config.Database.Dsn)
+	dbBun, closeDB, err := db.Open(config.Database.Type, config.Database.Dsn)
 	if err != nil {
 		return nil, err
 	}
 
-	operations, err := db.NewOperationLock(context.Background(), dbBun)
-	if err != nil {
-		return nil, errors.Join(err, dbBun.Close())
-	}
-	return &Client{config, logger, dbBun, referer, readAuditOrigin(), newOnboardingSessions(), dbBun, operations}, nil
+	return &Client{config, logger, dbBun, referer, readAuditOrigin(), newOnboardingSessions(), closeDB}, nil
 }
 
 func NewDefaultBunClient(logger *log.Logger, referer string) (*Client, error) {
@@ -73,21 +70,16 @@ func NewDefaultBunClient(logger *log.Logger, referer string) (*Client, error) {
 }
 
 func (c *Client) Close(ctx context.Context) error {
-	if dbBun, ok := c.bun.(*bun.DB); ok {
-		return dbBun.Close()
+	if c.closeDB == nil {
+		// transaction-scoped client: nothing to close.
+		return nil
 	}
-	// transaction-scoped client: nothing to close.
-	return nil
+	return c.closeDB(ctx)
 }
 
-func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) (err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.origin, c.onboarding, c.db, c.operations})
+		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.origin, c.onboarding, nil})
 	})
 }
 
@@ -237,12 +229,7 @@ func modelToClientPublicKey(publicKeyModel db.PublicKeyModel) client.PublicKey {
 	return publicKey
 }
 
-func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (_ client.PublicKey, err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return client.PublicKey{}, err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
 	// Parse the key to extract algorithm and key data.
 	alg, data, _, _, err := sshkey.Parse(key)
 	if err != nil {
@@ -381,12 +368,7 @@ func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId cl
 	}), nil
 }
 
-func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (_ client.PublicKey, err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return client.PublicKey{}, err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
 	publicKeyModel := db.PublicKeyModel{
 		ID:          int(id),
 		Comment:     comment,
@@ -396,7 +378,7 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 	}
 
 	var updated client.PublicKey
-	err = c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		res, err := tx.NewUpdate().
 			Model(&publicKeyModel).
 			Column("comment", "description", "is_global", "expires_at").
@@ -439,12 +421,7 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 	return updated, nil
 }
 
-func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId) (err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId) error {
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// SQLite does not enforce the links foreign keys, so cascade explicitly.
 		if _, err := tx.NewDelete().
@@ -518,12 +495,7 @@ func serializeSecret(connectorKey string, values map[string]string) (string, err
 	return secret.Serialize()
 }
 
-func (c *Client) CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (_ client.Account, err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return client.Account{}, err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
 	serializedSecret, err := serializeSecret(connectorKey, connectorSecret)
 	if err != nil {
 		return client.Account{}, err
@@ -748,12 +720,7 @@ func (c *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId 
 	return c.GetAccounts(ctx, accountIds...)
 }
 
-func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (_ client.Account, err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return client.Account{}, err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
 	serializedSecret, err := serializeSecret(connectorKey, connectorSecret)
 	if err != nil {
 		return client.Account{}, err
@@ -805,15 +772,10 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 	return modelToClientAccount(accountModel)
 }
 
-func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, active bool) (_ client.Account, err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return client.Account{}, err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, active bool) (client.Account, error) {
 	accountModel := db.AccountModel{ID: int(id)}
 
-	err = c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		res, err := tx.NewUpdate().
 			Model((*db.AccountModel)(nil)).
 			Set("is_active = ?", active).
@@ -846,12 +808,7 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 	return modelToClientAccount(accountModel)
 }
 
-func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) (err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) error {
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// SQLite does not enforce the links foreign keys, so cascade explicitly.
 		if _, err := tx.NewDelete().
@@ -917,19 +874,14 @@ func modelToClientLink(linkModel db.LinkModel) client.Link {
 	return link
 }
 
-func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (_ client.Link, err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return client.Link{}, err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
 	linkModel := db.LinkModel{
 		AccountId:   int(accountId),
 		PublicKeyId: int(publicKeyId),
 		ExpiresAt:   nullTime(expiresAt),
 	}
 
-	err = c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().
 			Model(&linkModel).
 			Exec(ctx); err != nil {
@@ -1008,19 +960,14 @@ func filterLinkModels(linkModels []*db.LinkModel, expired bool) []client.Link {
 	)
 }
 
-func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (_ client.Link, err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return client.Link{}, err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
 	linkModel := db.LinkModel{
 		AccountId:   int(accountId),
 		PublicKeyId: int(publicKeyId),
 		ExpiresAt:   nullTime(expiresAt),
 	}
 
-	err = c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// account_id and public_key_id form the primary key, so only expiry is mutable.
 		res, err := tx.NewUpdate().
 			Model(&linkModel).
@@ -1049,12 +996,7 @@ func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, pub
 	return modelToClientLink(linkModel), nil
 }
 
-func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) (err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) error {
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		res, err := tx.NewDelete().
 			Model((*db.LinkModel)(nil)).
@@ -1210,12 +1152,7 @@ type accountProgressUpdate struct {
 // The per-account operations run concurrently and each writes its own audit
 // entry through c.bun, so this must be called on a pooled *bun.DB client, never
 // on a transaction-bound one (a bun.Tx is not safe for concurrent use).
-func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connector) connectorOperation, action string, userRequester connector.UserRequester, progress chan<- client.ProgressAccounts, concurrent int, accountIds ...client.AccountId) (err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connector) connectorOperation, action string, userRequester connector.UserRequester, progress chan<- client.ProgressAccounts, concurrent int, accountIds ...client.AccountId) error {
 	accounts, err := c.GetAccounts(ctx, accountIds...)
 	if err != nil {
 		return err
@@ -1476,12 +1413,7 @@ func (c *Client) ConnectorSecretFields(connectorKey string) ([]client.SecretFiel
 	return con.SecretFields(), nil
 }
 
-func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) (err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error {
 	account, err := c.GetAccount(ctx, id)
 	if err != nil {
 		return err

@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/toeirei/keymaster/v2/client/bunrewrite/db/legacymigrate"
 	"github.com/toeirei/keymaster/v2/client/bunrewrite/db/migrations"
@@ -21,44 +20,13 @@ import (
 // runMigrations brings conn/bunDB up to date using the Go-based migrator,
 // bridging a pre-existing legacy (SQL-file) database into the new system
 // exactly once.
-func runMigrations(ctx context.Context, conn *sql.DB, bunDB *bun.DB, dbType string) (err error) {
-	lock, err := NewOperationLock(ctx, bunDB)
-	if err != nil {
-		return err
-	}
-	release, err := lock.Acquire(ctx, true)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		err = errors.Join(err, release(releaseCtx))
-	}()
-
+func runMigrations(ctx context.Context, conn *sql.DB, bunDB *bun.DB, dbType string) error {
 	migrator := migrate.NewMigrator(bunDB, migrations.Migrations, migrate.WithMarkAppliedOnSuccess(true))
 
 	if err := migrator.Init(ctx); err != nil {
 		return fmt.Errorf("initializing migrator: %w", err)
 	}
 
-	if err := CheckMigrationCompatibility(ctx, bunDB); err != nil {
-		return err
-	}
-
-	if err := bridgeLegacySchema(ctx, conn, bunDB, migrator, dbType); err != nil {
-		return fmt.Errorf("bridging legacy schema: %w", err)
-	}
-
-	if _, err := migrator.Migrate(ctx); err != nil {
-		return fmt.Errorf("applying migrations: %w", err)
-	}
-	return nil
-}
-
-// CheckMigrationCompatibility rejects migrations unknown to this client.
-func CheckMigrationCompatibility(ctx context.Context, bunDB *bun.DB) error {
-	migrator := migrate.NewMigrator(bunDB, migrations.Migrations)
 	missing, err := migrator.MissingMigrations(ctx)
 	if err != nil {
 		return fmt.Errorf("checking database migration compatibility: %w", err)
@@ -72,6 +40,13 @@ func CheckMigrationCompatibility(ctx context.Context, bunDB *bun.DB) error {
 		return fmt.Errorf("database has migrations unknown to this Keymaster version: %v; upgrade Keymaster to a version compatible with the database", names)
 	}
 
+	if err := bridgeLegacySchema(ctx, conn, bunDB, migrator, dbType); err != nil {
+		return fmt.Errorf("bridging legacy schema: %w", err)
+	}
+
+	if _, err := migrator.Migrate(ctx); err != nil {
+		return fmt.Errorf("applying migrations: %w", err)
+	}
 	return nil
 }
 

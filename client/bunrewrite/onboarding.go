@@ -185,12 +185,7 @@ func (c *Client) CancelOnboarding(id client.OnboardingId) {
 	c.onboarding.cancel(id)
 }
 
-func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (_ client.Account, err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return client.Account{}, err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
 	entry, ok := c.onboarding.take(id)
 	if !ok {
 		return client.Account{}, i18n.NewError("errors.client.onboarding_not_found")
@@ -269,6 +264,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 
 	var secret connector.Secret
 	var cache connector.Cache
+	var err error
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
 		secret, cache, err = entry.session.Complete(ctx, records, 0, connectorProgress)
 	})
