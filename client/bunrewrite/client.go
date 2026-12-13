@@ -51,7 +51,7 @@ type Client struct {
 // *[Client] implements [client.Client]
 var _ client.Client = (*Client)(nil)
 
-// logOperation records an API call's outcome without logging inputs or error text.
+// logOperation records an API call's outcome without sensitive inputs or error text.
 func logOperation(ctx context.Context, operation string, attrs ...any) func(error) {
 	logger := slog.With("operation", operation).With(attrs...)
 	logger.InfoContext(ctx, "operation started")
