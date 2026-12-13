@@ -341,16 +341,19 @@ func parseServerSigAlgs(payload []byte) ([]string, error) {
 }
 
 // listsKeyType tells whether a server-sig-algs list settles if the target
-// accepts wanted. RFC 8308 section 3.1 warns of servers that do not name
-// everything they accept, so a list settles nothing if it leaves out the
-// algorithm the current login just succeeded with, or if it names RSA
-// signatures only, as OpenSSH 7.2 to 7.4 do whatever else they accept.
+// accepts wanted. RFC 8308 section 3.1 warns of early implementations that do
+// not name everything they accept, so a list settles nothing if it names RSA
+// signatures only, or if it leaves out the algorithm the current login just
+// succeeded with. authenticatedWith is empty if that algorithm is not known.
 func listsKeyType(algs []string, authenticatedWith, wanted string) (settled, accepted bool) {
 	rsaOnly := !slices.ContainsFunc(algs, func(algo string) bool {
 		return algo != ssh.KeyAlgoRSASHA256 && algo != ssh.KeyAlgoRSASHA512
 	})
-	if rsaOnly || authenticatedWith == "" {
+	if rsaOnly {
 		return false, false
+	}
+	if authenticatedWith == "" {
+		return true, slices.Contains(algs, wanted)
 	}
 	// An RSA key is listed under the signature algorithms it can be used with.
 	proven := []string{authenticatedWith}

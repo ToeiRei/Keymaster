@@ -162,7 +162,7 @@ func TestListsKeyType(t *testing.T) {
 		// RFC 8308 section 3.1: some servers do not name all they accept.
 		"list without the algorithm that logged in": {[]string{ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512}, ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA384, false, false},
 		"RSA signatures only, RSA key logged in":    {[]string{ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512}, ssh.KeyAlgoRSA, ssh.KeyAlgoED25519, false, false},
-		"login through the agent":                   {openSSH, "", mldsa, false, false},
+		"login algorithm not known":                 {openSSH, "", mldsa, true, false},
 	} {
 		if settled, accepted := listsKeyType(tc.algs, tc.authenticatedWith, tc.wanted); settled != tc.settled || accepted != tc.accepted {
 			t.Errorf("%s: settled %v, accepted %v, want %v, %v", name, settled, accepted, tc.settled, tc.accepted)

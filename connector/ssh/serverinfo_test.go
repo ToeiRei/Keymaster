@@ -23,36 +23,6 @@ func stubNow(t *testing.T, at time.Time) {
 	t.Cleanup(func() { now = old })
 }
 
-func TestOpenSSHVersion(t *testing.T) {
-	for _, tc := range []struct {
-		serverVersion string
-		want          string
-	}{
-		{"SSH-2.0-OpenSSH_10.6", "10.6"},
-		{"SSH-2.0-OpenSSH_7.2p2 Ubuntu-4ubuntu2.10", "7.2"},
-		{"SSH-2.0-OpenSSH_6.6.1p1 Ubuntu-2ubuntu2.13", "6.6"},
-		{"SSH-1.99-OpenSSH_5.3", "5.3"},
-		{"SSH-2.0-OpenSSH_for_Windows_9.5", "9.5"},
-		// other software and anything that does not parse is not judged
-		{"SSH-2.0-dropbear_2022.83", ""},
-		{"SSH-2.0-Cisco-1.25", ""},
-		{"SSH-2.0-OpenSSH_", ""},
-		{"SSH-2.0-OpenSSH_10", ""},
-		{"SSH-2.0-OpenSSH_x.6", ""},
-		{"SSH-2.0-OpenSSH_99999.1", ""},
-		{"OpenSSH_10.6", ""},
-		{"", ""},
-	} {
-		got := ""
-		if release, ok := openSSHVersion(tc.serverVersion); ok {
-			got = release.String()
-		}
-		if got != tc.want {
-			t.Errorf("openSSHVersion(%q) = %q, want %q", tc.serverVersion, got, tc.want)
-		}
-	}
-}
-
 // The identification string comes from the remote host and ends up in a
 // terminal, so nothing but the printable form RFC 4253 prescribes may pass.
 func TestCleanServerVersion(t *testing.T) {
@@ -163,8 +133,11 @@ func TestDeployVerify_RecordWhatTheTargetReported(t *testing.T) {
 	}
 }
 
+// The host's own list decides whether a key type is accepted, whatever
+// software it runs and whatever release it reports. A host that does not say
+// is only tried if the user decides so.
 func TestRotateKey_StopsBeforeWritingWhenTheServerRefusesTheType(t *testing.T) {
-	const tooOld, notListed = "errors.connector.key_type_unsupported", "errors.connector.key_type_not_listed"
+	const unknown, notListed = "errors.connector.key_type_unknown", "errors.connector.key_type_not_listed"
 	classic := []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoRSASHA256}
 	postQuantum := append([]string{"ssh-mldsa44-ed25519"}, classic...)
 	for _, tc := range []struct {
@@ -176,29 +149,19 @@ func TestRotateKey_StopsBeforeWritingWhenTheServerRefusesTheType(t *testing.T) {
 		keyType       string
 		refusal       string
 	}{
-		// without a list of accepted algorithms the OpenSSH release decides
-		{"post-quantum on OpenSSH 7.2", "SSH-2.0-OpenSSH_7.2p2 Ubuntu-4ubuntu2.10", nil, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", tooOld},
-		{"post-quantum on OpenSSH 10.3", "SSH-2.0-OpenSSH_10.3", nil, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", tooOld},
-		{"Ed25519 on OpenSSH 5.3 reached through the agent", "SSH-2.0-OpenSSH_5.3", nil, nil, "", "", tooOld},
-		// 10.4 and 10.5 only know ssh-mldsa44-ed25519@openssh.com.
-		{"post-quantum on OpenSSH 10.5", "SSH-2.0-OpenSSH_10.5", nil, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", tooOld},
-		{"post-quantum on OpenSSH 10.6", "SSH-2.0-OpenSSH_10.6", nil, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", ""},
-		{"P-384 on OpenSSH 7.2", "SSH-2.0-OpenSSH_7.2p2", nil, nil, ssh.KeyAlgoED25519, "ecdsa-p384", ""},
-		{"probe failed on OpenSSH 10.3", "SSH-2.0-OpenSSH_10.3", nil, errors.New("connection reset"), ssh.KeyAlgoED25519, "mldsa44-ed25519", tooOld},
-		// other server software and a missing version are not judged
-		{"post-quantum on Dropbear without a list", "SSH-2.0-dropbear_2022.83", nil, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", ""},
-		{"post-quantum without a version", "", nil, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", ""},
-		// a login with the type outweighs what the version suggests
-		{"same type that just logged in", "SSH-2.0-OpenSSH_5.3", nil, nil, ssh.KeyAlgoED25519, "", ""},
-		// the list of accepted algorithms decides for any server software
 		{"post-quantum on Dropbear that names its algorithms", "SSH-2.0-dropbear_2026.91", classic, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", notListed},
 		{"P-384 on Dropbear that names its algorithms", "SSH-2.0-dropbear_2026.91", classic, nil, ssh.KeyAlgoED25519, "ecdsa-p384", ""},
-		// and outweighs the release: PKIX-SSH reports the OpenSSH it derives from
+		// PKIX-SSH reports the OpenSSH it derives from, which knows the type
 		{"post-quantum on PKIX-SSH", "SSH-2.0-PKIX_SSH[20.1] OpenSSH_10.6p2", classic, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", notListed},
-		{"post-quantum named by an older OpenSSH", "SSH-2.0-OpenSSH_10.5", postQuantum, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", ""},
-		// a list that leaves out the algorithm that just logged in settles nothing
-		{"incomplete list on OpenSSH 10.6", "SSH-2.0-OpenSSH_10.6", []string{ssh.KeyAlgoRSASHA256}, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", ""},
-		{"incomplete list on OpenSSH 10.3", "SSH-2.0-OpenSSH_10.3", []string{ssh.KeyAlgoRSASHA256}, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", tooOld},
+		{"post-quantum named by a host with an old version", "SSH-2.0-OpenSSH_7.2", postQuantum, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", ""},
+		// a login with the type needs no list
+		{"same type that just logged in", "SSH-2.0-OpenSSH_5.3", nil, nil, ssh.KeyAlgoED25519, "", ""},
+		// a host that does not say is not tried with no one to ask
+		{"no list", "SSH-2.0-OpenSSH_10.6", nil, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", unknown},
+		{"no list and no version", "", nil, nil, ssh.KeyAlgoED25519, "ecdsa-p384", unknown},
+		{"probe failed", "SSH-2.0-OpenSSH_10.6", nil, errors.New("connection reset"), ssh.KeyAlgoED25519, "mldsa44-ed25519", unknown},
+		{"list without the algorithm that logged in", "SSH-2.0-OpenSSH_10.6", []string{ssh.KeyAlgoRSASHA256, ssh.KeyAlgoECDSA256}, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", unknown},
+		{"RSA signatures only", "SSH-2.0-OpenSSH_7.4", []string{ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512}, nil, ssh.KeyAlgoED25519, "ecdsa-p384", unknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data, _ := rotationFixture(t)
@@ -231,26 +194,38 @@ func TestRotateKey_StopsBeforeWritingWhenTheServerRefusesTheType(t *testing.T) {
 		})
 	}
 
-	// RFC 8308 lets a client try what a list leaves out, so the user may.
-	t.Run("the user is asked about a type the list leaves out", func(t *testing.T) {
+	t.Run("the user decides about a host that does not say", func(t *testing.T) {
 		target := connector.ConnectionData{User: "root", Host: "host.example", Port: 22}
 		for _, tc := range []struct {
-			choice int
-			writes int
-		}{{0, 1}, {-1, 0}} {
+			sigAlgs []string
+			choice  int
+			asked   int
+			writes  int
+		}{
+			{nil, 0, 1, 1},
+			{nil, -1, 1, 0},
+			// a list that leaves the type out is an answer, not a question
+			{classic, 0, 0, 0},
+		} {
 			data, _ := rotationFixture(t)
 			old := stubRotation(t, "# original\n", nil)
-			old.serverVersion, old.authKeyType = "SSH-2.0-Twisted_26.10.0", ssh.KeyAlgoED25519
-			stubSigAlgs(t, []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256}, nil)
+			old.serverVersion, old.authKeyType = "SSH-2.0-tinyssh_noversion", ssh.KeyAlgoED25519
+			stubSigAlgs(t, tc.sigAlgs, nil)
 			requester := &fakeUserRequester{choice: tc.choice}
 
-			_, _, err := (&Connector{}).RotateKey(context.Background(), data, target, "ecdsa-p384", requester, make(chan connector.Progress, 32))
+			_, _, err := (&Connector{}).RotateKey(context.Background(), data, target, "mldsa44-ed25519", requester, make(chan connector.Progress, 32))
 
-			if len(requester.asked) != 1 || len(requester.asked[0].choices) != 1 || !strings.Contains(requester.asked[0].question.String(), "ecdsa-p384") {
-				t.Fatalf("choice %d: asked %+v, want one question about the key type with one choice", tc.choice, requester.asked)
+			if len(requester.asked) != tc.asked {
+				t.Fatalf("lists %v, choice %d: asked %d times, want %d", tc.sigAlgs, tc.choice, len(requester.asked), tc.asked)
+			}
+			if tc.asked == 1 {
+				question := requester.asked[0].question.String()
+				if len(requester.asked[0].choices) != 1 || !strings.Contains(question, "mldsa44-ed25519") || !strings.Contains(question, "SSH-2.0-tinyssh_noversion") {
+					t.Fatalf("question %q with %d choices, want the key type, the server and one choice", question, len(requester.asked[0].choices))
+				}
 			}
 			if (err == nil) != (tc.writes > 0) || old.writes != tc.writes {
-				t.Errorf("choice %d: %d writes, error %v, want %d writes", tc.choice, old.writes, err, tc.writes)
+				t.Errorf("list %v, choice %d: %d writes, error %v, want %d writes", tc.sigAlgs, tc.choice, old.writes, err, tc.writes)
 			}
 		}
 	})

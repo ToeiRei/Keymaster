@@ -269,13 +269,12 @@ Keymaster cannot generate, such as RSA, is replaced by Ed25519.
 
 Before it changes anything on the host, `rotate-key` asks the host which
 public key algorithms it accepts (`server-sig-algs`, RFC 8308). This works
-with any SSH server that sends the list, not only OpenSSH. If the list leaves
-out the new key type, Keymaster asks whether to try it anyway, because some
-servers accept more than they name; with no one to ask, the rotation stops
-there. A host that sends no list is judged by its OpenSSH release, if it
-reports one that is too old for the key type. Any other host is tried: if it
-does not accept the new type, the previous `authorized_keys` is restored and
-the old key stays in use.
+with any SSH server that sends the list and does not depend on the version the
+host reports. If the list leaves out the new key type, the rotation stops
+there. If the host sends no list, or one that is plainly incomplete, Keymaster
+asks whether to try the key type; with no one to ask, the rotation stops. A
+try is safe: if the host does not accept the new type, the previous
+`authorized_keys` is restored and the old key stays in use.
 
 With every deploy, audit, rotation and onboarding Keymaster records with the
 account what the host said about itself: the server's identification string

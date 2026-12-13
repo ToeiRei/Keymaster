@@ -597,7 +597,7 @@ errors.connector.onboarding_verify: "the new key could not log in, the original 
 errors.connector.onboarding_restore: "the new key could not log in and the original authorized_keys could not be restored: %v (restore error: %v)"
 errors.connector.generate_key: "failed to generate a key for the account: %v"
 errors.connector.unknown_key_type: "unknown key type %q, choose one of: %s"
-errors.connector.key_type_unsupported: "the host runs OpenSSH %s, which cannot accept %s keys (they need OpenSSH %s or later); nothing was changed on the host"
+errors.connector.key_type_unknown: "the host does not say which public key algorithms it accepts and %s keys were not tried; nothing was changed on the host"
 errors.connector.key_type_not_listed: "the host does not name %s keys among the public key algorithms it accepts (it names: %s); nothing was changed on the host"
 errors.connector.drift: "the authorized_keys on the host is not what was written"
 errors.connector.parse_private_key: "failed to parse private key from secret: %v"
@@ -675,8 +675,8 @@ connector.ssh.hostkey.unknown.question: "%s is not known yet.\nHost key fingerpr
 connector.ssh.hostkey.mismatch.question: "HOST KEY OF %s CHANGED!\nThe host now presents: %s\nThis could be a man-in-the-middle attack."
 connector.ssh.hostkey.once: "Connect once"
 connector.ssh.hostkey.trust: "Trust and remember"
-connector.ssh.keytype.unlisted.question: "%s does not name %s keys among the public key algorithms it accepts.\nIt names: %s\nSome servers accept more than they name. If the new key cannot log in, the previous authorized_keys is restored."
-connector.ssh.keytype.unlisted.try: "Try it anyway"
+connector.ssh.keytype.unknown.question: "%s does not say which public key algorithms it accepts, so Keymaster cannot tell whether it takes %s keys.\nKeymaster can try: it adds the new key and logs in with it. If the host refuses the key, the host counts a failed login, which can delay or block this address, and the previous authorized_keys is restored.\nTrying is your decision and your own responsibility."
+connector.ssh.keytype.unknown.try: "Try it"
 connector.mock.secret.succeed: "Succeed (true/false)"
 
 # --- Audit log action labels (display-only; stored action codes are unchanged) ---

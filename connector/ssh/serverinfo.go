@@ -3,12 +3,11 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // This file records what a target said about itself the last time Keymaster
-// logged in, and tells from it which key types the target cannot accept.
+// logged in.
 package ssh
 
 import (
 	"encoding/json"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -109,68 +108,4 @@ func cleanKeyType(name string) string {
 		}
 	}
 	return name
-}
-
-// openSSHRelease is a major and minor OpenSSH version, such as 10.6.
-type openSSHRelease struct {
-	major, minor int
-}
-
-func (r openSSHRelease) String() string {
-	return strconv.Itoa(r.major) + "." + strconv.Itoa(r.minor)
-}
-
-// before reports whether r was released before other.
-func (r openSSHRelease) before(other openSSHRelease) bool {
-	return r.major < other.major || r.major == other.major && r.minor < other.minor
-}
-
-// openSSHVersion reads the OpenSSH release out of a server identification
-// string such as "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13". ok is false for any
-// other server software and for a string that does not parse.
-func openSSHVersion(serverVersion string) (release openSSHRelease, ok bool) {
-	parts := strings.SplitN(serverVersion, "-", 3)
-	if len(parts) != 3 || parts[0] != "SSH" {
-		return openSSHRelease{}, false
-	}
-	software, _, _ := strings.Cut(parts[2], " ")
-	number, found := strings.CutPrefix(software, "OpenSSH_for_Windows_")
-	if !found {
-		number, found = strings.CutPrefix(software, "OpenSSH_")
-	}
-	if !found {
-		return openSSHRelease{}, false
-	}
-	major, rest, ok := leadingNumber(number)
-	if !ok || !strings.HasPrefix(rest, ".") {
-		return openSSHRelease{}, false
-	}
-	minor, _, ok := leadingNumber(rest[1:])
-	if !ok {
-		return openSSHRelease{}, false
-	}
-	return openSSHRelease{major, minor}, true
-}
-
-// leadingNumber splits the decimal number str starts with from the rest. ok is
-// false if str does not start with a digit or the number is implausibly long.
-func leadingNumber(str string) (number int, rest string, ok bool) {
-	end := 0
-	for end < len(str) && str[end] >= '0' && str[end] <= '9' {
-		end++
-	}
-	if end == 0 || end > 4 {
-		return 0, str, false
-	}
-	number, err := strconv.Atoi(str[:end])
-	return number, str[end:], err == nil
-}
-
-// tooOldFor reports whether the server is an OpenSSH release too old to accept
-// key type t, and which release it is. A server that is new enough may
-// still refuse t by configuration, and other server software is not judged at
-// all: both return false, and only a login can tell.
-func tooOldFor(serverVersion string, t keyType) (running openSSHRelease, tooOld bool) {
-	running, ok := openSSHVersion(serverVersion)
-	return running, ok && running.before(t.since)
 }
