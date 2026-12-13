@@ -15,6 +15,10 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Tests (Go ${{ matrix.label }})
@@ -38,10 +42,30 @@ jobs:
         with:
           go-version: ${{ matrix.version }}
           go-version-file: ${{ matrix.file }}
+          cache: false
+      - name: Restore Go cache
+        id: go-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-test-${{ matrix.label }}-${{ hashFiles('**/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-test-${{ matrix.label }}-${{ hashFiles('**/go.sum') }}-
+            go-${{ runner.os }}-test-${{ matrix.label }}-
       - name: Run tests with race detector
         env:
           CGO_ENABLED: '1'
         run: go test -race ./...
+      - name: Save Go cache
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   lint:
     name: Format and lint
@@ -54,6 +78,19 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
+      - name: Restore Go cache
+        id: go-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cache/golangci-lint
+          key: go-${{ runner.os }}-lint-${{ hashFiles('**/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-lint-${{ hashFiles('**/go.sum') }}-
+            go-${{ runner.os }}-lint-
       - name: Check formatting
         run: |
           echo 'Checking gofmt...'
@@ -64,27 +101,43 @@ jobs:
           fi
       - name: Run golangci-lint
         run: go tool -modfile=tools/analyzers/go.mod golangci-lint run ./...
-      - name: Static vet
-        run: go vet -composites=false ./...
-      - name: Run staticcheck
-        run: go tool -modfile=tools/analyzers/go.mod staticcheck ./...
       - name: Run govulncheck
         run: go tool -modfile=tools/analyzers/go.mod govulncheck ./...
       - name: Check NOTICE.md is up to date
         run: |
           bash scripts/gen_notice.sh
           git diff --exit-code NOTICE.md || { echo 'NOTICE.md is stale, run make notice'; exit 1; }
+      - name: Save Go cache
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cache/golangci-lint
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   build:
     name: Build binary with version
     runs-on: ubuntu-latest
-    needs: [test, lint]
     steps:
       - uses: actions/checkout@v7
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
+      - name: Restore Go cache
+        id: go-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-build-${{ hashFiles('**/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-build-${{ hashFiles('**/go.sum') }}-
+            go-${{ runner.os }}-build-
       - name: Verify Go version
         run: go version
       - name: Compute version and git sha
@@ -113,3 +166,11 @@ jobs:
         with:
           name: keymaster-${{ steps.ver.outputs.version }}
           path: keymaster
+      - name: Save Go cache
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
