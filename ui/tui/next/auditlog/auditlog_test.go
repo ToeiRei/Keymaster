@@ -29,6 +29,8 @@ type fakeLog struct {
 	n       int
 	windows []string
 	lists   int
+	// block holds windows past the first until the load is cancelled
+	block bool
 }
 
 func (f *fakeLog) add(n int) {
@@ -52,10 +54,16 @@ func (f *fakeLog) client() client.Client {
 			return []client.Account{{Id: 7, Username: "root", Host: "alpha", Port: 22}}, nil
 		},
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) { return nil, nil },
-		ListAuditLogs: func(_ context.Context, offset, limit int) ([]client.AuditLog, error) {
+		ListAuditLogs: func(ctx context.Context, offset, limit int) ([]client.AuditLog, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.windows = append(f.windows, fmt.Sprintf("%d+%d", offset, limit))
+			if f.block && offset > 0 {
+				f.mu.Unlock()
+				<-ctx.Done()
+				f.mu.Lock()
+				return nil, ctx.Err()
+			}
 			var logs []client.AuditLog
 			for i := offset; i < min(f.n, offset+limit); i++ {
 				logs = append(logs, entryAt(f.n-i))
@@ -179,5 +187,41 @@ func TestActivityOptions(t *testing.T) {
 	}
 	if !option(client.AuditNotable).Match(ok) {
 		t.Fatalf("a create is notable")
+	}
+}
+
+func TestLoadOlderSkipsAWindowOfKnownEntries(t *testing.T) {
+	f := &fakeLog{n: 600}
+	h, l := startList(t, f)
+	f.add(600) // the next window holds known and newer entries only
+	h.Press("o")
+	h.Settle()
+	checkIDs(t, l.Records(), 600, 1)
+	if windows, _ := f.asked(); !slices.Equal(windows, []string{"0+500", "500+500", "1000+500"}) {
+		t.Fatalf("windows %v", windows)
+	}
+}
+
+func TestLoadOlderCancelChangesNothing(t *testing.T) {
+	f := &fakeLog{n: 600, block: true}
+	h, l := startList(t, f)
+	h.Press("o")
+	if h.App.Layers() != 1 {
+		t.Fatalf("no progress popup:\n%s", screen(h))
+	}
+	h.Press("esc")
+	h.Settle()
+	if h.App.Layers() != 0 {
+		t.Fatalf("popup still open:\n%s", screen(h))
+	}
+	checkIDs(t, l.Records(), 600, 101)
+	// the reload still asks for the first window only
+	f.mu.Lock()
+	f.block = false
+	f.mu.Unlock()
+	h.Press("r")
+	h.Settle()
+	if windows, _ := f.asked(); windows[len(windows)-1] != "0+500" {
+		t.Fatalf("windows %v", windows)
 	}
 }
