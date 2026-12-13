@@ -62,16 +62,16 @@ func run() (err error) {
 			activeCount++
 		}
 	}
-	log.Printf("active accounts: %d", activeCount)
+	fmt.Printf("active accounts: %d\n", activeCount)
 	for _, account := range all {
 		if account.IsActive {
-			log.Printf("account: %+v", account)
+			fmt.Printf("account: %+v\n", account)
 		}
 	}
 
-	log.Printf("all accounts: %d", len(all))
+	fmt.Printf("all accounts: %d\n", len(all))
 	for _, account := range all {
-		log.Printf("all account: %+v", account)
+		fmt.Printf("all account: %+v\n", account)
 	}
 	return nil
 }
