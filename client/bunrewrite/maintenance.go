@@ -13,7 +13,6 @@ import (
 	"io"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
@@ -25,14 +24,16 @@ import (
 	"github.com/uptrace/bun/dialect"
 )
 
-// snapshotVersion is the format version written by ExportData.
+// snapshotVersion is the format version written by ExportData. Bump it when
+// the format changes without a migration; schema changes are told apart by
+// snapshot.Migration.
 const snapshotVersion = 2
 
 // snapshot is the JSON document exchanged by ExportData and ImportData.
 type snapshot struct {
 	Version    int                 `json:"version"`
 	ExportedAt time.Time           `json:"exported_at"`
-	Migrations []string            `json:"migrations"`
+	Migration  string              `json:"migration"`
 	PublicKeys []db.PublicKeyModel `json:"public_keys"`
 	Accounts   []db.AccountModel   `json:"accounts"`
 	Links      []db.LinkModel      `json:"links"`
@@ -161,13 +162,12 @@ func (c *Client) storeConnectorState(ctx context.Context, id client.AccountId, s
 
 // ExportData implements [client.Client].
 func (c *Client) ExportData(ctx context.Context, w io.Writer) error {
-	snap := snapshot{Version: snapshotVersion, ExportedAt: time.Now().UTC()}
-
-	var err error
-	snap.Migrations, err = backupDatabaseMigrations(ctx, c.bun)
-	if err != nil {
+	if err := backupDatabaseMigrations(ctx, c.bun); err != nil {
 		return err
 	}
+	registered := registeredBackupMigrations()
+	snap := snapshot{Version: snapshotVersion, ExportedAt: time.Now().UTC(), Migration: registered[len(registered)-1]}
+
 	if err := c.bun.NewSelect().Model(&snap.PublicKeys).Order("id").Scan(ctx); err != nil {
 		return err
 	}
@@ -196,23 +196,16 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 		return i18n.NewError("errors.client.backup_version", snap.Version)
 	}
 
-	registered := registeredBackupMigrations()
-	var unknown []string
-	for _, name := range snap.Migrations {
-		if !slices.Contains(registered, name) {
-			unknown = append(unknown, name)
-		}
-	}
-	if len(unknown) > 0 {
-		return i18n.NewError("errors.client.backup_schema_unknown", strings.Join(unknown, ", "))
-	}
-	if len(snap.Migrations) == 0 || len(snap.Migrations) > len(registered) ||
-		!slices.Equal(snap.Migrations, registered[:len(snap.Migrations)]) {
+	// migrations apply in order, so the latest one names the whole schema
+	if snap.Migration == "" {
 		return i18n.NewError("errors.client.backup_schema_invalid")
+	}
+	if !slices.Contains(registeredBackupMigrations(), snap.Migration) {
+		return i18n.NewError("errors.client.backup_schema_unknown", snap.Migration)
 	}
 
 	apply := func(ctx context.Context, idb bun.IDB) error {
-		if _, err := backupDatabaseMigrations(ctx, idb); err != nil {
+		if err := backupDatabaseMigrations(ctx, idb); err != nil {
 			return err
 		}
 		if full {
@@ -229,16 +222,16 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 
 // backupDatabaseMigrations reads the live migration state and rejects an
 // incomplete or incompatible schema before importing or exporting data.
-func backupDatabaseMigrations(ctx context.Context, idb bun.IDB) ([]string, error) {
+func backupDatabaseMigrations(ctx context.Context, idb bun.IDB) error {
 	var names []string
 	if err := idb.NewSelect().Table("bun_migrations").
 		Column("name").Order("name").Scan(ctx, &names); err != nil {
-		return nil, fmt.Errorf("reading database migrations: %w", err)
+		return fmt.Errorf("reading database migrations: %w", err)
 	}
 	if !slices.Equal(names, registeredBackupMigrations()) {
-		return nil, i18n.NewError("errors.client.backup_database_schema")
+		return i18n.NewError("errors.client.backup_database_schema")
 	}
-	return names, nil
+	return nil
 }
 
 func registeredBackupMigrations() []string {
