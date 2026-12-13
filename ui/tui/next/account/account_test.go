@@ -98,6 +98,10 @@ func (f *fake) client() client.Client {
 			}
 			return f.inspection, nil
 		},
+		CreateAccount: func(_ context.Context, user, host string, port int, _, connector string, secret map[string]string) (client.Account, error) {
+			f.record("create %s@%s:%d %s key=%s", user, host, port, connector, secret["private_key"])
+			return client.Account{Id: 9, Username: user, Host: host, Port: port, Connector: connector}, nil
+		},
 		NewBootstrapKey: func(context.Context, string) (client.BootstrapKey, error) {
 			f.record("bootstrap")
 			return client.BootstrapKey{[]byte("THROWAWAY"), "ssh-ed25519 AAAAboot keymaster"}, nil
@@ -321,5 +325,47 @@ func TestManualOnboardingKeepsBootstrapKeyForRetries(t *testing.T) {
 func press(h *kittest.Harness, k string, n int) {
 	for range n {
 		h.Press(k)
+	}
+}
+
+func TestAddLaterGeneratesLoginKey(t *testing.T) {
+	f := oneAccount()
+	h := start(t, f)
+	h.Press("a")
+	press(h, "down", 4) // later
+	h.Press("tab")
+	h.Type("gamma")
+	h.Press("ctrl+s")
+	h.Settle()
+	want := []string{"bootstrap", "create root@gamma:22 ssh key=THROWAWAY"}
+	if got := f.calls(); !slices.Equal(got, want) {
+		t.Fatalf("calls %v, want %v", got, want)
+	}
+	if s := screen(h); !strings.Contains(s, "ssh-ed25519 AAAAboot keymaster") || !strings.Contains(s, "dirty") {
+		t.Fatalf("login line not shown:\n%s", s)
+	}
+	h.Press("right")
+	h.Press("enter") // copy line
+	if f.copied != "ssh-ed25519 AAAAboot keymaster" {
+		t.Fatalf("copied %q", f.copied)
+	}
+}
+
+func TestAddLaterWithOwnLoginKey(t *testing.T) {
+	f := oneAccount()
+	h := start(t, f)
+	h.Press("a")
+	press(h, "down", 4)
+	h.Press("tab")
+	h.Type("gamma")
+	press(h, "tab", 4) // port, user, description, login key
+	h.Type("MY-PEM")
+	h.Press("ctrl+s")
+	h.Settle()
+	if got := f.calls(); !slices.Equal(got, []string{"create root@gamma:22 ssh key=MY-PEM"}) {
+		t.Fatalf("calls %v", got)
+	}
+	if s := screen(h); !strings.Contains(s, "stays dirty until the first deploy") || strings.Contains(s, "authorized_keys before") {
+		t.Fatalf("wrong confirmation:\n%s", s)
 	}
 }

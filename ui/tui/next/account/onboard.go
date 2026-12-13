@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -20,6 +21,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/run"
 )
 
@@ -34,6 +36,9 @@ const (
 	methodPassword method = "password"
 	methodKey      method = "key"
 	methodManual   method = "manual"
+	// methodLater adds the account without logging in; the first deploy
+	// takes the host over
+	methodLater method = "later"
 )
 
 type hostData struct {
@@ -45,6 +50,9 @@ type hostData struct {
 	Password    string `form:"password"`
 	PrivateKey  string `form:"private_key"`
 	Passphrase  string `form:"passphrase"`
+	// LoginKey is the key Keymaster keeps for methodLater
+	LoginKey        string `form:"login_key"`
+	LoginPassphrase string `form:"login_passphrase"`
 }
 
 // credentials are what InspectHost logs in with; it wipes them.
@@ -73,6 +81,8 @@ type onboarding struct {
 	password   *form.Text
 	privateKey *form.TextArea
 	passphrase *form.Text
+	loginKey   *form.TextArea
+	loginPass  *form.Text
 
 	// the throwaway key of the manual method, kept for retries
 	bootstrap *client.BootstrapKey
@@ -111,13 +121,16 @@ func (s *store) onboard(c *kit.Ctx) tea.Cmd {
 
 func newOnboarding(s *store, list *kit.Ctx) *onboarding {
 	p := &onboarding{s: s, list: list}
-	methods := []method{methodAgent, methodPassword, methodKey, methodManual}
+	methods := []method{methodAgent, methodPassword, methodKey, methodManual, methodLater}
 	p.method = form.NewRadio("method", i18n.Text("onboarding.method_title"), methods, func(m method) string {
 		return i18n.T("onboarding.method_" + string(m))
 	}).Vertical()
 	p.password = form.NewText("password", i18n.Text("onboarding.password_label")).Password()
 	p.privateKey = form.NewTextArea("private_key", i18n.Text("onboarding.private_key_label")).Lines(3, 8)
 	p.passphrase = form.NewText("passphrase", i18n.Text("onboarding.passphrase_label")).Password()
+	p.loginKey = form.NewTextArea("login_key", i18n.Text("onboarding.login_key_label")).Lines(3, 8).
+		Hint(i18n.Text("onboarding.later_hint"))
+	p.loginPass = form.NewText("login_passphrase", i18n.Text("onboarding.login_passphrase_label")).Password()
 	p.host = form.New[hostData](
 		p.method,
 		form.NewText("host", i18n.Text("account.form.host_label")).Placeholder(i18n.Text("account.form.host_placeholder")).Required(),
@@ -127,9 +140,11 @@ func newOnboarding(s *store, list *kit.Ctx) *onboarding {
 		p.password,
 		p.privateKey,
 		p.passphrase,
+		p.loginKey,
+		p.loginPass,
 		form.Row(
 			form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
-			form.NewButton(i18n.Text("onboarding.btn_connect"), form.Do(form.Submit), keys.Save()),
+			form.NewButton(i18n.Text("onboarding.btn_next"), form.Do(form.Submit), keys.Save()),
 		),
 	).
 		SetInitial(hostData{Method: methodAgent, Port: 22, User: "root"}).
@@ -148,6 +163,8 @@ func (p *onboarding) showCredentials() {
 	p.password.Hide(m != methodPassword)
 	p.privateKey.Hide(m != methodKey)
 	p.passphrase.Hide(m != methodKey)
+	p.loginKey.Hide(m != methodLater)
+	p.loginPass.Hide(m != methodLater)
 }
 
 func (p *onboarding) Title() string { return i18n.T("onboarding.title") }
@@ -197,7 +214,12 @@ func (p *onboarding) connect(d hostData, err error) tea.Cmd {
 		return nil
 	}
 	d.Host, d.User, d.Description = strings.TrimSpace(d.Host), strings.TrimSpace(d.User), strings.TrimSpace(d.Description)
-	if d.Method != methodManual {
+	switch d.Method {
+	case methodLater:
+		p.addLater(d)
+		return nil
+	case methodManual:
+	default:
 		p.inspect(d, d.credentials())
 		return nil
 	}
@@ -314,4 +336,59 @@ func (p *onboarding) finish(target string, selected []int) {
 		}
 		return nil
 	})
+}
+
+// addLater records the account without logging in. It is dirty until the
+// first deploy, which logs in with the login key; a generated one has to be
+// added to the host first, so its line is shown.
+func (p *onboarding) addLater(d hostData) {
+	c := p.self
+	secret := map[string]string{"private_key": d.LoginKey, "passphrase": d.LoginPassphrase}
+	line := ""
+	if strings.TrimSpace(d.LoginKey) == "" {
+		generated, err := p.s.cl.NewBootstrapKey(c.Context(), connectorKey)
+		if err != nil {
+			message.Open(c, message.Error, i18n.Text("onboarding.bootstrap_failed", err), nil)
+			return
+		}
+		secret["private_key"], line = string(generated.PrivateKey), generated.AuthorizedKey
+		clear(generated.PrivateKey)
+	}
+	type added struct {
+		account client.Account
+		err     error
+	}
+	work := func(ctx context.Context, _ progress.Report) added {
+		a, err := p.s.cl.CreateAccount(ctx, d.User, d.Host, d.Port, d.Description, connectorKey, secret)
+		return added{a, err}
+	}
+	progress.New(progress.Spinner, i18n.Text("onboarding.adding"), work).Open(c, func(r added) tea.Cmd {
+		if r.err != nil {
+			message.Open(c, message.Error, i18n.Text("onboarding.finish_failed", r.err), nil)
+			return nil
+		}
+		p.leave()
+		if line == "" {
+			message.Open(p.list, message.Success, i18n.Text("onboarding.added_later", r.account.String()), nil)
+		} else {
+			p.showLoginLine(r.account, d.target(), line)
+		}
+		return changed(p.list)
+	})
+}
+
+// showLoginLine shows the line the host needs before the first deploy.
+func (p *onboarding) showLoginLine(a client.Account, target, line string) {
+	copyLine := func() tea.Cmd {
+		if err := p.s.copy(line); err != nil {
+			message.Open(p.list, message.Error, i18n.Text("onboarding.copy_failed", err), nil)
+		} else {
+			message.Open(p.list, message.Info, i18n.Text("onboarding.line_copied"), nil)
+		}
+		return nil
+	}
+	choice.Open(p.list, i18n.Text("onboarding.added_later_key", a.String(), target, line),
+		choice.Choice{Label: i18n.Text("popup.ok"), Keys: []key.Binding{keys.Close()}},
+		choice.Choice{Label: i18n.Text("onboarding.btn_copy_line"), Do: copyLine},
+	)
 }
