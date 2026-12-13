@@ -21,8 +21,8 @@ type loggingSession struct {
 	file    io.Closer
 }
 
-func (s *loggingSession) configure(verbosity int, path, level string) error {
-	logger, console, file, err := logging.New(os.Stderr, verbosity, path, level)
+func (s *loggingSession) configure(verbosity int, path, level string, retentionDays int) error {
+	logger, console, file, err := logging.New(os.Stderr, verbosity, path, level, retentionDays)
 	if err != nil {
 		return err
 	}

@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	charmlog "github.com/charmbracelet/log"
 )
@@ -71,7 +72,10 @@ func (h *handler) WithGroup(name string) slog.Handler {
 
 // New creates a logger with independent console and JSON output levels.
 // The caller must close the returned file once logging is finished.
-func New(output io.Writer, verbosity int, path, level string) (*slog.Logger, *Console, io.Closer, error) {
+func New(output io.Writer, verbosity int, path, level string, retentionDays int) (*slog.Logger, *Console, io.Closer, error) {
+	if retentionDays < 0 {
+		return nil, nil, nil, fmt.Errorf("invalid log retention %d: must be non-negative", retentionDays)
+	}
 	var fileLevel slog.Level
 	if err := fileLevel.UnmarshalText([]byte(strings.ToUpper(level))); err != nil {
 		return nil, nil, nil, fmt.Errorf("invalid log level %q: %w", level, err)
@@ -92,7 +96,9 @@ func New(output io.Writer, verbosity int, path, level string) (*slog.Logger, *Co
 	h := &handler{console: console, screen: screen}
 	var closer io.Closer
 	if path != "" {
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+		f, err := newDailyWriter(path, retentionDays, time.Now, func(err error) {
+			_, _ = fmt.Fprintf(os.Stderr, "keymaster: log maintenance: %v\n", err)
+		})
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("open log file: %w", err)
 		}

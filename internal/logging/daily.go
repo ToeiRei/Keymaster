@@ -1,0 +1,264 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+package logging
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+const archiveMarker = "Keymaster operational log archive v1"
+
+type dailyWriter struct {
+	mu          sync.Mutex
+	path        string
+	lock        *os.File
+	retention   int
+	lastCleanup string
+	now         func() time.Time
+	report      func(error)
+}
+
+func newDailyWriter(path string, retention int, now func() time.Time, report func(error)) (*dailyWriter, error) {
+	if info, err := os.Lstat(path); err == nil && info.IsDir() {
+		return nil, fmt.Errorf("log path is a directory: %s", path)
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("inspect log path: %w", err)
+	}
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, fmt.Errorf("open log lock: %w", err)
+	}
+	w := &dailyWriter{path: path, lock: lock, retention: retention, now: now, report: report}
+	err = w.withLock(func() error {
+		w.maintain()
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+		if err != nil {
+			return err
+		}
+		return f.Close()
+	})
+	if err != nil {
+		return nil, errors.Join(err, lock.Close())
+	}
+	return w, nil
+}
+
+func (w *dailyWriter) withLock(fn func() error) (err error) {
+	if err := lockFile(w.lock); err != nil {
+		return fmt.Errorf("lock log file: %w", err)
+	}
+	defer func() {
+		if unlockErr := unlockFile(w.lock); unlockErr != nil {
+			err = errors.Join(err, fmt.Errorf("unlock log file: %w", unlockErr))
+		}
+	}()
+	return fn()
+}
+
+func (w *dailyWriter) Write(p []byte) (n int, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	err = w.withLock(func() error {
+		w.maintain()
+		f, openErr := os.OpenFile(w.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+		if openErr != nil {
+			return openErr
+		}
+		var writeErr error
+		n, writeErr = f.Write(p)
+		return errors.Join(writeErr, f.Close())
+	})
+	return n, err
+}
+
+func (w *dailyWriter) Close() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.lock.Close()
+}
+
+func (w *dailyWriter) maintain() {
+	now := w.now()
+	if err := w.rotate(now); err != nil {
+		w.report(fmt.Errorf("rotate log: %w", err))
+	}
+	today := now.Format(time.DateOnly)
+	if w.retention > 0 && w.lastCleanup != today {
+		if err := w.purge(now); err != nil {
+			w.report(fmt.Errorf("purge logs: %w", err))
+		} else {
+			w.lastCleanup = today
+		}
+	}
+}
+
+func (w *dailyWriter) archivePath(date string) string {
+	ext := filepath.Ext(w.path)
+	return strings.TrimSuffix(w.path, ext) + "-" + date + ext + ".gz"
+}
+
+func (w *dailyWriter) rotate(now time.Time) error {
+	info, err := os.Lstat(w.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("active log is not a regular file: %s", w.path)
+	}
+	date := info.ModTime().In(now.Location()).Format(time.DateOnly)
+	if info.Size() == 0 || date >= now.Format(time.DateOnly) {
+		return nil
+	}
+	archive := w.archivePath(date)
+	if _, err := os.Lstat(archive); err == nil {
+		return finishExistingArchive(w.path, archive)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return compressArchive(w.path, archive)
+}
+
+// compressArchive publishes a complete archive without overwriting an existing file.
+func compressArchive(active, archive string) (err error) {
+	src, err := os.Open(active)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if src != nil {
+			err = errors.Join(err, src.Close())
+		}
+	}()
+	tmp, err := os.CreateTemp(filepath.Dir(archive), ".keymaster-log-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() {
+		if removeErr := os.Remove(tmpName); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			err = errors.Join(err, removeErr)
+		}
+	}()
+	gz := gzip.NewWriter(tmp)
+	gz.Comment = archiveMarker
+	_, copyErr := io.Copy(gz, src)
+	zipErr := gz.Close()
+	syncErr := tmp.Sync()
+	closeErr := tmp.Close()
+	if err := errors.Join(copyErr, zipErr, syncErr, closeErr); err != nil {
+		return err
+	}
+	if err := src.Close(); err != nil {
+		return err
+	}
+	// The source must be closed before removal on Windows.
+	src = nil
+	if err := os.Link(tmpName, archive); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return finishExistingArchive(active, archive)
+		}
+		return err
+	}
+	return os.Remove(active)
+}
+
+// finishExistingArchive recovers when a complete archive was published before a crash.
+func finishExistingArchive(active, archive string) error {
+	info, err := os.Lstat(archive)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("archive already exists: %s", archive)
+	}
+	f, err := os.Open(archive)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return fmt.Errorf("archive already exists: %s", archive)
+	}
+	defer gz.Close()
+	if gz.Comment != archiveMarker {
+		return fmt.Errorf("archive already exists: %s", archive)
+	}
+	archivedHash := sha256.New()
+	if _, err := io.Copy(archivedHash, gz); err != nil {
+		return fmt.Errorf("read existing archive: %w", err)
+	}
+	src, err := os.Open(active)
+	if err != nil {
+		return err
+	}
+	activeHash := sha256.New()
+	_, copyErr := io.Copy(activeHash, src)
+	if err := errors.Join(copyErr, src.Close()); err != nil {
+		return err
+	}
+	if !bytes.Equal(archivedHash.Sum(nil), activeHash.Sum(nil)) {
+		return fmt.Errorf("archive already exists with different content: %s", archive)
+	}
+	return os.Remove(active)
+}
+
+func (w *dailyWriter) purge(now time.Time) error {
+	entries, err := os.ReadDir(filepath.Dir(w.path))
+	if err != nil {
+		return err
+	}
+	ext := filepath.Ext(w.path)
+	prefix := strings.TrimSuffix(filepath.Base(w.path), ext) + "-"
+	suffix := ext + ".gz"
+	cutoff := now.AddDate(0, 0, -w.retention).Format(time.DateOnly)
+	var result error
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.Type().IsRegular() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, suffix) {
+			continue
+		}
+		date := strings.TrimSuffix(strings.TrimPrefix(name, prefix), suffix)
+		if _, err := time.Parse(time.DateOnly, date); err != nil || date >= cutoff {
+			continue
+		}
+		path := filepath.Join(filepath.Dir(w.path), name)
+		owned, err := isOwnedArchive(path)
+		if err != nil {
+			result = errors.Join(result, err)
+			continue
+		}
+		if owned {
+			result = errors.Join(result, os.Remove(path))
+		}
+	}
+	return result
+}
+
+func isOwnedArchive(path string) (bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return false, f.Close()
+	}
+	owned := gz.Comment == archiveMarker
+	return owned, errors.Join(gz.Close(), f.Close())
+}

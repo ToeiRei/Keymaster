@@ -27,7 +27,7 @@ func TestConsoleLevels(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(string(rune('0'+tt.verbosity)), func(t *testing.T) {
 			var output bytes.Buffer
-			logger, _, _, err := New(&output, tt.verbosity, "", "info")
+			logger, _, _, err := New(&output, tt.verbosity, "", "info", 7)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -57,7 +57,7 @@ func contains(values []string, value string) bool {
 func TestFileAndConsoleAreIndependent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "keymaster.log")
 	var output bytes.Buffer
-	logger, console, file, err := New(&output, 0, path, "debug")
+	logger, console, file, err := New(&output, 0, path, "debug", 7)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,9 +97,12 @@ func TestInvalidConfiguration(t *testing.T) {
 		{"", "invalid"},
 		{t.TempDir(), slog.LevelInfo.String()},
 	} {
-		_, _, _, err := New(&bytes.Buffer{}, 0, tc.path, tc.level)
+		_, _, _, err := New(&bytes.Buffer{}, 0, tc.path, tc.level, 7)
 		if err == nil {
 			t.Fatalf("New(%q, %q) succeeded", tc.path, tc.level)
 		}
+	}
+	if _, _, _, err := New(&bytes.Buffer{}, 0, "", "info", -1); err == nil {
+		t.Fatal("negative retention was accepted")
 	}
 }

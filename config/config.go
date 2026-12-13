@@ -28,8 +28,9 @@ type Config struct {
 	DashboardAuditFilter string         `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 }
 type ConfigLogging struct {
-	Path  string `mapstructure:"path" yaml:"path"`
-	Level string `mapstructure:"level" yaml:"level"`
+	Path          string `mapstructure:"path" yaml:"path"`
+	Level         string `mapstructure:"level" yaml:"level"`
+	RetentionDays int    `mapstructure:"retention_days" yaml:"retention_days"`
 }
 type ConfigDatabase struct {
 	Type string `mapstructure:"type"`

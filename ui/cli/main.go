@@ -63,6 +63,7 @@ func setupServices(cmd *cobra.Command) error {
 		"database.dsn":           "./keymaster.db",
 		"logging.path":           "./keymaster.log",
 		"logging.level":          "info",
+		"logging.retention_days": 7,
 		"language":               "en",
 		"dashboard_audit_filter": "notable",
 	}
@@ -273,7 +274,7 @@ Running without a subcommand will launch the interactive TUI.`,
 		}
 		session := sessionFromContext(c.Context())
 		if session != nil {
-			if err := session.configure(verbose, "", "info"); err != nil {
+			if err := session.configure(verbose, "", "info", 0); err != nil {
 				return err
 			}
 		}
@@ -281,7 +282,7 @@ Running without a subcommand will launch the interactive TUI.`,
 			return err
 		}
 		if session != nil {
-			if err := session.configure(verbose, appConfig.Logging.Path, appConfig.Logging.Level); err != nil {
+			if err := session.configure(verbose, appConfig.Logging.Path, appConfig.Logging.Level, appConfig.Logging.RetentionDays); err != nil {
 				return fmt.Errorf("configure logging: %w", err)
 			}
 			slog.Info("command started", "command", c.CommandPath())
