@@ -47,7 +47,7 @@ go build ./... && go test ./ui/...
   more; the log has no retention), details resolved by `ui/tui/auditdisplay`
   (shared with v1), enter opens a scrolling entry popup.
 - `links`: the checkbox page and the shared link chips (`links.NewChips`,
-  `links.Sync`) of both forms.
+  `links.Changes`) of both forms.
 - The menu marks the page on display (`Menu.Current`) apart from the cursor.
   Enter on a page focuses it; `esc`/`←` on a base page returns to the menu;
   above the base page (crud edit) focus stays in the router.

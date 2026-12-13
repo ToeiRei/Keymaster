@@ -39,6 +39,9 @@ func TestRecordCountsMatchClient(t *testing.T) {
 		activeKeys, err3 := c.ListPublicKeysLinkedToAccount(ctx, record.account.Id, false)
 		allKeys, err4 := c.ListPublicKeysLinkedToAccount(ctx, record.account.Id, true)
 		isDirty, err5 := c.IsAccountDirty(ctx, record.account)
+		if err5 != nil {
+			t.Fatal(err5)
+		}
 		want := recordT{
 			record.account,
 			isDirty,
@@ -47,7 +50,6 @@ func TestRecordCountsMatchClient(t *testing.T) {
 			count(len(allLinks), err2),
 			count(len(allKeys), err4),
 		}
-		count(0, err5)
 		if !sameRecord(record, want) {
 			t.Errorf("%s: got %+v, want %+v", record.account.Host, counts(record), counts(want))
 		}

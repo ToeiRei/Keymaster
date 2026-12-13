@@ -200,6 +200,10 @@ func TestLoadOlderSkipsAWindowOfKnownEntries(t *testing.T) {
 	if windows, _ := f.asked(); !slices.Equal(windows, []string{"0+500", "500+500", "1000+500"}) {
 		t.Fatalf("windows %v", windows)
 	}
+	// a reload reaches as far as the window did, past the skipped one
+	h.Press("r")
+	h.Settle()
+	checkIDs(t, l.Records(), 1200, 1)
 }
 
 func TestLoadOlderCancelChangesNothing(t *testing.T) {
@@ -223,5 +227,28 @@ func TestLoadOlderCancelChangesNothing(t *testing.T) {
 	h.Settle()
 	if windows, _ := f.asked(); windows[len(windows)-1] != "0+500" {
 		t.Fatalf("windows %v", windows)
+	}
+}
+
+func TestLoadOlderDropsAWindowOfAnEarlierLoad(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeLog{n: 600}
+	s := &store{cl: f.client(), limit: window}
+	if _, err := s.list(ctx); err != nil {
+		t.Fatal(err)
+	}
+	records, reach, complete, err := s.older(ctx, s.loaded, *s.format)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := olderLoad{records, reach, complete, nil}
+	if _, err := s.list(ctx); err != nil { // a reload while the window was fetched
+		t.Fatal(err)
+	}
+	if s.applyOlder(1, o) || s.pending != nil || s.limit != window {
+		t.Fatalf("stale window applied: limit %d, %d pending", s.limit, len(s.pending))
+	}
+	if !s.applyOlder(2, o) || len(s.pending) != 600 || s.limit != 2*window {
+		t.Fatalf("current window not applied: limit %d, %d pending", s.limit, len(s.pending))
 	}
 }

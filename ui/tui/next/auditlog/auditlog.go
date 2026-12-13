@@ -98,17 +98,17 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	return records, nil
 }
 
-// older is loaded and the window after it. Entries added since then shift
-// the offset, so the window can start with known entries: ids fall, only
-// those below the oldest loaded one are new. A window of known entries only
-// is skipped.
-func (s *store) older(ctx context.Context, loaded []record, f auditdisplay.Formatter) (records []record, complete bool, err error) {
+// older is loaded and the window after it, and how many entries from the
+// newest on that reaches. Entries added since then shift the offset, so the
+// window can start with known entries: ids fall, only those below the oldest
+// loaded one are new. A window of known entries only is skipped.
+func (s *store) older(ctx context.Context, loaded []record, f auditdisplay.Formatter) (records []record, reach int, complete bool, err error) {
 	oldest := loaded[len(loaded)-1].entry.Id
 	records = slices.Clip(loaded)
 	for offset := len(loaded); ; {
 		logs, err := s.cl.ListAuditLogs(ctx, offset, window)
 		if err != nil {
-			return nil, false, err
+			return nil, 0, false, err
 		}
 		n := len(records)
 		for _, l := range logs {
@@ -118,7 +118,7 @@ func (s *store) older(ctx context.Context, loaded []record, f auditdisplay.Forma
 		}
 		complete := len(logs) < window
 		if len(records) > n || complete {
-			return records, complete, ctx.Err()
+			return records, offset + len(logs), complete, ctx.Err()
 		}
 		offset += len(logs)
 	}
@@ -127,6 +127,7 @@ func (s *store) older(ctx context.Context, loaded []record, f auditdisplay.Forma
 // olderLoad is what loadOlder's popup returns.
 type olderLoad struct {
 	records  []record
+	reach    int
 	complete bool
 	err      error
 }
@@ -143,8 +144,8 @@ func (s *store) loadOlder(c *kit.Ctx) tea.Cmd {
 		return nil
 	}
 	work := func(ctx context.Context, _ progress.Report) olderLoad {
-		records, complete, err := s.older(ctx, loaded, *format)
-		return olderLoad{records, complete, err}
+		records, reach, complete, err := s.older(ctx, loaded, *format)
+		return olderLoad{records, reach, complete, err}
 	}
 	progress.New(progress.Spinner, i18n.Text("auditlog.loading_older"), work).Cancellable().Open(c, func(o olderLoad) tea.Cmd {
 		if errors.Is(o.err, context.Canceled) {
@@ -154,17 +155,26 @@ func (s *store) loadOlder(c *kit.Ctx) tea.Cmd {
 			message.Open(c, message.Error, i18n.Text("crud.error_loading", i18n.Text("auditlog.entry_plural"), o.err.Error()), nil)
 			return nil
 		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.gen != gen {
+		if !s.applyOlder(gen, o) {
 			return nil
 		}
-		// a full reload keeps the grown size
-		s.limit += window
-		s.complete, s.loaded, s.pending = o.complete, o.records, o.records
 		return crud.Reload(c)
 	})
 	return nil
+}
+
+// applyOlder hands the older entries of o, fetched for the full load gen, to
+// the next load; it is false when another full load came in between.
+func (s *store) applyOlder(gen int, o olderLoad) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.gen != gen {
+		return false
+	}
+	// a full reload grows by a window, and reaches as far as this one did
+	s.limit = max(s.limit+window, o.reach)
+	s.complete, s.loaded, s.pending = o.complete, o.records, o.records
+	return true
 }
 
 func columns() []widget.Column[record] {
