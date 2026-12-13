@@ -101,14 +101,18 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
+	allLinks, err := s.cl.ListLinks(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	linksByAccount := make(map[client.AccountId][]client.Link)
+	for _, link := range allLinks {
+		linksByAccount[link.AccountId] = append(linksByAccount[link.AccountId], link)
+	}
 	ks := newKeySet(pks, time.Now())
 	records := make([]record, len(accounts))
 	for i, a := range accounts {
-		ls, err := s.cl.ListLinksForAccount(ctx, a.Id, true)
-		if err != nil {
-			return nil, err
-		}
-		records[i] = s.record(a, ls, ks)
+		records[i] = s.record(a, linksByAccount[a.Id], ks)
 		records[i].dirty = slices.ContainsFunc(dirty, func(d client.Account) bool { return d.Id == a.Id })
 	}
 	return records, nil

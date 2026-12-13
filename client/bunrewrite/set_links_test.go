@@ -70,8 +70,15 @@ func seedLinkTargets(t *testing.T, c *Client, accounts, keys int) {
 	for i := range ks {
 		ks[i] = db.PublicKeyModel{ID: i + 1, Algorithm: "ssh-ed25519", Data: "AAAA" + strconv.Itoa(i+1), Comment: "key" + strconv.Itoa(i+1)}
 	}
-	for _, models := range []any{&as, &ks} {
-		if _, err := c.bun.NewInsert().Model(models).Exec(ctx); err != nil {
+	var models []any
+	if accounts > 0 {
+		models = append(models, &as)
+	}
+	if keys > 0 {
+		models = append(models, &ks)
+	}
+	for _, model := range models {
+		if _, err := c.bun.NewInsert().Model(model).Exec(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,6 +128,66 @@ func createLinks(t *testing.T, c client.Client, links ...client.Link) {
 		if _, err := c.CreateLink(context.Background(), l.AccountId, l.PublicKeyId, l.ExpiresAt); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestListLinks(t *testing.T) {
+	ctx := context.Background()
+	c, rec := newLinkClient(t, 33, 1)
+
+	got, err := c.ListLinks(ctx, true)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("empty ListLinks = %v, %v", got, err)
+	}
+	if queries := rec.take(); len(queries) != 1 {
+		t.Fatalf("empty ListLinks ran %d queries: %v", len(queries), queries)
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	want := make([]client.Link, 33)
+	for i := range want {
+		expires := time.Time{}
+		switch i {
+		case 0:
+			expires = now.Add(-time.Hour)
+		case 1:
+			expires = now.Add(time.Hour)
+		}
+		want[i] = link(i+1, 1, expires)
+		if _, err := c.CreateLink(ctx, want[i].AccountId, want[i].PublicKeyId, expires); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec.take()
+
+	for _, expired := range []bool{false, true} {
+		expected := want
+		if !expired {
+			expected = want[1:]
+		}
+		got, err := c.ListLinks(ctx, expired)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if queries := rec.take(); len(queries) != 1 {
+			t.Fatalf("ListLinks(%v) ran %d queries: %v", expired, len(queries), queries)
+		}
+		if len(got) != len(expected) {
+			t.Fatalf("ListLinks(%v) returned %d links, want %d", expired, len(got), len(expected))
+		}
+		for _, expectedLink := range expected {
+			if !slices.ContainsFunc(got, func(l client.Link) bool {
+				return sameLinks([]client.Link{l}, []client.Link{expectedLink})
+			}) {
+				t.Errorf("ListLinks(%v) missing link %+v", expired, expectedLink)
+			}
+		}
+	}
+
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := c.ListLinks(cancelled, true); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ListLinks with canceled context: got %v, want context.Canceled", err)
 	}
 }
 

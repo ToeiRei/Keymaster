@@ -70,6 +70,8 @@ type Client interface {
 
 	GetLink(ctx context.Context, accountId AccountId, publicKeyId PublicKeyId) (Link, error)
 
+	// ListLinks returns all links, including expired links when expired is true.
+	ListLinks(ctx context.Context, expired bool) ([]Link, error)
 	ListLinksForAccount(ctx context.Context, accountId AccountId, expired bool) ([]Link, error)
 	ListLinksForPublicKey(ctx context.Context, publicKeyId PublicKeyId, expired bool) ([]Link, error)
 

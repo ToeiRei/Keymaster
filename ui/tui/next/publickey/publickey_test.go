@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -35,6 +36,17 @@ type fake struct {
 	log      []string
 }
 
+func TestListLinksError(t *testing.T) {
+	want := errors.New("list links failed")
+	base := (&fake{}).client()
+	cl := mock.NewClient(mock.WitchBaseClient(base), mock.WitchOverwrites(mock.ClientOverwrites{
+		ListLinks: func(context.Context, bool) ([]client.Link, error) { return nil, want },
+	}))
+	if _, err := (&store{cl: cl}).list(context.Background()); !errors.Is(err, want) {
+		t.Fatalf("list error = %v, want %v", err, want)
+	}
+}
+
 func (f *fake) record(format string, args ...any) {
 	f.log = append(f.log, fmt.Sprintf(format, args...))
 }
@@ -48,6 +60,11 @@ func (f *fake) client() client.Client {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			return slices.Clone(f.keys), nil
+		},
+		ListLinks: func(context.Context, bool) ([]client.Link, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return slices.Clone(f.links), nil
 		},
 		CreatePublicKey: func(_ context.Context, key, comment, description string, global bool, expires time.Time) (client.PublicKey, error) {
 			f.mu.Lock()

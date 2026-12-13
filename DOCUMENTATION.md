@@ -62,8 +62,10 @@ supported; see [database migration](#backups-restore-and-database-migration).
 
 At startup, Keymaster refuses databases containing applied migrations unknown
 to that client. Upgrade the client to a compatible version before connecting.
-When sharing a database, stop older instances before upgrading its schema: the
-startup check does not protect an instance that is already running.
+Maintenance operations wait for active writes and block new writes until they
+finish. Participating clients also recheck schema compatibility before writing.
+Stop older instances before upgrading: versions without this coordination do
+not honor the lock.
 
 Use `--config <file>` to select a configuration file. Without it, Keymaster
 looks for the user configuration, then the system configuration, then
@@ -317,6 +319,21 @@ before restoring them. Version 1 backups have no migration metadata and
 cannot be verified or restored. Upgrade the source installation and create a
 new backup instead. Import and export also require the live database's
 migrations to match the running client.
+
+Backups, restores, schema migrations, and database maintenance run exclusively
+with respect to participating writes, including ongoing deploys and rotations.
+Locks do not expire. If a client crashes during an operation, stop **all**
+Keymaster clients and verify that no operation is still running before manually
+clearing stale registrations in the affected database:
+
+```sql
+UPDATE keymaster_operation_gate SET owner = '' WHERE id = 1;
+DELETE FROM keymaster_operation_writers;
+```
+
+Never clear registrations while any client is still working. A crash during a
+migration or remote operation may also require investigation or recovery before
+restarting Keymaster.
 
 To migrate the configured database to a separate PostgreSQL database:
 

@@ -45,7 +45,7 @@ func TestCountsMatchClient(t *testing.T) {
 	}
 }
 
-// TestQueries pins the calls: the list reads the links once per account,
+// TestQueries pins the calls: the list reads all links at once,
 // saving reads only the old links it syncs and writes the changes at once.
 func TestQueries(t *testing.T) {
 	ctx := context.Background()
@@ -57,7 +57,7 @@ func TestQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"ListPublicKeys": 1, "ListConnectorKeys": 1, "ListAccounts": 1, "ListAccountsDirty": 1, "ListLinksForAccount": len(f.Accounts)}
+	want := map[string]int{"ListPublicKeys": 1, "ListConnectorKeys": 1, "ListAccounts": 1, "ListAccountsDirty": 1, "ListLinks": 1}
 	if calls := c.Take(); !testui.SameCounts(calls, want) {
 		t.Fatalf("list calls %v, want %v", testui.Counts(calls), want)
 	}

@@ -42,7 +42,12 @@ type snapshot struct {
 // key authorized next to the new one, the new secret is stored, and only then
 // does a deploy with the new secret drop the old key. A failure at any point
 // leaves a secret in the database that can still log in.
-func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error {
+func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) (err error) {
+	ctx, release, err := c.beginOperation(ctx, false)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, release()) }()
 	account, err := c.GetAccount(ctx, id)
 	if err != nil {
 		return err
@@ -160,10 +165,14 @@ func (c *Client) storeConnectorState(ctx context.Context, id client.AccountId, s
 }
 
 // ExportData implements [client.Client].
-func (c *Client) ExportData(ctx context.Context, w io.Writer) error {
+func (c *Client) ExportData(ctx context.Context, w io.Writer) (err error) {
+	ctx, release, err := c.beginOperation(ctx, true)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, release()) }()
 	snap := snapshot{Version: snapshotVersion, ExportedAt: time.Now().UTC()}
 
-	var err error
 	snap.Migrations, err = backupDatabaseMigrations(ctx, c.bun)
 	if err != nil {
 		return err
@@ -184,7 +193,7 @@ func (c *Client) ExportData(ctx context.Context, w io.Writer) error {
 }
 
 // ImportData implements [client.Client].
-func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
+func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) (err error) {
 	var snap snapshot
 	if err := json.NewDecoder(r).Decode(&snap); err != nil {
 		return i18n.WrapError(err, "errors.client.backup_invalid")
@@ -210,6 +219,12 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 		!slices.Equal(snap.Migrations, registered[:len(snap.Migrations)]) {
 		return i18n.NewError("errors.client.backup_schema_invalid")
 	}
+
+	ctx, release, err := c.beginOperation(ctx, true)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, release()) }()
 
 	apply := func(ctx context.Context, idb bun.IDB) error {
 		if _, err := backupDatabaseMigrations(ctx, idb); err != nil {
@@ -347,7 +362,15 @@ func mergeSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 }
 
 // MaintainDatabase implements [client.Client].
-func (c *Client) MaintainDatabase(ctx context.Context) error {
+func (c *Client) MaintainDatabase(ctx context.Context) (err error) {
+	ctx, release, err := c.beginOperation(ctx, true)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, release()) }()
+	if err := db.CheckMigrationCompatibility(ctx, c.db); err != nil {
+		return err
+	}
 	var statements []string
 	switch c.bun.Dialect().Name() {
 	case dialect.SQLite:
