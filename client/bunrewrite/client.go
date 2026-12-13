@@ -235,6 +235,8 @@ func modelToClientPublicKey(publicKeyModel db.PublicKeyModel) client.PublicKey {
 }
 
 func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (_ client.PublicKey, err error) {
+	done := logOperation(ctx, "public_key.create")
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return client.PublicKey{}, err
@@ -379,6 +381,8 @@ func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId cl
 }
 
 func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (_ client.PublicKey, err error) {
+	done := logOperation(ctx, "public_key.update", "key_id", id)
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return client.PublicKey{}, err
@@ -437,6 +441,8 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 }
 
 func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId) (err error) {
+	done := logOperation(ctx, "public_key.delete", "count", len(ids))
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return err
@@ -516,6 +522,8 @@ func serializeSecret(connectorKey string, values map[string]string) (string, err
 }
 
 func (c *Client) CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (_ client.Account, err error) {
+	done := logOperation(ctx, "account.create")
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return client.Account{}, err
@@ -746,6 +754,8 @@ func (c *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId 
 }
 
 func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (_ client.Account, err error) {
+	done := logOperation(ctx, "account.update", "account_id", id)
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return client.Account{}, err
@@ -803,6 +813,8 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 }
 
 func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, active bool) (_ client.Account, err error) {
+	done := logOperation(ctx, "account.set_active", "account_id", id, "active", active)
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return client.Account{}, err
@@ -844,6 +856,8 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 }
 
 func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) (err error) {
+	done := logOperation(ctx, "account.delete", "count", len(ids))
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return err
@@ -915,6 +929,8 @@ func modelToClientLink(linkModel db.LinkModel) client.Link {
 }
 
 func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (_ client.Link, err error) {
+	done := logOperation(ctx, "link.create", "account_id", accountId, "key_id", publicKeyId)
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return client.Link{}, err
@@ -1009,6 +1025,8 @@ func filterLinkModels(linkModels []*db.LinkModel, expired bool) []client.Link {
 }
 
 func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (_ client.Link, err error) {
+	done := logOperation(ctx, "link.update", "account_id", accountId, "key_id", publicKeyId)
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return client.Link{}, err
@@ -1053,6 +1071,8 @@ func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, pub
 }
 
 func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) (err error) {
+	done := logOperation(ctx, "link.delete", "account_id", accountId, "key_id", publicKeyId)
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return err
@@ -1216,6 +1236,13 @@ type accountProgressUpdate struct {
 // entry through c.bun, so this must be called on a pooled *bun.DB client, never
 // on a transaction-bound one (a bun.Tx is not safe for concurrent use).
 func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connector) connectorOperation, action string, userRequester connector.UserRequester, progress chan<- client.ProgressAccounts, concurrent int, accountIds ...client.AccountId) (err error) {
+	logger := slog.With("operation", action, "requested_count", len(accountIds))
+	logger.InfoContext(ctx, "batch started")
+	defer func() {
+		if err != nil {
+			logger.ErrorContext(ctx, "batch failed")
+		}
+	}()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return err
@@ -1286,6 +1313,13 @@ func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connec
 		progress <- client.ProgressAccounts{Accounts: snapshot}
 	}
 
+	failed := 0
+	for _, p := range progressMap {
+		if p.Err != nil {
+			failed++
+		}
+	}
+	logger.InfoContext(ctx, "batch processed", "account_count", len(accounts), "failed_count", failed)
 	return nil
 }
 
@@ -1296,6 +1330,8 @@ func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connec
 // side effect has already happened by then, so a failed audit write cannot be
 // rolled back: it is surfaced as an error on this account's progress instead.
 func (c *Client) runAccount(ctx context.Context, account client.Account, selectOp func(connector.Connector) connectorOperation, action string, progressChanAccount chan accountProgressUpdate, userRequester connector.UserRequester) {
+	logger := slog.With("operation", action, "account_id", account.Id)
+	logger.InfoContext(ctx, "account operation started")
 	sendProgress := func(progress client.ProgressAccountWithError) {
 		progressChanAccount <- accountProgressUpdate{
 			account.Id,
@@ -1372,11 +1408,16 @@ func (c *Client) runAccount(ctx context.Context, account client.Account, selectO
 	keyCount, opErr := runOp()
 
 	if auditErr := c.writeAuditLog(ctx, c.bun, action, accountOpAuditDetails(account, keyCount, opErr)); auditErr != nil {
+		logger.ErrorContext(ctx, "account operation audit failed")
 		sendProgress(client.ProgressAccountWithError{
 			Progress: 1,
 			Status:   i18n.Text("client.status.error"),
 			Err:      errors.Join(opErr, i18n.WrapError(auditErr, "errors.client.audit_write_failed")),
 		})
+	} else if opErr != nil {
+		logger.ErrorContext(ctx, "account operation failed")
+	} else {
+		logger.InfoContext(ctx, "account operation completed", "key_count", keyCount)
 	}
 }
 
@@ -1482,6 +1523,8 @@ func (c *Client) ConnectorSecretFields(connectorKey string) ([]client.SecretFiel
 }
 
 func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) (err error) {
+	done := logOperation(ctx, "account.decommission", "account_id", id, "force", force)
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return err
