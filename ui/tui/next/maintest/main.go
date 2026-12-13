@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
@@ -23,6 +24,9 @@ func main() {
 // run opens the default client and starts the TUI with the developer "Test"
 // menu; settings are kept for the session only.
 func run() error {
+	// The TUI owns the terminal and the database is in memory: drop the
+	// client's operational log instead of printing it over the screen.
+	slog.SetDefault(slog.New(slog.DiscardHandler))
 	cm, err := bun.NewDefaultBunClient("keymaster tui")
 	if err != nil {
 		return err
