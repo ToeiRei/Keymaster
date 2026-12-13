@@ -35,7 +35,10 @@ func mockClient() client.Client {
 		ListLinksForAccount:           func(context.Context, client.AccountId, bool) ([]client.Link, error) { return nil, nil },
 		ListPublicKeysLinkedToAccount: func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
 		ListAuditLogs: func(context.Context, int, int) ([]client.AuditLog, error) {
-			return []client.AuditLog{{Timestamp: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Action: "ACCOUNT_CREATE"}}, nil
+			return []client.AuditLog{
+				{Timestamp: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Action: "ACCOUNT_CREATE"},
+				{Timestamp: time.Date(2026, 12, 1, 11, 0, 0, 0, time.UTC), Action: "account.deploy", Details: client.AuditLogDetails{{"result", "error"}}},
+			}, nil
 		},
 	}))
 }
@@ -226,5 +229,26 @@ func TestSmallTerminals(t *testing.T) {
 				t.Errorf("%v: line too wide (%d): %q", size, w, l)
 			}
 		}
+	}
+}
+
+func TestSettingsSavesDashboardActivity(t *testing.T) {
+	var saved []next.Prefs
+	h := startWith(t, 100, 30, func(p next.Prefs) error { saved = append(saved, p); return nil })
+	if !strings.Contains(screen(h), i18n.TAuditAction("ACCOUNT_CREATE")) {
+		t.Fatalf("unset activity must show everything:\n%s", screen(h))
+	}
+	openSettings(h)
+	press(h, "down", 2) // activity
+	press(h, "right", 2)
+	h.Press("ctrl+s")
+	if len(saved) != 1 || saved[0].Activity != client.AuditAttention {
+		t.Fatalf("saved %v", saved)
+	}
+	clickMenu(t, h, "Dashboard")
+	h.Settle()
+	s := screen(h)
+	if strings.Contains(s, i18n.TAuditAction("ACCOUNT_CREATE")) || !strings.Contains(s, i18n.TAuditAction("account.deploy")) {
+		t.Fatalf("dashboard ignores the activity filter:\n%s", s)
 	}
 }

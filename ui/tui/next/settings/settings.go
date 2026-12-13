@@ -2,8 +2,8 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// Package settings is the settings page: language and theme, with a live
-// theme preview. Leaving it with unsaved changes asks through the router.
+// Package settings is the settings page: language, theme with a live
+// preview, and the dashboard activity. Leaving it with unsaved changes asks through the router.
 package settings
 
 import (
@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
@@ -23,8 +24,9 @@ import (
 
 // Prefs are the persistent user settings.
 type Prefs struct {
-	Language string `form:"language"`
-	Theme    string `form:"theme"`
+	Language string             `form:"language"`
+	Theme    string             `form:"theme"`
+	Activity client.AuditFilter `form:"activity"`
 }
 
 type Page struct {
@@ -46,8 +48,8 @@ var _ kit.Unmounter = (*Page)(nil)
 // [Page] implements [kit.Titled]
 var _ kit.Titled = (*Page)(nil)
 
-// New shows the current language and theme; save applies and persists them.
-func New(current theme.Theme, save func(Prefs) error) *Page {
+// New shows the current settings; save applies and persists them.
+func New(current theme.Theme, activity client.AuditFilter, save func(Prefs) error) *Page {
 	locales := i18n.GetAvailableLocales()
 	themes := theme.Builtin()
 	names := make([]string, len(themes))
@@ -58,12 +60,15 @@ func New(current theme.Theme, save func(Prefs) error) *Page {
 	p.form = form.New[Prefs](
 		form.NewSelect("language", i18n.Text("menu.language"), slices.Sorted(maps.Keys(locales)), func(code string) string { return locales[code] }),
 		form.NewSelect("theme", i18n.Text("menu.theme"), names, nil),
+		form.NewSelect("activity", i18n.Text("settings.dashboard_activity.title"),
+			[]client.AuditFilter{client.AuditAll, client.AuditNotable, client.AuditAttention},
+			func(f client.AuditFilter) string { return i18n.T("audit_filter." + string(f)) }),
 		form.Row(
 			form.NewButton(i18n.Text("crud.btn_reset"), form.Do(form.Reset)),
 			form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save()),
 		),
 	).
-		SetInitial(Prefs{i18n.GetLang(), current.Name}).
+		SetInitial(Prefs{i18n.GetLang(), current.Name, activity}).
 		Compact().
 		DiscardGuard(crud.DiscardGuard).
 		OnChange(p.preview).

@@ -19,6 +19,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
@@ -32,6 +33,7 @@ type Data struct {
 	HostsUpToDate      int
 	HostsOutdated      int
 	AuditLogs          []client.AuditLog
+	Formatter          auditdisplay.Formatter
 }
 
 // Reload asks every mounted dashboard to reload, e.g. after a deploy.
@@ -43,11 +45,12 @@ type loaded struct {
 }
 
 type Dashboard struct {
-	client  client.Client
-	data    *Data
-	err     error
-	loading bool
-	spinner *widget.Spinner
+	client   client.Client
+	activity func() client.AuditFilter
+	data     *Data
+	err      error
+	loading  bool
+	spinner  *widget.Spinner
 }
 
 // [Dashboard] implements [kit.Component]
@@ -65,8 +68,9 @@ var _ kit.Mounter = (*Dashboard)(nil)
 // [Dashboard] implements [kit.Titled]
 var _ kit.Titled = (*Dashboard)(nil)
 
-func New(c client.Client) *Dashboard {
-	return &Dashboard{client: c, spinner: widget.NewSpinner(spinner.Points)}
+// New shows the recent activity that activity selects.
+func New(c client.Client, activity func() client.AuditFilter) *Dashboard {
+	return &Dashboard{client: c, activity: activity, spinner: widget.NewSpinner(spinner.Points)}
 }
 
 func (d *Dashboard) Title() string { return i18n.T("menu.dashboard") }
@@ -79,7 +83,7 @@ func (d *Dashboard) reload(c *kit.Ctx) tea.Cmd {
 	}
 	d.loading = true
 	return c.Go(func(ctx context.Context) tea.Msg {
-		data, err := Load(ctx, d.client)
+		data, err := Load(ctx, d.client, d.activity())
 		return loaded{data, err}
 	})
 }
@@ -107,8 +111,8 @@ func (d *Dashboard) Children() []kit.Component {
 
 func (d *Dashboard) FocusedChild() kit.Component { return nil }
 
-// Load gathers the dashboard data.
-func Load(ctx context.Context, c client.Client) (Data, error) {
+// Load gathers the dashboard data with the recent activity filter selects.
+func Load(ctx context.Context, c client.Client, filter client.AuditFilter) (Data, error) {
 	accounts, err := c.ListAccounts(ctx)
 	if err != nil {
 		return Data{}, err
@@ -121,7 +125,7 @@ func Load(ctx context.Context, c client.Client) (Data, error) {
 	if err != nil {
 		return Data{}, err
 	}
-	logs, err := c.ListAuditLogs(ctx, 0, 25)
+	logs, err := client.ListFilteredAuditLogs(ctx, c, filter, 0, 25)
 	if err != nil {
 		return Data{}, err
 	}
@@ -133,6 +137,7 @@ func Load(ctx context.Context, c client.Client) (Data, error) {
 		HostsUpToDate:  len(accounts) - len(dirty),
 		HostsOutdated:  len(dirty),
 		AuditLogs:      logs,
+		Formatter:      auditdisplay.New(accounts, publicKeys),
 	}
 	for _, a := range accounts {
 		if a.IsActive {
@@ -185,19 +190,19 @@ func (d *Dashboard) Render(c *kit.Ctx, w, h int) string {
 	if len(data.AuditLogs) == 0 {
 		lines = append(lines, st.Muted.Italic(true).Render(i18n.T("dashboard.no_recent_activity")))
 	} else {
-		lines = append(lines, activity(c, data.AuditLogs, w)...)
+		lines = append(lines, activity(c, data.AuditLogs, data.Formatter, w)...)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
 }
 
-func activity(c *kit.Ctx, logs []client.AuditLog, w int) []string {
+func activity(c *kit.Ctx, logs []client.AuditLog, f auditdisplay.Formatter, w int) []string {
 	st := c.Theme()
 	rows := make([][3]string, 0, len(logs))
 	for _, l := range slices.Backward(logs) {
 		rows = append(rows, [3]string{
-			l.Timestamp.Format("Jan 02 15:04"),
-			actionTitle(strings.TrimSpace(l.Action)),
-			strings.TrimSpace(strings.ReplaceAll(l.Details.String(), "\n", " ")),
+			l.Timestamp.Local().Format("Jan 02 15:04"),
+			i18n.TAuditAction(l.Action),
+			f.Details(l),
 		})
 	}
 	header := [3]string{
@@ -259,16 +264,4 @@ func algoSpread(counts map[string]int, style lipgloss.Style) string {
 		parts = append(parts, style.Render(fmt.Sprintf("%s: %d", a, counts[a])))
 	}
 	return strings.Join(parts, ", ")
-}
-
-func actionTitle(action string) string {
-	if action == "" {
-		return i18n.T("dashboard.unknown_action")
-	}
-	words := strings.Fields(strings.ToLower(strings.ReplaceAll(action, "_", " ")))
-	for i, w := range words {
-		r := []rune(w)
-		words[i] = strings.ToUpper(string(r[0])) + string(r[1:])
-	}
-	return strings.Join(words, " ")
 }

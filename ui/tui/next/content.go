@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
+	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
@@ -78,7 +79,7 @@ func newContent(o Options) *content {
 	ct.menu = menu.New(items...)
 	ct.menu.Current = []int{0}
 	ct.menu.OnSelect = ct.selected
-	ct.router = layout.NewRouter(dashboard.New(o.Client))
+	ct.router = layout.NewRouter(dashboard.New(o.Client, ct.activity))
 	ct.router.Guard = crud.DiscardGuard
 	ct.stack = layout.NewStack(layout.Horizontal,
 		layout.Item{Comp: ct.menu, Size: layout.Func(ct.menuWidth)},
@@ -159,7 +160,7 @@ func (ct *content) focusPage() {
 func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	switch item.ID {
 	case "dashboard":
-		return ct.show(c, dashboard.New(ct.opts.Client))
+		return ct.show(c, dashboard.New(ct.opts.Client, ct.activity))
 	case "publickeys":
 		return ct.show(c, publickey.New(ct.opts.Client))
 	case "accounts":
@@ -167,7 +168,7 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "auditlog":
 		return ct.show(c, placeholder.New(item.Name))
 	case "settings":
-		return ct.show(c, settings.New(c.App().Theme(), ct.savePrefs))
+		return ct.show(c, settings.New(c.App().Theme(), ct.activity(), ct.savePrefs))
 	case "help":
 		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser, clipboard.WriteAll})
 		return nil
@@ -184,6 +185,14 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// activity is the dashboard's audit filter; unset shows everything.
+func (ct *content) activity() client.AuditFilter {
+	if f := ct.opts.Prefs.Activity; f.Valid() {
+		return f
+	}
+	return client.AuditAll
 }
 
 // savePrefs applies the language and persists the prefs; on failure they

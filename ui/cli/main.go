@@ -214,18 +214,24 @@ Running without a subcommand will launch the interactive TUI.`,
 				return config.Save()
 			}
 			savePrefs := func(p next.Prefs) error {
-				prevLang, prevTheme := viper.GetString("language"), viper.GetString("theme")
-				viper.Set("language", p.Language)
-				viper.Set("theme", p.Theme)
+				keys := []string{"language", "theme", "dashboard_audit_filter"}
+				prev := make([]string, len(keys))
+				for i, k := range keys {
+					prev[i] = viper.GetString(k)
+				}
+				for i, v := range []string{p.Language, p.Theme, string(p.Activity)} {
+					viper.Set(keys[i], v)
+				}
 				if err := config.Save(); err != nil {
-					viper.Set("language", prevLang)
-					viper.Set("theme", prevTheme)
+					for i, k := range keys {
+						viper.Set(k, prev[i])
+					}
 					return err
 				}
 				return nil
 			}
 			if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
-				prefs := next.Prefs{appConfig.Language, appConfig.Theme}
+				prefs := next.Prefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter)}
 				_ = next.Run(next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
 				return
 			}
