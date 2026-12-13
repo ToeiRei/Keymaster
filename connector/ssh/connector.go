@@ -49,6 +49,11 @@ type Connector struct{}
 type deployerClient interface {
 	DeployAuthorizedKeys(content string) error
 	GetAuthorizedKeys() ([]byte, error)
+	// ServerVersion is the identification string the target sent, unsanitized.
+	ServerVersion() string
+	// AuthKeyType is the type of the private key that logged in, or empty if
+	// the login used another credential.
+	AuthKeyType() string
 	Close()
 }
 
@@ -113,7 +118,7 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	}
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
-	return &cache{c.hashAuthorizedKeys(authorizedKeys), knownHost}, nil
+	return &cache{c.hashAuthorizedKeys(authorizedKeys), knownHost, seen(addr, client, client.AuthKeyType())}, nil
 }
 
 func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (bool, connector.Cache, error) {
@@ -180,7 +185,7 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 		progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.drift_detected")}
 	}
 
-	return ok, &cache{remoteHash, knownHost}, nil
+	return ok, &cache{remoteHash, knownHost, seen(addr, client, client.AuthKeyType())}, nil
 }
 
 func (c *Connector) VerifyOffline(ctx context.Context, deployData connector.DeployData) (bool, error) {

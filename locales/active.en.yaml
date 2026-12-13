@@ -597,6 +597,7 @@ errors.connector.onboarding_verify: "the new key could not log in, the original 
 errors.connector.onboarding_restore: "the new key could not log in and the original authorized_keys could not be restored: %v (restore error: %v)"
 errors.connector.generate_key: "failed to generate a key for the account: %v"
 errors.connector.unknown_key_type: "unknown key type %q, choose one of: %s"
+errors.connector.key_type_unsupported: "the host runs OpenSSH %s, which cannot accept %s keys (they need OpenSSH %s or later); nothing was changed on the host"
 errors.connector.drift: "the authorized_keys on the host is not what was written"
 errors.connector.parse_private_key: "failed to parse private key from secret: %v"
 errors.connector.missing_private_key: "a private key is required"

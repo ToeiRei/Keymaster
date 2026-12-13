@@ -19,8 +19,9 @@ import (
 // second connection; if the proof fails the previous file is put back. The old
 // key stays authorized until the next deploy with the new secret, so a failure
 // to store the new secret does not lock Keymaster out. The same goes for a key
-// type the target does not support: it fails the proof. The new key is not
-// encrypted.
+// type the target does not support: it fails the proof. A target that reports
+// an OpenSSH release too old for the new key type is not touched at all.
+// The new key is not encrypted.
 func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, keyTypeName string, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
@@ -56,6 +57,14 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	}
 	defer client.Close()
 
+	// A login with a key of the new type has just proven the type; otherwise
+	// stop before writing if the target says it is too old to accept it.
+	if client.AuthKeyType() != newType.algorithm {
+		if running, tooOld := tooOldFor(cleanServerVersion(client.ServerVersion()), newType); tooOld {
+			return nil, nil, i18n.NewError("errors.connector.key_type_unsupported", running, newType.name, newType.since)
+		}
+	}
+
 	original, err := client.GetAuthorizedKeys()
 	if err != nil {
 		return nil, nil, i18n.WrapError(err, "errors.connector.read_keys")
@@ -84,7 +93,8 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	}
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
-	return newSecret, &cache{c.hashAuthorizedKeys(content), knownHost}, nil
+	// The check above logged in with the new key, so the target accepts its type.
+	return newSecret, &cache{c.hashAuthorizedKeys(content), knownHost, seen(addr, client, newType.algorithm)}, nil
 }
 
 // withRetiringKey adds the previous system key right below the new one, inside

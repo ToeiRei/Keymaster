@@ -157,6 +157,9 @@ func TestOnboardingSession(t *testing.T) {
 	if c.AuthorizedKeysHash != (&Connector{}).hashAuthorizedKeys(h.takeover.deployed) || c.KnownHost == "" {
 		t.Fatalf("cache = %+v", c)
 	}
+	if c.LastSeen == nil || c.LastSeen.Addr != "host.example:22" || c.LastSeen.AuthKeyType != ssh.KeyAlgoED25519 {
+		t.Fatalf("the cache must record the login with the new key, got %+v", c.LastSeen)
+	}
 	if _, _, err := session.Complete(context.Background(), existing, 1, progress); err == nil {
 		t.Error("a completed session must not complete again")
 	}

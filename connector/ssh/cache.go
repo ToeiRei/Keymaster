@@ -16,10 +16,12 @@ import (
 )
 
 // cache records what Keymaster last saw on a target: the fingerprint of the
-// deployed authorized_keys and the host key the target presented.
+// deployed authorized_keys, the host key the target presented and what the
+// target said about itself at the last login.
 type cache struct {
-	AuthorizedKeysHash string `json:"authorized_keys_hash"`
-	KnownHost          string `json:"known_host,omitempty"`
+	AuthorizedKeysHash string    `json:"authorized_keys_hash"`
+	KnownHost          string    `json:"known_host,omitempty"`
+	LastSeen           *lastSeen `json:"last_seen,omitempty"`
 }
 
 // implements [connector.Cache]
@@ -44,6 +46,7 @@ func (c *Connector) ParseCache(raw string) (connector.Cache, error) {
 	if err := parsed.validate(); err != nil {
 		return nil, err
 	}
+	parsed.LastSeen = parsed.LastSeen.sanitized()
 	return parsed, nil
 }
 

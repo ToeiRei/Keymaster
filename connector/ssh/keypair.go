@@ -24,20 +24,23 @@ type keyType struct {
 	name string
 	// algorithm is the type as written in authorized_keys.
 	algorithm string
-	generate  func() (crypto.PrivateKey, error)
+	// since is the first OpenSSH release whose sshd can accept the type.
+	since    openSSHRelease
+	generate func() (crypto.PrivateKey, error)
 }
 
 // keyTypes lists the available types, the default first.
 var keyTypes = []keyType{
-	{"ed25519", ssh.KeyAlgoED25519, func() (crypto.PrivateKey, error) {
+	{"ed25519", ssh.KeyAlgoED25519, openSSHRelease{6, 5}, func() (crypto.PrivateKey, error) {
 		_, key, err := ed25519.GenerateKey(rand.Reader)
 		return key, err
 	}},
-	{"ecdsa-p384", ssh.KeyAlgoECDSA384, func() (crypto.PrivateKey, error) {
+	{"ecdsa-p384", ssh.KeyAlgoECDSA384, openSSHRelease{5, 7}, func() (crypto.PrivateKey, error) {
 		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	}},
-	// Post-quantum hybrid, accepted by OpenSSH 10.6 and later.
-	{"mldsa44-ed25519", ssh.KeyAlgoMLDSA44Ed25519, func() (crypto.PrivateKey, error) {
+	// Post-quantum hybrid. OpenSSH 10.4 and 10.5 have an experimental variant
+	// under another name, ssh-mldsa44-ed25519@openssh.com, and reject this one.
+	{"mldsa44-ed25519", ssh.KeyAlgoMLDSA44Ed25519, openSSHRelease{10, 6}, func() (crypto.PrivateKey, error) {
 		return ssh.GenerateCompositeKey(ssh.KeyAlgoMLDSA44Ed25519)
 	}},
 }

@@ -236,7 +236,8 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	}
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
-	return newSecret, &cache{s.connector.hashAuthorizedKeys(content), s.knownHost}, nil
+	// The check above logged in with the new key, so the target accepts its type.
+	return newSecret, &cache{s.connector.hashAuthorizedKeys(content), s.knownHost, seen(s.addr, s.client, keyTypes[0].algorithm)}, nil
 }
 
 // verifyKeyLogin proves a new key works, on a second connection, before the

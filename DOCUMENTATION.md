@@ -267,8 +267,15 @@ Keymaster cannot generate, such as RSA, is replaced by Ed25519.
 | `ecdsa-p384` | Hosts or policies that do not accept Ed25519 |
 | `mldsa44-ed25519` | Post-quantum hybrid, needs OpenSSH 10.6 or later on the host |
 
-If the host does not accept the new type, the previous `authorized_keys` is
+If the host reports an OpenSSH release that is too old for the key type,
+`rotate-key` stops before it changes anything on the host. Any other host is
+tried: if it does not accept the new type, the previous `authorized_keys` is
 restored and the old key stays in use.
+
+With every deploy, audit, rotation and onboarding Keymaster records with the
+account what the host said about itself: the server's identification string
+(for example `SSH-2.0-OpenSSH_9.6`), when it was seen and the type of the
+system key that logged in.
 
 Rotation installs and tests a new key before removing the old one. If final
 cleanup fails, both keys may remain authorized; investigate and retry

@@ -1002,6 +1002,7 @@ errors.connector.onboarding_verify: "Der neue Schlüssel konnte sich nicht anmel
 errors.connector.onboarding_restore: "Der neue Schlüssel konnte sich nicht anmelden und die ursprüngliche authorized_keys konnte nicht wiederhergestellt werden: %v (Wiederherstellungsfehler: %v)"
 errors.connector.generate_key: "Schlüssel für das Konto konnte nicht erzeugt werden: %v"
 errors.connector.unknown_key_type: "Unbekannter Schlüsseltyp %q, möglich sind: %s"
+errors.connector.key_type_unsupported: "Auf dem Host läuft OpenSSH %s, das keine %s-Schlüssel annehmen kann (dafür ist OpenSSH %s oder neuer nötig); auf dem Host wurde nichts geändert"
 errors.connector.drift: "Die authorized_keys auf dem Host entspricht nicht dem, was geschrieben wurde"
 errors.client.not_implemented: "%s ist noch nicht implementiert"
 errors.client.account_exists: "Konto %s@%s existiert bereits"

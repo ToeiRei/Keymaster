@@ -946,6 +946,7 @@ errors.connector.onboarding_verify: "sē nīwa cǣġ ne mihte infaran, sēo ǣrr
 errors.connector.onboarding_restore: "sē nīwa cǣġ ne mihte infaran and sēo ǣrre authorized_keys ne mihte eft ġesett bēon: %v (eftsetnunge mislāmp: %v)"
 errors.connector.generate_key: "mislāmp tō wyrcenne cǣġ for þǣm ġerēfscipe: %v"
 errors.connector.unknown_key_type: "uncūþ cǣġcynn %q, ċēos ān of: %s"
+errors.connector.key_type_unsupported: "on þǣm hōse rinþ OpenSSH %s, þæt ne mæġ %s cǣġas onfōn (hīe behōfiaþ OpenSSH %s oþþe nīwran); nāht ne wearþ āwend on þǣm hōse"
 errors.connector.drift: "sēo authorized_keys on þǣm hōse nis þæt þæt ġewriten wæs"
 errors.client.not_implemented: "%s nis ġȳt ġeworht"
 errors.client.account_exists: "ġerēfscipe %s@%s is ġēa"
