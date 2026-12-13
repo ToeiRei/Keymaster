@@ -412,6 +412,14 @@ func (c *Client) GetLink(ctx context.Context, accountId client.AccountId, public
 	return client.Link{}, fmt.Errorf("link not found: account %v, public key %v", accountId, publicKeyId)
 }
 
+// ListLinks implements [client.Client].
+func (c *Client) ListLinks(ctx context.Context, expired bool) ([]client.Link, error) {
+	now := time.Now()
+	return slicest.Filter(slicest.MapValues(c.links), func(link client.Link) bool {
+		return expired || link.ExpiresAt.IsZero() || now.Before(link.ExpiresAt)
+	}), nil
+}
+
 func (c *Client) ListLinksForAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.Link, error) {
 	return slicest.Filter(slicest.MapValues(c.links), func(link client.Link) bool {
 		return link.AccountId == accountId && (expired || link.ExpiresAt.IsZero() || time.Now().Before(link.ExpiresAt))

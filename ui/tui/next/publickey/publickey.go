@@ -83,14 +83,18 @@ func (k *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
+	allLinks, err := k.cl.ListLinks(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	linksByKey := make(map[client.PublicKeyId][]client.Link)
+	for _, link := range allLinks {
+		linksByKey[link.PublicKeyId] = append(linksByKey[link.PublicKeyId], link)
+	}
 	now := time.Now()
 	records := make([]record, len(pks))
 	for i, pk := range pks {
-		ls, err := k.cl.ListLinksForPublicKey(ctx, pk.Id, true)
-		if err != nil {
-			return nil, err
-		}
-		records[i] = k.record(pk, ls, len(accounts), now)
+		records[i] = k.record(pk, linksByKey[pk.Id], len(accounts), now)
 	}
 	return records, nil
 }

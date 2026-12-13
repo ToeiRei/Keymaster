@@ -46,6 +46,7 @@ type ClientOverwrites struct {
 	// --- Link Management ---
 	CreateLink            func(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error)
 	GetLink               func(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) (client.Link, error)
+	ListLinks             func(ctx context.Context, expired bool) ([]client.Link, error)
 	ListLinksForAccount   func(ctx context.Context, accountId client.AccountId, expired bool) ([]client.Link, error)
 	ListLinksForPublicKey func(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Link, error)
 	UpdateLink            func(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error)
@@ -460,6 +461,20 @@ func (m *Client) GetLink(ctx context.Context, accountId client.AccountId, public
 		return m.BaseClient.GetLink(ctx, accountId, publicKeyId)
 	}
 	panic("Client.GetLink not implemented")
+}
+
+func (m *Client) ListLinks(ctx context.Context, expired bool) ([]client.Link, error) {
+	if m.Pre != nil {
+		if err := m.Pre("ListLinks", map[string]any{"ctx": ctx, "expired": expired}); err != nil {
+			return nil, err
+		}
+	}
+	if m.Overwrites.ListLinks != nil {
+		return m.Overwrites.ListLinks(ctx, expired)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ListLinks(ctx, expired)
+	}
+	panic("Client.ListLinks not implemented")
 }
 
 func (m *Client) ListLinksForAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.Link, error) {

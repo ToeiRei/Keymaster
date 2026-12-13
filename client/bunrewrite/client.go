@@ -947,6 +947,15 @@ func (c *Client) GetLink(ctx context.Context, accountId client.AccountId, public
 	return modelToClientLink(linkModel), nil
 }
 
+// ListLinks implements [client.Client].
+func (c *Client) ListLinks(ctx context.Context, expired bool) ([]client.Link, error) {
+	var linkModels []*db.LinkModel
+	if err := c.bun.NewSelect().Model(&linkModels).Scan(ctx); err != nil {
+		return nil, err
+	}
+	return filterLinkModels(linkModels, expired), nil
+}
+
 func (c *Client) ListLinksForAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.Link, error) {
 	var linkModels []*db.LinkModel
 	err := c.bun.NewSelect().
@@ -957,15 +966,7 @@ func (c *Client) ListLinksForAccount(ctx context.Context, accountId client.Accou
 		return nil, err
 	}
 
-	now := time.Now()
-	return slices.Map(
-		slices.Filter(linkModels, func(link *db.LinkModel) bool {
-			return expired || !isExpired(link.ExpiresAt, now)
-		}),
-		func(linkModel *db.LinkModel) client.Link {
-			return modelToClientLink(*linkModel)
-		},
-	), nil
+	return filterLinkModels(linkModels, expired), nil
 }
 
 func (c *Client) ListLinksForPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Link, error) {
@@ -978,6 +979,10 @@ func (c *Client) ListLinksForPublicKey(ctx context.Context, publicKeyId client.P
 		return nil, err
 	}
 
+	return filterLinkModels(linkModels, expired), nil
+}
+
+func filterLinkModels(linkModels []*db.LinkModel, expired bool) []client.Link {
 	now := time.Now()
 	return slices.Map(
 		slices.Filter(linkModels, func(link *db.LinkModel) bool {
@@ -986,7 +991,7 @@ func (c *Client) ListLinksForPublicKey(ctx context.Context, publicKeyId client.P
 		func(linkModel *db.LinkModel) client.Link {
 			return modelToClientLink(*linkModel)
 		},
-	), nil
+	)
 }
 
 func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (_ client.Link, err error) {

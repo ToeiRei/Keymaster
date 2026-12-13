@@ -41,6 +41,17 @@ type fake struct {
 	copied      string
 }
 
+func TestListLinksError(t *testing.T) {
+	want := errors.New("list links failed")
+	base := (&fake{}).client()
+	cl := mock.NewClient(mock.WitchBaseClient(base), mock.WitchOverwrites(mock.ClientOverwrites{
+		ListLinks: func(context.Context, bool) ([]client.Link, error) { return nil, want },
+	}))
+	if _, err := (&store{cl: cl}).list(context.Background()); !errors.Is(err, want) {
+		t.Fatalf("list error = %v, want %v", err, want)
+	}
+}
+
 func (f *fake) record(format string, args ...any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -61,6 +72,7 @@ func (f *fake) client() client.Client {
 		ListAccountsDirty: func(context.Context) ([]client.Account, error) { return nil, nil },
 		ListPublicKeys:    func(context.Context) ([]client.PublicKey, error) { return f.keys, nil },
 		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
+		ListLinks:         func(context.Context, bool) ([]client.Link, error) { return slices.Clone(f.links), nil },
 		ListLinksForAccount: func(_ context.Context, id client.AccountId, _ bool) ([]client.Link, error) {
 			var out []client.Link
 			for _, l := range f.links {
