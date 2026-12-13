@@ -49,11 +49,6 @@ func toUpdate(r record) updateData {
 }
 
 func (s *store) rows() []form.Part {
-	texts := links.ChipTexts{
-		Add:       i18n.Text("account.add_key"),
-		None:      i18n.Text("account.no_keys"),
-		AllLinked: i18n.Text("account.all_keys_linked"),
-	}
 	return []form.Part{
 		form.NewText("username", i18n.Text("account.form.username_label")).Required(),
 		form.NewText("host", i18n.Text("account.form.host_label")).Required(),
@@ -63,7 +58,8 @@ func (s *store) rows() []form.Part {
 		form.NewPicker("connector", i18n.Text("account.form.connector_label"), s.pickConnector, func(d connectorData) string {
 			return cmp.Or(d.Key, i18n.T("crud.none"))
 		}),
-		links.NewChips("keys", i18n.Text("account.form.keys_label"), texts, s.keyChips),
+		links.NewField("keys", i18n.Text("account.form.keys_label"),
+			links.Texts{i18n.Text("public_key.entity_singular"), i18n.Text("public_key.entity_plural")}, s.keyChips),
 	}
 }
 

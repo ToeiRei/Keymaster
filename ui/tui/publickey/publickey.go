@@ -3,8 +3,8 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package publickey is the public key list: create from an authorized_keys
-// line, edit, the accounts a key is linked to (as chips in the form or on
-// a checkbox page), duplicate and delete.
+// line, edit (including the accounts a key is linked to), duplicate and
+// delete.
 package publickey
 
 import (
@@ -14,11 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"charm.land/bubbles/v2/key"
-	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/links"
@@ -42,7 +39,6 @@ type store struct {
 // New is the public key list.
 func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 	k := &store{cl: cl}
-	accounts := key.NewBinding(key.WithKeys("l"), key.WithHelp("l", i18n.T("public_key.btn_accounts")))
 	return crud.New(i18n.Text("public_key.entity_singular"), i18n.Text("public_key.entity_plural"),
 		func(r record) client.PublicKeyId { return r.key.Id }, k.list).
 		Columns(columns()...).
@@ -53,7 +49,6 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 		Multi().
 		Search().
 		Filters(crud.FlagFilter(i18n.Text("public_key.col_global"), func(r record) bool { return r.key.IsGlobal })).
-		Actions(crud.One(i18n.Text("public_key.btn_accounts"), accounts, k.openAccounts)).
 		ReloadAfterChange()
 }
 
@@ -162,57 +157,6 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 		return nil
 	})
 	return r, err
-}
-
-// setAccounts links key to the accounts add, never expiring, and unlinks it
-// from remove; its other links stay as they are.
-func setAccounts(ctx context.Context, cl client.Client, key client.PublicKeyId, add, remove []int) error {
-	if len(add) == 0 && len(remove) == 0 {
-		return nil
-	}
-	return cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-		ls, err := cl.ListLinksForPublicKey(ctx, key, true)
-		if err != nil {
-			return err
-		}
-		accounts := make(map[client.AccountId]time.Time, len(ls)+len(add))
-		for _, l := range ls {
-			accounts[l.AccountId] = l.ExpiresAt
-		}
-		for _, id := range remove {
-			delete(accounts, client.AccountId(id))
-		}
-		for _, id := range add {
-			if _, ok := accounts[client.AccountId(id)]; !ok {
-				accounts[client.AccountId(id)] = time.Time{}
-			}
-		}
-		return cl.SetLinksForPublicKey(ctx, key, accounts)
-	})
-}
-
-// openAccounts edits the links of r on a checkbox page.
-func (k *store) openAccounts(c *kit.Ctx, r record) tea.Cmd {
-	pk := r.key
-	load := func(ctx context.Context) ([]links.Option, error) {
-		accounts, err := k.cl.ListAccounts(ctx)
-		if err != nil {
-			return nil, err
-		}
-		ls, err := k.cl.ListLinksForPublicKey(ctx, pk.Id, true)
-		if err != nil {
-			return nil, err
-		}
-		options := make([]links.Option, len(accounts))
-		for i, a := range accounts {
-			linked := slices.ContainsFunc(ls, func(l client.Link) bool { return l.AccountId == a.Id })
-			options[i] = links.Option{int(a.Id), a.String(), linked}
-		}
-		return options, nil
-	}
-	apply := func(ctx context.Context, add, remove []int) error { return setAccounts(ctx, k.cl, pk.Id, add, remove) }
-	return links.Open(c, i18n.Text("link_select.accounts_title", pk.Comment), i18n.Text("link_select.accounts_intro"),
-		i18n.Text("public_key.no_accounts"), load, apply, func() tea.Cmd { return crud.Reload(c) })
 }
 
 func ratio(active, total int) string { return fmt.Sprintf("%d/%d", active, total) }

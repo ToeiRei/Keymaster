@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -72,6 +73,7 @@ func (e *entry) Bindings(*kit.Ctx) []kit.Binding {
 		{Key: keys.Down(), Do: scroll(func() int { return 1 })},
 		{Key: keys.PageUp(), Do: scroll(func() int { return -e.height })},
 		{Key: keys.PageDown(), Do: scroll(func() int { return e.height })},
+		{Key: key.NewBinding(key.WithKeys("space")), Do: scroll(func() int { return e.height }), Hidden: true},
 	}
 }
 

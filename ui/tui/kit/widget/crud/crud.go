@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
@@ -47,6 +48,11 @@ type List[R any, ID comparable] struct {
 	groupings         []Grouping[R]
 	hideable          []int
 	reloadAfterChange bool
+	// local lists records held in memory: no reload
+	local bool
+	// toggleOn and toggleSet are the flag the checkboxes show, see Toggles
+	toggleOn  func(R) bool
+	toggleSet func(R, bool) R
 
 	columns []widget.Column[R]
 	view    view
@@ -112,6 +118,15 @@ func New[R any, ID comparable](singular, plural fmt.Stringer, id func(R) ID, lis
 	return l
 }
 
+// NewLocal is a list of records held in memory, e.g. a working copy edited
+// on the page: they show at once, and there is no reload to lose changes.
+// Change them with [List.Replace]; [List.Records] has the current ones.
+func NewLocal[R any, ID comparable](singular, plural fmt.Stringer, id func(R) ID, records []R) *List[R, ID] {
+	l := New(singular, plural, id, func(context.Context) ([]R, error) { return nil, nil })
+	l.local, l.all = true, slices.Clone(records)
+	return l
+}
+
 // Columns sets the table columns.
 func (l *List[R, ID]) Columns(cols ...widget.Column[R]) *List[R, ID] {
 	l.columns = cols
@@ -141,6 +156,40 @@ func (l *List[R, ID]) DeleteMany(fn func(ctx context.Context, ids []ID) error) *
 
 // Multi shows checkboxes; actions then act on the checked records.
 func (l *List[R, ID]) Multi() *List[R, ID] { l.table.Multi(true); return l.changed() }
+
+// Toggles shows a checkbox per record for a flag of it: on reads it, and
+// space, a click or a drag change it through set. Unlike [List.Multi] the
+// checks are no selection, so actions act on the cursor row.
+func (l *List[R, ID]) Toggles(on func(R) bool, set func(R, bool) R) *List[R, ID] {
+	l.toggleOn, l.toggleSet = on, set
+	l.table.Multi(true).OnCheck(l.syncChecks)
+	return l.changed()
+}
+
+// syncChecks writes the checks the user changed into the records.
+func (l *List[R, ID]) syncChecks() {
+	changed := map[ID]bool{}
+	for i, r := range l.table.Items() {
+		if on := l.table.IsChecked(i); on != l.toggleOn(r) {
+			changed[l.id(r)] = on
+		}
+	}
+	for i, r := range l.all {
+		if on, ok := changed[l.id(r)]; ok {
+			l.all[i] = l.toggleSet(r, on)
+		}
+	}
+	l.refilter()
+}
+
+// Replace puts r in place of the record with its id, without reloading.
+func (l *List[R, ID]) Replace(r R) {
+	id := l.id(r)
+	if i := slices.IndexFunc(l.all, func(x R) bool { return l.id(x) == id }); i >= 0 {
+		l.all[i] = r
+		l.refilter()
+	}
+}
 
 // Open runs on enter for the selected record, e.g. to show its details.
 // With an edit page, e still edits.

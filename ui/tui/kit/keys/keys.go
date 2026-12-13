@@ -45,7 +45,7 @@ func Open() key.Binding { return bind("enter", "keys.open", "enter") }
 func LineUp() key.Binding       { return bind("↑/k", "keys.up", "up", "k") }
 func LineDown() key.Binding     { return bind("↓/j", "keys.down", "down", "j") }
 func PageUp() key.Binding       { return bind("b/pgup", "keys.page_up", "b", "pgup") }
-func PageDown() key.Binding     { return bind("f/pgdn", "keys.page_down", "f", "pgdown", "space") }
+func PageDown() key.Binding     { return bind("f/pgdn", "keys.page_down", "f", "pgdown") }
 func HalfPageUp() key.Binding   { return bind("u", "keys.half_page_up", "u", "ctrl+u") }
 func HalfPageDown() key.Binding { return bind("d", "keys.half_page_down", "d", "ctrl+d") }
 func GotoTop() key.Binding      { return bind("g/home", "keys.goto_start", "home", "g") }
