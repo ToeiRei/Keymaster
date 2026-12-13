@@ -20,7 +20,7 @@ func TestExecuteConfiguresLogging(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "events.jsonl")
 	configPath := filepath.Join(dir, "keymaster.yaml")
-	config := fmt.Sprintf("logging:\n  path: %q\n  level: debug\n", path)
+	config := fmt.Sprintf("logging:\n  path: %q\n  level: debug\n  retention_days: 0\n", path)
 	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +50,9 @@ func TestExecuteConfiguresLogging(t *testing.T) {
 	}
 	if err != nil {
 		t.Fatal(err)
+	}
+	if appConfig.Logging.RetentionDays != 0 {
+		t.Fatalf("retention = %d, want 0", appConfig.Logging.RetentionDays)
 	}
 	if !strings.Contains(string(output), "logging initialized") {
 		t.Fatalf("verbose console output missing debug message: %s", output)

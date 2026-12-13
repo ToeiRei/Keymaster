@@ -69,7 +69,9 @@ Logs rotate on startup or the first write after midnight in the client's local
 time. Older logs are compressed as `keymaster-YYYY-MM-DD.log.gz`. Archives
 older than `logging.retention_days` calendar days are removed; set it to `0` to
 disable deletion. Rotation errors are reported and logging continues to the
-active file. Processes sharing a log path coordinate through a `.lock` file.
+active file; maintenance errors are reported to stderr even while the TUI is
+running. Processes sharing a log path coordinate through a `.lock` file.
+Publishing archives requires hard-link support in the log directory.
 
 Human-readable logs go to stderr: errors by default, warnings with `-v`, info
 with `-vv`, and debug with `-vvv`. These flags apply only to the current run
