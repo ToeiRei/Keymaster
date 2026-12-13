@@ -5,7 +5,6 @@ package publickey
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -29,8 +28,7 @@ func TestCountsMatchClient(t *testing.T) {
 	if len(rs) != len(f.Keys) {
 		t.Fatalf("%d records, want %d", len(rs), len(f.Keys))
 	}
-	check := func(what string, r record) {
-		t.Helper()
+	for _, r := range rs {
 		active, err := cl.ListAccountsLinkedToPublicKey(ctx, r.key.Id, false)
 		if err != nil {
 			t.Fatal(err)
@@ -40,22 +38,7 @@ func TestCountsMatchClient(t *testing.T) {
 			t.Fatal(err)
 		}
 		if r.activeAccounts != len(active) || r.totalAccounts != len(all) {
-			t.Errorf("%s %q: %d/%d, client %d/%d", what, r.key.Comment, r.activeAccounts, r.totalAccounts, len(active), len(all))
-		}
-	}
-	for _, r := range rs {
-		check("list", r)
-	}
-	// saving builds the record without reading back; unchanged it must
-	// count the same
-	for _, r := range rs {
-		saved, err := k.update(ctx, r.key.Id, toUpdate(r))
-		if err != nil {
-			t.Fatal(err)
-		}
-		check("update", saved)
-		if len(saved.links) != len(r.links) {
-			t.Errorf("update %q: %d chips, list %d", r.key.Comment, len(saved.links), len(r.links))
+			t.Errorf("%q: %d/%d, client %d/%d", r.key.Comment, r.activeAccounts, r.totalAccounts, len(active), len(all))
 		}
 	}
 }
@@ -111,7 +94,26 @@ func TestQueries(t *testing.T) {
 	if got := testui.LinkChanges(calls); !slices.Equal(got, wantChanges) {
 		t.Fatalf("create link changes %v, want %v", got, wantChanges)
 	}
-	if created.key.Id == 0 || created.key.Comment != "new@host" || len(created.links) != 1 || fmt.Sprint(created.activeAccounts, created.totalAccounts) != "1 1" {
+	if created.key.Id == 0 || created.key.Comment != "new@host" {
 		t.Fatalf("created record %+v", created)
+	}
+}
+
+// TestSetAccounts pins the changes of the accounts checkbox page.
+func TestSetAccounts(t *testing.T) {
+	ctx := context.Background()
+	base := testui.NewClient()
+	f := testui.LinkFixture(t, base)
+	c := testui.NewRecorder(base)
+	k, add, remove := f.Keys["live links"].Id, f.Accounts["bare"].Id, f.Accounts["a1"].Id
+	if err := setAccounts(ctx, c, k, []int{int(add)}, []int{int(remove)}); err != nil {
+		t.Fatal(err)
+	}
+	want := []client.LinkChange{{client.LinkCreate, add, k, time.Time{}}, {client.LinkDelete, remove, k, time.Time{}}}
+	if got := testui.LinkChanges(c.Take()); !slices.Equal(got, want) {
+		t.Fatalf("link changes %v, want %v", got, want)
+	}
+	if err := setAccounts(ctx, c, k, nil, nil); err != nil || len(c.Take()) != 0 {
+		t.Fatalf("nothing to change: %v", err)
 	}
 }

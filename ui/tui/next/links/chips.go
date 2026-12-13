@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
@@ -27,7 +28,7 @@ type Chip[ID comparable] struct {
 }
 
 // Active reports whether the link has not expired at now.
-func (ch Chip[ID]) Active(now time.Time) bool { return ch.Expires.IsZero() || ch.Expires.After(now) }
+func (ch Chip[ID]) Active(now time.Time) bool { return !Expired(ch.Expires, now) }
 
 // Expired reports whether an expiry has passed at now, as the client decides
 // it: the zero time never expires.
@@ -111,42 +112,37 @@ func editExpiry[ID comparable](c *kit.Ctx, ch Chip[ID], set func(Chip[ID]) tea.C
 	return nil
 }
 
-// Changes are the calls that turn one set of links into another.
-type Changes[ID comparable] struct {
-	Create func(id ID, expires time.Time) error
-	Update func(id ID, expires time.Time) error
-	Delete func(id ID) error
+// Change is one step of Changes: what happens to the link to ID. Expires is
+// zero on delete.
+type Change[ID comparable] struct {
+	Kind    client.LinkChangeKind
+	ID      ID
+	Expires time.Time
 }
 
-// Sync turns the links old into want: it creates links and updates their
-// expiry in the order of want, then deletes them in the order of old.
-func Sync[ID comparable](old, want []Chip[ID], do Changes[ID]) error {
+// Changes are the changes that turn the links old into want: creates and expiry
+// updates in the order of want, then deletes in the order of old.
+func Changes[ID comparable](old, want []Chip[ID]) []Change[ID] {
 	had := make(map[ID]time.Time, len(old))
 	for _, ch := range old {
 		had[ch.ID] = ch.Expires
 	}
+	var changes []Change[ID]
 	for _, ch := range want {
 		expires, ok := had[ch.ID]
 		delete(had, ch.ID)
-		var err error
 		switch {
 		case !ok:
-			err = do.Create(ch.ID, ch.Expires)
+			changes = append(changes, Change[ID]{client.LinkCreate, ch.ID, ch.Expires})
 		case !expires.Equal(ch.Expires):
-			err = do.Update(ch.ID, ch.Expires)
-		}
-		if err != nil {
-			return err
+			changes = append(changes, Change[ID]{client.LinkUpdate, ch.ID, ch.Expires})
 		}
 	}
 	for _, ch := range old {
-		if _, ok := had[ch.ID]; !ok {
-			continue
-		}
-		delete(had, ch.ID)
-		if err := do.Delete(ch.ID); err != nil {
-			return err
+		if _, ok := had[ch.ID]; ok {
+			delete(had, ch.ID)
+			changes = append(changes, Change[ID]{client.LinkDelete, ch.ID, time.Time{}})
 		}
 	}
-	return nil
+	return changes
 }

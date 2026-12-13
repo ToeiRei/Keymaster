@@ -28,8 +28,7 @@ func TestCountsMatchClient(t *testing.T) {
 	if len(rs) != len(f.Accounts) {
 		t.Fatalf("%d records, want %d", len(rs), len(f.Accounts))
 	}
-	check := func(what string, r record) {
-		t.Helper()
+	for _, r := range rs {
 		active, err := cl.ListPublicKeysLinkedToAccount(ctx, r.account.Id, false)
 		if err != nil {
 			t.Fatal(err)
@@ -39,22 +38,7 @@ func TestCountsMatchClient(t *testing.T) {
 			t.Fatal(err)
 		}
 		if r.activeKeys != len(active) || r.totalKeys != len(all) {
-			t.Errorf("%s %s: %d/%d, client %d/%d", what, r.account.Host, r.activeKeys, r.totalKeys, len(active), len(all))
-		}
-	}
-	for _, r := range rs {
-		check("list", r)
-	}
-	// saving builds the record without reading back; unchanged it must
-	// count the same
-	for _, r := range rs {
-		saved, err := s.update(ctx, r.account.Id, toUpdate(r))
-		if err != nil {
-			t.Fatal(err)
-		}
-		check("update", saved)
-		if len(saved.links) != len(r.links) {
-			t.Errorf("update %s: %d chips, list %d", r.account.Host, len(saved.links), len(r.links))
+			t.Errorf("%s: %d/%d, client %d/%d", r.account.Host, r.activeKeys, r.totalKeys, len(active), len(all))
 		}
 	}
 }
@@ -92,7 +76,26 @@ func TestQueries(t *testing.T) {
 	if got := testui.LinkChanges(calls); !slices.Equal(got, wantChanges) {
 		t.Fatalf("link changes %v, want %v", got, wantChanges)
 	}
-	if saved.account.Id != r.account.Id || len(saved.links) != len(r.links)-1 {
+	if saved.account.Id != r.account.Id {
 		t.Fatalf("saved record %+v", saved)
+	}
+}
+
+// TestSetKeys pins the changes of the keys checkbox page.
+func TestSetKeys(t *testing.T) {
+	ctx := context.Background()
+	base := testui.NewClient()
+	f := testui.LinkFixture(t, base)
+	c := testui.NewRecorder(base)
+	a, add, remove := f.Accounts["a1"].Id, f.Keys["no links"].Id, f.Keys["live links"].Id
+	if err := setKeys(ctx, c, a, []int{int(add)}, []int{int(remove)}); err != nil {
+		t.Fatal(err)
+	}
+	want := []client.LinkChange{{client.LinkCreate, a, add, time.Time{}}, {client.LinkDelete, a, remove, time.Time{}}}
+	if got := testui.LinkChanges(c.Take()); !slices.Equal(got, want) {
+		t.Fatalf("link changes %v, want %v", got, want)
+	}
+	if err := setKeys(ctx, c, a, nil, nil); err != nil || len(c.Take()) != 0 {
+		t.Fatalf("nothing to change: %v", err)
 	}
 }
