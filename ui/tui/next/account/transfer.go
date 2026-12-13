@@ -22,11 +22,10 @@ import (
 // errRefused is the handover's answer when the user does not take the key.
 var errRefused = errors.New("transfer key not taken")
 
-// confirmTransfer asks before handing an account to another instance: a
-// temporary key is installed and the account deactivated.
+// confirmTransfer asks before handing an account to another instance.
 func (s *store) confirmTransfer(c *kit.Ctx, r record) tea.Cmd {
 	a := r.account
-	choice.Open(c, i18n.Text("account.transfer.confirm", a.String()),
+	choice.Open(c, i18n.Text("account.transfer.prepare", a.String()),
 		keep(),
 		choice.Choice{Label: i18n.Text("account.transfer.start"), Do: func() tea.Cmd { return s.transfer(c, a) }},
 	)
@@ -74,7 +73,7 @@ func (h *handover) Write(p []byte) (int, error) {
 // does not end it, so both can be done.
 func (h *handover) offer(key string) error {
 	actions := []fmt.Stringer{
-		i18n.Text("account.transfer.copy"),
+		i18n.Text("account.transfer.btn_copy"),
 		i18n.Text("account.transfer.save"),
 		i18n.Text("account.transfer.btn_done"),
 	}
@@ -112,11 +111,10 @@ func (h *handover) offer(key string) error {
 }
 
 func (h *handover) deactivateAnyway() bool {
-	answer := h.ur.RequestChoice(i18n.Text("account.transfer.close_unsaved"), []fmt.Stringer{
+	return h.ur.RequestChoice(i18n.Text("account.transfer.close_unsaved"), []fmt.Stringer{
 		i18n.Text("onboarding.btn_back"),
 		i18n.Text("account.transfer.btn_deactivate"),
-	})
-	return answer == 1
+	}) == 1
 }
 
 // writeKeyFile writes a new file readable by the owner only; it never
