@@ -71,7 +71,7 @@ type ClientOverwrites struct {
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error
 	CreateAccountTransfer func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error
-	ExportData            func(ctx context.Context, w io.Writer) error
+	ExportData            func(ctx context.Context, w io.Writer, opts client.ExportOptions) error
 	ImportData            func(ctx context.Context, r io.Reader, full bool) error
 	MaintainDatabase      func(ctx context.Context) error
 }
@@ -767,17 +767,17 @@ func (m *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	panic("Client.RotateAccountKey not implemented")
 }
 
-func (m *Client) ExportData(ctx context.Context, w io.Writer) error {
+func (m *Client) ExportData(ctx context.Context, w io.Writer, opts client.ExportOptions) error {
 	if m.Pre != nil {
-		err := m.Pre("ExportData", map[string]any{"ctx": ctx, "w": w})
+		err := m.Pre("ExportData", map[string]any{"ctx": ctx, "w": w, "opts": opts})
 		if err != nil {
 			return err
 		}
 	}
 	if m.Overwrites.ExportData != nil {
-		return m.Overwrites.ExportData(ctx, w)
+		return m.Overwrites.ExportData(ctx, w, opts)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.ExportData(ctx, w)
+		return m.BaseClient.ExportData(ctx, w, opts)
 	}
 	panic("Client.ExportData not implemented")
 }

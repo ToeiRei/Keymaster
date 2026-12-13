@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/backup"
 	"github.com/toeirei/keymaster/v2/client/mock"
 )
 
@@ -36,7 +37,7 @@ func TestBackupRoundTripCompressed(t *testing.T) {
 	var imported string
 	var importedFull bool
 	c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
-		ExportData: func(ctx context.Context, w io.Writer) error {
+		ExportData: func(ctx context.Context, w io.Writer, opts client.ExportOptions) error {
 			_, err := w.Write([]byte(`{"version":1}`))
 			return err
 		},
@@ -48,13 +49,13 @@ func TestBackupRoundTripCompressed(t *testing.T) {
 	}))
 
 	var buf bytes.Buffer
-	if err := writeBackup(context.Background(), c, &buf); err != nil {
+	if err := backup.Write(context.Background(), c, &buf, client.ExportOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.HasPrefix(buf.Bytes(), []byte{0x28, 0xb5, 0x2f, 0xfd}) {
 		t.Fatal("backup should start with the zstd magic number")
 	}
-	if err := readBackup(context.Background(), c, &buf, true); err != nil {
+	if err := backup.Read(context.Background(), c, &buf, true); err != nil {
 		t.Fatal(err)
 	}
 	if imported != `{"version":1}` || !importedFull {

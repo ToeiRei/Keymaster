@@ -26,10 +26,12 @@ import (
 
 // snapshotVersion is the format version written by ExportData. Bump it when
 // the format changes without a migration; schema changes are told apart by
-// snapshot.Migration.
-const snapshotVersion = 2
+// snapshot.Migration. Version 3 added the audit log; snapshots without one
+// are still written and read as 2, so older versions can restore them.
+const snapshotVersion = 3
 
 // snapshot is the JSON document exchanged by ExportData and ImportData.
+// Audit tells an included but empty audit log from none.
 type snapshot struct {
 	Version    int                 `json:"version"`
 	ExportedAt time.Time           `json:"exported_at"`
@@ -37,7 +39,12 @@ type snapshot struct {
 	PublicKeys []db.PublicKeyModel `json:"public_keys"`
 	Accounts   []db.AccountModel   `json:"accounts"`
 	Links      []db.LinkModel      `json:"links"`
+	Audit      bool                `json:"audit,omitempty"`
+	AuditLogs  []db.AuditLogModel  `json:"audit_logs,omitempty"`
 }
+
+// auditBatch is how many audit entries a restore inserts per statement.
+const auditBatch = 500
 
 // RotateAccountKey implements [client.Client]. The connector leaves the old
 // key authorized next to the new one, the new secret is stored, and only then
@@ -161,12 +168,12 @@ func (c *Client) storeConnectorState(ctx context.Context, id client.AccountId, s
 }
 
 // ExportData implements [client.Client].
-func (c *Client) ExportData(ctx context.Context, w io.Writer) error {
+func (c *Client) ExportData(ctx context.Context, w io.Writer, opts client.ExportOptions) error {
 	if err := backupDatabaseMigrations(ctx, c.bun); err != nil {
 		return err
 	}
 	registered := registeredBackupMigrations()
-	snap := snapshot{Version: snapshotVersion, ExportedAt: time.Now().UTC(), Migration: registered[len(registered)-1]}
+	snap := snapshot{Version: 2, ExportedAt: time.Now().UTC(), Migration: registered[len(registered)-1]}
 
 	if err := c.bun.NewSelect().Model(&snap.PublicKeys).Order("id").Scan(ctx); err != nil {
 		return err
@@ -176,6 +183,13 @@ func (c *Client) ExportData(ctx context.Context, w io.Writer) error {
 	}
 	if err := c.bun.NewSelect().Model(&snap.Links).Order("account_id", "public_key_id").Scan(ctx); err != nil {
 		return err
+	}
+	if opts.Audit {
+		logs, err := c.exportAudit(ctx, opts)
+		if err != nil {
+			return err
+		}
+		snap.Version, snap.Audit, snap.AuditLogs = snapshotVersion, true, logs
 	}
 
 	enc := json.NewEncoder(w)
@@ -192,7 +206,7 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 	if snap.Version == 1 {
 		return i18n.NewError("errors.client.backup_legacy")
 	}
-	if snap.Version != snapshotVersion {
+	if snap.Version != 2 && snap.Version != snapshotVersion {
 		return i18n.NewError("errors.client.backup_version", snap.Version)
 	}
 
@@ -220,6 +234,28 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 	return apply(ctx, c.bun)
 }
 
+// exportAudit reads the audit log trimmed by opts, oldest first. The id is
+// the insertion order; timestamps are compared in Go, as SQLite stores them
+// as text that does not sort chronologically.
+func (c *Client) exportAudit(ctx context.Context, opts client.ExportOptions) ([]db.AuditLogModel, error) {
+	var logs []db.AuditLogModel
+	q := c.bun.NewSelect().Model(&logs).OrderExpr("id DESC")
+	if opts.AuditSince.IsZero() && opts.AuditMax > 0 {
+		q = q.Limit(int64(opts.AuditMax))
+	}
+	if err := q.Scan(ctx); err != nil {
+		return nil, err
+	}
+	if !opts.AuditSince.IsZero() {
+		logs = slices.DeleteFunc(logs, func(l db.AuditLogModel) bool { return l.Timestamp.Before(opts.AuditSince) })
+	}
+	if opts.AuditMax > 0 && len(logs) > opts.AuditMax {
+		logs = logs[:opts.AuditMax]
+	}
+	slices.Reverse(logs)
+	return logs, nil
+}
+
 // backupDatabaseMigrations reads the live migration state and rejects an
 // incomplete or incompatible schema before importing or exporting data.
 func backupDatabaseMigrations(ctx context.Context, idb bun.IDB) error {
@@ -243,10 +279,14 @@ func registeredBackupMigrations() []string {
 	return names
 }
 
-// restoreSnapshot wipes keys, accounts and links and inserts the snapshot with
-// its original ids.
+// restoreSnapshot wipes keys, accounts and links, and the audit log if the
+// snapshot has one, and inserts the snapshot with its original ids.
 func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
-	for _, model := range []any{(*db.LinkModel)(nil), (*db.AccountModel)(nil), (*db.PublicKeyModel)(nil)} {
+	models := []any{(*db.LinkModel)(nil), (*db.AccountModel)(nil), (*db.PublicKeyModel)(nil)}
+	if snap.Audit {
+		models = append(models, (*db.AuditLogModel)(nil))
+	}
+	for _, model := range models {
 		if _, err := idb.NewDelete().Model(model).Where("1 = 1").Exec(ctx); err != nil {
 			return err
 		}
@@ -267,10 +307,19 @@ func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 			return err
 		}
 	}
+	for batch := range slices.Chunk(snap.AuditLogs, auditBatch) {
+		if _, err := idb.NewInsert().Model(&batch).Exec(ctx); err != nil {
+			return err
+		}
+	}
 
 	if idb.Dialect().Name() == dialect.PG {
 		// explicit ids do not advance the serial sequences
-		for _, table := range []string{"public_keys", "accounts"} {
+		tables := []string{"public_keys", "accounts"}
+		if snap.Audit {
+			tables = append(tables, "audit_log")
+		}
+		for _, table := range tables {
 			q := fmt.Sprintf("SELECT setval(pg_get_serial_sequence('%[1]s', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM %[1]s", table)
 			if _, err := idb.ExecContext(ctx, q); err != nil {
 				return err

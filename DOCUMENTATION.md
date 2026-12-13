@@ -328,6 +328,9 @@ neither instance able to connect; retain independent recovery access.
 # Create a compressed backup
 keymaster backup ./keymaster-backup.json.zst
 
+# Include the audit log of the last 90 days, at most 10000 entries
+keymaster backup ./keymaster-backup.json.zst --audit --audit-days 90 --audit-max 10000
+
 # Merge data from a backup, keeping existing records
 keymaster restore ./keymaster-backup.json.zst
 ```
@@ -339,11 +342,13 @@ For a destructive full restore:
 keymaster restore ./keymaster-backup.json.zst --full
 ```
 
-Backups contain connector secrets, including system private keys, but **not**
-the audit log. Protect them like the database. An existing output file is
-overwritten; without an output path the name is
-`keymaster-backup-YYYY-MM-DD.json.zst`. A full restore is destructive and does
-not restore the audit log.
+Backups contain connector secrets, including system private keys. Protect them
+like the database. The audit log is included only with `--audit`;
+`--audit-days` and `--audit-max` keep the file small by dropping older entries.
+An existing output file is overwritten; without an output path the name is
+`keymaster-backup-YYYY-MM-DD.json.zst`. A full restore is destructive; it
+replaces the audit log if the backup includes one. A merging restore keeps the
+current audit log.
 
 Backups record the latest migration of the source database. Restore rejects
 backups whose migration is unknown to this Keymaster version; upgrade the
@@ -359,7 +364,8 @@ keymaster migrate --type postgres --dsn "host=localhost user=keymaster dbname=ke
 ```
 
 The target's schema is created as needed and its accounts, keys, and
-assignments are replaced. Migration excludes the audit log. Use a separate
+assignments are replaced. The audit log is copied as well; trim it with
+`--audit-days` and `--audit-max`, or leave it out with `--audit=false`. Use a separate
 target, then update `database.type` and `database.dsn` in your configuration.
 The command also supports `sqlite` and `mysql` targets; use a DSN appropriate
 to the chosen backend.
