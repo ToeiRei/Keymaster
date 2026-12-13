@@ -1066,14 +1066,14 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 	}, nil
 }
 
-func (c *Client) deployLinks(ctx context.Context, accountIDs []int, now time.Time) ([]db.LinkModel, error) {
+func (c *Client) deployLinks(ctx context.Context, accountIds []int, now time.Time) ([]db.LinkModel, error) {
 	var linkModels []db.LinkModel
 	err := c.bun.NewSelect().
 		Model(&linkModels).
 		Relation("PublicKey").
-		Where("link_model.account_id IN (?)", bun.List(accountIDs)).
+		Where("link_model.account_id IN (?)", bun.List(accountIds)).
 		Where("(link_model.expires_at IS NULL OR link_model.expires_at > ?)", now).
-		Where("public_key.id IS NOT NULL").
+		Where("public_key.id IS NOT NULL"). // converts relation to inner join
 		Where("(public_key.expires_at IS NULL OR public_key.expires_at > ?)", now).
 		Where("public_key.is_global = ?", false).
 		Scan(ctx)
