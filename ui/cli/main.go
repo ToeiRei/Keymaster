@@ -263,6 +263,9 @@ Running without a subcommand will launch the interactive TUI.`,
 	}
 
 	cmd.PersistentPreRunE = func(c *cobra.Command, args []string) error {
+		// Flags and arguments are valid by now: an error from here on is not a
+		// usage mistake, so cobra prints only the error, not the usage text.
+		c.Root().SilenceUsage = true
 		if showVersionFlag {
 			v, commit, date := resolveBuildVersion(nil)
 			compositeVersion := v

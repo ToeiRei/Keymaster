@@ -257,6 +257,37 @@ func TestUnopenableLogFileKeepsCommandRunning(t *testing.T) {
 	}
 }
 
+func TestUsageOnlyForUsageMistakes(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "keymaster.yaml")
+	content := "database:\n  type: bogus\nlogging:\n  path: ''\n"
+	if err := os.WriteFile(configPath, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", dir)
+
+	for _, tt := range []struct {
+		name      string
+		args      []string
+		wantUsage bool
+	}{
+		{"failing command", []string{"--config", configPath, "key", "list"}, false},
+		{"unknown flag", []string{"--config", configPath, "key", "list", "--no-such-flag"}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			stderr, err := executeWithStderr(t, tt.args...)
+			if err == nil {
+				t.Fatal("expected the command to fail")
+			}
+			if got := strings.Contains(stderr, "Usage:"); got != tt.wantUsage {
+				t.Fatalf("usage shown = %v, want %v:\n%s", got, tt.wantUsage, stderr)
+			}
+		})
+	}
+}
+
 func TestDefaultLogPath(t *testing.T) {
 	configHome := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", configHome)

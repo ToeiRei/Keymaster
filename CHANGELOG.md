@@ -16,6 +16,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Fixed
 
+- A command that fails now shows just the error, without the full help text.
+  The help text still appears for a mistyped flag or argument.
+
 ### Changed
 
 ## [2.0.1] - 2026-12-12
