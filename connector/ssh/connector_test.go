@@ -25,10 +25,20 @@ type fakeSSHDeployer struct {
 	deployed string
 	closed   bool
 	remote   []byte
+	// writes counts DeployAuthorizedKeys calls.
+	writes int
+	// serverVersion and authKeyType are what the connection reports.
+	serverVersion string
+	authKeyType   string
 }
+
+func (f *fakeSSHDeployer) ServerVersion() string { return f.serverVersion }
+
+func (f *fakeSSHDeployer) AuthKeyType() string { return f.authKeyType }
 
 func (f *fakeSSHDeployer) DeployAuthorizedKeys(content string) error {
 	f.deployed = content
+	f.writes++
 	return nil
 }
 
@@ -241,7 +251,7 @@ func TestConnectorHostKeyTrust(t *testing.T) {
 				var (
 					newCache connector.Cache
 					opErr    error
-					data     = connector.DeployData{Records: nil, Secret: &secret{privateKey, "", false, publicKey}, Cache: &cache{"stalehash", stale}, SystemKeySerial: 7}
+					data     = connector.DeployData{Records: nil, Secret: &secret{privateKey, "", false, publicKey}, Cache: &cache{AuthorizedKeysHash: "stalehash", KnownHost: stale}, SystemKeySerial: 7}
 				)
 				go func() {
 					defer close(progress)

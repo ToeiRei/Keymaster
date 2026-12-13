@@ -113,7 +113,7 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 // RotateKey simulates replacing the access key: it succeeds or fails on the
 // same secret field as Deploy and returns a secret with a bumped counter and a
 // cache that leaves the account dirty.
-func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, keyType string, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}

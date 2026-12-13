@@ -786,7 +786,7 @@ func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.U
 	return nil
 }
 
-func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error {
+func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error {
 	if _, ok := c.accounts[id]; !ok {
 		return fmt.Errorf("account with id %v not found", id)
 	}

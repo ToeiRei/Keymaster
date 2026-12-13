@@ -22,7 +22,7 @@ func TestParseCache_RoundTrip(t *testing.T) {
 		t.Fatalf("expected an empty raw cache to parse to a zero cache, got %+v", blank)
 	}
 
-	want := cache{c.hashAuthorizedKeys("authorized_keys"), marshalKnownHost(testHostKey(t))}
+	want := cache{AuthorizedKeysHash: c.hashAuthorizedKeys("authorized_keys"), KnownHost: marshalKnownHost(testHostKey(t))}
 	raw, err := want.Serialize()
 	if err != nil {
 		t.Fatalf("Serialize: %v", err)
@@ -93,7 +93,7 @@ func TestVerifyOffline_IgnoresKnownHost(t *testing.T) {
 	hash := c.hashAuthorizedKeys(c.makeAuthorizedKeys(7, publicKey, records))
 
 	// The known host must not participate in the comparison either way.
-	deployData.Cache = &cache{hash, "ssh-ed25519 AAAAknownhost"}
+	deployData.Cache = &cache{AuthorizedKeysHash: hash, KnownHost: "ssh-ed25519 AAAAknownhost"}
 	if ok, err := c.VerifyOffline(context.Background(), deployData); err != nil || !ok {
 		t.Fatalf("expected VerifyOffline to match, got ok=%v err=%v", ok, err)
 	}

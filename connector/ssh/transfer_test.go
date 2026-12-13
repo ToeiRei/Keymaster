@@ -31,6 +31,10 @@ func (d *transferDeployer) DeployAuthorizedKeys(content string) error {
 	return nil
 }
 
+func (d *transferDeployer) ServerVersion() string { return "" }
+
+func (d *transferDeployer) AuthKeyType() string { return "" }
+
 func (d *transferDeployer) Close() { d.closed = true }
 
 func prepareTransferFixture(t *testing.T, verifyErr error) (*transferDeployer, connector.TransferPreparation, error) {

@@ -125,7 +125,7 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 		return nil, i18n.WrapError(err, "errors.connector.read_keys")
 	}
 	progress <- connector.Progress{Progress: 0.4, Status: i18n.Text("connector.status.generating_key")}
-	privateKey, publicKey, signer, err := newKeyPair()
+	privateKey, publicKey, signer, err := newKeyPair(keyTypes[0])
 	if err != nil {
 		remote.Close()
 		return nil, err

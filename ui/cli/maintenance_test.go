@@ -65,26 +65,27 @@ func TestBackupRoundTripCompressed(t *testing.T) {
 func TestRotateAccountKey(t *testing.T) {
 	account := client.Account{Id: 7, Username: "root", Host: "a.example"}
 	var rotated client.AccountId
+	var rotatedType string
 	c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
-		RotateAccountKey: func(ctx context.Context, _ client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error {
-			rotated = id
+		RotateAccountKey: func(ctx context.Context, _ client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error {
+			rotated, rotatedType = id, keyType
 			return nil
 		},
 	}))
 	var out bytes.Buffer
-	if err := rotateAccountKey(context.Background(), c, strings.NewReader(""), &out, account); err != nil {
+	if err := rotateAccountKey(context.Background(), c, strings.NewReader(""), &out, account, "ecdsa-p384"); err != nil {
 		t.Fatal(err)
 	}
-	if rotated != 7 || !strings.Contains(out.String(), "key rotated") {
-		t.Fatalf("rotated=%d out=%q", rotated, out.String())
+	if rotated != 7 || rotatedType != "ecdsa-p384" || !strings.Contains(out.String(), "key rotated") {
+		t.Fatalf("rotated=%d type=%q out=%q", rotated, rotatedType, out.String())
 	}
 
 	failing := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
-		RotateAccountKey: func(context.Context, client.UserRequester, chan<- client.ProgressAccount, client.AccountId) error {
+		RotateAccountKey: func(context.Context, client.UserRequester, chan<- client.ProgressAccount, client.AccountId, string) error {
 			return errors.New("boom")
 		},
 	}))
-	if err := rotateAccountKey(context.Background(), failing, strings.NewReader(""), &out, account); err == nil || !strings.Contains(err.Error(), "boom") {
+	if err := rotateAccountKey(context.Background(), failing, strings.NewReader(""), &out, account, ""); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("expected boom, got %v", err)
 	}
 }
@@ -99,6 +100,9 @@ func TestMaintenanceCommands(t *testing.T) {
 	}
 	if findSubcommand(root, "rotate-key").Flags().Lookup("all") == nil {
 		t.Error("rotate-key needs --all")
+	}
+	if findSubcommand(root, "rotate-key").Flags().Lookup("type") == nil {
+		t.Error("rotate-key needs --type")
 	}
 	if rc := findSubcommand(root, "restore"); rc.Flags().Lookup("full") == nil || rc.Flags().Lookup("yes") == nil {
 		t.Error("restore needs --full and --yes")

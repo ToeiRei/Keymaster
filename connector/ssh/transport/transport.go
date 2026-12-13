@@ -228,6 +228,27 @@ type Deployer struct {
 	client sshClientIface
 	sftp   sftpClient
 	config *ConnectionConfig
+	// authKeyType is the type of the private key the connection authenticated
+	// with; empty when the agent or caller-supplied auth methods were used.
+	authKeyType string
+}
+
+// ServerVersion returns the identification string the server sent during the
+// handshake, such as "SSH-2.0-OpenSSH_9.6". It is empty if the connection
+// cannot tell. The string comes from the remote host and is not sanitized.
+func (d *Deployer) ServerVersion() string {
+	if conn, ok := d.client.(interface{ ServerVersion() []byte }); ok {
+		return string(conn.ServerVersion())
+	}
+	return ""
+}
+
+// AuthKeyType returns the type of the private key the connection logged in
+// with, as written in authorized_keys. It is empty if the login went through
+// the SSH agent or through auth methods the caller supplied, because then the
+// key that was accepted is not known.
+func (d *Deployer) AuthKeyType() string {
+	return d.authKeyType
 }
 
 // sshDial is a package-level wrapper around ssh.Dial to allow tests to
@@ -348,7 +369,7 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 					_ = closeSSHClient(client)
 					return nil, i18n.WrapError(sftpErr, "errors.ssh.sftp_client")
 				}
-				return &Deployer{client: client, sftp: &sftpClientAdapter{client: sftpClient}, config: config}, nil
+				return &Deployer{client: client, sftp: &sftpClientAdapter{client: sftpClient}, config: config, authKeyType: signer.PublicKey().Type()}, nil
 			}
 			keyErr = ClassifyConnectionError(host, err)
 			// If we provided a key and it failed, we will fall through to try the agent.
