@@ -1,0 +1,48 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+
+	"github.com/toeirei/keymaster/v2/internal/logging"
+)
+
+type loggingContextKey struct{}
+
+type loggingSession struct {
+	console *logging.Console
+	file    io.Closer
+}
+
+func (s *loggingSession) configure(verbosity int, path, level string) error {
+	logger, console, file, err := logging.New(os.Stderr, verbosity, path, level)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(logger)
+	s.console = console
+	s.file = file
+	return nil
+}
+
+func (s *loggingSession) close() error {
+	if s.file == nil {
+		return nil
+	}
+	if err := s.file.Close(); err != nil {
+		return fmt.Errorf("close log file: %w", err)
+	}
+	return nil
+}
+
+func sessionFromContext(ctx context.Context) *loggingSession {
+	session, _ := ctx.Value(loggingContextKey{}).(*loggingSession)
+	return session
+}
