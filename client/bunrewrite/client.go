@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/netip"
 	"os"
 	"os/user"
@@ -49,6 +50,19 @@ type Client struct {
 
 // *[Client] implements [client.Client]
 var _ client.Client = (*Client)(nil)
+
+// logOperation records an API call's outcome without logging inputs or error text.
+func logOperation(ctx context.Context, operation string, attrs ...any) func(error) {
+	logger := slog.With("operation", operation).With(attrs...)
+	logger.InfoContext(ctx, "operation started")
+	return func(err error) {
+		if err != nil {
+			logger.ErrorContext(ctx, "operation failed")
+		} else {
+			logger.InfoContext(ctx, "operation completed")
+		}
+	}
+}
 
 func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Client, error) {
 	dbBun, err := db.Open(config.Database.Type, config.Database.Dsn)
