@@ -54,37 +54,35 @@ Keymaster features a modern, intuitive Terminal User Interface (TUI) that makes 
 ```text
 🔑 Keymaster
 An agentless SSH key manager that just does the job.
-───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Dashboard          System Status
+───────────────────────────────────────────────────────────────────────────────────────────────
+▌Dashboard     System Status
  Public Keys
- Accounts           Managed Accounts: 19/19 (active/total)
- Audit Log          Public Keys:      10 (4 global)
+ Accounts      Managed Accounts: 33/33 (active/total)
+ Verify        Public Keys:      15 (4 global)
  Deploy
- Settings           Deployment Status
+ Audit Log     Deployment Status
+ Settings
+ Help          Current: 33
+               Dirty:    0
 
-                    Current: 19
-                    Dirty:    0
+               Security Posture
 
-                    Security Posture
+               Key-Type Spread: ecdsa-sha2-nistp256: 1, ssh-ed25519: 7, ssh-rsa: 7
 
-                    Key-Type Spread: ecdsa-sha2-nistp256: 1, ssh-ed25519: 6, ssh-rsa: 3
+               Recent Activity
 
-                    Recent Activity
+               Time          Action          Details
+               Dec 13 15:34  Unassign Key    account="Docker (SuSE MicroOS) (current)" publicKeyId="root@ansible …
+               Dec 13 15:36  Unassign Key    account="Jettison (current)" publicKeyId="root@ansible (#1, current)"
+               Dec 13 15:38  Verify Account  account="Jettison (current)" result=error error="remote authorized_k…
+               Dec 13 15:38  Verify Account  account="Docker (SuSE MicroOS) (current)" result=error error="remote…
+               Dec 13 15:39  Deploy Account  accounts="Jettison (current), Docker (SuSE MicroOS) (current)"
+               Dec 13 15:39  Deploy Account  account="Jettison (current)" result=success keyCount=4 connection=ro…
+               Dec 13 15:39  Deploy Account  account="Docker (SuSE MicroOS) (current)" result=success keyCount=4 …
 
-                     Time             Action                         Details
-                     Dec 04 00:53     Verify Account                 account="Proxmox VE (current)" result=success keyCount=6 connection=root…
-                     Dec 04 00:53     Verify Account                 account="TrueNAS (current)" result=success keyCount=6 connection=root@19…
-                     Dec 04 00:53     Verify Account                 account="OpenClaw (current)" result=success keyCount=5 connection=root@1…
-                     Dec 04 00:53     Verify Account                 account="Octoprint (current)" result=success keyCount=6 connection=root@…
-                     Dec 04 00:53     Verify Account                 account="Docker (SuSE MicroOS) (current)" result=success keyCount=5 conn…
-                     Dec 04 00:53     Verify Account                 account="OpenClaw Agent (current)" result=success keyCount=5 connection=…
-                     Dec 04 00:53     Verify Account                 account="Webserver (current)" result=success keyCount=4 connection=root@…
-                     Dec 04 00:53     Verify Account                 account="Terminalserver (Gentoo) (current)" result=success keyCount=4 co…
-                     Dec 04 00:53     Verify Account                 account="Kerio (current)" result=success keyCount=5 connection=root@10.0…
-                     Dec 04 00:53     Verify Account                 account="PostgreSQL (current)" result=success keyCount=5 connection=root…
-                     Dec 04 00:53     Verify Account                 account="Redis (current)" result=success keyCount=5 connection=root@10.0…
-───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-↑/k up • ↓/j down • →/enter open • ←/esc back • q quit • ? help
+
+───────────────────────────────────────────────────────────────────────────────────────────────
+↑/k up • ↓/j down • →/enter open • r reload • q quit • ? help
 ```
 
 In **Audit Log**, select an entry and press Enter to inspect its complete
