@@ -20,6 +20,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/run"
 )
 
+// Kind is what a run does to the accounts.
 type Kind int
 
 const (
@@ -148,10 +149,17 @@ func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {
 	for _, a := range p.dirty {
 		dirty[a.Id] = true
 	}
-	run.Open(c, i18n.Text(p.kind.runTitle()), p.kind.op(p.client), accounts, func(run.Result) tea.Cmd {
-		return tea.Batch(p.load(c), c.Emit(dashboard.Reload{}))
-	}, run.ByDirty(func(id client.AccountId) bool { return dirty[id] }))
+	Run(c, p.kind, p.client, accounts, func(id client.AccountId) bool { return dirty[id] }, func() tea.Cmd { return p.load(c) })
 	return nil
+}
+
+// Run deploys to or verifies accounts in a progress popup, grouped by dirty,
+// their state before the run. When it is closed the dashboard reloads and
+// onDone runs.
+func Run(c *kit.Ctx, kind Kind, cl client.Client, accounts []client.Account, dirty func(client.AccountId) bool, onDone func() tea.Cmd) {
+	run.Open(c, i18n.Text(kind.runTitle()), kind.op(cl), accounts, func(run.Result) tea.Cmd {
+		return tea.Batch(onDone(), c.Emit(dashboard.Reload{}))
+	}, run.ByDirty(dirty))
 }
 
 func (p *Page) Children() []kit.Component   { return []kit.Component{p.form} }

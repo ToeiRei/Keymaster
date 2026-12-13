@@ -34,6 +34,8 @@ type fake struct {
 	links      []client.Link
 	inspection client.HostInspection
 	failOp     error
+	// failFor fails decommissioning these accounts
+	failFor map[client.AccountId]bool
 	// failInspect fails that many inspections first
 	failInspect int
 	// holdOnboard blocks onboarding until it is closed
@@ -111,9 +113,20 @@ func (f *fake) client() client.Client {
 			}
 			return nil
 		},
-		DecommissionAccount: func(context.Context, client.UserRequester, chan<- client.DecommissionProgressAccount, client.AccountId, bool) error {
+		DecommissionAccount: func(_ context.Context, _ client.UserRequester, _ chan<- client.DecommissionProgressAccount, id client.AccountId, _ bool) error {
 			f.record("decommission")
+			if f.failFor[id] {
+				return errors.New("host unreachable")
+			}
 			return f.failOp
+		},
+		SetAccountActive: func(_ context.Context, id client.AccountId, active bool) (client.Account, error) {
+			f.record("active %d %v", id, active)
+			return client.Account{Id: id, IsActive: active}, nil
+		},
+		RotateAccountKey: func(_ context.Context, _ client.UserRequester, _ chan<- client.ProgressAccount, id client.AccountId, keyType string) error {
+			f.record("rotate %d %q", id, keyType)
+			return nil
 		},
 		DeleteAccounts: func(_ context.Context, ids ...client.AccountId) error {
 			f.record("delete %v", ids)
@@ -310,7 +323,8 @@ func await(h *kittest.Harness, text string) {
 func startTransfer(t *testing.T, f *fake) *kittest.Harness {
 	t.Helper()
 	h := start(t, f)
-	h.Press("t")
+	h.Press("m")
+	h.Press("6") // transfer
 	h.Press("right")
 	h.Press("enter") // prepare transfer
 	await(h, "deactivated only when")

@@ -3,8 +3,9 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package account is the account list: onboarding a host, editing an
-// account with its connector secret and public keys, linking keys,
-// transferring and decommissioning.
+// account with its connector secret and public keys, and an action menu to
+// deploy, verify, rotate the system key, (de)activate and transfer;
+// deleting decommissions.
 package account
 
 import (
@@ -19,6 +20,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/dashboard"
+	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
@@ -50,9 +52,6 @@ type store struct {
 // New is the account list; copy puts a transfer key on the clipboard.
 func New(cl client.Client, copy func(string) error) *crud.List[record, client.AccountId] {
 	s := &store{cl: cl, copy: copy}
-	bind := func(k, help string) key.Binding {
-		return key.NewBinding(key.WithKeys(k), key.WithHelp(k, i18n.T(help)))
-	}
 	return crud.New(i18n.Text("account.entity_singular"), i18n.Text("account.entity_plural"),
 		func(r record) client.AccountId { return r.account.Id }, s.list).
 		Columns(columns()...).
@@ -62,10 +61,18 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 			crud.FlagFilter(i18n.Text("account.col_dirty"), func(r record) bool { return r.dirty }),
 			crud.FlagFilter(i18n.Text("account.inactive"), func(r record) bool { return !r.account.IsActive }),
 		).
+		Multi().
 		Actions(
 			crud.Always[record](i18n.Text("account.btn_add"), keys.Create(), s.onboard),
-			crud.One(i18n.Text("crud.delete"), keys.Delete(), s.confirmDecommission),
-			crud.One(i18n.Text("account.btn_transfer"), bind("t", "account.btn_transfer"), s.confirmTransfer),
+			crud.Many(i18n.Text("crud.delete"), keys.Delete(), s.confirmDecommission),
+		).
+		Menu(
+			crud.Many(i18n.Text("account.btn_deploy"), key.Binding{}, s.runOn(deploy.Deploy)),
+			crud.Many(i18n.Text("account.btn_verify"), key.Binding{}, s.runOn(deploy.Verify)),
+			crud.Many(i18n.Text("account.btn_rotate"), key.Binding{}, s.rotate),
+			crud.Many(i18n.Text("account.btn_activate"), key.Binding{}, s.setActive(true)),
+			crud.Many(i18n.Text("account.btn_deactivate"), key.Binding{}, s.setActive(false)),
+			crud.One(i18n.Text("account.btn_transfer"), key.Binding{}, s.confirmTransfer),
 		).
 		ReloadAfterChange()
 }
