@@ -32,22 +32,22 @@ type dailyWriter struct {
 }
 
 func newDailyWriter(path string, retention int, now func() time.Time, report func(kind string, err error)) (*dailyWriter, error) {
-	if info, err := os.Lstat(path); err == nil && info.IsDir() {
-		return nil, fmt.Errorf("log path is a directory: %s", path)
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+		return nil, notRegular(path, info.Mode())
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("inspect log path: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, fmt.Errorf("create log directory: %w", err)
 	}
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := openRegular(path+".lock", os.O_CREATE|os.O_RDWR)
 	if err != nil {
 		return nil, fmt.Errorf("open log lock: %w", err)
 	}
 	w := &dailyWriter{path: path, lock: lock, retention: retention, now: now, report: report}
 	err = w.withLock(func() error {
 		w.maintain()
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+		f, err := openRegular(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY)
 		if err != nil {
 			return err
 		}
@@ -76,7 +76,7 @@ func (w *dailyWriter) Write(p []byte) (n int, err error) {
 	defer w.mu.Unlock()
 	err = w.withLock(func() error {
 		w.maintain()
-		f, openErr := os.OpenFile(w.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+		f, openErr := openRegular(w.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY)
 		if openErr != nil {
 			return openErr
 		}
