@@ -31,5 +31,5 @@ func run() error {
 		_ = cm.Close(context.Background())
 	}()
 
-	return tui.RunWithClient(cm, true, buildvars.Version, "sqlite", client.AuditNotable, nil, nil)
+	return tui.RunWithClient(context.Background(), cm, true, buildvars.Version, "sqlite", client.AuditNotable, nil, nil)
 }

@@ -74,7 +74,7 @@ func exportTransferKey(ctx context.Context, c client.Client, in io.Reader, out, 
 	}
 	progress := make(chan client.ProgressAccount)
 	printed := printAccountProgress(status, progress)
-	err := c.CreateAccountTransfer(ctx, newTerminalRequester(in, status), progress, account.Id, ttl, writer)
+	err := c.CreateAccountTransfer(ctx, newTerminalRequester(ctx, in, status), progress, account.Id, ttl, writer)
 	close(progress)
 	<-printed
 	if file != nil {

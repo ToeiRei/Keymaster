@@ -99,9 +99,7 @@ func forwardProgress(progress chan<- client.ProgressAccount, op func(connectorPr
 	}
 }
 
-func (c *Client) InspectHost(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (_ client.HostInspection, err error) {
-	done := logOperation(ctx, "account.inspect")
-	defer func() { done(err) }()
+func (c *Client) InspectHost(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (client.HostInspection, error) {
 	if credentials != nil {
 		defer credentials.Zero()
 	}
@@ -187,14 +185,7 @@ func (c *Client) CancelOnboarding(id client.OnboardingId) {
 	c.onboarding.cancel(id)
 }
 
-func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (_ client.Account, err error) {
-	done := logOperation(ctx, "account.onboard", "selected_count", len(selectedKeys))
-	defer func() { done(err) }()
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return client.Account{}, err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
 	entry, ok := c.onboarding.take(id)
 	if !ok {
 		return client.Account{}, i18n.NewError("errors.client.onboarding_not_found")
@@ -273,6 +264,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 
 	var secret connector.Secret
 	var cache connector.Cache
+	var err error
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
 		secret, cache, err = entry.session.Complete(ctx, records, 0, connectorProgress)
 	})
@@ -303,7 +295,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	// The remote file is already written at this point, so a failure here
 	// leaves the host managed but unknown to the database; cancelling must not
 	// cause one.
-	err = c.bun.RunInTx(context.WithoutCancel(ctx), nil, func(ctx context.Context, tx bun.Tx) error {
+	err = c.runInTx(context.WithoutCancel(ctx), func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().Model(&accountModel).Exec(ctx); err != nil {
 			return err
 		}

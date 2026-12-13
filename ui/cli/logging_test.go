@@ -5,6 +5,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -112,7 +113,7 @@ func TestTUIFailureRestoresConsole(t *testing.T) {
 	}
 
 	want := errors.New("TUI failed")
-	err = runTUI(&loggingSession{console: console}, func() error {
+	err = runTUI(context.Background(), &loggingSession{console: console}, func() error {
 		logger.Error("hidden")
 		return want
 	})

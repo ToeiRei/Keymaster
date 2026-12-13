@@ -14,7 +14,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"runtime/debug"
 
@@ -146,7 +148,12 @@ func Execute() (err error) {
 		slog.SetDefault(previous)
 		err = errors.Join(err, session.close())
 	}()
-	ctx := context.WithValue(context.Background(), loggingContextKey{}, session)
+	// a signal cancels the command, so it returns and closes its client; a
+	// second one kills at once
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	context.AfterFunc(ctx, stop)
+	ctx = context.WithValue(ctx, loggingContextKey{}, session)
 	err = NewRootCmd().ExecuteContext(ctx)
 	if err != nil && session.file != nil {
 		slog.Error("command failed", "error_category", errcat.Of(err))
@@ -212,7 +219,7 @@ Running without a subcommand will launch the interactive TUI.`,
 				return fmt.Errorf("initialize TUI client: %w", err)
 			}
 			defer func() {
-				if closeErr := client.Close(cmd.Context()); closeErr != nil {
+				if closeErr := closeClient(cmd, client); closeErr != nil {
 					err = errors.Join(err, fmt.Errorf("close TUI client: %w", closeErr))
 				}
 			}()
@@ -238,12 +245,12 @@ Running without a subcommand will launch the interactive TUI.`,
 				}
 				return nil
 			}
-			return runTUI(sessionFromContext(cmd.Context()), func() error {
+			return runTUI(cmd.Context(), sessionFromContext(cmd.Context()), func() error {
 				if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
 					prefs := next.Prefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter)}
-					return next.Run(next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
+					return next.Run(cmd.Context(), next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
 				}
-				return tui.RunWithClient(client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
+				return tui.RunWithClient(cmd.Context(), client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
 					previous := viper.GetString("dashboard_audit_filter")
 					viper.Set("dashboard_audit_filter", string(filter))
 					if err := config.Save(); err != nil {
@@ -373,12 +380,14 @@ Running without a subcommand will launch the interactive TUI.`,
 	return cmd
 }
 
-func runTUI(session *loggingSession, run func() error) error {
+// runTUI runs a TUI with terminal logging off. A TUI that ends because ctx
+// was cancelled (Ctrl+C or a termination signal) is a regular exit.
+func runTUI(ctx context.Context, session *loggingSession, run func() error) error {
 	if session != nil && session.console != nil {
 		session.console.SetEnabled(false)
 		defer session.console.SetEnabled(true)
 	}
-	if err := run(); err != nil {
+	if err := run(); err != nil && ctx.Err() == nil {
 		return fmt.Errorf("run TUI: %w", err)
 	}
 	return nil

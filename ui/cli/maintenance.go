@@ -35,12 +35,13 @@ func printAccountProgress(out io.Writer, progress <-chan client.ProgressAccount)
 	return printed
 }
 
-// rotateAccountKey rotates the Keymaster key of one account and reports the result.
-func rotateAccountKey(ctx context.Context, c client.Client, in io.Reader, out io.Writer, account client.Account) error {
+// rotateAccountKey rotates the Keymaster key of one account and reports the
+// result. An empty keyType keeps the type of the current key.
+func rotateAccountKey(ctx context.Context, c client.Client, in io.Reader, out io.Writer, account client.Account, keyType string) error {
 	_, _ = fmt.Fprintf(out, "Rotating key for %s\n", account)
 	progress := make(chan client.ProgressAccount)
 	printed := printAccountProgress(out, progress)
-	err := c.RotateAccountKey(ctx, newTerminalRequester(in, out), progress, account.Id)
+	err := c.RotateAccountKey(ctx, newTerminalRequester(ctx, in, out), progress, account.Id, keyType)
 	close(progress)
 	<-printed
 	if err != nil {
@@ -58,10 +59,16 @@ var rotateKeyCmd = &cobra.Command{
 on the host, verifies that it can log in and only then replaces the stored key.
 If anything fails the host and the stored key stay as they were.
 
+The new key has the same type as the old one. Use --type to change it:
+  ed25519          the default for new accounts
+  ecdsa-p384       for hosts that do not accept Ed25519
+  mldsa44-ed25519  post-quantum hybrid, needs OpenSSH 10.6 or later on the host
+
 Use --all to rotate every active account; failures do not stop the others.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		all, _ := cmd.Flags().GetBool("all")
+		keyType, _ := cmd.Flags().GetString("type")
 		if all == (len(args) == 1) {
 			return errors.New("specify exactly one of <account> or --all")
 		}
@@ -72,7 +79,7 @@ Use --all to rotate every active account; failures do not stop the others.`,
 			}
 			failed := 0
 			for _, account := range accounts {
-				if err := rotateAccountKey(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), account); err != nil {
+				if err := rotateAccountKey(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), account, keyType); err != nil {
 					if len(accounts) == 1 {
 						return err
 					}
@@ -173,7 +180,7 @@ accounts and links are wiped first. This cannot be undone.`,
 
 		if full && !yes {
 			_, _ = fmt.Fprint(out, "This wipes all existing keys, accounts and links. Continue? (yes/no): ")
-			if !strings.EqualFold(newTerminalRequester(cmd.InOrStdin(), out).readLine(), "yes") {
+			if !strings.EqualFold(newTerminalRequester(cmd.Context(), cmd.InOrStdin(), out).readLine(), "yes") {
 				_, _ = fmt.Fprintln(out, "Restore cancelled.")
 				return nil
 			}
@@ -214,10 +221,20 @@ Afterwards, point your configuration at the new database.`,
 			if err != nil {
 				return fmt.Errorf("could not open the target database: %w", err)
 			}
-			defer func() { _ = target.Close(cmd.Context()) }()
-
-			if err := target.ImportData(cmd.Context(), &buf, true); err != nil {
-				return fmt.Errorf("could not import into the target database: %w", err)
+			closed := false
+			defer func() {
+				if !closed {
+					// ImportData panicked
+					_ = closeClient(cmd, target)
+				}
+			}()
+			err = target.ImportData(cmd.Context(), &buf, true)
+			closed = true
+			if err != nil {
+				return errors.Join(fmt.Errorf("could not import into the target database: %w", err), closeClient(cmd, target))
+			}
+			if err := closeClient(cmd, target); err != nil {
+				return fmt.Errorf("could not close the target database: %w", err)
 			}
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Migration completed. Update your configuration to use the new database.")
 			return nil
@@ -245,6 +262,7 @@ var dbMaintainCmd = &cobra.Command{
 func registerMaintenanceCommands() {
 	if rotateKeyCmd.Flags().Lookup("all") == nil {
 		rotateKeyCmd.Flags().Bool("all", false, "Rotate the key of every active account")
+		rotateKeyCmd.Flags().String("type", "", "Type of the new key: ed25519, ecdsa-p384 or mldsa44-ed25519 (default: same as the old key)")
 	}
 	if restoreCmd.Flags().Lookup("full") == nil {
 		restoreCmd.Flags().Bool("full", false, "Perform a full, destructive restore (wipes all existing data first)")

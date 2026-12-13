@@ -55,7 +55,7 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 	return errNotImplemented
 }
 
-func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, keyType string, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
 	return nil, nil, errNotImplemented
 }
 

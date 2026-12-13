@@ -7,6 +7,8 @@
 package nextold
 
 import (
+	"context"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/buildvars"
 	"github.com/toeirei/keymaster/v2/client"
@@ -59,7 +61,7 @@ func (r *Root) Options() []kit.Option {
 	}
 }
 
-func RunWithClient(c client.Client, test bool, saveLanguage func(code string) error) error {
+func RunWithClient(ctx context.Context, c client.Client, test bool, saveLanguage func(code string) error) error {
 	r := New(c, test, saveLanguage)
-	return kit.Run(r, r.Options()...)
+	return kit.Run(ctx, r, r.Options()...)
 }

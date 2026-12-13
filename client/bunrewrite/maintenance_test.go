@@ -39,7 +39,7 @@ func TestRotateAccountKey(t *testing.T) {
 		}
 		before, _ := acc.ConnectorSecret.Serialize()
 		progress := make(chan client.ProgressAccount, 16)
-		err = c.RotateAccountKey(ctx, nil, progress, acc.Id)
+		err = c.RotateAccountKey(ctx, nil, progress, acc.Id, "")
 		close(progress)
 
 		after, getErr := c.GetAccount(ctx, acc.Id)
@@ -186,24 +186,23 @@ func TestBackupMigrationCompatibility(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &exported); err != nil {
 		t.Fatalf("decode backup: %v", err)
 	}
-	if !slices.Equal(exported.Migrations, registeredBackupMigrations()) {
-		t.Fatalf("exported migrations = %v", exported.Migrations)
+	registered := registeredBackupMigrations()
+	if exported.Migration != registered[len(registered)-1] {
+		t.Fatalf("exported migration = %q", exported.Migration)
 	}
 
 	for _, tc := range []struct {
-		name       string
-		version    int
-		migrations []string
-		messageID  string
+		name      string
+		version   int
+		migration string
+		messageID string
 	}{
-		{"legacy format", 1, nil, "errors.client.backup_legacy"},
-		{"missing metadata", snapshotVersion, nil, "errors.client.backup_schema_invalid"},
-		{"newer migration", snapshotVersion, append(slices.Clone(exported.Migrations), "99999999999999"), "errors.client.backup_schema_unknown"},
-		{"migration gap", snapshotVersion, append(slices.Clone(exported.Migrations[:1]), exported.Migrations[2:]...), "errors.client.backup_schema_invalid"},
-		{"duplicate migration", snapshotVersion, []string{exported.Migrations[0], exported.Migrations[0]}, "errors.client.backup_schema_invalid"},
+		{"legacy format", 1, "", "errors.client.backup_legacy"},
+		{"missing metadata", snapshotVersion, "", "errors.client.backup_schema_invalid"},
+		{"newer migration", snapshotVersion, "99999999999999", "errors.client.backup_schema_unknown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data, err := json.Marshal(snapshot{Version: tc.version, Migrations: tc.migrations})
+			data, err := json.Marshal(snapshot{Version: tc.version, Migration: tc.migration})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -219,13 +218,13 @@ func TestBackupMigrationCompatibility(t *testing.T) {
 		})
 	}
 
-	exported.Migrations = exported.Migrations[:1]
+	exported.Migration = registered[0]
 	older, err := json.Marshal(exported)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := c.ImportData(ctx, bytes.NewReader(older), false); err != nil {
-		t.Fatalf("import older known migration prefix: %v", err)
+		t.Fatalf("import older known migration: %v", err)
 	}
 }
 
@@ -297,10 +296,12 @@ type rotateTestConnector struct {
 	afterRotate func()
 	deployErr   error
 	deployed    []string
+	keyType     string // the type asked for in the last rotation
 }
 
-func (c *rotateTestConnector) RotateKey(ctx context.Context, data connector.DeployData, target connector.ConnectionData, requester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
-	secret, cache, err := c.Connector.RotateKey(ctx, data, target, requester, progress)
+func (c *rotateTestConnector) RotateKey(ctx context.Context, data connector.DeployData, target connector.ConnectionData, keyType string, requester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+	c.keyType = keyType
+	secret, cache, err := c.Connector.RotateKey(ctx, data, target, keyType, requester, progress)
 	if err == nil && c.afterRotate != nil {
 		c.afterRotate()
 	}
@@ -391,9 +392,12 @@ func TestRotateAccountKey_TwoPhase(t *testing.T) {
 			}
 
 			progress := make(chan client.ProgressAccount, 64)
-			err = c.RotateAccountKey(ctx, nil, progress, acc.Id)
+			err = c.RotateAccountKey(ctx, nil, progress, acc.Id, "some-type")
 			close(progress)
 
+			if fake.keyType != "some-type" {
+				t.Fatalf("connector was asked for key type %q", fake.keyType)
+			}
 			if tc.wantErr == "" && err != nil {
 				t.Fatalf("RotateAccountKey: %v", err)
 			}

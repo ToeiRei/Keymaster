@@ -5,7 +5,9 @@ package ssh
 
 import (
 	"context"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
@@ -18,9 +20,11 @@ import (
 // installed next to the old one over the old key's connection and proven on a
 // second connection; if the proof fails the previous file is put back. The old
 // key stays authorized until the next deploy with the new secret, so a failure
-// to store the new secret does not lock Keymaster out. The new key is not
-// encrypted.
-func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+// to store the new secret does not lock Keymaster out. The same goes for a key
+// type the target does not support: it fails the proof. A target that names
+// the algorithms it accepts and leaves out the new key type is not touched at
+// all, see [refusesKeyType]. The new key is not encrypted.
+func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, keyTypeName string, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
@@ -30,6 +34,10 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 		return nil, nil, err
 	}
 	connectorCache, err := cacheOf(deployData)
+	if err != nil {
+		return nil, nil, err
+	}
+	newType, err := rotatedKeyType(keyTypeName, oldSecret.PublicKey)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -51,13 +59,21 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	}
 	defer client.Close()
 
+	// A login with a key of the new type has just proven the type; otherwise
+	// ask the target before writing.
+	if client.AuthKeyType() != newType.algorithm {
+		if err := refusesKeyType(addr, hostKey, config.ConnectionTimeout, client, newType, userRequester); err != nil {
+			return nil, nil, err
+		}
+	}
+
 	original, err := client.GetAuthorizedKeys()
 	if err != nil {
 		return nil, nil, i18n.WrapError(err, "errors.connector.read_keys")
 	}
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.generating_key")}
-	privatePEM, publicLine, signer, err := newKeyPair()
+	privatePEM, publicLine, signer, err := newKeyPair(newType)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -79,7 +95,35 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	}
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
-	return newSecret, &cache{c.hashAuthorizedKeys(content), knownHost}, nil
+	// The check above logged in with the new key, so the target accepts its type.
+	return newSecret, &cache{c.hashAuthorizedKeys(content), knownHost, seen(addr, client, newType.algorithm)}, nil
+}
+
+// refusesKeyType returns an error if a rotation to key type t must not go
+// ahead. The target's own list of accepted algorithms decides, whatever
+// software it runs and whatever release it reports. A target that does not say
+// is the user's call: the login with the new key will tell, and a failed one
+// puts the previous file back. With no one to ask, the rotation stops.
+func refusesKeyType(addr string, hostKey ssh.PublicKey, timeout time.Duration, client deployerClient, t keyType, userRequester connector.UserRequester) error {
+	// A probe that fails says as little about the target as a missing list.
+	algs, _ := sigAlgsProbe(addr, hostKey, timeout)
+	if settled, accepted := listsKeyType(algs, client.AuthKeyType(), t.algorithm); settled {
+		if accepted {
+			return nil
+		}
+		return i18n.NewError("errors.connector.key_type_not_listed", t.name, strings.Join(algs, ", "))
+	}
+	if userRequester != nil {
+		target := addr
+		if version := cleanServerVersion(client.ServerVersion()); version != "" {
+			target += " (" + version + ")"
+		}
+		question := i18n.Text("connector.ssh.keytype.unknown.question", target, t.name)
+		if userRequester.RequestChoice(question, []fmt.Stringer{i18n.Text("connector.ssh.keytype.unknown.try")}) == 0 {
+			return nil
+		}
+	}
+	return i18n.NewError("errors.connector.key_type_unknown", t.name)
 }
 
 // withRetiringKey adds the previous system key right below the new one, inside

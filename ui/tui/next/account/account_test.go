@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -87,8 +88,27 @@ func (f *fake) client() client.Client {
 			f.record("update %s@%s:%d %s", user, host, port, connector)
 			return client.Account{Id: id, Username: user, Host: host, Port: port, Connector: connector, IsActive: true}, nil
 		},
-		DeleteLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId) error {
-			f.record("unlink %d", k)
+		SetLinksForAccount: func(_ context.Context, id client.AccountId, keys map[client.PublicKeyId]time.Time) error {
+			had := map[client.PublicKeyId]time.Time{}
+			for _, l := range f.links {
+				if l.AccountId == id {
+					had[l.PublicKeyId] = l.ExpiresAt
+				}
+			}
+			all := maps.Clone(had)
+			maps.Copy(all, keys)
+			for _, k := range slices.Sorted(maps.Keys(all)) {
+				expires, want := keys[k]
+				old, ok := had[k]
+				switch {
+				case want && !ok:
+					f.record("link %d", k)
+				case want && !old.Equal(expires):
+					f.record("expire %d", k)
+				case !want:
+					f.record("unlink %d", k)
+				}
+			}
 			return nil
 		},
 		DecommissionAccount: func(context.Context, client.UserRequester, chan<- client.DecommissionProgressAccount, client.AccountId, bool) error {

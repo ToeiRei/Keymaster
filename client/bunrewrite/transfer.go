@@ -19,14 +19,7 @@ import (
 )
 
 // CreateAccountTransfer implements client.Client.
-func (c *Client) CreateAccountTransfer(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) (err error) {
-	done := logOperation(ctx, "account.transfer", "account_id", id)
-	defer func() { done(err) }()
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) CreateAccountTransfer(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error {
 	if w == nil {
 		return errors.New("transfer output is required")
 	}

@@ -38,7 +38,7 @@ func runAccountsOperation(ctx context.Context, in io.Reader, out io.Writer, op a
 		}
 		collected <- last
 	}()
-	opErr := op(ctx, newTerminalRequester(in, out), progress, ids...)
+	opErr := op(ctx, newTerminalRequester(ctx, in, out), progress, ids...)
 	close(progress)
 	last := <-collected
 	if opErr != nil {

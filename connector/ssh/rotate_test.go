@@ -6,6 +6,7 @@ package ssh
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -16,10 +17,17 @@ import (
 )
 
 // stubRotation wires a fake old-key connection and a verifier connection. The
-// verifier reads what the old connection wrote unless verifyErr is set.
+// verifier reads what the old connection wrote unless verifyErr is set. The
+// target names every key type Keymaster generates among the algorithms it
+// accepts unless a test stubs that after this.
 func stubRotation(t *testing.T, original string, verifyErr error) *fakeSSHDeployer {
 	t.Helper()
 	old := &fakeSSHDeployer{remote: []byte(original)}
+	accepted := make([]string, len(keyTypes))
+	for i, keyType := range keyTypes {
+		accepted[i] = keyType.algorithm
+	}
+	stubSigAlgs(t, accepted, nil)
 
 	oldNewDeployer, oldAuth := newDeployer, newAuthDeployer
 	t.Cleanup(func() { newDeployer, newAuthDeployer = oldNewDeployer, oldAuth })
@@ -55,9 +63,9 @@ func rotationFixture(t *testing.T) (connector.DeployData, string) {
 	}, publicKey
 }
 
-func rotate(data connector.DeployData) (connector.Secret, connector.Cache, error) {
+func rotate(data connector.DeployData, keyType string) (connector.Secret, connector.Cache, error) {
 	progress := make(chan connector.Progress, 32)
-	return (&Connector{}).RotateKey(context.Background(), data, connector.ConnectionData{User: "root", Host: "host.example", Port: 22}, nil, progress)
+	return (&Connector{}).RotateKey(context.Background(), data, connector.ConnectionData{User: "root", Host: "host.example", Port: 22}, keyType, nil, progress)
 }
 
 func TestRotateKey(t *testing.T) {
@@ -65,7 +73,7 @@ func TestRotateKey(t *testing.T) {
 	original := "# original\n"
 	old := stubRotation(t, original, nil)
 
-	newSecret, newCache, err := rotate(data)
+	newSecret, newCache, err := rotate(data, "")
 	if err != nil {
 		t.Fatalf("RotateKey: %v", err)
 	}
@@ -88,11 +96,89 @@ func TestRotateKey(t *testing.T) {
 	}
 }
 
+func TestRotateKey_KeyType(t *testing.T) {
+	rsaPEM, err := os.ReadFile("../../testdata/ssh_host_rsa_key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	generate := func(name string) *secret {
+		t.Helper()
+		keyType, err := rotatedKeyType(name, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		privatePEM, publicLine, _, err := newKeyPair(keyType)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &secret{PrivateKey: string(privatePEM), PublicKey: publicLine}
+	}
+	rsaPublic, _, err := publicKeyFromPrivateKey(string(rsaPEM), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := map[string]*secret{
+		"ed25519":         generate("ed25519"),
+		"ecdsa-p384":      generate("ecdsa-p384"),
+		"mldsa44-ed25519": generate("mldsa44-ed25519"),
+		"rsa":             {PrivateKey: string(rsaPEM), PublicKey: rsaPublic},
+	}
+
+	for _, tc := range []struct{ old, keyType, want string }{
+		// without a choice the type stays
+		{"ed25519", "", ssh.KeyAlgoED25519},
+		{"ecdsa-p384", "", ssh.KeyAlgoECDSA384},
+		{"mldsa44-ed25519", "", ssh.KeyAlgoMLDSA44Ed25519},
+		// a type that cannot be generated becomes the default
+		{"rsa", "", ssh.KeyAlgoED25519},
+		// a choice wins over the old type
+		{"ed25519", "ecdsa-p384", ssh.KeyAlgoECDSA384},
+		{"ed25519", "mldsa44-ed25519", ssh.KeyAlgoMLDSA44Ed25519},
+		{"mldsa44-ed25519", "ed25519", ssh.KeyAlgoED25519},
+		{"rsa", "ecdsa-p384", ssh.KeyAlgoECDSA384},
+	} {
+		t.Run(tc.old+" to "+tc.keyType, func(t *testing.T) {
+			data, _ := rotationFixture(t)
+			data.Secret = old[tc.old]
+			host := stubRotation(t, "# original\n", nil)
+
+			newSecret, _, err := rotate(data, tc.keyType)
+			if err != nil {
+				t.Fatalf("RotateKey: %v", err)
+			}
+			s := newSecret.(*secret)
+			if algorithm, _, _ := strings.Cut(s.PublicKey, " "); algorithm != tc.want {
+				t.Fatalf("new key is %s, want %s", algorithm, tc.want)
+			}
+			if derived, _, err := publicKeyFromPrivateKey(s.PrivateKey, ""); err != nil || derived != s.PublicKey {
+				t.Fatalf("stored private key does not match: %q, %v", derived, err)
+			}
+			if !strings.Contains(host.deployed, s.PublicKey) {
+				t.Fatal("the new key is not on the host")
+			}
+		})
+	}
+}
+
+func TestRotateKey_UnknownKeyType(t *testing.T) {
+	data, _ := rotationFixture(t)
+	host := stubRotation(t, "# original\n", nil)
+	for _, keyType := range []string{"rsa", "ED25519", "ssh-ed25519", " "} {
+		_, _, err := rotate(data, keyType)
+		if err == nil || !strings.Contains(err.Error(), "ed25519, ecdsa-p384, mldsa44-ed25519") {
+			t.Fatalf("type %q: error = %v", keyType, err)
+		}
+	}
+	if host.deployed != "" {
+		t.Fatalf("the host must not be touched, got %q", host.deployed)
+	}
+}
+
 func TestRotateKey_LeavesAccountDirtyUntilDeployed(t *testing.T) {
 	data, _ := rotationFixture(t)
 	stubRotation(t, "# original\n", nil)
 
-	newSecret, newCache, err := rotate(data)
+	newSecret, newCache, err := rotate(data, "")
 	if err != nil {
 		t.Fatalf("RotateKey: %v", err)
 	}
@@ -125,7 +211,7 @@ func TestRotateKey_RestoresOriginalWhenNewKeyFails(t *testing.T) {
 	original := "# original\n"
 	old := stubRotation(t, original, errors.New("permission denied"))
 
-	if _, _, err := rotate(data); err == nil {
+	if _, _, err := rotate(data, ""); err == nil {
 		t.Fatal("expected RotateKey to fail")
 	}
 	if old.deployed != original {

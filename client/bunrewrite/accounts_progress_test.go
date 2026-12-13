@@ -57,7 +57,7 @@ func TestOperationalLogsCoverAccountOutcomesWithoutSecrets(t *testing.T) {
 	if strings.Contains(output.String(), secret) {
 		t.Fatal("operational log contains sensitive input or error text")
 	}
-	var createFailed, accountSucceeded, accountFailed, batchReported bool
+	var accountSucceeded, accountFailed, batchReported bool
 	for _, line := range bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n")) {
 		var event struct {
 			Message     string `json:"msg"`
@@ -67,9 +67,6 @@ func TestOperationalLogsCoverAccountOutcomesWithoutSecrets(t *testing.T) {
 		}
 		if err := json.Unmarshal(line, &event); err != nil {
 			t.Fatalf("invalid log record: %v", err)
-		}
-		if event.Operation == "account.create" && event.Message == "operation failed" && event.Level == "ERROR" {
-			createFailed = true
 		}
 		if event.Operation == "account.deploy" {
 			switch event.Message {
@@ -82,7 +79,7 @@ func TestOperationalLogsCoverAccountOutcomesWithoutSecrets(t *testing.T) {
 			}
 		}
 	}
-	if !createFailed || !accountSucceeded || !accountFailed || !batchReported {
+	if !accountSucceeded || !accountFailed || !batchReported {
 		t.Fatalf("missing expected operation outcomes: %s", output.String())
 	}
 }

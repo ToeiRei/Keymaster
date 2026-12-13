@@ -28,5 +28,5 @@ func run() error {
 		return err
 	}
 	defer func() { _ = cm.Close(context.Background()) }()
-	return next.Run(next.Options{Client: cm, Test: true, Version: "dev", Database: "sqlite", Prefs: next.Prefs{Language: i18n.GetLang()}})
+	return next.Run(context.Background(), next.Options{Client: cm, Test: true, Version: "dev", Database: "sqlite", Prefs: next.Prefs{Language: i18n.GetLang()}})
 }

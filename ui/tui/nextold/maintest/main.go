@@ -26,5 +26,5 @@ func run() error {
 		return err
 	}
 	defer func() { _ = cm.Close(context.Background()) }()
-	return nextold.RunWithClient(cm, true, nil)
+	return nextold.RunWithClient(context.Background(), cm, true, nil)
 }

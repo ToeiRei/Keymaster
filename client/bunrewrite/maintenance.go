@@ -13,7 +13,6 @@ import (
 	"io"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
@@ -25,14 +24,16 @@ import (
 	"github.com/uptrace/bun/dialect"
 )
 
-// snapshotVersion is the format version written by ExportData.
+// snapshotVersion is the format version written by ExportData. Bump it when
+// the format changes without a migration; schema changes are told apart by
+// snapshot.Migration.
 const snapshotVersion = 2
 
 // snapshot is the JSON document exchanged by ExportData and ImportData.
 type snapshot struct {
 	Version    int                 `json:"version"`
 	ExportedAt time.Time           `json:"exported_at"`
-	Migrations []string            `json:"migrations"`
+	Migration  string              `json:"migration"`
 	PublicKeys []db.PublicKeyModel `json:"public_keys"`
 	Accounts   []db.AccountModel   `json:"accounts"`
 	Links      []db.LinkModel      `json:"links"`
@@ -42,14 +43,7 @@ type snapshot struct {
 // key authorized next to the new one, the new secret is stored, and only then
 // does a deploy with the new secret drop the old key. A failure at any point
 // leaves a secret in the database that can still log in.
-func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) (err error) {
-	done := logOperation(ctx, "account.rotate_key", "account_id", id)
-	defer func() { done(err) }()
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error {
 	account, err := c.GetAccount(ctx, id)
 	if err != nil {
 		return err
@@ -66,7 +60,7 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 		return i18n.WrapError(err, "errors.client.audit_write_failed")
 	}
 
-	rotateErr := c.rotateAndStore(ctx, con, account, userRequester, progress)
+	rotateErr := c.rotateAndStore(ctx, con, account, keyType, userRequester, progress)
 
 	details := client.AuditLogDetails{
 		{Key: "accountId", Value: strconv.Itoa(int(id))},
@@ -92,7 +86,7 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 // rotateAndStore runs the connector's RotateKey, stores the new secret and
 // deploys with it to drop the old key. If storing fails, the new key is
 // removed again with the old secret.
-func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, account client.Account, userRequester client.UserRequester, progress chan<- client.ProgressAccount) error {
+func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, account client.Account, keyType string, userRequester client.UserRequester, progress chan<- client.ProgressAccount) error {
 	deployData, err := c.accountDeployData(ctx, con, account)
 	if err != nil {
 		return err
@@ -104,7 +98,7 @@ func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, ac
 		newCache  connector.Cache
 	)
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
-		newSecret, newCache, err = con.RotateKey(ctx, deployData, connectionData, userRequester, connectorProgress)
+		newSecret, newCache, err = con.RotateKey(ctx, deployData, connectionData, keyType, userRequester, connectorProgress)
 	})
 	if err != nil {
 		return err
@@ -167,20 +161,13 @@ func (c *Client) storeConnectorState(ctx context.Context, id client.AccountId, s
 }
 
 // ExportData implements [client.Client].
-func (c *Client) ExportData(ctx context.Context, w io.Writer) (err error) {
-	done := logOperation(ctx, "database.export")
-	defer func() { done(err) }()
-	ctx, release, err := c.beginOperation(ctx, true)
-	if err != nil {
+func (c *Client) ExportData(ctx context.Context, w io.Writer) error {
+	if err := backupDatabaseMigrations(ctx, c.bun); err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, release()) }()
-	snap := snapshot{Version: snapshotVersion, ExportedAt: time.Now().UTC()}
+	registered := registeredBackupMigrations()
+	snap := snapshot{Version: snapshotVersion, ExportedAt: time.Now().UTC(), Migration: registered[len(registered)-1]}
 
-	snap.Migrations, err = backupDatabaseMigrations(ctx, c.bun)
-	if err != nil {
-		return err
-	}
 	if err := c.bun.NewSelect().Model(&snap.PublicKeys).Order("id").Scan(ctx); err != nil {
 		return err
 	}
@@ -197,9 +184,7 @@ func (c *Client) ExportData(ctx context.Context, w io.Writer) (err error) {
 }
 
 // ImportData implements [client.Client].
-func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) (err error) {
-	done := logOperation(ctx, "database.import", "full", full)
-	defer func() { done(err) }()
+func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 	var snap snapshot
 	if err := json.NewDecoder(r).Decode(&snap); err != nil {
 		return i18n.WrapError(err, "errors.client.backup_invalid")
@@ -211,29 +196,16 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) (err er
 		return i18n.NewError("errors.client.backup_version", snap.Version)
 	}
 
-	registered := registeredBackupMigrations()
-	var unknown []string
-	for _, name := range snap.Migrations {
-		if !slices.Contains(registered, name) {
-			unknown = append(unknown, name)
-		}
-	}
-	if len(unknown) > 0 {
-		return i18n.NewError("errors.client.backup_schema_unknown", strings.Join(unknown, ", "))
-	}
-	if len(snap.Migrations) == 0 || len(snap.Migrations) > len(registered) ||
-		!slices.Equal(snap.Migrations, registered[:len(snap.Migrations)]) {
+	// migrations apply in order, so the latest one names the whole schema
+	if snap.Migration == "" {
 		return i18n.NewError("errors.client.backup_schema_invalid")
 	}
-
-	ctx, release, err := c.beginOperation(ctx, true)
-	if err != nil {
-		return err
+	if !slices.Contains(registeredBackupMigrations(), snap.Migration) {
+		return i18n.NewError("errors.client.backup_schema_unknown", snap.Migration)
 	}
-	defer func() { err = errors.Join(err, release()) }()
 
 	apply := func(ctx context.Context, idb bun.IDB) error {
-		if _, err := backupDatabaseMigrations(ctx, idb); err != nil {
+		if err := backupDatabaseMigrations(ctx, idb); err != nil {
 			return err
 		}
 		if full {
@@ -242,24 +214,24 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) (err er
 		return mergeSnapshot(ctx, idb, snap)
 	}
 
-	if dbBun, ok := c.bun.(*bun.DB); ok {
-		return dbBun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return apply(ctx, tx) })
+	if _, ok := c.bun.(*bun.DB); ok {
+		return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return apply(ctx, tx) })
 	}
 	return apply(ctx, c.bun)
 }
 
 // backupDatabaseMigrations reads the live migration state and rejects an
 // incomplete or incompatible schema before importing or exporting data.
-func backupDatabaseMigrations(ctx context.Context, idb bun.IDB) ([]string, error) {
+func backupDatabaseMigrations(ctx context.Context, idb bun.IDB) error {
 	var names []string
 	if err := idb.NewSelect().Table("bun_migrations").
 		Column("name").Order("name").Scan(ctx, &names); err != nil {
-		return nil, fmt.Errorf("reading database migrations: %w", err)
+		return fmt.Errorf("reading database migrations: %w", err)
 	}
 	if !slices.Equal(names, registeredBackupMigrations()) {
-		return nil, i18n.NewError("errors.client.backup_database_schema")
+		return i18n.NewError("errors.client.backup_database_schema")
 	}
-	return names, nil
+	return nil
 }
 
 func registeredBackupMigrations() []string {
@@ -368,17 +340,7 @@ func mergeSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 }
 
 // MaintainDatabase implements [client.Client].
-func (c *Client) MaintainDatabase(ctx context.Context) (err error) {
-	done := logOperation(ctx, "database.maintain")
-	defer func() { done(err) }()
-	ctx, release, err := c.beginOperation(ctx, true)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, release()) }()
-	if err := db.CheckMigrationCompatibility(ctx, c.db); err != nil {
-		return err
-	}
+func (c *Client) MaintainDatabase(ctx context.Context) error {
 	var statements []string
 	switch c.bun.Dialect().Name() {
 	case dialect.SQLite:

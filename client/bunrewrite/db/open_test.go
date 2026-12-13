@@ -38,14 +38,15 @@ func TestOpenLogsWithoutConnectionDetails(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	const secret = "sensitive-database-value"
-	if _, err := Open(secret, secret); err == nil {
+	ctx := context.Background()
+	if _, _, _, err := Open(ctx, secret, secret); err == nil {
 		t.Fatal("expected invalid driver to fail")
 	}
-	db, err := Open("sqlite", ":memory:")
+	_, _, closeDB, err := Open(ctx, "sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Close(); err != nil {
+	if err := closeDB(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(output.String(), secret) {

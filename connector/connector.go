@@ -40,7 +40,10 @@ type Connector interface {
 	// stays usable if storing the new one fails. It returns the secret and
 	// cache to store in place of the old ones; the cache leaves the account
 	// dirty.
-	RotateKey(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) (newSecret Secret, newCache Cache, err error)
+	//
+	// keyType names the type of the fresh key; empty keeps the type of the old
+	// one, or uses the connector's default if it cannot generate that type.
+	RotateKey(ctx context.Context, deployData DeployData, connectionData ConnectionData, keyType string, userRequester UserRequester, progress chan<- Progress) (newSecret Secret, newCache Cache, err error)
 
 	// BeginOnboarding takes over a host that is not managed yet: it establishes
 	// trust in the host, logs in with the temporary credentials and reads what
