@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -37,7 +36,6 @@ import (
 
 type Client struct {
 	config config.Config
-	log    *log.Logger
 	bun    bun.IDB
 	// referer names the frontend implementation;
 	// it is stamped onto every audit log entry this client writes.
@@ -64,7 +62,8 @@ func logOperation(ctx context.Context, operation string, attrs ...any) func(erro
 	}
 }
 
-func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Client, error) {
+// NewBunClient opens a configured client with the given audit referrer.
+func NewBunClient(config config.Config, referer string) (*Client, error) {
 	dbBun, err := db.Open(config.Database.Type, config.Database.Dsn)
 	if err != nil {
 		return nil, err
@@ -74,15 +73,16 @@ func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Cl
 	if err != nil {
 		return nil, errors.Join(err, dbBun.Close())
 	}
-	return &Client{config: config, log: logger, bun: dbBun, referer: referer,
+	return &Client{config: config, bun: dbBun, referer: referer,
 		onboarding: newOnboardingSessions(), db: dbBun, operations: operations}, nil
 }
 
-func NewDefaultBunClient(logger *log.Logger, referer string) (*Client, error) {
+// NewDefaultBunClient opens an in-memory client with the given audit referrer.
+func NewDefaultBunClient(referer string) (*Client, error) {
 	return NewBunClient(config.Config{
 		Database: config.ConfigDatabase{Type: "sqlite", Dsn: ":memory:"},
 		Language: "de",
-	}, logger, referer)
+	}, referer)
 }
 
 func (c *Client) Close(ctx context.Context) error {
@@ -100,7 +100,7 @@ func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Contex
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		return fn(ctx, &Client{config: c.config, log: c.log, bun: tx, referer: c.referer,
+		return fn(ctx, &Client{config: c.config, bun: tx, referer: c.referer,
 			onboarding: c.onboarding, db: c.db, operations: c.operations})
 	})
 }

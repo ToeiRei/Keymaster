@@ -18,8 +18,6 @@ import (
 
 	"runtime/debug"
 
-	stdlog "log"
-
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
@@ -207,8 +205,7 @@ Running without a subcommand will launch the interactive TUI.`,
 		Run: func(cmd *cobra.Command, args []string) {
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
-			logger := stdlog.New(os.Stdout, "[tui] ", stdlog.LstdFlags)
-			client, err := bun.NewBunClient(appConfig, logger, cliAuditReferrer())
+			client, err := bun.NewBunClient(appConfig, cliAuditReferrer())
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "failed to initialize TUI client: %v\n", err)
 				os.Exit(1)

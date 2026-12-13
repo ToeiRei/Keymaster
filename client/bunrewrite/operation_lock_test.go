@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"log"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,7 +23,7 @@ func operationTestClients(t *testing.T) (*Client, *Client, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "shared.db")
 	cfg := config.Config{Database: config.ConfigDatabase{Type: "sqlite", Dsn: path}}
-	first, err := NewBunClient(cfg, log.Default(), "test.first")
+	first, err := NewBunClient(cfg, "test.first")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +32,7 @@ func operationTestClients(t *testing.T) (*Client, *Client, string) {
 			t.Errorf("close first client: %v", err)
 		}
 	})
-	second, err := NewBunClient(cfg, log.Default(), "test.second")
+	second, err := NewBunClient(cfg, "test.second")
 	if err != nil {
 		t.Fatal(err)
 	}

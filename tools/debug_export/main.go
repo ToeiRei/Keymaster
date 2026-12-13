@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	stdlog "log"
 
 	log "github.com/charmbracelet/log"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
@@ -24,7 +23,7 @@ func main() {
 func run() (err error) {
 	ctx := context.Background()
 	i18n.Init("en")
-	c, err := bun.NewDefaultBunClient(stdlog.Default(), "debug export")
+	c, err := bun.NewDefaultBunClient("debug export")
 	if err != nil {
 		return fmt.Errorf("open client: %w", err)
 	}

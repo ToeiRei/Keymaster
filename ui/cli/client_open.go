@@ -5,8 +5,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
-	stdlog "log"
 
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
@@ -16,7 +14,7 @@ import (
 // openClient opens the configured Keymaster client for a command. The caller
 // must close it.
 func openClient(cmd *cobra.Command) (client.Client, error) {
-	c, err := bun.NewBunClient(appConfig, stdlog.New(io.Discard, "", 0), cliAuditReferrer())
+	c, err := bun.NewBunClient(appConfig, cliAuditReferrer())
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize client: %w", err)
 	}

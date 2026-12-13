@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
 	"os"
 
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
@@ -22,8 +21,7 @@ func main() {
 
 // run opens the default client and starts the TUI with the developer "Test" menu.
 func run() error {
-	logger := log.New(os.Stdout, "[tui] ", log.LstdFlags)
-	cm, err := bun.NewDefaultBunClient(logger, "keymaster tui")
+	cm, err := bun.NewDefaultBunClient("keymaster tui")
 	if err != nil {
 		return err
 	}

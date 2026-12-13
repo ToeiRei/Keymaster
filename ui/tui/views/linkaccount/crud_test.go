@@ -9,8 +9,6 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"errors"
-	"io"
-	"log"
 	"slices"
 	"strings"
 	"sync"
@@ -44,7 +42,7 @@ func newKey(t *testing.T) (string, string) {
 func fixture(t *testing.T) (client.Client, client.Account) {
 	t.Helper()
 	ctx := context.Background()
-	c, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.tui.linkaccount")
+	c, err := bunrewrite.NewDefaultBunClient("test.tui.linkaccount")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,6 @@ package bunrewrite
 import (
 	"context"
 	"errors"
-	"log"
 	"reflect"
 	"slices"
 	"strconv"
@@ -49,7 +48,7 @@ func (s *statements) take() []string {
 // keys 1..keys, and a recorder of its statements.
 func newLinkClient(t *testing.T, accounts, keys int) (*Client, *statements) {
 	t.Helper()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.link_changes")
+	c, err := NewDefaultBunClient("test.keymaster.link_changes")
 	if err != nil {
 		t.Fatal(err)
 	}

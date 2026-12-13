@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
 	"slices"
 	"strings"
 	"testing"
@@ -23,7 +22,7 @@ import (
 
 func TestRotateAccountKey(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.rotate")
+	c, err := NewDefaultBunClient("test.keymaster.rotate")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -64,7 +63,7 @@ func TestRotateAccountKey(t *testing.T) {
 
 func TestExportImport(t *testing.T) {
 	ctx := context.Background()
-	src, err := NewDefaultBunClient(log.Default(), "test.keymaster.export")
+	src, err := NewDefaultBunClient("test.keymaster.export")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -92,7 +91,7 @@ func TestExportImport(t *testing.T) {
 	}
 	snapshot := buf.String()
 
-	dst, err := NewDefaultBunClient(log.Default(), "test.keymaster.import")
+	dst, err := NewDefaultBunClient("test.keymaster.import")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -167,7 +166,7 @@ func TestExportImport(t *testing.T) {
 
 func TestBackupMigrationCompatibility(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.backup_schema")
+	c, err := NewDefaultBunClient("test.keymaster.backup_schema")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -232,7 +231,7 @@ func TestBackupMigrationCompatibility(t *testing.T) {
 
 func TestBackupRejectsChangedLiveDatabase(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.backup_live_schema")
+	c, err := NewDefaultBunClient("test.keymaster.backup_live_schema")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -276,7 +275,7 @@ func TestBackupRejectsChangedLiveDatabase(t *testing.T) {
 
 func TestMaintainDatabase(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.maintain")
+	c, err := NewDefaultBunClient("test.keymaster.maintain")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -371,7 +370,7 @@ func TestRotateAccountKey_TwoPhase(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c, err := NewDefaultBunClient(log.Default(), "test.keymaster.rotate2")
+			c, err := NewDefaultBunClient("test.keymaster.rotate2")
 			if err != nil {
 				t.Fatalf("NewDefaultBunClient: %v", err)
 			}
@@ -429,7 +428,7 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 		otherKey    = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPS9RlIc57V4ma5vTKCe3exokyeoaiIy1KPypPOaxoqe"
 	)
 
-	src, err := NewDefaultBunClient(log.Default(), "test.keymaster.merge.src")
+	src, err := NewDefaultBunClient("test.keymaster.merge.src")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -467,7 +466,7 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 		{name: "same key other comment", localKey: snapshotKey, localComment: "alice-laptop", wantComment: "alice-laptop", wantKeys: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dst, err := NewDefaultBunClient(log.Default(), "test.keymaster.merge.dst")
+			dst, err := NewDefaultBunClient("test.keymaster.merge.dst")
 			if err != nil {
 				t.Fatalf("NewDefaultBunClient: %v", err)
 			}

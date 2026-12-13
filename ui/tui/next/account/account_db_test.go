@@ -8,7 +8,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
-	"log"
 	"maps"
 	"strings"
 	"sync"
@@ -48,7 +47,7 @@ func newKey(t *testing.T) (authorized, private string) {
 func dbFixture(t *testing.T) (*bunrewrite.Client, map[string]client.Account) {
 	t.Helper()
 	ctx := context.Background()
-	cl, err := bunrewrite.NewDefaultBunClient(log.Default(), "test.tui.next.account")
+	cl, err := bunrewrite.NewDefaultBunClient("test.tui.next.account")
 	if err != nil {
 		t.Fatal(err)
 	}
