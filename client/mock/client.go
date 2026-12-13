@@ -522,8 +522,6 @@ func (m *Client) DeleteLink(ctx context.Context, accountId client.AccountId, pub
 	panic("Client.DeleteLink not implemented")
 }
 
-// ChangeLinks falls back to CreateLink, UpdateLink and DeleteLink in order
-// when only those are overwritten, so tests written for them keep working.
 func (m *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) error {
 	if m.Pre != nil {
 		err := m.Pre("ChangeLinks", map[string]any{"ctx": ctx, "changes": changes})
@@ -531,14 +529,8 @@ func (m *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) 
 			return err
 		}
 	}
-	o := m.Overwrites
-	if o.ChangeLinks != nil {
-		return o.ChangeLinks(ctx, changes...)
-	} else if o.CreateLink != nil || o.UpdateLink != nil || o.DeleteLink != nil {
-		if err := client.CheckLinkChanges(changes); err != nil {
-			return err
-		}
-		return client.ApplyLinkChanges(ctx, m, changes)
+	if m.Overwrites.ChangeLinks != nil {
+		return m.Overwrites.ChangeLinks(ctx, changes...)
 	} else if m.BaseClient != nil {
 		return m.BaseClient.ChangeLinks(ctx, changes...)
 	}

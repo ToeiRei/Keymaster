@@ -77,25 +77,21 @@ func (f *fake) client() client.Client {
 			return out, nil
 		},
 		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
-		CreateLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId, expires time.Time) (client.Link, error) {
+		ChangeLinks: func(_ context.Context, changes ...client.LinkChange) error {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			f.record("link %d", a)
-			l := client.Link{a, k, expires}
-			f.links = append(f.links, l)
-			return l, nil
-		},
-		UpdateLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId, expires time.Time) (client.Link, error) {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			f.record("expire %d", a)
-			return client.Link{a, k, expires}, nil
-		},
-		DeleteLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId) error {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			f.record("unlink %d", a)
-			f.links = slices.DeleteFunc(f.links, func(l client.Link) bool { return l.AccountId == a && l.PublicKeyId == k })
+			for _, ch := range changes {
+				switch ch.Kind {
+				case client.LinkCreate:
+					f.record("link %d", ch.AccountId)
+					f.links = append(f.links, client.Link{ch.AccountId, ch.PublicKeyId, ch.ExpiresAt})
+				case client.LinkUpdate:
+					f.record("expire %d", ch.AccountId)
+				case client.LinkDelete:
+					f.record("unlink %d", ch.AccountId)
+					f.links = slices.DeleteFunc(f.links, func(l client.Link) bool { return l.AccountId == ch.AccountId && l.PublicKeyId == ch.PublicKeyId })
+				}
+			}
 			return nil
 		},
 	}))

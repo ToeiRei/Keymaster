@@ -75,8 +75,17 @@ func (f *fake) client() client.Client {
 			f.record("update %s@%s:%d %s", user, host, port, connector)
 			return client.Account{Id: id, Username: user, Host: host, Port: port, Connector: connector, IsActive: true}, nil
 		},
-		DeleteLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId) error {
-			f.record("unlink %d", k)
+		ChangeLinks: func(_ context.Context, changes ...client.LinkChange) error {
+			for _, ch := range changes {
+				switch ch.Kind {
+				case client.LinkCreate:
+					f.record("link %d", ch.PublicKeyId)
+				case client.LinkUpdate:
+					f.record("expire %d", ch.PublicKeyId)
+				case client.LinkDelete:
+					f.record("unlink %d", ch.PublicKeyId)
+				}
+			}
 			return nil
 		},
 		DecommissionAccount: func(context.Context, client.UserRequester, chan<- client.DecommissionProgressAccount, client.AccountId, bool) error {
