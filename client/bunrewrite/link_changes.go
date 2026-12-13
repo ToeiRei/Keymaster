@@ -34,6 +34,8 @@ var errLinkMissing = errors.New("link to change is missing")
 // the error of the first failing one. If the data changed in between and the
 // replay succeeds, its result stands.
 func (c *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) (err error) {
+	done := logOperation(ctx, "link.change", "count", len(changes))
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return err

@@ -99,7 +99,9 @@ func forwardProgress(progress chan<- client.ProgressAccount, op func(connectorPr
 	}
 }
 
-func (c *Client) InspectHost(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (client.HostInspection, error) {
+func (c *Client) InspectHost(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (_ client.HostInspection, err error) {
+	done := logOperation(ctx, "account.inspect")
+	defer func() { done(err) }()
 	if credentials != nil {
 		defer credentials.Zero()
 	}
@@ -186,6 +188,8 @@ func (c *Client) CancelOnboarding(id client.OnboardingId) {
 }
 
 func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (_ client.Account, err error) {
+	done := logOperation(ctx, "account.onboard", "selected_count", len(selectedKeys))
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return client.Account{}, err

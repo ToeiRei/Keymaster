@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/uptrace/bun"
@@ -29,8 +30,10 @@ import (
 func Open(dbType, dsn string) (*bun.DB, error) {
 	driver, dialect, err := resolveDriver(dbType)
 	if err != nil {
+		slog.Error("database initialization failed", "stage", "driver")
 		return nil, err
 	}
+	slog.Info("database initialization started", "backend", driver)
 
 	if driver == "sqlite" && strings.Contains(dsn, ":memory:") {
 		// no-op: in-memory databases don't benefit from busy_timeout/WAL and
@@ -51,6 +54,7 @@ func Open(dbType, dsn string) (*bun.DB, error) {
 
 	conn, err := sql.Open(driver, dsn)
 	if err != nil {
+		slog.Error("database initialization failed", "backend", driver, "stage", "open")
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
@@ -67,9 +71,11 @@ func Open(dbType, dsn string) (*bun.DB, error) {
 	bunDB.RegisterModel((*LinkModel)(nil))
 
 	if err := runMigrations(context.Background(), conn, bunDB, dbType); err != nil {
+		slog.Error("database initialization failed", "backend", driver, "stage", "migrations")
 		return nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, bunDB.Close()))
 	}
 
+	slog.Info("database initialized", "backend", driver)
 	return bunDB, nil
 }
 

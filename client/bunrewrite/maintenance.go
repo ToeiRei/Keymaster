@@ -43,6 +43,8 @@ type snapshot struct {
 // does a deploy with the new secret drop the old key. A failure at any point
 // leaves a secret in the database that can still log in.
 func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) (err error) {
+	done := logOperation(ctx, "account.rotate_key", "account_id", id)
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return err
@@ -166,6 +168,8 @@ func (c *Client) storeConnectorState(ctx context.Context, id client.AccountId, s
 
 // ExportData implements [client.Client].
 func (c *Client) ExportData(ctx context.Context, w io.Writer) (err error) {
+	done := logOperation(ctx, "database.export")
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, true)
 	if err != nil {
 		return err
@@ -194,6 +198,8 @@ func (c *Client) ExportData(ctx context.Context, w io.Writer) (err error) {
 
 // ImportData implements [client.Client].
 func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) (err error) {
+	done := logOperation(ctx, "database.import", "full", full)
+	defer func() { done(err) }()
 	var snap snapshot
 	if err := json.NewDecoder(r).Decode(&snap); err != nil {
 		return i18n.WrapError(err, "errors.client.backup_invalid")
@@ -363,6 +369,8 @@ func mergeSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 
 // MaintainDatabase implements [client.Client].
 func (c *Client) MaintainDatabase(ctx context.Context) (err error) {
+	done := logOperation(ctx, "database.maintain")
+	defer func() { done(err) }()
 	ctx, release, err := c.beginOperation(ctx, true)
 	if err != nil {
 		return err
