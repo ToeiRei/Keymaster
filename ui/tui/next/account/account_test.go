@@ -226,14 +226,21 @@ func TestOnboardBackCancelsSession(t *testing.T) {
 	}
 }
 
+// await settles until text is on screen; the transfer runs in the client's
+// goroutine, saving syncs the file.
+func await(h *kittest.Harness, text string) {
+	h.T.Helper()
+	h.Await(func() bool { return strings.Contains(screen(h), text) })
+}
+
 func startTransfer(t *testing.T, f *fake) *kittest.Harness {
 	t.Helper()
 	h := start(t, f)
 	h.Press("t")
 	h.Press("right")
 	h.Press("enter") // prepare transfer
-	h.Settle()
-	if s := screen(h); !strings.Contains(s, "PRIVATE-KEY") || !strings.Contains(s, "deactivated only when") {
+	await(h, "deactivated only when")
+	if s := screen(h); !strings.Contains(s, "PRIVATE-KEY") {
 		t.Fatalf("key not offered:\n%s", s)
 	}
 	return h
@@ -243,21 +250,15 @@ func TestTransferDeactivatesOnlyAfterKeyTaken(t *testing.T) {
 	f := oneAccount()
 	h := startTransfer(t, f)
 	h.Press("enter") // copy key
-	h.Settle()
+	await(h, "Private key copied")
 	if f.copied != "PRIVATE-KEY" || len(f.calls()) != 0 {
 		t.Fatalf("copied %q, calls %v", f.copied, f.calls())
 	}
-	if s := screen(h); !strings.Contains(s, "Private key copied") {
-		t.Fatalf("copy not confirmed, offer gone:\n%s", s)
-	}
 	press(h, "right", 2)
 	h.Press("enter") // done
-	h.Settle()
+	await(h, "is deactivated")
 	if got := f.calls(); !slices.Equal(got, []string{"deactivate"}) {
 		t.Fatalf("calls %v", got)
-	}
-	if s := screen(h); !strings.Contains(s, "is deactivated") {
-		t.Fatalf("no confirmation:\n%s", s)
 	}
 }
 
@@ -267,16 +268,16 @@ func TestTransferSavesKeyToFile(t *testing.T) {
 	h := startTransfer(t, f)
 	h.Press("right")
 	h.Press("enter") // save
-	h.Settle()
+	await(h, "New key file path")
 	h.Type(path)
 	h.Press("ctrl+s")
-	h.Settle()
+	await(h, "Private key saved to")
 	if data, err := os.ReadFile(path); err != nil || string(data) != "PRIVATE-KEY" {
 		t.Fatalf("saved %q, %v", data, err)
 	}
 	press(h, "right", 2)
 	h.Press("enter") // done: saved, so no question
-	h.Settle()
+	await(h, "is deactivated")
 	if got := f.calls(); !slices.Equal(got, []string{"deactivate"}) {
 		t.Fatalf("calls %v", got)
 	}
@@ -287,19 +288,13 @@ func TestTransferCancelKeepsAccountActive(t *testing.T) {
 	h := startTransfer(t, f)
 	press(h, "right", 2)
 	h.Press("enter") // done without the key
-	h.Settle()
-	if s := screen(h); !strings.Contains(s, "neither copied nor saved") {
-		t.Fatalf("no question:\n%s", s)
-	}
+	await(h, "neither copied nor saved")
 	h.Press("enter") // back
-	h.Settle()
+	await(h, "deactivated only when")
 	h.Press("esc") // cancel the transfer
-	h.Settle()
+	await(h, "account stays active")
 	if got := f.calls(); !slices.Equal(got, []string{"abort"}) {
 		t.Fatalf("calls %v", got)
-	}
-	if s := screen(h); !strings.Contains(s, "account stays active") {
-		t.Fatalf("no notice:\n%s", s)
 	}
 }
 

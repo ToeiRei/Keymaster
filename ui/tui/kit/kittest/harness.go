@@ -102,6 +102,18 @@ func (h *Harness) Settle() {
 	}
 }
 
+// Await settles until cond holds, for commands that block on slow work (a
+// file sync, a connector) longer than [Quiet].
+func (h *Harness) Await(cond func() bool) {
+	h.T.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for h.Settle(); !cond(); h.Settle() {
+		if time.Now().After(deadline) {
+			h.T.Fatalf("kittest: condition not met:\n%s", h.View())
+		}
+	}
+}
+
 // Press sends a key, e.g. "q", "?", "esc", "enter", "ctrl+c".
 func (h *Harness) Press(k string) {
 	h.T.Helper()
