@@ -74,7 +74,11 @@ func TestDailyRotationAndRetention(t *testing.T) {
 	writeArchive(t, foreign, "not managed", "other application")
 
 	var reports []error
-	w, err := newDailyWriter(path, 7, func() time.Time { return now }, func(err error) { reports = append(reports, err) })
+	w, err := newDailyWriter(path, 7, func() time.Time { return now }, func(_ string, err error) {
+		if err != nil {
+			reports = append(reports, err)
+		}
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +130,11 @@ func TestRotationConflictContinuesWithoutOverwriting(t *testing.T) {
 	}
 	writeArchive(t, archive, "unrelated", "other application")
 	var reports []error
-	w, err := newDailyWriter(path, 0, func() time.Time { return now }, func(err error) { reports = append(reports, err) })
+	w, err := newDailyWriter(path, 0, func() time.Time { return now }, func(_ string, err error) {
+		if err != nil {
+			reports = append(reports, err)
+		}
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +168,11 @@ func TestRotationRecoversPublishedArchive(t *testing.T) {
 	}
 	writeArchive(t, archive, "same", archiveMarker)
 	var reports []error
-	w, err := newDailyWriter(path, 0, func() time.Time { return now }, func(err error) { reports = append(reports, err) })
+	w, err := newDailyWriter(path, 0, func() time.Time { return now }, func(_ string, err error) {
+		if err != nil {
+			reports = append(reports, err)
+		}
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +194,11 @@ func TestDisabledRetentionKeepsOldArchives(t *testing.T) {
 	path := filepath.Join(dir, "keymaster.log")
 	archive := filepath.Join(dir, "keymaster-2020-01-01.log.gz")
 	writeArchive(t, archive, "kept", archiveMarker)
-	w, err := newDailyWriter(path, 0, time.Now, func(err error) { t.Error(err) })
+	w, err := newDailyWriter(path, 0, time.Now, func(_ string, err error) {
+		if err != nil {
+			t.Error(err)
+		}
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +214,11 @@ func TestDailyWriterProcess(t *testing.T) {
 		return
 	}
 	id := os.Getenv("KEYMASTER_LOG_WRITER_TEST_ID")
-	w, err := newDailyWriter(path, 0, time.Now, func(err error) { t.Error(err) })
+	w, err := newDailyWriter(path, 0, time.Now, func(_ string, err error) {
+		if err != nil {
+			t.Error(err)
+		}
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,5 +273,32 @@ func TestDailyWriterCoordinatesProcesses(t *testing.T) {
 	archive := filepath.Join(filepath.Dir(path), "keymaster-"+yesterday.Format(time.DateOnly)+".log.gz")
 	if got := readArchive(t, archive); got != "previous day\n" {
 		t.Fatalf("archive = %q", got)
+	}
+}
+
+func TestPersistentRotationFailureIsReportedOnce(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "custom.jsonl")
+	yesterday := time.Now().AddDate(0, 0, -1)
+	archive := filepath.Join(dir, "custom-"+yesterday.Format(time.DateOnly)+".jsonl.gz")
+	if err := os.WriteFile(path, []byte("old\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, yesterday, yesterday); err != nil {
+		t.Fatal(err)
+	}
+	writeArchive(t, archive, "unrelated", "other application")
+
+	var console bytes.Buffer
+	logger, _, closer, err := New(&console, 0, path, "info", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer.Close()
+	for range 5 {
+		logger.Info("record")
+	}
+	if got := strings.Count(console.String(), "rotate log"); got != 1 {
+		t.Fatalf("rotation failure reported %d times, want once:\n%s", got, console.String())
 	}
 }

@@ -27,10 +27,11 @@ type dailyWriter struct {
 	retention   int
 	lastCleanup string
 	now         func() time.Time
-	report      func(error)
+	// report shows a problem of a kind once; nil marks the kind as working.
+	report func(kind string, err error)
 }
 
-func newDailyWriter(path string, retention int, now func() time.Time, report func(error)) (*dailyWriter, error) {
+func newDailyWriter(path string, retention int, now func() time.Time, report func(kind string, err error)) (*dailyWriter, error) {
 	if info, err := os.Lstat(path); err == nil && info.IsDir() {
 		return nil, fmt.Errorf("log path is a directory: %s", path)
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -91,14 +92,12 @@ func (w *dailyWriter) Close() error {
 
 func (w *dailyWriter) maintain() {
 	now := w.now()
-	if err := w.rotate(now); err != nil {
-		w.report(fmt.Errorf("rotate log: %w", err))
-	}
+	w.report("rotate log", w.rotate(now))
 	today := now.Format(time.DateOnly)
 	if w.retention > 0 && w.lastCleanup != today {
-		if err := w.purge(now); err != nil {
-			w.report(fmt.Errorf("purge logs: %w", err))
-		} else {
+		err := w.purge(now)
+		w.report("purge logs", err)
+		if err == nil {
 			w.lastCleanup = today
 		}
 	}

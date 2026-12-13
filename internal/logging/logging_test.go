@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -181,5 +182,47 @@ func TestBootstrapFailures(t *testing.T) {
 	logger.Info(strings.Repeat("x", maxBootstrapBytes))
 	if !strings.Contains(console.String(), "startup log buffer full") {
 		t.Fatal("buffer overflow was not reported")
+	}
+}
+
+func TestConsoleReportsEachProblemOnce(t *testing.T) {
+	var out bytes.Buffer
+	console, _ := newConsole(&out, 0)
+	failure := errors.New("disk full")
+
+	console.report("writing log file", failure)
+	console.report("writing log file", failure)
+	if got := strings.Count(out.String(), "disk full"); got != 1 {
+		t.Fatalf("reported %d times, want once:\n%s", got, out.String())
+	}
+
+	console.report("writing log file", nil)
+	console.report("writing log file", failure)
+	if got := strings.Count(out.String(), "disk full"); got != 2 {
+		t.Fatalf("a recurring problem after recovery was reported %d times, want 2", got)
+	}
+}
+
+func TestConsoleHoldsReportsWhileDisabled(t *testing.T) {
+	var out bytes.Buffer
+	console, _ := newConsole(&out, 0)
+	console.SetEnabled(false)
+
+	for range maxPendingReports + 5 {
+		console.report("rotate log", errors.New("no hard links"))
+	}
+	for i := range maxPendingReports + 5 {
+		console.report(fmt.Sprintf("kind %d", i), errors.New("boom"))
+	}
+	if out.Len() != 0 {
+		t.Fatalf("reported while disabled: %q", out.String())
+	}
+
+	console.SetEnabled(true)
+	if got := strings.Count(out.String(), "no hard links"); got != 1 {
+		t.Fatalf("held report shown %d times, want once:\n%s", got, out.String())
+	}
+	if got := strings.Count(out.String(), "keymaster:"); got != maxPendingReports {
+		t.Fatalf("shown %d held reports, want the first %d", got, maxPendingReports)
 	}
 }

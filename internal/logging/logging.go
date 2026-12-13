@@ -11,22 +11,64 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	charmlog "github.com/charmbracelet/log"
 )
 
-// Console controls whether log records are displayed on the terminal.
+// maxPendingReports bounds the problems held back while the console is off.
+const maxPendingReports = 20
+
+// Console controls whether log records are displayed on the terminal. It also
+// shows problems of the logging itself, such as a failing log file, once per
+// problem instead of once per record, and holds them back while the console
+// is off (e.g. while the TUI owns the screen).
 type Console struct {
-	enabled atomic.Bool
+	enabled  atomic.Bool
+	mu       sync.Mutex
+	out      io.Writer
+	reported map[string]string
+	pending  []string
 }
 
-// SetEnabled enables or suppresses terminal log output.
+// SetEnabled enables or suppresses terminal log output. Enabling it shows
+// the problems that were held back meanwhile.
 func (c *Console) SetEnabled(enabled bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.enabled.Store(enabled)
+	if !enabled {
+		return
+	}
+	for _, msg := range c.pending {
+		_, _ = io.WriteString(c.out, msg)
+	}
+	c.pending = nil
+}
+
+// report shows a logging problem of the given kind unless the same problem
+// was already shown. A nil err marks the kind as working again, so the next
+// failure of that kind is shown once more.
+func (c *Console) report(kind string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err == nil {
+		delete(c.reported, kind)
+		return
+	}
+	msg := fmt.Sprintf("keymaster: %s: %v\n", kind, err)
+	if c.reported[kind] == msg {
+		return
+	}
+	c.reported[kind] = msg
+	if c.enabled.Load() {
+		_, _ = io.WriteString(c.out, msg)
+	} else if len(c.pending) < maxPendingReports {
+		c.pending = append(c.pending, msg)
+	}
 }
 
 type handler struct {
@@ -47,9 +89,7 @@ func (h *handler) Handle(ctx context.Context, record slog.Record) error {
 	}
 	if h.file != nil && h.file.Enabled(ctx, record.Level) {
 		fileErr = h.file.Handle(ctx, record.Clone())
-		if fileErr != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "keymaster: writing log file: %v\n", fileErr)
-		}
+		h.console.report("writing log file", fileErr)
 	}
 	return errors.Join(screenErr, fileErr)
 }
@@ -84,9 +124,7 @@ func New(output io.Writer, verbosity int, path, level string, retentionDays int)
 	h := &handler{console: console, screen: screen}
 	var closer io.WriteCloser
 	if path != "" {
-		f, err := newDailyWriter(path, retentionDays, time.Now, func(err error) {
-			_, _ = fmt.Fprintf(os.Stderr, "keymaster: log maintenance: %v\n", err)
-		})
+		f, err := newDailyWriter(path, retentionDays, time.Now, console.report)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("open log file: %w", err)
 		}
@@ -97,7 +135,7 @@ func New(output io.Writer, verbosity int, path, level string, retentionDays int)
 }
 
 func newConsole(output io.Writer, verbosity int) (*Console, slog.Handler) {
-	console := &Console{}
+	console := &Console{out: output, reported: map[string]string{}}
 	console.SetEnabled(true)
 	screen := charmlog.New(output)
 	switch {
