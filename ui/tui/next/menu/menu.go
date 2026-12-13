@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
@@ -154,7 +155,8 @@ func (m *Menu) Render(c *kit.Ctx, w, h int) string {
 			mark = st.SelectedParent.Render("▌")
 		}
 		indent := st.Muted.Render(strings.Repeat("│ ", r.depth))
-		lines[i] = mark + indent + rowStyle(st, r, focused).Render(r.item.Name.String())
+		name := ansi.Truncate(r.item.Name.String(), max(0, w-1-2*r.depth), "…")
+		lines[i] = mark + indent + rowStyle(st, r, focused).Render(name)
 	}
 
 	m.offset = 0

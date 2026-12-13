@@ -30,7 +30,7 @@ import (
 )
 
 const (
-	menuMin      = 20
+	menuMin      = 15
 	menuMax      = 40
 	menuCollapse = 50
 )
@@ -103,12 +103,11 @@ func (ct *content) onDashboard() bool {
 	return ok && ct.router.Depth() == 1
 }
 
+// menuWidth fits the entries within menuMin and menuMax; beside a focused
+// page on a narrow screen the menu collapses.
 func (ct *content) menuWidth(remaining, _ int) int {
-	if !ct.menuFocused() {
-		if remaining <= menuCollapse {
-			return 0
-		}
-		return menuMin
+	if !ct.menuFocused() && remaining <= menuCollapse {
+		return 0
 	}
 	return max(menuMin, min(ct.menu.NaturalWidth(), menuMax, remaining))
 }

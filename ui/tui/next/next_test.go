@@ -246,3 +246,13 @@ func TestSettingsSavesDashboardActivity(t *testing.T) {
 		t.Fatalf("dashboard ignores the activity filter:\n%s", s)
 	}
 }
+
+func TestMenuFitsLongEntriesBesideAPage(t *testing.T) {
+	h := start(t, 100, 30)
+	i18n.SetLang("de")
+	t.Cleanup(func() { i18n.SetLang("en") })
+	openSettings(h)
+	if name := i18n.T("menu.public_keys"); !strings.Contains(screen(h), name) {
+		t.Fatalf("%q cut off beside a focused page:\n%s", name, screen(h))
+	}
+}
