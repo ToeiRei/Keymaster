@@ -163,8 +163,8 @@ the same descending. A column sorted the other way first just turns. Items are s
 keep their order. The sort survives `SetItems`; `Items()` and item indices
 stay in data order.
 
-Keys: `↑`/`k`, `↓`/`j`; hidden: `b`/`pgup`, `f`/`pgdown`/`space` (one page,
-`space` only without `Multi`), `g`/`home`, `G`/`end`. The wheel moves the
+Keys: `↑`/`k`, `↓`/`j`; hidden: `b`/`pgup`, `f`/`pgdown` (one page;
+`space` stays free for the page), `g`/`home`, `G`/`end`. The wheel moves the
 cursor. Without `OnActivate`, `enter` and a click on an item only move the
 cursor, so a page can bind `enter` itself (see `ui/tui/kit/widget/crud`).
 
@@ -308,7 +308,7 @@ follows a language switch immediately.
 | `RightOpen`                | `right`,`enter`                    | `keys.open`                     |
 | `Open`                     | `enter`                            | `keys.open`                     |
 | `PageUp`                   | `b`,`pgup`                         | `keys.page_up`                  |
-| `PageDown`                 | `f`,`pgdown`,`space`               | `keys.page_down`                |
+| `PageDown`                 | `f`,`pgdown`                       | `keys.page_down`                |
 | `HalfPageUp`               | `u`,`ctrl+u`                       | `keys.half_page_up`             |
 | `HalfPageDown`             | `d`,`ctrl+d`                       | `keys.half_page_down`           |
 | `GotoTop`                  | `home`,`g`                         | `keys.goto_start`               |

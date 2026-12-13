@@ -189,12 +189,27 @@ func TestEditShowsKeysAndSaves(t *testing.T) {
 	h := start(t, f)
 	h.Press("e")
 	s := screen(h)
-	if !strings.Contains(s, "me@host (ssh-ed25519)") || !strings.Contains(s, "ssh") {
-		t.Fatalf("edit form misses key chip or connector:\n%s", s)
+	if !strings.Contains(s, "1 linked") || !strings.Contains(s, "ssh") {
+		t.Fatalf("edit form misses the key links or connector:\n%s", s)
+	}
+	for range 5 {
+		h.Press("tab")
+	}
+	h.Press("enter") // the key links page
+	h.Settle()
+	s = screen(h)
+	if !strings.Contains(s, "me@host (ssh-ed25519)") || strings.Contains(s, "ci") {
+		t.Fatalf("links page should list the non-global key only:\n%s", s)
+	}
+	h.Press("space")  // unlink it
+	h.Press("ctrl+s") // apply
+	h.Settle()
+	if s := screen(h); !strings.Contains(s, "none") {
+		t.Fatalf("form should show no links after applying:\n%s", s)
 	}
 	h.Press("ctrl+s")
 	h.Settle()
-	if got := f.calls(); !slices.Equal(got, []string{"update root@alpha:22 ssh"}) {
+	if got := f.calls(); !slices.Equal(got, []string{"update root@alpha:22 ssh", "unlink 7"}) {
 		t.Fatalf("calls %v", got)
 	}
 }

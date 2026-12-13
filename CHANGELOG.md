@@ -21,6 +21,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   selectable color themes.
 - Forms no longer look disabled while waiting for input: fields keep their
   normal colors when not focused, and only disabled fields are dimmed.
+- **Links** are edited from the public key and account forms: the field opens
+  a list of every account or key that can be linked. Tick a box (`space` or a
+  click) to link it, `enter` sets the expiry. The separate link pages (`l` on
+  public keys, `p` on accounts) are gone.
 
 ## [2.0.1] - 2026-12-12
 

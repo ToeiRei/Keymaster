@@ -156,21 +156,6 @@ func TestParseKey(t *testing.T) {
 	}
 }
 
-func TestSetAccountsKeepsExpiry(t *testing.T) {
-	soon := time.Now().Add(time.Hour)
-	f := &fake{links: []client.Link{{1, 7, time.Time{}}, {2, 7, soon}, {3, 7, soon}}}
-	if err := setAccounts(context.Background(), f.client(), 7, []int{4, 2}, []int{1}); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(f.log, []string{"unlink 1", "link 4"}) {
-		t.Fatalf("changes %v", f.log)
-	}
-	want := []client.Link{{2, 7, soon}, {3, 7, soon}, {4, 7, time.Time{}}}
-	if !slices.EqualFunc(f.links, want, func(a, b client.Link) bool { return a.AccountId == b.AccountId && a.ExpiresAt.Equal(b.ExpiresAt) }) {
-		t.Fatalf("links %v", f.links)
-	}
-}
-
 func TestCreateTakesCommentFromKey(t *testing.T) {
 	f := &fake{accounts: someAccounts()}
 	h := startList(t, f)
@@ -212,7 +197,7 @@ func TestCreateWarnsAboutWeakKey(t *testing.T) {
 	}
 }
 
-func TestEditShowsAccountChips(t *testing.T) {
+func TestEditShowsAccountLinks(t *testing.T) {
 	expires := time.Date(2030, 1, 2, 3, 4, 0, 0, time.UTC)
 	f := &fake{
 		accounts: someAccounts(),
@@ -221,51 +206,80 @@ func TestEditShowsAccountChips(t *testing.T) {
 	}
 	h := startList(t, f)
 	h.Press("e")
-	s := screen(h)
-	if !strings.Contains(s, "root@alpha") || !strings.Contains(s, "deploy@beta:0 · until "+links.FormatTime(expires)) {
-		t.Fatalf("edit form misses account chips:\n%s", s)
+	if s := screen(h); !strings.Contains(s, "2 linked") {
+		t.Fatalf("edit form misses the account links:\n%s", s)
+	}
+	press(h, "tab", 4)
+	h.Press("enter")
+	h.Settle()
+	if s := screen(h); !strings.Contains(s, "root@alpha") || !strings.Contains(s, links.FormatTime(expires)) {
+		t.Fatalf("links page misses accounts or expiry:\n%s", s)
 	}
 }
 
-func TestAccountsPageLinks(t *testing.T) {
+func TestLinkPageAppliesToForm(t *testing.T) {
 	f := &fake{
 		accounts: someAccounts(),
 		keys:     []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}},
 		links:    []client.Link{{2, 1, time.Time{}}},
 	}
 	h := startList(t, f)
-	h.Press("l")
+	h.Press("e")
+	press(h, "tab", 4)
+	h.Press("enter")
 	h.Settle()
-	s := screen(h)
-	if !strings.Contains(s, "alpha") || !strings.Contains(s, "[x]") {
-		t.Fatalf("accounts page misses accounts or link state:\n%s", s)
+	h.Press("down") // the first unlinked account
+	h.Press("enter")
+	h.Type("203001020304")
+	h.Press("ctrl+s") // the expiry popup
+	h.Press("ctrl+s") // apply
+	h.Settle()
+	if s := screen(h); !strings.Contains(s, "2 linked") {
+		t.Fatalf("form should hold the new link:\n%s", s)
 	}
-	h.Press("space")
 	h.Press("ctrl+s")
 	h.Settle()
 	if !slices.Equal(f.log, []string{"link 1"}) {
 		t.Fatalf("changes %v", f.log)
 	}
-	if s := screen(h); !strings.Contains(s, "2/2") {
-		t.Fatalf("list not reloaded after linking:\n%s", s)
+	want := time.Date(2030, 1, 2, 3, 4, 0, 0, time.Local)
+	if !slices.ContainsFunc(f.links, func(l client.Link) bool { return l.AccountId == 1 && l.ExpiresAt.Equal(want) }) {
+		t.Fatalf("links %v", f.links)
 	}
 }
 
-func TestNoAccountsToLink(t *testing.T) {
-	f := &fake{keys: []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}}}
+func TestLinkPageUnchangedKeepsForm(t *testing.T) {
+	expires := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	f := &fake{
+		accounts: someAccounts(),
+		keys:     []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}},
+		links:    []client.Link{{2, 1, expires}},
+	}
 	h := startList(t, f)
 	h.Press("e")
 	press(h, "tab", 4)
-	h.Press("enter") // [+]
-	if s := screen(h); !strings.Contains(s, "There are no accounts yet") || strings.Contains(s, "linked already") {
-		t.Fatalf("chips should say there are no accounts:\n%s", s)
-	}
-	h.Press("enter") // ok
-	h.Press("esc")   // leave the unchanged form
-	h.Press("l")
+	h.Press("enter")
 	h.Settle()
-	if s := screen(h); !strings.Contains(s, "There are no accounts yet") {
-		t.Fatalf("accounts page should say there are no accounts:\n%s", s)
+	h.Press("enter")  // the expiry popup
+	h.Press("ctrl+s") // save it unchanged
+	h.Press("ctrl+s") // apply: nothing changed
+	h.Press("esc")    // the form is unchanged too: leaves without asking
+	if s := screen(h); strings.Contains(s, "Discard") || !strings.Contains(s, "me@host") {
+		t.Fatalf("an unchanged link page must leave the form unchanged:\n%s", s)
+	}
+}
+
+func TestLinkPageCancelDropsChanges(t *testing.T) {
+	f := &fake{accounts: someAccounts(), keys: []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}}}
+	h := startList(t, f)
+	h.Press("e")
+	press(h, "tab", 4)
+	h.Press("enter")
+	h.Settle()
+	h.Press("space")
+	h.Press("esc")
+	if s := screen(h); !strings.Contains(s, "none") {
+		t.Fatalf("esc should leave without the change:\n%s", s)
 	}
 }
 

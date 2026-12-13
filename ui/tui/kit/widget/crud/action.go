@@ -51,6 +51,18 @@ func Always[R any](label fmt.Stringer, k key.Binding, do func(c *kit.Ctx) tea.Cm
 // targets returns the records an action of kind t acts on; false when the
 // selection does not fit.
 func (l *List[R, ID]) targets(t target) ([]R, bool) {
+	if l.toggleOn != nil {
+		// the checks are a flag, not a selection
+		switch t {
+		case one:
+			r, ok := l.table.Current()
+			return []R{r}, ok
+		case many:
+			rs := l.table.CurrentItems()
+			return rs, len(rs) > 0
+		}
+		return nil, true
+	}
 	switch t {
 	case one:
 		switch n := l.table.CheckedCount(); {
@@ -114,7 +126,9 @@ func (l *List[R, ID]) buildOps() []Action[R] {
 	if l.del != nil || l.delMany != nil {
 		ops = append(ops, Many(i18n.Text("crud.delete"), keys.Delete(), l.confirmDelete))
 	}
-	ops = append(ops, Always[R](nil, keys.Reload(), func(*kit.Ctx) tea.Cmd { return l.Reload() }))
+	if !l.local {
+		ops = append(ops, Always[R](nil, keys.Reload(), func(*kit.Ctx) tea.Cmd { return l.Reload() }))
+	}
 	if l.hasView() {
 		ops = append(ops, Always[R](nil, keys.Options(), l.openView))
 	}

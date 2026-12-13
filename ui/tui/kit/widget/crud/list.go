@@ -28,11 +28,16 @@ func (l *List[R, ID]) Title() string { return l.plural.String() }
 func (l *List[R, ID]) Mount(c *kit.Ctx) tea.Cmd {
 	l.ctx = c
 	l.build()
+	if l.local {
+		l.refilter()
+		return nil
+	}
 	return l.Reload()
 }
 
+// Reload loads the records again; a local list has nothing to load.
 func (l *List[R, ID]) Reload() tea.Cmd {
-	if l.ctx == nil {
+	if l.ctx == nil || l.local {
 		return nil
 	}
 	l.loading = true
@@ -225,8 +230,8 @@ func (l *List[R, ID]) Bindings(c *kit.Ctx) []kit.Binding {
 			)
 		}
 	}
-	// as the router's base page, leaving is up to the parent
-	if r, ok := kit.Nearest[*layout.Router](c); ok && r.Depth() > 1 && l.area() == onTable {
+	// as the router's base page, or inside another page, leaving is up to the parent
+	if r, ok := kit.Nearest[*layout.Router](c); ok && r.Depth() > 1 && r.Top() == kit.Component(l) && l.area() == onTable {
 		bs = append(bs, kit.Binding{Key: keys.Exit(), Do: func(c *kit.Ctx) tea.Cmd { l.leave(c); return nil }})
 	}
 	return bs

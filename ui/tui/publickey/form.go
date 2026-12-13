@@ -93,17 +93,13 @@ func (k *store) updateRows() []form.Part {
 }
 
 func (k *store) sharedRows() []form.Part {
-	texts := links.ChipTexts{
-		Add:       i18n.Text("public_key.add_account"),
-		None:      i18n.Text("public_key.no_accounts"),
-		AllLinked: i18n.Text("public_key.all_accounts_linked"),
-	}
 	return []form.Part{
 		form.NewText("description", i18n.Text("public_key.form.description_label")).
 			Placeholder(i18n.Text("public_key.form.description_placeholder")),
 		form.NewCheckbox("is_global", i18n.Text("public_key.form.global_label")),
 		form.NewDateTime("expires_at", i18n.Text("public_key.form.expires_at_label")),
-		links.NewChips("accounts", i18n.Text("public_key.form.accounts_label"), texts, k.accountChips),
+		links.NewField("accounts", i18n.Text("public_key.form.accounts_label"),
+			links.Texts{i18n.Text("account.entity_singular"), i18n.Text("account.entity_plural")}, k.accountChips),
 	}
 }
 

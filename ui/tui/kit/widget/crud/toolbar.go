@@ -203,7 +203,7 @@ func (l *List[R, ID]) rowWidth() int {
 
 // counter is the number of checked records, shown beside the action row.
 func (l *List[R, ID]) counter() string {
-	if n := l.table.CheckedCount(); n > 0 {
+	if n := l.table.CheckedCount(); n > 0 && l.toggleOn == nil {
 		return i18n.T("crud.selected_count", n)
 	}
 	return ""

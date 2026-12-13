@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/testui"
 	"github.com/toeirei/keymaster/v2/ui/tui/links"
 )
@@ -99,30 +98,3 @@ func TestQueries(t *testing.T) {
 	}
 }
 
-// TestSetAccounts pins the changes of the accounts checkbox page.
-func TestSetAccounts(t *testing.T) {
-	ctx := context.Background()
-	base := testui.NewClient()
-	f := testui.LinkFixture(t, base)
-	c := testui.NewRecorder(base)
-	k, add, remove := f.Keys["live links"].Id, f.Accounts["bare"].Id, f.Accounts["a1"].Id
-	ls, err := base.ListLinksForPublicKey(ctx, k, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	accounts := map[client.AccountId]time.Time{add: {}}
-	for _, l := range ls {
-		if l.AccountId != remove {
-			accounts[l.AccountId] = l.ExpiresAt // kept with its expiry
-		}
-	}
-	if err := setAccounts(ctx, c, k, []int{int(add)}, []int{int(remove)}); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := testui.LinkSets(c.Take()), []any{accounts}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("links set %v, want %v", got, want)
-	}
-	if err := setAccounts(ctx, c, k, nil, nil); err != nil || len(c.Take()) != 0 {
-		t.Fatalf("nothing to change: %v", err)
-	}
-}

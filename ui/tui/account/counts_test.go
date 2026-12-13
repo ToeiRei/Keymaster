@@ -8,9 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
-	"time"
 
-	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/testui"
 	"github.com/toeirei/keymaster/v2/ui/tui/links"
 )
@@ -82,30 +80,3 @@ func TestQueries(t *testing.T) {
 	}
 }
 
-// TestSetKeys pins the changes of the keys checkbox page.
-func TestSetKeys(t *testing.T) {
-	ctx := context.Background()
-	base := testui.NewClient()
-	f := testui.LinkFixture(t, base)
-	c := testui.NewRecorder(base)
-	a, add, remove := f.Accounts["a1"].Id, f.Keys["no links"].Id, f.Keys["live links"].Id
-	ls, err := base.ListLinksForAccount(ctx, a, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	keys := map[client.PublicKeyId]time.Time{add: {}}
-	for _, l := range ls {
-		if l.PublicKeyId != remove {
-			keys[l.PublicKeyId] = l.ExpiresAt // kept with its expiry
-		}
-	}
-	if err := setKeys(ctx, c, a, []int{int(add)}, []int{int(remove)}); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := testui.LinkSets(c.Take()), []any{keys}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("links set %v, want %v", got, want)
-	}
-	if err := setKeys(ctx, c, a, nil, nil); err != nil || len(c.Take()) != 0 {
-		t.Fatalf("nothing to change: %v", err)
-	}
-}

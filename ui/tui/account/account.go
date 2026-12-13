@@ -65,7 +65,6 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 		Actions(
 			crud.Always[record](i18n.Text("account.btn_add"), keys.Create(), s.onboard),
 			crud.One(i18n.Text("crud.delete"), keys.Delete(), s.confirmDecommission),
-			crud.One(i18n.Text("account.btn_keys"), bind("p", "account.btn_keys"), s.openKeys),
 			crud.One(i18n.Text("account.btn_transfer"), bind("t", "account.btn_transfer"), s.confirmTransfer),
 		).
 		ReloadAfterChange()
@@ -201,60 +200,6 @@ func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (
 		return nil
 	})
 	return r, err
-}
-
-// setKeys links account to the keys add, never expiring, and unlinks it from
-// remove; its other links stay as they are.
-func setKeys(ctx context.Context, cl client.Client, account client.AccountId, add, remove []int) error {
-	if len(add) == 0 && len(remove) == 0 {
-		return nil
-	}
-	return cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-		ls, err := cl.ListLinksForAccount(ctx, account, true)
-		if err != nil {
-			return err
-		}
-		keys := make(map[client.PublicKeyId]time.Time, len(ls)+len(add))
-		for _, l := range ls {
-			keys[l.PublicKeyId] = l.ExpiresAt
-		}
-		for _, id := range remove {
-			delete(keys, client.PublicKeyId(id))
-		}
-		for _, id := range add {
-			if _, ok := keys[client.PublicKeyId(id)]; !ok {
-				keys[client.PublicKeyId(id)] = time.Time{}
-			}
-		}
-		return cl.SetLinksForAccount(ctx, account, keys)
-	})
-}
-
-// openKeys edits the keys linked to r on a checkbox page. Global keys reach
-// every account anyway and are left out.
-func (s *store) openKeys(c *kit.Ctx, r record) tea.Cmd {
-	a := r.account
-	load := func(ctx context.Context) ([]links.Option, error) {
-		pks, err := s.cl.ListPublicKeys(ctx)
-		if err != nil {
-			return nil, err
-		}
-		ls, err := s.cl.ListLinksForAccount(ctx, a.Id, true)
-		if err != nil {
-			return nil, err
-		}
-		var options []links.Option
-		for _, k := range pks {
-			if !k.IsGlobal {
-				linked := slices.ContainsFunc(ls, func(l client.Link) bool { return l.PublicKeyId == k.Id })
-				options = append(options, links.Option{int(k.Id), keyLabel(k), linked})
-			}
-		}
-		return options, nil
-	}
-	apply := func(ctx context.Context, add, remove []int) error { return setKeys(ctx, s.cl, a.Id, add, remove) }
-	return links.Open(c, i18n.Text("link_select.keys_title", a.String()), i18n.Text("link_select.keys_intro"),
-		i18n.Text("account.no_keys"), load, apply, func() tea.Cmd { return changed(c) })
 }
 
 func ratio(active, total int) string { return fmt.Sprintf("%d/%d", active, total) }
