@@ -26,9 +26,7 @@ and focus to its children by hand.
 - **Routed messages.** Input follows focus. Results of async work go back to
   the component that started it, and events can be broadcast to everyone.
 
-The TUI built on kit lives in `ui/tui/next`. It replaces the older `ui/tui`
-(v1), whose components were `util.Model` values that forwarded everything by
-hand and announced keymaps and titles with commands.
+The TUI built on kit lives in `ui/tui`.
 
 ## The packages
 
@@ -45,7 +43,7 @@ hand and announced keymaps and titles with commands.
 | `kit/kittest`     | a harness that runs an `App` in tests like a real program would                           |
 
 Application pages (dashboard, menu, the keymaster views) live in
-`ui/tui/next`, not in kit.
+`ui/tui`, not in kit.
 
 ## The mental model
 
@@ -113,7 +111,7 @@ Four ideas carry the whole design:
   describe the subpackages.
 - [10. Testing](10-testing.md) shows how to test components.
 - [11. Internals](11-internals.md) is optional: how one update runs inside.
-- [12. Rules, pitfalls and porting](12-rules-and-porting.md) is the checklist
+- [12. Rules, pitfalls and building blocks](12-rules-and-porting.md) is the checklist
   to keep at hand while writing components.
 
 ---

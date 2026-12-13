@@ -27,13 +27,13 @@ var rules = []rule{
 		"core has no presentation or persistence deps",
 		[]string{mod + "client", mod + "client/mock", mod + "client/testui", mod + "connector/...", mod + "i18n", mod + "locales", mod + "util/..."},
 		nil,
-		append([]string{mod + "ui/", mod + "config", mod + "client/bunrewrite", "github.com/charmbracelet/", "github.com/spf13/", "github.com/uptrace/bun"}, drivers...),
+		append([]string{mod + "ui/", mod + "config", mod + "client/bunrewrite", "charm.land/", "github.com/charmbracelet/", "github.com/spf13/", "github.com/uptrace/bun"}, drivers...),
 	},
 	{
 		"config has no presentation or persistence deps",
 		[]string{mod + "config"},
 		nil,
-		append([]string{mod + "ui/", mod + "client", "github.com/charmbracelet/", "github.com/uptrace/bun"}, drivers...),
+		append([]string{mod + "ui/", mod + "client", "charm.land/", "github.com/charmbracelet/", "github.com/uptrace/bun"}, drivers...),
 	},
 	{
 		"connector does not know the client",
@@ -44,7 +44,7 @@ var rules = []rule{
 	{
 		"tui talks to the client interface only",
 		[]string{mod + "ui/tui/..."},
-		[]string{mod + "ui/tui/maintest", mod + "ui/tui/next/maintest", mod + "ui/tui/nextold/maintest"},
+		[]string{mod + "ui/tui/maintest"},
 		append([]string{mod + "ui/cli", mod + "client/bunrewrite", "github.com/uptrace/bun", "github.com/spf13/"}, drivers...),
 	},
 }
@@ -56,7 +56,7 @@ type ownership struct {
 
 var owned = []ownership{
 	{
-		[]string{"github.com/charmbracelet/bubbletea", "github.com/charmbracelet/bubbles", "github.com/charmbracelet/lipgloss", "github.com/charmbracelet/x/", "github.com/atotto/clipboard"},
+		[]string{"charm.land/", "github.com/charmbracelet/x/", "github.com/atotto/clipboard"},
 		[]string{mod + "ui/tui"},
 	},
 	{

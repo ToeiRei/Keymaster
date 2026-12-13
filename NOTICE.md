@@ -29,8 +29,6 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/atotto/clipboard`](https://github.com/atotto/clipboard/blob/v0.1.4/LICENSE) | BSD-3-Clause |
 | [`github.com/aymanbagabas/go-osc52/v2`](https://github.com/aymanbagabas/go-osc52/blob/v2.0.1/LICENSE) | MIT |
 | [`github.com/bobg/go-generics/v4/slices`](https://github.com/bobg/go-generics/blob/v4.4.0/LICENSE) | MIT |
-| [`github.com/charmbracelet/bubbles`](https://github.com/charmbracelet/bubbles/blob/v1.0.1/LICENSE) | MIT |
-| [`github.com/charmbracelet/bubbletea`](https://github.com/charmbracelet/bubbletea/blob/v1.3.11/LICENSE) | MIT |
 | [`github.com/charmbracelet/colorprofile`](https://github.com/charmbracelet/colorprofile/blob/v0.4.3/LICENSE) | MIT |
 | [`github.com/charmbracelet/harmonica`](https://github.com/charmbracelet/harmonica/blob/v0.2.0/LICENSE) | MIT |
 | [`github.com/charmbracelet/lipgloss`](https://github.com/charmbracelet/lipgloss/blob/v1.1.1/LICENSE) | MIT |
@@ -45,7 +43,6 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/clipperhouse/uax29/v2/graphemes`](https://github.com/clipperhouse/uax29/blob/v2.7.0/LICENSE) | MIT |
 | [`github.com/davidmz/go-pageant`](https://github.com/davidmz/go-pageant/blob/v1.1.0/LICENSE.txt) | MIT |
 | [`github.com/dustin/go-humanize`](https://github.com/dustin/go-humanize/blob/v1.1.0/LICENSE) | MIT |
-| [`github.com/erikgeiser/coninput`](https://github.com/erikgeiser/coninput/blob/1c3628e74d0f/LICENSE) | MIT |
 | [`github.com/fsnotify/fsnotify`](https://github.com/fsnotify/fsnotify/blob/v1.9.0/LICENSE) | BSD-3-Clause |
 | [`github.com/go-logfmt/logfmt`](https://github.com/go-logfmt/logfmt/blob/v0.6.1/LICENSE) | MIT |
 | [`github.com/go-sql-driver/mysql`](https://github.com/go-sql-driver/mysql/blob/v1.11.0/LICENSE) | MPL-2.0 |
@@ -63,9 +60,7 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/kr/fs`](https://github.com/kr/fs/blob/v0.1.0/LICENSE) | BSD-3-Clause |
 | [`github.com/lucasb-eyer/go-colorful`](https://github.com/lucasb-eyer/go-colorful/blob/v1.4.1/LICENSE) | MIT |
 | [`github.com/mattn/go-isatty`](https://github.com/mattn/go-isatty/blob/v0.0.24/LICENSE) | MIT |
-| [`github.com/mattn/go-localereader`](https://github.com/mattn/go-localereader/blob/v0.0.1/README.md) | MIT |
 | [`github.com/mattn/go-runewidth`](https://github.com/mattn/go-runewidth/blob/v0.0.31/LICENSE) | MIT |
-| [`github.com/muesli/ansi`](https://github.com/muesli/ansi/blob/276c6243b2f6/LICENSE) | MIT |
 | [`github.com/muesli/cancelreader`](https://github.com/muesli/cancelreader/blob/v0.2.2/LICENSE) | MIT |
 | [`github.com/muesli/termenv`](https://github.com/muesli/termenv/blob/v0.16.0/LICENSE) | MIT |
 | [`github.com/ncruces/go-strftime`](https://github.com/ncruces/go-strftime/blob/v1.1.0/LICENSE) | MIT |
