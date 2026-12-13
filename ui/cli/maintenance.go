@@ -205,7 +205,7 @@ Afterwards, point your configuration at the new database.`,
 		if targetType == "" || targetDsn == "" {
 			return errors.New("both --type and --dsn are required")
 		}
-		return withClient(cmd, func(source client.Client) error {
+		return withClient(cmd, func(source client.Client) (err error) {
 			var buf bytes.Buffer
 			if err := source.ExportData(cmd.Context(), &buf); err != nil {
 				return fmt.Errorf("could not export the current database: %w", err)
@@ -215,7 +215,7 @@ Afterwards, point your configuration at the new database.`,
 			if err != nil {
 				return fmt.Errorf("could not open the target database: %w", err)
 			}
-			defer func() { _ = target.Close(cmd.Context()) }()
+			defer func() { err = errors.Join(err, target.Close(cmd.Context())) }()
 
 			if err := target.ImportData(cmd.Context(), &buf, true); err != nil {
 				return fmt.Errorf("could not import into the target database: %w", err)

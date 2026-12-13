@@ -206,7 +206,9 @@ Running without a subcommand will launch the interactive TUI.`,
 				os.Exit(1)
 			}
 			defer func() {
-				_ = client.Close(cmd.Context())
+				if err := client.Close(cmd.Context()); err != nil {
+					fmt.Fprintf(os.Stderr, "failed to close the database: %v\n", err)
+				}
 			}()
 			test, _ := cmd.Flags().GetBool("test")
 			saveLanguage := func(code string) error {
