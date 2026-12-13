@@ -208,7 +208,7 @@ func TestQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = map[string]int{"WithTransaction": 1, "UpdateAccount": 1, "ListLinksForAccount": 1, "DeleteLink": 1}
+	want = map[string]int{"WithTransaction": 1, "UpdateAccount": 1, "ListLinksForAccount": 1, "ChangeLinks": 1}
 	if got := c.take(); !maps.Equal(got, want) {
 		t.Fatalf("update calls %v, want %v", got, want)
 	}

@@ -205,7 +205,7 @@ func TestQueries(t *testing.T) {
 	if _, err := k.update(ctx, r.key.Id, d); err != nil {
 		t.Fatal(err)
 	}
-	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "ListLinksForPublicKey": 1, "DeleteLink": 1}
+	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "ListLinksForPublicKey": 1, "ChangeLinks": 1}
 	if got := c.take(); !maps.Equal(got, want) {
 		t.Fatalf("update calls %v, want %v", got, want)
 	}
@@ -218,7 +218,7 @@ func TestQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = map[string]int{"WithTransaction": 1, "CreatePublicKey": 1, "CreateLink": 1}
+	want = map[string]int{"WithTransaction": 1, "CreatePublicKey": 1, "ChangeLinks": 1}
 	if got := c.take(); !maps.Equal(got, want) {
 		t.Fatalf("create calls %v, want %v", got, want)
 	}
