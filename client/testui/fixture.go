@@ -49,6 +49,10 @@ type Fixture struct {
 	Keys     map[string]client.PublicKey
 }
 
+// fixtureNow is the time all LinkFixture expiries are relative to, so two
+// fixtures have the same ones.
+var fixtureNow = time.Now().Truncate(time.Second)
+
 // LinkFixture creates every case the link counts tell apart, through the
 // client interface, in the same order on any client: global keys alive,
 // expiring and expired, keys without links, with live and with expired
@@ -59,7 +63,7 @@ type Fixture struct {
 func LinkFixture(t testing.TB, cl client.Client) Fixture {
 	t.Helper()
 	ctx := context.Background()
-	past, future := time.Now().Add(-48*time.Hour), time.Now().Add(48*time.Hour)
+	past, future := fixtureNow.Add(-48*time.Hour), fixtureNow.Add(48*time.Hour)
 	f := Fixture{map[string]client.Account{}, map[string]client.PublicKey{}}
 	for _, name := range []string{"a1", "a2", "off", "bare"} {
 		_, private := NewKey(t)
