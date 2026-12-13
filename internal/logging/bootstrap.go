@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"strings"
 	"sync"
 )
 
@@ -85,9 +84,9 @@ func NewBootstrap(output io.Writer, verbosity int) (*slog.Logger, *Bootstrap) {
 
 // Replay writes buffered records to the file, respecting its configured level.
 func (b *Bootstrap) Replay(output io.Writer, level string) error {
-	var minimum slog.Level
-	if err := minimum.UnmarshalText([]byte(strings.ToUpper(level))); err != nil {
-		return fmt.Errorf("invalid log level: %w", err)
+	minimum, err := ParseLevel(level)
+	if err != nil {
+		return err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()

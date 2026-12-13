@@ -8,6 +8,13 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Added
 
+- **Operational log:** Keymaster writes a JSON log, by default next to the
+  user configuration file (`logging.path`, `logging.level`,
+  `logging.retention_days` in `keymaster.yaml`). It rotates daily and removes
+  old archives after the retention period. `-v` to `-vvv` show more on the
+  console. Invalid logging settings or an unwritable log file never stop a
+  command; they are reported once on stderr.
+
 ### Fixed
 
 ### Changed

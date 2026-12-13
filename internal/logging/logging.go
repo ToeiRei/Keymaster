@@ -110,15 +110,24 @@ func (h *handler) WithGroup(name string) slog.Handler {
 	return next
 }
 
+// ParseLevel parses a file log level: debug, info, warn or error, in any case.
+func ParseLevel(level string) (slog.Level, error) {
+	var parsed slog.Level
+	if err := parsed.UnmarshalText([]byte(strings.ToUpper(level))); err != nil {
+		return 0, fmt.Errorf("invalid log level %q: %w", level, err)
+	}
+	return parsed, nil
+}
+
 // New creates a logger with independent console and JSON output levels.
 // The caller must close the returned file once logging is finished.
 func New(output io.Writer, verbosity int, path, level string, retentionDays int) (*slog.Logger, *Console, io.WriteCloser, error) {
 	if retentionDays < 0 {
 		return nil, nil, nil, fmt.Errorf("invalid log retention %d: must be non-negative", retentionDays)
 	}
-	var fileLevel slog.Level
-	if err := fileLevel.UnmarshalText([]byte(strings.ToUpper(level))); err != nil {
-		return nil, nil, nil, fmt.Errorf("invalid log level %q: %w", level, err)
+	fileLevel, err := ParseLevel(level)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	console, screen := newConsole(output, verbosity)
 	h := &handler{console: console, screen: screen}

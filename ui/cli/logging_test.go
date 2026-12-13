@@ -165,7 +165,7 @@ func TestStartupPersistsLoggingDefaults(t *testing.T) {
 			if err := yaml.Unmarshal(data, &saved); err != nil {
 				t.Fatal(err)
 			}
-			wantPath := "./keymaster.log"
+			wantPath := filepath.Join(filepath.Dir(path), "keymaster.log")
 			if existing {
 				wantPath = ""
 				if appConfig.Logging.Level != "debug" {
@@ -176,6 +176,83 @@ func TestStartupPersistsLoggingDefaults(t *testing.T) {
 				t.Fatalf("saved logging settings = %+v", saved.Logging)
 			}
 		})
+	}
+}
+
+// executeWithStderr runs the CLI with args and returns what it wrote to stderr.
+func executeWithStderr(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	oldArgs, oldStderr := os.Args, os.Stderr
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		os.Args, os.Stderr = oldArgs, oldStderr
+		reader.Close()
+	})
+	os.Args = append([]string{"keymaster"}, args...)
+	os.Stderr = writer
+	err = Execute()
+	os.Stderr = oldStderr
+	if closeErr := writer.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	output, readErr := io.ReadAll(reader)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	return string(output), err
+}
+
+func TestInvalidLoggingSettingsFallBackToDefaults(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.log")
+	configPath := filepath.Join(dir, "keymaster.yaml")
+	content := fmt.Sprintf("logging:\n  path: %q\n  level: loud\n  retention_days: -3\n", path)
+	if err := os.WriteFile(configPath, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+
+	stderr, err := executeWithStderr(t, "--config", configPath, "version")
+	if err != nil {
+		t.Fatalf("command failed on invalid logging settings: %v", err)
+	}
+	for _, want := range []string{"invalid logging.level", "invalid logging.retention_days"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr misses %q: %s", want, stderr)
+		}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"msg":"command started"`) {
+		t.Fatalf("file logging did not start at the default level: %s", data)
+	}
+}
+
+func TestUnopenableLogFileKeepsCommandRunning(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "keymaster.yaml")
+	// A directory cannot be opened as the log file.
+	content := fmt.Sprintf("logging:\n  path: %q\n", dir)
+	if err := os.WriteFile(configPath, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+
+	stderr, err := executeWithStderr(t, "--config", configPath, "version")
+	if err != nil {
+		t.Fatalf("command failed on an unopenable log file: %v", err)
+	}
+	if !strings.Contains(stderr, "cannot open the log file") {
+		t.Fatalf("stderr misses the fallback notice: %s", stderr)
 	}
 }
 

@@ -58,9 +58,9 @@ func setupServices(cmd *cobra.Command) error {
 	defauls := map[string]any{
 		"database.type":          "sqlite",
 		"database.dsn":           "./keymaster.db",
-		"logging.path":           "./keymaster.log",
-		"logging.level":          "info",
-		"logging.retention_days": 7,
+		"logging.path":           defaultLogPath(),
+		"logging.level":          defaultLogLevel,
+		"logging.retention_days": defaultLogRetentionDays,
 		"language":               "en",
 		"dashboard_audit_filter": "notable",
 	}

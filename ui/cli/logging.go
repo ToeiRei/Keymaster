@@ -11,9 +11,30 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 
+	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
 	"github.com/toeirei/keymaster/v2/internal/logging"
 )
+
+// Logging defaults, used when the configuration leaves a setting out or sets
+// it to something invalid.
+const (
+	defaultLogLevel         = "info"
+	defaultLogRetentionDays = 7
+)
+
+// defaultLogPath places the log next to the user configuration file
+// (e.g. %AppData%\keymaster or ~/.config/keymaster), falling back to the
+// working directory if the configuration directory cannot be determined.
+func defaultLogPath() string {
+	configPath, err := config.GetConfigPath(false)
+	if err != nil {
+		return "keymaster.log"
+	}
+	return filepath.Join(filepath.Dir(configPath), "keymaster.log")
+}
 
 type loggingContextKey struct{}
 
@@ -29,8 +50,25 @@ func (s *loggingSession) start(verbosity int) {
 	slog.SetDefault(logger)
 }
 
+// configure switches from the startup logger to the configured one. Invalid
+// settings fall back to their defaults and a log file that cannot be opened
+// leaves file logging off, so a broken logging section never keeps a command
+// (in particular `keymaster debug`) from running. Each fallback is reported
+// as an error, which the console shows at every verbosity.
 func (s *loggingSession) configure(verbosity int, path, level string, retentionDays int) error {
+	if _, err := logging.ParseLevel(level); err != nil {
+		slog.Error("invalid logging.level, using the default", "value", level, "default", defaultLogLevel)
+		level = defaultLogLevel
+	}
+	if retentionDays < 0 {
+		slog.Error("invalid logging.retention_days, using the default", "value", retentionDays, "default", defaultLogRetentionDays)
+		retentionDays = defaultLogRetentionDays
+	}
 	logger, console, file, err := logging.New(os.Stderr, verbosity, path, level, retentionDays)
+	if err != nil && path != "" {
+		slog.Error("cannot open the log file, logging to the console only", "error_category", errcat.Of(err))
+		logger, console, file, err = logging.New(os.Stderr, verbosity, "", level, retentionDays)
+	}
 	if err != nil {
 		return err
 	}

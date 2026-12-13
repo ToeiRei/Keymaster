@@ -52,7 +52,7 @@ database:
   type: sqlite
   dsn: ./keymaster.db
 logging:
-  path: ./keymaster.log
+  path: <configuration directory>/keymaster.log
   level: info
   retention_days: 7
 language: en
@@ -64,18 +64,29 @@ settings using these defaults without replacing existing values. Explicitly
 selected or system-wide configuration files are not changed unless they are
 the user configuration file. A failure to update the file is logged.
 
-Operational logs are appended as JSON to `logging.path`, relative to the
-working directory. Set the path to an empty string to disable file logging.
-`logging.level` accepts `debug`, `info`, `warn`, or `error`. The log file is
-created with owner-only permissions where supported. Protect existing log files
-and review logs before sharing them.
+Operational logs are appended as JSON to `logging.path`. By default, the log
+is written next to the user configuration file, e.g.
+`~/.config/keymaster/keymaster.log` or
+`C:\Users\<user>\AppData\Roaming\keymaster\keymaster.log`, and that path is
+written into the configuration. A relative path is relative to the working
+directory. Missing directories are created. Set the path to an empty string to
+disable file logging. `logging.level` accepts `debug`, `info`, `warn`, or
+`error`. The log file is created with owner-only permissions where supported.
+Protect existing log files and review logs before sharing them.
+
+Logging problems never stop a command: an invalid `logging.level` or a
+negative `logging.retention_days` falls back to its default, and a log file
+that cannot be opened leaves file logging off for that run. Each case is
+reported on stderr.
 
 Logs rotate on startup or the first write after midnight in the client's local
 time. Older logs are compressed as `keymaster-YYYY-MM-DD.log.gz`. Archives
 older than `logging.retention_days` calendar days are removed; set it to `0` to
 disable deletion. Rotation errors are reported and logging continues to the
-active file; maintenance errors are reported to stderr even while the TUI is
-running. Processes sharing a log path coordinate through a `.lock` file.
+active file. Each logging problem is reported on stderr once, and again only
+if it recurs after being resolved; problems that occur while the TUI is active
+are reported when it exits. Processes sharing a log path coordinate through a
+`.lock` file.
 Publishing archives requires hard-link support in the log directory.
 
 Human-readable logs go to stderr: errors by default, warnings with `-v`, info
