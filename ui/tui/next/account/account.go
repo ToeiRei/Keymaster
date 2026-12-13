@@ -101,14 +101,62 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
+	ks := newKeySet(pks, time.Now())
 	records := make([]record, len(accounts))
 	for i, a := range accounts {
-		if records[i], err = s.record(ctx, s.cl, a); err != nil {
+		ls, err := s.cl.ListLinksForAccount(ctx, a.Id, true)
+		if err != nil {
 			return nil, err
 		}
+		records[i] = s.record(a, ls, ks)
 		records[i].dirty = slices.ContainsFunc(dirty, func(d client.Account) bool { return d.Id == a.Id })
 	}
 	return records, nil
+}
+
+// keySet counts the keys that reach an account, as ListPublicKeysLinkedToAccount
+// does without (active) and with (total) expired ones: every global key
+// unless it expired, plus the keys of the account's links unless the link
+// expired; a linked key's own expiry does not count. A key counts once.
+type keySet struct {
+	now          time.Time
+	byID         map[client.PublicKeyId]client.PublicKey
+	global, live int // global keys, of these not expired
+}
+
+func newKeySet(pks []client.PublicKey, now time.Time) keySet {
+	ks := keySet{now: now, byID: make(map[client.PublicKeyId]client.PublicKey, len(pks))}
+	for _, k := range pks {
+		ks.byID[k.Id] = k
+		if k.IsGlobal {
+			ks.global++
+			if !links.Expired(k.ExpiresAt, now) {
+				ks.live++
+			}
+		}
+	}
+	return ks
+}
+
+// count counts the keys reaching an account with the links ls. A link to a
+// key that is not in the set does not count.
+func (ks keySet) count(ls []client.Link) (active, total int) {
+	all := map[client.PublicKeyId]bool{}
+	live := map[client.PublicKeyId]bool{}
+	for _, l := range ls {
+		k, ok := ks.byID[l.PublicKeyId]
+		if !ok {
+			continue
+		}
+		if !k.IsGlobal {
+			all[k.Id] = true
+		}
+		liveGlobal := k.IsGlobal && !links.Expired(k.ExpiresAt, ks.now)
+		if !liveGlobal && !links.Expired(l.ExpiresAt, ks.now) {
+			live[k.Id] = true
+		}
+	}
+	return ks.live + len(live), ks.global + len(all)
 }
 
 func (s *store) keyLabel(id client.PublicKeyId) string {
@@ -126,24 +174,14 @@ func keyLabel(k client.PublicKey) string {
 	return fmt.Sprintf("%s (%s)", k.Comment, k.Algorithm)
 }
 
-func (s *store) record(ctx context.Context, cl client.Client, a client.Account) (record, error) {
-	ls, err := cl.ListLinksForAccount(ctx, a.Id, true)
-	if err != nil {
-		return record{}, err
-	}
-	active, err := cl.ListPublicKeysLinkedToAccount(ctx, a.Id, false)
-	if err != nil {
-		return record{}, err
-	}
-	all, err := cl.ListPublicKeysLinkedToAccount(ctx, a.Id, true)
-	if err != nil {
-		return record{}, err
-	}
+// record is a with its links ls; ks are the keys of the same load.
+func (s *store) record(a client.Account, ls []client.Link, ks keySet) record {
 	chips := make([]keyChip, len(ls))
 	for i, l := range ls {
 		chips[i] = keyChip{l.PublicKeyId, s.keyLabel(l.PublicKeyId), l.ExpiresAt}
 	}
-	return record{a, false, chips, len(active), len(all)}, nil
+	active, total := ks.count(ls)
+	return record{a, false, chips, active, total}
 }
 
 func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (r record, err error) {
@@ -159,8 +197,16 @@ func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (
 		if err := syncLinks(ctx, cl, id, old, d.Keys); err != nil {
 			return err
 		}
-		r, err = s.record(ctx, cl, a)
-		return err
+		// built without reading back: the list reloads after a change
+		// (ReloadAfterChange) and takes only the id, the rest is what it
+		// would show without reloading
+		ls := make([]client.Link, len(d.Keys))
+		for i, ch := range d.Keys {
+			ls[i] = client.Link{id, ch.ID, ch.Expires}
+		}
+		pks, _ := s.cached()
+		r = s.record(a, ls, newKeySet(pks, time.Now()))
+		return nil
 	})
 	return r, err
 }

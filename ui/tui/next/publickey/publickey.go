@@ -83,33 +83,45 @@ func (k *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now()
 	records := make([]record, len(pks))
 	for i, pk := range pks {
-		if records[i], err = k.record(ctx, k.cl, pk); err != nil {
+		ls, err := k.cl.ListLinksForPublicKey(ctx, pk.Id, true)
+		if err != nil {
 			return nil, err
 		}
+		records[i] = k.record(pk, ls, len(accounts), now)
 	}
 	return records, nil
 }
 
-func (k *store) record(ctx context.Context, cl client.Client, pk client.PublicKey) (record, error) {
-	ls, err := cl.ListLinksForPublicKey(ctx, pk.Id, true)
-	if err != nil {
-		return record{}, err
-	}
-	active, err := cl.ListAccountsLinkedToPublicKey(ctx, pk.Id, false)
-	if err != nil {
-		return record{}, err
-	}
-	all, err := cl.ListAccountsLinkedToPublicKey(ctx, pk.Id, true)
-	if err != nil {
-		return record{}, err
-	}
+// record is pk with its links ls; accounts is the number of all accounts.
+func (k *store) record(pk client.PublicKey, ls []client.Link, accounts int, now time.Time) record {
 	chips := make([]accountChip, len(ls))
 	for i, l := range ls {
 		chips[i] = accountChip{l.AccountId, k.label(l.AccountId), l.ExpiresAt}
 	}
-	return record{pk, chips, len(active), len(all)}, nil
+	active, total := reach(pk, ls, accounts, now)
+	return record{pk, chips, active, total}
+}
+
+// reach counts the accounts pk gives access to, as ListAccountsLinkedToPublicKey
+// does without (active) and with (total) expired ones: a global key reaches
+// all accounts unless it expired, any other key the accounts of its links;
+// only the link's expiry counts there.
+func reach(pk client.PublicKey, ls []client.Link, accounts int, now time.Time) (active, total int) {
+	if pk.IsGlobal {
+		if links.Expired(pk.ExpiresAt, now) {
+			return 0, accounts
+		}
+		return accounts, accounts
+	}
+	for _, l := range ls {
+		if !links.Expired(l.ExpiresAt, now) {
+			active++
+		}
+	}
+	return active, len(ls)
 }
 
 func (k *store) create(ctx context.Context, d createData) (r record, err error) {
@@ -125,10 +137,21 @@ func (k *store) create(ctx context.Context, d createData) (r record, err error) 
 		if err := syncLinks(ctx, cl, pk.Id, nil, d.Accounts); err != nil {
 			return err
 		}
-		r, err = k.record(ctx, cl, pk)
-		return err
+		r = k.saved(pk, d.Accounts)
+		return nil
 	})
 	return r, err
+}
+
+// saved is the record of pk after saving it with the links want, built
+// without reading back: the list reloads after a change (ReloadAfterChange)
+// and takes only the id, the rest is what it would show without reloading.
+func (k *store) saved(pk client.PublicKey, want []accountChip) record {
+	ls := make([]client.Link, len(want))
+	for i, ch := range want {
+		ls[i] = client.Link{ch.ID, pk.Id, ch.Expires}
+	}
+	return k.record(pk, ls, len(k.knownAccounts()), time.Now())
 }
 
 func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData) (r record, err error) {
@@ -144,8 +167,8 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 		if err := syncLinks(ctx, cl, id, old, d.Accounts); err != nil {
 			return err
 		}
-		r, err = k.record(ctx, cl, pk)
-		return err
+		r = k.saved(pk, d.Accounts)
+		return nil
 	})
 	return r, err
 }
