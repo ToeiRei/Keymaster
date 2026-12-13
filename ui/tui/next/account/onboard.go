@@ -6,6 +6,7 @@ package account
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -73,6 +74,8 @@ type onboarding struct {
 	privateKey *form.TextArea
 	passphrase *form.Text
 
+	// the throwaway key of the manual method, kept for retries
+	bootstrap *client.BootstrapKey
 	// set while the inspected host waits for the review
 	inspection  *client.HostInspection
 	description string
@@ -166,8 +169,14 @@ func (p *onboarding) Render(c *kit.Ctx, w, h int) string { return c.RenderAt(p.c
 // Unsaved covers both steps: leaving the review drops the inspected host.
 func (p *onboarding) Unsaved() bool { return p.inspection != nil || p.host.Changed() }
 
-// Unmount closes an inspected host that was not added.
-func (p *onboarding) Unmount(*kit.Ctx) { p.dropInspection() }
+// Unmount closes an inspected host that was not added and wipes the
+// throwaway key.
+func (p *onboarding) Unmount(*kit.Ctx) {
+	p.dropInspection()
+	if p.bootstrap != nil {
+		clear(p.bootstrap.PrivateKey)
+	}
+}
 
 func (p *onboarding) dropInspection() {
 	if p.inspection != nil {
@@ -192,15 +201,21 @@ func (p *onboarding) connect(d hostData, err error) tea.Cmd {
 		p.inspect(d, d.credentials())
 		return nil
 	}
-	bootstrap, err := p.s.cl.NewBootstrapKey(c.Context(), connectorKey)
-	if err != nil {
-		message.Open(c, message.Error, i18n.Text("onboarding.bootstrap_failed", err), nil)
-		return nil
+	// one key per page: a retry, after the VPN is up, say, needs no new line
+	// in authorized_keys
+	if p.bootstrap == nil {
+		bootstrap, err := p.s.cl.NewBootstrapKey(c.Context(), connectorKey)
+		if err != nil {
+			message.Open(c, message.Error, i18n.Text("onboarding.bootstrap_failed", err), nil)
+			return nil
+		}
+		p.bootstrap = &bootstrap
 	}
-	choice.Open(c, i18n.Text("onboarding.manual_instructions", d.User, d.Host, bootstrap.AuthorizedKey),
+	choice.Open(c, i18n.Text("onboarding.manual_instructions", d.User, d.Host, p.bootstrap.AuthorizedKey),
 		keep(),
 		choice.Choice{Label: i18n.Text("onboarding.btn_connect"), Do: func() tea.Cmd {
-			p.inspect(d, &client.BootstrapCredentials{PrivateKey: bootstrap.PrivateKey})
+			// InspectHost wipes the credentials it gets
+			p.inspect(d, &client.BootstrapCredentials{PrivateKey: slices.Clone(p.bootstrap.PrivateKey)})
 			return nil
 		}},
 	)

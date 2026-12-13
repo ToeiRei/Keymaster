@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -31,8 +33,10 @@ type fake struct {
 	links      []client.Link
 	inspection client.HostInspection
 	failOp     error
-	log        []string
-	copied     string
+	// failInspect fails that many inspections first
+	failInspect int
+	log         []string
+	copied      string
 }
 
 func (f *fake) record(format string, args ...any) {
@@ -82,8 +86,21 @@ func (f *fake) client() client.Client {
 			return nil
 		},
 		InspectHost: func(_ context.Context, _ client.UserRequester, _ chan<- client.ProgressAccount, _, host string, port int, user string, cred *client.BootstrapCredentials) (client.HostInspection, error) {
-			f.record("inspect %s@%s:%d agent=%v", user, host, port, cred.UseAgent)
+			if len(cred.PrivateKey) > 0 {
+				f.record("inspect %s@%s:%d key=%s", user, host, port, cred.PrivateKey)
+			} else {
+				f.record("inspect %s@%s:%d agent=%v", user, host, port, cred.UseAgent)
+			}
+			cred.Zero()
+			if f.failInspect > 0 {
+				f.failInspect--
+				return client.HostInspection{}, errors.New("no route to host")
+			}
 			return f.inspection, nil
+		},
+		NewBootstrapKey: func(context.Context, string) (client.BootstrapKey, error) {
+			f.record("bootstrap")
+			return client.BootstrapKey{[]byte("THROWAWAY"), "ssh-ed25519 AAAAboot keymaster"}, nil
 		},
 		OnboardAccount: func(_ context.Context, _ chan<- client.ProgressAccount, _ client.OnboardingId, description string, selected []int) (client.Account, error) {
 			f.record("onboard %v", selected)
@@ -199,8 +216,26 @@ func TestOnboardBackCancelsSession(t *testing.T) {
 	}
 }
 
-func TestTransferShowsAndCopiesKey(t *testing.T) {
-	f := oneAccount()
+// tempDir points os.CreateTemp at a fresh directory.
+func tempDir(t *testing.T) string {
+	dir := t.TempDir()
+	for _, env := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(env, dir)
+	}
+	return dir
+}
+
+func spooled(t *testing.T, dir string) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "keymaster-transfer-1-*.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func startTransfer(t *testing.T, f *fake) *kittest.Harness {
+	t.Helper()
 	h := start(t, f)
 	h.Press("t")
 	h.Press("right")
@@ -209,8 +244,82 @@ func TestTransferShowsAndCopiesKey(t *testing.T) {
 	if s := screen(h); !strings.Contains(s, "PRIVATE-KEY") {
 		t.Fatalf("key not shown:\n%s", s)
 	}
+	return h
+}
+
+func TestTransferKeepsKeyInTempFileUntilClosed(t *testing.T) {
+	dir := tempDir(t)
+	f := oneAccount()
+	h := startTransfer(t, f)
+	files := spooled(t, dir)
+	if len(files) != 1 {
+		t.Fatalf("temporary key files %v", files)
+	}
+	if data, _ := os.ReadFile(files[0]); string(data) != "PRIVATE-KEY" {
+		t.Fatalf("temporary file holds %q", data)
+	}
+	if s := screen(h); !strings.Contains(s, "keymaster-transfer-1-") {
+		t.Fatalf("temporary file not named:\n%s", s)
+	}
 	h.Press("c")
 	if f.copied != "PRIVATE-KEY" {
 		t.Fatalf("copied %q", f.copied)
+	}
+	h.Press("enter") // close the copied message
+	h.Press("esc")   // close the key: copied, so no question
+	if files := spooled(t, dir); len(files) != 0 {
+		t.Fatalf("temporary file left: %v", files)
+	}
+}
+
+func TestTransferAsksBeforeDroppingUnsavedKey(t *testing.T) {
+	dir := tempDir(t)
+	h := startTransfer(t, oneAccount())
+	h.Press("esc")
+	if s := screen(h); !strings.Contains(s, "neither copied nor saved") {
+		t.Fatalf("no question:\n%s", s)
+	}
+	h.Press("enter") // cancel keeps the key
+	if s := screen(h); !strings.Contains(s, "PRIVATE-KEY") || len(spooled(t, dir)) != 1 {
+		t.Fatalf("key dropped on cancel:\n%s", s)
+	}
+	h.Press("esc")
+	h.Press("right")
+	h.Press("enter") // delete key
+	if s := screen(h); strings.Contains(s, "PRIVATE-KEY") || len(spooled(t, dir)) != 0 {
+		t.Fatalf("key kept after delete:\n%s", s)
+	}
+}
+
+func TestManualOnboardingKeepsBootstrapKeyForRetries(t *testing.T) {
+	f := oneAccount()
+	f.failInspect = 1
+	f.inspection = client.HostInspection{Id: 3}
+	h := start(t, f)
+	h.Press("a")
+	press(h, "down", 3) // manual
+	h.Press("tab")
+	h.Type("gamma")
+	for range 2 {
+		h.Press("ctrl+s")
+		if s := screen(h); !strings.Contains(s, "AAAAboot") {
+			t.Fatalf("instructions miss the key:\n%s", s)
+		}
+		h.Press("right")
+		h.Press("enter") // connect
+		h.Settle()
+		if s := screen(h); strings.Contains(s, "no route to host") {
+			h.Press("enter") // close the error
+		}
+	}
+	want := []string{"bootstrap", "inspect root@gamma:22 key=THROWAWAY", "inspect root@gamma:22 key=THROWAWAY"}
+	if got := f.calls(); !slices.Equal(got, want) {
+		t.Fatalf("calls %v, want %v", got, want)
+	}
+}
+
+func press(h *kittest.Harness, k string, n int) {
+	for range n {
+		h.Press(k)
 	}
 }

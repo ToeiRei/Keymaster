@@ -4,12 +4,7 @@
 package account
 
 import (
-	"bytes"
 	"context"
-	"errors"
-	"fmt"
-	"os"
-	"strings"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -17,7 +12,6 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
@@ -75,115 +69,4 @@ func (s *store) offerDeleteAnyway(c *kit.Ctx, a client.Account, err error) {
 		keep(),
 		choice.Choice{Label: i18n.Text("account.decommission.btn_anyway"), Do: deleteAnyway},
 	)
-}
-
-// confirmTransfer asks before handing an account to another instance: a
-// temporary key is installed and the account deactivated.
-func (s *store) confirmTransfer(c *kit.Ctx, r record) tea.Cmd {
-	a := r.account
-	choice.Open(c, i18n.Text("account.transfer.confirm", a.String()),
-		keep(),
-		choice.Choice{Label: i18n.Text("account.transfer.start"), Do: func() tea.Cmd { return s.transfer(c, a) }},
-	)
-	return nil
-}
-
-func (s *store) transfer(c *kit.Ctx, a client.Account) tea.Cmd {
-	var out bytes.Buffer
-	op := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) error {
-		return s.cl.CreateAccountTransfer(ctx, ur, pc, a.Id, client.DefaultTransferTTL, &out)
-	}
-	run.OpenSingle(c, i18n.Text("account.transfer.running", a.String()), a.String(), op, func(res run.Result) tea.Cmd {
-		switch {
-		case res.Cancelled:
-			clear(out.Bytes())
-			message.Open(c, message.Warning, i18n.Text("deploy.op_cancelled"), nil)
-		case res.Err != nil:
-			clear(out.Bytes())
-			message.Open(c, message.Error, i18n.Text("account.transfer.failed", res.Err), nil)
-		default:
-			s.showTransferKey(c, a, out.Bytes())
-		}
-		return changed(c)
-	})
-	return nil
-}
-
-// showTransferKey shows the private key of a transfer until the user closes
-// it; then it is wiped.
-func (s *store) showTransferKey(c *kit.Ctx, a client.Account, privateKey []byte) {
-	copyKey := key.NewBinding(key.WithKeys("c"), key.WithHelp("c", i18n.T("account.transfer.copy")))
-	f := form.New[struct{}](
-		form.NewLabel(i18n.Text("account.transfer.key", a.String(), string(privateKey))),
-		form.Row(
-			form.NewButton(i18n.Text("account.transfer.copy"), func(c *kit.Ctx) tea.Cmd {
-				if err := s.copy(string(privateKey)); err != nil {
-					message.Open(c, message.Error, i18n.Text("account.transfer.copy_failed", err), nil)
-				} else {
-					message.Open(c, message.Info, i18n.Text("account.transfer.copied"), nil)
-				}
-				return nil
-			}, copyKey),
-			form.NewButton(i18n.Text("account.transfer.save"), func(c *kit.Ctx) tea.Cmd { saveTransferKey(c, privateKey); return nil }),
-			form.NewButton(i18n.Text("popup.ok"), form.Do(form.Submit), keys.Close()),
-		),
-	)
-	f.WindowTitle(i18n.Text("account.btn_transfer")).
-		OnSubmit(func(c *kit.Ctx, _ struct{}, _ error) tea.Cmd {
-			clear(privateKey)
-			c.Close()
-			return nil
-		})
-	c.Open(f)
-}
-
-type keyPath struct {
-	Path string `form:"path"`
-}
-
-func saveTransferKey(c *kit.Ctx, privateKey []byte) {
-	f := form.New[keyPath](
-		form.NewText("path", i18n.Text("account.transfer.path")).Required(),
-		form.Row(
-			form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
-			form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save()),
-		),
-	)
-	f.Compact().
-		OnCancel(func(fc *kit.Ctx) tea.Cmd { fc.Close(); return nil }).
-		OnSubmit(func(fc *kit.Ctx, in keyPath, err error) tea.Cmd {
-			path := strings.TrimSpace(in.Path)
-			if err == nil {
-				err = writeKeyFile(path, privateKey)
-			}
-			if err != nil {
-				message.Open(fc, message.Error, i18n.Text("account.transfer.save_failed", err), nil)
-				return nil
-			}
-			fc.Close()
-			message.Open(c, message.Success, i18n.Text("account.transfer.saved", path), nil)
-			return nil
-		})
-	c.Open(f)
-}
-
-// writeKeyFile writes a new file readable by the owner only; it never
-// overwrites one and removes what it could not write completely.
-func writeKeyFile(path string, privateKey []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, writeErr := f.Write(privateKey)
-	if writeErr == nil {
-		writeErr = f.Sync()
-	}
-	closeErr := f.Close()
-	if writeErr == nil && closeErr == nil {
-		return nil
-	}
-	if err := os.Remove(path); err != nil {
-		return errors.Join(writeErr, closeErr, fmt.Errorf("could not remove incomplete key file: %w", err))
-	}
-	return errors.Join(writeErr, closeErr)
 }
