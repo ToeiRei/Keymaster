@@ -35,6 +35,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Deploy and verify show progress in a scrolling list, grouped into accounts
   that had pending changes and accounts that were up to date. `enter` on a
   failed account shows the full error.
+- The audit entry popup lays its details out as aligned tables under the
+  headings Subject, Outcome and Details instead of one long line.
 
 ## [2.0.1] - 2026-12-12
 

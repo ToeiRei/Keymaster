@@ -5,20 +5,33 @@ package auditlog
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 )
 
-// entry shows one audit entry, scrolling when it is taller than the window.
+const (
+	// entryWidth caps the popup, so values wrap instead of spanning a wide
+	// screen.
+	entryWidth = 100
+	// labelWidth caps the label column; longer labels wrap.
+	labelWidth = 24
+)
+
+// entry shows one audit entry as tables under headings, scrolling when it
+// is taller than the window.
 type entry struct {
-	text   string
+	r      record
 	offset int
 	// height is the last rendered height, the bound for scrolling
 	height, total int
@@ -33,29 +46,82 @@ var _ kit.Keyed = (*entry)(nil)
 // [entry] implements [kit.Titled]
 var _ kit.Titled = (*entry)(nil)
 
-func openEntry(c *kit.Ctx, r record) { c.Open(&entry{text: entryText(r)}) }
+func openEntry(c *kit.Ctx, r record) { c.Open(&entry{r: r}) }
 
-func entryText(r record) string {
-	e := r.entry
-	field := func(label, value string) string { return i18n.T(label) + ": " + value }
-	lines := []string{
-		field("auditlog.col_time", e.Timestamp.Local().Format(time.DateTime)),
-		field("auditlog.col_action", i18n.TAuditAction(e.Action)),
-		field("auditlog.entry_action_code", e.Action),
-		field("auditlog.col_user", e.Metadata.Hostuser),
-		field("auditlog.entry_host", e.Metadata.Hostname),
-		field("auditlog.entry_referrer", e.Metadata.Referer),
-		field("auditlog.entry_id", fmt.Sprint(e.Id)),
-		"",
-		field("auditlog.entry_summary", r.details),
+// section is a heading over label/value rows; an empty heading has none.
+type section struct {
+	heading string
+	rows    []client.AuditLogDetail
+}
+
+func (e *entry) sections() []section {
+	l := e.r.entry
+	row := func(label, value string) client.AuditLogDetail { return client.AuditLogDetail{i18n.T(label), value} }
+	meta := []client.AuditLogDetail{
+		row("auditlog.col_time", l.Timestamp.Local().Format(time.DateTime)),
+		row("auditlog.col_action", i18n.TAuditAction(l.Action)),
+		row("auditlog.entry_action_code", l.Action),
+		row("auditlog.col_user", l.Metadata.Hostuser),
+		row("auditlog.entry_host", l.Metadata.Hostname),
+		row("auditlog.entry_referrer", l.Metadata.Referer),
+		row("auditlog.entry_id", fmt.Sprint(l.Id)),
 	}
-	if len(e.Details) > 0 {
-		lines = append(lines, "", i18n.T("auditlog.entry_fields")+":")
-		for _, d := range e.Details {
-			lines = append(lines, "  "+d.Key+": "+d.Value)
+	s := e.r.sections
+	return []section{
+		{"", meta},
+		{i18n.T("auditlog.section_subject"), s.Subject},
+		{i18n.T("auditlog.section_outcome"), s.Outcome},
+		{i18n.T("auditlog.section_other"), s.Other},
+		{i18n.T("auditlog.entry_fields"), l.Details},
+	}
+}
+
+// lines lays the sections out at most w wide; all tables share one label
+// column.
+func (e *entry) lines(st *theme.Styles, w int) []string {
+	sections := e.sections()
+	lw := 0
+	for i, s := range sections {
+		s.rows = slices.DeleteFunc(slices.Clone(s.rows), func(r client.AuditLogDetail) bool { return r.Value == "" })
+		sections[i] = s
+		for _, r := range s.rows {
+			lw = max(lw, ansi.StringWidth(r.Key))
 		}
 	}
-	return strings.Join(lines, "\n")
+	lw = min(lw, labelWidth)
+	const indent, gap = 2, 2
+	var out []string
+	for _, s := range sections {
+		if len(s.rows) == 0 {
+			continue
+		}
+		if len(out) > 0 {
+			out = append(out, "")
+		}
+		pad := ""
+		if s.heading != "" {
+			out = append(out, st.SectionTitle.Render(s.heading))
+			pad = strings.Repeat(" ", indent)
+		}
+		// per section: a second render at the measured width must wrap alike
+		vw := max(1, w-len(pad)-lw-gap)
+		for _, r := range s.rows {
+			label := strings.Split(lipgloss.NewStyle().Width(lw).Render(r.Key), "\n")
+			value := strings.Split(lipgloss.NewStyle().Width(min(vw, ansi.StringWidth(r.Value))).Render(r.Value), "\n")
+			for i := range max(len(label), len(value)) {
+				var l, v string
+				if i < len(label) {
+					l = label[i]
+				}
+				if i < len(value) {
+					v = value[i]
+				}
+				l += strings.Repeat(" ", lw-ansi.StringWidth(l))
+				out = append(out, pad+st.Muted.Render(l)+strings.Repeat(" ", gap)+st.Text.Render(v))
+			}
+		}
+	}
+	return out
 }
 
 func (e *entry) Title() string { return i18n.T("auditlog.entry_title") }
@@ -78,8 +144,8 @@ func (e *entry) Bindings(*kit.Ctx) []kit.Binding {
 }
 
 func (e *entry) Render(c *kit.Ctx, w, h int) string {
-	lines := strings.Split(lipgloss.NewStyle().Width(min(w, max(40, lipgloss.Width(e.text)))).Render(e.text), "\n")
+	lines := e.lines(c.Theme(), min(w, entryWidth))
 	e.height, e.total = h, len(lines)
 	e.offset = max(0, min(e.offset, len(lines)-h))
-	return c.Theme().Text.Render(strings.Join(lines[e.offset:min(len(lines), e.offset+h)], "\n"))
+	return strings.Join(lines[e.offset:min(len(lines), e.offset+h)], "\n")
 }

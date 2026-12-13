@@ -28,8 +28,14 @@ import (
 const window = 500
 
 type record struct {
-	entry   client.AuditLog
-	details string
+	entry    client.AuditLog
+	details  string
+	sections auditdisplay.Sections
+}
+
+func newRecord(l client.AuditLog, f auditdisplay.Formatter) record {
+	s := f.Sections(l)
+	return record{l, s.String(), s}
 }
 
 // store loads the newest limit entries; complete is set once a load
@@ -88,7 +94,7 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	f := auditdisplay.New(accounts, keys)
 	records := make([]record, len(logs))
 	for i, l := range logs {
-		records[i] = record{l, f.Details(l)}
+		records[i] = newRecord(l, f)
 	}
 	s.mu.Lock()
 	s.complete = len(logs) < limit
@@ -113,7 +119,7 @@ func (s *store) older(ctx context.Context, loaded []record, f auditdisplay.Forma
 		n := len(records)
 		for _, l := range logs {
 			if l.Id < oldest {
-				records = append(records, record{l, f.Details(l)})
+				records = append(records, newRecord(l, f))
 			}
 		}
 		complete := len(logs) < window

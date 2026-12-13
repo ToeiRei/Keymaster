@@ -50,9 +50,29 @@ func New(accounts []client.Account, keys []client.PublicKey) Formatter {
 	return f
 }
 
+// Sections are the details of an entry with names resolved, in three
+// groups: what it was about, how it ended, and the rest.
+type Sections struct {
+	Subject, Outcome, Other []client.AuditLogDetail
+}
+
+// String joins the sections into one line, e.g. for a table column.
+func (s Sections) String() string {
+	parts := make([]string, 0, len(s.Subject)+len(s.Outcome)+len(s.Other))
+	for _, group := range [][]client.AuditLogDetail{s.Subject, s.Outcome, s.Other} {
+		for _, d := range group {
+			parts = append(parts, d.String())
+		}
+	}
+	return strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
+}
+
 // Details formats an entry for a single-line table, preferring recorded names
 // and identifying names resolved from the current account and key lists.
-func (f Formatter) Details(entry client.AuditLog) string {
+func (f Formatter) Details(entry client.AuditLog) string { return f.Sections(entry).String() }
+
+// Sections groups the details of an entry like [Formatter.Details].
+func (f Formatter) Sections(entry client.AuditLog) Sections {
 	fields := make(map[string]string, len(entry.Details))
 	for _, detail := range entry.Details {
 		fields[detail.Key] = detail.Value
@@ -123,7 +143,7 @@ func (f Formatter) Details(entry client.AuditLog) string {
 		}
 	}
 
-	var primary, outcome, other, bulky []string
+	var primary, outcome, other, bulky []client.AuditLogDetail
 	for i, detail := range entry.Details {
 		switch {
 		case isAccountID(detail.Key):
@@ -133,7 +153,7 @@ func (f Formatter) Details(entry client.AuditLog) string {
 			} else {
 				detail.Key = "account"
 			}
-			primary = append(primary, detail.String())
+			primary = append(primary, detail)
 		case detail.Key == "publicKeyId" || detail.Key == "importedKeys" ||
 			((detail.Key == "id" || detail.Key == "ids") && strings.HasPrefix(entry.Action, "public_key.")):
 			if detail.Key == "id" && fields["comment"] != "" {
@@ -141,25 +161,21 @@ func (f Formatter) Details(entry client.AuditLog) string {
 			} else {
 				detail.Value = resolveKeys(detail.Value)
 			}
-			primary = append(primary, detail.String())
+			primary = append(primary, detail)
 		case detail.Key == "result" || detail.Key == "error" || detail.Key == "keyCount":
-			outcome = append(outcome, detail.String())
+			outcome = append(outcome, detail)
 		case snapshotUsed && (detail.Key == "connection" || detail.Key == "username" || detail.Key == "host" || detail.Key == "port"):
 			continue
 		case descriptionUsed && detail.Key == "description":
 			continue
 		case detail.Key == "data":
-			bulky = append(bulky, detail.String())
+			bulky = append(bulky, detail)
 		default:
-			other = append(other, detail.String())
+			other = append(other, detail)
 		}
 	}
 	if connectionNeeded {
-		connection := client.AuditLogDetail{Key: "connection", Value: accountSnapshot}
-		other = append([]string{connection.String()}, other...)
+		other = append([]client.AuditLogDetail{{"connection", accountSnapshot}}, other...)
 	}
-	parts := append(primary, outcome...)
-	parts = append(parts, other...)
-	parts = append(parts, bulky...)
-	return strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
+	return Sections{primary, outcome, append(other, bulky...)}
 }

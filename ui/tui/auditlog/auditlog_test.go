@@ -17,8 +17,10 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/mock"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 )
 
@@ -109,8 +111,13 @@ func TestEntryPopupShowsDetails(t *testing.T) {
 	h := start(t, &fakeLog{n: 1})
 	h.Press("enter")
 	s := screen(h)
-	if h.App.Layers() != 1 || !strings.Contains(s, "Action code: account.deploy") || !strings.Contains(s, "result: error") {
+	if h.App.Layers() != 1 || !strings.Contains(s, "Action code  account.deploy") {
 		t.Fatalf("no entry popup:\n%s", s)
+	}
+	for _, want := range []string{"Subject", "account      root@alpha:22 (current)", "Outcome", "result       error", "accountId    7"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q:\n%s", want, s)
+		}
 	}
 	h.Press("esc")
 	if h.App.Layers() != 0 {
@@ -250,5 +257,23 @@ func TestLoadOlderDropsAWindowOfAnEarlierLoad(t *testing.T) {
 	}
 	if !s.applyOlder(2, o) || len(s.pending) != 600 || s.limit != 2*window {
 		t.Fatalf("current window not applied: limit %d, %d pending", s.limit, len(s.pending))
+	}
+}
+
+// The popup renders at the width it measured; that must not wrap more.
+func TestEntryLinesStableAtMeasuredWidth(t *testing.T) {
+	i18n.SetLang("en")
+	l := client.AuditLog{1, time.Now(), "account.deploy",
+		client.AuditLogDetails{{"result", "ok"}},
+		client.AuditLogMetadata{"host1", "jannes", "https://example.com/some/long/referrer"}}
+	e := &entry{r: record{l, "", auditdisplay.Sections{Outcome: l.Details}}}
+	st := theme.NewStyles(theme.Builtin()[0].Dark)
+	first := e.lines(st, 120)
+	w := 0
+	for _, line := range first {
+		w = max(w, ansi.StringWidth(line))
+	}
+	if second := e.lines(st, w); len(second) != len(first) {
+		t.Fatalf("%d lines at width %d, %d when measured:\n%s", len(second), w, len(first), strings.Join(second, "\n"))
 	}
 }
