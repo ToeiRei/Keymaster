@@ -43,6 +43,9 @@ func (s *loggingSession) close() error {
 }
 
 func sessionFromContext(ctx context.Context) *loggingSession {
+	if ctx == nil {
+		return nil
+	}
 	session, _ := ctx.Value(loggingContextKey{}).(*loggingSession)
 	return session
 }
