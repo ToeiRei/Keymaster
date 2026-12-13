@@ -165,12 +165,11 @@ func (p *Page) info(c *kit.Ctx) string {
 	return st.Muted.Render(i18n.T("deploy.affected", len(p.selected())))
 }
 
-// Render centers the form and the info line in the page.
+// Render puts the form and the info line top center.
 func (p *Page) Render(c *kit.Ctx, w, h int) string {
 	fw, fh := lipgloss.Size(c.Render(p.form, w, h))
 	info := p.info(c)
 	bw := max(fw, lipgloss.Width(info))
-	x, y := max(0, (w-bw)/2), max(0, (h-fh-2)/2)
-	block := lipgloss.JoinVertical(lipgloss.Left, c.RenderAt(p.form, x, y, fw, fh), "", info)
-	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, block)
+	block := lipgloss.JoinVertical(lipgloss.Left, c.RenderAt(p.form, max(0, (w-bw)/2), 0, fw, fh), "", info)
+	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Top, block)
 }
