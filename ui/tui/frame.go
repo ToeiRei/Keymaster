@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/toeirei/keymaster/v2/buildvars"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
@@ -27,7 +28,7 @@ var _ kit.Component = (*header)(nil)
 func (hd *header) Render(c *kit.Ctx, w, h int) string {
 	st := c.Theme()
 	return lipgloss.JoinVertical(lipgloss.Left,
-		st.Title.Render(hd.title),
+		st.Title.Render(hd.title)+st.Muted.Render(" ("+buildvars.Version+")"),
 		st.Muted.Render(i18n.T("dashboard.subtitle")),
 		rule(c, w),
 	)
