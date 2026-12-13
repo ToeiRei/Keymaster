@@ -26,12 +26,23 @@ go build ./... && go test ./ui/...
   unsaved changes asks first (`router.Guard = crud.DiscardGuard`). Any form
   with a `DiscardGuard` counts (`kit.Guarded`); nothing to register.
 - Pages: dashboard (takes no keys, the menu keeps focus, `r` reloads it via
-  `dashboard.Reload`), public keys, settings, deploy/verify, placeholders
-  for accounts and audit log. Popups: help (`choose` posing as a menu).
+  `dashboard.Reload`), public keys, accounts, settings, deploy/verify, a
+  placeholder for the audit log. Popups: help (`choose` posing as a menu).
 - Public keys: one parsed field takes the authorized_keys line (empty
   comment = the key's); links are account chips in the form (enter edits
   the expiry, saved via `syncLinks`), `l` opens the `links` checkbox page.
   Times are entered and shown in local time; the database keeps UTC.
+- Accounts: `a` pushes the onboarding page (method, host; credentials the
+  method does not need are hidden with `form.Hide`; then a review step of
+  the keys found on the host). Delete decommissions, `t` transfers, `p`
+  opens the keys checkbox page; the edit form holds connector + secret (a
+  picker opening a `map[string]string` form) and key chips.
+- `run`: the popup for connector operations (`run.Open` over accounts,
+  `run.OpenSingle` for one target, closing itself and handing back a
+  `run.Result`). Popups opened after a step changed the page's children
+  must use the page's own ctx (stored in Mount), not a button's.
+- `links`: the checkbox page and the shared link chips (`links.NewChips`,
+  `links.Sync`) of both forms.
 - The menu marks the page on display (`Menu.Current`) apart from the cursor.
   Enter on a page focuses it; `esc`/`←` on a base page returns to the menu;
   above the base page (crud edit) focus stays in the router.
@@ -58,8 +69,7 @@ go build ./... && go test ./ui/...
 
 ## Next steps
 
-1. Port accounts and audit log one at a time (accounts can reuse `links`
-   for its keys action), agreeing each
+1. Port the audit log, agreeing each
    deviation with the user (old notes: `nextold/CLAUDE.md`, "Next steps").
 2. Hard cut: `tui.Run` → `next`, drop the `--next-tui` flag, delete v1 and
    `nextold`, `go mod tidy`, check `internal/archtest`.

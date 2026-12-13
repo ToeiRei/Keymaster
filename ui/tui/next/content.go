@@ -16,6 +16,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/account"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/demo"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/deploy"
@@ -161,7 +162,9 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		return ct.show(c, dashboard.New(ct.opts.Client))
 	case "publickeys":
 		return ct.show(c, publickey.New(ct.opts.Client))
-	case "accounts", "auditlog":
+	case "accounts":
+		return ct.show(c, account.New(ct.opts.Client, clipboard.WriteAll))
+	case "auditlog":
 		return ct.show(c, placeholder.New(item.Name))
 	case "settings":
 		return ct.show(c, settings.New(c.App().Theme(), ct.savePrefs))

@@ -1,0 +1,302 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package account
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/run"
+)
+
+// connectorKey is the only connector onboarding offers so far.
+const connectorKey = "ssh"
+
+// method is how Keymaster logs in once to take the host over.
+type method string
+
+const (
+	methodAgent    method = "agent"
+	methodPassword method = "password"
+	methodKey      method = "key"
+	methodManual   method = "manual"
+)
+
+type hostData struct {
+	Method      method `form:"method"`
+	Host        string `form:"host"`
+	Port        int    `form:"port"`
+	User        string `form:"user"`
+	Description string `form:"description"`
+	Password    string `form:"password"`
+	PrivateKey  string `form:"private_key"`
+	Passphrase  string `form:"passphrase"`
+}
+
+// credentials are what InspectHost logs in with; it wipes them.
+func (d hostData) credentials() *client.BootstrapCredentials {
+	switch d.Method {
+	case methodPassword:
+		return &client.BootstrapCredentials{Password: []byte(d.Password)}
+	case methodKey:
+		return &client.BootstrapCredentials{PrivateKey: []byte(d.PrivateKey), Passphrase: []byte(d.Passphrase)}
+	}
+	return &client.BootstrapCredentials{UseAgent: true}
+}
+
+func (d hostData) target() string { return d.User + "@" + d.Host }
+
+// onboarding adds an account in two steps: log in to the host, then pick
+// which of the keys found there stay.
+type onboarding struct {
+	s    *store
+	list *kit.Ctx
+	// self opens the popups: the forms come and go with the steps
+	self *kit.Ctx
+
+	host       *form.Form[hostData]
+	method     *form.Radio[method]
+	password   *form.Text
+	privateKey *form.TextArea
+	passphrase *form.Text
+
+	// set while the inspected host waits for the review
+	inspection  *client.HostInspection
+	description string
+	review      *form.Form[map[string]any]
+}
+
+// [onboarding] implements [kit.Component]
+var _ kit.Component = (*onboarding)(nil)
+
+// [onboarding] implements [kit.Container]
+var _ kit.Container = (*onboarding)(nil)
+
+// [onboarding] implements [kit.Mounter]
+var _ kit.Mounter = (*onboarding)(nil)
+
+// [onboarding] implements [kit.Guarded]
+var _ kit.Guarded = (*onboarding)(nil)
+
+// [onboarding] implements [kit.Titled]
+var _ kit.Titled = (*onboarding)(nil)
+
+// [onboarding] implements [kit.Unmounter]
+var _ kit.Unmounter = (*onboarding)(nil)
+
+func (s *store) onboard(c *kit.Ctx) tea.Cmd {
+	router, ok := kit.Nearest[*layout.Router](c)
+	if !ok {
+		return nil
+	}
+	router.Push(newOnboarding(s, c))
+	return nil
+}
+
+func newOnboarding(s *store, list *kit.Ctx) *onboarding {
+	p := &onboarding{s: s, list: list}
+	methods := []method{methodAgent, methodPassword, methodKey, methodManual}
+	p.method = form.NewRadio("method", i18n.Text("onboarding.method_title"), methods, func(m method) string {
+		return i18n.T("onboarding.method_" + string(m))
+	}).Vertical()
+	p.password = form.NewText("password", i18n.Text("onboarding.password_label")).Password()
+	p.privateKey = form.NewTextArea("private_key", i18n.Text("onboarding.private_key_label")).Lines(3, 8)
+	p.passphrase = form.NewText("passphrase", i18n.Text("onboarding.passphrase_label")).Password()
+	p.host = form.New[hostData](
+		p.method,
+		form.NewText("host", i18n.Text("account.form.host_label")).Placeholder(i18n.Text("account.form.host_placeholder")).Required(),
+		form.NewNumber("port", i18n.Text("account.form.port_label")).Range(1, 65535).Required(),
+		form.NewText("user", i18n.Text("account.form.username_label")).Required(),
+		form.NewText("description", i18n.Text("account.form.description_label")).Placeholder(i18n.Text("account.form.description_placeholder")),
+		p.password,
+		p.privateKey,
+		p.passphrase,
+		form.Row(
+			form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
+			form.NewButton(i18n.Text("onboarding.btn_connect"), form.Do(form.Submit), keys.Save()),
+		),
+	).
+		SetInitial(hostData{Method: methodAgent, Port: 22, User: "root"}).
+		DiscardGuard(crud.DiscardGuard).
+		OnChange(func(*kit.Ctx) tea.Cmd { p.showCredentials(); return nil }).
+		OnReset(func(*kit.Ctx) tea.Cmd { p.showCredentials(); return nil }).
+		OnCancel(func(*kit.Ctx) tea.Cmd { p.leave(); return nil }).
+		OnSubmit(func(_ *kit.Ctx, d hostData, err error) tea.Cmd { return p.connect(d, err) })
+	p.showCredentials()
+	return p
+}
+
+// showCredentials shows the fields the chosen method needs.
+func (p *onboarding) showCredentials() {
+	m, _ := p.method.Value().(method)
+	p.password.Hide(m != methodPassword)
+	p.privateKey.Hide(m != methodKey)
+	p.passphrase.Hide(m != methodKey)
+}
+
+func (p *onboarding) Title() string { return i18n.T("onboarding.title") }
+
+func (p *onboarding) Mount(c *kit.Ctx) tea.Cmd { p.self = c; return nil }
+
+func (p *onboarding) current() kit.Component {
+	if p.review != nil {
+		return p.review
+	}
+	return p.host
+}
+
+func (p *onboarding) Children() []kit.Component   { return []kit.Component{p.current()} }
+func (p *onboarding) FocusedChild() kit.Component { return p.current() }
+
+func (p *onboarding) Render(c *kit.Ctx, w, h int) string { return c.RenderAt(p.current(), 0, 0, w, h) }
+
+// Unsaved covers both steps: leaving the review drops the inspected host.
+func (p *onboarding) Unsaved() bool { return p.inspection != nil || p.host.Changed() }
+
+// Unmount closes an inspected host that was not added.
+func (p *onboarding) Unmount(*kit.Ctx) { p.dropInspection() }
+
+func (p *onboarding) dropInspection() {
+	if p.inspection != nil {
+		p.s.cl.CancelOnboarding(p.inspection.Id)
+	}
+	p.inspection, p.review = nil, nil
+}
+
+func (p *onboarding) leave() {
+	if router, ok := kit.Nearest[*layout.Router](p.self); ok && router.Top() == kit.Component(p) {
+		router.Pop()
+	}
+}
+
+func (p *onboarding) connect(d hostData, err error) tea.Cmd {
+	c := p.self
+	if err != nil {
+		return nil
+	}
+	d.Host, d.User, d.Description = strings.TrimSpace(d.Host), strings.TrimSpace(d.User), strings.TrimSpace(d.Description)
+	if d.Method != methodManual {
+		p.inspect(d, d.credentials())
+		return nil
+	}
+	bootstrap, err := p.s.cl.NewBootstrapKey(c.Context(), connectorKey)
+	if err != nil {
+		message.Open(c, message.Error, i18n.Text("onboarding.bootstrap_failed", err), nil)
+		return nil
+	}
+	choice.Open(c, i18n.Text("onboarding.manual_instructions", d.User, d.Host, bootstrap.AuthorizedKey),
+		keep(),
+		choice.Choice{Label: i18n.Text("onboarding.btn_connect"), Do: func() tea.Cmd {
+			p.inspect(d, &client.BootstrapCredentials{PrivateKey: bootstrap.PrivateKey})
+			return nil
+		}},
+	)
+	return nil
+}
+
+// inspect logs in and reads the keys already authorized on the host.
+func (p *onboarding) inspect(d hostData, credentials *client.BootstrapCredentials) {
+	c := p.self
+	var inspection client.HostInspection
+	op := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) (err error) {
+		inspection, err = p.s.cl.InspectHost(ctx, ur, pc, connectorKey, d.Host, d.Port, d.User, credentials)
+		return err
+	}
+	run.OpenSingle(c, i18n.Text("onboarding.inspecting", d.User, d.Host), d.target(), op, func(res run.Result) tea.Cmd {
+		switch {
+		case res.Cancelled:
+		case res.Err != nil:
+			message.Open(c, message.Error, i18n.Text("onboarding.inspect_failed", res.Err), nil)
+		default:
+			p.inspection, p.description = &inspection, d.Description
+			p.review = p.newReview(d.target())
+		}
+		return nil
+	})
+}
+
+func reviewID(i int) string { return "k" + strconv.Itoa(i) }
+
+// inspectedLabel shows a key found on the host by the end of its data.
+func inspectedLabel(k client.PublicKey) string {
+	tail := k.Data
+	if len(tail) > 8 {
+		tail = tail[len(tail)-8:]
+	}
+	return strings.TrimSpace(fmt.Sprintf("%s …%s %s", k.Algorithm, tail, k.Comment))
+}
+
+// newReview lets the user choose which keys found on the host stay: it is a
+// takeover, so nobody should be locked out unintentionally.
+func (p *onboarding) newReview(target string) *form.Form[map[string]any] {
+	in := p.inspection
+	intro := i18n.Text("onboarding.review_none")
+	if len(in.Keys) > 0 {
+		intro = i18n.Text("onboarding.review_keys")
+	}
+	parts := []form.Part{form.NewLabel(intro)}
+	initial := map[string]any{}
+	for i, k := range in.Keys {
+		parts = append(parts, form.NewCheckbox(reviewID(i), i18n.RawText(inspectedLabel(k))))
+		initial[reviewID(i)] = true
+	}
+	if len(in.Skipped) > 0 {
+		parts = append(parts, form.NewLabel(i18n.Text("onboarding.review_skipped", len(in.Skipped), strings.Join(in.Skipped, "\n"))))
+	}
+	parts = append(parts, form.Row(
+		form.NewButton(i18n.Text("onboarding.btn_back"), form.Do(form.Cancel), keys.Cancel()),
+		form.NewButton(i18n.Text("onboarding.btn_finish"), form.Do(form.Submit), keys.Save()),
+	))
+	return form.New[map[string]any](parts...).
+		SetInitial(initial).
+		OnCancel(func(*kit.Ctx) tea.Cmd { p.dropInspection(); return nil }).
+		OnSubmit(func(_ *kit.Ctx, data map[string]any, _ error) tea.Cmd {
+			var selected []int
+			for i := range in.Keys {
+				if keep, _ := data[reviewID(i)].(bool); keep {
+					selected = append(selected, i)
+				}
+			}
+			p.finish(target, selected)
+			return nil
+		})
+}
+
+// finish writes the managed authorized_keys and records the account. The
+// session is closed either way.
+func (p *onboarding) finish(target string, selected []int) {
+	c := p.self
+	id := p.inspection.Id
+	var account client.Account
+	op := func(ctx context.Context, _ client.UserRequester, pc chan<- client.ProgressAccount) (err error) {
+		account, err = p.s.cl.OnboardAccount(ctx, pc, id, p.description, selected)
+		return err
+	}
+	run.OpenSingle(c, i18n.Text("onboarding.finishing"), target, op, func(res run.Result) tea.Cmd {
+		p.inspection, p.review = nil, nil
+		switch {
+		case res.Cancelled:
+			message.Open(c, message.Warning, i18n.Text("deploy.op_cancelled"), nil)
+		case res.Err != nil:
+			message.Open(c, message.Error, i18n.Text("onboarding.finish_failed", res.Err), nil)
+		default:
+			p.leave()
+			message.Open(p.list, message.Success, i18n.Text("onboarding.done", account.String()), nil)
+			return changed(p.list)
+		}
+		return nil
+	})
+}
