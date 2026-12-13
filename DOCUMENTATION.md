@@ -399,9 +399,9 @@ Keymaster's key on the host; `--yes` skips the confirmation prompt.
 ## Troubleshooting
 
 Use `keymaster -vv <command>` for startup and configuration diagnostics,
-or `keymaster debug` to inspect configuration files. The debug command can
-display configuration and environment secrets; review its output before
-sharing. Use `keymaster version` to report the installed version.
+or `keymaster debug` to inspect redacted configuration, flag and environment
+information. Review diagnostic output before sharing. Use `keymaster version`
+to report the installed version.
 
 In the TUI, choose **Report an issue** to draft a bug report or feature request
 on GitHub. The draft includes the Keymaster version, OS/architecture and
