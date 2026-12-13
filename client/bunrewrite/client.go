@@ -145,14 +145,27 @@ func accountOpAuditDetails(account client.Account, keyCount int, opErr error) cl
 // Callers pass the transaction (tx) from their surrounding RunInTx so the audit
 // entry is committed (or rolled back) atomically with the change it documents.
 func (c *Client) writeAuditLog(ctx context.Context, idb bun.IDB, action string, details client.AuditLogDetails) error {
-	hostname, err := os.Hostname()
+	auditLogModel, err := c.newAuditLog(action, details)
 	if err != nil {
 		return err
 	}
 
+	_, err = idb.NewInsert().
+		Model(&auditLogModel).
+		Exec(ctx)
+	return err
+}
+
+// newAuditLog builds an audit log entry stamped with now, this host and user.
+func (c *Client) newAuditLog(action string, details client.AuditLogDetails) (db.AuditLogModel, error) {
+	hostname, err := os.Hostname()
+	if err != nil {
+		return db.AuditLogModel{}, err
+	}
+
 	osUser, err := user.Current()
 	if err != nil {
-		return err
+		return db.AuditLogModel{}, err
 	}
 
 	username := osUser.Username
@@ -161,19 +174,14 @@ func (c *Client) writeAuditLog(ctx context.Context, idb bun.IDB, action string, 
 		username = usernameParts[len(usernameParts)-1]
 	}
 
-	auditLogModel := db.AuditLogModel{
+	return db.AuditLogModel{
 		Timestamp: time.Now(),
 		Username:  username,
 		Hostname:  nullString(hostname),
 		Referrer:  nullString(c.referer),
 		Action:    action,
 		Details:   details,
-	}
-
-	_, err = idb.NewInsert().
-		Model(&auditLogModel).
-		Exec(ctx)
-	return err
+	}, nil
 }
 
 // isExpired reports whether an expiry is still active at time now. A NULL/zero

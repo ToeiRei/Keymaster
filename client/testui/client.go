@@ -436,6 +436,34 @@ func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, pub
 	return nil
 }
 
+func (c *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) error {
+	if err := client.CheckLinkChanges(changes); err != nil {
+		return err
+	}
+	// Pairs are unique and creating cannot fail here, so checking first
+	// keeps it all or nothing.
+	for _, ch := range changes {
+		if _, ok := c.links[linkKey{ch.AccountId, ch.PublicKeyId}]; !ok && ch.Kind != client.LinkCreate {
+			return fmt.Errorf("link not found: account %v, public key %v", ch.AccountId, ch.PublicKeyId)
+		}
+	}
+	for _, ch := range changes {
+		var err error
+		switch ch.Kind {
+		case client.LinkCreate:
+			_, err = c.CreateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
+		case client.LinkUpdate:
+			_, err = c.UpdateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
+		default:
+			err = c.DeleteLink(ctx, ch.AccountId, ch.PublicKeyId)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // --- Deploy & Verify ---
 
 func (c *Client) DeployAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DeployProgressAccount, accountId client.AccountId) error {
