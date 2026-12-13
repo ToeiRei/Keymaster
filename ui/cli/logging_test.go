@@ -5,11 +5,13 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	stdlog "log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -285,6 +287,37 @@ func TestUsageOnlyForUsageMistakes(t *testing.T) {
 				t.Fatalf("usage shown = %v, want %v:\n%s", got, tt.wantUsage, stderr)
 			}
 		})
+	}
+}
+
+func TestExecuteRestoresTheStandardLogger(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "keymaster.yaml")
+	if err := os.WriteFile(configPath, []byte("logging:\n  path: ''\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+
+	var output bytes.Buffer
+	oldOutput, oldFlags := stdlog.Writer(), stdlog.Flags()
+	stdlog.SetOutput(&output)
+	stdlog.SetFlags(stdlog.Lmsgprefix)
+	t.Cleanup(func() {
+		stdlog.SetOutput(oldOutput)
+		stdlog.SetFlags(oldFlags)
+	})
+
+	if _, err := executeWithStderr(t, "--config", configPath, "version"); err != nil {
+		t.Fatal(err)
+	}
+	if stdlog.Flags() != stdlog.Lmsgprefix {
+		t.Errorf("standard logger flags = %d, want %d", stdlog.Flags(), stdlog.Lmsgprefix)
+	}
+	stdlog.Print("after execute")
+	if !strings.Contains(output.String(), "after execute") {
+		t.Fatalf("the standard logger no longer writes to its own output: %q", output.String())
 	}
 }
 

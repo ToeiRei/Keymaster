@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	stdlog "log"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -141,10 +142,15 @@ func sanitizeAuditReferrer(referrer string) string {
 // Execute runs the CLI entrypoint. The cmd/keymaster main package should
 // call this function and handle process exit.
 func Execute() (err error) {
-	previous := slog.Default()
+	// slog.SetDefault also redirects the standard log package into the new
+	// handler, and restoring the previous slog logger does not undo that;
+	// restore the standard logger's own output and flags as well.
+	previous, previousOutput, previousFlags := slog.Default(), stdlog.Writer(), stdlog.Flags()
 	session := &loggingSession{}
 	defer func() {
 		slog.SetDefault(previous)
+		stdlog.SetOutput(previousOutput)
+		stdlog.SetFlags(previousFlags)
 		err = errors.Join(err, session.close())
 	}()
 	// a signal cancels the command, so it returns and closes its client; a
