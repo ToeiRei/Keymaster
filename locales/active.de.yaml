@@ -1001,6 +1001,7 @@ errors.connector.onboarding_closed: "Die Onboarding-Sitzung ist bereits geschlos
 errors.connector.onboarding_verify: "Der neue Schlüssel konnte sich nicht anmelden, die ursprüngliche authorized_keys wurde wiederhergestellt: %v"
 errors.connector.onboarding_restore: "Der neue Schlüssel konnte sich nicht anmelden und die ursprüngliche authorized_keys konnte nicht wiederhergestellt werden: %v (Wiederherstellungsfehler: %v)"
 errors.connector.generate_key: "Schlüssel für das Konto konnte nicht erzeugt werden: %v"
+errors.connector.unknown_key_type: "Unbekannter Schlüsseltyp %q, möglich sind: %s"
 errors.connector.drift: "Die authorized_keys auf dem Host entspricht nicht dem, was geschrieben wurde"
 errors.client.not_implemented: "%s ist noch nicht implementiert"
 errors.client.account_exists: "Konto %s@%s existiert bereits"

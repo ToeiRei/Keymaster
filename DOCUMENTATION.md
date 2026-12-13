@@ -253,7 +253,22 @@ keymaster rotate-key user@host
 
 # Rotate every active account; failures do not stop the others
 keymaster rotate-key --all
+
+# Switch to another key type
+keymaster rotate-key --type mldsa44-ed25519 user@host
 ```
+
+The new key has the same type as the old one unless `--type` is given. A type
+Keymaster cannot generate, such as RSA, is replaced by Ed25519.
+
+| `--type` | Use |
+| --- | --- |
+| `ed25519` | Default for new accounts |
+| `ecdsa-p384` | Hosts or policies that do not accept Ed25519 |
+| `mldsa44-ed25519` | Post-quantum hybrid, needs OpenSSH 10.6 or later on the host |
+
+If the host does not accept the new type, the previous `authorized_keys` is
+restored and the old key stays in use.
 
 Rotation installs and tests a new key before removing the old one. If final
 cleanup fails, both keys may remain authorized; investigate and retry

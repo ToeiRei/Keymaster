@@ -68,7 +68,7 @@ type ClientOverwrites struct {
 	OnboardAccount        func(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error)
 	CancelOnboarding      func(id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
-	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error
+	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error
 	CreateAccountTransfer func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error
 	ExportData            func(ctx context.Context, w io.Writer) error
 	ImportData            func(ctx context.Context, r io.Reader, full bool) error
@@ -758,17 +758,17 @@ func (m *Client) DecommissionAccount(ctx context.Context, userRequester client.U
 	panic("Client.DecommissionAccount not implemented")
 }
 
-func (m *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) error {
+func (m *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error {
 	if m.Pre != nil {
-		err := m.Pre("RotateAccountKey", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "id": id})
+		err := m.Pre("RotateAccountKey", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "id": id, "keyType": keyType})
 		if err != nil {
 			return err
 		}
 	}
 	if m.Overwrites.RotateAccountKey != nil {
-		return m.Overwrites.RotateAccountKey(ctx, userRequester, progress, id)
+		return m.Overwrites.RotateAccountKey(ctx, userRequester, progress, id, keyType)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.RotateAccountKey(ctx, userRequester, progress, id)
+		return m.BaseClient.RotateAccountKey(ctx, userRequester, progress, id, keyType)
 	}
 	panic("Client.RotateAccountKey not implemented")
 }

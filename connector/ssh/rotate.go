@@ -18,9 +18,10 @@ import (
 // installed next to the old one over the old key's connection and proven on a
 // second connection; if the proof fails the previous file is put back. The old
 // key stays authorized until the next deploy with the new secret, so a failure
-// to store the new secret does not lock Keymaster out. The new key is not
+// to store the new secret does not lock Keymaster out. The same goes for a key
+// type the target does not support: it fails the proof. The new key is not
 // encrypted.
-func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, keyTypeName string, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
@@ -30,6 +31,10 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 		return nil, nil, err
 	}
 	connectorCache, err := cacheOf(deployData)
+	if err != nil {
+		return nil, nil, err
+	}
+	newType, err := rotatedKeyType(keyTypeName, oldSecret.PublicKey)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -57,7 +62,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	}
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.generating_key")}
-	privatePEM, publicLine, signer, err := newKeyPair()
+	privatePEM, publicLine, signer, err := newKeyPair(newType)
 	if err != nil {
 		return nil, nil, err
 	}

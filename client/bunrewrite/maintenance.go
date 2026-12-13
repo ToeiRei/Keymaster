@@ -42,7 +42,7 @@ type snapshot struct {
 // key authorized next to the new one, the new secret is stored, and only then
 // does a deploy with the new secret drop the old key. A failure at any point
 // leaves a secret in the database that can still log in.
-func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) (err error) {
+func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) (err error) {
 	ctx, release, err := c.beginOperation(ctx, false)
 	if err != nil {
 		return err
@@ -64,7 +64,7 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 		return i18n.WrapError(err, "errors.client.audit_write_failed")
 	}
 
-	rotateErr := c.rotateAndStore(ctx, con, account, userRequester, progress)
+	rotateErr := c.rotateAndStore(ctx, con, account, keyType, userRequester, progress)
 
 	details := client.AuditLogDetails{
 		{Key: "accountId", Value: strconv.Itoa(int(id))},
@@ -90,7 +90,7 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 // rotateAndStore runs the connector's RotateKey, stores the new secret and
 // deploys with it to drop the old key. If storing fails, the new key is
 // removed again with the old secret.
-func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, account client.Account, userRequester client.UserRequester, progress chan<- client.ProgressAccount) error {
+func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, account client.Account, keyType string, userRequester client.UserRequester, progress chan<- client.ProgressAccount) error {
 	deployData, err := c.accountDeployData(ctx, con, account)
 	if err != nil {
 		return err
@@ -102,7 +102,7 @@ func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, ac
 		newCache  connector.Cache
 	)
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
-		newSecret, newCache, err = con.RotateKey(ctx, deployData, connectionData, userRequester, connectorProgress)
+		newSecret, newCache, err = con.RotateKey(ctx, deployData, connectionData, keyType, userRequester, connectorProgress)
 	})
 	if err != nil {
 		return err

@@ -40,7 +40,7 @@ func TestRotateAccountKey(t *testing.T) {
 		}
 		before, _ := acc.ConnectorSecret.Serialize()
 		progress := make(chan client.ProgressAccount, 16)
-		err = c.RotateAccountKey(ctx, nil, progress, acc.Id)
+		err = c.RotateAccountKey(ctx, nil, progress, acc.Id, "")
 		close(progress)
 
 		after, getErr := c.GetAccount(ctx, acc.Id)
@@ -298,10 +298,12 @@ type rotateTestConnector struct {
 	afterRotate func()
 	deployErr   error
 	deployed    []string
+	keyType     string // the type asked for in the last rotation
 }
 
-func (c *rotateTestConnector) RotateKey(ctx context.Context, data connector.DeployData, target connector.ConnectionData, requester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
-	secret, cache, err := c.Connector.RotateKey(ctx, data, target, requester, progress)
+func (c *rotateTestConnector) RotateKey(ctx context.Context, data connector.DeployData, target connector.ConnectionData, keyType string, requester connector.UserRequester, progress chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+	c.keyType = keyType
+	secret, cache, err := c.Connector.RotateKey(ctx, data, target, keyType, requester, progress)
 	if err == nil && c.afterRotate != nil {
 		c.afterRotate()
 	}
@@ -392,9 +394,12 @@ func TestRotateAccountKey_TwoPhase(t *testing.T) {
 			}
 
 			progress := make(chan client.ProgressAccount, 64)
-			err = c.RotateAccountKey(ctx, nil, progress, acc.Id)
+			err = c.RotateAccountKey(ctx, nil, progress, acc.Id, "some-type")
 			close(progress)
 
+			if fake.keyType != "some-type" {
+				t.Fatalf("connector was asked for key type %q", fake.keyType)
+			}
 			if tc.wantErr == "" && err != nil {
 				t.Fatalf("RotateAccountKey: %v", err)
 			}
