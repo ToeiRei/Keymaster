@@ -32,7 +32,7 @@ go build ./... && go test ./ui/...
 - Public keys: one parsed field takes the authorized_keys line (empty
   comment = the key's; a key `sshkey.Parse` warns about asks before saving
   via `crud.Create.Confirm`); links are account chips in the form (enter edits
-  the expiry, saved via `syncLinks`), `l` opens the `links` checkbox page.
+  the expiry, saved via `SetLinksForPublicKey`), `l` opens the `links` checkbox page.
   Times are entered and shown in local time; the database keeps UTC.
 - Accounts: `a` pushes the onboarding page (method, host; credentials the
   method does not need are hidden with `form.Hide`; then a review step of
@@ -47,7 +47,7 @@ go build ./... && go test ./ui/...
   more; the log has no retention), details resolved by `ui/tui/auditdisplay`
   (shared with v1), enter opens a scrolling entry popup.
 - `links`: the checkbox page and the shared link chips (`links.NewChips`,
-  `links.Changes`) of both forms.
+  `links.Expiries`) of both forms.
 - The menu marks the page on display (`Menu.Current`) apart from the cursor.
   Enter on a page focuses it; `esc`/`←` on a base page returns to the menu;
   above the base page (crud edit) focus stays in the router.

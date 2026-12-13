@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,15 +76,25 @@ func (f *fake) client() client.Client {
 			f.record("update %s@%s:%d %s", user, host, port, connector)
 			return client.Account{Id: id, Username: user, Host: host, Port: port, Connector: connector, IsActive: true}, nil
 		},
-		ChangeLinks: func(_ context.Context, changes ...client.LinkChange) error {
-			for _, ch := range changes {
-				switch ch.Kind {
-				case client.LinkCreate:
-					f.record("link %d", ch.PublicKeyId)
-				case client.LinkUpdate:
-					f.record("expire %d", ch.PublicKeyId)
-				case client.LinkDelete:
-					f.record("unlink %d", ch.PublicKeyId)
+		SetLinksForAccount: func(_ context.Context, id client.AccountId, keys map[client.PublicKeyId]time.Time) error {
+			had := map[client.PublicKeyId]time.Time{}
+			for _, l := range f.links {
+				if l.AccountId == id {
+					had[l.PublicKeyId] = l.ExpiresAt
+				}
+			}
+			all := maps.Clone(had)
+			maps.Copy(all, keys)
+			for _, k := range slices.Sorted(maps.Keys(all)) {
+				expires, want := keys[k]
+				old, ok := had[k]
+				switch {
+				case want && !ok:
+					f.record("link %d", k)
+				case want && !old.Equal(expires):
+					f.record("expire %d", k)
+				case !want:
+					f.record("unlink %d", k)
 				}
 			}
 			return nil

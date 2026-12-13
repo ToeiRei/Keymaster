@@ -6,7 +6,6 @@ package bunrewrite_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -17,7 +16,6 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/client/testui"
-	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 // TestLinkedRecordsMatchTestui runs the link fixture on this client and on
@@ -98,25 +96,32 @@ func TestLinkedRecordsMatchTestui(t *testing.T) {
 	}
 }
 
-// TestChangeLinksMatchesTestui runs the same link changes on this client and
-// on testui: both must fail with the same error, or end with the same links.
-func TestChangeLinksMatchesTestui(t *testing.T) {
+// TestSetLinksMatchesTestui sets the same links on this client and on testui:
+// both must end with the same links.
+func TestSetLinksMatchesTestui(t *testing.T) {
 	ctx := context.Background()
-	type step struct {
-		kind    client.LinkChangeKind
-		account string
-		key     string
-	}
+	soon := time.Date(2031, 2, 3, 4, 5, 6, 0, time.UTC)
 	for _, tc := range []struct {
-		name  string
-		steps []step
+		name string
+		// set sets the links of one account or key of f.
+		set func(cl client.Client, f testui.Fixture) error
 	}{
-		{"mixed", []step{{client.LinkDelete, "a1", "live links"}, {client.LinkCreate, "bare", "no links"}, {client.LinkUpdate, "a2", "live links"}}},
-		{"update missing", []step{{client.LinkCreate, "bare", "no links"}, {client.LinkUpdate, "bare", "live links"}}},
-		{"delete missing", []step{{client.LinkDelete, "a1", "no links"}}},
-		{"create existing", []step{{client.LinkCreate, "a1", "live links"}}},
-		{"first failure named", []step{{client.LinkDelete, "bare", "no links"}, {client.LinkCreate, "a1", "live links"}}},
-		{"pair twice", []step{{client.LinkCreate, "bare", "no links"}, {client.LinkDelete, "bare", "no links"}}},
+		{"account", func(cl client.Client, f testui.Fixture) error {
+			return cl.SetLinksForAccount(ctx, f.Accounts["a1"].Id, map[client.PublicKeyId]time.Time{
+				f.Keys["no links"].Id: soon, f.Keys["live links"].Id: soon, f.Keys["mixed links"].Id: {},
+			})
+		}},
+		{"account none", func(cl client.Client, f testui.Fixture) error {
+			return cl.SetLinksForAccount(ctx, f.Accounts["a2"].Id, nil)
+		}},
+		{"key", func(cl client.Client, f testui.Fixture) error {
+			return cl.SetLinksForPublicKey(ctx, f.Keys["mixed links"].Id, map[client.AccountId]time.Time{
+				f.Accounts["bare"].Id: {}, f.Accounts["a2"].Id: soon, f.Accounts["a1"].Id: {},
+			})
+		}},
+		{"key none", func(cl client.Client, f testui.Fixture) error {
+			return cl.SetLinksForPublicKey(ctx, f.Keys["expired key linked"].Id, nil)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.linked")
@@ -124,33 +129,24 @@ func TestChangeLinksMatchesTestui(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = bun.Close(ctx) })
-			ui := testui.NewClient()
 			var results []string
-			for _, cl := range []client.Client{bun, ui} {
+			for _, cl := range []client.Client{bun, testui.NewClient()} {
 				f := testui.LinkFixture(t, cl)
-				var changes []client.LinkChange
-				for _, s := range tc.steps {
-					changes = append(changes, client.LinkChange{s.kind, f.Accounts[s.account].Id, f.Keys[s.key].Id, time.Time{}})
+				if err := tc.set(cl, f); err != nil {
+					t.Fatalf("%T: %v", cl, err)
 				}
-				err := cl.ChangeLinks(ctx, changes...)
-				var le *i18n.LocalizedError
-				result := "ok"
-				if errors.As(err, &le) {
-					result = le.Error()
-				} else if err != nil {
-					t.Fatalf("%T: not a localized error: %v", cl, err)
-				}
-				for _, name := range []string{"a1", "a2", "bare"} {
+				var result string
+				for _, name := range []string{"a1", "a2", "off", "bare"} {
 					ls, err := cl.ListLinksForAccount(ctx, f.Accounts[name].Id, true)
 					if err != nil {
 						t.Fatal(err)
 					}
-					var pairs []string
+					var links []string
 					for _, l := range ls {
-						pairs = append(pairs, fmt.Sprint(l.PublicKeyId, l.ExpiresAt.IsZero()))
+						links = append(links, fmt.Sprint(l.PublicKeyId, " ", l.ExpiresAt.UTC().Format(time.RFC3339)))
 					}
-					slices.Sort(pairs)
-					result += fmt.Sprintf(" %s%v", name, pairs)
+					slices.Sort(links)
+					result += fmt.Sprintf(" %s%q", name, links)
 				}
 				results = append(results, result)
 			}

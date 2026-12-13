@@ -4,10 +4,12 @@
 package testui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/user"
 	"slices"
@@ -27,7 +29,7 @@ type Client struct {
 	// local temporary repository for testing ui features
 	publicKeys   map[client.PublicKeyId]client.PublicKey
 	accounts     map[client.AccountId]client.Account
-	links        map[client.LinkPair]client.Link
+	links        map[linkKey]client.Link
 	auditLogs    []client.AuditLog
 	remoteStates map[client.AccountId]string
 	deployCaches map[client.AccountId]string
@@ -113,7 +115,7 @@ func NewClient() *Client {
 	return &Client{
 		publicKeys:   make(map[client.PublicKeyId]client.PublicKey),
 		accounts:     make(map[client.AccountId]client.Account),
-		links:        make(map[client.LinkPair]client.Link),
+		links:        make(map[linkKey]client.Link),
 		remoteStates: make(map[client.AccountId]string),
 		deployCaches: make(map[client.AccountId]string),
 	}
@@ -233,7 +235,7 @@ func publicKeyActive(publicKey client.PublicKey, expired bool) bool {
 }
 
 func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
-	key := client.LinkPair{accountId, publicKeyId}
+	key := linkKey{accountId, publicKeyId}
 	if link, ok := c.links[key]; ok {
 		link.ExpiresAt = expiresAt
 		c.links[key] = link
@@ -397,7 +399,7 @@ func (c *Client) IsAccountDirty(ctx context.Context, account client.Account) (bo
 // --- client.Link Management ---
 
 func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
-	key := client.LinkPair{accountId, publicKeyId}
+	key := linkKey{accountId, publicKeyId}
 	if _, ok := c.links[key]; ok {
 		return client.Link{}, i18n.NewError("errors.client.link_exists", accountId, publicKeyId)
 	}
@@ -409,7 +411,7 @@ func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, pub
 }
 
 func (c *Client) GetLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) (client.Link, error) {
-	if link, ok := c.links[client.LinkPair{accountId, publicKeyId}]; ok {
+	if link, ok := c.links[linkKey{accountId, publicKeyId}]; ok {
 		return link, nil
 	}
 	return client.Link{}, fmt.Errorf("link not found: account %v, public key %v", accountId, publicKeyId)
@@ -428,7 +430,7 @@ func (c *Client) ListLinksForPublicKey(ctx context.Context, publicKeyId client.P
 }
 
 func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) error {
-	key := client.LinkPair{accountId, publicKeyId}
+	key := linkKey{accountId, publicKeyId}
 	if _, ok := c.links[key]; !ok {
 		return fmt.Errorf("link not found: account %v, public key %v", accountId, publicKeyId)
 	}
@@ -439,29 +441,49 @@ func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, pub
 	return nil
 }
 
-func (c *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) error {
-	if err := client.CheckLinkChanges(changes); err != nil {
-		return err
-	}
-	// pairs are unique, so checking all first keeps it all or nothing
-	for _, ch := range changes {
-		_, ok := c.links[ch.Pair()]
-		switch {
-		case ch.Kind == client.LinkCreate && ok:
-			return i18n.NewError("errors.client.link_exists", ch.AccountId, ch.PublicKeyId)
-		case ch.Kind != client.LinkCreate && !ok:
-			return i18n.NewError("errors.client.link_not_found", ch.AccountId, ch.PublicKeyId)
+func (c *Client) SetLinksForAccount(ctx context.Context, accountId client.AccountId, keys map[client.PublicKeyId]time.Time) error {
+	return setLinks(ctx, c, keys,
+		func(id client.PublicKeyId) linkKey { return linkKey{accountId, id} },
+		func(k linkKey) (client.PublicKeyId, bool) { return k.publicKeyId, k.accountId == accountId })
+}
+
+func (c *Client) SetLinksForPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, accounts map[client.AccountId]time.Time) error {
+	return setLinks(ctx, c, accounts,
+		func(id client.AccountId) linkKey { return linkKey{id, publicKeyId} },
+		func(k linkKey) (client.AccountId, bool) { return k.accountId, k.publicKeyId == publicKeyId })
+}
+
+// linkKey names a link: the account and the public key it joins.
+type linkKey struct {
+	accountId   client.AccountId
+	publicKeyId client.PublicKeyId
+}
+
+// setLinks makes want the links of one account or key through the single link
+// calls in id order. key is the link to an id, mine the id of a link of the
+// account or key.
+func setLinks[ID cmp.Ordered](ctx context.Context, c *Client, want map[ID]time.Time, key func(ID) linkKey, mine func(linkKey) (ID, bool)) error {
+	ids := map[ID]bool{}
+	for k := range c.links {
+		if id, ok := mine(k); ok {
+			ids[id] = true
 		}
 	}
-	for _, ch := range changes {
+	for id := range want {
+		ids[id] = true
+	}
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
+		k := key(id)
+		expiresAt, wanted := want[id]
+		link, exists := c.links[k]
 		var err error
-		switch ch.Kind {
-		case client.LinkCreate:
-			_, err = c.CreateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
-		case client.LinkUpdate:
-			_, err = c.UpdateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
-		case client.LinkDelete:
-			err = c.DeleteLink(ctx, ch.AccountId, ch.PublicKeyId)
+		switch {
+		case wanted && !exists:
+			_, err = c.CreateLink(ctx, k.accountId, k.publicKeyId, expiresAt)
+		case wanted && !link.ExpiresAt.Equal(expiresAt):
+			_, err = c.UpdateLink(ctx, k.accountId, k.publicKeyId, expiresAt)
+		case !wanted:
+			err = c.DeleteLink(ctx, k.accountId, k.publicKeyId)
 		}
 		if err != nil {
 			return err

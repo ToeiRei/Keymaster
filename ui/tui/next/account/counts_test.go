@@ -5,12 +5,14 @@ package account
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/links"
 )
 
 // TestCountsMatchClient compares the counts of the list with the client calls
@@ -68,13 +70,12 @@ func TestQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := c.Take()
-	want = map[string]int{"WithTransaction": 1, "UpdateAccount": 1, "ListLinksForAccount": 1, "ChangeLinks": 1}
+	want = map[string]int{"WithTransaction": 1, "UpdateAccount": 1, "SetLinksForAccount": 1}
 	if !testui.SameCounts(calls, want) {
 		t.Fatalf("update calls %v, want %v", testui.Counts(calls), want)
 	}
-	wantChanges := []client.LinkChange{{client.LinkDelete, r.account.Id, r.links[0].ID, time.Time{}}}
-	if got := testui.LinkChanges(calls); !slices.Equal(got, wantChanges) {
-		t.Fatalf("link changes %v, want %v", got, wantChanges)
+	if got, want := testui.LinkSets(calls), []any{links.Expiries(d.Keys)}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("links set %v, want %v", got, want)
 	}
 	if saved.account.Id != r.account.Id {
 		t.Fatalf("saved record %+v", saved)
@@ -88,12 +89,21 @@ func TestSetKeys(t *testing.T) {
 	f := testui.LinkFixture(t, base)
 	c := testui.NewRecorder(base)
 	a, add, remove := f.Accounts["a1"].Id, f.Keys["no links"].Id, f.Keys["live links"].Id
+	ls, err := base.ListLinksForAccount(ctx, a, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := map[client.PublicKeyId]time.Time{add: {}}
+	for _, l := range ls {
+		if l.PublicKeyId != remove {
+			keys[l.PublicKeyId] = l.ExpiresAt // kept with its expiry
+		}
+	}
 	if err := setKeys(ctx, c, a, []int{int(add)}, []int{int(remove)}); err != nil {
 		t.Fatal(err)
 	}
-	want := []client.LinkChange{{client.LinkCreate, a, add, time.Time{}}, {client.LinkDelete, a, remove, time.Time{}}}
-	if got := testui.LinkChanges(c.Take()); !slices.Equal(got, want) {
-		t.Fatalf("link changes %v, want %v", got, want)
+	if got, want := testui.LinkSets(c.Take()), []any{keys}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("links set %v, want %v", got, want)
 	}
 	if err := setKeys(ctx, c, a, nil, nil); err != nil || len(c.Take()) != 0 {
 		t.Fatalf("nothing to change: %v", err)

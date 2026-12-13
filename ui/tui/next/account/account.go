@@ -190,11 +190,7 @@ func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (
 		if err != nil {
 			return err
 		}
-		old, err := cl.ListLinksForAccount(ctx, id, true)
-		if err != nil {
-			return err
-		}
-		if err := syncLinks(ctx, cl, id, old, d.Keys); err != nil {
+		if err := cl.SetLinksForAccount(ctx, id, links.Expiries(d.Keys)); err != nil {
 			return err
 		}
 		r = record{a, false, nil, 0, 0} // the list reloads after a change and takes only the id
@@ -203,36 +199,29 @@ func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (
 	return r, err
 }
 
-// syncLinks turns the links old of account into want.
-func syncLinks(ctx context.Context, cl client.Client, account client.AccountId, old []client.Link, want []keyChip) error {
-	had := make([]keyChip, len(old))
-	for i, l := range old {
-		had[i] = keyChip{l.PublicKeyId, "", l.ExpiresAt}
-	}
-	var changes []client.LinkChange
-	for _, ch := range links.Changes(had, want) {
-		changes = append(changes, client.LinkChange{ch.Kind, account, ch.ID, ch.Expires})
-	}
-	if len(changes) == 0 {
+// setKeys links account to the keys add, never expiring, and unlinks it from
+// remove; its other links stay as they are.
+func setKeys(ctx context.Context, cl client.Client, account client.AccountId, add, remove []int) error {
+	if len(add) == 0 && len(remove) == 0 {
 		return nil
 	}
-	return cl.ChangeLinks(ctx, changes...)
-}
-
-// setKeys links account to the keys add, never expiring, and unlinks it from
-// remove.
-func setKeys(ctx context.Context, cl client.Client, account client.AccountId, add, remove []int) error {
-	var changes []client.LinkChange
-	for _, id := range add {
-		changes = append(changes, client.LinkChange{client.LinkCreate, account, client.PublicKeyId(id), time.Time{}})
+	ls, err := cl.ListLinksForAccount(ctx, account, true)
+	if err != nil {
+		return err
+	}
+	keys := make(map[client.PublicKeyId]time.Time, len(ls)+len(add))
+	for _, l := range ls {
+		keys[l.PublicKeyId] = l.ExpiresAt
 	}
 	for _, id := range remove {
-		changes = append(changes, client.LinkChange{client.LinkDelete, account, client.PublicKeyId(id), time.Time{}})
+		delete(keys, client.PublicKeyId(id))
 	}
-	if len(changes) == 0 {
-		return nil
+	for _, id := range add {
+		if _, ok := keys[client.PublicKeyId(id)]; !ok {
+			keys[client.PublicKeyId(id)] = time.Time{}
+		}
 	}
-	return cl.ChangeLinks(ctx, changes...)
+	return cl.SetLinksForAccount(ctx, account, keys)
 }
 
 // openKeys edits the keys linked to r on a checkbox page. Global keys reach

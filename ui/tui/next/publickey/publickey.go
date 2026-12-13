@@ -134,8 +134,10 @@ func (k *store) create(ctx context.Context, d createData) (r record, err error) 
 		if err != nil {
 			return err
 		}
-		if err := syncLinks(ctx, cl, pk.Id, nil, d.Accounts); err != nil {
-			return err
+		if len(d.Accounts) > 0 {
+			if err := cl.SetLinksForPublicKey(ctx, pk.Id, links.Expiries(d.Accounts)); err != nil {
+				return err
+			}
 		}
 		r = record{pk, nil, 0, 0} // the list reloads after a change and takes only the id
 		return nil
@@ -149,11 +151,7 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 		if err != nil {
 			return err
 		}
-		old, err := cl.ListLinksForPublicKey(ctx, id, true)
-		if err != nil {
-			return err
-		}
-		if err := syncLinks(ctx, cl, id, old, d.Accounts); err != nil {
+		if err := cl.SetLinksForPublicKey(ctx, id, links.Expiries(d.Accounts)); err != nil {
 			return err
 		}
 		r = record{pk, nil, 0, 0} // the list reloads after a change and takes only the id
@@ -162,36 +160,29 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 	return r, err
 }
 
-// syncLinks turns the links old of key into want.
-func syncLinks(ctx context.Context, cl client.Client, key client.PublicKeyId, old []client.Link, want []accountChip) error {
-	had := make([]accountChip, len(old))
-	for i, l := range old {
-		had[i] = accountChip{l.AccountId, "", l.ExpiresAt}
-	}
-	var changes []client.LinkChange
-	for _, ch := range links.Changes(had, want) {
-		changes = append(changes, client.LinkChange{ch.Kind, ch.ID, key, ch.Expires})
-	}
-	if len(changes) == 0 {
+// setAccounts links key to the accounts add, never expiring, and unlinks it
+// from remove; its other links stay as they are.
+func setAccounts(ctx context.Context, cl client.Client, key client.PublicKeyId, add, remove []int) error {
+	if len(add) == 0 && len(remove) == 0 {
 		return nil
 	}
-	return cl.ChangeLinks(ctx, changes...)
-}
-
-// setAccounts links key to the accounts add, never expiring, and unlinks it
-// from remove.
-func setAccounts(ctx context.Context, cl client.Client, key client.PublicKeyId, add, remove []int) error {
-	var changes []client.LinkChange
-	for _, id := range add {
-		changes = append(changes, client.LinkChange{client.LinkCreate, client.AccountId(id), key, time.Time{}})
+	ls, err := cl.ListLinksForPublicKey(ctx, key, true)
+	if err != nil {
+		return err
+	}
+	accounts := make(map[client.AccountId]time.Time, len(ls)+len(add))
+	for _, l := range ls {
+		accounts[l.AccountId] = l.ExpiresAt
 	}
 	for _, id := range remove {
-		changes = append(changes, client.LinkChange{client.LinkDelete, client.AccountId(id), key, time.Time{}})
+		delete(accounts, client.AccountId(id))
 	}
-	if len(changes) == 0 {
-		return nil
+	for _, id := range add {
+		if _, ok := accounts[client.AccountId(id)]; !ok {
+			accounts[client.AccountId(id)] = time.Time{}
+		}
 	}
-	return cl.ChangeLinks(ctx, changes...)
+	return cl.SetLinksForPublicKey(ctx, key, accounts)
 }
 
 // openAccounts edits the links of r on a checkbox page.

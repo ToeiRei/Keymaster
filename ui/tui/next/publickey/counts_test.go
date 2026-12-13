@@ -5,12 +5,14 @@ package publickey
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/links"
 )
 
 // TestCountsMatchClient compares the counts of the list with the client calls
@@ -67,13 +69,12 @@ func TestQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := c.Take()
-	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "ListLinksForPublicKey": 1, "ChangeLinks": 1}
+	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "SetLinksForPublicKey": 1}
 	if !testui.SameCounts(calls, want) {
 		t.Fatalf("update calls %v, want %v", testui.Counts(calls), want)
 	}
-	wantChanges := []client.LinkChange{{client.LinkDelete, r.links[1].ID, r.key.Id, time.Time{}}}
-	if got := testui.LinkChanges(calls); !slices.Equal(got, wantChanges) {
-		t.Fatalf("update link changes %v, want %v", got, wantChanges)
+	if got, want := testui.LinkSets(calls), []any{links.Expiries(d.Accounts)}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("update links set %v, want %v", got, want)
 	}
 
 	authorized, _ := testui.NewKey(t)
@@ -86,13 +87,12 @@ func TestQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls = c.Take()
-	want = map[string]int{"WithTransaction": 1, "CreatePublicKey": 1, "ChangeLinks": 1}
+	want = map[string]int{"WithTransaction": 1, "CreatePublicKey": 1, "SetLinksForPublicKey": 1}
 	if !testui.SameCounts(calls, want) {
 		t.Fatalf("create calls %v, want %v", testui.Counts(calls), want)
 	}
-	wantChanges = []client.LinkChange{{client.LinkCreate, d.Accounts[0].ID, created.key.Id, d.Accounts[0].Expires}}
-	if got := testui.LinkChanges(calls); !slices.Equal(got, wantChanges) {
-		t.Fatalf("create link changes %v, want %v", got, wantChanges)
+	if got, want := testui.LinkSets(calls), []any{links.Expiries(d.Accounts)}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("create links set %v, want %v", got, want)
 	}
 	if created.key.Id == 0 || created.key.Comment != "new@host" {
 		t.Fatalf("created record %+v", created)
@@ -106,12 +106,21 @@ func TestSetAccounts(t *testing.T) {
 	f := testui.LinkFixture(t, base)
 	c := testui.NewRecorder(base)
 	k, add, remove := f.Keys["live links"].Id, f.Accounts["bare"].Id, f.Accounts["a1"].Id
+	ls, err := base.ListLinksForPublicKey(ctx, k, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts := map[client.AccountId]time.Time{add: {}}
+	for _, l := range ls {
+		if l.AccountId != remove {
+			accounts[l.AccountId] = l.ExpiresAt // kept with its expiry
+		}
+	}
 	if err := setAccounts(ctx, c, k, []int{int(add)}, []int{int(remove)}); err != nil {
 		t.Fatal(err)
 	}
-	want := []client.LinkChange{{client.LinkCreate, add, k, time.Time{}}, {client.LinkDelete, remove, k, time.Time{}}}
-	if got := testui.LinkChanges(c.Take()); !slices.Equal(got, want) {
-		t.Fatalf("link changes %v, want %v", got, want)
+	if got, want := testui.LinkSets(c.Take()), []any{accounts}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("links set %v, want %v", got, want)
 	}
 	if err := setAccounts(ctx, c, k, nil, nil); err != nil || len(c.Take()) != 0 {
 		t.Fatalf("nothing to change: %v", err)

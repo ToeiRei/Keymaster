@@ -829,7 +829,7 @@ func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, pub
 			Exec(ctx); err != nil {
 			return err
 		}
-		action, details := linkAudit(client.LinkChange{client.LinkCreate, accountId, publicKeyId, expiresAt})
+		action, details := linkAudit("link.create", accountId, publicKeyId, expiresAt)
 		return c.writeAuditLog(ctx, tx, action, details)
 	})
 	if err != nil {
@@ -923,7 +923,7 @@ func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, pub
 			return i18n.NewError("errors.client.link_not_found", accountId, publicKeyId)
 		}
 
-		action, details := linkAudit(client.LinkChange{client.LinkUpdate, accountId, publicKeyId, expiresAt})
+		action, details := linkAudit("link.update", accountId, publicKeyId, expiresAt)
 		return c.writeAuditLog(ctx, tx, action, details)
 	})
 	if err != nil {
@@ -952,7 +952,7 @@ func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, pub
 			return i18n.NewError("errors.client.link_not_found", accountId, publicKeyId)
 		}
 
-		action, details := linkAudit(client.LinkChange{client.LinkDelete, accountId, publicKeyId, time.Time{}})
+		action, details := linkAudit("link.delete", accountId, publicKeyId, time.Time{})
 		return c.writeAuditLog(ctx, tx, action, details)
 	})
 }

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
@@ -29,6 +28,15 @@ type Chip[ID comparable] struct {
 
 // Active reports whether the link has not expired at now.
 func (ch Chip[ID]) Active(now time.Time) bool { return !Expired(ch.Expires, now) }
+
+// Expiries are the links of chips as the client sets them: the expiry per id.
+func Expiries[ID comparable](chips []Chip[ID]) map[ID]time.Time {
+	expiries := make(map[ID]time.Time, len(chips))
+	for _, ch := range chips {
+		expiries[ch.ID] = ch.Expires
+	}
+	return expiries
+}
 
 // Expired reports whether an expiry has passed at now, as the client decides
 // it: the zero time never expires.
@@ -110,39 +118,4 @@ func editExpiry[ID comparable](c *kit.Ctx, ch Chip[ID], set func(Chip[ID]) tea.C
 		})
 	c.Open(f)
 	return nil
-}
-
-// Change is one step of Changes: what happens to the link to ID. Expires is
-// zero on delete.
-type Change[ID comparable] struct {
-	Kind    client.LinkChangeKind
-	ID      ID
-	Expires time.Time
-}
-
-// Changes are the changes that turn the links old into want: creates and expiry
-// updates in the order of want, then deletes in the order of old.
-func Changes[ID comparable](old, want []Chip[ID]) []Change[ID] {
-	had := make(map[ID]time.Time, len(old))
-	for _, ch := range old {
-		had[ch.ID] = ch.Expires
-	}
-	var changes []Change[ID]
-	for _, ch := range want {
-		expires, ok := had[ch.ID]
-		delete(had, ch.ID)
-		switch {
-		case !ok:
-			changes = append(changes, Change[ID]{client.LinkCreate, ch.ID, ch.Expires})
-		case !expires.Equal(ch.Expires):
-			changes = append(changes, Change[ID]{client.LinkUpdate, ch.ID, ch.Expires})
-		}
-	}
-	for _, ch := range old {
-		if _, ok := had[ch.ID]; ok {
-			delete(had, ch.ID)
-			changes = append(changes, Change[ID]{client.LinkDelete, ch.ID, time.Time{}})
-		}
-	}
-	return changes
 }

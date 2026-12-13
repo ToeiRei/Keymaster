@@ -168,15 +168,20 @@ func Counts(calls []Call) map[string]int {
 	return counts
 }
 
-// LinkChanges are the changes of all ChangeLinks calls, in order.
-func LinkChanges(calls []Call) []client.LinkChange {
-	var changes []client.LinkChange
+// LinkSets are the links of all SetLinksForAccount and SetLinksForPublicKey
+// calls, in order: a map[client.PublicKeyId]time.Time or a
+// map[client.AccountId]time.Time each.
+func LinkSets(calls []Call) []any {
+	var sets []any
 	for _, c := range calls {
-		if c.Method == "ChangeLinks" {
-			changes = append(changes, c.Args["changes"].([]client.LinkChange)...)
+		switch c.Method {
+		case "SetLinksForAccount":
+			sets = append(sets, c.Args["keys"])
+		case "SetLinksForPublicKey":
+			sets = append(sets, c.Args["accounts"])
 		}
 	}
-	return changes
+	return sets
 }
 
 // SameCounts reports whether calls are exactly want, counted per method.
