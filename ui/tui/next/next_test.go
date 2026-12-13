@@ -162,45 +162,40 @@ func openSettings(h *kittest.Harness) {
 	h.Press("enter")
 }
 
-func TestSettingsPageGuardsPreview(t *testing.T) {
-	h := start(t, 100, 30)
+// pick opens the focused select and picks the option n below the current,
+// above for a negative n.
+func pick(h *kittest.Harness, n int) {
+	h.Press("enter")
+	if n < 0 {
+		press(h, "up", -n)
+	} else {
+		press(h, "down", n)
+	}
+	h.Press("enter")
+}
+
+func TestSettingsApplyAndSaveAtOnce(t *testing.T) {
+	var saved []next.Prefs
+	h := startWith(t, 100, 30, func(p next.Prefs) error { saved = append(saved, p); return nil })
 	orig := h.App.Theme().Name
 	openSettings(h)
 	if h.App.Layers() != 0 || h.App.Title() != i18n.T("menu.settings") {
 		t.Fatalf("settings page not focused: %q\n%s", h.App.Title(), screen(h))
 	}
-	h.Press("down") // theme
-	h.Press("right")
-	if h.App.Theme().Name == orig {
-		t.Fatalf("no live preview")
+	pick(h, -1) // language: en is the last
+	if len(saved) != 1 || saved[0].Language == "en" || i18n.GetLang() != saved[0].Language {
+		t.Fatalf("language not saved at once: %v, lang %q", saved, i18n.GetLang())
 	}
-	clickMenu(t, h, "Dashboard")
-	if h.App.Layers() != 1 {
-		t.Fatalf("leaving with changes did not ask:\n%s", screen(h))
-	}
-	h.Press("right")
-	h.Press("enter") // discard
-	if !strings.Contains(screen(h), "Managed Accounts") || h.App.Theme().Name != orig {
-		t.Fatalf("discard should leave and restore %q, theme %q:\n%s", orig, h.App.Theme().Name, screen(h))
-	}
-}
-
-func TestSettingsSave(t *testing.T) {
-	var saved []next.Prefs
-	h := startWith(t, 100, 30, func(p next.Prefs) error { saved = append(saved, p); return nil })
-	openSettings(h)
-	h.Press("right") // language
 	h.Press("down")
 	h.Press("right") // theme
 	theme := h.App.Theme().Name
-	h.Press("ctrl+s")
-	if len(saved) != 1 || saved[0].Theme != theme || saved[0].Language == "en" || i18n.GetLang() != saved[0].Language {
-		t.Fatalf("saved %v, theme %q, lang %q", saved, theme, i18n.GetLang())
+	if theme == orig || len(saved) != 2 || saved[1].Theme != theme {
+		t.Fatalf("theme not applied and saved at once: %v, theme %q", saved, theme)
 	}
 	i18n.SetLang("en")
 	clickMenu(t, h, "Dashboard")
 	if h.App.Layers() != 0 || h.App.Theme().Name != theme {
-		t.Fatalf("saved settings must leave without asking and keep the theme")
+		t.Fatalf("leaving must not ask and keep the theme:\n%s", screen(h))
 	}
 }
 
@@ -240,8 +235,7 @@ func TestSettingsSavesDashboardActivity(t *testing.T) {
 	}
 	openSettings(h)
 	press(h, "down", 2) // activity
-	press(h, "right", 2)
-	h.Press("ctrl+s")
+	pick(h, 2)
 	if len(saved) != 1 || saved[0].Activity != client.AuditAttention {
 		t.Fatalf("saved %v", saved)
 	}

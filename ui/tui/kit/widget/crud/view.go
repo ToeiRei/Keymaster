@@ -106,7 +106,7 @@ func (l *List[R, ID]) columnTitle(i int) string { return l.columns[i].Title.Stri
 func (l *List[R, ID]) openView(c *kit.Ctx) tea.Cmd {
 	var rows []form.Part
 	if len(l.groupings) > 0 {
-		rows = append(rows, form.NewSelect("group", i18n.Text("crud.group_by"),
+		rows = append(rows, form.NewChoice("group", i18n.Text("crud.group_by"),
 			append([]int{-1}, indices(len(l.groupings))...), func(i int) string {
 				if i < 0 {
 					return i18n.T("crud.group_none")

@@ -14,30 +14,30 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 )
 
-// choice is what Radio and Select share: one of the options, or none.
-type choice[T comparable] struct {
+// oneOf is what Radio, Choice and Select share: one of the options, or none.
+type oneOf[T comparable] struct {
 	options []T
 	format  func(T) string
 	sel     int
 }
 
-func newChoice[T comparable](options []T, format func(T) string) choice[T] {
-	return choice[T]{options, format, -1}
+func newOneOf[T comparable](options []T, format func(T) string) oneOf[T] {
+	return oneOf[T]{options, format, -1}
 }
 
-func (ch *choice[T]) empty() bool { return ch.sel < 0 || ch.sel >= len(ch.options) }
+func (o *oneOf[T]) empty() bool { return o.sel < 0 || o.sel >= len(o.options) }
 
-func (ch *choice[T]) selected() T {
-	if ch.empty() {
+func (o *oneOf[T]) selected() T {
+	if o.empty() {
 		var zero T
 		return zero
 	}
-	return ch.options[ch.sel]
+	return o.options[o.sel]
 }
 
-func (ch *choice[T]) selectValue(v any) {
+func (o *oneOf[T]) selectValue(v any) {
 	if t, ok := v.(T); ok {
-		ch.sel = slices.Index(ch.options, t)
+		o.sel = slices.Index(o.options, t)
 	}
 }
 
@@ -46,7 +46,7 @@ func (ch *choice[T]) selectValue(v any) {
 // renders an option; nil uses fmt.Sprint.
 type Radio[T comparable] struct {
 	Base[Radio[T], T]
-	choice[T]
+	oneOf[T]
 	optionList
 }
 
@@ -69,7 +69,7 @@ var _ kit.MouseHandler = (*Radio[int])(nil)
 var _ kit.Disabler = (*Radio[int])(nil)
 
 func NewRadio[T comparable](id string, label fmt.Stringer, options []T, format func(T) string) *Radio[T] {
-	r := &Radio[T]{choice: newChoice(options, format)}
+	r := &Radio[T]{oneOf: newOneOf(options, format)}
 	r.Init(r, id, label)
 	return r
 }
@@ -131,64 +131,67 @@ func (r *Radio[T]) Render(c *kit.Ctx, w, h int) string {
 	return r.Frame(c, w, body)
 }
 
-// Select picks one of its options, showing only the selected one: ◂ a ▸.
+// text is the selected option, or placeholder while there is none.
+func (o *oneOf[T]) text(placeholder fmt.Stringer) string {
+	if o.empty() {
+		return str(placeholder)
+	}
+	return optionText(o.format, o.options[o.sel])
+}
+
+// widest is the width of the widest option or placeholder.
+func (o *oneOf[T]) widest(placeholder fmt.Stringer) int {
+	w := ansi.StringWidth(str(placeholder))
+	for _, opt := range o.options {
+		w = max(w, ansi.StringWidth(optionText(o.format, opt)))
+	}
+	return w
+}
+
+// Choice picks one of its options, showing only the selected one: ◂ a ▸.
 // ←/→ cycle through the options. format renders an option; nil uses
 // fmt.Sprint.
-type Select[T comparable] struct {
-	Base[Select[T], T]
-	choice[T]
+type Choice[T comparable] struct {
+	Base[Choice[T], T]
+	oneOf[T]
 	placeholder fmt.Stringer
 }
 
-// [Select] implements [Element]
-var _ Element = (*Select[int])(nil)
+// [Choice] implements [Element]
+var _ Element = (*Choice[int])(nil)
 
-// [Select] implements [Sizer]
-var _ Sizer = (*Select[int])(nil)
+// [Choice] implements [Sizer]
+var _ Sizer = (*Choice[int])(nil)
 
-// [Select] implements [Emptier]
-var _ Emptier = (*Select[int])(nil)
+// [Choice] implements [Emptier]
+var _ Emptier = (*Choice[int])(nil)
 
-// [Select] implements [kit.Keyed]
-var _ kit.Keyed = (*Select[int])(nil)
+// [Choice] implements [kit.Keyed]
+var _ kit.Keyed = (*Choice[int])(nil)
 
-// [Select] implements [kit.MouseHandler]
-var _ kit.MouseHandler = (*Select[int])(nil)
+// [Choice] implements [kit.MouseHandler]
+var _ kit.MouseHandler = (*Choice[int])(nil)
 
-// [Select] implements [kit.Disabler]
-var _ kit.Disabler = (*Select[int])(nil)
+// [Choice] implements [kit.Disabler]
+var _ kit.Disabler = (*Choice[int])(nil)
 
-func NewSelect[T comparable](id string, label fmt.Stringer, options []T, format func(T) string) *Select[T] {
-	s := &Select[T]{choice: newChoice(options, format)}
+func NewChoice[T comparable](id string, label fmt.Stringer, options []T, format func(T) string) *Choice[T] {
+	s := &Choice[T]{oneOf: newOneOf(options, format)}
 	s.Init(s, id, label)
 	return s
 }
 
 // Placeholder is shown while nothing is selected.
-func (s *Select[T]) Placeholder(p fmt.Stringer) *Select[T] { s.placeholder = p; return s }
+func (s *Choice[T]) Placeholder(p fmt.Stringer) *Choice[T] { s.placeholder = p; return s }
 
-func (s *Select[T]) Value() any      { return s.selected() }
-func (s *Select[T]) SetValue(v any)  { s.selectValue(v) }
-func (s *Select[T]) Reset()          { s.sel = -1 }
-func (s *Select[T]) Focusable() bool { return !s.Disabled && len(s.options) > 0 }
-func (s *Select[T]) Empty() bool     { return s.empty() }
+func (s *Choice[T]) Value() any        { return s.selected() }
+func (s *Choice[T]) SetValue(v any)    { s.selectValue(v) }
+func (s *Choice[T]) Reset()            { s.sel = -1 }
+func (s *Choice[T]) Focusable() bool   { return !s.Disabled && len(s.options) > 0 }
+func (s *Choice[T]) Empty() bool       { return s.empty() }
+func (s *Choice[T]) NaturalWidth() int { return max(s.LabelWidth(), s.widest(s.placeholder)+4) }
 
-func (s *Select[T]) text() string {
-	if s.Empty() {
-		return str(s.placeholder)
-	}
-	return optionText(s.format, s.options[s.sel])
-}
-
-func (s *Select[T]) NaturalWidth() int {
-	w := ansi.StringWidth(str(s.placeholder))
-	for _, o := range s.options {
-		w = max(w, ansi.StringWidth(optionText(s.format, o)))
-	}
-	return max(s.LabelWidth(), w+4)
-}
-
-func (s *Select[T]) cycle(c *kit.Ctx, d int) tea.Cmd {
+func (s *Choice[T]) cycle(c *kit.Ctx, d int) tea.Cmd {
 	n := len(s.options)
 	switch {
 	case n == 0:
@@ -203,7 +206,7 @@ func (s *Select[T]) cycle(c *kit.Ctx, d int) tea.Cmd {
 	return Changed(c)
 }
 
-func (s *Select[T]) Bindings(c *kit.Ctx) []kit.Binding {
+func (s *Choice[T]) Bindings(c *kit.Ctx) []kit.Binding {
 	return []kit.Binding{
 		{Key: keys.Left(), Do: func(c *kit.Ctx) tea.Cmd { return s.cycle(c, -1) }},
 		{Key: keys.Right(), Do: func(c *kit.Ctx) tea.Cmd { return s.cycle(c, 1) }},
@@ -213,7 +216,7 @@ func (s *Select[T]) Bindings(c *kit.Ctx) []kit.Binding {
 	}
 }
 
-func (s *Select[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
+func (s *Choice[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 	if !leftClick(ev) || ev.Y != s.Top() {
 		return false, nil
 	}
@@ -223,7 +226,7 @@ func (s *Select[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 	return true, s.cycle(c, 1)
 }
 
-func (s *Select[T]) Render(c *kit.Ctx, w, h int) string {
+func (s *Choice[T]) Render(c *kit.Ctx, w, h int) string {
 	st := c.Theme()
 	arrows, text := st.Muted, st.Muted
 	if c.Focused() {
@@ -232,7 +235,7 @@ func (s *Select[T]) Render(c *kit.Ctx, w, h int) string {
 	if s.Empty() {
 		text = st.Muted
 	}
-	value := ansi.Truncate(s.text(), max(0, w-4), "…")
+	value := ansi.Truncate(s.text(s.placeholder), max(0, w-4), "…")
 	body := arrows.Render("◂ ") + text.Render(value) + arrows.Render(" ▸")
 	return s.Frame(c, w, body)
 }

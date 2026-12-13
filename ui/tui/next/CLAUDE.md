@@ -50,7 +50,8 @@ go build ./... && go test ./ui/...
 - The menu marks the page on display (`Menu.Current`) apart from the cursor.
   Enter on a page focuses it; `esc`/`←` on a base page returns to the menu;
   above the base page (crud edit) focus stays in the router.
-- Settings previews the theme live; `Unmount` drops an unsaved preview.
+- Settings applies and saves every change at once, no save button: language
+  and activity are popup `Select`s, the theme a `Choice` (←/→ cycle).
   `Options.SavePrefs` persists language, theme and the dashboard activity
   (`theme`, `dashboard_audit_filter` in the config).
 - Deploy/verify: the page picks the scope, `deploy.Run` is a popup that

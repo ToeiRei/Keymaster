@@ -8,8 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 )
@@ -25,7 +28,7 @@ func newPrefs() *form.Form[prefs] {
 		form.NewHeading(i18n.RawText("Prefs")),
 		form.NewRadio("size", i18n.RawText("Size"), []string{"S", "M", "L"}, nil).Required(),
 		form.NewSeparator(),
-		form.NewSelect("level", i18n.RawText("Level"), []int{1, 2, 3}, nil).Placeholder(i18n.RawText("pick")),
+		form.NewChoice("level", i18n.RawText("Level"), []int{1, 2, 3}, nil).Placeholder(i18n.RawText("pick")),
 		form.NewCheckGroup("days", i18n.RawText("Days"), []string{"mo", "tu", "we"}, nil).Vertical(),
 	)
 }
@@ -74,5 +77,53 @@ func TestOptionsRenderAndClick(t *testing.T) {
 	h.Click(1, y)
 	if got, _ := f.Get(); got.Size != "M" || !slices.Equal(got.Days, []string{"mo", "tu"}) {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestSelectPopup(t *testing.T) {
+	changes := 0
+	f := form.New[prefs](
+		form.NewSelect("level", i18n.RawText("Level"), []int{1, 2, 3}, nil),
+	).OnChange(func(*kit.Ctx) tea.Cmd { changes++; return nil })
+	f.SetInitial(prefs{Level: 1})
+	h := kittest.New(t, f)
+	h.Press("enter")
+	if s := ansi.Strip(h.View()); strings.Count(s, "Level") < 2 {
+		t.Fatalf("enter should open the popup:\n%s", s)
+	}
+	h.Press("down")
+	h.Press("enter")
+	if got, _ := f.Get(); got.Level != 2 || changes != 1 {
+		t.Fatalf("got %+v after %d changes", got, changes)
+	}
+	h.Press("enter")
+	h.Press("down")
+	h.Press("esc")
+	if got, _ := f.Get(); got.Level != 2 || changes != 1 {
+		t.Fatalf("esc must keep the value: %+v after %d changes", got, changes)
+	}
+}
+
+func TestSelectMouseAndSideKeys(t *testing.T) {
+	f := form.New[prefs](
+		form.NewSelect("level", i18n.RawText("Level"), []int{1, 2, 3}, nil),
+	)
+	f.SetInitial(prefs{Level: 1})
+	h := kittest.New(t, f)
+	h.Press("left")
+	h.Press("right")
+	if got, _ := f.Get(); got.Level != 1 {
+		t.Fatalf("←/→ must not change a select: %+v", got)
+	}
+	lines := strings.Split(ansi.Strip(h.View()), "\n")
+	y := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "[ 1 ]") })
+	if y < 0 {
+		t.Fatalf("no [ 1 ] in:\n%s", strings.Join(lines, "\n"))
+	}
+	h.Click(ansi.StringWidth(lines[y][:strings.Index(lines[y], "[")]), y)
+	h.Press("down")
+	h.Press("enter")
+	if got, _ := f.Get(); got.Level != 2 {
+		t.Fatalf("a click should open the popup: %+v", got)
 	}
 }

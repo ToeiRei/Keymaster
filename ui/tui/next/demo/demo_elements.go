@@ -32,6 +32,7 @@ type demoElements struct {
 	Port     int           `form:"port"`
 	Size     string        `form:"size"`
 	Level    string        `form:"level"`
+	Format   string        `form:"format"`
 	Days     []string      `form:"days"`
 }
 
@@ -65,6 +66,7 @@ func newDemoElementsForm() *form.Form[demoElements] {
 			form.NewNumber("port", i18n.RawText("Port")).Range(1, 65535).Required(),
 			form.NewSelect("level", i18n.RawText("Level"), []string{"debug", "info", "warn", "error"}, nil).
 				Placeholder(i18n.RawText("choose")),
+			form.NewChoice("format", i18n.RawText("Format"), []string{"text", "json", "yaml"}, nil),
 		),
 		form.NewRadio("size", i18n.RawText("Size"), []string{"S", "M", "L", "XL"}, nil).Required(),
 		form.NewCheckGroup("days", i18n.RawText("Days"), []string{"Mon", "Tue", "Wed", "Thu", "Fri"}, nil),

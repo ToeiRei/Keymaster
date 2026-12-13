@@ -20,7 +20,7 @@ changing the package or debugging a form. To use forms, read
 | `element.go`         | `Element`, `Sizer`, `Global` and helpers shared by elements (keys, labels, styles)                      |
 | `base.go`            | `Base[E, V]`, `baseState`, the `based`, `IDer`, `Checker` and `Emptier` interfaces, `validate`, `Frame` |
 | `input.go`           | `textInput[E, V]`, the single line input core                                                           |
-| `options.go`         | `optionList`, shared by `Radio`, `Select` and `CheckGroup`                                              |
+| `options.go`         | `optionList`, shared by `Radio` and `CheckGroup`                                                        |
 | one file per element | `text.go`, `template.go`, `presets.go`, `chips.go`, `button.go`, `static.go`, ...                       |
 
 ## Data structures

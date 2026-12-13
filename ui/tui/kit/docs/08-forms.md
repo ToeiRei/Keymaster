@@ -339,7 +339,8 @@ and `Disable` are listed below the table.
 | `NewIP`, `NewIPv6`                       | `netip.Addr` | unless `Disabled` | as `Text`, only address characters                                                                      |
 | `NewNumber`                              | `int`        | unless `Disabled` | as `Text`, digits and `-`; `shift+↑`/`shift+↓` and the wheel (when focused) step                        |
 | `NewRadio[T](options, format)`           | `T`          | unless `Disabled` | arrows along the options select, at the ends they leave; click selects                                  |
-| `NewSelect[T](options, format)`          | `T`          | unless `Disabled` | `←`/`→` cycle; `↑`/`↓`/`enter` next/prev (hidden); click on `◂`/`▸`                                     |
+| `NewChoice[T](options, format)`          | `T`          | unless `Disabled` | `←`/`→` cycle; `↑`/`↓`/`enter` next/prev (hidden); click on `◂`/`▸`                                     |
+| `NewSelect[T](options, format)`          | `T`          | unless `Disabled` | `enter` or a click opens the options in a popup; `↑`/`↓` next/prev (hidden)                             |
 | `NewCheckGroup[T](options, format)`      | `[]T`        | unless `Disabled` | arrows along move, at the ends they leave; `space`/`enter` toggle; click toggles                        |
 | `NewLabel(text)`                         | none         | no                | static text, wrapped to the width                                                                       |
 | `NewHeading(text)`                       | none         | no                | section title (`Styles.SectionTitle`)                                                                   |
@@ -356,7 +357,7 @@ and `Disable` are listed below the table.
 | `Tags`                      | `Placeholder`                                      |
 | `Template[T]`               | `Placeholder`, `Pad`, `PadBlank`                   |
 | `Radio[T]`, `CheckGroup[T]` | `Vertical`                                         |
-| `Select[T]`                 | `Placeholder`                                      |
+| `Choice[T]`, `Select[T]`    | `Placeholder`                                      |
 | `Button`                    | `Disable`                                          |
 
 All labels and texts are `fmt.Stringer`, resolved at render time. Labels of
@@ -467,19 +468,22 @@ any integer from the data and maps back onto any integer field. Unlike the
 other typed elements it shows `0` instead of leaving it empty; `Required`
 fails only on an empty input.
 
-### Radio, Select and CheckGroup
+### Radio, Choice, Select and CheckGroup
 
 ```go
 form.NewRadio("size", i18n.Text("form.size"), []string{"S", "M", "L"}, nil).Required(),
-form.NewSelect("level", i18n.Text("form.level"), levels, Level.String),
+form.NewChoice("level", i18n.Text("form.level"), levels, Level.String),
+form.NewSelect("theme", i18n.Text("form.theme"), themes, nil),
 form.NewCheckGroup("days", i18n.Text("form.days"), weekdays, nil).Vertical(),
 ```
 
 - `Radio` shows all options as `(•) a  ( ) b` and selects with the arrows
   along it; `Vertical()` puts one option per line. Nothing is selected until
   the user picks one, so `Required` works.
-- `Select` shows only the selected option as `◂ a ▸`, or its placeholder.
+- `Choice` shows only the selected option as `◂ a ▸`, or its placeholder.
   `←`/`→` cycle through the options, wrapping around.
+- `Select` shows the selected option as `[ a ]`, or its placeholder; `enter`
+  or a click opens the options in a `choose` popup. It suits long lists.
 - `CheckGroup` checks any options as `[x] a  [ ] b`; its value is a `[]T`
   in the order of the options, nil when none is checked.
 
