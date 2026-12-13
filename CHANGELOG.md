@@ -8,12 +8,17 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Added
 
+- The TUI header shows the version: the release tag, or the short commit
+  for other builds (with `*` if the working tree was modified).
+
 ### Fixed
 
 ### Changed
 
-- The new TUI is now the only TUI; the `--next-tui` flag and the old
-  interface are removed.
+- **New TUI:** `keymaster` opens a redesigned interface: a menu beside the
+  current page, a dashboard with recent activity, searchable and filterable
+  lists, forms that ask before discarding changes, mouse support, and
+  selectable color themes.
 
 ## [2.0.1] - 2026-12-12
 
