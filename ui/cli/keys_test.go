@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/rsa"
 	"log"
 	"strings"
 	"testing"
@@ -41,6 +42,33 @@ func testKeyParts(t *testing.T) (string, string) {
 	}
 	fields := strings.Fields(string(ssh.MarshalAuthorizedKey(sshPub)))
 	return fields[0], fields[1]
+}
+
+// weakKeyParts is testKeyParts for a 1024 bit RSA key, which sshkey warns about.
+func weakKeyParts(t *testing.T) (string, string) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	sshPub, err := ssh.NewPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatalf("ssh public key: %v", err)
+	}
+	fields := strings.Fields(string(ssh.MarshalAuthorizedKey(sshPub)))
+	return fields[0], fields[1]
+}
+
+func TestAddKey_WarnsAboutWeakKey(t *testing.T) {
+	c := newTestClient(t)
+	var out bytes.Buffer
+	alg, data := weakKeyParts(t)
+	if err := addKey(context.Background(), c, &out, alg, data, "old@host", "", false, time.Time{}); err != nil {
+		t.Fatalf("addKey: %v", err)
+	}
+	if !strings.Contains(out.String(), "Key added successfully") || !strings.Contains(out.String(), "Warning: RSA key is shorter than 2048 bits") {
+		t.Fatalf("unexpected output: %q", out.String())
+	}
 }
 
 func TestKeyCommands_Flow(t *testing.T) {

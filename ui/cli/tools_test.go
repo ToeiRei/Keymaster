@@ -42,6 +42,18 @@ func TestImportAuthorizedKeys(t *testing.T) {
 	}
 }
 
+func TestImportAuthorizedKeys_WarnsAboutWeakKey(t *testing.T) {
+	c := newTestClient(t)
+	alg, data := weakKeyParts(t)
+	var out bytes.Buffer
+	if err := importAuthorizedKeys(context.Background(), c, strings.NewReader(alg+" "+data+" old@host"), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Imported 1 keys") || !strings.Contains(out.String(), "Warning: old@host: RSA key is shorter than 2048 bits") {
+		t.Fatalf("unexpected output: %q", out.String())
+	}
+}
+
 func TestShowAccountKeys(t *testing.T) {
 	c := newTestClient(t)
 	ctx := context.Background()

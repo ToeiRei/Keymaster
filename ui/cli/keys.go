@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/util/sshkey"
 )
 
 // keyCmd is the root command for public key management operations.
@@ -287,6 +288,9 @@ func addKey(ctx context.Context, c client.Client, out io.Writer, algorithm, keyD
 		return fmt.Errorf("failed to add key: %w", err)
 	}
 	_, _ = fmt.Fprintf(out, "Key added successfully with ID: %d\n", key.Id)
+	if _, _, _, warning, _ := sshkey.Parse(algorithm + " " + keyData); warning != nil {
+		_, _ = fmt.Fprintf(out, "Warning: %v\n", warning)
+	}
 	return nil
 }
 
