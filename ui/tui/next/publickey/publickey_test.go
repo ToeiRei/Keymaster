@@ -19,6 +19,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/links"
 )
 
 // fake keeps keys and links in memory and logs link changes.
@@ -130,7 +131,7 @@ func TestSyncLinks(t *testing.T) {
 	soon, later := time.Now().Add(time.Hour), time.Now().Add(48*time.Hour)
 	f := &fake{}
 	old := []client.Link{{1, 7, time.Time{}}, {2, 7, soon}, {3, 7, soon}}
-	want := []link{{2, "", later}, {3, "", soon}, {4, "", time.Time{}}}
+	want := []accountChip{{2, "", later}, {3, "", soon}, {4, "", time.Time{}}}
 	if err := syncLinks(context.Background(), f.client(), 7, old, want); err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +165,7 @@ func TestEditShowsAccountChips(t *testing.T) {
 	h := startList(t, f)
 	h.Press("e")
 	s := screen(h)
-	if !strings.Contains(s, "root@alpha") || !strings.Contains(s, "deploy@beta:0 · until "+formatTime(expires)) {
+	if !strings.Contains(s, "root@alpha") || !strings.Contains(s, "deploy@beta:0 · until "+links.FormatTime(expires)) {
 		t.Fatalf("edit form misses account chips:\n%s", s)
 	}
 }

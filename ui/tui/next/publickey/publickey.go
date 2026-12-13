@@ -26,19 +26,10 @@ import (
 
 type record struct {
 	key   client.PublicKey
-	links []link
+	links []accountChip
 	// accounts the key gives access to; a global key reaches all
 	activeAccounts, totalAccounts int
 }
-
-// link is a chip in the form: an account and when its link expires.
-type link struct {
-	account client.AccountId
-	label   string
-	expires time.Time
-}
-
-func (l link) active(now time.Time) bool { return l.expires.IsZero() || l.expires.After(now) }
 
 // store loads and saves public keys. It keeps the accounts of the last load
 // for the account chips.
@@ -114,9 +105,9 @@ func (k *store) record(ctx context.Context, cl client.Client, pk client.PublicKe
 	if err != nil {
 		return record{}, err
 	}
-	chips := make([]link, len(ls))
+	chips := make([]accountChip, len(ls))
 	for i, l := range ls {
-		chips[i] = link{l.AccountId, k.label(l.AccountId), l.ExpiresAt}
+		chips[i] = accountChip{l.AccountId, k.label(l.AccountId), l.ExpiresAt}
 	}
 	return record{pk, chips, len(active), len(all)}, nil
 }
@@ -159,33 +150,23 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 	return r, err
 }
 
-// syncLinks turns the links old into want: it creates links, updates their
-// expiry and deletes them.
-func syncLinks(ctx context.Context, cl client.Client, key client.PublicKeyId, old []client.Link, want []link) error {
-	had := make(map[client.AccountId]time.Time, len(old))
-	for _, l := range old {
-		had[l.AccountId] = l.ExpiresAt
+// syncLinks turns the links old of key into want.
+func syncLinks(ctx context.Context, cl client.Client, key client.PublicKeyId, old []client.Link, want []accountChip) error {
+	had := make([]accountChip, len(old))
+	for i, l := range old {
+		had[i] = accountChip{l.AccountId, "", l.ExpiresAt}
 	}
-	for _, l := range want {
-		expires, ok := had[l.account]
-		delete(had, l.account)
-		var err error
-		switch {
-		case !ok:
-			_, err = cl.CreateLink(ctx, l.account, key, l.expires)
-		case !expires.Equal(l.expires):
-			_, err = cl.UpdateLink(ctx, l.account, key, l.expires)
-		}
-		if err != nil {
+	return links.Sync(had, want, links.Changes[client.AccountId]{
+		Create: func(a client.AccountId, expires time.Time) error {
+			_, err := cl.CreateLink(ctx, a, key, expires)
 			return err
-		}
-	}
-	for account := range had {
-		if err := cl.DeleteLink(ctx, account, key); err != nil {
+		},
+		Update: func(a client.AccountId, expires time.Time) error {
+			_, err := cl.UpdateLink(ctx, a, key, expires)
 			return err
-		}
-	}
-	return nil
+		},
+		Delete: func(a client.AccountId) error { return cl.DeleteLink(ctx, a, key) },
+	})
 }
 
 // openAccounts edits the links of r on a checkbox page.
@@ -226,21 +207,13 @@ func (k *store) openAccounts(c *kit.Ctx, r record) tea.Cmd {
 		i18n.Text("public_key.no_accounts"), load, apply, func() tea.Cmd { return crud.Reload(c) })
 }
 
-// formatTime shows a time in the local zone; the zero time is never.
-func formatTime(t time.Time) string {
-	if t.IsZero() {
-		return i18n.T("crud.never")
-	}
-	return t.Local().Format("2006-01-02 15:04")
-}
-
 func ratio(active, total int) string { return fmt.Sprintf("%d/%d", active, total) }
 
 func activeLinks(r record) int {
 	now := time.Now()
 	n := 0
 	for _, l := range r.links {
-		if l.active(now) {
+		if l.Active(now) {
 			n++
 		}
 	}
@@ -261,7 +234,7 @@ func columns() []widget.Column[record] {
 		text("public_key.col_comment", 0, func(r record) string { return r.key.Comment }),
 		text("public_key.col_description", 0, func(r record) string { return r.key.Description }),
 		{i18n.Text("public_key.col_global"), 7, global, widget.CompareBool(func(r record) bool { return r.key.IsGlobal })},
-		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return formatTime(r.key.ExpiresAt) }, compareExpiry},
+		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return links.FormatTime(r.key.ExpiresAt) }, compareExpiry},
 		text("public_key.col_algorithm", 12, func(r record) string { return r.key.Algorithm }),
 		{i18n.Text("public_key.col_links"), 0, func(r record) string { return ratio(activeLinks(r), len(r.links)) }, widget.CompareBy(activeLinks)},
 		{i18n.Text("public_key.col_accounts"), 0, func(r record) string { return ratio(r.activeAccounts, r.totalAccounts) },

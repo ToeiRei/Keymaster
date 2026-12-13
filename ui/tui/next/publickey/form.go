@@ -5,19 +5,13 @@ package publickey
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/links"
 	"github.com/toeirei/keymaster/v2/util/sshkey"
 )
 
@@ -38,21 +32,23 @@ func (k authorizedKey) String() string {
 	return strings.TrimSpace(strings.Join([]string{k.Algorithm, k.Data, k.Comment}, " "))
 }
 
+type accountChip = links.Chip[client.AccountId]
+
 type createData struct {
 	Key         authorizedKey `form:"key"`
 	Comment     string        `form:"comment"`
 	Description string        `form:"description"`
 	IsGlobal    bool          `form:"is_global"`
 	ExpiresAt   time.Time     `form:"expires_at"`
-	Accounts    []link        `form:"accounts"`
+	Accounts    []accountChip `form:"accounts"`
 }
 
 type updateData struct {
-	Comment     string    `form:"comment"`
-	Description string    `form:"description"`
-	IsGlobal    bool      `form:"is_global"`
-	ExpiresAt   time.Time `form:"expires_at"`
-	Accounts    []link    `form:"accounts"`
+	Comment     string        `form:"comment"`
+	Description string        `form:"description"`
+	IsGlobal    bool          `form:"is_global"`
+	ExpiresAt   time.Time     `form:"expires_at"`
+	Accounts    []accountChip `form:"accounts"`
 }
 
 func toUpdate(r record) updateData {
@@ -82,71 +78,26 @@ func (k *store) updateRows() []form.Part {
 }
 
 func (k *store) sharedRows() []form.Part {
+	texts := links.ChipTexts{
+		Add:       i18n.Text("public_key.add_account"),
+		None:      i18n.Text("public_key.no_accounts"),
+		AllLinked: i18n.Text("public_key.all_accounts_linked"),
+	}
 	return []form.Part{
 		form.NewText("description", i18n.Text("public_key.form.description_label")).
 			Placeholder(i18n.Text("public_key.form.description_placeholder")),
 		form.NewCheckbox("is_global", i18n.Text("public_key.form.global_label")),
 		form.NewDateTime("expires_at", i18n.Text("public_key.form.expires_at_label")),
-		form.NewChips("accounts", i18n.Text("public_key.form.accounts_label"), link.String, k.addAccount).
-			Edit(editExpiry),
+		links.NewChips("accounts", i18n.Text("public_key.form.accounts_label"), texts, k.accountChips),
 	}
 }
 
-// String is the chip text: the account and, if set, its expiry.
-func (l link) String() string {
-	switch {
-	case l.expires.IsZero():
-		return l.label
-	case l.active(time.Now()):
-		return i18n.T("public_key.link_until", l.label, formatTime(l.expires))
-	}
-	return i18n.T("public_key.link_expired", l.label, formatTime(l.expires))
-}
-
-// addAccount picks one of the accounts not linked yet.
-func (k *store) addAccount(c *kit.Ctx, current []link, add func(link) tea.Cmd) tea.Cmd {
+// accountChips are all accounts a key can be linked to.
+func (k *store) accountChips() []accountChip {
 	accounts := k.knownAccounts()
-	if len(accounts) == 0 {
-		message.Open(c, message.Info, i18n.Text("public_key.no_accounts"), nil)
-		return nil
+	chips := make([]accountChip, len(accounts))
+	for i, a := range accounts {
+		chips[i] = accountChip{a.Id, a.String(), time.Time{}}
 	}
-	free := slices.DeleteFunc(slices.Clone(accounts), func(a client.Account) bool {
-		return slices.ContainsFunc(current, func(l link) bool { return l.account == a.Id })
-	})
-	if len(free) == 0 {
-		message.Open(c, message.Info, i18n.Text("public_key.all_accounts_linked"), nil)
-		return nil
-	}
-	choose.New(i18n.Text("public_key.add_account"), free, client.Account.String).
-		Open(c, func(a client.Account) tea.Cmd { return add(link{a.Id, a.String(), time.Time{}}) })
-	return nil
-}
-
-type expiryData struct {
-	ExpiresAt time.Time `form:"expires_at"`
-}
-
-// editExpiry sets when the link of a chip expires.
-func editExpiry(c *kit.Ctx, l link, set func(link) tea.Cmd) tea.Cmd {
-	f := form.New[expiryData](
-		form.NewDateTime("expires_at", i18n.Text("public_key.form.expires_at_label")),
-		form.Row(
-			form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
-			form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save()),
-		),
-	).SetInitial(expiryData{l.expires})
-	f.WindowTitle(i18n.RawText(l.label)).
-		Compact().
-		DiscardGuard(crud.DiscardGuard).
-		OnCancel(func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }).
-		OnSubmit(func(c *kit.Ctx, d expiryData, err error) tea.Cmd {
-			if err != nil {
-				return nil
-			}
-			c.Close()
-			l.expires = d.ExpiresAt
-			return set(l)
-		})
-	c.Open(f)
-	return nil
+	return chips
 }
