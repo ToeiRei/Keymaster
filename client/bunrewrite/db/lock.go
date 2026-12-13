@@ -66,9 +66,11 @@ func acquireLock(ctx context.Context, bunDB *bun.DB) (release func(context.Conte
 	go func() { lost <- keepLock(keepCtx, bunDB, token) }()
 	return func(ctx context.Context) error {
 		stop()
+		// wait for an extension in flight, or it finds the row gone
+		lostErr := <-lost
 		_, err := bunDB.NewDelete().Table(lockTable).
 			Where("id = 1 AND owner = ?", token).Exec(ctx)
-		return errors.Join(<-lost, err)
+		return errors.Join(lostErr, err)
 	}, nil
 }
 
