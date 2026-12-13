@@ -20,6 +20,12 @@ const (
 	LinkDelete
 )
 
+// LinkPair names a link: the account and the public key it joins.
+type LinkPair struct {
+	AccountId   AccountId
+	PublicKeyId PublicKeyId
+}
+
 // LinkChange is one step of [Client.ChangeLinks]: it creates the link of an
 // account and a public key, sets its expiry or deletes it. ExpiresAt is
 // ignored on delete; the zero time never expires.
@@ -30,19 +36,22 @@ type LinkChange struct {
 	ExpiresAt   time.Time
 }
 
-// CheckLinkChanges rejects what ChangeLinks cannot apply in one go: an
-// unknown kind or a pair that occurs more than once.
+// Pair is the link the change applies to.
+func (ch LinkChange) Pair() LinkPair { return LinkPair{ch.AccountId, ch.PublicKeyId} }
+
+// CheckLinkChanges rejects what ChangeLinks cannot apply in one go: a pair
+// that occurs more than once. An unknown kind is a programming error and
+// panics.
 func CheckLinkChanges(changes []LinkChange) error {
-	seen := make(map[[2]int]bool, len(changes))
+	seen := make(map[LinkPair]bool, len(changes))
 	for _, ch := range changes {
 		if ch.Kind < LinkCreate || ch.Kind > LinkDelete {
-			return fmt.Errorf("unknown link change kind %d", ch.Kind)
+			panic(fmt.Sprintf("unknown link change kind %d", ch.Kind))
 		}
-		pair := [2]int{int(ch.AccountId), int(ch.PublicKeyId)}
-		if seen[pair] {
+		if seen[ch.Pair()] {
 			return i18n.NewError("errors.client.link_change_duplicate", ch.AccountId, ch.PublicKeyId)
 		}
-		seen[pair] = true
+		seen[ch.Pair()] = true
 	}
 	return nil
 }

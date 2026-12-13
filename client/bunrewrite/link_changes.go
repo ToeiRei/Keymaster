@@ -6,138 +6,163 @@ package bunrewrite
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strconv"
-	"strings"
+	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/bunrewrite/db"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
-	"github.com/uptrace/bun/schema"
 )
 
-// linkBatch is the most links one statement of ChangeLinks writes. bun puts
-// the values into the SQL text, so no bind parameter limit applies; the bound
-// keeps a statement around 100 KB and MySQL's range optimizer within its
-// memory for the IN list.
+// linkBatch is the most ids one IN list or one INSERT of ChangeLinks holds.
 const linkBatch = 500
 
-// errLinkMissing says an update or delete of ChangeLinks found no link.
-var errLinkMissing = errors.New("link to change is missing")
-
-// ChangeLinks writes all changes in a few statements, whatever their number:
-// one DELETE, one UPDATE, one INSERT of links and one INSERT of audit entries
-// per linkBatch. If that fails it cannot tell which change failed, so it
-// replays the changes one by one, as separate calls would run, and returns
-// the error of the first failing one. If the data changed in between and the
-// replay succeeds, its result stands.
+// ChangeLinks reads the links it changes, checks the changes against them in
+// order and then writes them per kind: deletes and inserts in one statement
+// per group of links, updates in one per group and expiry, audit entries in
+// one. A group is all links of one account or of one key (see groupLinks).
 func (c *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) error {
 	if err := client.CheckLinkChanges(changes); err != nil || len(changes) == 0 {
 		return err
 	}
 
-	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		pairs := make([]client.LinkPair, len(changes))
+		for i, ch := range changes {
+			pairs[i] = ch.Pair()
+		}
+		existing, err := existingLinks(ctx, tx, pairs)
+		if err != nil {
+			return err
+		}
+		for _, ch := range changes {
+			switch exists := existing[ch.Pair()]; {
+			case ch.Kind == client.LinkCreate && exists:
+				return i18n.NewError("errors.client.link_exists", ch.AccountId, ch.PublicKeyId)
+			case ch.Kind != client.LinkCreate && !exists:
+				return i18n.NewError("errors.client.link_not_found", ch.AccountId, ch.PublicKeyId)
+			}
+		}
 		return c.writeLinkChanges(ctx, tx, changes)
 	})
-	if err == nil {
-		return nil
-	}
+}
 
-	return c.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-		for _, ch := range changes {
-			var err error
-			switch ch.Kind {
-			case client.LinkCreate:
-				_, err = cl.CreateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
-			case client.LinkUpdate:
-				_, err = cl.UpdateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
-			default:
-				err = cl.DeleteLink(ctx, ch.AccountId, ch.PublicKeyId)
-			}
-			if err != nil {
+// linkGroup is links that share one side, one account or one key: column is
+// that side, ids are the other side of each link.
+type linkGroup struct {
+	column, other string
+	id            int
+	ids           []int
+}
+
+// where narrows a query to the links of g with the other side in ids.
+func (g linkGroup) where(ids []int) func(bun.QueryBuilder) bun.QueryBuilder {
+	return func(q bun.QueryBuilder) bun.QueryBuilder {
+		return q.Where("? = ?", bun.Ident(g.column), g.id).Where("? IN (?)", bun.Ident(g.other), bun.List(ids))
+	}
+}
+
+// groupLinks groups pairs by the side with fewer distinct ids, so the links of
+// one account or of one key are one group. SQLite takes no list of row values
+// in IN, so a query selects one group at a time.
+func groupLinks(pairs []client.LinkPair) []linkGroup {
+	accounts := map[client.AccountId]bool{}
+	keys := map[client.PublicKeyId]bool{}
+	for _, p := range pairs {
+		accounts[p.AccountId], keys[p.PublicKeyId] = true, true
+	}
+	byAccount := len(accounts) <= len(keys)
+
+	var groups []linkGroup
+	index := map[int]int{}
+	for _, p := range pairs {
+		g, other := linkGroup{"account_id", "public_key_id", int(p.AccountId), nil}, int(p.PublicKeyId)
+		if !byAccount {
+			g, other = linkGroup{"public_key_id", "account_id", int(p.PublicKeyId), nil}, int(p.AccountId)
+		}
+		i, ok := index[g.id]
+		if !ok {
+			i, index[g.id] = len(groups), len(groups)
+			groups = append(groups, g)
+		}
+		groups[i].ids = append(groups[i].ids, other)
+	}
+	return groups
+}
+
+// eachGroup calls fn for every group of pairs, with at most linkBatch ids.
+func eachGroup(pairs []client.LinkPair, fn func(g linkGroup, ids []int) error) error {
+	for _, g := range groupLinks(pairs) {
+		for ids := range slices.Chunk(g.ids, linkBatch) {
+			if err := fn(g, ids); err != nil {
 				return err
 			}
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
-// pairList renders (account, key) pairs as the row values of an IN list:
-// (1, 2), (3, 4).
-type pairList [][]int
-
-func (p pairList) AppendQuery(_ schema.QueryGen, b []byte) ([]byte, error) {
-	for i, pair := range p {
-		if i > 0 {
-			b = append(b, ", "...)
+// existingLinks are those of pairs that exist.
+func existingLinks(ctx context.Context, tx bun.Tx, pairs []client.LinkPair) (map[client.LinkPair]bool, error) {
+	existing := make(map[client.LinkPair]bool, len(pairs))
+	err := eachGroup(pairs, func(g linkGroup, ids []int) error {
+		var models []db.LinkModel
+		if err := tx.NewSelect().Model(&models).ApplyQueryBuilder(g.where(ids)).Scan(ctx); err != nil {
+			return err
 		}
-		b = append(b, '(')
-		b = strconv.AppendInt(b, int64(pair[0]), 10)
-		b = append(b, ", "...)
-		b = strconv.AppendInt(b, int64(pair[1]), 10)
-		b = append(b, ')')
-	}
-	return b, nil
+		for _, m := range models {
+			existing[client.LinkPair{client.AccountId(m.AccountId), client.PublicKeyId(m.PublicKeyId)}] = true
+		}
+		return nil
+	})
+	return existing, err
+}
+
+// expiryUpdate is the links that get the same expiry.
+type expiryUpdate struct {
+	expiresAt time.Time
+	pairs     []client.LinkPair
 }
 
 func (c *Client) writeLinkChanges(ctx context.Context, tx bun.Tx, changes []client.LinkChange) error {
-	// SQLite and Postgres count the rows an UPDATE matches, so expiries are
-	// updated in place, which keeps a SQLite row at its place. MySQL counts
-	// only changed rows; there an update deletes and inserts the row again,
-	// which InnoDB stores at the same place of the primary key. links has no
-	// other columns (see TestLinkModelColumns).
-	sqlite := tx.Dialect().Name() == dialect.SQLite
-	inPlace := tx.Dialect().Name() != dialect.MySQL
-	var gone [][]int
-	var updates []client.LinkChange
+	var deletes []client.LinkPair
+	var updates []expiryUpdate
 	var inserts []db.LinkModel
 	for _, ch := range changes {
-		pair := []int{int(ch.AccountId), int(ch.PublicKeyId)}
-		link := db.LinkModel{AccountId: pair[0], PublicKeyId: pair[1], ExpiresAt: nullTime(ch.ExpiresAt)}
-		switch {
-		case ch.Kind == client.LinkDelete:
-			gone = append(gone, pair)
-		case ch.Kind == client.LinkUpdate && inPlace:
-			updates = append(updates, ch)
-		case ch.Kind == client.LinkUpdate:
-			gone = append(gone, pair)
-			inserts = append(inserts, link)
-		default:
-			inserts = append(inserts, link)
+		switch ch.Kind {
+		case client.LinkCreate:
+			inserts = append(inserts, db.LinkModel{AccountId: int(ch.AccountId), PublicKeyId: int(ch.PublicKeyId), ExpiresAt: nullTime(ch.ExpiresAt)})
+		case client.LinkUpdate:
+			i := slices.IndexFunc(updates, func(u expiryUpdate) bool { return u.expiresAt.Equal(ch.ExpiresAt) })
+			if i < 0 {
+				i = len(updates)
+				updates = append(updates, expiryUpdate{ch.ExpiresAt, nil})
+			}
+			updates[i].pairs = append(updates[i].pairs, ch.Pair())
+		case client.LinkDelete:
+			deletes = append(deletes, ch.Pair())
 		}
 	}
 
-	// SQLite takes a list of row values only from a subquery.
-	inPairs := "(account_id, public_key_id) IN (?)"
-	if sqlite {
-		inPairs = "(account_id, public_key_id) IN (VALUES ?)"
+	err := eachGroup(deletes, func(g linkGroup, ids []int) error {
+		_, err := tx.NewDelete().Model((*db.LinkModel)(nil)).ApplyQueryBuilder(g.where(ids)).Exec(ctx)
+		return err
+	})
+	if err != nil {
+		return err
 	}
 
-	for batch := range slices.Chunk(gone, linkBatch) {
-		res, err := tx.NewDelete().
-			Model((*db.LinkModel)(nil)).
-			Where(inPairs, pairList(batch)).
-			Exec(ctx)
-		if err := allRows(res, err, len(batch)); err != nil {
+	for _, u := range updates {
+		err := eachGroup(u.pairs, func(g linkGroup, ids []int) error {
+			_, err := tx.NewUpdate().Model((*db.LinkModel)(nil)).
+				Set("expires_at = ?", nullTime(u.expiresAt)).
+				ApplyQueryBuilder(g.where(ids)).
+				Exec(ctx)
 			return err
-		}
-	}
-
-	for batch := range slices.Chunk(updates, linkBatch) {
-		pairs := make([][]int, len(batch))
-		args := make([]any, 0, 3*len(batch))
-		for i, ch := range batch {
-			pairs[i] = []int{int(ch.AccountId), int(ch.PublicKeyId)}
-			args = append(args, pairs[i][0], pairs[i][1], nullTime(ch.ExpiresAt))
-		}
-		res, err := tx.NewUpdate().
-			Model((*db.LinkModel)(nil)).
-			Set("expires_at = CASE "+strings.Repeat("WHEN account_id = ? AND public_key_id = ? THEN ? ", len(batch))+"ELSE expires_at END", args...).
-			Where(inPairs, pairList(pairs)).
-			Exec(ctx)
-		if err := allRows(res, err, len(batch)); err != nil {
+		})
+		if err != nil {
 			return err
 		}
 	}
@@ -150,38 +175,18 @@ func (c *Client) writeLinkChanges(ctx context.Context, tx bun.Tx, changes []clie
 
 	logs := make([]db.AuditLogModel, len(changes))
 	for i, ch := range changes {
-		var err error
-		if logs[i], err = c.newAuditLog(linkAudit(ch)); err != nil {
-			return err
-		}
+		logs[i] = c.newAuditLog(linkAudit(ch))
 	}
 	for batch := range slices.Chunk(logs, linkBatch) {
-		// Without RETURNING the ids are not read back, which on Postgres
-		// saves the round trip that prepares a statement with result rows.
-		if _, err := tx.NewInsert().Model(&batch).Returning("").Exec(ctx); err != nil {
+		if _, err := tx.NewInsert().Model(&batch).Exec(ctx); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// allRows checks that a statement touched all want rows.
-func allRows(res interface{ RowsAffected() (int64, error) }, err error, want int) error {
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n != int64(want) {
-		return errLinkMissing
-	}
-	return nil
-}
-
-// linkAudit is the audit entry CreateLink, UpdateLink or DeleteLink writes
-// for the change.
+// linkAudit is the audit entry of a link change, the same for ChangeLinks and
+// CreateLink, UpdateLink and DeleteLink.
 func linkAudit(ch client.LinkChange) (string, client.AuditLogDetails) {
 	details := client.AuditLogDetails{
 		{Key: "accountId", Value: strconv.Itoa(int(ch.AccountId))},

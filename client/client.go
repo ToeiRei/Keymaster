@@ -80,7 +80,8 @@ type Client interface {
 	// ChangeLinks applies changes in one transaction, all or nothing, with the
 	// result of calling CreateLink, UpdateLink and DeleteLink in this order:
 	// one audit entry per change in order and, on failure, the error of the
-	// first change that fails. A pair may occur only once.
+	// first change that fails; creating an existing link fails too. A pair may
+	// occur only once.
 	ChangeLinks(ctx context.Context, changes ...LinkChange) error
 
 	// --- Deploy & Verify ---

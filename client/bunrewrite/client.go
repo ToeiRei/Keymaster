@@ -41,6 +41,8 @@ type Client struct {
 	// referer names the frontend implementation;
 	// it is stamped onto every audit log entry this client writes.
 	referer string
+	// hostname and username stamp every audit log entry, read once at start.
+	hostname, username string
 	// onboarding is shared with transaction-bound copies.
 	onboarding *onboardingSessions
 }
@@ -54,7 +56,13 @@ func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Cl
 		return nil, err
 	}
 
-	return &Client{config, logger, dbBun, referer, newOnboardingSessions()}, nil
+	hostname, username, err := auditOrigin()
+	if err != nil {
+		_ = dbBun.Close()
+		return nil, err
+	}
+
+	return &Client{config, logger, dbBun, referer, hostname, username, newOnboardingSessions()}, nil
 }
 
 func NewDefaultBunClient(logger *log.Logger, referer string) (*Client, error) {
@@ -74,7 +82,7 @@ func (c *Client) Close(ctx context.Context) error {
 
 func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.onboarding})
+		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.hostname, c.username, c.onboarding})
 	})
 }
 
@@ -145,43 +153,43 @@ func accountOpAuditDetails(account client.Account, keyCount int, opErr error) cl
 // Callers pass the transaction (tx) from their surrounding RunInTx so the audit
 // entry is committed (or rolled back) atomically with the change it documents.
 func (c *Client) writeAuditLog(ctx context.Context, idb bun.IDB, action string, details client.AuditLogDetails) error {
-	auditLogModel, err := c.newAuditLog(action, details)
-	if err != nil {
-		return err
-	}
-
-	_, err = idb.NewInsert().
+	auditLogModel := c.newAuditLog(action, details)
+	_, err := idb.NewInsert().
 		Model(&auditLogModel).
 		Exec(ctx)
 	return err
 }
 
 // newAuditLog builds an audit log entry stamped with now, this host and user.
-func (c *Client) newAuditLog(action string, details client.AuditLogDetails) (db.AuditLogModel, error) {
-	hostname, err := os.Hostname()
+func (c *Client) newAuditLog(action string, details client.AuditLogDetails) db.AuditLogModel {
+	return db.AuditLogModel{
+		Timestamp: time.Now(),
+		Username:  c.username,
+		Hostname:  nullString(c.hostname),
+		Referrer:  nullString(c.referer),
+		Action:    action,
+		Details:   details,
+	}
+}
+
+// auditOrigin is the host and the OS user audit log entries are stamped with.
+func auditOrigin() (hostname, username string, err error) {
+	hostname, err = os.Hostname()
 	if err != nil {
-		return db.AuditLogModel{}, err
+		return "", "", err
 	}
 
 	osUser, err := user.Current()
 	if err != nil {
-		return db.AuditLogModel{}, err
+		return "", "", err
 	}
 
-	username := osUser.Username
+	username = osUser.Username
 	if runtime.GOOS == "windows" {
 		usernameParts := strings.Split(username, "\\")
 		username = usernameParts[len(usernameParts)-1]
 	}
-
-	return db.AuditLogModel{
-		Timestamp: time.Now(),
-		Username:  username,
-		Hostname:  nullString(hostname),
-		Referrer:  nullString(c.referer),
-		Action:    action,
-		Details:   details,
-	}, nil
+	return hostname, username, nil
 }
 
 // isExpired reports whether an expiry is still active at time now. A NULL/zero
@@ -810,11 +818,8 @@ func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, pub
 			Exec(ctx); err != nil {
 			return err
 		}
-		return c.writeAuditLog(ctx, tx, "link.create", client.AuditLogDetails{
-			{Key: "accountId", Value: strconv.Itoa(int(accountId))},
-			{Key: "publicKeyId", Value: strconv.Itoa(int(publicKeyId))},
-			{Key: "expiresAt", Value: auditTime(expiresAt)},
-		})
+		action, details := linkAudit(client.LinkChange{client.LinkCreate, accountId, publicKeyId, expiresAt})
+		return c.writeAuditLog(ctx, tx, action, details)
 	})
 	if err != nil {
 		return client.Link{}, err
@@ -907,11 +912,8 @@ func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, pub
 			return i18n.NewError("errors.client.link_not_found", accountId, publicKeyId)
 		}
 
-		return c.writeAuditLog(ctx, tx, "link.update", client.AuditLogDetails{
-			{Key: "accountId", Value: strconv.Itoa(int(accountId))},
-			{Key: "publicKeyId", Value: strconv.Itoa(int(publicKeyId))},
-			{Key: "expiresAt", Value: auditTime(expiresAt)},
-		})
+		action, details := linkAudit(client.LinkChange{client.LinkUpdate, accountId, publicKeyId, expiresAt})
+		return c.writeAuditLog(ctx, tx, action, details)
 	})
 	if err != nil {
 		return client.Link{}, err
@@ -939,10 +941,8 @@ func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, pub
 			return i18n.NewError("errors.client.link_not_found", accountId, publicKeyId)
 		}
 
-		return c.writeAuditLog(ctx, tx, "link.delete", client.AuditLogDetails{
-			{Key: "accountId", Value: strconv.Itoa(int(accountId))},
-			{Key: "publicKeyId", Value: strconv.Itoa(int(publicKeyId))},
-		})
+		action, details := linkAudit(client.LinkChange{client.LinkDelete, accountId, publicKeyId, time.Time{}})
+		return c.writeAuditLog(ctx, tx, action, details)
 	})
 }
 

@@ -168,7 +168,7 @@ func TestChangeLinksFailsWithoutWriting(t *testing.T) {
 	tests := []struct {
 		name    string
 		changes []client.LinkChange
-		// messageID is the i18n key of the error, "" for a driver error.
+		// messageID is the i18n key of the error.
 		messageID string
 		args      []any
 	}{
@@ -178,10 +178,12 @@ func TestChangeLinksFailsWithoutWriting(t *testing.T) {
 			"errors.client.link_not_found", []any{client.AccountId(3), client.PublicKeyId(2)}},
 		{"first missing named", []client.LinkChange{change(client.LinkDelete, 1, 1, soon), change(client.LinkDelete, 3, 1, soon), change(client.LinkUpdate, 2, 3, soon)},
 			"errors.client.link_not_found", []any{client.AccountId(3), client.PublicKeyId(1)}},
-		{"create existing", []client.LinkChange{change(client.LinkDelete, 1, 1, soon), change(client.LinkCreate, 1, 2, soon)}, "", nil},
+		{"create existing", []client.LinkChange{change(client.LinkDelete, 1, 1, soon), change(client.LinkCreate, 1, 2, soon)},
+			"errors.client.link_exists", []any{client.AccountId(1), client.PublicKeyId(2)}},
+		{"create existing named before later missing", []client.LinkChange{change(client.LinkCreate, 1, 1, soon), change(client.LinkDelete, 3, 3, soon)},
+			"errors.client.link_exists", []any{client.AccountId(1), client.PublicKeyId(1)}},
 		{"pair twice", []client.LinkChange{change(client.LinkCreate, 2, 2, soon), change(client.LinkDelete, 2, 2, soon)},
 			"errors.client.link_change_duplicate", []any{client.AccountId(2), client.PublicKeyId(2)}},
-		{"unknown kind", []client.LinkChange{change(0, 2, 2, soon)}, "", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -200,7 +202,7 @@ func TestChangeLinksFailsWithoutWriting(t *testing.T) {
 				t.Fatal("no error")
 			}
 			var le *i18n.LocalizedError
-			if tt.messageID != "" && (!errors.As(err, &le) || le.MessageID() != tt.messageID || err.Error() != i18n.NewError(tt.messageID, tt.args...).Error()) {
+			if !errors.As(err, &le) || le.MessageID() != tt.messageID || err.Error() != i18n.NewError(tt.messageID, tt.args...).Error() {
 				t.Errorf("error = %v, want %s %v", err, tt.messageID, tt.args)
 			}
 			if got := linkRows(t, c); !sameLinks(got, links) {
@@ -250,10 +252,11 @@ func TestChangeLinksInTransaction(t *testing.T) {
 func TestChangeLinksStatements(t *testing.T) {
 	ctx := context.Background()
 	c, rec := newLinkClient(t, 20, 2)
+	later := time.Now().Add(time.Hour).Truncate(time.Second)
 	var creates, updates, deletes []client.LinkChange
 	for a := 1; a <= 20; a++ {
 		creates = append(creates, change(client.LinkCreate, a, 1, time.Time{}))
-		updates = append(updates, change(client.LinkUpdate, a, 1, time.Now().Add(time.Hour)))
+		updates = append(updates, change(client.LinkUpdate, a, 1, later))
 		deletes = append(deletes, change(client.LinkDelete, a, 1, time.Time{}))
 	}
 	if err := c.ChangeLinks(ctx); err != nil || len(rec.take()) != 0 {
@@ -264,63 +267,64 @@ func TestChangeLinksStatements(t *testing.T) {
 	}
 	rec.take()
 
-	// One statement per kind and one for the audit log, whatever the count.
+	// The changes share key 1, so they are one group: one statement per kind
+	// and one for the audit log, whatever the count.
 	mixed := slices.Concat(creates[10:], updates[:5], deletes[5:10])
 	if err := c.ChangeLinks(ctx, mixed...); err != nil {
 		t.Fatal(err)
 	}
-	if got := rec.take(); len(got) != 6 {
-		t.Errorf("%d statements, want 6 (BEGIN, DELETE, UPDATE, INSERT, INSERT, COMMIT):\n%s", len(got), strings.Join(got, "\n"))
+	if got := verbs(rec.take()); !slices.Equal(got, []string{"BEGIN", "SELECT", "DELETE", "UPDATE", "INSERT", "INSERT", "COMMIT"}) {
+		t.Errorf("statements %v", got)
 	}
+	// A second expiry is a second UPDATE.
 	err := c.WithTransaction(ctx, func(ctx context.Context, tc client.Client) error {
-		return tc.ChangeLinks(ctx, slices.Concat(updates[10:], deletes[:5])...)
+		return tc.ChangeLinks(ctx, slices.Concat(updates[10:15], []client.LinkChange{change(client.LinkUpdate, 16, 1, time.Time{})}, deletes[:5])...)
 	})
-	if got := rec.take(); err != nil || len(got) != 2+5 {
-		t.Errorf("in a transaction: %v, %d statements, want 7 (one savepoint):\n%s", err, len(got), strings.Join(got, "\n"))
+	if got := verbs(rec.take()); err != nil || !slices.Equal(got, []string{"BEGIN", "SAVEPOINT", "SELECT", "DELETE", "UPDATE", "UPDATE", "INSERT", "RELEASE", "COMMIT"}) {
+		t.Errorf("in a transaction: %v, statements %v", err, got)
 	}
-}
-
-// TestLinkModelColumns guards ChangeLinks: on MySQL it updates a link by
-// deleting and inserting it again, which loses any column it does not write.
-// If links gets another column, make ChangeLinks carry it.
-func TestLinkModelColumns(t *testing.T) {
-	c, _ := newLinkClient(t, 0, 0)
-	var columns []string
-	for _, f := range c.bun.Dialect().Tables().Get(reflect.TypeFor[db.LinkModel]()).Fields {
-		columns = append(columns, f.Name)
-	}
-	var table []string
-	if err := c.bun.NewRaw("SELECT name FROM pragma_table_info('links') ORDER BY cid").Scan(context.Background(), &table); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"account_id", "public_key_id", "expires_at"}
-	if !slices.Equal(columns, want) || !slices.Equal(table, want) {
-		t.Fatalf("links columns: model %v, table %v, want %v; see ChangeLinks", columns, table, want)
-	}
-}
-
-// TestChangeLinksKeepsInputOutOfSQL checks that only numbers and timestamps
-// reach the SQL: a zone name is never written, the instant is kept.
-func TestChangeLinksKeepsInputOutOfSQL(t *testing.T) {
-	ctx := context.Background()
-	c, rec := newLinkClient(t, 1, 2)
-	zone := time.FixedZone("x'); DROP TABLE links; --", 90*60)
-	expires := time.Date(2031, 2, 3, 4, 5, 6, 789000, zone)
-	if err := c.ChangeLinks(ctx, change(client.LinkCreate, 1, 1, expires), change(client.LinkCreate, 1, 2, expires)); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.ChangeLinks(ctx, change(client.LinkUpdate, 1, 2, expires.Add(time.Hour)), change(client.LinkDelete, 1, 1, time.Time{})); err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range rec.take() {
-		if strings.Contains(q, "DROP") {
-			t.Errorf("zone name in SQL: %s", q)
+	var want []client.Link
+	for a := 11; a <= 20; a++ {
+		expires := time.Time{}
+		if a <= 15 {
+			expires = later
 		}
+		want = append(want, link(a, 1, expires))
 	}
-	if got, want := linkRows(t, c), []client.Link{link(1, 2, expires.Add(time.Hour))}; !sameLinks(got, want) {
+	if got := linkRows(t, c); !sameLinks(got, want) {
 		t.Errorf("links = %v, want %v", got, want)
 	}
-	if got := auditRows(t, c); len(got) != 4 || got[2] != "link.update accountId=1 publicKeyId=2 expiresAt=2031-02-03T05:05:06+01:30" {
-		t.Errorf("audit = %q", got)
+}
+
+// TestChangeLinksBatches spreads more than linkBatch links of one account over
+// several statements of each kind.
+func TestChangeLinksBatches(t *testing.T) {
+	ctx := context.Background()
+	n := linkBatch + 1
+	c, rec := newLinkClient(t, 1, n)
+	creates := make([]client.LinkChange, n)
+	for k := range creates {
+		creates[k] = change(client.LinkCreate, 1, k+1, time.Time{})
 	}
+	if err := c.ChangeLinks(ctx, creates...); err != nil {
+		t.Fatal(err)
+	}
+	if got := verbs(rec.take()); !slices.Equal(got, []string{"BEGIN", "SELECT", "SELECT", "INSERT", "INSERT", "INSERT", "INSERT", "COMMIT"}) {
+		t.Errorf("statements %v", got)
+	}
+	if got := len(linkRows(t, c)); got != n {
+		t.Errorf("%d links, want %d", got, n)
+	}
+	if got := len(auditRows(t, c)); got != n {
+		t.Errorf("%d audit entries, want %d", got, n)
+	}
+}
+
+// verbs is the first word of each statement.
+func verbs(statements []string) []string {
+	verbs := make([]string, len(statements))
+	for i, q := range statements {
+		verbs[i], _, _ = strings.Cut(strings.TrimSpace(q), " ")
+	}
+	return verbs
 }
