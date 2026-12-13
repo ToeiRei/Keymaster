@@ -179,17 +179,22 @@ func syncLinks(ctx context.Context, cl client.Client, key client.PublicKeyId, ol
 	for i, l := range old {
 		had[i] = accountChip{l.AccountId, "", l.ExpiresAt}
 	}
-	return links.Sync(had, want, links.Changes[client.AccountId]{
-		Create: func(a client.AccountId, expires time.Time) error {
-			_, err := cl.CreateLink(ctx, a, key, expires)
-			return err
-		},
-		Update: func(a client.AccountId, expires time.Time) error {
-			_, err := cl.UpdateLink(ctx, a, key, expires)
-			return err
-		},
-		Delete: func(a client.AccountId) error { return cl.DeleteLink(ctx, a, key) },
+	var changes []client.LinkChange
+	collect := func(kind client.LinkChangeKind) func(client.AccountId, time.Time) error {
+		return func(a client.AccountId, expires time.Time) error {
+			changes = append(changes, client.LinkChange{kind, a, key, expires})
+			return nil
+		}
+	}
+	err := links.Sync(had, want, links.Changes[client.AccountId]{
+		Create: collect(client.LinkCreate),
+		Update: collect(client.LinkUpdate),
+		Delete: func(a client.AccountId) error { return collect(client.LinkDelete)(a, time.Time{}) },
 	})
+	if err != nil || len(changes) == 0 {
+		return err
+	}
+	return cl.ChangeLinks(ctx, changes...)
 }
 
 // openAccounts edits the links of r on a checkbox page.
@@ -212,19 +217,17 @@ func (k *store) openAccounts(c *kit.Ctx, r record) tea.Cmd {
 		return options, nil
 	}
 	apply := func(ctx context.Context, add, remove []int) error {
-		return k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-			for _, id := range add {
-				if _, err := cl.CreateLink(ctx, client.AccountId(id), pk.Id, time.Time{}); err != nil {
-					return err
-				}
-			}
-			for _, id := range remove {
-				if err := cl.DeleteLink(ctx, client.AccountId(id), pk.Id); err != nil {
-					return err
-				}
-			}
+		var changes []client.LinkChange
+		for _, id := range add {
+			changes = append(changes, client.LinkChange{client.LinkCreate, client.AccountId(id), pk.Id, time.Time{}})
+		}
+		for _, id := range remove {
+			changes = append(changes, client.LinkChange{client.LinkDelete, client.AccountId(id), pk.Id, time.Time{}})
+		}
+		if len(changes) == 0 {
 			return nil
-		})
+		}
+		return k.cl.ChangeLinks(ctx, changes...)
 	}
 	return links.Open(c, i18n.Text("link_select.accounts_title", pk.Comment), i18n.Text("link_select.accounts_intro"),
 		i18n.Text("public_key.no_accounts"), load, apply, func() tea.Cmd { return crud.Reload(c) })
