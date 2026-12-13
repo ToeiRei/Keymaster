@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -30,7 +31,13 @@ type canceledError struct{ error }
 func (e canceledError) Unwrap() error        { return e.error }
 func (e canceledError) Is(target error) bool { return target == context.Canceled }
 
-var errLockReleased = canceledError{errors.New("database lock released")}
+var (
+	errLockReleased = canceledError{errors.New("database lock released")}
+	errClosing      = canceledError{errors.New("database is closing")}
+)
+
+// txGrace is how long release waits for open transactions to finish.
+var txGrace = 10 * time.Second
 
 // lockTTL is how long the lock outlives its last keep-alive, so the lock of
 // a crashed client frees itself.
@@ -65,21 +72,22 @@ func dbNowMs(bunDB *bun.DB) (bun.Safe, error) {
 }
 
 // acquireLock takes the database-wide lock or fails with [ErrLocked]. The
-// lock is kept alive until release; lock is cancelled with [ErrLockLost] when
-// it is lost, and when it is released. release deletes the lock and reports
-// whether it was lost in between.
-func acquireLock(ctx context.Context, bunDB *bun.DB) (lock context.Context, release func(context.Context) error, err error) {
+// lock is kept alive until release; hook.lock is cancelled with [ErrLockLost]
+// when it is lost, and when it is released. release stops new transactions,
+// waits up to txGrace for the open ones, deletes the lock and reports whether
+// it was lost in between.
+func acquireLock(ctx context.Context, bunDB *bun.DB) (hook lockHook, release func(context.Context) error, err error) {
 	now, err := dbNowMs(bunDB)
 	if err != nil {
-		return nil, nil, err
+		return lockHook{}, nil, err
 	}
 	if _, err := bunDB.NewCreateTable().Model((*lockRow)(nil)).IfNotExists().Exec(ctx); err != nil {
-		return nil, nil, fmt.Errorf("creating lock table: %w", err)
+		return lockHook{}, nil, fmt.Errorf("creating lock table: %w", err)
 	}
 
 	if _, err := bunDB.NewDelete().Table(lockTable).
 		Where("expires_at < ?", now).Exec(ctx); err != nil {
-		return nil, nil, fmt.Errorf("clearing expired lock: %w", err)
+		return lockHook{}, nil, fmt.Errorf("clearing expired lock: %w", err)
 	}
 	token := rand.Text()
 	start := time.Now()
@@ -89,10 +97,10 @@ func acquireLock(ctx context.Context, bunDB *bun.DB) (lock context.Context, rele
 		var leftMs int64
 		if bunDB.NewSelect().Table(lockTable).ColumnExpr("expires_at - ?", now).
 			Where("id = 1").Scan(ctx, &leftMs) != nil {
-			return nil, nil, fmt.Errorf("taking lock: %w", err)
+			return lockHook{}, nil, fmt.Errorf("taking lock: %w", err)
 		}
 		left := max(time.Duration(leftMs)*time.Millisecond, 0).Round(time.Second)
-		return nil, nil, fmt.Errorf("%w; its lock expires in %s unless it is still running", ErrLocked, left)
+		return lockHook{}, nil, fmt.Errorf("%w; its lock expires in %s unless it is still running", ErrLocked, left)
 	}
 
 	lock, lose := context.WithCancelCause(context.WithoutCancel(ctx))
@@ -102,7 +110,18 @@ func acquireLock(ctx context.Context, bunDB *bun.DB) (lock context.Context, rele
 		defer close(done)
 		keepLock(keepCtx, lose, bunDB, now, token, start)
 	}()
-	return lock, func(ctx context.Context) error {
+	closing, closeNew := context.WithCancelCause(context.WithoutCancel(ctx))
+	txs := &txTracker{idle: make(chan struct{})}
+	return lockHook{lock, closing, txs}, func(ctx context.Context) error {
+		// let open transactions finish while the lock is still kept alive
+		closeNew(errClosing)
+		grace := time.NewTimer(txGrace)
+		defer grace.Stop()
+		select {
+		case <-txs.close():
+		case <-ctx.Done():
+		case <-grace.C:
+		}
 		stop()
 		// wait for an extension in flight, or it finds the row gone
 		<-done
@@ -174,9 +193,53 @@ func TxErr(lock context.Context, err error) error {
 	return err
 }
 
+// txTracker counts open transactions until close stops new ones.
+type txTracker struct {
+	mu     sync.Mutex
+	n      int
+	closed bool
+	idle   chan struct{}
+}
+
+func (t *txTracker) begin() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return false
+	}
+	t.n++
+	return true
+}
+
+func (t *txTracker) end() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.n--
+	if t.closed && t.n == 0 {
+		close(t.idle)
+	}
+}
+
+// close stops new transactions; the channel closes once the open ones ended.
+func (t *txTracker) close() <-chan struct{} {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.closed {
+		t.closed = true
+		if t.n == 0 {
+			close(t.idle)
+		}
+	}
+	return t.idle
+}
+
 // lockHook fails every query once the lock is lost, and ties each
-// transaction to the lock, so that it rolls back and cannot commit.
-type lockHook struct{ lock context.Context }
+// transaction to the lock, so that it rolls back and cannot commit. Once
+// closing ends, only open transactions go on.
+type lockHook struct {
+	lock, closing context.Context
+	txs           *txTracker
+}
 
 // lockHook implements [bun.QueryHook]
 var _ bun.QueryHook = lockHook{}
@@ -216,13 +279,28 @@ func (h lockHook) BeforeQuery(ctx context.Context, event *bun.QueryEvent) contex
 		return lockedCtx{h.lock}
 	}
 	if event.QueryTemplate != "BEGIN" {
+		if h.closing.Err() != nil {
+			return lockedCtx{h.closing}
+		}
 		return ctx
 	}
-	txCtx, cancel := context.WithCancelCause(ctx)
+	if ctx.Err() != nil {
+		return ctx
+	}
+	if !h.txs.begin() {
+		return lockedCtx{h.closing}
+	}
+	// only the lock ends a transaction early: a cancelled caller stops
+	// between transactions
+	txCtx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
 	stop := context.AfterFunc(h.lock, func() { cancel(context.Cause(h.lock)) })
+	var once sync.Once
 	return context.WithValue(lockedCtx{txCtx}, lockTxKey{}, &lockTx{h.lock, func() {
-		stop()
-		cancel(nil)
+		once.Do(func() {
+			stop()
+			cancel(nil)
+			h.txs.end()
+		})
 	}})
 }
 

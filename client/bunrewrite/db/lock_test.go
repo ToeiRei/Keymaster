@@ -208,17 +208,114 @@ func TestLock_UnextendableLockExpires(t *testing.T) {
 	}
 }
 
-func TestLock_ReleaseStopsTx(t *testing.T) {
+func setTxGrace(t *testing.T, grace time.Duration) {
+	old := txGrace
+	txGrace = grace
+	t.Cleanup(func() { txGrace = old })
+}
+
+func TestLock_ReleaseWaitsForTx(t *testing.T) {
+	ctx := context.Background()
+	bunDB, _, closeDB := openWithTable(t)
+	began := make(chan struct{})
+	txErr := make(chan error, 1)
+	go func() {
+		txErr <- bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			close(began)
+			time.Sleep(300 * time.Millisecond)
+			_, err := tx.ExecContext(ctx, "INSERT INTO t VALUES (1)")
+			return err
+		})
+	}()
+	<-began
+	if err := closeDB(ctx); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	select {
+	case err := <-txErr:
+		if err != nil {
+			t.Fatalf("tx open while closing: %v", err)
+		}
+	default:
+		t.Fatal("close returned before the open tx ended")
+	}
+}
+
+func TestLock_NoTxAfterClosing(t *testing.T) {
+	ctx := context.Background()
+	bunDB, _, closeDB := openWithTable(t)
+	began, end := make(chan struct{}), make(chan struct{})
+	txErr := make(chan error, 1)
+	go func() {
+		txErr <- bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			close(began)
+			<-end
+			return nil
+		})
+	}()
+	<-began
+	closeErr := make(chan error, 1)
+	go func() { closeErr <- closeDB(ctx) }()
+
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		err := bunDB.RunInTx(ctx, nil, func(context.Context, bun.Tx) error { return nil })
+		if errors.Is(err, errClosing) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("new tx while closing: got %v, want errClosing", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := bunDB.ExecContext(ctx, "INSERT INTO t VALUES (1)"); !errors.Is(err, errClosing) {
+		t.Fatalf("statement while closing: got %v, want errClosing", err)
+	}
+	close(end)
+	if err := <-txErr; err != nil {
+		t.Fatalf("open tx: %v", err)
+	}
+	if err := <-closeErr; err != nil {
+		t.Fatalf("close: %v", err)
+	}
+}
+
+func TestLock_ReleaseGraceRollsBack(t *testing.T) {
+	setTxGrace(t, 300*time.Millisecond)
 	ctx := context.Background()
 	bunDB, lock, closeDB := openWithTable(t)
 	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		start := time.Now()
 		if err := closeDB(context.Background()); err != nil {
 			t.Errorf("close: %v", err)
+		}
+		if d := time.Since(start); d < txGrace {
+			t.Errorf("close returned after %s, before the grace of %s", d, txGrace)
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO t VALUES (1)"); !errors.Is(err, errLockReleased) {
+			t.Errorf("insert after release: got %v, want errLockReleased", err)
 		}
 		return nil
 	})
 	if err := TxErr(lock, err); !errors.Is(err, errLockReleased) {
 		t.Fatalf("commit after release: got %v, want errLockReleased", err)
+	}
+}
+
+func TestLock_CallerCancelDoesNotAbortTx(t *testing.T) {
+	bunDB, _, closeDB := openWithTable(t)
+	defer func() { _ = closeDB(context.Background()) }()
+	ctx, cancel := context.WithCancel(context.Background())
+	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		cancel()
+		_, err := tx.ExecContext(ctx, "INSERT INTO t VALUES (1)")
+		return err
+	})
+	if err != nil {
+		t.Fatalf("tx with a cancelled caller: %v", err)
+	}
+	err = bunDB.RunInTx(ctx, nil, func(context.Context, bun.Tx) error { return nil })
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("tx begun cancelled: got %v, want context.Canceled", err)
 	}
 }
 

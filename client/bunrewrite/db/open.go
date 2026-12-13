@@ -64,7 +64,7 @@ func Open(ctx context.Context, dbType, dsn string) (bunDB *bun.DB, lock context.
 	}
 
 	bunDB = bun.NewDB(conn, dialect)
-	lock, release, err := acquireLock(ctx, bunDB)
+	hook, release, err := acquireLock(ctx, bunDB)
 	if err != nil {
 		return nil, nil, nil, errors.Join(err, bunDB.Close())
 	}
@@ -73,7 +73,7 @@ func Open(ctx context.Context, dbType, dsn string) (bunDB *bun.DB, lock context.
 	}
 	// the lock's own statements stay on the unhooked bunDB; the migrations run
 	// through the hook, except the frozen legacy runner on conn
-	bunDB = bunDB.WithQueryHook(lockHook{lock})
+	bunDB = bunDB.WithQueryHook(hook)
 
 	// register the links junction so account<->public_key m2m relations resolve
 	bunDB.RegisterModel((*LinkModel)(nil))
@@ -82,7 +82,7 @@ func Open(ctx context.Context, dbType, dsn string) (bunDB *bun.DB, lock context.
 		return nil, nil, nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, closeDB(ctx)))
 	}
 
-	return bunDB, lock, closeDB, nil
+	return bunDB, hook.lock, closeDB, nil
 }
 
 // resolveDriver maps a configured database type to its database/sql driver name
