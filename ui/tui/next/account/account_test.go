@@ -111,9 +111,15 @@ func (f *fake) client() client.Client {
 			return client.Account{Username: "root", Host: "gamma", Port: 22}, nil
 		},
 		CancelOnboarding: func(id client.OnboardingId) { f.record("cancel onboarding %d", id) },
+		// like the client: install, hand the key over, then deactivate or
+		// remove the key again
 		CreateAccountTransfer: func(_ context.Context, _ client.UserRequester, _ chan<- client.ProgressAccount, _ client.AccountId, _ time.Duration, w io.Writer) error {
-			_, err := io.WriteString(w, "PRIVATE-KEY")
-			return err
+			if _, err := io.WriteString(w, "PRIVATE-KEY"); err != nil {
+				f.record("abort")
+				return err
+			}
+			f.record("deactivate")
+			return nil
 		},
 	}))
 	return cl
@@ -220,24 +226,6 @@ func TestOnboardBackCancelsSession(t *testing.T) {
 	}
 }
 
-// tempDir points os.CreateTemp at a fresh directory.
-func tempDir(t *testing.T) string {
-	dir := t.TempDir()
-	for _, env := range []string{"TMPDIR", "TMP", "TEMP"} {
-		t.Setenv(env, dir)
-	}
-	return dir
-}
-
-func spooled(t *testing.T, dir string) []string {
-	t.Helper()
-	files, err := filepath.Glob(filepath.Join(dir, "keymaster-transfer-1-*.key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return files
-}
-
 func startTransfer(t *testing.T, f *fake) *kittest.Harness {
 	t.Helper()
 	h := start(t, f)
@@ -245,53 +233,73 @@ func startTransfer(t *testing.T, f *fake) *kittest.Harness {
 	h.Press("right")
 	h.Press("enter") // prepare transfer
 	h.Settle()
-	if s := screen(h); !strings.Contains(s, "PRIVATE-KEY") {
-		t.Fatalf("key not shown:\n%s", s)
+	if s := screen(h); !strings.Contains(s, "PRIVATE-KEY") || !strings.Contains(s, "deactivated only when") {
+		t.Fatalf("key not offered:\n%s", s)
 	}
 	return h
 }
 
-func TestTransferKeepsKeyInTempFileUntilClosed(t *testing.T) {
-	dir := tempDir(t)
+func TestTransferDeactivatesOnlyAfterKeyTaken(t *testing.T) {
 	f := oneAccount()
 	h := startTransfer(t, f)
-	files := spooled(t, dir)
-	if len(files) != 1 {
-		t.Fatalf("temporary key files %v", files)
+	h.Press("enter") // copy key
+	h.Settle()
+	if f.copied != "PRIVATE-KEY" || len(f.calls()) != 0 {
+		t.Fatalf("copied %q, calls %v", f.copied, f.calls())
 	}
-	if data, _ := os.ReadFile(files[0]); string(data) != "PRIVATE-KEY" {
-		t.Fatalf("temporary file holds %q", data)
+	if s := screen(h); !strings.Contains(s, "Private key copied") {
+		t.Fatalf("copy not confirmed, offer gone:\n%s", s)
 	}
-	if s := screen(h); !strings.Contains(s, "keymaster-transfer-1-") {
-		t.Fatalf("temporary file not named:\n%s", s)
+	press(h, "right", 2)
+	h.Press("enter") // done
+	h.Settle()
+	if got := f.calls(); !slices.Equal(got, []string{"deactivate"}) {
+		t.Fatalf("calls %v", got)
 	}
-	h.Press("c")
-	if f.copied != "PRIVATE-KEY" {
-		t.Fatalf("copied %q", f.copied)
-	}
-	h.Press("enter") // close the copied message
-	h.Press("esc")   // close the key: copied, so no question
-	if files := spooled(t, dir); len(files) != 0 {
-		t.Fatalf("temporary file left: %v", files)
+	if s := screen(h); !strings.Contains(s, "is deactivated") {
+		t.Fatalf("no confirmation:\n%s", s)
 	}
 }
 
-func TestTransferAsksBeforeDroppingUnsavedKey(t *testing.T) {
-	dir := tempDir(t)
-	h := startTransfer(t, oneAccount())
-	h.Press("esc")
+func TestTransferSavesKeyToFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "transfer.key")
+	f := oneAccount()
+	h := startTransfer(t, f)
+	h.Press("right")
+	h.Press("enter") // save
+	h.Settle()
+	h.Type(path)
+	h.Press("ctrl+s")
+	h.Settle()
+	if data, err := os.ReadFile(path); err != nil || string(data) != "PRIVATE-KEY" {
+		t.Fatalf("saved %q, %v", data, err)
+	}
+	press(h, "right", 2)
+	h.Press("enter") // done: saved, so no question
+	h.Settle()
+	if got := f.calls(); !slices.Equal(got, []string{"deactivate"}) {
+		t.Fatalf("calls %v", got)
+	}
+}
+
+func TestTransferCancelKeepsAccountActive(t *testing.T) {
+	f := oneAccount()
+	h := startTransfer(t, f)
+	press(h, "right", 2)
+	h.Press("enter") // done without the key
+	h.Settle()
 	if s := screen(h); !strings.Contains(s, "neither copied nor saved") {
 		t.Fatalf("no question:\n%s", s)
 	}
-	h.Press("enter") // cancel keeps the key
-	if s := screen(h); !strings.Contains(s, "PRIVATE-KEY") || len(spooled(t, dir)) != 1 {
-		t.Fatalf("key dropped on cancel:\n%s", s)
+	h.Press("enter") // back
+	h.Settle()
+	h.Press("esc") // cancel the transfer
+	h.Settle()
+	if got := f.calls(); !slices.Equal(got, []string{"abort"}) {
+		t.Fatalf("calls %v", got)
 	}
-	h.Press("esc")
-	h.Press("right")
-	h.Press("enter") // delete key
-	if s := screen(h); strings.Contains(s, "PRIVATE-KEY") || len(spooled(t, dir)) != 0 {
-		t.Fatalf("key kept after delete:\n%s", s)
+	if s := screen(h); !strings.Contains(s, "account stays active") {
+		t.Fatalf("no notice:\n%s", s)
 	}
 }
 

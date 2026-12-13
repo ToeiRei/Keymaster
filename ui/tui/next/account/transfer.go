@@ -4,24 +4,23 @@
 package account
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 
-	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/run"
 )
+
+// errRefused is the handover's answer when the user does not take the key.
+var errRefused = errors.New("transfer key not taken")
 
 // confirmTransfer asks before handing an account to another instance: a
 // temporary key is installed and the account deactivated.
@@ -34,151 +33,90 @@ func (s *store) confirmTransfer(c *kit.Ctx, r record) tea.Cmd {
 	return nil
 }
 
-// spool receives the transfer key: in memory, and synced to a temporary file
-// before the client deactivates the account, so a crash cannot lose it.
-type spool struct {
-	file *os.File
-	key  bytes.Buffer
-}
-
-func newSpool(a client.Account) (*spool, error) {
-	f, err := os.CreateTemp("", fmt.Sprintf("keymaster-transfer-%d-*.key", a.Id))
-	if err != nil {
-		return nil, err
-	}
-	return &spool{file: f}, nil
-}
-
-func (sp *spool) Write(p []byte) (int, error) {
-	if _, err := sp.file.Write(p); err != nil {
-		return 0, err
-	}
-	if err := sp.file.Sync(); err != nil {
-		return 0, err
-	}
-	return sp.key.Write(p)
-}
-
-func (sp *spool) path() string { return sp.file.Name() }
-
-// discard wipes the key and deletes the temporary file.
-func (sp *spool) discard() error {
-	clear(sp.key.Bytes())
-	_ = sp.file.Close()
-	return os.Remove(sp.path())
-}
-
 func (s *store) transfer(c *kit.Ctx, a client.Account) tea.Cmd {
-	sp, err := newSpool(a)
-	if err != nil {
-		message.Open(c, message.Error, i18n.Text("account.transfer.spool_failed", err), nil)
-		return nil
-	}
 	op := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) error {
-		return s.cl.CreateAccountTransfer(ctx, ur, pc, a.Id, client.DefaultTransferTTL, sp)
+		h := &handover{ur, a, s.copy}
+		return s.cl.CreateAccountTransfer(ctx, ur, pc, a.Id, client.DefaultTransferTTL, h)
 	}
 	run.OpenSingle(c, i18n.Text("account.transfer.running", a.String()), a.String(), op, func(res run.Result) tea.Cmd {
 		switch {
+		case errors.Is(res.Err, errRefused):
+			message.Open(c, message.Warning, i18n.Text("account.transfer.refused"), nil)
 		case res.Cancelled:
-			discard(c, sp)
 			message.Open(c, message.Warning, i18n.Text("deploy.op_cancelled"), nil)
 		case res.Err != nil:
-			discard(c, sp)
 			message.Open(c, message.Error, i18n.Text("account.transfer.failed", res.Err), nil)
 		default:
-			_ = sp.file.Close()
-			s.showTransferKey(c, a, sp)
+			message.Open(c, message.Success, i18n.Text("account.transfer.done", a.String()), nil)
 		}
 		return changed(c)
 	})
 	return nil
 }
 
-// discard drops the key; a temporary file that stays is reported.
-func discard(c *kit.Ctx, sp *spool) {
-	if err := sp.discard(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		message.Open(c, message.Error, i18n.Text("account.transfer.discard_failed", sp.path(), err), nil)
-	}
+// handover is where the client writes the transfer key, after installing it
+// and before deactivating the account. It holds the transfer until the user
+// has taken the key; refusing it makes the client remove the key again.
+type handover struct {
+	ur      client.UserRequester
+	account client.Account
+	copy    func(string) error
 }
 
-// showTransferKey shows the key until the user closes it. Closing without
-// having copied or saved it asks first; then the key and its temporary file
-// are gone.
-func (s *store) showTransferKey(c *kit.Ctx, a client.Account, sp *spool) {
-	kept := false
-	copyKey := key.NewBinding(key.WithKeys("c"), key.WithHelp("c", i18n.T("account.transfer.copy")))
-	copyPressed := func(c *kit.Ctx) tea.Cmd {
-		if err := s.copy(sp.key.String()); err != nil {
-			message.Open(c, message.Error, i18n.Text("account.transfer.copy_failed", err), nil)
-			return nil
+func (h *handover) Write(p []byte) (int, error) {
+	if err := h.offer(string(p)); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// offer shows the key until the user is done with it; copying or saving
+// does not end it, so both can be done.
+func (h *handover) offer(key string) error {
+	actions := []fmt.Stringer{
+		i18n.Text("account.transfer.copy"),
+		i18n.Text("account.transfer.save"),
+		i18n.Text("account.transfer.btn_done"),
+	}
+	status, kept := "", false
+	for {
+		prompt := i18n.T("account.transfer.handover", h.account.String(), key)
+		if status != "" {
+			prompt += "\n\n" + status
 		}
-		kept = true
-		message.Open(c, message.Info, i18n.Text("account.transfer.copied"), nil)
-		return nil
-	}
-	savePressed := func(c *kit.Ctx) tea.Cmd {
-		saveTransferKey(c, sp.key.Bytes(), func() { kept = true })
-		return nil
-	}
-	f := form.New[struct{}](
-		form.NewLabel(i18n.Text("account.transfer.key", a.String(), sp.key.String())),
-		form.NewLabel(i18n.Text("account.transfer.spooled", sp.path())),
-		form.Row(
-			form.NewButton(i18n.Text("account.transfer.copy"), copyPressed, copyKey),
-			form.NewButton(i18n.Text("account.transfer.save"), savePressed),
-			form.NewButton(i18n.Text("popup.ok"), form.Do(form.Submit), keys.Close()),
-		),
-	)
-	f.WindowTitle(i18n.Text("account.btn_transfer")).
-		OnSubmit(func(fc *kit.Ctx, _ struct{}, _ error) tea.Cmd {
-			closeKey := func() tea.Cmd {
-				fc.Close()
-				discard(c, sp)
+		switch h.ur.RequestChoice(i18n.RawText(prompt), actions) {
+		case 0:
+			if err := h.copy(key); err != nil {
+				status = i18n.T("account.transfer.copy_failed", err)
+			} else {
+				status, kept = i18n.T("account.transfer.copied"), true
+			}
+		case 1:
+			path := strings.TrimSpace(h.ur.RequestText(i18n.Text("account.transfer.path")))
+			if path == "" {
+				continue
+			}
+			if err := writeKeyFile(path, []byte(key)); err != nil {
+				status = i18n.T("account.transfer.save_failed", err)
+			} else {
+				status, kept = i18n.T("account.transfer.saved", path), true
+			}
+		case 2:
+			if kept || h.deactivateAnyway() {
 				return nil
 			}
-			if kept {
-				return closeKey()
-			}
-			choice.Open(fc, i18n.Text("account.transfer.close_unsaved"),
-				keep(),
-				choice.Choice{Label: i18n.Text("account.transfer.btn_discard"), Do: closeKey},
-			)
-			return nil
-		})
-	c.Open(f)
+		default:
+			return errRefused
+		}
+	}
 }
 
-type keyPath struct {
-	Path string `form:"path"`
-}
-
-// saveTransferKey asks for a path and writes the key there; saved runs
-// after it was written.
-func saveTransferKey(c *kit.Ctx, privateKey []byte, saved func()) {
-	f := form.New[keyPath](
-		form.NewText("path", i18n.Text("account.transfer.path")).Required(),
-		form.Row(
-			form.NewButton(i18n.Text("crud.btn_cancel"), form.Do(form.Cancel), keys.Cancel()),
-			form.NewButton(i18n.Text("crud.btn_save"), form.Do(form.Submit), keys.Save()),
-		),
-	)
-	f.Compact().
-		OnCancel(func(fc *kit.Ctx) tea.Cmd { fc.Close(); return nil }).
-		OnSubmit(func(fc *kit.Ctx, in keyPath, err error) tea.Cmd {
-			path := strings.TrimSpace(in.Path)
-			if err == nil {
-				err = writeKeyFile(path, privateKey)
-			}
-			if err != nil {
-				message.Open(fc, message.Error, i18n.Text("account.transfer.save_failed", err), nil)
-				return nil
-			}
-			saved()
-			fc.Close()
-			message.Open(c, message.Success, i18n.Text("account.transfer.saved", path), nil)
-			return nil
-		})
-	c.Open(f)
+func (h *handover) deactivateAnyway() bool {
+	answer := h.ur.RequestChoice(i18n.Text("account.transfer.close_unsaved"), []fmt.Stringer{
+		i18n.Text("onboarding.btn_back"),
+		i18n.Text("account.transfer.btn_deactivate"),
+	})
+	return answer == 1
 }
 
 // writeKeyFile writes a new file readable by the owner only; it never
