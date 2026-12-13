@@ -33,12 +33,17 @@ var errLinkMissing = errors.New("link to change is missing")
 // replays the changes one by one, as separate calls would run, and returns
 // the error of the first failing one. If the data changed in between and the
 // replay succeeds, its result stands.
-func (c *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) error {
+func (c *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) (err error) {
+	ctx, release, err := c.beginOperation(ctx, false)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, release()) }()
 	if err := client.CheckLinkChanges(changes); err != nil || len(changes) == 0 {
 		return err
 	}
 
-	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err = c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		return c.writeLinkChanges(ctx, tx, changes)
 	})
 	if err == nil {
