@@ -157,15 +157,16 @@ type Client interface {
 	CreateAccountTransfer(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, ttl time.Duration, w io.Writer) error
 
 	// ExportData writes a JSON snapshot of all public keys, accounts (including
-	// their connector secrets, so protect the output) and links to w. The audit
-	// log is not part of it.
-	ExportData(ctx context.Context, w io.Writer) error
+	// their connector secrets, so protect the output) and links to w; opts
+	// add the audit log.
+	ExportData(ctx context.Context, w io.Writer, opts ExportOptions) error
 
 	// ImportData restores a snapshot written by ExportData. Without full it only
 	// adds what does not exist yet (keys by algorithm and data, accounts by user
-	// and host, links by pair) and keeps the current data. With full it first wipes all
-	// keys, accounts and links and restores the snapshot with its ids. Either
-	// way it is applied in one transaction.
+	// and host, links by pair) and keeps the current data and audit log. With
+	// full it first wipes all keys, accounts and links and restores the
+	// snapshot with its ids; a snapshot with an audit log replaces the audit
+	// log too. Either way it is applied in one transaction.
 	ImportData(ctx context.Context, r io.Reader, full bool) error
 
 	// MaintainDatabase runs the database engine's housekeeping (e.g. VACUUM).
@@ -213,6 +214,18 @@ type Link struct {
 }
 
 type AuditLogId id
+
+// ExportOptions chooses what ExportData writes besides keys, accounts and
+// links.
+type ExportOptions struct {
+	// Audit includes the audit log, trimmed by the fields below.
+	Audit bool
+	// AuditSince leaves out entries older than it; zero keeps all.
+	AuditSince time.Time
+	// AuditMax keeps only the newest that many entries; 0 keeps all.
+	AuditMax int
+}
+
 type AuditLog struct {
 	Id        AuditLogId
 	Timestamp time.Time

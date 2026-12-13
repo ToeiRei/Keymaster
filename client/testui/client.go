@@ -801,7 +801,7 @@ func (c *Client) CreateAccountTransfer(ctx context.Context, userRequester client
 	return errors.New("client.CreateAccountTransfer not implemented")
 }
 
-func (c *Client) ExportData(ctx context.Context, w io.Writer) error {
+func (c *Client) ExportData(ctx context.Context, w io.Writer, opts client.ExportOptions) error {
 	return errors.New("client.ExportData not implemented")
 }
 
