@@ -77,7 +77,7 @@ func TestExportImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
-	key, err := src.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 alice", "alice", "rack 1", false, time.Time{})
+	key, err := src.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8 alice", "alice", "rack 1", false, time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -315,8 +315,8 @@ func TestRotateAccountKey_TwoPhase(t *testing.T) {
 func TestImportMerge_MatchesKeysByData(t *testing.T) {
 	ctx := context.Background()
 	const (
-		snapshotKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5mergeK1"
-		otherKey    = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5mergeK2"
+		snapshotKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJvjKHeVkHgJQH4UQ5/xmNW/x9zm+bx0PLNpFG9hC0gB"
+		otherKey    = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPS9RlIc57V4ma5vTKCe3exokyeoaiIy1KPypPOaxoqe"
 	)
 
 	src, err := NewDefaultBunClient(log.Default(), "test.keymaster.merge.src")

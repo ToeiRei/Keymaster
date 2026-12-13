@@ -44,11 +44,11 @@ func TestPublicKeyDescriptionsAndDuplicateComments(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close(ctx) })
-	first, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1", "root@PVE", "rack one", false, time.Time{})
+	first, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8", "root@PVE", "rack one", false, time.Time{})
 	if err != nil || first.Description != "rack one" {
 		t.Fatalf("create first: %+v, %v", first, err)
 	}
-	second, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key2", "root@PVE", "rack two", false, time.Time{})
+	second, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGt5xX5qCVI5KCwEgY6WES8/A6QAG6l6VkwjhSo/HqX8", "root@PVE", "rack two", false, time.Time{})
 	if err != nil {
 		t.Fatalf("create second with same comment: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestSmokeCRUD(t *testing.T) {
 
 	// non-global key with an expiry
 	future := time.Now().Add(24 * time.Hour)
-	key1, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 alice", "alice", "", false, future)
+	key1, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8 alice", "alice", "", false, future)
 	if err != nil {
 		t.Fatalf("CreatePublicKey key1: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestSmokeCRUD(t *testing.T) {
 	}
 
 	// global key with no expiry
-	key2, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key2 bob", "bob", "", true, time.Time{})
+	key2, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGt5xX5qCVI5KCwEgY6WES8/A6QAG6l6VkwjhSo/HqX8 bob", "bob", "", true, time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey key2: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestSmokeCRUD(t *testing.T) {
 
 	// an expired global key must NOT count as linked/reaching accounts unless expired=true
 	pastGlobal := time.Now().Add(-1 * time.Hour)
-	expiredGlobal, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key3 carol", "carol", "", true, pastGlobal)
+	expiredGlobal, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINrb0YSi1Sbx691cBv2tk1myKHWbTX951maJ+iVKrYVG carol", "carol", "", true, pastGlobal)
 	if err != nil {
 		t.Fatalf("CreatePublicKey expiredGlobal: %v", err)
 	}
@@ -335,11 +335,11 @@ func TestDeleteRemovesLinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
-	key1, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 alice", "alice", "", false, time.Time{})
+	key1, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8 alice", "alice", "", false, time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
-	key2, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key2 bob", "bob", "", false, time.Time{})
+	key2, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGt5xX5qCVI5KCwEgY6WES8/A6QAG6l6VkwjhSo/HqX8 bob", "bob", "", false, time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}

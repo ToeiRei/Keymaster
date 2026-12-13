@@ -12,7 +12,7 @@ import (
 )
 
 func TestParse_NormalLine(t *testing.T) {
-	line := "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC3 test-key@example.com"
+	line := "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDoDZQruqxMWp+ybCfiUJtkn6lSUpgjPYko4JzYmreBywUlwxgYu2q19dLQq7+mU7O0SWqj9AdcErijMtRHnGRrqmaZIEpPOnxoYqP7+zDkylrM70IeY/ZsRBiXDwgRs3Aqfhza9Z5B/CrZA0RQPPCdZ9GXaVo0jkdB2GNBkXZzwvUCryAB2RoTYCMD16R2tcKBI4dhlDUQ7cqNpcmDuQFgjHfwwdV+gD9D8cYGpMYhxfFARV/8sUYt2HUpgE7XbyqG31/pcDejrgzRQlPw9WMVUD6y/jj9nT4EJ+X0hnau8W2oTS8bA9lu8W4NLFSCKyYuSzsX+2zWf9nT9PuCEhPr test-key@example.com"
 	alg, key, comment, err := Parse(line)
 	if err != nil {
 		t.Fatalf("Parse failed: %v", err)
@@ -29,7 +29,7 @@ func TestParse_NormalLine(t *testing.T) {
 }
 
 func TestParse_WithOptions(t *testing.T) {
-	line := "no-agent-forwarding,command=\"echo hi\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBk comment"
+	line := "no-agent-forwarding,command=\"echo hi\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKL6L0o1W6LpB6UwCenjfK3fesfmagi6B2MfVTBys/JM comment"
 	alg, key, comment, err := Parse(line)
 	if err != nil {
 		t.Fatalf("Parse failed: %v", err)
@@ -51,6 +51,9 @@ func TestParse_Errors(t *testing.T) {
 	}
 	if _, _, _, err := Parse("just-some-text"); err == nil {
 		t.Fatalf("expected error for no key type")
+	}
+	if _, _, _, err := Parse("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 fake"); err == nil {
+		t.Fatalf("expected error for undecodable key data")
 	}
 }
 

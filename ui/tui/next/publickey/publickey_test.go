@@ -115,11 +115,11 @@ func someAccounts() []client.Account {
 }
 
 func TestParseKey(t *testing.T) {
-	k, err := parseKey(`from="10.0.0.1" ssh-ed25519 AAAAC3 jannes@laptop work key`)
-	if err != nil || k != (authorizedKey{"ssh-ed25519", "AAAAC3", "jannes@laptop work key"}) {
+	k, err := parseKey(`from="10.0.0.1" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINTFBhuBxGgrJ6DPxkWc2deJLrYKQ/c90QYLbEeKp8PY jannes@laptop work key`)
+	if err != nil || k != (authorizedKey{"ssh-ed25519", "AAAAC3NzaC1lZDI1NTE5AAAAINTFBhuBxGgrJ6DPxkWc2deJLrYKQ/c90QYLbEeKp8PY", "jannes@laptop work key"}) {
 		t.Fatalf("got %+v %v", k, err)
 	}
-	if k.String() != "ssh-ed25519 AAAAC3 jannes@laptop work key" {
+	if k.String() != "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINTFBhuBxGgrJ6DPxkWc2deJLrYKQ/c90QYLbEeKp8PY jannes@laptop work key" {
 		t.Fatalf("String: %q", k.String())
 	}
 	if _, err := parseKey("ssh-ed25519"); err == nil {
@@ -144,10 +144,10 @@ func TestCreateTakesCommentFromKey(t *testing.T) {
 	f := &fake{accounts: someAccounts()}
 	h := startList(t, f)
 	h.Press("a")
-	h.Type("ssh-ed25519 AAAAC3key me@host")
+	h.Type("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILtcZySCsNzKkaIaTtY7Fa/eiqE3jacs0Bs0lYnW591q me@host")
 	h.Press("ctrl+s")
 	h.Settle()
-	if !slices.Equal(f.log, []string{"create ssh-ed25519 AAAAC3key | me@host"}) {
+	if !slices.Equal(f.log, []string{"create ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILtcZySCsNzKkaIaTtY7Fa/eiqE3jacs0Bs0lYnW591q | me@host"}) {
 		t.Fatalf("changes %v", f.log)
 	}
 	if s := screen(h); !strings.Contains(s, "me@host") || !strings.Contains(s, "never") {
