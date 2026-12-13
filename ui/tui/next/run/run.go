@@ -1,7 +1,10 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
-package deploy
+
+// Package run is the popup that runs a connector operation: progress per
+// target, connector questions as popups above it, cancel with esc.
+package run
 
 import (
 	"cmp"
@@ -25,8 +28,23 @@ import (
 
 const runWidth = 80
 
-// operation is client.DeployAccounts or client.VerifyAccounts.
-type operation = func(context.Context, client.UserRequester, chan<- client.ProgressAccounts, ...client.AccountId) error
+// Operation runs over accounts, e.g. client.DeployAccounts.
+type Operation = func(context.Context, client.UserRequester, chan<- client.ProgressAccounts, ...client.AccountId) error
+
+// Single runs on one target, e.g. client.DecommissionAccount.
+type Single = func(context.Context, client.UserRequester, chan<- client.ProgressAccount) error
+
+// Result is how a run ended.
+type Result struct {
+	Err       error
+	Cancelled bool
+}
+
+// target is a line of the popup.
+type target struct {
+	id   client.AccountId
+	name string
+}
 
 type (
 	progressed struct{ p client.ProgressAccounts }
@@ -34,12 +52,14 @@ type (
 	finished   struct{ err error }
 )
 
-// Run runs an operation over accounts and shows the progress per account.
-// Connector questions open popups above it; esc cancels the run.
+// Run runs an operation and shows the progress per target. Connector
+// questions open popups above it; esc cancels the run.
 type Run struct {
-	kind      Kind
-	accounts  []client.Account
-	op        operation
+	title   fmt.Stringer
+	targets []target
+	op      Operation
+	// single closes the popup as soon as the run ends
+	single    bool
 	last      client.ProgressAccounts
 	done      bool
 	cancelled bool
@@ -70,13 +90,39 @@ var _ kit.Unmounter = (*Run)(nil)
 // [Run] implements [kit.Titled]
 var _ kit.Titled = (*Run)(nil)
 
-// OpenRun starts the run in a popup; onDone runs once the user closed it.
-func OpenRun(c *kit.Ctx, kind Kind, op operation, accounts []client.Account, onDone func(bool) tea.Cmd) kit.LayerID {
-	return kit.OpenFor(c, newRun(kind, op, accounts), onDone)
+// Open runs op over accounts in a popup; onDone runs once the user closed it.
+func Open(c *kit.Ctx, title fmt.Stringer, op Operation, accounts []client.Account, onDone func(Result) tea.Cmd) kit.LayerID {
+	targets := make([]target, len(accounts))
+	for i, a := range accounts {
+		targets[i] = target{a.Id, a.String()}
+	}
+	return kit.OpenFor(c, newRun(title, op, targets), onDone)
 }
 
-func newRun(kind Kind, op operation, accounts []client.Account) *Run {
-	r := &Run{kind: kind, accounts: accounts, op: op, bar: widget.NewProgressBar()}
+// OpenSingle runs op on the target called name in a popup that closes when
+// the run ends; onDone then decides what follows.
+func OpenSingle(c *kit.Ctx, title fmt.Stringer, name string, op Single, onDone func(Result) tea.Cmd) kit.LayerID {
+	multi := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccounts, _ ...client.AccountId) error {
+		one := make(chan client.ProgressAccount)
+		forwarded := make(chan struct{})
+		go func() {
+			defer close(forwarded)
+			for p := range one {
+				pc <- client.ProgressAccounts{Accounts: map[client.AccountId]*client.ProgressAccountWithError{0: {p, nil}}}
+			}
+		}()
+		err := op(ctx, ur, one)
+		close(one)
+		<-forwarded
+		return err
+	}
+	r := newRun(title, multi, []target{{0, name}})
+	r.single = true
+	return kit.OpenFor(c, r, onDone)
+}
+
+func newRun(title fmt.Stringer, op Operation, targets []target) *Run {
+	r := &Run{title: title, targets: targets, op: op, bar: widget.NewProgressBar()}
 	r.bar.MaxWidth = 0
 	r.running = widget.NewButtons(widget.Button{
 		Label: i18n.Text("crud.btn_cancel"),
@@ -87,20 +133,24 @@ func newRun(kind Kind, op operation, accounts []client.Account) *Run {
 		Label:        i18n.Text("popup.ok"),
 		Keys:         []key.Binding{keys.Close()},
 		ClickOutside: true,
-		Press:        func(c *kit.Ctx) tea.Cmd { c.Resolve(true); return nil },
+		Press:        func(c *kit.Ctx) tea.Cmd { c.Resolve(r.result()); return nil },
 	})
 	return r
 }
 
-func (r *Run) Title() string { return i18n.T(r.kind.runTitle()) }
+func (r *Run) Title() string { return r.title.String() }
+
+func (r *Run) result() Result {
+	return Result{r.err, r.cancelled || errors.Is(r.err, context.Canceled)}
+}
 
 func (r *Run) Mount(c *kit.Ctx) tea.Cmd {
 	ctx, cancel := context.WithCancel(c.Context())
 	r.cancel = cancel
 	r.req = newRequester(ctx)
-	ids := make([]client.AccountId, len(r.accounts))
-	for i, a := range r.accounts {
-		ids[i] = a.Id
+	ids := make([]client.AccountId, len(r.targets))
+	for i, t := range r.targets {
+		ids[i] = t.id
 	}
 
 	// The operation's error is read after pc closed, which orders the access.
@@ -152,6 +202,9 @@ func (r *Run) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 	case finished:
 		r.done, r.err = true, msg.err
 		r.cancel()
+		if r.single {
+			c.Resolve(r.result())
+		}
 	}
 	return nil
 }
@@ -179,7 +232,7 @@ func (r *Run) ask(c *kit.Ctx, req request) {
 			form.NewButton(i18n.Text("deploy.op_submit"), form.Do(form.Submit), keys.Save()),
 		).Right(),
 	).Compact().
-		WindowTitle(i18n.Text(r.kind.runTitle())).
+		WindowTitle(r.title).
 		OnCancel(func(c *kit.Ctx) tea.Cmd { c.Close(); return reply("") }).
 		OnSubmit(func(c *kit.Ctx, a answer, err error) tea.Cmd { c.Close(); return reply(a.Text) })
 	c.Open(f)
@@ -199,15 +252,15 @@ func (r *Run) Render(c *kit.Ctx, w, h int) string {
 	st := c.Theme()
 	width := min(w, runWidth)
 	nameW := 0
-	for _, a := range r.accounts {
-		nameW = max(nameW, ansi.StringWidth(a.String()))
+	for _, t := range r.targets {
+		nameW = max(nameW, ansi.StringWidth(t.name))
 	}
 	nameW = min(nameW, width/2)
 
 	lines := []string{st.Title.Render(r.Title()), "", c.Render(r.bar, width, 1), ""}
-	for _, a := range r.accounts {
-		name := lipgloss.NewStyle().Width(nameW).Render(ansi.Truncate(a.String(), nameW, "…"))
-		line, style := r.accountLine(a.Id)
+	for _, t := range r.targets {
+		name := lipgloss.NewStyle().Width(nameW).Render(ansi.Truncate(t.name, nameW, "…"))
+		line, style := r.targetLine(t.id)
 		lines = append(lines, style(st).Render(ansi.Truncate(name+"  "+line, width, "…")))
 	}
 	if s, style := r.summary(); s != "" {
@@ -219,7 +272,7 @@ func (r *Run) Render(c *kit.Ctx, w, h int) string {
 
 type styleFn func(st *theme.Styles) lipgloss.Style
 
-func (r *Run) accountLine(id client.AccountId) (string, styleFn) {
+func (r *Run) targetLine(id client.AccountId) (string, styleFn) {
 	p := r.last.Accounts[id]
 	switch {
 	case p == nil:
@@ -252,9 +305,9 @@ func (r *Run) summary() (string, styleFn) {
 	case r.err != nil:
 		return i18n.T("deploy.op_failed", r.err), errorStyle
 	case failed > 0:
-		return i18n.T("deploy.op_some_failed", failed, len(r.accounts)), errorStyle
+		return i18n.T("deploy.op_some_failed", failed, len(r.targets)), errorStyle
 	}
-	return i18n.T("deploy.op_all_succeeded", len(r.accounts)), success
+	return i18n.T("deploy.op_all_succeeded", len(r.targets)), success
 }
 
 func muted(st *theme.Styles) lipgloss.Style      { return st.Muted }

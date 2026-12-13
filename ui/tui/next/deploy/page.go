@@ -17,6 +17,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/dashboard"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/run"
 )
 
 type Kind int
@@ -40,7 +41,7 @@ func (k Kind) runTitle() string {
 	return "deploy.op_title_deploy"
 }
 
-func (k Kind) op(cl client.Client) operation {
+func (k Kind) op(cl client.Client) run.Operation {
 	if k == Verify {
 		return cl.VerifyAccounts
 	}
@@ -143,7 +144,7 @@ func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {
 		message.Open(c, message.Info, i18n.Text("deploy.op_no_accounts", i18n.Text("deploy.scope_"+data.Scope)), nil)
 		return nil
 	}
-	OpenRun(c, p.kind, p.kind.op(p.client), accounts, func(bool) tea.Cmd {
+	run.Open(c, i18n.Text(p.kind.runTitle()), p.kind.op(p.client), accounts, func(run.Result) tea.Cmd {
 		return tea.Batch(p.load(c), c.Emit(dashboard.Reload{}))
 	})
 	return nil
