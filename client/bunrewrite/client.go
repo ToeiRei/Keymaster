@@ -630,13 +630,68 @@ func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error
 		return nil, err
 	}
 
-	return slices.Filter(accounts, func(account client.Account) bool {
-		if !account.IsActive {
-			return false
+	var ids []int
+	for _, account := range accounts {
+		if account.IsActive {
+			ids = append(ids, int(account.Id))
 		}
-		dirty, err := c.IsAccountDirty(ctx, account)
-		return dirty || err != nil
-	}), nil
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	var cacheModels []db.AccountModel
+	if err := c.bun.NewSelect().Model(&cacheModels).
+		Column("id", "connector_cache").Where("id IN (?)", bun.List(ids)).Scan(ctx); err != nil {
+		return nil, err
+	}
+	caches := make(map[int]string, len(cacheModels))
+	for _, model := range cacheModels {
+		caches[model.ID] = model.ConnectorCache
+	}
+
+	now := time.Now()
+	links, err := c.deployLinks(ctx, ids, now)
+	if err != nil {
+		return nil, err
+	}
+	globalKeys, err := c.deployGlobalKeys(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	linksByAccount := make(map[int][]db.LinkModel)
+	for _, link := range links {
+		linksByAccount[link.AccountId] = append(linksByAccount[link.AccountId], link)
+	}
+
+	var dirty []client.Account
+	for _, account := range accounts {
+		if !account.IsActive {
+			continue
+		}
+		rawCache, found := caches[int(account.Id)]
+		con, resolveErr := connector.Resolve(account.Connector)
+		if !found || resolveErr != nil {
+			dirty = append(dirty, account)
+			continue
+		}
+		cache, cacheErr := con.ParseCache(rawCache)
+		if cacheErr != nil {
+			dirty = append(dirty, account)
+			continue
+		}
+		data := connector.DeployData{
+			Records:         deployRecords(globalKeys, linksByAccount[int(account.Id)]),
+			Secret:          account.ConnectorSecret,
+			Cache:           cache,
+			SystemKeySerial: account.Serial,
+		}
+		valid, verifyErr := con.VerifyOffline(ctx, data)
+		if verifyErr != nil || !valid {
+			dirty = append(dirty, account)
+		}
+	}
+	return dirty, nil
 }
 
 func (c *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error) {
@@ -1038,34 +1093,48 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 	}
 
 	now := time.Now()
-
-	var linkModels []db.LinkModel
-	query := c.bun.NewSelect().
-		Model(&linkModels).
-		Relation("PublicKey").
-		// WHERE links
-		Where("link_model.account_id = ?", int(account.Id)).
-		Where("(link_model.expires_at IS NULL OR link_model.expires_at > ?)", now).
-		// WHERE public_keys
-		Where("public_key.id IS NOT NULL"). // converts relation to inner join
-		Where("(public_key.expires_at IS NULL OR public_key.expires_at > ?)", now).
-		Where("public_key.is_global = ?", false)
-
-	err = query.Scan(ctx)
+	linkModels, err := c.deployLinks(ctx, []int{int(account.Id)}, now)
+	if err != nil {
+		return connector.DeployData{}, err
+	}
+	globalPublicKeyModels, err := c.deployGlobalKeys(ctx, now)
 	if err != nil {
 		return connector.DeployData{}, err
 	}
 
+	return connector.DeployData{
+		Records:         deployRecords(globalPublicKeyModels, linkModels),
+		Secret:          account.ConnectorSecret,
+		Cache:           cache,
+		SystemKeySerial: account.Serial,
+	}, nil
+}
+
+func (c *Client) deployLinks(ctx context.Context, accountIDs []int, now time.Time) ([]db.LinkModel, error) {
+	var linkModels []db.LinkModel
+	err := c.bun.NewSelect().
+		Model(&linkModels).
+		Relation("PublicKey").
+		Where("link_model.account_id IN (?)", bun.List(accountIDs)).
+		Where("(link_model.expires_at IS NULL OR link_model.expires_at > ?)", now).
+		Where("public_key.id IS NOT NULL").
+		Where("(public_key.expires_at IS NULL OR public_key.expires_at > ?)", now).
+		Where("public_key.is_global = ?", false).
+		Scan(ctx)
+	return linkModels, err
+}
+
+func (c *Client) deployGlobalKeys(ctx context.Context, now time.Time) ([]db.PublicKeyModel, error) {
 	var globalPublicKeyModels []db.PublicKeyModel
-	err = c.bun.NewSelect().
+	err := c.bun.NewSelect().
 		Model(&globalPublicKeyModels).
 		Where("(expires_at IS NULL OR expires_at > ?)", now).
 		Where("is_global = ?", true).
 		Scan(ctx)
-	if err != nil {
-		return connector.DeployData{}, err
-	}
+	return globalPublicKeyModels, err
+}
 
+func deployRecords(globalPublicKeyModels []db.PublicKeyModel, linkModels []db.LinkModel) []connector.DeployRecord {
 	globalRecords := slicest.Map(globalPublicKeyModels, func(publicKeyModel db.PublicKeyModel) connector.DeployRecord {
 		var expiresAt time.Time
 		if publicKeyModel.ExpiresAt.Valid {
@@ -1097,12 +1166,7 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 		}
 	})
 
-	return connector.DeployData{
-		Records:         append(globalRecords, localRecords...),
-		Secret:          account.ConnectorSecret,
-		Cache:           cache,
-		SystemKeySerial: account.Serial,
-	}, nil
+	return append(globalRecords, localRecords...)
 }
 
 func accountConnectionData(account client.Account) connector.ConnectionData {
