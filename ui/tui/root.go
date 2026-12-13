@@ -2,8 +2,7 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// Package next is the TUI built on the kit runtime. It runs beside the old
-// TUI until every view is migrated.
+// Package tui is the keymaster TUI, built on the kit runtime.
 package tui
 
 import (
