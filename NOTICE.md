@@ -21,6 +21,9 @@ is included in `third_party_licenses/` of every release archive.
 
 | Package | License |
 | ------- | ------- |
+| [`charm.land/bubbles/v2`](https://github.com/charmbracelet/bubbles/blob/v2.2.2/LICENSE) | MIT |
+| [`charm.land/bubbletea/v2`](https://github.com/charmbracelet/bubbletea/blob/v2.2.0/LICENSE) | MIT |
+| [`charm.land/lipgloss/v2`](https://github.com/charmbracelet/lipgloss/blob/v2.1.1/LICENSE) | MIT |
 | [`filippo.io/edwards25519`](https://github.com/FiloSottile/edwards25519/blob/v1.2.0/LICENSE) | BSD-3-Clause |
 | [`github.com/Microsoft/go-winio`](https://github.com/Microsoft/go-winio/blob/v0.6.4/LICENSE) | MIT |
 | [`github.com/atotto/clipboard`](https://github.com/atotto/clipboard/blob/v0.1.4/LICENSE) | BSD-3-Clause |
@@ -28,13 +31,16 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/bobg/go-generics/v4/slices`](https://github.com/bobg/go-generics/blob/v4.4.0/LICENSE) | MIT |
 | [`github.com/charmbracelet/bubbles`](https://github.com/charmbracelet/bubbles/blob/v1.0.1/LICENSE) | MIT |
 | [`github.com/charmbracelet/bubbletea`](https://github.com/charmbracelet/bubbletea/blob/v1.3.11/LICENSE) | MIT |
-| [`github.com/charmbracelet/colorprofile`](https://github.com/charmbracelet/colorprofile/blob/v0.4.1/LICENSE) | MIT |
+| [`github.com/charmbracelet/colorprofile`](https://github.com/charmbracelet/colorprofile/blob/v0.4.3/LICENSE) | MIT |
 | [`github.com/charmbracelet/harmonica`](https://github.com/charmbracelet/harmonica/blob/v0.2.0/LICENSE) | MIT |
 | [`github.com/charmbracelet/lipgloss`](https://github.com/charmbracelet/lipgloss/blob/v1.1.1/LICENSE) | MIT |
 | [`github.com/charmbracelet/log`](https://github.com/charmbracelet/log/blob/v1.0.1/LICENSE) | MIT |
+| [`github.com/charmbracelet/ultraviolet`](https://github.com/charmbracelet/ultraviolet/blob/6b8d4baf91b4/LICENSE) | MIT |
 | [`github.com/charmbracelet/x/ansi`](https://github.com/charmbracelet/x/blob/ansi/v0.12.0/ansi/LICENSE) | MIT |
 | [`github.com/charmbracelet/x/cellbuf`](https://github.com/charmbracelet/x/blob/cellbuf/v0.0.15/cellbuf/LICENSE) | MIT |
 | [`github.com/charmbracelet/x/term`](https://github.com/charmbracelet/x/blob/term/v0.2.2/term/LICENSE) | MIT |
+| [`github.com/charmbracelet/x/termios`](https://github.com/charmbracelet/x/blob/termios/v0.1.1/termios/LICENSE) | MIT |
+| [`github.com/charmbracelet/x/windows`](https://github.com/charmbracelet/x/blob/windows/v0.2.2/windows/LICENSE) | MIT |
 | [`github.com/clipperhouse/displaywidth`](https://github.com/clipperhouse/displaywidth/blob/v0.11.0/LICENSE) | MIT |
 | [`github.com/clipperhouse/uax29/v2/graphemes`](https://github.com/clipperhouse/uax29/blob/v2.7.0/LICENSE) | MIT |
 | [`github.com/davidmz/go-pageant`](https://github.com/davidmz/go-pageant/blob/v1.1.0/LICENSE.txt) | MIT |
@@ -58,7 +64,7 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/lucasb-eyer/go-colorful`](https://github.com/lucasb-eyer/go-colorful/blob/v1.4.1/LICENSE) | MIT |
 | [`github.com/mattn/go-isatty`](https://github.com/mattn/go-isatty/blob/v0.0.24/LICENSE) | MIT |
 | [`github.com/mattn/go-localereader`](https://github.com/mattn/go-localereader/blob/v0.0.1/README.md) | MIT |
-| [`github.com/mattn/go-runewidth`](https://github.com/mattn/go-runewidth/blob/v0.0.27/LICENSE) | MIT |
+| [`github.com/mattn/go-runewidth`](https://github.com/mattn/go-runewidth/blob/v0.0.31/LICENSE) | MIT |
 | [`github.com/muesli/ansi`](https://github.com/muesli/ansi/blob/276c6243b2f6/LICENSE) | MIT |
 | [`github.com/muesli/cancelreader`](https://github.com/muesli/cancelreader/blob/v0.2.2/LICENSE) | MIT |
 | [`github.com/muesli/termenv`](https://github.com/muesli/termenv/blob/v0.16.0/LICENSE) | MIT |
@@ -68,7 +74,7 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/pkg/sftp`](https://github.com/pkg/sftp/blob/v1.13.13/LICENSE) | BSD-2-Clause |
 | [`github.com/puzpuzpuz/xsync/v3`](https://github.com/puzpuzpuz/xsync/blob/v3.5.1/LICENSE) | Apache-2.0 |
 | [`github.com/remyoudompheng/bigfft`](https://github.com/remyoudompheng/bigfft/blob/24d4a6f8daec/LICENSE) | BSD-3-Clause |
-| [`github.com/rivo/uniseg`](https://github.com/rivo/uniseg/blob/v0.4.7/LICENSE.txt) | MIT |
+| [`github.com/rivo/uniseg`](https://github.com/rivo/uniseg/blob/3a370411ca06/LICENSE.txt) | MIT |
 | [`github.com/sagikazarmark/locafero`](https://github.com/sagikazarmark/locafero/blob/v0.12.0/LICENSE) | MIT |
 | [`github.com/spf13/afero`](https://github.com/spf13/afero/blob/v1.15.0/LICENSE.txt) | Apache-2.0 |
 | [`github.com/spf13/cast`](https://github.com/spf13/cast/blob/v1.10.0/LICENSE) | MIT |
@@ -83,11 +89,11 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/uptrace/bun/dialect/sqlitedialect`](https://github.com/uptrace/bun/blob/dialect/sqlitedialect/v1.3.0/dialect/sqlitedialect/LICENSE) | BSD-2-Clause |
 | [`github.com/vmihailenco/msgpack/v5`](https://github.com/vmihailenco/msgpack/blob/v5.4.1/LICENSE) | BSD-2-Clause |
 | [`github.com/vmihailenco/tagparser/v2`](https://github.com/vmihailenco/tagparser/blob/v2.0.0/LICENSE) | BSD-2-Clause |
-| [`github.com/xo/terminfo`](https://github.com/xo/terminfo/blob/abceb7e1c41e/LICENSE) | MIT |
+| [`github.com/xo/terminfo`](https://github.com/xo/terminfo/blob/v1.0.0/LICENSE) | MIT |
 | [`go.yaml.in/yaml/v3`](https://github.com/yaml/go-yaml/blob/v3.0.5/LICENSE) | MIT |
 | [`golang.org/x/crypto`](https://cs.opensource.google/go/x/crypto/+/v0.60.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/mod/semver`](https://cs.opensource.google/go/x/mod/+/v0.42.0:LICENSE) | BSD-3-Clause |
-| [`golang.org/x/sync/semaphore`](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) | BSD-3-Clause |
+| [`golang.org/x/sync`](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sys`](https://cs.opensource.google/go/x/sys/+/v0.50.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/text`](https://cs.opensource.google/go/x/text/+/v0.44.0:LICENSE) | BSD-3-Clause |
 | [`gopkg.in/yaml.v3`](https://github.com/go-yaml/yaml/blob/v3.0.1/LICENSE) | MIT |
@@ -95,3 +101,4 @@ is included in `third_party_licenses/` of every release archive.
 | [`modernc.org/mathutil`](https://gitlab.com/cznic/mathutil/-/blob/v1.7.1/LICENSE) | BSD-3-Clause |
 | [`modernc.org/memory`](https://gitlab.com/cznic/memory/-/blob/v1.12.1/LICENSE) | BSD-3-Clause |
 | [`modernc.org/sqlite`](https://gitlab.com/cznic/sqlite/-/blob/v1.64.0/LICENSE) | BSD-3-Clause |
+| [`rsc.io/qr`](https://github.com/rsc/qr/blob/v0.2.0/LICENSE) | BSD-3-Clause |
