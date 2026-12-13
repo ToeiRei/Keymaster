@@ -77,7 +77,11 @@ Human-readable logs go to stderr: errors by default, warnings with `-v`, info
 with `-vv`, and debug with `-vvv`. These flags apply only to the current run
 and do not change the file level. While the TUI is active, terminal logging is
 suppressed and configured file logging continues. Operational logs are separate
-from the database audit log.
+from the database audit log. Startup records are buffered until the configured
+file is available and are filtered by its level; failures before configuration
+is available remain on stderr. The startup buffer is limited to 1 MiB and
+reports to stderr if records must be dropped. Error categories do not include
+the underlying error message.
 Backend operation events describe database initialization and management
 operations without connection strings, credentials, key material, or raw
 error text. Other diagnostics may still contain sensitive information.
