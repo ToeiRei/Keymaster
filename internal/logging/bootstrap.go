@@ -6,12 +6,9 @@ package logging
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
-	"os"
 	"strings"
 	"sync"
 )
@@ -111,27 +108,4 @@ func (b *Bootstrap) Replay(output io.Writer, level string) error {
 	b.level = minimum
 	b.ready = true
 	return nil
-}
-
-// ErrorCategory classifies errors without exposing their messages or arguments.
-func ErrorCategory(err error) string {
-	var networkError net.Error
-	switch {
-	case errors.Is(err, context.Canceled):
-		return "canceled"
-	case errors.Is(err, context.DeadlineExceeded):
-		return "timeout"
-	case errors.Is(err, os.ErrPermission):
-		return "permission_denied"
-	case errors.Is(err, os.ErrNotExist):
-		return "not_found"
-	case errors.Is(err, os.ErrExist):
-		return "already_exists"
-	case errors.As(err, &networkError) && networkError.Timeout():
-		return "timeout"
-	case errors.As(err, &networkError):
-		return "network"
-	default:
-		return "other"
-	}
 }

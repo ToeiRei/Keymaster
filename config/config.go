@@ -13,7 +13,7 @@ import (
 
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
-	"github.com/toeirei/keymaster/v2/internal/logging"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
 	yaml "gopkg.in/yaml.v3"
 )
 
@@ -121,7 +121,7 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 			viper.SetConfigFile(p)
 			if rerr := viper.ReadInConfig(); rerr != nil {
 				// If parsing failed, surface diagnostic information
-				slog.Error("failed reading config", "error_category", logging.ErrorCategory(rerr))
+				slog.Error("failed reading config", "error_category", errcat.Of(rerr))
 				// dump candidate info
 				slog.Info("candidate config", "size", fi.Size())
 				return c, rerr
@@ -197,7 +197,7 @@ func mergeLegacyConfig(v *viper.Viper) {
 		previousConfigFile := v.ConfigFileUsed()
 		v.SetConfigFile(legacyConfigFile)
 		if err := v.MergeInConfig(); err != nil {
-			slog.Error("error merging legacy config", "error_category", logging.ErrorCategory(err))
+			slog.Error("error merging legacy config", "error_category", errcat.Of(err))
 		} else {
 			slog.Info("using legacy config")
 		}

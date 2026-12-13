@@ -6,10 +6,8 @@ package logging
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -183,22 +181,5 @@ func TestBootstrapFailures(t *testing.T) {
 	logger.Info(strings.Repeat("x", maxBootstrapBytes))
 	if !strings.Contains(console.String(), "startup log buffer full") {
 		t.Fatal("buffer overflow was not reported")
-	}
-}
-
-func TestErrorCategory(t *testing.T) {
-	for _, tt := range []struct {
-		err  error
-		want string
-	}{
-		{fmt.Errorf("secret: %w", os.ErrPermission), "permission_denied"},
-		{fmt.Errorf("secret: %w", os.ErrNotExist), "not_found"},
-		{context.DeadlineExceeded, "timeout"},
-		{context.Canceled, "canceled"},
-		{errors.New("secret"), "other"},
-	} {
-		if got := ErrorCategory(tt.err); got != tt.want {
-			t.Errorf("category = %q, want %q", got, tt.want)
-		}
 	}
 }

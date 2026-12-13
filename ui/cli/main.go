@@ -25,7 +25,7 @@ import (
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/internal/logging"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
 	"github.com/toeirei/keymaster/v2/ui/tui"
 	"github.com/toeirei/keymaster/v2/ui/tui/next"
 )
@@ -73,14 +73,14 @@ func setupServices(cmd *cobra.Command) error {
 		// This is the first run, or the config file was deleted. Create a default one.
 		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
 			// Log a warning but don't fail, as the app can run on defaults.
-			slog.Warn("could not write default config file", "error_category", logging.ErrorCategory(writeErr))
+			slog.Warn("could not write default config file", "error_category", errcat.Of(writeErr))
 		}
 	} else if err != nil {
 		// If it's a YAML parse error caused by control characters, log a
 		// user-friendly message pointing users at the `debug` command, but
 		// continue running on defaults so the app is still usable.
 		if strings.Contains(err.Error(), "control characters are not allowed") {
-			slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it", "error_category", logging.ErrorCategory(err))
+			slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it", "error_category", errcat.Of(err))
 		} else {
 			return fmt.Errorf("error loading config: %w", err)
 		}
@@ -90,7 +90,7 @@ func setupServices(cmd *cobra.Command) error {
 	// config for the user so subsequent runs have a persisted file to inspect.
 	if viper.ConfigFileUsed() == "" {
 		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
-			slog.Warn("could not write default config file", "error_category", logging.ErrorCategory(writeErr))
+			slog.Warn("could not write default config file", "error_category", errcat.Of(writeErr))
 		} else if verbose > 0 {
 			slog.Info("wrote default config to user config path")
 		}
@@ -120,7 +120,7 @@ func setupServices(cmd *cobra.Command) error {
 		Level:         defauls["logging.level"].(string),
 		RetentionDays: defauls["logging.retention_days"].(int),
 	}); err != nil {
-		slog.Error("could not update user config logging defaults", "error_category", logging.ErrorCategory(err))
+		slog.Error("could not update user config logging defaults", "error_category", errcat.Of(err))
 	}
 
 	// Initialize i18n
@@ -149,7 +149,7 @@ func Execute() (err error) {
 	ctx := context.WithValue(context.Background(), loggingContextKey{}, session)
 	err = NewRootCmd().ExecuteContext(ctx)
 	if err != nil && session.file != nil {
-		slog.Error("command failed", "error_category", logging.ErrorCategory(err))
+		slog.Error("command failed", "error_category", errcat.Of(err))
 	}
 	return err
 }

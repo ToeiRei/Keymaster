@@ -42,6 +42,12 @@ var rules = []rule{
 		[]string{mod + "client"},
 	},
 	{
+		"errcat depends on the standard library only",
+		[]string{mod + "internal/errcat"},
+		nil,
+		[]string{mod, "github.com/", "golang.org/", "gopkg.in/"},
+	},
+	{
 		"tui talks to the client interface only",
 		[]string{mod + "ui/tui/..."},
 		[]string{mod + "ui/tui/maintest", mod + "ui/tui/next/maintest", mod + "ui/tui/nextold/maintest"},
@@ -62,6 +68,12 @@ var owned = []ownership{
 	{
 		[]string{"github.com/spf13/cobra"},
 		[]string{mod + "ui/cli"},
+	},
+	{
+		// The console handler renders with charm; only the composition root
+		// wires logging up, every other layer logs through log/slog.
+		[]string{"github.com/charmbracelet/log", mod + "internal/logging"},
+		[]string{mod + "internal/logging", mod + "ui/cli"},
 	},
 	{
 		[]string{"github.com/spf13/pflag", "github.com/spf13/viper"},

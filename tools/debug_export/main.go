@@ -7,8 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 
-	log "github.com/charmbracelet/log"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	_ "github.com/toeirei/keymaster/v2/connector/mock"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -62,16 +62,16 @@ func run() (err error) {
 			activeCount++
 		}
 	}
-	log.Infof("active accounts: %d", activeCount)
+	log.Printf("active accounts: %d", activeCount)
 	for _, account := range all {
 		if account.IsActive {
-			log.Infof("account: %+v", account)
+			log.Printf("account: %+v", account)
 		}
 	}
 
-	log.Infof("all accounts: %d", len(all))
+	log.Printf("all accounts: %d", len(all))
 	for _, account := range all {
-		log.Infof("all account: %+v", account)
+		log.Printf("all account: %+v", account)
 	}
 	return nil
 }
