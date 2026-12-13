@@ -445,14 +445,31 @@ func (c *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) 
 	if err := client.CheckLinkChanges(changes); err != nil {
 		return err
 	}
-	// Pairs are unique and creating cannot fail here, so checking first
-	// keeps it all or nothing.
+	// pairs are unique, so checking all first keeps it all or nothing
 	for _, ch := range changes {
-		if _, ok := c.links[linkKey{ch.AccountId, ch.PublicKeyId}]; !ok && ch.Kind != client.LinkCreate {
+		_, ok := c.links[linkKey{ch.AccountId, ch.PublicKeyId}]
+		switch {
+		case ch.Kind == client.LinkCreate && ok:
+			return fmt.Errorf("link already exists: account %v, public key %v", ch.AccountId, ch.PublicKeyId)
+		case ch.Kind != client.LinkCreate && !ok:
 			return fmt.Errorf("link not found: account %v, public key %v", ch.AccountId, ch.PublicKeyId)
 		}
 	}
-	return client.ApplyLinkChanges(ctx, c, changes)
+	for _, ch := range changes {
+		var err error
+		switch ch.Kind {
+		case client.LinkCreate:
+			_, err = c.CreateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
+		case client.LinkUpdate:
+			_, err = c.UpdateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
+		case client.LinkDelete:
+			err = c.DeleteLink(ctx, ch.AccountId, ch.PublicKeyId)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // --- Deploy & Verify ---
