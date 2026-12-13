@@ -50,3 +50,26 @@ func TestSingleClosesWithResult(t *testing.T) {
 		t.Fatalf("popup still open:\n%s", s)
 	}
 }
+
+// Cancelled says whether the cancel took effect, not whether it was asked for.
+func TestCancelledOnlyWhenRunFailed(t *testing.T) {
+	failed := client.ProgressAccounts{Accounts: map[client.AccountId]*client.ProgressAccountWithError{1: {Err: context.Canceled}}}
+	for _, tc := range []struct {
+		name string
+		run  *Run
+		want bool
+	}{
+		{"completed", &Run{}, false},
+		{"completed despite cancel", &Run{cancelled: true}, false},
+		{"failed", &Run{err: errors.New("no route")}, false},
+		{"cancelled", &Run{cancelled: true, err: errors.New("connection closed")}, true},
+		{"context cancelled", &Run{err: context.Canceled}, true},
+		{"target cancelled", &Run{cancelled: true, last: failed}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.run.result().Cancelled; got != tc.want {
+				t.Fatalf("cancelled %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

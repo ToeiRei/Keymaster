@@ -34,7 +34,8 @@ type Operation = func(context.Context, client.UserRequester, chan<- client.Progr
 // Single runs on one target, e.g. client.DecommissionAccount.
 type Single = func(context.Context, client.UserRequester, chan<- client.ProgressAccount) error
 
-// Result is how a run ended.
+// Result is how a run ended. Cancelled is only set if the cancel took effect:
+// an operation past its point of no return still succeeds.
 type Result struct {
 	Err       error
 	Cancelled bool
@@ -140,8 +141,22 @@ func newRun(title fmt.Stringer, op Operation, targets []target) *Run {
 
 func (r *Run) Title() string { return r.title.String() }
 
-func (r *Run) result() Result {
-	return Result{r.err, r.cancelled || errors.Is(r.err, context.Canceled)}
+func (r *Run) result() Result { return Result{r.err, r.aborted()} }
+
+// failed counts the targets that ended with an error.
+func (r *Run) failed() int {
+	n := 0
+	for _, p := range r.last.Accounts {
+		if p != nil && p.Err != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// aborted reports whether cancelling kept the run from completing.
+func (r *Run) aborted() bool {
+	return errors.Is(r.err, context.Canceled) || r.cancelled && (r.err != nil || r.failed() > 0)
 }
 
 func (r *Run) Mount(c *kit.Ctx) tea.Cmd {
@@ -279,7 +294,7 @@ func (r *Run) targetLine(id client.AccountId) (string, styleFn) {
 		return "…", muted
 	case p.Err != nil:
 		return p.Err.Error(), errorStyle
-	case r.done && r.err == nil && !r.cancelled:
+	case r.done && r.err == nil && !r.aborted():
 		return i18n.T("deploy.op_success"), success
 	case p.Status != nil:
 		return p.Status.String(), text
@@ -289,18 +304,13 @@ func (r *Run) targetLine(id client.AccountId) (string, styleFn) {
 
 // summary describes the end of the run, or the cancelling in progress.
 func (r *Run) summary() (string, styleFn) {
-	failed := 0
-	for _, p := range r.last.Accounts {
-		if p != nil && p.Err != nil {
-			failed++
-		}
-	}
+	failed := r.failed()
 	switch {
 	case !r.done && r.cancelled:
 		return i18n.T("deploy.op_cancelling"), muted
 	case !r.done:
 		return "", text
-	case r.cancelled || errors.Is(r.err, context.Canceled):
+	case r.aborted():
 		return i18n.T("deploy.op_cancelled"), warning
 	case r.err != nil:
 		return i18n.T("deploy.op_failed", r.err), errorStyle
