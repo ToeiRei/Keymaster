@@ -17,7 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/ui/tui/helpers/auditdisplay"
+	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/helpers/popup"
 	"github.com/toeirei/keymaster/v2/ui/tui/util"
 	"github.com/toeirei/keymaster/v2/ui/tui/util/keys"
