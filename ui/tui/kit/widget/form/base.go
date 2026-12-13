@@ -31,6 +31,7 @@ type baseState struct {
 	required bool
 	err      error
 	touched  bool
+	hidden   bool
 }
 
 // Base is what input elements share: an id, a label above, a hint or an
@@ -76,6 +77,10 @@ func (b *Base[E, V]) Validate(fn func(V) error) *E { b.validate = fn; return b.s
 // Disable disables or enables the element, like setting Disabled.
 func (b *Base[E, V]) Disable(on bool) *E { b.Disabled = on; return b.self }
 
+// Hide hides or shows the element: a hidden one takes no space, no focus and
+// no validation, but its value stays in the form's data.
+func (b *Base[E, V]) Hide(on bool) *E { b.hidden = on; return b.self }
+
 // Elements makes the element a [Part] of its own.
 func (b *Base[E, V]) Elements() []Element { return []Element{any(b.self).(Element)} }
 
@@ -93,6 +98,14 @@ type based interface {
 	state() *baseState
 	check(v any) error
 }
+
+func hidden(e Element) bool {
+	b, ok := e.(based)
+	return ok && b.state().hidden
+}
+
+// canFocus reports whether e can take focus now.
+func canFocus(e Element) bool { return e.Focusable() && !hidden(e) }
 
 // IDer is implemented by elements whose value goes into the form's data.
 type IDer interface {

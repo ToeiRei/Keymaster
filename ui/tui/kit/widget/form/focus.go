@@ -23,7 +23,7 @@ func (f *Form[T]) FocusedChild() kit.Component { return f.current() }
 
 func (f *Form[T]) FocusChild(child kit.Component) bool {
 	i := slices.IndexFunc(f.elems, func(e Element) bool { return kit.Component(e) == child })
-	if i < 0 || !f.elems[i].Focusable() {
+	if i < 0 || !canFocus(f.elems[i]) {
 		return false
 	}
 	f.focus(i)
@@ -68,7 +68,7 @@ func (f *Form[T]) FocusLast() { f.active = f.step(len(f.elems), -1) }
 
 // FocusID focuses the element with the given id if it can take focus.
 func (f *Form[T]) FocusID(id string) {
-	if i := f.index(id); i >= 0 && f.elems[i].Focusable() {
+	if i := f.index(id); i >= 0 && canFocus(f.elems[i]) {
 		f.active = i
 	}
 }
@@ -103,7 +103,7 @@ func (f *Form[T]) move(c *kit.Ctx, d int) tea.Cmd {
 // atEdge reports whether no focusable element follows in direction d.
 func (f *Form[T]) atEdge(d int) bool {
 	for i := f.active + d; i >= 0 && i < len(f.elems); i += d {
-		if f.elems[i].Focusable() {
+		if canFocus(f.elems[i]) {
 			return false
 		}
 	}
@@ -115,7 +115,7 @@ func (f *Form[T]) atEdge(d int) bool {
 func (f *Form[T]) step(from, d int) int {
 	n := len(f.elems)
 	for i := 1; i <= n; i++ {
-		if idx := ((from+d*i)%n + n) % n; f.elems[idx].Focusable() {
+		if idx := ((from+d*i)%n + n) % n; canFocus(f.elems[idx]) {
 			return idx
 		}
 	}

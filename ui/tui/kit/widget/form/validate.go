@@ -29,6 +29,10 @@ func (f *Form[T]) check(e Element) bool {
 	if !ok {
 		return true
 	}
+	if b.state().hidden {
+		b.state().err = nil
+		return true
+	}
 	b.state().err = validate(e)
 	return b.state().err == nil
 }
@@ -36,7 +40,7 @@ func (f *Form[T]) check(e Element) bool {
 // focusInvalid focuses the first element showing an error.
 func (f *Form[T]) focusInvalid() {
 	for i, e := range f.elems {
-		if b, ok := e.(based); ok && b.state().err != nil && e.Focusable() {
+		if b, ok := e.(based); ok && b.state().err != nil && canFocus(e) {
 			f.active = i
 			return
 		}

@@ -477,3 +477,35 @@ func TestWheelMovesFocus(t *testing.T) {
 		t.Fatal("wheel down elsewhere should move focus on")
 	}
 }
+
+func TestHiddenElements(t *testing.T) {
+	var r result
+	port := form.NewText("port", i18n.RawText("Port")).Required()
+	f := form.New[account](
+		form.NewCheckbox("active", i18n.RawText("Show port")),
+		port,
+		form.NewText("username", i18n.RawText("User")),
+		form.Row(form.NewButton(i18n.RawText("Save"), form.Do(form.Submit), keys.Save())),
+	).
+		SetInitial(account{Port: "kept"}).
+		OnSubmit(func(c *kit.Ctx, data account, err error) tea.Cmd {
+			r.data, r.err = data, err
+			r.called++
+			return nil
+		})
+	port.Hide(true)
+	h := kittest.New(t, f)
+	if s := ansi.Strip(h.View()); strings.Contains(s, "Port") {
+		t.Fatalf("hidden field drawn:\n%s", s)
+	}
+	h.Press("tab") // skips the port
+	h.Type("ada")
+	h.Press("ctrl+s")
+	if r.called != 1 || r.err != nil || r.data.Username != "ada" || r.data.Port != "kept" {
+		t.Fatalf("submit with hidden required field: %+v", r)
+	}
+	port.Hide(false)
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "Port") {
+		t.Fatalf("shown field missing:\n%s", s)
+	}
+}

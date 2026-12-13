@@ -28,7 +28,7 @@ func natural(e Element, fallback int) int {
 func (f *Form[T]) NaturalWidth() int {
 	width := 0
 	for _, r := range f.rows {
-		width = max(width, span(r.elems))
+		width = max(width, span(r.visible().elems))
 	}
 	return width
 }
@@ -67,17 +67,36 @@ var justify = map[Align]layout.Justify{
 	SpaceBetween: layout.SpaceBetween,
 }
 
-// lines splits wrapping rows that do not fit into w into several rows.
+// lines splits wrapping rows that do not fit into w into several rows,
+// leaving hidden elements out.
 func (f *Form[T]) lines(w int) []*row {
 	rows := make([]*row, 0, len(f.rows))
 	for _, r := range f.rows {
-		if r.wrap {
+		r = r.visible()
+		switch {
+		case len(r.elems) == 0:
+		case r.wrap:
 			rows = append(rows, r.wrapped(w)...)
-		} else {
+		default:
 			rows = append(rows, r)
 		}
 	}
 	return rows
+}
+
+// visible is r without its hidden elements.
+func (r *row) visible() *row {
+	if !slices.ContainsFunc(r.elems, hidden) {
+		return r
+	}
+	v := &row{align: r.align, wrap: r.wrap}
+	for i, e := range r.elems {
+		if !hidden(e) {
+			v.elems = append(v.elems, e)
+			v.group = append(v.group, r.group[i])
+		}
+	}
+	return v
 }
 
 // wrapped splits r into lines that fit into w, moving a group to a new line

@@ -158,6 +158,11 @@ f.Disabled = true                                // the whole form
   keys of the page around it keep working. Every element is drawn muted.
 - Values of disabled elements **stay in `Get()`** and `Changed()`, so a
   field locked while editing (an id, say) still reaches `OnSubmit`.
+
+`Hide(on)` takes an element out of the form instead, e.g. the fields a
+choice does not need: a hidden element takes no space (an empty row
+disappears), no focus and no validation, so `Required()` does not block
+submit. Its value stays in `Get()`. Toggle it from `OnChange`.
 - Disabling changes no focus state, so the same element is focused again
   when the form or element is enabled.
 
@@ -185,7 +190,7 @@ form.NewText("username", i18n.Text("form.username")).
 | `Hint(s)`                 | muted line below the input while it has no error   |
 | `Required()`              | an empty value fails with `form.ErrRequired`       |
 | `Validate(func(V) error)` | checks a non-empty value                           |
-| `Disable(on)`             | see [Disabling](#disabling)                        |
+| `Disable(on)`, `Hide(on)` | see [Disabling](#disabling)                        |
 | `ID()`, `Err()`           | the id, and the error shown below the input or nil |
 
 An element is **empty** when it implements `form.Emptier` and says so, or
