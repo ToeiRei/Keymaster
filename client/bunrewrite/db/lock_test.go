@@ -15,7 +15,7 @@ import (
 
 func openLocked(t *testing.T, path string) func(context.Context) error {
 	t.Helper()
-	_, closeDB, err := Open("sqlite", path)
+	_, closeDB, err := Open(context.Background(), "sqlite", path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -33,7 +33,7 @@ func TestLock_SecondOpenFailsUntilClose(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "keymaster.db")
 	closeDB := openLocked(t, path)
 
-	if _, _, err := Open("sqlite", path); !errors.Is(err, ErrLocked) {
+	if _, _, err := Open(ctx, "sqlite", path); !errors.Is(err, ErrLocked) {
 		t.Fatalf("second Open: got %v, want ErrLocked", err)
 	}
 	if err := closeDB(ctx); err != nil {
@@ -70,7 +70,7 @@ func TestLock_ExpiredLockIsTakenOver(t *testing.T) {
 func TestLock_KeepAliveExtends(t *testing.T) {
 	setLockTTL(t, 2*time.Second)
 	ctx := context.Background()
-	bunDB, closeDB, err := Open("sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
+	bunDB, closeDB, err := Open(ctx, "sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestLock_KeepAliveExtends(t *testing.T) {
 func TestLock_ReleaseReportsLostLock(t *testing.T) {
 	setLockTTL(t, 300*time.Millisecond)
 	ctx := context.Background()
-	bunDB, closeDB, err := Open("sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
+	bunDB, closeDB, err := Open(ctx, "sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

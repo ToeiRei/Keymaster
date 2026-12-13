@@ -54,7 +54,7 @@ type Client struct {
 var _ client.Client = (*Client)(nil)
 
 func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Client, error) {
-	dbBun, closeDB, err := db.Open(config.Database.Type, config.Database.Dsn)
+	dbBun, closeDB, err := db.Open(context.Background(), config.Database.Type, config.Database.Dsn)
 	if err != nil {
 		return nil, err
 	}

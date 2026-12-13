@@ -27,7 +27,7 @@ import (
 // the database lock, applies the embedded schema migrations, and returns a bun
 // database with the client's models registered. closeDB releases the lock and
 // closes the database.
-func Open(dbType, dsn string) (bunDB *bun.DB, closeDB func(context.Context) error, err error) {
+func Open(ctx context.Context, dbType, dsn string) (bunDB *bun.DB, closeDB func(context.Context) error, err error) {
 	driver, dialect, err := resolveDriver(dbType)
 	if err != nil {
 		return nil, nil, err
@@ -63,7 +63,6 @@ func Open(dbType, dsn string) (bunDB *bun.DB, closeDB func(context.Context) erro
 	}
 
 	bunDB = bun.NewDB(conn, dialect)
-	ctx := context.Background()
 	release, err := acquireLock(ctx, bunDB)
 	if err != nil {
 		return nil, nil, errors.Join(err, bunDB.Close())
