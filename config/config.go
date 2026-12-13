@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
+	"github.com/toeirei/keymaster/v2/internal/logging"
 	yaml "gopkg.in/yaml.v3"
 )
 
@@ -112,7 +113,7 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 		}
 		if fi, err := os.Stat(p); err == nil {
 			if fi.Size() == 0 {
-				slog.Info("candidate config empty", "path", p)
+				slog.Info("candidate config empty")
 				// treat empty as absent
 				continue
 			}
@@ -120,9 +121,9 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 			viper.SetConfigFile(p)
 			if rerr := viper.ReadInConfig(); rerr != nil {
 				// If parsing failed, surface diagnostic information
-				slog.Error("failed reading config", "path", p)
+				slog.Error("failed reading config", "error_category", logging.ErrorCategory(rerr))
 				// dump candidate info
-				slog.Info("candidate config", "path", p, "size", fi.Size())
+				slog.Info("candidate config", "size", fi.Size())
 				return c, rerr
 			}
 			foundConfig = true
@@ -140,7 +141,7 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 	// If a config file was successfully read/merged, log it for easier debugging.
 	used := viper.ConfigFileUsed()
 	if used != "" {
-		slog.Info("using config", "path", used)
+		slog.Info("using config")
 	} else {
 		// If none was used, check whether any candidate existed but was zero-length
 		// (helpful for debugging cases where an empty file causes defaults to be used).
@@ -157,7 +158,7 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 			}
 		}
 		if foundEmpty != "" {
-			slog.Info("using config none, found zero-length config", "path", foundEmpty)
+			slog.Info("using config none, found zero-length config")
 		} else {
 			slog.Info("using config none (defaults)")
 		}
@@ -195,9 +196,9 @@ func mergeLegacyConfig(v *viper.Viper) {
 		// File exists, let's try to merge it.
 		v.SetConfigFile(legacyConfigFile)
 		if err := v.MergeInConfig(); err != nil {
-			slog.Error("error merging legacy config", "path", legacyConfigFile, "err", err)
+			slog.Error("error merging legacy config", "error_category", logging.ErrorCategory(err))
 		} else {
-			slog.Info("using config", "path", legacyConfigFile)
+			slog.Info("using legacy config")
 		}
 		// Reset the config file path to avoid side effects.
 		v.SetConfigFile("")

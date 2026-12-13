@@ -25,6 +25,7 @@ import (
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/internal/logging"
 	"github.com/toeirei/keymaster/v2/ui/tui"
 	"github.com/toeirei/keymaster/v2/ui/tui/next"
 )
@@ -50,9 +51,7 @@ func setupServices(cmd *cobra.Command) error {
 	}
 
 	if verbose > 0 {
-		if wd, wderr := os.Getwd(); wderr == nil {
-			slog.Info("startup", "cwd", wd)
-		}
+		slog.Info("startup")
 	}
 
 	// Load config
@@ -74,19 +73,14 @@ func setupServices(cmd *cobra.Command) error {
 		// This is the first run, or the config file was deleted. Create a default one.
 		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
 			// Log a warning but don't fail, as the app can run on defaults.
-			slog.Warn("could not write default config file", "error", writeErr)
+			slog.Warn("could not write default config file", "error_category", logging.ErrorCategory(writeErr))
 		}
 	} else if err != nil {
 		// If it's a YAML parse error caused by control characters, log a
 		// user-friendly message pointing users at the `debug` command, but
 		// continue running on defaults so the app is still usable.
 		if strings.Contains(err.Error(), "control characters are not allowed") {
-			used := viper.ConfigFileUsed()
-			if used == "" {
-				slog.Error("The config appears to be invalid (parse error). Run 'keymaster debug' to inspect configuration files", "error", err)
-			} else {
-				slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it", "path", used, "error", err)
-			}
+			slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it", "error_category", logging.ErrorCategory(err))
 		} else {
 			return fmt.Errorf("error loading config: %w", err)
 		}
@@ -96,7 +90,7 @@ func setupServices(cmd *cobra.Command) error {
 	// config for the user so subsequent runs have a persisted file to inspect.
 	if viper.ConfigFileUsed() == "" {
 		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
-			slog.Warn("could not write default config file", "error", writeErr)
+			slog.Warn("could not write default config file", "error_category", logging.ErrorCategory(writeErr))
 		} else if verbose > 0 {
 			slog.Info("wrote default config to user config path")
 		}
@@ -147,7 +141,7 @@ func Execute() (err error) {
 	ctx := context.WithValue(context.Background(), loggingContextKey{}, session)
 	err = NewRootCmd().ExecuteContext(ctx)
 	if err != nil && session.file != nil {
-		slog.Error("command failed")
+		slog.Error("command failed", "error_category", logging.ErrorCategory(err))
 	}
 	return err
 }
@@ -202,21 +196,18 @@ system key per account and uses it as a foothold to rewrite and
 version-control access. A database becomes the source of truth.
 
 Running without a subcommand will launch the interactive TUI.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
 			client, err := bun.NewBunClient(appConfig, cliAuditReferrer())
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "failed to initialize TUI client: %v\n", err)
-				os.Exit(1)
+				return fmt.Errorf("initialize TUI client: %w", err)
 			}
 			defer func() {
-				_ = client.Close(cmd.Context())
+				if closeErr := client.Close(cmd.Context()); closeErr != nil {
+					err = errors.Join(err, fmt.Errorf("close TUI client: %w", closeErr))
+				}
 			}()
-			if session := sessionFromContext(cmd.Context()); session != nil && session.console != nil {
-				session.console.SetEnabled(false)
-				defer session.console.SetEnabled(true)
-			}
 			test, _ := cmd.Flags().GetBool("test")
 			saveLanguage := func(code string) error {
 				viper.Set("language", code)
@@ -239,20 +230,21 @@ Running without a subcommand will launch the interactive TUI.`,
 				}
 				return nil
 			}
-			if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
-				prefs := next.Prefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter)}
-				_ = next.Run(next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
-				return
-			}
-			_ = tui.RunWithClient(client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
-				previous := viper.GetString("dashboard_audit_filter")
-				viper.Set("dashboard_audit_filter", string(filter))
-				if err := config.Save(); err != nil {
-					viper.Set("dashboard_audit_filter", previous)
-					return err
+			return runTUI(sessionFromContext(cmd.Context()), func() error {
+				if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
+					prefs := next.Prefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter)}
+					return next.Run(next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
 				}
-				return nil
-			}, saveLanguage)
+				return tui.RunWithClient(client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
+					previous := viper.GetString("dashboard_audit_filter")
+					viper.Set("dashboard_audit_filter", string(filter))
+					if err := config.Save(); err != nil {
+						viper.Set("dashboard_audit_filter", previous)
+						return err
+					}
+					return nil
+				}, saveLanguage)
+			})
 		},
 	}
 
@@ -271,9 +263,7 @@ Running without a subcommand will launch the interactive TUI.`,
 		}
 		session := sessionFromContext(c.Context())
 		if session != nil {
-			if err := session.configure(verbose, "", "info", 0); err != nil {
-				return err
-			}
+			session.start(verbose)
 		}
 		if err := setupServices(c); err != nil {
 			return err
@@ -373,6 +363,17 @@ Running without a subcommand will launch the interactive TUI.`,
 	)
 
 	return cmd
+}
+
+func runTUI(session *loggingSession, run func() error) error {
+	if session != nil && session.console != nil {
+		session.console.SetEnabled(false)
+		defer session.console.SetEnabled(true)
+	}
+	if err := run(); err != nil {
+		return fmt.Errorf("run TUI: %w", err)
+	}
+	return nil
 }
 
 // resolveBuildVersion computes the best-available version, commit and build

@@ -72,7 +72,7 @@ func (h *handler) WithGroup(name string) slog.Handler {
 
 // New creates a logger with independent console and JSON output levels.
 // The caller must close the returned file once logging is finished.
-func New(output io.Writer, verbosity int, path, level string, retentionDays int) (*slog.Logger, *Console, io.Closer, error) {
+func New(output io.Writer, verbosity int, path, level string, retentionDays int) (*slog.Logger, *Console, io.WriteCloser, error) {
 	if retentionDays < 0 {
 		return nil, nil, nil, fmt.Errorf("invalid log retention %d: must be non-negative", retentionDays)
 	}
@@ -80,6 +80,23 @@ func New(output io.Writer, verbosity int, path, level string, retentionDays int)
 	if err := fileLevel.UnmarshalText([]byte(strings.ToUpper(level))); err != nil {
 		return nil, nil, nil, fmt.Errorf("invalid log level %q: %w", level, err)
 	}
+	console, screen := newConsole(output, verbosity)
+	h := &handler{console: console, screen: screen}
+	var closer io.WriteCloser
+	if path != "" {
+		f, err := newDailyWriter(path, retentionDays, time.Now, func(err error) {
+			_, _ = fmt.Fprintf(os.Stderr, "keymaster: log maintenance: %v\n", err)
+		})
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("open log file: %w", err)
+		}
+		closer = f
+		h.file = slog.NewJSONHandler(f, &slog.HandlerOptions{Level: fileLevel})
+	}
+	return slog.New(h), console, closer, nil
+}
+
+func newConsole(output io.Writer, verbosity int) (*Console, slog.Handler) {
 	console := &Console{}
 	console.SetEnabled(true)
 	screen := charmlog.New(output)
@@ -93,17 +110,5 @@ func New(output io.Writer, verbosity int, path, level string, retentionDays int)
 	default:
 		screen.SetLevel(charmlog.DebugLevel)
 	}
-	h := &handler{console: console, screen: screen}
-	var closer io.Closer
-	if path != "" {
-		f, err := newDailyWriter(path, retentionDays, time.Now, func(err error) {
-			_, _ = fmt.Fprintf(os.Stderr, "keymaster: log maintenance: %v\n", err)
-		})
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("open log file: %w", err)
-		}
-		closer = f
-		h.file = slog.NewJSONHandler(f, &slog.HandlerOptions{Level: fileLevel})
-	}
-	return slog.New(h), console, closer, nil
+	return console, screen
 }

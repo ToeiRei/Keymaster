@@ -6,6 +6,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,14 +18,30 @@ import (
 type loggingContextKey struct{}
 
 type loggingSession struct {
-	console *logging.Console
-	file    io.Closer
+	console   *logging.Console
+	file      io.WriteCloser
+	bootstrap *logging.Bootstrap
+}
+
+func (s *loggingSession) start(verbosity int) {
+	logger, bootstrap := logging.NewBootstrap(os.Stderr, verbosity)
+	s.bootstrap = bootstrap
+	slog.SetDefault(logger)
 }
 
 func (s *loggingSession) configure(verbosity int, path, level string, retentionDays int) error {
 	logger, console, file, err := logging.New(os.Stderr, verbosity, path, level, retentionDays)
 	if err != nil {
 		return err
+	}
+	if s.bootstrap != nil {
+		if err := s.bootstrap.Replay(file, level); err != nil {
+			if file != nil {
+				err = errors.Join(err, file.Close())
+			}
+			return err
+		}
+		s.bootstrap = nil
 	}
 	slog.SetDefault(logger)
 	s.console = console

@@ -6,6 +6,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/spf13/viper"
+	"github.com/toeirei/keymaster/v2/internal/logging"
 )
 
 func TestExecuteConfiguresLogging(t *testing.T) {
@@ -23,6 +25,117 @@ func TestExecuteConfiguresLogging(t *testing.T) {
 	config := fmt.Sprintf("logging:\n  path: %q\n  level: debug\n  retention_days: 0\n", path)
 	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
 		t.Fatal(err)
+	}
+
+	func TestStartupFileLevelAndRedaction(t *testing.T) {
+		for _, level := range []string{"info", "warn"} {
+			t.Run(level, func(t *testing.T) {
+				dir := t.TempDir()
+				path := filepath.Join(dir, "events.log")
+				configPath := filepath.Join(dir, "secret-config-name.yaml")
+				content := fmt.Sprintf("logging:\n  path: %q\n  level: %s\n", path, level)
+				if err := os.WriteFile(configPath, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("XDG_CONFIG_HOME", dir)
+				viper.Reset()
+				t.Cleanup(viper.Reset)
+				oldArgs, oldStderr := os.Args, os.Stderr
+				reader, writer, err := os.Pipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					os.Args, os.Stderr = oldArgs, oldStderr
+					reader.Close()
+				})
+				os.Args = []string{"keymaster", "--config", configPath, "version"}
+				os.Stderr = writer
+				err = Execute()
+				os.Stderr = oldStderr
+				if closeErr := writer.Close(); closeErr != nil {
+					t.Fatal(closeErr)
+				}
+				console, readErr := io.ReadAll(reader)
+				if readErr != nil {
+					t.Fatal(readErr)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Contains(string(data), `"msg":"using config"`); got != (level == "info") {
+					t.Fatalf("startup info present = %v, file: %s", got, data)
+				}
+				if strings.Contains(string(data), "secret-config-name") || strings.Contains(string(console), "using config") {
+					t.Fatalf("startup redaction or console level failed: file=%s console=%s", data, console)
+				}
+			})
+		}
+	}
+
+	func TestStartupConfigFailureRemainsOnStderr(t *testing.T) {
+		dir := t.TempDir()
+		configPath := filepath.Join(dir, "bad.yaml")
+		if err := os.WriteFile(configPath, []byte("logging: [invalid"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("XDG_CONFIG_HOME", dir)
+		viper.Reset()
+		t.Cleanup(viper.Reset)
+		oldArgs, oldStderr := os.Args, os.Stderr
+		reader, writer, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			os.Args, os.Stderr = oldArgs, oldStderr
+			reader.Close()
+		})
+		os.Args = []string{"keymaster", "--config", configPath, "version"}
+		os.Stderr = writer
+		err = Execute()
+		os.Stderr = oldStderr
+		if closeErr := writer.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
+		output, readErr := io.ReadAll(reader)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if err == nil || !strings.Contains(string(output), "failed reading config") {
+			t.Fatalf("error = %v, stderr = %q", err, output)
+		}
+	}
+
+	func TestTUIFailureRestoresConsole(t *testing.T) {
+		var output strings.Builder
+		logger, console, _, err := logging.New(&output, 0, "", "info", 7)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		func TestTUIClientInitializationReturnsError(t *testing.T) {
+			oldConfig := appConfig
+			t.Cleanup(func() { appConfig = oldConfig })
+			appConfig.Database.Type = "invalid"
+			cmd := NewRootCmd()
+			if err := cmd.RunE(cmd, nil); err == nil || !strings.Contains(err.Error(), "initialize TUI client") {
+				t.Fatalf("TUI initialization error = %v", err)
+			}
+		}
+		want := errors.New("TUI failed")
+		err = runTUI(&loggingSession{console: console}, func() error {
+			logger.Error("hidden")
+			return want
+		})
+		logger.Error("visible")
+		if !errors.Is(err, want) || strings.Contains(output.String(), "hidden") || !strings.Contains(output.String(), "visible") {
+			t.Fatalf("error = %v, console = %q", err, output.String())
+		}
 	}
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("KEYMASTER_TEST_SECRET", "must-not-appear-in-logs")
