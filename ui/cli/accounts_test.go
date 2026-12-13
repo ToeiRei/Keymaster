@@ -213,3 +213,25 @@ func TestFindAccount_Identifiers(t *testing.T) {
 		})
 	}
 }
+
+func TestWithClientReleasesLockWhenCancelled(t *testing.T) {
+	previousConfig := appConfig
+	t.Cleanup(func() { appConfig = previousConfig })
+	appConfig = config.Config{Database: config.ConfigDatabase{Type: "sqlite", Dsn: filepath.Join(t.TempDir(), "lock.db")}}
+	root := NewRootCmd()
+	ctx, cancel := context.WithCancel(context.Background())
+	root.SetContext(ctx)
+	if err := withClient(root, func(client.Client) error {
+		cancel()
+		return nil
+	}); err != nil {
+		t.Fatalf("withClient: %v", err)
+	}
+	c, err := openClient(root)
+	if err != nil {
+		t.Fatalf("reopen after a cancelled command: %v", err)
+	}
+	if err := c.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -216,9 +216,9 @@ Afterwards, point your configuration at the new database.`,
 				return fmt.Errorf("could not open the target database: %w", err)
 			}
 			if err := target.ImportData(cmd.Context(), &buf, true); err != nil {
-				return errors.Join(fmt.Errorf("could not import into the target database: %w", err), target.Close(cmd.Context()))
+				return errors.Join(fmt.Errorf("could not import into the target database: %w", err), closeClient(cmd, target))
 			}
-			if err := target.Close(cmd.Context()); err != nil {
+			if err := closeClient(cmd, target); err != nil {
 				return fmt.Errorf("could not close the target database: %w", err)
 			}
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Migration completed. Update your configuration to use the new database.")

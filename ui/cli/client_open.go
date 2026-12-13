@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -39,5 +40,15 @@ func withClient(cmd *cobra.Command, fn func(c client.Client) error) error {
 		return err
 	}
 	err = fn(c)
-	return errors.Join(err, c.Close(cmd.Context()))
+	return errors.Join(err, closeClient(cmd, c))
+}
+
+// closeClient closes c even when a signal cancelled the command, so that it
+// releases the database lock.
+func closeClient(cmd *cobra.Command, c client.Client) error {
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return c.Close(context.WithoutCancel(ctx))
 }

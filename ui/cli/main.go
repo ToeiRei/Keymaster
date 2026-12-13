@@ -9,10 +9,13 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"runtime/debug"
 
@@ -143,7 +146,12 @@ func sanitizeAuditReferrer(referrer string) string {
 // Execute runs the CLI entrypoint. The cmd/keymaster main package should
 // call this function and handle process exit.
 func Execute() error {
-	return NewRootCmd().Execute()
+	// a signal cancels the command, so it returns and closes its client; a
+	// second one kills at once
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	context.AfterFunc(ctx, stop)
+	return NewRootCmd().ExecuteContext(ctx)
 }
 
 func applyDefaultFlags(cmd *cobra.Command) {
@@ -206,7 +214,7 @@ Running without a subcommand will launch the interactive TUI.`,
 				os.Exit(1)
 			}
 			defer func() {
-				if err := client.Close(cmd.Context()); err != nil {
+				if err := closeClient(cmd, client); err != nil {
 					fmt.Fprintf(os.Stderr, "failed to close the database: %v\n", err)
 				}
 			}()
