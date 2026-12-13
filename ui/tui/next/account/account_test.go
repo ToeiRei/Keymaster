@@ -35,6 +35,8 @@ type fake struct {
 	failOp     error
 	// failInspect fails that many inspections first
 	failInspect int
+	// holdOnboard blocks onboarding until it is closed
+	holdOnboard chan struct{}
 	log         []string
 	copied      string
 }
@@ -108,7 +110,12 @@ func (f *fake) client() client.Client {
 		},
 		OnboardAccount: func(_ context.Context, _ chan<- client.ProgressAccount, _ client.OnboardingId, description string, selected []int) (client.Account, error) {
 			f.record("onboard %v", selected)
-			return client.Account{Username: "root", Host: "gamma", Port: 22}, nil
+			if f.holdOnboard != nil {
+				<-f.holdOnboard
+			}
+			a := client.Account{Id: 2, Username: "root", Host: "gamma", Port: 22}
+			f.accounts = append(f.accounts, a)
+			return a, nil
 		},
 		CancelOnboarding: func(id client.OnboardingId) { f.record("cancel onboarding %d", id) },
 		// like the client: install, hand the key over, then deactivate or
@@ -206,6 +213,26 @@ func TestOnboardWithAgent(t *testing.T) {
 	if s := screen(h); !strings.Contains(s, "is now managed by Keymaster") {
 		t.Fatalf("no success message:\n%s", s)
 	}
+}
+
+// Once the host is written the client records the account even if the run is
+// cancelled: that is a success, and the list shows the account.
+func TestOnboardCancelledTooLateSucceeds(t *testing.T) {
+	f := oneAccount()
+	f.inspection = client.HostInspection{Id: 3}
+	f.holdOnboard = make(chan struct{})
+	h := start(t, f)
+	h.Press("a")
+	h.Press("tab")
+	h.Type("gamma")
+	h.Press("ctrl+s")
+	h.Settle()
+	h.Press("ctrl+s") // finish
+	h.Press("esc")    // cancel while the client is past the point of no return
+	close(f.holdOnboard)
+	await(h, "is now managed by Keymaster")
+	h.Press("enter") // close the message
+	await(h, "gamma")
 }
 
 func TestOnboardBackCancelsSession(t *testing.T) {
