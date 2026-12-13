@@ -6,11 +6,49 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ## [unreleased]
 
+### Upgrading
+
+- **Stop all older instances first.** Only one Keymaster instance can use a
+  database at a time, and earlier versions ignore that lock. The database user
+  needs the right to create the lock table.
+- **Backups from 2.0.x cannot be restored.** Create a new backup after
+  upgrading.
+- MySQL: times written by earlier versions stay shifted by the local time zone
+  offset.
+
 ### Added
+
+- **Choose the system key type:** `rotate-key --type ed25519|ecdsa-p384|mldsa44-ed25519`.
+  On a type change, Keymaster first checks the host's `server-sig-algs`. If the
+  host sends no list, Keymaster asks, and without a terminal it stops. If the
+  host refuses the key, the previous `authorized_keys` is restored.
+  `mldsa44-ed25519` needs OpenSSH 10.6 or later.
+- `key add` and `import` warn about certificates and RSA keys under 2048 bits.
+  The key is still stored.
 
 ### Fixed
 
+- `rotate-key` keeps the type of the old key instead of always switching to
+  Ed25519. RSA keys still become Ed25519.
+- Public keys are decoded: invalid key data is rejected, FIDO keys (`sk-…`) are
+  accepted, and DSA keys are rejected.
+- MySQL: expiry and audit times are stored in UTC.
+- Ctrl+C, SIGTERM, or a closed terminal waits up to 10 seconds for open
+  transactions and releases the lock. A second Ctrl+C quits at once.
+- Checkbox pages in the TUI no longer overwrite a link that was changed
+  between reading and saving.
+
 ### Changed
+
+- Keymaster refuses a database that has migrations it does not know. Backup
+  and restore require the live database's migrations to match, and restore
+  rejects backups whose schema this version does not know.
+- A second instance on the same database fails at startup. A crashed
+  instance's lock expires after 30 seconds by the database clock. An instance
+  that loses its lock stops using the database.
+- **Performance:** key and account lists load their links and counts in far
+  fewer queries. Linking a key to many accounts is saved in one transaction,
+  and finding accounts with pending changes takes fewer queries.
 
 ## [2.0.1] - 2026-12-12
 
