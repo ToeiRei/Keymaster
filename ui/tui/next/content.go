@@ -18,12 +18,12 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/account"
+	"github.com/toeirei/keymaster/v2/ui/tui/next/auditlog"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/demo"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/help"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/menu"
-	"github.com/toeirei/keymaster/v2/ui/tui/next/placeholder"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/publickey"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/settings"
 	"github.com/toeirei/keymaster/v2/util/issuereport"
@@ -166,7 +166,7 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "accounts":
 		return ct.show(c, account.New(ct.opts.Client, clipboard.WriteAll))
 	case "auditlog":
-		return ct.show(c, placeholder.New(item.Name))
+		return ct.show(c, auditlog.New(ct.opts.Client))
 	case "settings":
 		return ct.show(c, settings.New(c.App().Theme(), ct.activity(), ct.savePrefs))
 	case "help":
