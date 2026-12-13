@@ -127,7 +127,7 @@ func EnsureUserLoggingDefaults(activePath string, defaults ConfigLogging) error 
 	if err != nil {
 		return err
 	}
-	defer os.Remove(temp.Name())
+	defer func() { _ = os.Remove(temp.Name()) }()
 	if err := temp.Chmod(info.Mode().Perm()); err != nil {
 		_ = temp.Close()
 		return err

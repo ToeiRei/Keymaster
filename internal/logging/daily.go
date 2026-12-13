@@ -192,12 +192,12 @@ func finishExistingArchive(active, archive string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	gz, err := gzip.NewReader(f)
 	if err != nil {
 		return fmt.Errorf("archive already exists: %s", archive)
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	if gz.Comment != archiveMarker {
 		return fmt.Errorf("archive already exists: %s", archive)
 	}

@@ -40,7 +40,7 @@ func TestStartupFileLevelAndRedaction(t *testing.T) {
 			}
 			t.Cleanup(func() {
 				os.Args, os.Stderr = oldArgs, oldStderr
-				reader.Close()
+				_ = reader.Close()
 			})
 			os.Args = []string{"keymaster", "--config", configPath, "version"}
 			os.Stderr = writer
@@ -86,7 +86,7 @@ func TestStartupConfigFailureRemainsOnStderr(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		os.Args, os.Stderr = oldArgs, oldStderr
-		reader.Close()
+		_ = reader.Close()
 	})
 	os.Args = []string{"keymaster", "--config", configPath, "version"}
 	os.Stderr = writer
@@ -189,7 +189,7 @@ func executeWithStderr(t *testing.T, args ...string) (string, error) {
 	}
 	t.Cleanup(func() {
 		os.Args, os.Stderr = oldArgs, oldStderr
-		reader.Close()
+		_ = reader.Close()
 	})
 	os.Args = append([]string{"keymaster"}, args...)
 	os.Stderr = writer
@@ -310,7 +310,7 @@ func TestExecuteLogsTUIInitializationFailure(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		os.Args, os.Stderr = oldArgs, oldStderr
-		reader.Close()
+		_ = reader.Close()
 	})
 	os.Args = []string{"keymaster", "--config", configPath}
 	os.Stderr = writer
@@ -352,7 +352,7 @@ func TestExecuteConfiguresLogging(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		os.Args, os.Stderr = oldArgs, oldStderr
-		reader.Close()
+		_ = reader.Close()
 	})
 	os.Args = []string{"keymaster", "-vvv", "--config", configPath, "version"}
 	os.Stderr = writer

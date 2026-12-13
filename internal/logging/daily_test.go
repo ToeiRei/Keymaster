@@ -42,12 +42,12 @@ func readArchive(t *testing.T, path string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	gz, err := gzip.NewReader(f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	data, err := io.ReadAll(gz)
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestDailyRotationAndRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
+	defer func() { _ = w.Close() }()
 	if len(reports) != 0 {
 		t.Fatalf("unexpected maintenance errors: %v", reports)
 	}
@@ -138,7 +138,7 @@ func TestRotationConflictContinuesWithoutOverwriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
+	defer func() { _ = w.Close() }()
 	if _, err := w.Write([]byte("new\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestRotationRecoversPublishedArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
+	defer func() { _ = w.Close() }()
 	if len(reports) != 0 {
 		t.Fatalf("unexpected recovery errors: %v", reports)
 	}
@@ -202,7 +202,7 @@ func TestDisabledRetentionKeepsOldArchives(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
+	defer func() { _ = w.Close() }()
 	if got := readArchive(t, archive); got != "kept" {
 		t.Fatalf("archive = %q", got)
 	}
@@ -222,7 +222,7 @@ func TestDailyWriterProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
+	defer func() { _ = w.Close() }()
 	for i := range 100 {
 		if _, err := fmt.Fprintf(w, "%s:%d\n", id, i); err != nil {
 			t.Fatal(err)
@@ -294,7 +294,7 @@ func TestPersistentRotationFailureIsReportedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer closer.Close()
+	defer func() { _ = closer.Close() }()
 	for range 5 {
 		logger.Info("record")
 	}
