@@ -12,6 +12,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Changed
 
+- The new TUI is now the only TUI; the `--next-tui` flag and the old
+  interface are removed.
+
 ## [2.0.1] - 2026-12-12
 
 ### Added - 2.0.1

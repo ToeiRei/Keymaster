@@ -125,4 +125,4 @@ the focus path.
 
 ---
 
-Previous: [10. Testing](10-testing.md) · Next: [12. Rules, pitfalls and porting](12-rules-and-porting.md)
+Previous: [10. Testing](10-testing.md) · Next: [12. Rules, pitfalls and building blocks](12-rules-and-porting.md)

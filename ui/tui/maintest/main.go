@@ -9,10 +9,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/toeirei/keymaster/v2/buildvars"
-	"github.com/toeirei/keymaster/v2/client"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
-	tui "github.com/toeirei/keymaster/v2/ui/tui"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
 func main() {
@@ -22,16 +21,14 @@ func main() {
 	}
 }
 
-// run opens the default client and starts the TUI with the developer "Test" menu.
+// run opens the default client and starts the TUI with the developer "Test"
+// menu; settings are kept for the session only.
 func run() error {
 	logger := log.New(os.Stdout, "[tui] ", log.LstdFlags)
 	cm, err := bun.NewDefaultBunClient(logger, "keymaster tui")
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_ = cm.Close(context.Background())
-	}()
-
-	return tui.RunWithClient(context.Background(), cm, true, buildvars.Version, "sqlite", client.AuditNotable, nil, nil)
+	defer func() { _ = cm.Close(context.Background()) }()
+	return tui.Run(context.Background(), tui.Options{Client: cm, Test: true, Version: "dev", Database: "sqlite", Prefs: tui.Prefs{Language: i18n.GetLang()}})
 }

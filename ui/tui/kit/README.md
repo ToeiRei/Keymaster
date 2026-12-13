@@ -4,12 +4,11 @@
 You write small components (pointer types with a `Render` method plus a few
 optional interfaces), and kit mounts them, routes keys, mouse events and
 async results, derives focus, key help and the window title, and stacks
-popups on top. The TUI built on it lives in `ui/tui/next`. It replaces the
-older `ui/tui`.
+popups on top. The TUI built on it lives in `ui/tui`.
 
 ```sh
-go run ./ui/tui/next/maintest        # new TUI with the developer test menu
-keymaster --next-tui [--test]        # same, through the CLI (hidden flag)
+go run ./ui/tui/maintest             # the TUI with the developer test menu
+keymaster --test                     # same, through the CLI (hidden flag)
 go test ./ui/tui/kit/...
 ```
 
@@ -70,10 +69,10 @@ Read in order; each chapter builds on the previous ones.
    translated texts
 10. [Testing](docs/10-testing.md): `kittest`
 11. [Internals](docs/11-internals.md): how one update runs (optional)
-12. [Rules, pitfalls and porting](docs/12-rules-and-porting.md): the
-    checklist and the v1 → kit table
+12. [Rules, pitfalls and building blocks](docs/12-rules-and-porting.md): the
+    checklist and notes on crud and deploy
 
 Short on time? Read the [Overview](docs/01-overview.md) and the
 [Tutorial](docs/02-tutorial.md), then keep
-[Rules, pitfalls and porting](docs/12-rules-and-porting.md) open while you
+[Rules, pitfalls and building blocks](docs/12-rules-and-porting.md) open while you
 work.

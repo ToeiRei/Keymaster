@@ -95,7 +95,7 @@ Trigger them through input (`Press`, `Click`) or a message (`Send`) instead.
 | sizes of a stack       | `stack.Sizes(c, w, h)` inside a probe component's `Render` (see `layout_test.go`) |
 | small terminals        | `h.Send(tea.WindowSizeMsg{Width: 40, Height: 12})`                                |
 
-The tests in `ui/tui/kit/*_test.go` and `ui/tui/next/next_test.go` show these
+The tests in `ui/tui/kit/*_test.go` and `ui/tui/tui_test.go` show these
 patterns, the latter with the mock client from `client/mock`.
 
 ## Running
