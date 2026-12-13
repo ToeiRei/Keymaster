@@ -51,9 +51,24 @@ uses:
 database:
   type: sqlite
   dsn: ./keymaster.db
+logging:
+  path: ./keymaster.log
+  level: info
 language: en
 dashboard_audit_filter: notable
 ```
+
+Operational logs are appended as JSON to `logging.path`, relative to the
+working directory. Set the path to an empty string to disable file logging.
+`logging.level` accepts `debug`, `info`, `warn`, or `error`. The log file is
+created with owner-only permissions where supported. Protect existing log files
+and review logs before sharing them.
+
+Human-readable logs go to stderr: errors by default, warnings with `-v`, info
+with `-vv`, and debug with `-vvv`. These flags apply only to the current run
+and do not change the file level. While the TUI is active, terminal logging is
+suppressed and configured file logging continues. Operational logs are separate
+from the database audit log.
 
 The relative SQLite DSN is resolved against the working directory each time
 Keymaster runs. Set `database.dsn` to a suitable persistent location if you
@@ -369,9 +384,9 @@ Keymaster's key on the host; `--yes` skips the confirmation prompt.
 
 ## Troubleshooting
 
-Use `keymaster -v <command>` for verbose startup and configuration diagnostics,
-or `keymaster debug` to inspect configuration files. Verbose output can include
-configuration-related environment variables; review it for secrets before
+Use `keymaster -vv <command>` for startup and configuration diagnostics,
+or `keymaster debug` to inspect configuration files. The debug command can
+display configuration and environment secrets; review its output before
 sharing. Use `keymaster version` to report the installed version.
 
 In the TUI, choose **Report an issue** to draft a bug report or feature request
