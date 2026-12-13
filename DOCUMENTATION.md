@@ -311,6 +311,13 @@ overwritten; without an output path the name is
 `keymaster-backup-YYYY-MM-DD.json.zst`. A full restore is destructive and does
 not restore the audit log.
 
+Backups record the source database's migrations. Restore rejects backups that
+require migrations unknown to this Keymaster version; upgrade the client
+before restoring them. Version 1 backups have no migration metadata and
+cannot be verified or restored. Upgrade the source installation and create a
+new backup instead. Import and export also require the live database's
+migrations to match the running client.
+
 To migrate the configured database to a separate PostgreSQL database:
 
 ```sh

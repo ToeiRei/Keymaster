@@ -18,6 +18,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/uptrace/bun/migrate"
 )
 
 func TestRotateAccountKey(t *testing.T) {
@@ -161,6 +162,115 @@ func TestExportImport(t *testing.T) {
 	}
 	if err := dst.ImportData(ctx, strings.NewReader(`not json`), false); err == nil {
 		t.Fatal("invalid input should be rejected")
+	}
+}
+
+func TestBackupMigrationCompatibility(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.backup_schema")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
+	if _, err := c.CreateAccount(ctx, "root", "example.com", 22, "", "mock", map[string]string{"succeed": "true"}); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	var buf bytes.Buffer
+	if err := c.ExportData(ctx, &buf); err != nil {
+		t.Fatalf("ExportData: %v", err)
+	}
+	var exported snapshot
+	if err := json.Unmarshal(buf.Bytes(), &exported); err != nil {
+		t.Fatalf("decode backup: %v", err)
+	}
+	if !slices.Equal(exported.Migrations, registeredBackupMigrations()) {
+		t.Fatalf("exported migrations = %v", exported.Migrations)
+	}
+
+	for _, tc := range []struct {
+		name       string
+		version    int
+		migrations []string
+		messageID  string
+	}{
+		{"legacy format", 1, nil, "errors.client.backup_legacy"},
+		{"missing metadata", snapshotVersion, nil, "errors.client.backup_schema_invalid"},
+		{"newer migration", snapshotVersion, append(slices.Clone(exported.Migrations), "99999999999999"), "errors.client.backup_schema_unknown"},
+		{"migration gap", snapshotVersion, append(slices.Clone(exported.Migrations[:1]), exported.Migrations[2:]...), "errors.client.backup_schema_invalid"},
+		{"duplicate migration", snapshotVersion, []string{exported.Migrations[0], exported.Migrations[0]}, "errors.client.backup_schema_invalid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := json.Marshal(snapshot{Version: tc.version, Migrations: tc.migrations})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = c.ImportData(ctx, bytes.NewReader(data), true)
+			var localized *i18n.LocalizedError
+			if !errors.As(err, &localized) || localized.MessageID() != tc.messageID {
+				t.Fatalf("ImportData error = %v, want %s", err, tc.messageID)
+			}
+			accounts, err := c.ListAccounts(ctx)
+			if err != nil || len(accounts) != 1 {
+				t.Fatalf("accounts after rejected restore = %v, err = %v", accounts, err)
+			}
+		})
+	}
+
+	exported.Migrations = exported.Migrations[:1]
+	older, err := json.Marshal(exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ImportData(ctx, bytes.NewReader(older), false); err != nil {
+		t.Fatalf("import older known migration prefix: %v", err)
+	}
+}
+
+func TestBackupRejectsChangedLiveDatabase(t *testing.T) {
+	ctx := context.Background()
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.backup_live_schema")
+	if err != nil {
+		t.Fatalf("NewDefaultBunClient: %v", err)
+	}
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
+	if _, err := c.CreateAccount(ctx, "root", "example.com", 22, "", "mock", map[string]string{"succeed": "true"}); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	var valid bytes.Buffer
+	if err := c.ExportData(ctx, &valid); err != nil {
+		t.Fatalf("ExportData: %v", err)
+	}
+	if _, err := c.bun.NewInsert().Model(&migrate.Migration{Name: "99999999999999", GroupID: 1}).
+		ModelTableExpr("bun_migrations").Exec(ctx); err != nil {
+		t.Fatalf("record newer migration: %v", err)
+	}
+	var output bytes.Buffer
+	for name, operation := range map[string]func() error{
+		"export":  func() error { return c.ExportData(ctx, &output) },
+		"restore": func() error { return c.ImportData(ctx, bytes.NewReader(valid.Bytes()), true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := operation()
+			var localized *i18n.LocalizedError
+			if !errors.As(err, &localized) || localized.MessageID() != "errors.client.backup_database_schema" {
+				t.Fatalf("error = %v, want database schema incompatibility", err)
+			}
+		})
+	}
+	if output.Len() != 0 {
+		t.Fatal("export wrote data despite incompatible database schema")
+	}
+	accounts, err := c.ListAccounts(ctx)
+	if err != nil || len(accounts) != 1 {
+		t.Fatalf("accounts after rejected restore = %v, err = %v", accounts, err)
 	}
 }
 

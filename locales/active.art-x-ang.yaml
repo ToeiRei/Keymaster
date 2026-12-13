@@ -683,6 +683,10 @@ errors.client.out_of_sync: "feorran authorized_keys is unġesibb"
 errors.client.audit_write_failed: "ġewritrǣdinge-writ mislāmp: %v"
 errors.client.backup_version: "unġefēdd bæcweorc-wyrd %d"
 errors.client.backup_invalid: "bæcweorc is unġeweorc: %v"
+errors.client.backup_legacy: "bæcweorc-wyrd 1 hæfþ nā migration-ġewritu and ne mæg bēon ġefæstnod; nīwa þā fruman Keymaster and ġeƿyrce nīƿe bæcweorc"
+errors.client.backup_schema_unknown: "bæcweorc behōfaþ migrationa þe þēos Keymaster-wyrd ne ġefēþ: %s; nīwa Keymaster ǣr þū eftāsettest"
+errors.client.backup_schema_invalid: "bæcweorces migration-ġewritu sind forloren oþþe unġesibb"
+errors.client.backup_database_schema: "dōmfates migrationa ne ġelīciaþ þisse Keymaster-wyrde; nīwa Keymaster oþþe fullfrem þā migrationa ǣr in- oþþe ūtbringe"
 
 # Progress statuses (deploy/verify progress popup, per-account status word)
 client.status.not_started: "nā ongunnen"
