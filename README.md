@@ -54,7 +54,7 @@ Keymaster features a modern, intuitive Terminal User Interface (TUI) that makes 
 ```text
 🔑 Keymaster
 An agentless SSH key manager that just does the job.
-──────────────────────────────────────────────────────────────────────────────────────────────────────
+─────────────────────────────────────────────────────────────────────────────────────────────────────
 ▌Dashboard     System Status
  Public Keys
  Accounts      Managed Accounts: 33/33 (active/total)
@@ -72,16 +72,16 @@ An agentless SSH key manager that just does the job.
                Recent Activity
 
                Time          Action          Details
-               Dec 13 15:34  Unassign Key    account="Docker (SuSE MicroOS) (current)" publicKeyId="ro
-               Dec 13 15:36  Unassign Key    account="Jettison (current)" publicKeyId="root@ansible (#
-               Dec 13 15:38  Verify Account  account="Jettison (current)" result=error error="remote a
-               Dec 13 15:38  Verify Account  account="Docker (SuSE MicroOS) (current)" result=error er
-               Dec 13 15:39  Deploy Account  accounts="Jettison (current), Docker (SuSE MicroOS) (curr
-               Dec 13 15:39  Deploy Account  account="Jettison (current)" result=success keyCount=4 co
+               Dec 13 15:34  Unassign Key    account="Docker (SuSE MicroOS) (current)" publicKeyId="r
+               Dec 13 15:36  Unassign Key    account="Jettison (current)" publicKeyId="root@ansible (
+               Dec 13 15:38  Verify Account  account="Jettison (current)" result=error error="remote 
+               Dec 13 15:38  Verify Account  account="Docker (SuSE MicroOS) (current)" result=error e
+               Dec 13 15:39  Deploy Account  accounts="Jettison (current), Docker (SuSE MicroOS) (cur
+               Dec 13 15:39  Deploy Account  account="Jettison (current)" result=success keyCount=4 c
                Dec 13 15:39  Deploy Account  account="Docker (SuSE MicroOS) (current)" result=success 
 
 
-──────────────────────────────────────────────────────────────────────────────────────────────────────
+─────────────────────────────────────────────────────────────────────────────────────────────────────
 ↑/k up • ↓/j down • →/enter open • r reload • q quit • ? help
 ```
 
