@@ -101,6 +101,24 @@ func TestLoadConfig_ReadsExplicitFile(t *testing.T) {
 	}
 }
 
+func TestLoadConfig_ReadsTheme(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "cfg.yaml")
+	if err := os.WriteFile(file, []byte("language: de\ntheme: nord\n"), 0o600); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+
+	resetViper()
+	defer resetViper()
+
+	got, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), map[string]any{"language": "en"}, &file)
+	if err != nil {
+		t.Fatalf("LoadConfig returned error: %v", err)
+	}
+	if got.Theme != "nord" {
+		t.Fatalf("expected nord, got %q", got.Theme)
+	}
+}
+
 func TestLoadConfig_BrokenConfig_ReturnsParseError(t *testing.T) {
 	tmp := t.TempDir()
 	// Write a file containing a control character (0x01) which YAML forbids

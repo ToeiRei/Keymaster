@@ -13,8 +13,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/components/router"
-	"github.com/toeirei/keymaster/v2/ui/tui/helpers/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/helpers/popup"
 	"github.com/toeirei/keymaster/v2/ui/tui/util"
 )

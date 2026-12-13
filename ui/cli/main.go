@@ -27,6 +27,7 @@ import (
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui"
+	"github.com/toeirei/keymaster/v2/ui/tui/next"
 )
 
 var version = "dev"   // this will be set by the linker
@@ -208,6 +209,32 @@ Running without a subcommand will launch the interactive TUI.`,
 				_ = client.Close(cmd.Context())
 			}()
 			test, _ := cmd.Flags().GetBool("test")
+			saveLanguage := func(code string) error {
+				viper.Set("language", code)
+				return config.Save()
+			}
+			savePrefs := func(p next.Prefs) error {
+				keys := []string{"language", "theme", "dashboard_audit_filter"}
+				prev := make([]string, len(keys))
+				for i, k := range keys {
+					prev[i] = viper.GetString(k)
+				}
+				for i, v := range []string{p.Language, p.Theme, string(p.Activity)} {
+					viper.Set(keys[i], v)
+				}
+				if err := config.Save(); err != nil {
+					for i, k := range keys {
+						viper.Set(k, prev[i])
+					}
+					return err
+				}
+				return nil
+			}
+			if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
+				prefs := next.Prefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter)}
+				_ = next.Run(next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
+				return
+			}
 			_ = tui.RunWithClient(client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
 				previous := viper.GetString("dashboard_audit_filter")
 				viper.Set("dashboard_audit_filter", string(filter))
@@ -216,10 +243,7 @@ Running without a subcommand will launch the interactive TUI.`,
 					return err
 				}
 				return nil
-			}, func(code string) error {
-				viper.Set("language", code)
-				return config.Save()
-			})
+			}, saveLanguage)
 		},
 	}
 
@@ -272,6 +296,8 @@ Running without a subcommand will launch the interactive TUI.`,
 	applyDefaultFlags(cmd)
 	cmd.Flags().Bool("test", false, "Show the developer test menu in the TUI")
 	_ = cmd.Flags().MarkHidden("test")
+	cmd.Flags().Bool("next-tui", false, "Start the new TUI (experimental, not all views migrated)")
+	_ = cmd.Flags().MarkHidden("next-tui")
 	// Add subcommand flags
 	applyDefaultFlags(deployCmd)
 	applyDefaultFlags(auditCmd)

@@ -81,7 +81,9 @@ func resolveDriver(dbType string) (driver string, dialect schema.Dialect, err er
 	case "postgres":
 		return "pgx", pgdialect.New(), nil
 	case "mysql":
-		return "mysql", mysqldialect.New(), nil
+		// the dialect writes the wall clock without a zone; keep it UTC, as
+		// the driver reads it back as UTC
+		return "mysql", mysqldialect.New(mysqldialect.WithTimeLocation("UTC")), nil
 	default:
 		return "", nil, fmt.Errorf("unknown db type: %s", dbType)
 	}

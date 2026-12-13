@@ -1,0 +1,122 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package crud
+
+import (
+	"fmt"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+)
+
+// target is what an action needs selected.
+type target int
+
+const (
+	always target = iota
+	one
+	many
+)
+
+// Action is a list operation: a key and, with a label, a button in the
+// action row. It is offered only while its records are selected.
+type Action[R any] struct {
+	key    key.Binding
+	label  fmt.Stringer
+	target target
+	do     func(c *kit.Ctx, rs []R) tea.Cmd
+}
+
+// One acts on one record: the only checked one, else the one under the
+// cursor. It is off while several are checked. label may be nil (key only).
+func One[R any](label fmt.Stringer, k key.Binding, do func(c *kit.Ctx, r R) tea.Cmd) Action[R] {
+	return Action[R]{k, label, one, func(c *kit.Ctx, rs []R) tea.Cmd { return do(c, rs[0]) }}
+}
+
+// Many acts on the checked records, else on the cursor row: its record or
+// all records of a group.
+func Many[R any](label fmt.Stringer, k key.Binding, do func(c *kit.Ctx, rs []R) tea.Cmd) Action[R] {
+	return Action[R]{k, label, many, do}
+}
+
+// Always needs no record.
+func Always[R any](label fmt.Stringer, k key.Binding, do func(c *kit.Ctx) tea.Cmd) Action[R] {
+	return Action[R]{k, label, always, func(c *kit.Ctx, _ []R) tea.Cmd { return do(c) }}
+}
+
+// targets returns the records an action of kind t acts on; false when the
+// selection does not fit.
+func (l *List[R, ID]) targets(t target) ([]R, bool) {
+	switch t {
+	case one:
+		switch n := l.table.CheckedCount(); {
+		case n == 1:
+			return l.table.Checked(), true
+		case n > 1:
+			return nil, false
+		}
+		r, ok := l.table.Current()
+		return []R{r}, ok
+	case many:
+		rs := l.table.Checked()
+		if len(rs) == 0 {
+			rs = l.table.CurrentItems()
+		}
+		return rs, len(rs) > 0
+	}
+	return nil, true
+}
+
+func (l *List[R, ID]) enabled(a Action[R]) bool {
+	_, ok := l.targets(a.target)
+	return ok
+}
+
+func (l *List[R, ID]) run(a Action[R]) func(c *kit.Ctx) tea.Cmd {
+	return func(c *kit.Ctx) tea.Cmd {
+		rs, ok := l.targets(a.target)
+		if !ok {
+			return nil
+		}
+		return a.do(c, rs)
+	}
+}
+
+func (l *List[R, ID]) buildOps() []Action[R] {
+	var ops []Action[R]
+	if l.creator != nil {
+		ops = append(ops, Always[R](i18n.Text("crud.btn_create"), keys.Create(), func(c *kit.Ctx) tea.Cmd {
+			return l.creator.open(c, l.host(l.created), nil)
+		}))
+	}
+	if l.open != nil {
+		ops = append(ops, One(i18n.Text("crud.btn_open"), keys.Open(), l.open))
+	}
+	if l.updater != nil {
+		edit := keys.Edit()
+		if l.open != nil {
+			// enter opens
+			edit = key.NewBinding(key.WithKeys("e"), key.WithHelp("e", edit.Help().Desc))
+		}
+		ops = append(ops, One(i18n.Text("crud.btn_edit"), edit, func(c *kit.Ctx, r R) tea.Cmd {
+			return l.updater.open(c, l.host(l.updated), r, l.id(r))
+		}))
+	}
+	if l.creator != nil && l.creator.duplicates() {
+		ops = append(ops, One(i18n.Text("crud.btn_duplicate"), keys.Duplicate(), func(c *kit.Ctx, r R) tea.Cmd {
+			return l.creator.open(c, l.host(l.created), &r)
+		}))
+	}
+	if l.del != nil || l.delMany != nil {
+		ops = append(ops, Many(i18n.Text("crud.delete"), keys.Delete(), l.confirmDelete))
+	}
+	ops = append(ops, Always[R](nil, keys.Reload(), func(*kit.Ctx) tea.Cmd { return l.Reload() }))
+	if l.hasView() {
+		ops = append(ops, Always[R](nil, keys.Options(), l.openView))
+	}
+	return append(ops, l.actions...)
+}

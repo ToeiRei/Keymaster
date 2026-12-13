@@ -10,7 +10,7 @@ import (
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/mock"
-	"github.com/toeirei/keymaster/v2/ui/tui/helpers/auditdisplay"
+	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/util"
 )
 
