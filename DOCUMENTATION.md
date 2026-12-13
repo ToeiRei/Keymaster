@@ -65,7 +65,10 @@ to that client. Upgrade the client to a compatible version before connecting.
 
 Only one Keymaster instance can use a database at a time; another instance
 fails at startup until the first one exits. The lock of a crashed instance
-expires after 30 seconds. Versions without this lock do not honor it, so stop
+expires after 30 seconds, by the database server's clock. An instance that
+cannot renew its lock for 20 seconds, e.g. while the database is unreachable,
+or that finds it taken over, stops using the database: every operation fails
+until it is restarted. Versions without this lock do not honor it, so stop
 them before starting a newer version against the same database.
 
 Use `--config <file>` to select a configuration file. Without it, Keymaster
