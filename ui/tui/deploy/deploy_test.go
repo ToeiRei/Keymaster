@@ -90,11 +90,11 @@ func TestDeployAllWithQuestion(t *testing.T) {
 	h.Press("enter") // trust
 	h.Settle()
 	s := screen(h)
-	if h.App.Layers() != 1 || !strings.Contains(s, "All 2 accounts succeeded") || !slices.Equal(f.ran, []client.AccountId{1, 2}) {
+	if h.App.Layers() != 1 || !strings.Contains(s, "All 2 accounts succeeded") || !slices.Equal(slices.Sorted(slices.Values(f.ran)), []client.AccountId{1, 2}) {
 		t.Fatalf("run not finished: layers=%d ran=%v\n%s", h.App.Layers(), f.ran, s)
 	}
 	lists := f.lists
-	h.Press("esc")
+	h.Press("enter") // on the first account, below its group
 	h.Settle()
 	if h.App.Layers() != 0 || f.lists != lists+1 {
 		t.Fatalf("close should reload: layers=%d lists=%d->%d", h.App.Layers(), lists, f.lists)

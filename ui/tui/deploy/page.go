@@ -144,9 +144,13 @@ func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {
 		message.Open(c, message.Info, i18n.Text("deploy.op_no_accounts", i18n.Text("deploy.scope_"+data.Scope)), nil)
 		return nil
 	}
+	dirty := make(map[client.AccountId]bool, len(p.dirty))
+	for _, a := range p.dirty {
+		dirty[a.Id] = true
+	}
 	run.Open(c, i18n.Text(p.kind.runTitle()), p.kind.op(p.client), accounts, func(run.Result) tea.Cmd {
 		return tea.Batch(p.load(c), c.Emit(dashboard.Reload{}))
-	})
+	}, run.ByDirty(func(id client.AccountId) bool { return dirty[id] }))
 	return nil
 }
 

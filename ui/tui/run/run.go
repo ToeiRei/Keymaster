@@ -3,7 +3,8 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package run is the popup that runs a connector operation: progress per
-// target, connector questions as popups above it, cancel with esc.
+// target in a scrolling table, connector questions as popups above it,
+// cancel with esc.
 package run
 
 import (
@@ -11,11 +12,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
@@ -24,6 +26,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 )
 
 const runWidth = 80
@@ -41,10 +44,11 @@ type Result struct {
 	Cancelled bool
 }
 
-// target is a line of the popup.
+// target is a row of the popup.
 type target struct {
-	id   client.AccountId
-	name string
+	id    client.AccountId
+	name  string
+	group widget.GroupKey
 }
 
 type (
@@ -61,6 +65,8 @@ type Run struct {
 	op      Operation
 	// single closes the popup as soon as the run ends
 	single    bool
+	group     func(client.Account) widget.GroupKey
+	order     func(a, b client.Account) int
 	last      client.ProgressAccounts
 	done      bool
 	cancelled bool
@@ -69,6 +75,7 @@ type Run struct {
 	req       *requester
 	listen    func() tea.Cmd
 	bar       *widget.ProgressBar
+	table     *widget.Table[target]
 	running   *widget.Buttons
 	closing   *widget.Buttons
 }
@@ -91,13 +98,99 @@ var _ kit.Unmounter = (*Run)(nil)
 // [Run] implements [kit.Titled]
 var _ kit.Titled = (*Run)(nil)
 
+// [Run] implements [kit.Keyed]
+var _ kit.Keyed = (*Run)(nil)
+
+// Option changes how [Open] shows the targets.
+type Option func(*Run)
+
+// ByDirty groups the targets by whether they had pending changes before
+// the run, those with changes first.
+func ByDirty(dirty func(client.AccountId) bool) Option {
+	return func(r *Run) {
+		r.group = func(a client.Account) widget.GroupKey {
+			if dirty(a.Id) {
+				return widget.GroupKey{"dirty", i18n.Text("run.group_dirty")}
+			}
+			return widget.GroupKey{"clean", i18n.Text("run.group_clean")}
+		}
+		r.order = func(a, b client.Account) int {
+			return widget.CompareBool(func(a client.Account) bool { return !dirty(a.Id) })(a, b)
+		}
+	}
+}
+
 // Open runs op over accounts in a popup; onDone runs once the user closed it.
-func Open(c *kit.Ctx, title fmt.Stringer, op Operation, accounts []client.Account, onDone func(Result) tea.Cmd) kit.LayerID {
+func Open(c *kit.Ctx, title fmt.Stringer, op Operation, accounts []client.Account, onDone func(Result) tea.Cmd, opts ...Option) kit.LayerID {
+	var r Run
+	for _, o := range opts {
+		o(&r)
+	}
+	if r.order != nil {
+		accounts = slices.SortedStableFunc(slices.Values(accounts), r.order)
+	}
 	targets := make([]target, len(accounts))
 	for i, a := range accounts {
-		targets[i] = target{a.Id, a.String()}
+		targets[i] = target{a.Id, a.String(), widget.GroupKey{}}
+		if r.group != nil {
+			targets[i].group = r.group(a)
+		}
 	}
-	return kit.OpenFor(c, newRun(title, op, targets), onDone)
+	run := newRun(title, op, targets)
+	if r.group != nil {
+		run.group = r.group
+		run.table.Groups(func(t target) []widget.GroupKey { return []widget.GroupKey{t.group} })
+		run.table.SetItems(targets)
+		// on the first target, not its group: enter then closes a finished run
+		run.table.SetCursor(0)
+	}
+	return kit.OpenFor(c, run, onDone)
+}
+
+// Each turns an operation on one account, e.g. client.RotateAccountKey, into
+// one over many: the accounts run one after another, a failed one does not
+// stop the others, cancelling does.
+func Each(op func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error) Operation {
+	return func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccounts, ids ...client.AccountId) error {
+		state := make(map[client.AccountId]client.ProgressAccountWithError, len(ids))
+		for _, id := range ids {
+			state[id] = client.ProgressAccountWithError{}
+		}
+		send := func() {
+			snap := make(map[client.AccountId]*client.ProgressAccountWithError, len(state))
+			for id, p := range maps.All(state) {
+				snap[id] = &p
+			}
+			select {
+			case pc <- client.ProgressAccounts{Accounts: snap}:
+			case <-ctx.Done():
+			}
+		}
+		send()
+		for _, id := range ids {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			one := make(chan client.ProgressAccount)
+			forwarded := make(chan struct{})
+			go func() {
+				defer close(forwarded)
+				for p := range one {
+					state[id] = client.ProgressAccountWithError{ProgressAccount: p}
+					send()
+				}
+			}()
+			err := op(ctx, ur, one, id)
+			close(one)
+			<-forwarded
+			p := state[id]
+			p.Err, p.Progress = err, 1
+			state[id] = p
+			send()
+		}
+		// a cancel during the last account must not read as success
+		return ctx.Err()
+	}
 }
 
 // OpenSingle runs op on the target called name in a popup that closes when
@@ -117,7 +210,7 @@ func OpenSingle(c *kit.Ctx, title fmt.Stringer, name string, op Single, onDone f
 		<-forwarded
 		return err
 	}
-	r := newRun(title, multi, []target{{0, name}})
+	r := newRun(title, multi, []target{{0, name, widget.GroupKey{}}})
 	r.single = true
 	return kit.OpenFor(c, r, onDone)
 }
@@ -125,6 +218,15 @@ func OpenSingle(c *kit.Ctx, title fmt.Stringer, name string, op Single, onDone f
 func newRun(title fmt.Stringer, op Operation, targets []target) *Run {
 	r := &Run{title: title, targets: targets, op: op, bar: widget.NewProgressBar()}
 	r.bar.MaxWidth = 0
+	nameW := lipgloss.Width(i18n.T("run.col_account"))
+	for _, t := range targets {
+		nameW = max(nameW, lipgloss.Width(t.name))
+	}
+	r.table = widget.NewTable(
+		widget.Column[target]{i18n.Text("run.col_account"), min(nameW, runWidth/2) + 1, func(t target) string { return t.name }, nil},
+		widget.Column[target]{i18n.Text("run.col_status"), 0, r.status, nil},
+	).ID(func(t target) string { return fmt.Sprint(t.id) }).OnActivate(r.details)
+	r.table.SetItems(targets)
 	r.running = widget.NewButtons(widget.Button{
 		Label: i18n.Text("crud.btn_cancel"),
 		Keys:  []key.Binding{keys.Cancel()},
@@ -260,47 +362,78 @@ func (r *Run) buttons() *widget.Buttons {
 	return r.running
 }
 
-func (r *Run) Children() []kit.Component   { return []kit.Component{r.buttons()} }
-func (r *Run) FocusedChild() kit.Component { return r.buttons() }
+func (r *Run) Children() []kit.Component   { return []kit.Component{r.table, r.buttons()} }
+func (r *Run) FocusedChild() kit.Component { return r.table }
+
+// Bindings cancel the run, and close the popup once it ended; the table
+// keeps the arrows and enter.
+func (r *Run) Bindings(*kit.Ctx) []kit.Binding {
+	if !r.done {
+		return []kit.Binding{{Key: keys.Cancel(), Do: func(*kit.Ctx) tea.Cmd { r.stop(); return nil }}}
+	}
+	return []kit.Binding{{Key: keys.Close(), Do: func(c *kit.Ctx) tea.Cmd { c.Resolve(r.result()); return nil }, ClickOutside: true}}
+}
+
+// details shows the full error of a failed target; enter elsewhere closes
+// a finished run.
+func (r *Run) details(c *kit.Ctx, ts []target) tea.Cmd {
+	if len(ts) == 1 {
+		if p := r.last.Accounts[ts[0].id]; p != nil && p.Err != nil {
+			message.Open(c, message.Error, i18n.RawText(ts[0].name+": "+p.Err.Error()), nil)
+			return nil
+		}
+	}
+	if r.done {
+		c.Resolve(r.result())
+	}
+	return nil
+}
+
+// tableHeight is what the table needs: a header, the groups and the targets.
+func (r *Run) tableHeight() int {
+	groups := map[string]bool{}
+	if r.group != nil {
+		for _, t := range r.targets {
+			groups[t.group.Key] = true
+		}
+	}
+	return 1 + len(groups) + len(r.targets)
+}
 
 func (r *Run) Render(c *kit.Ctx, w, h int) string {
 	st := c.Theme()
 	width := min(w, runWidth)
-	nameW := 0
-	for _, t := range r.targets {
-		nameW = max(nameW, ansi.StringWidth(t.name))
-	}
-	nameW = min(nameW, width/2)
-
-	lines := []string{st.Title.Render(r.Title()), "", c.Render(r.bar, width, 1), ""}
-	for _, t := range r.targets {
-		name := lipgloss.NewStyle().Width(nameW).Render(ansi.Truncate(t.name, nameW, "…"))
-		line, style := r.targetLine(t.id)
-		lines = append(lines, style(st).Render(ansi.Truncate(name+"  "+line, width, "…")))
-	}
+	head := lipgloss.JoinVertical(lipgloss.Left, st.Title.Render(r.Title()), "", c.Render(r.bar, width, 1), "")
+	var foot []string
 	if s, style := r.summary(); s != "" {
-		lines = append(lines, "", style(st).Width(width).Render(s))
+		foot = append(foot, "", style(st).Width(width).Render(s))
 	}
-	top := lipgloss.JoinVertical(lipgloss.Left, lines...) + "\n"
+	foot = append(foot, "")
+	footH := lipgloss.Height(lipgloss.JoinVertical(lipgloss.Left, foot...)) + 1
+	headH := lipgloss.Height(head)
+	tableH := max(1, min(r.tableHeight(), h-headH-footH))
+	table := c.RenderAt(r.table, 0, headH, width, tableH)
+	top := lipgloss.JoinVertical(lipgloss.Left, append([]string{head, table}, foot...)...)
 	return lipgloss.JoinVertical(lipgloss.Left, top, c.RenderAt(r.buttons(), 0, lipgloss.Height(top), width, 1))
 }
 
-type styleFn func(st *theme.Styles) lipgloss.Style
-
-func (r *Run) targetLine(id client.AccountId) (string, styleFn) {
-	p := r.last.Accounts[id]
+// status is the status column of t: a mark and the state or error.
+func (r *Run) status(t target) string {
+	p := r.last.Accounts[t.id]
 	switch {
 	case p == nil:
-		return "…", muted
+		return "…"
 	case p.Err != nil:
-		return p.Err.Error(), errorStyle
+		return "✗ " + p.Err.Error()
 	case r.done && r.err == nil && !r.aborted():
-		return i18n.T("deploy.op_success"), success
+		return "✓ " + i18n.T("deploy.op_success")
 	case p.Status != nil:
-		return p.Status.String(), text
+		return p.Status.String()
 	}
-	return "…", muted
+	return "…"
 }
+
+type styleFn func(st *theme.Styles) lipgloss.Style
 
 // summary describes the end of the run, or the cancelling in progress.
 func (r *Run) summary() (string, styleFn) {
@@ -309,7 +442,7 @@ func (r *Run) summary() (string, styleFn) {
 	case !r.done && r.cancelled:
 		return i18n.T("deploy.op_cancelling"), muted
 	case !r.done:
-		return "", text
+		return "", muted
 	case r.aborted():
 		return i18n.T("deploy.op_cancelled"), warning
 	case r.err != nil:
@@ -321,7 +454,6 @@ func (r *Run) summary() (string, styleFn) {
 }
 
 func muted(st *theme.Styles) lipgloss.Style      { return st.Muted }
-func text(st *theme.Styles) lipgloss.Style       { return st.Text }
 func success(st *theme.Styles) lipgloss.Style    { return st.Success }
 func warning(st *theme.Styles) lipgloss.Style    { return st.Warning }
 func errorStyle(st *theme.Styles) lipgloss.Style { return st.Error }

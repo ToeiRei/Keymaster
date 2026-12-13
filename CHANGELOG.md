@@ -25,6 +25,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   a list of every account or key that can be linked. Tick a box (`space` or a
   click) to link it, `enter` sets the expiry. The separate link pages (`l` on
   public keys, `p` on accounts) are gone.
+- Deploy and verify show progress in a scrolling list, grouped into accounts
+  that had pending changes and accounts that were up to date. `enter` on a
+  failed account shows the full error.
 
 ## [2.0.1] - 2026-12-12
 
