@@ -462,3 +462,32 @@ func TestHeaderClickUnderToolbarSorts(t *testing.T) {
 		t.Fatalf("click on the first row selected %q", selectedName(l))
 	}
 }
+
+func TestCreateConfirm(t *testing.T) {
+	s := &store{}
+	h, l, router := setup(t, s, func(l *list) {
+		l.Create(crud.CreateForm(rows, s.create).Confirm(func(d data) fmt.Stringer {
+			if d.Name == "risky" {
+				return i18n.RawText("Risky name")
+			}
+			return nil
+		}))
+	})
+	h.Press("a")
+	h.Type("risky")
+	h.Press("ctrl+s")
+	if h.App.Layers() != 1 || !strings.Contains(screen(h), "Risky name") || len(l.Records()) != 0 {
+		t.Fatalf("question not asked: layers=%d records=%v\n%s", h.App.Layers(), l.Records(), screen(h))
+	}
+	h.Press("esc")
+	if router.Depth() != 3 || h.App.Layers() != 0 || len(l.Records()) != 0 {
+		t.Fatalf("cancel should go back to the form: depth=%d layers=%d", router.Depth(), h.App.Layers())
+	}
+	h.Press("ctrl+s")
+	h.Press("right")
+	h.Press("enter")
+	h.Settle()
+	if router.Depth() != 2 || names(l.Records()) != "risky" {
+		t.Fatalf("save anyway: depth=%d records=%v", router.Depth(), l.Records())
+	}
+}

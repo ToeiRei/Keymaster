@@ -40,6 +40,7 @@ type Create[R, C any] struct {
 	create    func(context.Context, C) (R, error)
 	preset    func() C
 	duplicate func(R) C
+	confirm   func(C) fmt.Stringer
 }
 
 // [Create] implements [Creator]
@@ -56,6 +57,10 @@ func (cr *Create[R, C]) Preset(fn func() C) *Create[R, C] { cr.preset = fn; retu
 // Duplicate adds duplicating (key d): the form starts from the record.
 func (cr *Create[R, C]) Duplicate(fn func(R) C) *Create[R, C] { cr.duplicate = fn; return cr }
 
+// Confirm asks fn's question, if any, before saving, e.g. a warning about
+// valid but doubtful data; the user saves anyway or goes back to the form.
+func (cr *Create[R, C]) Confirm(fn func(C) fmt.Stringer) *Create[R, C] { cr.confirm = fn; return cr }
+
 func (cr *Create[R, C]) duplicates() bool { return cr.duplicate != nil }
 
 func (cr *Create[R, C]) open(c *kit.Ctx, h host[R], from *R) tea.Cmd {
@@ -67,7 +72,7 @@ func (cr *Create[R, C]) open(c *kit.Ctx, h host[R], from *R) tea.Cmd {
 		data = cr.preset()
 	}
 	f := form.New[C](formParts(cr.rows(), i18n.Text("crud.btn_create"), keys.SaveCreate())...).SetInitial(data)
-	return push(c, h, f, cr.create, "crud.creating", "crud.error_creating")
+	return push(c, h, f, cr.create, cr.confirm, "crud.creating", "crud.error_creating")
 }
 
 // Updater opens the edit page; build one with [UpdateForm].
@@ -96,7 +101,7 @@ func UpdateForm[R, U any, ID comparable](
 func (up *Update[R, U, ID]) open(c *kit.Ctx, h host[R], r R, id ID) tea.Cmd {
 	f := form.New[U](formParts(up.rows(), i18n.Text("crud.btn_save"), keys.Save())...).SetInitial(up.toUpdate(r))
 	save := func(ctx context.Context, data U) (R, error) { return up.update(ctx, id, data) }
-	return push(c, h, f, save, "crud.updating", "crud.error_updating")
+	return push(c, h, f, save, nil, "crud.updating", "crud.error_updating")
 }
 
 // formParts appends the reset, cancel and submit buttons to rows.
@@ -113,11 +118,11 @@ type saved[R any] struct {
 	err    error
 }
 
-// push shows f as a page; submitting saves in a progress popup, then pops the
-// page and hands the record to the list.
+// push shows f as a page; submitting asks confirm's question, if any, saves
+// in a progress popup, then pops the page and hands the record to the list.
 func push[R, T any](
 	c *kit.Ctx, h host[R], f *form.Form[T],
-	save func(context.Context, T) (R, error), busy, failure string,
+	save func(context.Context, T) (R, error), confirm func(T) fmt.Stringer, busy, failure string,
 ) tea.Cmd {
 	router, ok := kit.Nearest[*layout.Router](c)
 	if !ok {
@@ -139,16 +144,25 @@ func push[R, T any](
 				r, err := save(ctx, data)
 				return saved[R]{r, err}
 			}
-			progress.New(progress.Spinner, i18n.Text(busy, h.singular), work).
-				Cancellable().
-				Open(c, func(s saved[R]) tea.Cmd {
-					if s.err != nil {
-						return failed(c, s.err, failure, h.singular)
-					}
-					leave()
-					return h.done(s.record)
-				})
-			return nil
+			run := func() tea.Cmd {
+				progress.New(progress.Spinner, i18n.Text(busy, h.singular), work).
+					Cancellable().
+					Open(c, func(s saved[R]) tea.Cmd {
+						if s.err != nil {
+							return failed(c, s.err, failure, h.singular)
+						}
+						leave()
+						return h.done(s.record)
+					})
+				return nil
+			}
+			if confirm != nil {
+				if q := confirm(data); q != nil {
+					choice.Open(c, q, keep(), choice.Choice{Label: i18n.Text("crud.btn_save_anyway"), Do: run})
+					return nil
+				}
+			}
+			return run()
 		})
 	router.Push(p)
 	return nil
