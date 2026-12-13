@@ -54,8 +54,15 @@ func (f *fake) record(format string, args ...any) {
 func (f *fake) client() client.Client {
 	var cl client.Client
 	cl = mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
-		WithTransaction: func(ctx context.Context, fn func(context.Context, client.Client) error) error { return fn(ctx, cl) },
-		ListAccounts:    func(context.Context) ([]client.Account, error) { return f.accounts, nil },
+		WithTransaction:   func(ctx context.Context, fn func(context.Context, client.Client) error) error { return fn(ctx, cl) },
+		ListAccounts:      func(context.Context) ([]client.Account, error) { return f.accounts, nil },
+		ListAccountsDirty: func(context.Context) ([]client.Account, error) { return f.accounts[:1], nil },
+		DeployAccounts: func(_ context.Context, _ client.UserRequester, _ chan<- client.ProgressAccounts, ids ...client.AccountId) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.record("deploy %v", ids)
+			return nil
+		},
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -140,7 +147,7 @@ func startList(t *testing.T, f *fake) *kittest.Harness {
 }
 
 func someAccounts() []client.Account {
-	return []client.Account{{Id: 1, Username: "root", Host: "alpha"}, {Id: 2, Username: "deploy", Host: "beta"}}
+	return []client.Account{{Id: 1, Username: "root", Host: "alpha", IsActive: true}, {Id: 2, Username: "deploy", Host: "beta", IsActive: true}}
 }
 
 func TestParseKey(t *testing.T) {

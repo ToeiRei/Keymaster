@@ -23,17 +23,6 @@ func keep() choice.Choice {
 	return choice.Choice{Label: i18n.Text("crud.btn_cancel"), Keys: []key.Binding{keys.Cancel()}, ClickOutside: true}
 }
 
-// confirmDecommission asks before deleting an account: Keymaster's key and
-// header are removed from the host first.
-func (s *store) confirmDecommission(c *kit.Ctx, r record) tea.Cmd {
-	a := r.account
-	choice.Open(c, i18n.Text("account.decommission.confirm", a.String()),
-		keep(),
-		choice.Choice{Label: i18n.Text("account.decommission.btn_delete"), Do: func() tea.Cmd { return s.decommission(c, a) }},
-	)
-	return nil
-}
-
 func (s *store) decommission(c *kit.Ctx, a client.Account) tea.Cmd {
 	op := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) error {
 		return s.cl.DecommissionAccount(ctx, ur, pc, a.Id, false)

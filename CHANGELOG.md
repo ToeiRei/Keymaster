@@ -10,6 +10,13 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 - The TUI header shows the version: the release tag, or the short commit
   for other builds (with `*` if the working tree was modified).
+- **Action menu** for accounts and public keys: `m` opens a numbered list
+  of what fits the selection; a digit picks an entry. Several accounts can be checked to deploy, verify, activate or
+  deactivate them together, or to rotate their system key (with a choice of
+  the new key type). Public keys can be made global or not, and deployed to
+  or verified on the accounts they reach.
+- Deleting several accounts at once removes Keymaster from each host; for
+  hosts that could not be cleaned up you can delete the accounts anyway.
 
 ### Fixed
 

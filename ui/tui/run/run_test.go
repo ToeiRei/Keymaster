@@ -6,6 +6,7 @@ package run
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,5 +72,17 @@ func TestCancelledOnlyWhenRunFailed(t *testing.T) {
 				t.Fatalf("cancelled %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// Failed holds the accounts that failed, not those a cancel stopped.
+func TestFailedLeavesOutCancelled(t *testing.T) {
+	r := &Run{cancelled: true, last: client.ProgressAccounts{Accounts: map[client.AccountId]*client.ProgressAccountWithError{
+		1: {Err: errors.New("no route")},
+		2: {Err: context.Canceled},
+		3: {},
+	}}}
+	if got := r.result().Failed; !slices.Equal(got, []client.AccountId{1}) {
+		t.Fatalf("failed %v", got)
 	}
 }

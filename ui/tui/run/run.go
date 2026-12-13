@@ -38,10 +38,12 @@ type Operation = func(context.Context, client.UserRequester, chan<- client.Progr
 type Single = func(context.Context, client.UserRequester, chan<- client.ProgressAccount) error
 
 // Result is how a run ended. Cancelled is only set if the cancel took effect:
-// an operation past its point of no return still succeeds.
+// an operation past its point of no return still succeeds. Failed are the
+// accounts that ended with an error.
 type Result struct {
 	Err       error
 	Cancelled bool
+	Failed    []client.AccountId
 }
 
 // target is a row of the popup.
@@ -243,9 +245,22 @@ func newRun(title fmt.Stringer, op Operation, targets []target) *Run {
 
 func (r *Run) Title() string { return r.title.String() }
 
-func (r *Run) result() Result { return Result{r.err, r.aborted()} }
+func (r *Run) result() Result { return Result{r.err, r.aborted(), r.failedIDs()} }
 
-// failed counts the targets that ended with an error.
+// failedIDs are the targets that ended with an error, by id; a target
+// stopped by a cancel did not fail.
+func (r *Run) failedIDs() []client.AccountId {
+	var ids []client.AccountId
+	for id, p := range r.last.Accounts {
+		if p != nil && p.Err != nil && !errors.Is(p.Err, context.Canceled) {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// failed counts the targets that ended with an error, a cancel included.
 func (r *Run) failed() int {
 	n := 0
 	for _, p := range r.last.Accounts {

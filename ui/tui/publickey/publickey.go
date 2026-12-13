@@ -4,7 +4,8 @@
 
 // Package publickey is the public key list: create from an authorized_keys
 // line, edit (including the accounts a key is linked to), duplicate and
-// delete.
+// delete, and an action menu to make keys global or not and to deploy to or
+// verify the accounts they reach.
 package publickey
 
 import (
@@ -14,8 +15,10 @@ import (
 	"sync"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/links"
@@ -49,6 +52,12 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 		Multi().
 		Search().
 		Filters(crud.FlagFilter(i18n.Text("public_key.col_global"), func(r record) bool { return r.key.IsGlobal })).
+		Menu(
+			crud.Many(i18n.Text("public_key.btn_global_on"), key.Binding{}, k.setGlobal(true)),
+			crud.Many(i18n.Text("public_key.btn_global_off"), key.Binding{}, k.setGlobal(false)),
+			crud.Many(i18n.Text("public_key.btn_deploy"), key.Binding{}, k.runOn(deploy.Deploy)),
+			crud.Many(i18n.Text("public_key.btn_verify"), key.Binding{}, k.runOn(deploy.Verify)),
+		).
 		ReloadAfterChange()
 }
 

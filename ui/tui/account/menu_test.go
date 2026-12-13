@@ -1,0 +1,74 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package account
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/toeirei/keymaster/v2/client"
+)
+
+func threeAccounts() *fake {
+	return &fake{accounts: []client.Account{
+		{Id: 1, Username: "root", Host: "alpha", Port: 22, Connector: "ssh", IsActive: true},
+		{Id: 2, Username: "root", Host: "beta", Port: 22, Connector: "ssh", IsActive: true},
+		{Id: 3, Username: "root", Host: "gamma", Port: 22, Connector: "ssh"},
+	}}
+}
+
+func TestMenuDeactivatesCheckedActiveAccounts(t *testing.T) {
+	f := threeAccounts()
+	h := start(t, f)
+	h.Press("ctrl+a")
+	h.Press("m")
+	s := screen(h)
+	if !strings.Contains(s, "Deactivate") || strings.Contains(s, "Transfer") {
+		t.Fatalf("menu for several accounts should offer deactivate, not transfer:\n%s", s)
+	}
+	h.Press("5") // deploy, verify, rotate, activate, deactivate
+	h.Settle()
+	if got := f.calls(); !slices.Equal(got, []string{"active 1 false", "active 2 false"}) {
+		t.Fatalf("calls %v", got)
+	}
+}
+
+func TestRotateAsksForKeyType(t *testing.T) {
+	f := threeAccounts()
+	h := start(t, f)
+	h.Press("m")
+	h.Press("3") // rotate
+	if s := screen(h); !strings.Contains(s, "Same type as now") || !strings.Contains(s, "mldsa44-ed25519") {
+		t.Fatalf("key types missing:\n%s", s)
+	}
+	h.Press("down")
+	h.Press("enter") // ed25519
+	await(h, "All 1 accounts succeeded")
+	if got := f.calls(); !slices.Equal(got, []string{`rotate 1 "ed25519"`}) {
+		t.Fatalf("calls %v", got)
+	}
+}
+
+func TestDecommissionManyOffersDeleteAnywayForFailed(t *testing.T) {
+	f := threeAccounts()
+	f.failFor = map[client.AccountId]bool{2: true}
+	h := start(t, f)
+	h.Press("ctrl+a")
+	h.Press("delete")
+	if s := screen(h); !strings.Contains(s, "Delete 3 accounts?") {
+		t.Fatalf("no confirmation:\n%s", s)
+	}
+	h.Press("right")
+	h.Press("enter") // remove from hosts and delete
+	await(h, "1 of 3 accounts failed")
+	h.Press("esc")
+	await(h, "removed from 1 of the hosts")
+	h.Press("right")
+	h.Press("enter") // delete anyway
+	h.Settle()
+	if got := f.calls(); !slices.Equal(got, []string{"decommission", "decommission", "decommission", "delete [2]"}) {
+		t.Fatalf("calls %v", got)
+	}
+}
