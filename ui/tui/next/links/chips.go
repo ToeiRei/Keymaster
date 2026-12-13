@@ -114,8 +114,8 @@ type Changes[ID comparable] struct {
 	Delete func(id ID) error
 }
 
-// Sync turns the links old into want: it creates links, updates their expiry
-// and deletes them.
+// Sync turns the links old into want: it creates links and updates their
+// expiry in the order of want, then deletes them in the order of old.
 func Sync[ID comparable](old, want []Chip[ID], do Changes[ID]) error {
 	had := make(map[ID]time.Time, len(old))
 	for _, ch := range old {
@@ -135,8 +135,12 @@ func Sync[ID comparable](old, want []Chip[ID], do Changes[ID]) error {
 			return err
 		}
 	}
-	for id := range had {
-		if err := do.Delete(id); err != nil {
+	for _, ch := range old {
+		if _, ok := had[ch.ID]; !ok {
+			continue
+		}
+		delete(had, ch.ID)
+		if err := do.Delete(ch.ID); err != nil {
 			return err
 		}
 	}
