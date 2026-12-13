@@ -209,7 +209,7 @@ func (l *List[R, ID]) Bindings(c *kit.Ctx) []kit.Binding {
 	l.build()
 	bs := make([]kit.Binding, 0, len(l.ops)+4)
 	for _, a := range l.ops {
-		if l.enabled(a) {
+		if l.enabled(a) && !a.menu {
 			bs = append(bs, kit.Binding{Key: a.key, Do: l.run(a)})
 		}
 	}

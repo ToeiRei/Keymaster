@@ -89,7 +89,7 @@ bigger building blocks.
   read-only list page to push on a router; chain methods add the rest:
   `Columns`, `Create(crud.CreateForm(rows, create).Preset(..).Duplicate(..).Confirm(..))`,
   `Update(crud.UpdateForm(rows, toUpdate, update))`, `Delete`, `DeleteMany`,
-  `Multi` (checkboxes), `Open` (enter on a record, e.g. details), `Actions`,
+  `Multi` (checkboxes), `Open` (enter on a record, e.g. details), `Actions`, `Menu`,
   `Search`, `Filters`, `Groupings`, `HideableColumns`, `ReloadAfterChange`.
   Create and edit pages are pushed on the same router, save in a progress
   popup and hand the record back to the still mounted list. `Confirm` asks a
@@ -100,6 +100,11 @@ bigger building blocks.
     cursor row: one record or a whole group) or `crud.Always`. Edit and
     duplicate are `One`, delete is `Many`. An action whose records are not
     selected has no key and a muted button. They can call `crud.Reload(c)`.
+  - `Menu` takes the same actions but keeps them out of the action row and
+    the help: `[ Actions… ]` (`m`) opens a numbered popup of those the
+    selection allows; a digit picks one. Their keys are not bound (pass
+    `key.Binding{}`), so they cannot shadow the table's keys. Use it for rarer
+    operations, so the bar keeps the everyday ones.
   - Deleting several records asks once with their number, then uses
     `DeleteMany`, or `Delete` per record with a progress bar; records that
     failed stay and are reported. Checks belong to visible records: search
