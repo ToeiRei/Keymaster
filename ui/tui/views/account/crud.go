@@ -69,23 +69,15 @@ type recordIdT = client.AccountId
 
 type filterT = struct{}
 
-func accountToRecord(ctx context.Context, c client.Client, account client.Account) (recordT, error) {
-	activeLinks, err := c.ListLinksForAccount(ctx, account.Id, false)
-	if err != nil {
-		return recordT{}, err
-	}
+// isExpired mirrors the client: a zero expiry never expires.
+func isExpired(expiresAt time.Time, now time.Time) bool {
+	return !expiresAt.IsZero() && now.After(expiresAt)
+}
 
-	activePublicKeys, err := c.ListPublicKeysLinkedToAccount(ctx, account.Id, false)
-	if err != nil {
-		return recordT{}, err
-	}
-
-	allLinks, err := c.ListLinksForAccount(ctx, account.Id, true)
-	if err != nil {
-		return recordT{}, err
-	}
-
-	allPublicKeys, err := c.ListPublicKeysLinkedToAccount(ctx, account.Id, true)
+// accountToRecord counts from the account's links and all keys, as the client's
+// ListLinksForAccount and ListPublicKeysLinkedToAccount would.
+func accountToRecord(ctx context.Context, c client.Client, account client.Account, publicKeys []client.PublicKey) (recordT, error) {
+	links, err := c.ListLinksForAccount(ctx, account.Id, true)
 	if err != nil {
 		return recordT{}, err
 	}
@@ -95,14 +87,68 @@ func accountToRecord(ctx context.Context, c client.Client, account client.Accoun
 		return recordT{}, err
 	}
 
+	now := time.Now()
+	activeLinkCount := 0
+	// linked keys, true when at least one of their links is not expired
+	linkedActive := make(map[client.PublicKeyId]bool, len(links))
+	for _, link := range links {
+		active := !isExpired(link.ExpiresAt, now)
+		if active {
+			activeLinkCount++
+		}
+		linkedActive[link.PublicKeyId] = linkedActive[link.PublicKeyId] || active
+	}
+
+	// A global key counts while it is not expired, a linked key while its link
+	// is not; the expiry of a linked key itself does not matter.
+	activePublicKeyCount, totalPublicKeyCount := 0, 0
+	for _, publicKey := range publicKeys {
+		active, linked := linkedActive[publicKey.Id]
+		if publicKey.IsGlobal || linked {
+			totalPublicKeyCount++
+		}
+		if active || (publicKey.IsGlobal && !isExpired(publicKey.ExpiresAt, now)) {
+			activePublicKeyCount++
+		}
+	}
+
 	return recordT{
 		account,
 		isDirty,
-		len(activeLinks),
-		len(activePublicKeys),
-		len(allLinks),
-		len(allPublicKeys),
+		activeLinkCount,
+		activePublicKeyCount,
+		len(links),
+		totalPublicKeyCount,
 	}, nil
+}
+
+// loadRecord builds the record of a single account.
+func loadRecord(ctx context.Context, c client.Client, account client.Account) (recordT, error) {
+	publicKeys, err := c.ListPublicKeys(ctx)
+	if err != nil {
+		return recordT{}, err
+	}
+	return accountToRecord(ctx, c, account, publicKeys)
+}
+
+// listRecords reads the keys once for all accounts instead of twice per account.
+func listRecords(ctx context.Context, c client.Client) ([]recordT, error) {
+	accounts, err := c.ListAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var publicKeys []client.PublicKey
+	if len(accounts) > 0 {
+		publicKeys, err = c.ListPublicKeys(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return slicest.MapX(accounts, func(account client.Account) (recordT, error) {
+		return accountToRecord(ctx, c, account, publicKeys)
+	})
 }
 
 // secretFormValues returns the values the secret form should open on. Picking the
@@ -208,14 +254,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 
 		func(record recordT) recordIdT { return record.account.Id },
 		func(ctx context.Context, filter filterT) ([]recordT, error) {
-			accounts, err := c.ListAccounts(ctx)
-			if err != nil {
-				return nil, err
-			}
-
-			return slicest.MapX(accounts, func(account client.Account) (recordT, error) {
-				return accountToRecord(ctx, c, account)
-			})
+			return listRecords(ctx, c)
 		},
 		func(ctx context.Context, id recordIdT) (recordT, error) {
 			account, err := c.GetAccount(ctx, id)
@@ -223,7 +262,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 				return recordT{}, err
 			}
 
-			return accountToRecord(ctx, c, account)
+			return loadRecord(ctx, c, account)
 		},
 		func(ctx context.Context, recordCreate recordCreateT) (recordT, error) {
 			var record recordT
@@ -246,7 +285,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 					return err
 				}
 
-				record, err = accountToRecord(ctx, c, account)
+				record, err = loadRecord(ctx, c, account)
 				return err
 			})
 			return record, err
@@ -273,7 +312,7 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 					return err
 				}
 
-				record, err = accountToRecord(ctx, c, account)
+				record, err = loadRecord(ctx, c, account)
 				return err
 			})
 			return record, err
