@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/internal/errcat"
@@ -25,10 +26,20 @@ const (
 	defaultLogRetentionDays = 7
 )
 
-// defaultLogPath places the log next to the user configuration file
-// (e.g. %AppData%\keymaster or ~/.config/keymaster), falling back to the
-// working directory if the configuration directory cannot be determined.
+// defaultLogPath is where the log goes unless keymaster.yaml says otherwise.
 func defaultLogPath() string {
+	return defaultLogPathFor(runtime.GOOS, os.Getenv)
+}
+
+// defaultLogPathFor places the log in %LocalAppData%\keymaster on Windows, so
+// it does not travel with a roaming profile, and next to the user
+// configuration file elsewhere (e.g. ~/.config/keymaster). XDG_CONFIG_HOME,
+// when set, wins everywhere, as it does for the configuration. Without either
+// directory it falls back to the working directory.
+func defaultLogPathFor(goos string, getenv func(string) string) string {
+	if local := getenv("LOCALAPPDATA"); goos == "windows" && local != "" && getenv("XDG_CONFIG_HOME") == "" {
+		return filepath.Join(local, "keymaster", "keymaster.log")
+	}
 	configPath, err := config.GetConfigPath(false)
 	if err != nil {
 		return "keymaster.log"

@@ -257,6 +257,34 @@ func TestUnopenableLogFileKeepsCommandRunning(t *testing.T) {
 	}
 }
 
+func TestDefaultLogPath(t *testing.T) {
+	configHome := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	nextToConfig := filepath.Join(configHome, "keymaster", "keymaster.log")
+	local := filepath.Join("C:", "Users", "u", "AppData", "Local")
+	env := func(vars map[string]string) func(string) string {
+		return func(key string) string { return vars[key] }
+	}
+
+	for _, tt := range []struct {
+		name string
+		goos string
+		vars map[string]string
+		want string
+	}{
+		{"windows uses LocalAppData", "windows", map[string]string{"LOCALAPPDATA": local}, filepath.Join(local, "keymaster", "keymaster.log")},
+		{"XDG_CONFIG_HOME wins on windows", "windows", map[string]string{"LOCALAPPDATA": local, "XDG_CONFIG_HOME": configHome}, nextToConfig},
+		{"windows without LocalAppData", "windows", map[string]string{}, nextToConfig},
+		{"linux stays next to the config", "linux", map[string]string{"LOCALAPPDATA": local}, nextToConfig},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := defaultLogPathFor(tt.goos, env(tt.vars)); got != tt.want {
+				t.Errorf("defaultLogPathFor = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestStartupLeavesInactiveConfigFilesUnchanged(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)

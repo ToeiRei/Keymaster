@@ -52,7 +52,7 @@ database:
   type: sqlite
   dsn: ./keymaster.db
 logging:
-  path: <configuration directory>/keymaster.log
+  path: <log directory>/keymaster.log
   level: info
   retention_days: 7
 language: en
@@ -66,8 +66,10 @@ the user configuration file. A failure to update the file is logged.
 
 Operational logs are appended as JSON to `logging.path`. By default, the log
 is written next to the user configuration file, e.g.
-`~/.config/keymaster/keymaster.log` or
-`C:\Users\<user>\AppData\Roaming\keymaster\keymaster.log`, and that path is
+`~/.config/keymaster/keymaster.log`; on Windows it goes to
+`C:\Users\<user>\AppData\Local\keymaster\keymaster.log` instead, so it does
+not travel with a roaming profile. If `XDG_CONFIG_HOME` is set, the log goes
+next to the configuration there on every platform. The default path is
 written into the configuration. A relative path is relative to the working
 directory. Missing directories are created. Set the path to an empty string to
 disable file logging. `logging.level` accepts `debug`, `info`, `warn`, or
