@@ -223,9 +223,10 @@ func TestSetLinksStatements(t *testing.T) {
 		t.Errorf("links = %v, want %v", got, want)
 	}
 
-	// Unchanged links only read.
+	// Unchanged links only read, also with the expiry in another zone.
 	rec.take()
-	if err := c.SetLinksForPublicKey(ctx, 1, two); err != nil {
+	same := accounts(1, 5, time.Time{}, accounts(11, 15, later.In(time.FixedZone("UTC+3", 3*3600)), map[client.AccountId]time.Time{}))
+	if err := c.SetLinksForPublicKey(ctx, 1, same); err != nil {
 		t.Fatal(err)
 	}
 	if got := verbs(rec.take()); !slices.Equal(got, []string{"BEGIN", "SELECT", "COMMIT"}) {

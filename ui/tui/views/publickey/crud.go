@@ -374,21 +374,23 @@ func NewCrud(c client.Client, rc router.Controll) *crud.Crud[recordT, recordCrea
 // setAccounts links key to the accounts add, never expiring, and unlinks it
 // from remove; its other links stay, with their expiry.
 func setAccounts(ctx context.Context, c client.Client, key client.PublicKeyId, add, remove []int) error {
-	links, err := c.ListLinksForPublicKey(ctx, key, true)
-	if err != nil {
-		return err
-	}
-	accounts := make(map[client.AccountId]time.Time, len(links)+len(add))
-	for _, link := range links {
-		accounts[link.AccountId] = link.ExpiresAt
-	}
-	for _, id := range remove {
-		delete(accounts, client.AccountId(id))
-	}
-	for _, id := range add {
-		if _, ok := accounts[client.AccountId(id)]; !ok {
-			accounts[client.AccountId(id)] = time.Time{}
+	return c.WithTransaction(ctx, func(ctx context.Context, c client.Client) error {
+		links, err := c.ListLinksForPublicKey(ctx, key, true)
+		if err != nil {
+			return err
 		}
-	}
-	return c.SetLinksForPublicKey(ctx, key, accounts)
+		accounts := make(map[client.AccountId]time.Time, len(links)+len(add))
+		for _, link := range links {
+			accounts[link.AccountId] = link.ExpiresAt
+		}
+		for _, id := range remove {
+			delete(accounts, client.AccountId(id))
+		}
+		for _, id := range add {
+			if _, ok := accounts[client.AccountId(id)]; !ok {
+				accounts[client.AccountId(id)] = time.Time{}
+			}
+		}
+		return c.SetLinksForPublicKey(ctx, key, accounts)
+	})
 }

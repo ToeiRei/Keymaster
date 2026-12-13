@@ -205,23 +205,25 @@ func setKeys(ctx context.Context, cl client.Client, account client.AccountId, ad
 	if len(add) == 0 && len(remove) == 0 {
 		return nil
 	}
-	ls, err := cl.ListLinksForAccount(ctx, account, true)
-	if err != nil {
-		return err
-	}
-	keys := make(map[client.PublicKeyId]time.Time, len(ls)+len(add))
-	for _, l := range ls {
-		keys[l.PublicKeyId] = l.ExpiresAt
-	}
-	for _, id := range remove {
-		delete(keys, client.PublicKeyId(id))
-	}
-	for _, id := range add {
-		if _, ok := keys[client.PublicKeyId(id)]; !ok {
-			keys[client.PublicKeyId(id)] = time.Time{}
+	return cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+		ls, err := cl.ListLinksForAccount(ctx, account, true)
+		if err != nil {
+			return err
 		}
-	}
-	return cl.SetLinksForAccount(ctx, account, keys)
+		keys := make(map[client.PublicKeyId]time.Time, len(ls)+len(add))
+		for _, l := range ls {
+			keys[l.PublicKeyId] = l.ExpiresAt
+		}
+		for _, id := range remove {
+			delete(keys, client.PublicKeyId(id))
+		}
+		for _, id := range add {
+			if _, ok := keys[client.PublicKeyId(id)]; !ok {
+				keys[client.PublicKeyId(id)] = time.Time{}
+			}
+		}
+		return cl.SetLinksForAccount(ctx, account, keys)
+	})
 }
 
 // openKeys edits the keys linked to r on a checkbox page. Global keys reach

@@ -118,7 +118,7 @@ func TestSetKeys(t *testing.T) {
 	if err := setKeys(ctx, c, account, []int{int(add)}, []int{int(remove)}); err != nil {
 		t.Fatal(err)
 	}
-	if calls := c.Take(); !testui.SameCounts(calls, map[string]int{"ListLinksForAccount": 1, "SetLinksForAccount": 1}) {
+	if calls := c.Take(); !testui.SameCounts(calls, map[string]int{"WithTransaction": 1, "ListLinksForAccount": 1, "SetLinksForAccount": 1}) {
 		t.Fatalf("calls %v", testui.Counts(calls))
 	}
 	after, err := base.ListLinksForAccount(ctx, account, true)

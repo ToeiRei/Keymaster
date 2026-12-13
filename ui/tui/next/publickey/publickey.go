@@ -166,23 +166,25 @@ func setAccounts(ctx context.Context, cl client.Client, key client.PublicKeyId, 
 	if len(add) == 0 && len(remove) == 0 {
 		return nil
 	}
-	ls, err := cl.ListLinksForPublicKey(ctx, key, true)
-	if err != nil {
-		return err
-	}
-	accounts := make(map[client.AccountId]time.Time, len(ls)+len(add))
-	for _, l := range ls {
-		accounts[l.AccountId] = l.ExpiresAt
-	}
-	for _, id := range remove {
-		delete(accounts, client.AccountId(id))
-	}
-	for _, id := range add {
-		if _, ok := accounts[client.AccountId(id)]; !ok {
-			accounts[client.AccountId(id)] = time.Time{}
+	return cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+		ls, err := cl.ListLinksForPublicKey(ctx, key, true)
+		if err != nil {
+			return err
 		}
-	}
-	return cl.SetLinksForPublicKey(ctx, key, accounts)
+		accounts := make(map[client.AccountId]time.Time, len(ls)+len(add))
+		for _, l := range ls {
+			accounts[l.AccountId] = l.ExpiresAt
+		}
+		for _, id := range remove {
+			delete(accounts, client.AccountId(id))
+		}
+		for _, id := range add {
+			if _, ok := accounts[client.AccountId(id)]; !ok {
+				accounts[client.AccountId(id)] = time.Time{}
+			}
+		}
+		return cl.SetLinksForPublicKey(ctx, key, accounts)
+	})
 }
 
 // openAccounts edits the links of r on a checkbox page.
