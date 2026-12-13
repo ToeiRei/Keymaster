@@ -338,3 +338,22 @@ func TestLock_TxBegunInAnothersContextKeepsItAlive(t *testing.T) {
 		t.Fatalf("outer tx after an inner one: %v", err)
 	}
 }
+
+func TestLock_CancelledBeginKeepsOuterTxAlive(t *testing.T) {
+	ctx := context.Background()
+	bunDB, _, closeDB := openWithTable(t)
+	defer func() { _ = closeDB(ctx) }()
+
+	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		if err := bunDB.RunInTx(cancelled, nil, func(context.Context, bun.Tx) error { return nil }); err == nil {
+			t.Error("tx begun with a cancelled ctx succeeded")
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO t VALUES (1)")
+		return err
+	})
+	if err != nil {
+		t.Fatalf("outer tx after a cancelled inner begin: %v", err)
+	}
+}

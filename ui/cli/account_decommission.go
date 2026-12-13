@@ -14,14 +14,16 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 )
 
-// terminalRequester answers connector questions (host key trust, ...) on a terminal.
+// terminalRequester answers connector questions (host key trust, ...) on a
+// terminal. Once ctx ends, e.g. on Ctrl+C, every answer is empty.
 type terminalRequester struct {
+	ctx context.Context
 	in  *bufio.Reader
 	out io.Writer
 }
 
-func newTerminalRequester(in io.Reader, out io.Writer) *terminalRequester {
-	return &terminalRequester{in: bufio.NewReader(in), out: out}
+func newTerminalRequester(ctx context.Context, in io.Reader, out io.Writer) *terminalRequester {
+	return &terminalRequester{ctx, bufio.NewReader(in), out}
 }
 
 // RequestText prints the prompt and returns the entered line.
@@ -31,8 +33,22 @@ func (t *terminalRequester) RequestText(prompt fmt.Stringer) string {
 }
 
 func (t *terminalRequester) readLine() string {
-	line, _ := t.in.ReadString('\n')
-	return strings.TrimSpace(line)
+	// a read cut short by ctx goes on in the background, so no other may start
+	if t.ctx.Err() != nil {
+		return ""
+	}
+	line := make(chan string, 1)
+	go func() {
+		s, _ := t.in.ReadString('\n')
+		line <- s
+	}()
+	select {
+	case s := <-line:
+		return strings.TrimSpace(s)
+	case <-t.ctx.Done():
+		_, _ = fmt.Fprintln(t.out)
+		return ""
+	}
 }
 
 // RequestChoice prints the question and numbered choices and returns the
@@ -59,7 +75,7 @@ func deleteAccountFromHost(ctx context.Context, c client.Client, in io.Reader, o
 		return err
 	}
 
-	requester := newTerminalRequester(in, out)
+	requester := newTerminalRequester(ctx, in, out)
 	if !yes {
 		_, _ = fmt.Fprintf(out, "Delete %s (ID: %d)? Keymaster's key and header are removed from the host first. (yes/no): ", account, id)
 		if !strings.EqualFold(requester.readLine(), "yes") {

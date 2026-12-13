@@ -9,6 +9,8 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"fmt"
+	"io"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -235,3 +237,27 @@ func TestWithClientReleasesLockWhenCancelled(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTerminalRequesterEndsWithContext(t *testing.T) {
+	in, _ := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	requester := newTerminalRequester(ctx, in, io.Discard)
+	time.AfterFunc(50*time.Millisecond, cancel)
+	answer := make(chan string, 1)
+	go func() { answer <- requester.RequestText(stringer("name")) }()
+	select {
+	case got := <-answer:
+		if got != "" {
+			t.Fatalf("answer = %q, want empty", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("prompt did not end with its context")
+	}
+	if got := requester.RequestChoice(stringer("trust?"), []fmt.Stringer{stringer("yes")}); got != -1 {
+		t.Fatalf("choice after the context ended = %d, want -1", got)
+	}
+}
+
+type stringer string
+
+func (s stringer) String() string { return string(s) }

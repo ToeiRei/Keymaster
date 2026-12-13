@@ -265,7 +265,7 @@ func (c lockedCtx) Err() error {
 }
 
 func (h lockHook) tx(ctx context.Context) *lockTx {
-	if tx, ok := ctx.Value(lockTxKey{}).(*lockTx); ok && tx.lock == h.lock {
+	if tx, ok := ctx.Value(lockTxKey{}).(*lockTx); ok && tx != nil && tx.lock == h.lock {
 		return tx
 	}
 	return nil
@@ -286,7 +286,8 @@ func (h lockHook) BeforeQuery(ctx context.Context, event *bun.QueryEvent) contex
 		return ctx
 	}
 	if ctx.Err() != nil {
-		return ctx
+		// hides a transaction ctx may be derived from, whose end is not this one's
+		return context.WithValue(ctx, lockTxKey{}, (*lockTx)(nil))
 	}
 	if !h.txs.begin() {
 		return lockedCtx{h.closing}

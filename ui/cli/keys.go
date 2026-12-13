@@ -4,7 +4,6 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -304,8 +303,7 @@ func deleteKey(ctx context.Context, c client.Client, in io.Reader, out io.Writer
 
 	if !force {
 		_, _ = fmt.Fprintf(out, "Delete key: %s (ID: %d)? (yes/no): ", key.Comment, id)
-		answer, _ := bufio.NewReader(in).ReadString('\n')
-		if !strings.EqualFold(strings.TrimSpace(answer), "yes") {
+		if !strings.EqualFold(newTerminalRequester(ctx, in, out).readLine(), "yes") {
 			_, _ = fmt.Fprintln(out, "Deletion cancelled.")
 			return nil
 		}

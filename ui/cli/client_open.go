@@ -39,7 +39,15 @@ func withClient(cmd *cobra.Command, fn func(c client.Client) error) error {
 	if err != nil {
 		return err
 	}
+	closed := false
+	defer func() {
+		if !closed {
+			// fn panicked
+			_ = closeClient(cmd, c)
+		}
+	}()
 	err = fn(c)
+	closed = true
 	return errors.Join(err, closeClient(cmd, c))
 }
 
