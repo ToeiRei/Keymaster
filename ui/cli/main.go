@@ -285,6 +285,7 @@ Running without a subcommand will launch the interactive TUI.`,
 				return fmt.Errorf("configure logging: %w", err)
 			}
 			slog.Info("command started", "command", c.CommandPath())
+			slog.Debug("logging initialized")
 		}
 		return nil
 	}

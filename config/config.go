@@ -119,7 +119,7 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 			viper.SetConfigFile(p)
 			if rerr := viper.ReadInConfig(); rerr != nil {
 				// If parsing failed, surface diagnostic information
-				slog.Error("failed reading config", "path", p, "err", rerr)
+				slog.Error("failed reading config", "path", p)
 				// dump candidate info
 				slog.Info("candidate config", "path", p, "size", fi.Size())
 				return c, rerr
@@ -178,7 +178,7 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 
 	// parse config
 	if err := viper.Unmarshal(&c); err != nil {
-		slog.Error("viper.Unmarshal failed", "err", err)
+		slog.Error("failed to decode configuration")
 		return c, err
 	}
 
