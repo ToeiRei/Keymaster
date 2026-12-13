@@ -115,6 +115,14 @@ func setupServices(cmd *cobra.Command) error {
 		return fmt.Errorf("invalid dashboard_audit_filter %q", appConfig.DashboardAuditFilter)
 	}
 
+	if err := config.EnsureUserLoggingDefaults(viper.ConfigFileUsed(), config.ConfigLogging{
+		Path:          defauls["logging.path"].(string),
+		Level:         defauls["logging.level"].(string),
+		RetentionDays: defauls["logging.retention_days"].(int),
+	}); err != nil {
+		slog.Error("could not update user config logging defaults", "error_category", logging.ErrorCategory(err))
+	}
+
 	// Initialize i18n
 	i18n.Init(appConfig.Language)
 

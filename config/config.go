@@ -194,6 +194,7 @@ func mergeLegacyConfig(v *viper.Viper) {
 	legacyConfigFile := ".keymaster.yaml"
 	if _, err := os.Stat(legacyConfigFile); err == nil {
 		// File exists, let's try to merge it.
+		previousConfigFile := v.ConfigFileUsed()
 		v.SetConfigFile(legacyConfigFile)
 		if err := v.MergeInConfig(); err != nil {
 			slog.Error("error merging legacy config", "error_category", logging.ErrorCategory(err))
@@ -201,7 +202,7 @@ func mergeLegacyConfig(v *viper.Viper) {
 			slog.Info("using legacy config")
 		}
 		// Reset the config file path to avoid side effects.
-		v.SetConfigFile("")
+		v.SetConfigFile(previousConfigFile)
 	}
 }
 

@@ -59,6 +59,11 @@ language: en
 dashboard_audit_filter: notable
 ```
 
+For an existing active user configuration, Keymaster adds missing logging
+settings using these defaults without replacing existing values. Explicitly
+selected or system-wide configuration files are not changed unless they are
+the user configuration file. A failure to update the file is logged.
+
 Operational logs are appended as JSON to `logging.path`, relative to the
 working directory. Set the path to an empty string to disable file logging.
 `logging.level` accepts `debug`, `info`, `warn`, or `error`. The log file is
