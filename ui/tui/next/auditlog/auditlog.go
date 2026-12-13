@@ -8,6 +8,7 @@ package auditlog
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"charm.land/bubbles/v2/key"
@@ -30,12 +31,17 @@ type record struct {
 }
 
 // store loads the newest limit entries; complete is set once a load
-// returned fewer, i.e. the whole log.
+// returned fewer, i.e. the whole log. After loadOlder the next load only
+// appends the following window to loaded, formatted with the accounts and
+// keys of the last full load.
 type store struct {
 	cl       client.Client
 	mu       sync.Mutex
 	limit    int
 	complete bool
+	older    bool
+	loaded   []record
+	format   *auditdisplay.Formatter
 }
 
 // New is the audit log page.
@@ -57,8 +63,12 @@ func option(f client.AuditFilter) crud.FilterOption[record] {
 
 func (s *store) list(ctx context.Context) ([]record, error) {
 	s.mu.Lock()
-	limit := s.limit
+	limit, older, loaded, format := s.limit, s.older, s.loaded, s.format
+	s.older = false
 	s.mu.Unlock()
+	if older && format != nil && len(loaded) > 0 {
+		return s.append(ctx, loaded, *format)
+	}
 	accounts, err := s.cl.ListAccounts(ctx)
 	if err != nil {
 		return nil, err
@@ -71,22 +81,55 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	s.complete = len(logs) < limit
-	s.mu.Unlock()
 	f := auditdisplay.New(accounts, keys)
 	records := make([]record, len(logs))
 	for i, l := range logs {
 		records[i] = record{l, f.Details(l)}
 	}
+	s.mu.Lock()
+	s.complete = len(logs) < limit
+	s.loaded, s.format = records, &f
+	s.mu.Unlock()
 	return records, nil
+}
+
+// append loads the window after loaded. Entries added since then shift the
+// offset, so the window can start with known entries: ids fall, only those
+// below the oldest loaded one are new. A window of known entries only is
+// skipped.
+func (s *store) append(ctx context.Context, loaded []record, f auditdisplay.Formatter) ([]record, error) {
+	oldest := loaded[len(loaded)-1].entry.Id
+	records := slices.Clip(loaded)
+	for offset := len(loaded); ; {
+		logs, err := s.cl.ListAuditLogs(ctx, offset, window)
+		if err != nil {
+			return nil, err
+		}
+		n := len(records)
+		for _, l := range logs {
+			if l.Id < oldest {
+				records = append(records, record{l, f.Details(l)})
+			}
+		}
+		complete := len(logs) < window
+		if len(records) > n || complete {
+			s.mu.Lock()
+			s.complete = complete
+			s.loaded = records
+			s.mu.Unlock()
+			return records, nil
+		}
+		offset += len(logs)
+	}
 }
 
 func (s *store) loadOlder(c *kit.Ctx) tea.Cmd {
 	s.mu.Lock()
 	complete := s.complete
 	if !complete {
+		// a full reload keeps the grown size, as before
 		s.limit += window
+		s.older = true
 	}
 	s.mu.Unlock()
 	if complete {

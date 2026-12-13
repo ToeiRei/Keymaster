@@ -5,8 +5,10 @@ package auditlog
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,22 +19,43 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 )
 
-// fakeLog serves n entries, newest first, and records the limits asked for.
+// fakeLog serves n entries, newest first, and records the windows asked for
+// and how often accounts and keys were listed.
 type fakeLog struct {
-	n      int
-	limits []int
+	mu      sync.Mutex
+	n       int
+	windows []string
+	lists   int
+}
+
+func (f *fakeLog) add(n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.n += n
+}
+
+func (f *fakeLog) asked() ([]string, int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.windows), f.lists
 }
 
 func (f *fakeLog) client() client.Client {
 	return mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
 		ListAccounts: func(context.Context) ([]client.Account, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.lists++
 			return []client.Account{{Id: 7, Username: "root", Host: "alpha", Port: 22}}, nil
 		},
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) { return nil, nil },
 		ListAuditLogs: func(_ context.Context, offset, limit int) ([]client.AuditLog, error) {
-			f.limits = append(f.limits, limit)
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.windows = append(f.windows, fmt.Sprintf("%d+%d", offset, limit))
 			var logs []client.AuditLog
 			for i := offset; i < min(f.n, offset+limit); i++ {
 				logs = append(logs, entryAt(f.n-i))
@@ -87,18 +110,63 @@ func TestEntryPopupShowsDetails(t *testing.T) {
 	}
 }
 
+func startList(t *testing.T, f *fakeLog) (*kittest.Harness, *crud.List[record, client.AuditLogId]) {
+	t.Helper()
+	i18n.SetLang("en")
+	l := New(f.client())
+	h := kittest.New(t, layout.NewRouter(l))
+	h.Send(tea.WindowSizeMsg{Width: 140, Height: 30})
+	h.Settle()
+	return h, l
+}
+
+// checkIDs fails unless the records are the ids from down to to, each once.
+func checkIDs(t *testing.T, rs []record, from, to int) {
+	t.Helper()
+	if len(rs) != from-to+1 {
+		t.Fatalf("%d records, want %d", len(rs), from-to+1)
+	}
+	for i, r := range rs {
+		if int(r.entry.Id) != from-i {
+			t.Fatalf("record %d has id %d, want %d", i, r.entry.Id, from-i)
+		}
+	}
+}
+
 func TestLoadOlderUntilComplete(t *testing.T) {
 	f := &fakeLog{n: window + 1}
-	h := start(t, f)
+	h, l := startList(t, f)
 	h.Press("o")
 	h.Settle()
-	if !slices.Equal(f.limits, []int{window, 2 * window}) {
-		t.Fatalf("limits %v", f.limits)
+	windows, lists := f.asked()
+	if !slices.Equal(windows, []string{"0+500", "500+500"}) || lists != 1 {
+		t.Fatalf("windows %v, lists %d", windows, lists)
 	}
+	checkIDs(t, l.Records(), window+1, 1)
 	h.Press("o")
 	h.Settle()
-	if len(f.limits) != 2 || !strings.Contains(screen(h), "All audit entries are loaded.") {
-		t.Fatalf("limits %v:\n%s", f.limits, screen(h))
+	if windows, _ := f.asked(); len(windows) != 2 || !strings.Contains(screen(h), "All audit entries are loaded.") {
+		t.Fatalf("windows %v:\n%s", windows, screen(h))
+	}
+}
+
+func TestLoadOlderSkipsEntriesAddedMeanwhile(t *testing.T) {
+	f := &fakeLog{n: 600}
+	h, l := startList(t, f)
+	checkIDs(t, l.Records(), 600, 101)
+	f.add(50) // shifts the next window by 50 known entries
+	h.Press("o")
+	h.Settle()
+	checkIDs(t, l.Records(), 600, 1)
+	if windows, lists := f.asked(); !slices.Equal(windows, []string{"0+500", "500+500"}) || lists != 1 {
+		t.Fatalf("windows %v, lists %d", windows, lists)
+	}
+	// reload loads fresh, as many as asked for so far
+	h.Press("r")
+	h.Settle()
+	checkIDs(t, l.Records(), 650, 1)
+	if windows, lists := f.asked(); windows[len(windows)-1] != "0+1000" || lists != 2 {
+		t.Fatalf("reload: windows %v, lists %d", windows, lists)
 	}
 }
 
