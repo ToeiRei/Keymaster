@@ -72,7 +72,7 @@ type expiryUpdate struct {
 // per expiry and inserts in one statement per batch, and writes one audit
 // entry per change, in id order.
 func (c *Client) setLinks(ctx context.Context, s linkSide, want map[int]time.Time) error {
-	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		var models []db.LinkModel
 		if err := tx.NewSelect().Model(&models).ApplyQueryBuilder(s.where(nil)).Scan(ctx); err != nil {
 			return err

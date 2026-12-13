@@ -198,7 +198,7 @@ func TestOpen_FileBackedLegacyStages(t *testing.T) {
 				t.Fatalf("close seed connection: %v", err)
 			}
 
-			bunDB, closeDB, err := Open(context.Background(), "sqlite", path)
+			bunDB, _, closeDB, err := Open(context.Background(), "sqlite", path)
 			if err != nil {
 				t.Fatalf("Open: %v", err)
 			}
@@ -208,7 +208,7 @@ func TestOpen_FileBackedLegacyStages(t *testing.T) {
 			}
 
 			// simulate an app restart against the same on-disk file
-			bunDB2, closeDB2, err := Open(context.Background(), "sqlite", path)
+			bunDB2, _, closeDB2, err := Open(context.Background(), "sqlite", path)
 			if err != nil {
 				t.Fatalf("second Open (restart): %v", err)
 			}
@@ -260,7 +260,7 @@ func TestOpen_RejectsUnknownAppliedMigrations(t *testing.T) {
 				t.Fatalf("close seed connection: %v", err)
 			}
 
-			_, closeDB, err := Open(context.Background(), "sqlite", path)
+			_, _, closeDB, err := Open(context.Background(), "sqlite", path)
 			if err == nil {
 				_ = closeDB(ctx)
 				t.Fatal("Open succeeded with an unknown migration")

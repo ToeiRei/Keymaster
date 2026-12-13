@@ -9,13 +9,16 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/uptrace/bun"
 )
 
 func openLocked(t *testing.T, path string) func(context.Context) error {
 	t.Helper()
-	_, closeDB, err := Open(context.Background(), "sqlite", path)
+	_, _, closeDB, err := Open(context.Background(), "sqlite", path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -33,7 +36,7 @@ func TestLock_SecondOpenFailsUntilClose(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "keymaster.db")
 	closeDB := openLocked(t, path)
 
-	if _, _, err := Open(ctx, "sqlite", path); !errors.Is(err, ErrLocked) {
+	if _, _, _, err := Open(ctx, "sqlite", path); !errors.Is(err, ErrLocked) {
 		t.Fatalf("second Open: got %v, want ErrLocked", err)
 	}
 	if err := closeDB(ctx); err != nil {
@@ -70,7 +73,7 @@ func TestLock_ExpiredLockIsTakenOver(t *testing.T) {
 func TestLock_KeepAliveExtends(t *testing.T) {
 	setLockTTL(t, 2*time.Second)
 	ctx := context.Background()
-	bunDB, closeDB, err := Open(ctx, "sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
+	bunDB, _, closeDB, err := Open(ctx, "sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,9 +96,9 @@ func TestLock_KeepAliveExtends(t *testing.T) {
 }
 
 func TestLock_ReleaseReportsLostLock(t *testing.T) {
-	setLockTTL(t, 300*time.Millisecond)
+	setLockTTL(t, 2*time.Second)
 	ctx := context.Background()
-	bunDB, closeDB, err := Open(ctx, "sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
+	bunDB, _, closeDB, err := Open(ctx, "sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +106,118 @@ func TestLock_ReleaseReportsLostLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(lockTTL)
-	if err := closeDB(ctx); !errors.Is(err, errLockLost) {
-		t.Fatalf("close: got %v, want errLockLost", err)
+	if err := closeDB(ctx); !errors.Is(err, ErrLockLost) {
+		t.Fatalf("close: got %v, want ErrLockLost", err)
+	}
+}
+
+// openWithTable opens a database with a table t to write to.
+func openWithTable(t *testing.T) (*bun.DB, context.Context, func(context.Context) error) {
+	t.Helper()
+	ctx := context.Background()
+	bunDB, lock, closeDB, err := Open(ctx, "sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bunDB.ExecContext(ctx, "CREATE TABLE t (x INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	return bunDB, lock, closeDB
+}
+
+// takeOver hands the lock to another owner, past the hook.
+func takeOver(t *testing.T, bunDB *bun.DB) {
+	t.Helper()
+	if _, err := bunDB.DB.Exec("UPDATE keymaster_lock SET owner = 'other' WHERE id = 1"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitLost(t *testing.T, lock context.Context) {
+	t.Helper()
+	select {
+	case <-lock.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("lock was not lost")
+	}
+}
+
+func TestLock_LostLockStopsWrites(t *testing.T) {
+	setLockTTL(t, 2*time.Second)
+	ctx := context.Background()
+	bunDB, lock, closeDB := openWithTable(t)
+	takeOver(t, bunDB)
+	waitLost(t, lock)
+
+	_, err := bunDB.ExecContext(ctx, "INSERT INTO t VALUES (1)")
+	if !errors.Is(err, ErrLockLost) || !strings.Contains(err.Error(), "taken over") {
+		t.Fatalf("insert: got %v, want ErrLockLost taken over", err)
+	}
+	if _, err := bunDB.NewSelect().Table("t").Count(ctx); !errors.Is(err, ErrLockLost) {
+		t.Fatalf("count: got %v, want ErrLockLost", err)
+	}
+	if err := closeDB(ctx); !errors.Is(err, ErrLockLost) {
+		t.Fatalf("close: got %v, want ErrLockLost", err)
+	}
+}
+
+func TestLock_LostLockRollsBackTx(t *testing.T) {
+	setLockTTL(t, 2*time.Second)
+	ctx := context.Background()
+	bunDB, lock, closeDB := openWithTable(t)
+	defer func() { _ = closeDB(ctx) }()
+
+	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO t VALUES (1)"); err != nil {
+			return err
+		}
+		takeOver(t, bunDB)
+		waitLost(t, ctx)
+		if _, err := tx.ExecContext(ctx, "INSERT INTO t VALUES (2)"); !errors.Is(err, ErrLockLost) {
+			t.Errorf("insert after loss: got %v, want ErrLockLost", err)
+		}
+		return nil
+	})
+	if err := TxErr(lock, err); !errors.Is(err, ErrLockLost) {
+		t.Fatalf("commit after loss: got %v, want ErrLockLost", err)
+	}
+	var n int
+	if err := bunDB.DB.QueryRow("SELECT COUNT(*) FROM t").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rows after rollback: %d, %v", n, err)
+	}
+}
+
+func TestLock_UnextendableLockExpires(t *testing.T) {
+	setLockTTL(t, 2*time.Second)
+	ctx := context.Background()
+	bunDB, lock, closeDB := openWithTable(t)
+	if _, err := bunDB.DB.Exec("DROP TABLE keymaster_lock"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	waitLost(t, lock)
+	if d := time.Since(start); d > lockTTL {
+		t.Errorf("lost after %s, want before the TTL %s", d, lockTTL)
+	}
+	_, err := bunDB.ExecContext(ctx, "INSERT INTO t VALUES (1)")
+	if !errors.Is(err, ErrLockLost) || !strings.Contains(err.Error(), "not extended") {
+		t.Fatalf("insert: got %v, want ErrLockLost not extended", err)
+	}
+	if err := closeDB(ctx); !errors.Is(err, ErrLockLost) {
+		t.Fatalf("close: got %v, want ErrLockLost", err)
+	}
+}
+
+func TestLock_ReleaseStopsTx(t *testing.T) {
+	ctx := context.Background()
+	bunDB, lock, closeDB := openWithTable(t)
+	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := closeDB(context.Background()); err != nil {
+			t.Errorf("close: %v", err)
+		}
+		return nil
+	})
+	if err := TxErr(lock, err); !errors.Is(err, errLockReleased) {
+		t.Fatalf("commit after release: got %v, want errLockReleased", err)
 	}
 }

@@ -295,7 +295,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	// The remote file is already written at this point, so a failure here
 	// leaves the host managed but unknown to the database; cancelling must not
 	// cause one.
-	err = c.bun.RunInTx(context.WithoutCancel(ctx), nil, func(ctx context.Context, tx bun.Tx) error {
+	err = c.runInTx(context.WithoutCancel(ctx), func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().Model(&accountModel).Exec(ctx); err != nil {
 			return err
 		}

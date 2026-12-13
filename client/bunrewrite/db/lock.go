@@ -7,6 +7,7 @@ package db
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -18,7 +19,18 @@ import (
 // ErrLocked reports that another client holds the database lock.
 var ErrLocked = errors.New("database is in use by another Keymaster instance")
 
-var errLockLost = errors.New("database lock was taken over by another Keymaster instance")
+// ErrLockLost reports that this client lost the database lock. Every database
+// operation fails from then on.
+var ErrLockLost = errors.New("database lock lost")
+
+// canceledError is a cause the lock cancels contexts with. It also is
+// [context.Canceled], as it is their Err.
+type canceledError struct{ error }
+
+func (e canceledError) Unwrap() error        { return e.error }
+func (e canceledError) Is(target error) bool { return target == context.Canceled }
+
+var errLockReleased = canceledError{errors.New("database lock released")}
 
 // lockTTL is how long the lock outlives its last keep-alive, so the lock of
 // a crashed client frees itself.
@@ -51,67 +63,178 @@ func dbNowMs(bunDB *bun.DB) (bun.Safe, error) {
 	}
 }
 
-// acquireLock takes the database-wide lock or fails with [ErrLocked]. The lock
-// is kept alive until release, which deletes it and reports whether it was
-// lost in between.
-func acquireLock(ctx context.Context, bunDB *bun.DB) (release func(context.Context) error, err error) {
+// acquireLock takes the database-wide lock or fails with [ErrLocked]. The
+// lock is kept alive until release; lock is cancelled with [ErrLockLost] when
+// it is lost, and when it is released. release deletes the lock and reports
+// whether it was lost in between.
+func acquireLock(ctx context.Context, bunDB *bun.DB) (lock context.Context, release func(context.Context) error, err error) {
 	now, err := dbNowMs(bunDB)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := bunDB.NewCreateTable().Model((*lockRow)(nil)).IfNotExists().Exec(ctx); err != nil {
-		return nil, fmt.Errorf("creating lock table: %w", err)
+		return nil, nil, fmt.Errorf("creating lock table: %w", err)
 	}
 
 	if _, err := bunDB.NewDelete().Table(lockTable).
 		Where("expires_at < ?", now).Exec(ctx); err != nil {
-		return nil, fmt.Errorf("clearing expired lock: %w", err)
+		return nil, nil, fmt.Errorf("clearing expired lock: %w", err)
 	}
 	token := rand.Text()
+	start := time.Now()
 	// the primary key lets only one insert win
 	if _, err := bunDB.NewRaw("INSERT INTO ? (id, owner, expires_at) VALUES (1, ?, ? + ?)",
 		bun.Ident(lockTable), token, now, lockTTL.Milliseconds()).Exec(ctx); err != nil {
 		var leftMs int64
 		if bunDB.NewSelect().Table(lockTable).ColumnExpr("expires_at - ?", now).
 			Where("id = 1").Scan(ctx, &leftMs) != nil {
-			return nil, fmt.Errorf("taking lock: %w", err)
+			return nil, nil, fmt.Errorf("taking lock: %w", err)
 		}
 		left := max(time.Duration(leftMs)*time.Millisecond, 0).Round(time.Second)
-		return nil, fmt.Errorf("%w; its lock expires in %s unless it is still running", ErrLocked, left)
+		return nil, nil, fmt.Errorf("%w; its lock expires in %s unless it is still running", ErrLocked, left)
 	}
 
-	keepCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
-	lost := make(chan error, 1)
-	go func() { lost <- keepLock(keepCtx, bunDB, now, token) }()
-	return func(ctx context.Context) error {
+	lock, lose := context.WithCancelCause(context.WithoutCancel(ctx))
+	keepCtx, stop := context.WithCancel(lock)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		keepLock(keepCtx, lose, bunDB, now, token, start)
+	}()
+	return lock, func(ctx context.Context) error {
 		stop()
 		// wait for an extension in flight, or it finds the row gone
-		lostErr := <-lost
+		<-done
+		var lostErr error
+		if cause := context.Cause(lock); errors.Is(cause, ErrLockLost) {
+			lostErr = cause
+		}
+		// nothing writes once the row is gone
+		lose(errLockReleased)
 		_, err := bunDB.NewDelete().Table(lockTable).
 			Where("id = 1 AND owner = ?", token).Exec(ctx)
 		return errors.Join(lostErr, err)
 	}, nil
 }
 
-// keepLock extends the lock until ctx ends. A failed extension is retried on
-// the next tick; a lock owned by someone else is lost for good.
-func keepLock(ctx context.Context, bunDB *bun.DB, now bun.Safe, token string) error {
+// keepLock extends the lock every lockTTL/3 until ctx ends; a failed
+// extension is retried on the next tick. It calls lose when the lock is owned
+// by someone else, or lockTTL/3 before it may expire, which leaves that long
+// for statements in flight. The expiry is measured from before the last
+// extension, so it is never later than the database's.
+func keepLock(ctx context.Context, lose context.CancelCauseFunc, bunDB *bun.DB, now bun.Safe, token string, start time.Time) {
+	stopAfter := lockTTL - lockTTL/3
+	stopAt := start.Add(stopAfter)
+	expire := time.AfterFunc(time.Until(stopAt), func() {
+		lose(canceledError{fmt.Errorf("%w: not extended for %s", ErrLockLost, stopAfter)})
+	})
+	defer expire.Stop()
 	ticker := time.NewTicker(lockTTL / 3)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
+			return
 		case <-ticker.C:
 		}
+		start := time.Now()
+		extendCtx, cancel := context.WithDeadline(ctx, stopAt)
 		res, err := bunDB.NewUpdate().Table(lockTable).
 			Set("expires_at = ? + ?", now, lockTTL.Milliseconds()).
-			Where("id = 1 AND owner = ?", token).Exec(ctx)
+			Where("id = 1 AND owner = ?", token).Exec(extendCtx)
+		cancel()
 		if err != nil {
 			continue
 		}
-		if n, err := res.RowsAffected(); err == nil && n == 0 {
-			return errLockLost
+		n, err := res.RowsAffected()
+		if err != nil {
+			continue
 		}
+		if n == 0 {
+			lose(canceledError{fmt.Errorf("%w: taken over by another Keymaster instance", ErrLockLost)})
+			return
+		}
+		stopAt = start.Add(stopAfter)
+		expire.Reset(time.Until(stopAt))
+	}
+}
+
+// TxErr reports a transaction that failed because lock ended, as Open
+// returned it, with the reason: one the lost lock rolled back fails to commit
+// with [sql.ErrTxDone].
+func TxErr(lock context.Context, err error) error {
+	cause := context.Cause(lock)
+	if err == nil || cause == nil || errors.Is(err, cause) {
+		return err
+	}
+	if errors.Is(err, sql.ErrTxDone) || errors.Is(err, context.Canceled) {
+		return errors.Join(cause, err)
+	}
+	return err
+}
+
+// lockHook fails every query once the lock is lost, and ties each
+// transaction to the lock, so that it rolls back and cannot commit.
+type lockHook struct{ lock context.Context }
+
+// lockHook implements [bun.QueryHook]
+var _ bun.QueryHook = lockHook{}
+
+// lockTxKey holds a guarded transaction's *lockTx in its context.
+type lockTxKey struct{}
+
+type lockTx struct {
+	lock context.Context
+	done func()
+}
+
+// lockedCtx reports the cause of its cancellation as its error, so a query
+// failed by the lock says why.
+type lockedCtx struct{ context.Context }
+
+func (c lockedCtx) Err() error {
+	if c.Context.Err() == nil {
+		return nil
+	}
+	return context.Cause(c.Context)
+}
+
+func (h lockHook) tx(ctx context.Context) *lockTx {
+	if tx, ok := ctx.Value(lockTxKey{}).(*lockTx); ok && tx.lock == h.lock {
+		return tx
+	}
+	return nil
+}
+
+func (h lockHook) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
+	if h.tx(ctx) != nil {
+		return ctx
+	}
+	if h.lock.Err() != nil {
+		return lockedCtx{h.lock}
+	}
+	if event.QueryTemplate != "BEGIN" {
+		return ctx
+	}
+	txCtx, cancel := context.WithCancelCause(ctx)
+	stop := context.AfterFunc(h.lock, func() { cancel(context.Cause(h.lock)) })
+	return context.WithValue(lockedCtx{txCtx}, lockTxKey{}, &lockTx{h.lock, func() {
+		stop()
+		cancel(nil)
+	}})
+}
+
+func (h lockHook) AfterQuery(ctx context.Context, event *bun.QueryEvent) {
+	switch event.QueryTemplate {
+	case "BEGIN":
+		if event.Err == nil {
+			return
+		}
+	case "COMMIT", "ROLLBACK":
+	default:
+		return
+	}
+	if tx := h.tx(ctx); tx != nil {
+		tx.done()
 	}
 }

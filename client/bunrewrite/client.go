@@ -45,6 +45,9 @@ type Client struct {
 	origin auditOrigin
 	// onboarding is shared with transaction-bound copies.
 	onboarding *onboardingSessions
+	// lock is cancelled with [db.ErrLockLost] when the database lock is lost,
+	// and when it is released; shared with transaction-bound copies.
+	lock context.Context
 	// closeDB releases the database lock and closes the database; nil on
 	// transaction-bound copies.
 	closeDB func(context.Context) error
@@ -54,12 +57,12 @@ type Client struct {
 var _ client.Client = (*Client)(nil)
 
 func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Client, error) {
-	dbBun, closeDB, err := db.Open(context.Background(), config.Database.Type, config.Database.Dsn)
+	dbBun, lock, closeDB, err := db.Open(context.Background(), config.Database.Type, config.Database.Dsn)
 	if err != nil {
 		return nil, err
 	}
 
-	return &Client{config, logger, dbBun, referer, readAuditOrigin(), newOnboardingSessions(), closeDB}, nil
+	return &Client{config, logger, dbBun, referer, readAuditOrigin(), newOnboardingSessions(), lock, closeDB}, nil
 }
 
 func NewDefaultBunClient(logger *log.Logger, referer string) (*Client, error) {
@@ -78,9 +81,14 @@ func (c *Client) Close(ctx context.Context) error {
 }
 
 func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
-	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.origin, c.onboarding, nil})
+	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.origin, c.onboarding, c.lock, nil})
 	})
+}
+
+// runInTx runs fn in a transaction and reports a lost lock as such.
+func (c *Client) runInTx(ctx context.Context, fn func(ctx context.Context, tx bun.Tx) error) error {
+	return db.TxErr(c.lock, c.bun.RunInTx(ctx, nil, fn))
 }
 
 // --- Helper functions ---
@@ -245,7 +253,7 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 		ExpiresAt:   nullTime(expiresAt),
 	}
 
-	err = c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err = c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().
 			Model(&publicKeyModel).
 			Exec(ctx); err != nil {
@@ -378,7 +386,7 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 	}
 
 	var updated client.PublicKey
-	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		res, err := tx.NewUpdate().
 			Model(&publicKeyModel).
 			Column("comment", "description", "is_global", "expires_at").
@@ -422,7 +430,7 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 }
 
 func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId) error {
-	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		// SQLite does not enforce the links foreign keys, so cascade explicitly.
 		if _, err := tx.NewDelete().
 			Model((*db.LinkModel)(nil)).
@@ -512,7 +520,7 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 		ConnectorSecret: serializedSecret,
 	}
 
-	err = c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err = c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().
 			Model(&accountModel).
 			Exec(ctx); err != nil {
@@ -736,7 +744,7 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 		ConnectorSecret: serializedSecret,
 	}
 
-	err = c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err = c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		// update account
 		_, err := tx.NewUpdate().
 			Model(&accountModel).
@@ -775,7 +783,7 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, active bool) (client.Account, error) {
 	accountModel := db.AccountModel{ID: int(id)}
 
-	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		res, err := tx.NewUpdate().
 			Model((*db.AccountModel)(nil)).
 			Set("is_active = ?", active).
@@ -809,7 +817,7 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 }
 
 func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) error {
-	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		// SQLite does not enforce the links foreign keys, so cascade explicitly.
 		if _, err := tx.NewDelete().
 			Model((*db.LinkModel)(nil)).
@@ -881,7 +889,7 @@ func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, pub
 		ExpiresAt:   nullTime(expiresAt),
 	}
 
-	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().
 			Model(&linkModel).
 			Exec(ctx); err != nil {
@@ -967,7 +975,7 @@ func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, pub
 		ExpiresAt:   nullTime(expiresAt),
 	}
 
-	err := c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		// account_id and public_key_id form the primary key, so only expiry is mutable.
 		res, err := tx.NewUpdate().
 			Model(&linkModel).
@@ -997,7 +1005,7 @@ func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, pub
 }
 
 func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) error {
-	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		res, err := tx.NewDelete().
 			Model((*db.LinkModel)(nil)).
 			Where("account_id = ?", int(accountId)).

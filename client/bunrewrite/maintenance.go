@@ -214,8 +214,8 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 		return mergeSnapshot(ctx, idb, snap)
 	}
 
-	if dbBun, ok := c.bun.(*bun.DB); ok {
-		return dbBun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return apply(ctx, tx) })
+	if _, ok := c.bun.(*bun.DB); ok {
+		return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return apply(ctx, tx) })
 	}
 	return apply(ctx, c.bun)
 }
