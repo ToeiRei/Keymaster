@@ -29,6 +29,8 @@ type fakeLog struct {
 	n       int
 	windows []string
 	lists   int
+	// block holds windows past the first until the load is cancelled
+	block bool
 }
 
 func (f *fakeLog) add(n int) {
@@ -52,10 +54,16 @@ func (f *fakeLog) client() client.Client {
 			return []client.Account{{Id: 7, Username: "root", Host: "alpha", Port: 22}}, nil
 		},
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) { return nil, nil },
-		ListAuditLogs: func(_ context.Context, offset, limit int) ([]client.AuditLog, error) {
+		ListAuditLogs: func(ctx context.Context, offset, limit int) ([]client.AuditLog, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.windows = append(f.windows, fmt.Sprintf("%d+%d", offset, limit))
+			if f.block && offset > 0 {
+				f.mu.Unlock()
+				<-ctx.Done()
+				f.mu.Lock()
+				return nil, ctx.Err()
+			}
 			var logs []client.AuditLog
 			for i := offset; i < min(f.n, offset+limit); i++ {
 				logs = append(logs, entryAt(f.n-i))
@@ -179,5 +187,68 @@ func TestActivityOptions(t *testing.T) {
 	}
 	if !option(client.AuditNotable).Match(ok) {
 		t.Fatalf("a create is notable")
+	}
+}
+
+func TestLoadOlderSkipsAWindowOfKnownEntries(t *testing.T) {
+	f := &fakeLog{n: 600}
+	h, l := startList(t, f)
+	f.add(600) // the next window holds known and newer entries only
+	h.Press("o")
+	h.Settle()
+	checkIDs(t, l.Records(), 600, 1)
+	if windows, _ := f.asked(); !slices.Equal(windows, []string{"0+500", "500+500", "1000+500"}) {
+		t.Fatalf("windows %v", windows)
+	}
+	// a reload reaches as far as the window did, past the skipped one
+	h.Press("r")
+	h.Settle()
+	checkIDs(t, l.Records(), 1200, 1)
+}
+
+func TestLoadOlderCancelChangesNothing(t *testing.T) {
+	f := &fakeLog{n: 600, block: true}
+	h, l := startList(t, f)
+	h.Press("o")
+	if h.App.Layers() != 1 {
+		t.Fatalf("no progress popup:\n%s", screen(h))
+	}
+	h.Press("esc")
+	h.Settle()
+	if h.App.Layers() != 0 {
+		t.Fatalf("popup still open:\n%s", screen(h))
+	}
+	checkIDs(t, l.Records(), 600, 101)
+	// the reload still asks for the first window only
+	f.mu.Lock()
+	f.block = false
+	f.mu.Unlock()
+	h.Press("r")
+	h.Settle()
+	if windows, _ := f.asked(); windows[len(windows)-1] != "0+500" {
+		t.Fatalf("windows %v", windows)
+	}
+}
+
+func TestLoadOlderDropsAWindowOfAnEarlierLoad(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeLog{n: 600}
+	s := &store{cl: f.client(), limit: window}
+	if _, err := s.list(ctx); err != nil {
+		t.Fatal(err)
+	}
+	records, reach, complete, err := s.older(ctx, s.loaded, *s.format)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := olderLoad{records, reach, complete, nil}
+	if _, err := s.list(ctx); err != nil { // a reload while the window was fetched
+		t.Fatal(err)
+	}
+	if s.applyOlder(1, o) || s.pending != nil || s.limit != window {
+		t.Fatalf("stale window applied: limit %d, %d pending", s.limit, len(s.pending))
+	}
+	if !s.applyOlder(2, o) || len(s.pending) != 600 || s.limit != 2*window {
+		t.Fatalf("current window not applied: limit %d, %d pending", s.limit, len(s.pending))
 	}
 }

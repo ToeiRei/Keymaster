@@ -79,11 +79,13 @@ type Client interface {
 
 	DeleteLink(ctx context.Context, accountId AccountId, publicKeyId PublicKeyId) error
 
-	// ChangeLinks applies changes in one transaction, all or nothing, with the
-	// result of calling CreateLink, UpdateLink and DeleteLink in this order:
-	// one audit entry per change in order and, on failure, the error of the
-	// first change that fails. A pair may occur only once.
-	ChangeLinks(ctx context.Context, changes ...LinkChange) error
+	// SetLinksForAccount makes keys the links of account in one transaction:
+	// links to other keys are deleted, the others created or given their
+	// expiry, with an audit entry per change like CreateLink, UpdateLink and
+	// DeleteLink. The zero time never expires.
+	SetLinksForAccount(ctx context.Context, accountId AccountId, keys map[PublicKeyId]time.Time) error
+	// SetLinksForPublicKey is SetLinksForAccount for the accounts of a key.
+	SetLinksForPublicKey(ctx context.Context, publicKeyId PublicKeyId, accounts map[AccountId]time.Time) error
 
 	// --- Deploy & Verify ---
 

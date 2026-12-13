@@ -9,6 +9,7 @@ import (
 	"crypto/rsa"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -94,25 +95,33 @@ func (f *fake) client() client.Client {
 			return out, nil
 		},
 		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
-		CreateLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId, expires time.Time) (client.Link, error) {
+		SetLinksForPublicKey: func(_ context.Context, id client.PublicKeyId, accounts map[client.AccountId]time.Time) error {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			f.record("link %d", a)
-			l := client.Link{a, k, expires}
-			f.links = append(f.links, l)
-			return l, nil
-		},
-		UpdateLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId, expires time.Time) (client.Link, error) {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			f.record("expire %d", a)
-			return client.Link{a, k, expires}, nil
-		},
-		DeleteLink: func(_ context.Context, a client.AccountId, k client.PublicKeyId) error {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			f.record("unlink %d", a)
-			f.links = slices.DeleteFunc(f.links, func(l client.Link) bool { return l.AccountId == a && l.PublicKeyId == k })
+			had := map[client.AccountId]time.Time{}
+			for _, l := range f.links {
+				if l.PublicKeyId == id {
+					had[l.AccountId] = l.ExpiresAt
+				}
+			}
+			f.links = slices.DeleteFunc(f.links, func(l client.Link) bool { return l.PublicKeyId == id })
+			all := maps.Clone(had)
+			maps.Copy(all, accounts)
+			for _, a := range slices.Sorted(maps.Keys(all)) {
+				expires, want := accounts[a]
+				old, ok := had[a]
+				switch {
+				case want && !ok:
+					f.record("link %d", a)
+				case want && !old.Equal(expires):
+					f.record("expire %d", a)
+				case !want:
+					f.record("unlink %d", a)
+				}
+				if want {
+					f.links = append(f.links, client.Link{a, id, expires})
+				}
+			}
 			return nil
 		},
 	}))
@@ -147,16 +156,18 @@ func TestParseKey(t *testing.T) {
 	}
 }
 
-func TestSyncLinks(t *testing.T) {
-	soon, later := time.Now().Add(time.Hour), time.Now().Add(48*time.Hour)
-	f := &fake{}
-	old := []client.Link{{1, 7, time.Time{}}, {2, 7, soon}, {3, 7, soon}}
-	want := []accountChip{{2, "", later}, {3, "", soon}, {4, "", time.Time{}}}
-	if err := syncLinks(context.Background(), f.client(), 7, old, want); err != nil {
+func TestSetAccountsKeepsExpiry(t *testing.T) {
+	soon := time.Now().Add(time.Hour)
+	f := &fake{links: []client.Link{{1, 7, time.Time{}}, {2, 7, soon}, {3, 7, soon}}}
+	if err := setAccounts(context.Background(), f.client(), 7, []int{4, 2}, []int{1}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(f.log, []string{"expire 2", "link 4", "unlink 1"}) {
+	if !slices.Equal(f.log, []string{"unlink 1", "link 4"}) {
 		t.Fatalf("changes %v", f.log)
+	}
+	want := []client.Link{{2, 7, soon}, {3, 7, soon}, {4, 7, time.Time{}}}
+	if !slices.EqualFunc(f.links, want, func(a, b client.Link) bool { return a.AccountId == b.AccountId && a.ExpiresAt.Equal(b.ExpiresAt) }) {
+		t.Fatalf("links %v", f.links)
 	}
 }
 

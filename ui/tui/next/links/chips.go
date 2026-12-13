@@ -27,7 +27,16 @@ type Chip[ID comparable] struct {
 }
 
 // Active reports whether the link has not expired at now.
-func (ch Chip[ID]) Active(now time.Time) bool { return ch.Expires.IsZero() || ch.Expires.After(now) }
+func (ch Chip[ID]) Active(now time.Time) bool { return !Expired(ch.Expires, now) }
+
+// Expiries are the links of chips as the client sets them: the expiry per id.
+func Expiries[ID comparable](chips []Chip[ID]) map[ID]time.Time {
+	expiries := make(map[ID]time.Time, len(chips))
+	for _, ch := range chips {
+		expiries[ch.ID] = ch.Expires
+	}
+	return expiries
+}
 
 // Expired reports whether an expiry has passed at now, as the client decides
 // it: the zero time never expires.
@@ -108,45 +117,5 @@ func editExpiry[ID comparable](c *kit.Ctx, ch Chip[ID], set func(Chip[ID]) tea.C
 			return set(ch)
 		})
 	c.Open(f)
-	return nil
-}
-
-// Changes are the calls that turn one set of links into another.
-type Changes[ID comparable] struct {
-	Create func(id ID, expires time.Time) error
-	Update func(id ID, expires time.Time) error
-	Delete func(id ID) error
-}
-
-// Sync turns the links old into want: it creates links and updates their
-// expiry in the order of want, then deletes them in the order of old.
-func Sync[ID comparable](old, want []Chip[ID], do Changes[ID]) error {
-	had := make(map[ID]time.Time, len(old))
-	for _, ch := range old {
-		had[ch.ID] = ch.Expires
-	}
-	for _, ch := range want {
-		expires, ok := had[ch.ID]
-		delete(had, ch.ID)
-		var err error
-		switch {
-		case !ok:
-			err = do.Create(ch.ID, ch.Expires)
-		case !expires.Equal(ch.Expires):
-			err = do.Update(ch.ID, ch.Expires)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	for _, ch := range old {
-		if _, ok := had[ch.ID]; !ok {
-			continue
-		}
-		delete(had, ch.ID)
-		if err := do.Delete(ch.ID); err != nil {
-			return err
-		}
-	}
 	return nil
 }

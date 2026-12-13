@@ -9,6 +9,8 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"fmt"
+	"io"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -213,3 +215,49 @@ func TestFindAccount_Identifiers(t *testing.T) {
 		})
 	}
 }
+
+func TestWithClientReleasesLockWhenCancelled(t *testing.T) {
+	previousConfig := appConfig
+	t.Cleanup(func() { appConfig = previousConfig })
+	appConfig = config.Config{Database: config.ConfigDatabase{Type: "sqlite", Dsn: filepath.Join(t.TempDir(), "lock.db")}}
+	root := NewRootCmd()
+	ctx, cancel := context.WithCancel(context.Background())
+	root.SetContext(ctx)
+	if err := withClient(root, func(client.Client) error {
+		cancel()
+		return nil
+	}); err != nil {
+		t.Fatalf("withClient: %v", err)
+	}
+	c, err := openClient(root)
+	if err != nil {
+		t.Fatalf("reopen after a cancelled command: %v", err)
+	}
+	if err := c.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTerminalRequesterEndsWithContext(t *testing.T) {
+	in, _ := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	requester := newTerminalRequester(ctx, in, io.Discard)
+	time.AfterFunc(50*time.Millisecond, cancel)
+	answer := make(chan string, 1)
+	go func() { answer <- requester.RequestText(stringer("name")) }()
+	select {
+	case got := <-answer:
+		if got != "" {
+			t.Fatalf("answer = %q, want empty", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("prompt did not end with its context")
+	}
+	if got := requester.RequestChoice(stringer("trust?"), []fmt.Stringer{stringer("yes")}); got != -1 {
+		t.Fatalf("choice after the context ended = %d, want -1", got)
+	}
+}
+
+type stringer string
+
+func (s stringer) String() string { return string(s) }

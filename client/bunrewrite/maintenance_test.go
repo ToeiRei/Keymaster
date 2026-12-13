@@ -187,24 +187,23 @@ func TestBackupMigrationCompatibility(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &exported); err != nil {
 		t.Fatalf("decode backup: %v", err)
 	}
-	if !slices.Equal(exported.Migrations, registeredBackupMigrations()) {
-		t.Fatalf("exported migrations = %v", exported.Migrations)
+	registered := registeredBackupMigrations()
+	if exported.Migration != registered[len(registered)-1] {
+		t.Fatalf("exported migration = %q", exported.Migration)
 	}
 
 	for _, tc := range []struct {
-		name       string
-		version    int
-		migrations []string
-		messageID  string
+		name      string
+		version   int
+		migration string
+		messageID string
 	}{
-		{"legacy format", 1, nil, "errors.client.backup_legacy"},
-		{"missing metadata", snapshotVersion, nil, "errors.client.backup_schema_invalid"},
-		{"newer migration", snapshotVersion, append(slices.Clone(exported.Migrations), "99999999999999"), "errors.client.backup_schema_unknown"},
-		{"migration gap", snapshotVersion, append(slices.Clone(exported.Migrations[:1]), exported.Migrations[2:]...), "errors.client.backup_schema_invalid"},
-		{"duplicate migration", snapshotVersion, []string{exported.Migrations[0], exported.Migrations[0]}, "errors.client.backup_schema_invalid"},
+		{"legacy format", 1, "", "errors.client.backup_legacy"},
+		{"missing metadata", snapshotVersion, "", "errors.client.backup_schema_invalid"},
+		{"newer migration", snapshotVersion, "99999999999999", "errors.client.backup_schema_unknown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data, err := json.Marshal(snapshot{Version: tc.version, Migrations: tc.migrations})
+			data, err := json.Marshal(snapshot{Version: tc.version, Migration: tc.migration})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -220,13 +219,13 @@ func TestBackupMigrationCompatibility(t *testing.T) {
 		})
 	}
 
-	exported.Migrations = exported.Migrations[:1]
+	exported.Migration = registered[0]
 	older, err := json.Marshal(exported)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := c.ImportData(ctx, bytes.NewReader(older), false); err != nil {
-		t.Fatalf("import older known migration prefix: %v", err)
+		t.Fatalf("import older known migration: %v", err)
 	}
 }
 

@@ -9,10 +9,13 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"runtime/debug"
 
@@ -143,7 +146,12 @@ func sanitizeAuditReferrer(referrer string) string {
 // Execute runs the CLI entrypoint. The cmd/keymaster main package should
 // call this function and handle process exit.
 func Execute() error {
-	return NewRootCmd().Execute()
+	// a signal cancels the command, so it returns and closes its client; a
+	// second one kills at once
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	context.AfterFunc(ctx, stop)
+	return NewRootCmd().ExecuteContext(ctx)
 }
 
 func applyDefaultFlags(cmd *cobra.Command) {
@@ -206,7 +214,9 @@ Running without a subcommand will launch the interactive TUI.`,
 				os.Exit(1)
 			}
 			defer func() {
-				_ = client.Close(cmd.Context())
+				if err := closeClient(cmd, client); err != nil {
+					fmt.Fprintf(os.Stderr, "failed to close the database: %v\n", err)
+				}
 			}()
 			test, _ := cmd.Flags().GetBool("test")
 			saveLanguage := func(code string) error {
@@ -232,10 +242,10 @@ Running without a subcommand will launch the interactive TUI.`,
 			}
 			if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
 				prefs := next.Prefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter)}
-				_ = next.Run(next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
+				_ = next.Run(cmd.Context(), next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
 				return
 			}
-			_ = tui.RunWithClient(client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
+			_ = tui.RunWithClient(cmd.Context(), client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
 				previous := viper.GetString("dashboard_audit_filter")
 				viper.Set("dashboard_audit_filter", string(filter))
 				if err := config.Save(); err != nil {

@@ -86,11 +86,11 @@ func New(root Component, opts ...Option) *App {
 	return a
 }
 
-// Run starts a program on the app.
-func Run(root Component, opts ...Option) error {
+// Run starts a program on the app; it ends with ctx.
+func Run(ctx context.Context, root Component, opts ...Option) error {
 	a := New(root, opts...)
 	defer a.cancel()
-	_, err := tea.NewProgram(a).Run()
+	_, err := tea.NewProgram(a, tea.WithContext(ctx)).Run()
 	return err
 }
 
