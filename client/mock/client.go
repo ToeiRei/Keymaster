@@ -51,7 +51,8 @@ type ClientOverwrites struct {
 	ListLinksForPublicKey func(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Link, error)
 	UpdateLink            func(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error)
 	DeleteLink            func(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) error
-	ChangeLinks           func(ctx context.Context, changes ...client.LinkChange) error
+	SetLinksForAccount    func(ctx context.Context, accountId client.AccountId, keys map[client.PublicKeyId]time.Time) error
+	SetLinksForPublicKey  func(ctx context.Context, publicKeyId client.PublicKeyId, accounts map[client.AccountId]time.Time) error
 
 	// --- Deploy & Verify ---
 	DeployAccount  func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DeployProgressAccount, accountId client.AccountId) error
@@ -537,41 +538,34 @@ func (m *Client) DeleteLink(ctx context.Context, accountId client.AccountId, pub
 	panic("Client.DeleteLink not implemented")
 }
 
-// ChangeLinks falls back to CreateLink, UpdateLink and DeleteLink in order
-// when only those are overwritten, so tests written for them keep working.
-func (m *Client) ChangeLinks(ctx context.Context, changes ...client.LinkChange) error {
+func (m *Client) SetLinksForAccount(ctx context.Context, accountId client.AccountId, keys map[client.PublicKeyId]time.Time) error {
 	if m.Pre != nil {
-		err := m.Pre("ChangeLinks", map[string]any{"ctx": ctx, "changes": changes})
+		err := m.Pre("SetLinksForAccount", map[string]any{"ctx": ctx, "accountId": accountId, "keys": keys})
 		if err != nil {
 			return err
 		}
 	}
-	o := m.Overwrites
-	if o.ChangeLinks != nil {
-		return o.ChangeLinks(ctx, changes...)
-	} else if o.CreateLink != nil || o.UpdateLink != nil || o.DeleteLink != nil {
-		if err := client.CheckLinkChanges(changes); err != nil {
+	if m.Overwrites.SetLinksForAccount != nil {
+		return m.Overwrites.SetLinksForAccount(ctx, accountId, keys)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.SetLinksForAccount(ctx, accountId, keys)
+	}
+	panic("Client.SetLinksForAccount not implemented")
+}
+
+func (m *Client) SetLinksForPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, accounts map[client.AccountId]time.Time) error {
+	if m.Pre != nil {
+		err := m.Pre("SetLinksForPublicKey", map[string]any{"ctx": ctx, "publicKeyId": publicKeyId, "accounts": accounts})
+		if err != nil {
 			return err
 		}
-		for _, ch := range changes {
-			var err error
-			switch ch.Kind {
-			case client.LinkCreate:
-				_, err = m.CreateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
-			case client.LinkUpdate:
-				_, err = m.UpdateLink(ctx, ch.AccountId, ch.PublicKeyId, ch.ExpiresAt)
-			default:
-				err = m.DeleteLink(ctx, ch.AccountId, ch.PublicKeyId)
-			}
-			if err != nil {
-				return err
-			}
-		}
-		return nil
-	} else if m.BaseClient != nil {
-		return m.BaseClient.ChangeLinks(ctx, changes...)
 	}
-	panic("Client.ChangeLinks not implemented")
+	if m.Overwrites.SetLinksForPublicKey != nil {
+		return m.Overwrites.SetLinksForPublicKey(ctx, publicKeyId, accounts)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.SetLinksForPublicKey(ctx, publicKeyId, accounts)
+	}
+	panic("Client.SetLinksForPublicKey not implemented")
 }
 
 // --- Deploy & Verify ---

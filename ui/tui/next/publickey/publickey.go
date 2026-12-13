@@ -138,24 +138,15 @@ func (k *store) create(ctx context.Context, d createData) (r record, err error) 
 		if err != nil {
 			return err
 		}
-		if err := syncLinks(ctx, cl, pk.Id, nil, d.Accounts); err != nil {
-			return err
+		if len(d.Accounts) > 0 {
+			if err := cl.SetLinksForPublicKey(ctx, pk.Id, links.Expiries(d.Accounts)); err != nil {
+				return err
+			}
 		}
-		r = k.saved(pk, d.Accounts)
+		r = record{pk, nil, 0, 0} // the list reloads after a change and takes only the id
 		return nil
 	})
 	return r, err
-}
-
-// saved is the record of pk after saving it with the links want, built
-// without reading back: the list reloads after a change (ReloadAfterChange)
-// and takes only the id, the rest is what it would show without reloading.
-func (k *store) saved(pk client.PublicKey, want []accountChip) record {
-	ls := make([]client.Link, len(want))
-	for i, ch := range want {
-		ls[i] = client.Link{ch.ID, pk.Id, ch.Expires}
-	}
-	return k.record(pk, ls, len(k.knownAccounts()), time.Now())
 }
 
 func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData) (r record, err error) {
@@ -164,41 +155,40 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 		if err != nil {
 			return err
 		}
-		old, err := cl.ListLinksForPublicKey(ctx, id, true)
-		if err != nil {
+		if err := cl.SetLinksForPublicKey(ctx, id, links.Expiries(d.Accounts)); err != nil {
 			return err
 		}
-		if err := syncLinks(ctx, cl, id, old, d.Accounts); err != nil {
-			return err
-		}
-		r = k.saved(pk, d.Accounts)
+		r = record{pk, nil, 0, 0} // the list reloads after a change and takes only the id
 		return nil
 	})
 	return r, err
 }
 
-// syncLinks turns the links old of key into want.
-func syncLinks(ctx context.Context, cl client.Client, key client.PublicKeyId, old []client.Link, want []accountChip) error {
-	had := make([]accountChip, len(old))
-	for i, l := range old {
-		had[i] = accountChip{l.AccountId, "", l.ExpiresAt}
+// setAccounts links key to the accounts add, never expiring, and unlinks it
+// from remove; its other links stay as they are.
+func setAccounts(ctx context.Context, cl client.Client, key client.PublicKeyId, add, remove []int) error {
+	if len(add) == 0 && len(remove) == 0 {
+		return nil
 	}
-	var changes []client.LinkChange
-	collect := func(kind client.LinkChangeKind) func(client.AccountId, time.Time) error {
-		return func(a client.AccountId, expires time.Time) error {
-			changes = append(changes, client.LinkChange{kind, a, key, expires})
-			return nil
+	return cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+		ls, err := cl.ListLinksForPublicKey(ctx, key, true)
+		if err != nil {
+			return err
 		}
-	}
-	err := links.Sync(had, want, links.Changes[client.AccountId]{
-		Create: collect(client.LinkCreate),
-		Update: collect(client.LinkUpdate),
-		Delete: func(a client.AccountId) error { return collect(client.LinkDelete)(a, time.Time{}) },
+		accounts := make(map[client.AccountId]time.Time, len(ls)+len(add))
+		for _, l := range ls {
+			accounts[l.AccountId] = l.ExpiresAt
+		}
+		for _, id := range remove {
+			delete(accounts, client.AccountId(id))
+		}
+		for _, id := range add {
+			if _, ok := accounts[client.AccountId(id)]; !ok {
+				accounts[client.AccountId(id)] = time.Time{}
+			}
+		}
+		return cl.SetLinksForPublicKey(ctx, key, accounts)
 	})
-	if err != nil || len(changes) == 0 {
-		return err
-	}
-	return cl.ChangeLinks(ctx, changes...)
 }
 
 // openAccounts edits the links of r on a checkbox page.
@@ -220,19 +210,7 @@ func (k *store) openAccounts(c *kit.Ctx, r record) tea.Cmd {
 		}
 		return options, nil
 	}
-	apply := func(ctx context.Context, add, remove []int) error {
-		var changes []client.LinkChange
-		for _, id := range add {
-			changes = append(changes, client.LinkChange{client.LinkCreate, client.AccountId(id), pk.Id, time.Time{}})
-		}
-		for _, id := range remove {
-			changes = append(changes, client.LinkChange{client.LinkDelete, client.AccountId(id), pk.Id, time.Time{}})
-		}
-		if len(changes) == 0 {
-			return nil
-		}
-		return k.cl.ChangeLinks(ctx, changes...)
-	}
+	apply := func(ctx context.Context, add, remove []int) error { return setAccounts(ctx, k.cl, pk.Id, add, remove) }
 	return links.Open(c, i18n.Text("link_select.accounts_title", pk.Comment), i18n.Text("link_select.accounts_intro"),
 		i18n.Text("public_key.no_accounts"), load, apply, func() tea.Cmd { return crud.Reload(c) })
 }

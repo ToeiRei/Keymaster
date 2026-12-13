@@ -185,12 +185,7 @@ func (c *Client) CancelOnboarding(id client.OnboardingId) {
 	c.onboarding.cancel(id)
 }
 
-func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (_ client.Account, err error) {
-	ctx, release, err := c.beginOperation(ctx, false)
-	if err != nil {
-		return client.Account{}, err
-	}
-	defer func() { err = errors.Join(err, release()) }()
+func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
 	entry, ok := c.onboarding.take(id)
 	if !ok {
 		return client.Account{}, i18n.NewError("errors.client.onboarding_not_found")
@@ -269,6 +264,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 
 	var secret connector.Secret
 	var cache connector.Cache
+	var err error
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
 		secret, cache, err = entry.session.Complete(ctx, records, 0, connectorProgress)
 	})
@@ -299,7 +295,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	// The remote file is already written at this point, so a failure here
 	// leaves the host managed but unknown to the database; cancelling must not
 	// cause one.
-	err = c.bun.RunInTx(context.WithoutCancel(ctx), nil, func(ctx context.Context, tx bun.Tx) error {
+	err = c.runInTx(context.WithoutCancel(ctx), func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().Model(&accountModel).Exec(ctx); err != nil {
 			return err
 		}

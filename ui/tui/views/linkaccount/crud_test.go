@@ -4,59 +4,31 @@
 package linkaccount
 
 import (
+	"cmp"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/pem"
 	"errors"
-	"io"
-	"log"
 	"slices"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
-	"github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/client/mock"
-	"golang.org/x/crypto/ssh"
+	"github.com/toeirei/keymaster/v2/client/testui"
 )
 
-func newKey(t *testing.T) (string, string) {
-	t.Helper()
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sshPub, err := ssh.NewPublicKey(pub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	block, err := ssh.MarshalPrivateKey(priv, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub))), string(pem.EncodeToMemory(block))
-}
-
 // fixture returns an account linked to three of four keys, one link expired.
-func fixture(t *testing.T) (client.Client, client.Account) {
+func fixture(t *testing.T) (*testui.Client, client.Account) {
 	t.Helper()
 	ctx := context.Background()
-	c, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.tui.linkaccount")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = c.Close(ctx) })
+	c := testui.NewClient()
 
-	_, priv := newKey(t)
+	_, priv := testui.NewKey(t)
 	account, err := c.CreateAccount(ctx, "root", "host.example", 22, "", "ssh", map[string]string{"private_key": priv})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, expiresAt := range []time.Time{{}, time.Now().Add(-48 * time.Hour), time.Now().Add(48 * time.Hour), {}} {
-		pub, _ := newKey(t)
+		pub, _ := testui.NewKey(t)
 		publicKey, err := c.CreatePublicKey(ctx, pub, "key"+string(rune('a'+i)), "", false, time.Time{})
 		if err != nil {
 			t.Fatal(err)
@@ -90,40 +62,38 @@ func TestListRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	sortRecords(want)
 
 	for name, tc := range map[string]struct {
 		overwrites mock.ClientOverwrites
 		calls      map[string]int
 	}{
-		"batch": {mock.ClientOverwrites{}, map[string]int{"ListLinksForAccount": 1, "GetPublicKeys": 1, "GetPublicKey": 0}},
+		"batch": {mock.ClientOverwrites{}, map[string]int{"ListLinksForAccount": 1, "GetPublicKeys": 1}},
 		"fallback": {mock.ClientOverwrites{
 			GetPublicKeys: func(context.Context, ...client.PublicKeyId) ([]client.PublicKey, error) {
 				return nil, errors.New("batch failed")
 			},
-		}, map[string]int{"ListLinksForAccount": 1, "GetPublicKey": 3}},
+		}, map[string]int{"ListLinksForAccount": 1, "GetPublicKeys": 1, "GetPublicKey": 3}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var mu sync.Mutex
-			calls := map[string]int{}
-			c := &mock.Client{BaseClient: base, Overwrites: tc.overwrites, Pre: func(method string, _ map[string]any) error {
-				mu.Lock()
-				defer mu.Unlock()
-				calls[method]++
-				return nil
-			}}
+			c := testui.NewRecorder(&mock.Client{BaseClient: base, Overwrites: tc.overwrites})
 
 			got, err := listRecords(ctx, c, account)
 			if err != nil {
 				t.Fatal(err)
 			}
+			sortRecords(got)
 			if !slices.Equal(got, want) {
 				t.Fatalf("got %+v, want %+v", got, want)
 			}
-			for method, n := range tc.calls {
-				if calls[method] != n {
-					t.Fatalf("got calls %v, want %v", calls, tc.calls)
-				}
+			if calls := c.Take(); !testui.SameCounts(calls, tc.calls) {
+				t.Fatalf("got calls %v, want %v", testui.Counts(calls), tc.calls)
 			}
 		})
 	}
+}
+
+// sortRecords orders by id; testui lists links in map order.
+func sortRecords(rs []recordT) {
+	slices.SortFunc(rs, func(a, b recordT) int { return cmp.Compare(a.link.PublicKeyId, b.link.PublicKeyId) })
 }

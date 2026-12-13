@@ -62,10 +62,16 @@ supported; see [database migration](#backups-restore-and-database-migration).
 
 At startup, Keymaster refuses databases containing applied migrations unknown
 to that client. Upgrade the client to a compatible version before connecting.
-Maintenance operations wait for active writes and block new writes until they
-finish. Participating clients also recheck schema compatibility before writing.
-Stop older instances before upgrading: versions without this coordination do
-not honor the lock.
+
+Only one Keymaster instance can use a database at a time; another instance
+fails at startup until the first one exits. The lock of a crashed instance
+expires after 30 seconds, by the database server's clock. An instance that
+cannot renew its lock for 20 seconds, e.g. while the database is unreachable,
+or that finds it taken over, stops using the database: every operation fails
+until it is restarted. On Ctrl+C, or when its terminal closes, Keymaster lets
+open database transactions finish for up to 10 seconds and releases its lock;
+a second Ctrl+C quits at once. Versions without this lock do not honor it, so stop
+them before starting a newer version against the same database.
 
 Use `--config <file>` to select a configuration file. Without it, Keymaster
 looks for the user configuration, then the system configuration, then
@@ -339,27 +345,12 @@ overwritten; without an output path the name is
 `keymaster-backup-YYYY-MM-DD.json.zst`. A full restore is destructive and does
 not restore the audit log.
 
-Backups record the source database's migrations. Restore rejects backups that
-require migrations unknown to this Keymaster version; upgrade the client
-before restoring them. Version 1 backups have no migration metadata and
+Backups record the latest migration of the source database. Restore rejects
+backups whose migration is unknown to this Keymaster version; upgrade the
+client before restoring them. Version 1 backups have no migration metadata and
 cannot be verified or restored. Upgrade the source installation and create a
 new backup instead. Import and export also require the live database's
 migrations to match the running client.
-
-Backups, restores, schema migrations, and database maintenance run exclusively
-with respect to participating writes, including ongoing deploys and rotations.
-Locks do not expire. If a client crashes during an operation, stop **all**
-Keymaster clients and verify that no operation is still running before manually
-clearing stale registrations in the affected database:
-
-```sql
-UPDATE keymaster_operation_gate SET owner = '' WHERE id = 1;
-DELETE FROM keymaster_operation_writers;
-```
-
-Never clear registrations while any client is still working. A crash during a
-migration or remote operation may also require investigation or recovery before
-restarting Keymaster.
 
 To migrate the configured database to a separate PostgreSQL database:
 

@@ -7,6 +7,8 @@
 package next
 
 import (
+	"context"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/buildvars"
 	"github.com/toeirei/keymaster/v2/client"
@@ -78,7 +80,7 @@ func (r *Root) Options() []kit.Option {
 	return opts
 }
 
-func Run(o Options) error {
+func Run(ctx context.Context, o Options) error {
 	r := New(o)
-	return kit.Run(r, r.Options()...)
+	return kit.Run(ctx, r, r.Options()...)
 }

@@ -23,13 +23,16 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Open resolves the SQL driver for dbType, opens a connection to dsn, applies
-// the embedded schema migrations, and returns a bun database with the client's
-// models registered.
-func Open(dbType, dsn string) (*bun.DB, error) {
+// Open resolves the SQL driver for dbType, opens a connection to dsn, takes
+// the database lock, applies the embedded schema migrations, and returns a bun
+// database with the client's models registered, the lock's context and a
+// function that releases the lock and closes the database. Once the lock is
+// lost, every query through the database fails with [ErrLockLost] and the
+// lock's context is cancelled with it.
+func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, func(context.Context) error, error) {
 	driver, dialect, err := resolveDriver(dbType)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 
 	if driver == "sqlite" && strings.Contains(dsn, ":memory:") {
@@ -51,7 +54,7 @@ func Open(dbType, dsn string) (*bun.DB, error) {
 
 	conn, err := sql.Open(driver, dsn)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open database: %w", err)
+		return nil, nil, nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
 	// SQLite in-memory databases live per-connection; pin the pool to a single
@@ -62,15 +65,25 @@ func Open(dbType, dsn string) (*bun.DB, error) {
 	}
 
 	bunDB := bun.NewDB(conn, dialect)
+	hook, release, err := acquireLock(ctx, bunDB)
+	if err != nil {
+		return nil, nil, nil, errors.Join(err, bunDB.Close())
+	}
+	closeDB := func(ctx context.Context) error {
+		return errors.Join(release(ctx), bunDB.Close())
+	}
+	// the lock's own statements stay on the unhooked bunDB; the migrations run
+	// through the hook, except the frozen legacy runner on conn
+	bunDB = bunDB.WithQueryHook(hook)
 
 	// register the links junction so account<->public_key m2m relations resolve
 	bunDB.RegisterModel((*LinkModel)(nil))
 
-	if err := runMigrations(context.Background(), conn, bunDB, dbType); err != nil {
-		return nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, bunDB.Close()))
+	if err := runMigrations(ctx, conn, bunDB, dbType); err != nil {
+		return nil, nil, nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, closeDB(ctx)))
 	}
 
-	return bunDB, nil
+	return bunDB, hook.lock, closeDB, nil
 }
 
 // resolveDriver maps a configured database type to its database/sql driver name

@@ -42,7 +42,7 @@ func rotateAccountKey(ctx context.Context, c client.Client, in io.Reader, out io
 	_, _ = fmt.Fprintf(out, "Rotating key for %s\n", account)
 	progress := make(chan client.ProgressAccount)
 	printed := printAccountProgress(out, progress)
-	err := c.RotateAccountKey(ctx, newTerminalRequester(in, out), progress, account.Id, keyType)
+	err := c.RotateAccountKey(ctx, newTerminalRequester(ctx, in, out), progress, account.Id, keyType)
 	close(progress)
 	<-printed
 	if err != nil {
@@ -181,7 +181,7 @@ accounts and links are wiped first. This cannot be undone.`,
 
 		if full && !yes {
 			_, _ = fmt.Fprint(out, "This wipes all existing keys, accounts and links. Continue? (yes/no): ")
-			if !strings.EqualFold(newTerminalRequester(cmd.InOrStdin(), out).readLine(), "yes") {
+			if !strings.EqualFold(newTerminalRequester(cmd.Context(), cmd.InOrStdin(), out).readLine(), "yes") {
 				_, _ = fmt.Fprintln(out, "Restore cancelled.")
 				return nil
 			}
@@ -222,10 +222,20 @@ Afterwards, point your configuration at the new database.`,
 			if err != nil {
 				return fmt.Errorf("could not open the target database: %w", err)
 			}
-			defer func() { _ = target.Close(cmd.Context()) }()
-
-			if err := target.ImportData(cmd.Context(), &buf, true); err != nil {
-				return fmt.Errorf("could not import into the target database: %w", err)
+			closed := false
+			defer func() {
+				if !closed {
+					// ImportData panicked
+					_ = closeClient(cmd, target)
+				}
+			}()
+			err = target.ImportData(cmd.Context(), &buf, true)
+			closed = true
+			if err != nil {
+				return errors.Join(fmt.Errorf("could not import into the target database: %w", err), closeClient(cmd, target))
+			}
+			if err := closeClient(cmd, target); err != nil {
+				return fmt.Errorf("could not close the target database: %w", err)
 			}
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Migration completed. Update your configuration to use the new database.")
 			return nil
