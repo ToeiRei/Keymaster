@@ -242,10 +242,10 @@ Running without a subcommand will launch the interactive TUI.`,
 			}
 			if useNext, _ := cmd.Flags().GetBool("next-tui"); useNext {
 				prefs := next.Prefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter)}
-				_ = next.Run(next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
+				_ = next.Run(cmd.Context(), next.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
 				return
 			}
-			_ = tui.RunWithClient(client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
+			_ = tui.RunWithClient(cmd.Context(), client, test, cmd.Version, appConfig.Database.Type, kmclient.AuditFilter(appConfig.DashboardAuditFilter), func(filter kmclient.AuditFilter) error {
 				previous := viper.GetString("dashboard_audit_filter")
 				viper.Set("dashboard_audit_filter", string(filter))
 				if err := config.Save(); err != nil {
