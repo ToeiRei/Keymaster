@@ -22,9 +22,14 @@ const RuntimeOS = runtime.GOOS
 // Config holds the application's configuration, loaded from file/env/flags.
 type Config struct {
 	Database             ConfigDatabase `mapstructure:"database"`
+	Logging              ConfigLogging  `mapstructure:"logging"`
 	Language             string         `mapstructure:"language"`
 	Theme                string         `mapstructure:"theme" yaml:"theme,omitempty"`
 	DashboardAuditFilter string         `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
+}
+type ConfigLogging struct {
+	Path  string `mapstructure:"path" yaml:"path"`
+	Level string `mapstructure:"level" yaml:"level"`
 }
 type ConfigDatabase struct {
 	Type string `mapstructure:"type"`
@@ -133,11 +138,8 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 
 	// If a config file was successfully read/merged, log it for easier debugging.
 	used := viper.ConfigFileUsed()
-	verboseFlag, _ := flags.GetBool("verbose")
 	if used != "" {
-		if verboseFlag {
-			slog.Info("using config", "path", used)
-		}
+		slog.Info("using config", "path", used)
 	} else {
 		// If none was used, check whether any candidate existed but was zero-length
 		// (helpful for debugging cases where an empty file causes defaults to be used).
@@ -153,12 +155,10 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 				}
 			}
 		}
-		if verboseFlag {
-			if foundEmpty != "" {
-				slog.Info("using config none, found zero-length config", "path", foundEmpty)
-			} else {
-				slog.Info("using config none (defaults)")
-			}
+		if foundEmpty != "" {
+			slog.Info("using config none, found zero-length config", "path", foundEmpty)
+		} else {
+			slog.Info("using config none (defaults)")
 		}
 	}
 
@@ -179,41 +179,6 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 	// parse config
 	if err := viper.Unmarshal(&c); err != nil {
 		slog.Error("viper.Unmarshal failed", "err", err)
-		if used := viper.ConfigFileUsed(); used != "" {
-			slog.Info("viper.ConfigFileUsed", "path", used)
-			if data, rerr := os.ReadFile(used); rerr == nil {
-				sample := data
-				if len(sample) > 512 {
-					sample = sample[:512]
-				}
-				slog.Info("first bytes of config", "path", used, "sample", string(sample))
-			} else {
-				slog.Error("could not read used config file", "path", used, "err", rerr)
-			}
-		}
-		// Also dump candidate files if present
-		for _, p := range candidateFiles {
-			if p == "" {
-				continue
-			}
-			if fi, err := os.Stat(p); err == nil {
-				if fi.Size() > 0 {
-					if data, rerr := os.ReadFile(p); rerr == nil {
-						sample := data
-						if len(sample) > 256 {
-							sample = sample[:256]
-						}
-						slog.Info("first bytes of candidate", "path", p, "sample", string(sample))
-					} else {
-						slog.Error("could not read candidate", "path", p, "err", rerr)
-					}
-				} else {
-					slog.Info("candidate is empty", "path", p)
-				}
-			} else {
-				slog.Info("candidate not present", "path", p)
-			}
-		}
 		return c, err
 	}
 

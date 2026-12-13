@@ -9,8 +9,10 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -21,7 +23,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	log "github.com/charmbracelet/log"
 	kmclient "github.com/toeirei/keymaster/v2/client"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/config"
@@ -35,7 +36,7 @@ var gitCommit = "dev" // set at build time with the short commit SHA
 var buildDate = ""    // set at build time (RFC3339)
 var cfgFile string
 
-var verbose bool
+var verbose int
 var showVersionFlag bool
 var auditReferrer string
 
@@ -50,16 +51,9 @@ func setupServices(cmd *cobra.Command) error {
 		return err
 	}
 
-	// Diagnostic: print current working directory and KEYMASTER-related env vars
-	if verbose {
+	if verbose > 0 {
 		if wd, wderr := os.Getwd(); wderr == nil {
-			log.Infof("startup cwd: %s", wd)
-		}
-		// Print any environment variables that might affect config discovery/parsing
-		for _, e := range os.Environ() {
-			if strings.HasPrefix(e, "KEYMASTER_") || strings.HasPrefix(e, "KEYMASTER") || strings.HasPrefix(e, "CONFIG") {
-				log.Infof("env: %s", e)
-			}
+			slog.Info("startup", "cwd", wd)
 		}
 	}
 
@@ -67,6 +61,8 @@ func setupServices(cmd *cobra.Command) error {
 	defauls := map[string]any{
 		"database.type":          "sqlite",
 		"database.dsn":           "./keymaster.db",
+		"logging.path":           "./keymaster.log",
+		"logging.level":          "info",
 		"language":               "en",
 		"dashboard_audit_filter": "notable",
 	}
@@ -79,7 +75,7 @@ func setupServices(cmd *cobra.Command) error {
 		// This is the first run, or the config file was deleted. Create a default one.
 		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
 			// Log a warning but don't fail, as the app can run on defaults.
-			log.Warnf("Warning: could not write default config file: %v", writeErr)
+			slog.Warn("could not write default config file", "error", writeErr)
 		}
 	} else if err != nil {
 		// If it's a YAML parse error caused by control characters, log a
@@ -88,9 +84,9 @@ func setupServices(cmd *cobra.Command) error {
 		if strings.Contains(err.Error(), "control characters are not allowed") {
 			used := viper.ConfigFileUsed()
 			if used == "" {
-				log.Errorf("The config appears to be invalid (parse error). Run 'keymaster debug' to inspect configuration files: %v", err)
+				slog.Error("The config appears to be invalid (parse error). Run 'keymaster debug' to inspect configuration files", "error", err)
 			} else {
-				log.Errorf("The config you are using (%s) appears to be invalid: %v. Run 'keymaster debug' to inspect and fix it.", used, err)
+				slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it", "path", used, "error", err)
 			}
 		} else {
 			return fmt.Errorf("error loading config: %w", err)
@@ -101,9 +97,9 @@ func setupServices(cmd *cobra.Command) error {
 	// config for the user so subsequent runs have a persisted file to inspect.
 	if viper.ConfigFileUsed() == "" {
 		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
-			log.Warnf("Warning: could not write default config file: %v", writeErr)
-		} else if verbose {
-			log.Info("Wrote default config to user config path")
+			slog.Warn("could not write default config file", "error", writeErr)
+		} else if verbose > 0 {
+			slog.Info("wrote default config to user config path")
 		}
 	}
 
@@ -142,8 +138,19 @@ func sanitizeAuditReferrer(referrer string) string {
 
 // Execute runs the CLI entrypoint. The cmd/keymaster main package should
 // call this function and handle process exit.
-func Execute() error {
-	return NewRootCmd().Execute()
+func Execute() (err error) {
+	previous := slog.Default()
+	session := &loggingSession{}
+	defer func() {
+		slog.SetDefault(previous)
+		err = errors.Join(err, session.close())
+	}()
+	ctx := context.WithValue(context.Background(), loggingContextKey{}, session)
+	err = NewRootCmd().ExecuteContext(ctx)
+	if err != nil && session.file != nil {
+		slog.Error("command failed")
+	}
+	return err
 }
 
 func applyDefaultFlags(cmd *cobra.Command) {
@@ -208,6 +215,10 @@ Running without a subcommand will launch the interactive TUI.`,
 			defer func() {
 				_ = client.Close(cmd.Context())
 			}()
+			if session := sessionFromContext(cmd.Context()); session != nil && session.console != nil {
+				session.console.SetEnabled(false)
+				defer session.console.SetEnabled(true)
+			}
 			test, _ := cmd.Flags().GetBool("test")
 			saveLanguage := func(code string) error {
 				viper.Set("language", code)
@@ -260,7 +271,22 @@ Running without a subcommand will launch the interactive TUI.`,
 			fmt.Println(compositeVersion)
 			os.Exit(0)
 		}
-		return setupServices(c)
+		session := sessionFromContext(c.Context())
+		if session != nil {
+			if err := session.configure(verbose, "", "info"); err != nil {
+				return err
+			}
+		}
+		if err := setupServices(c); err != nil {
+			return err
+		}
+		if session != nil {
+			if err := session.configure(verbose, appConfig.Logging.Path, appConfig.Logging.Level); err != nil {
+				return fmt.Errorf("configure logging: %w", err)
+			}
+			slog.Info("command started", "command", c.CommandPath())
+		}
+		return nil
 	}
 
 	v, c, d := resolveBuildVersion(nil)
@@ -288,7 +314,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	cmd.AddCommand(keyCmd)
 
 	// Define flags
-	cmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose startup output")
+	cmd.PersistentFlags().CountVarP(&verbose, "verbose", "v", "Increase console log verbosity (repeat up to three times)")
 	cmd.PersistentFlags().BoolVarP(&showVersionFlag, "version", "V", false, "Print version and exit")
 	cmd.PersistentFlags().StringVar(&auditReferrer, "referrer", "", "Optional referrer metadata included in audit logs")
 	cmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file")
