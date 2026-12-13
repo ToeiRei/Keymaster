@@ -68,6 +68,34 @@ func linkToRecord(ctx context.Context, c client.Client, link client.Link) (recor
 	return recordT{link, publicKey}, nil
 }
 
+// listRecords reads the keys of all links of the account in one call. Should
+// that fail, it falls back to one call per link, so errors read as before.
+func listRecords(ctx context.Context, c client.Client, account client.Account) ([]recordT, error) {
+	links, err := c.ListLinksForAccount(ctx, account.Id, true)
+	if err != nil {
+		return nil, err
+	}
+
+	toRecord := func(link client.Link) (recordT, error) { return linkToRecord(ctx, c, link) }
+	if len(links) > 0 {
+		publicKeys, err := c.GetPublicKeys(ctx, slicest.Map(links, func(link client.Link) client.PublicKeyId { return link.PublicKeyId })...)
+		if err == nil {
+			byId := make(map[client.PublicKeyId]client.PublicKey, len(publicKeys))
+			for _, publicKey := range publicKeys {
+				byId[publicKey.Id] = publicKey
+			}
+			toRecord = func(link client.Link) (recordT, error) {
+				if publicKey, ok := byId[link.PublicKeyId]; ok {
+					return recordT{link, publicKey}, nil
+				}
+				return linkToRecord(ctx, c, link)
+			}
+		}
+	}
+
+	return slicest.MapX(links, toRecord)
+}
+
 func createFormRows(c client.Client) func() []form.FormOpt[recordCreateT] {
 	return func() []form.FormOpt[recordCreateT] {
 		return []form.FormOpt[recordCreateT]{
@@ -115,14 +143,7 @@ func NewCrud(c client.Client, rc router.Controll, account client.Account) *crud.
 			return recordIdT{record.link.AccountId, record.link.PublicKeyId}
 		},
 		func(ctx context.Context, filter filterT) ([]recordT, error) {
-			links, err := c.ListLinksForAccount(ctx, account.Id, true)
-			if err != nil {
-				return nil, err
-			}
-
-			return slicest.MapX(links, func(link client.Link) (recordT, error) {
-				return linkToRecord(ctx, c, link)
-			})
+			return listRecords(ctx, c, account)
 		},
 		func(ctx context.Context, id recordIdT) (recordT, error) {
 			link, err := c.GetLink(ctx, id.AccountId, id.PublicKeyId)
