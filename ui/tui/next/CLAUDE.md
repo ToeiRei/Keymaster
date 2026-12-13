@@ -30,7 +30,8 @@ go build ./... && go test ./ui/...
   accounts, audit log, settings, deploy/verify. Popups: help (`choose`
   posing as a menu).
 - Public keys: one parsed field takes the authorized_keys line (empty
-  comment = the key's); links are account chips in the form (enter edits
+  comment = the key's; a key `sshkey.Parse` warns about asks before saving
+  via `crud.Create.Confirm`); links are account chips in the form (enter edits
   the expiry, saved via `syncLinks`), `l` opens the `links` checkbox page.
   Times are entered and shown in local time; the database keeps UTC.
 - Accounts: `a` pushes the onboarding page (method, host; credentials the

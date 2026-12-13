@@ -5,6 +5,7 @@ package publickey
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -26,6 +27,20 @@ func parseKey(line string) (authorizedKey, error) {
 		return authorizedKey{}, errors.New(i18n.T("public_key.parse_error"))
 	}
 	return authorizedKey{algorithm, data, comment}, nil
+}
+
+// confirmKey asks before saving a key that sshkey warns about.
+func confirmKey(d createData) fmt.Stringer {
+	_, _, _, warning, _ := sshkey.Parse(d.Key.String())
+	switch {
+	case errors.Is(warning, sshkey.ErrCertificate):
+		return i18n.Text("public_key.warning.certificate")
+	case errors.Is(warning, sshkey.ErrWeakRSA):
+		return i18n.Text("public_key.warning.weak_rsa")
+	case warning != nil:
+		return i18n.RawText(warning.Error())
+	}
+	return nil
 }
 
 func (k authorizedKey) String() string {

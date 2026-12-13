@@ -5,6 +5,8 @@ package publickey
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"fmt"
 	"slices"
 	"strings"
@@ -20,6 +22,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/next/links"
+	"golang.org/x/crypto/ssh"
 )
 
 // fake keeps keys and links in memory and logs link changes.
@@ -152,6 +155,32 @@ func TestCreateTakesCommentFromKey(t *testing.T) {
 	}
 	if s := screen(h); !strings.Contains(s, "me@host") || !strings.Contains(s, "never") {
 		t.Fatalf("list misses the new key:\n%s", s)
+	}
+}
+
+func TestCreateWarnsAboutWeakKey(t *testing.T) {
+	weak, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := ssh.NewPublicKey(&weak.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fake{accounts: someAccounts()}
+	h := startList(t, f)
+	h.Press("a")
+	h.Type(strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " old@host")
+	h.Press("ctrl+s")
+	h.Settle()
+	if s := screen(h); !strings.Contains(s, "shorter than 2048 bits") || len(f.log) != 0 {
+		t.Fatalf("no question before saving: %v\n%s", f.log, s)
+	}
+	h.Press("right")
+	h.Press("enter")
+	h.Settle()
+	if len(f.log) != 1 || !strings.HasPrefix(f.log[0], "create ssh-rsa ") {
+		t.Fatalf("save anyway did not save: %v", f.log)
 	}
 }
 
