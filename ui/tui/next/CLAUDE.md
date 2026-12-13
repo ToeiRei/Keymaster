@@ -26,8 +26,9 @@ go build ./... && go test ./ui/...
   unsaved changes asks first (`router.Guard = crud.DiscardGuard`). Any form
   with a `DiscardGuard` counts (`kit.Guarded`); nothing to register.
 - Pages: dashboard (takes no keys, the menu keeps focus, `r` reloads it via
-  `dashboard.Reload`), public keys, accounts, settings, deploy/verify, a
-  placeholder for the audit log. Popups: help (`choose` posing as a menu).
+  `dashboard.Reload`; shows the activity the settings select), public keys,
+  accounts, audit log, settings, deploy/verify. Popups: help (`choose`
+  posing as a menu).
 - Public keys: one parsed field takes the authorized_keys line (empty
   comment = the key's); links are account chips in the form (enter edits
   the expiry, saved via `syncLinks`), `l` opens the `links` checkbox page.
@@ -41,13 +42,17 @@ go build ./... && go test ./ui/...
   `run.OpenSingle` for one target, closing itself and handing back a
   `run.Result`). Popups opened after a step changed the page's children
   must use the page's own ctx (stored in Mount), not a button's.
+- Audit log: read-only crud of the newest 500 entries (`o` loads 500
+  more; the log has no retention), details resolved by `ui/tui/auditdisplay`
+  (shared with v1), enter opens a scrolling entry popup.
 - `links`: the checkbox page and the shared link chips (`links.NewChips`,
   `links.Sync`) of both forms.
 - The menu marks the page on display (`Menu.Current`) apart from the cursor.
   Enter on a page focuses it; `esc`/`←` on a base page returns to the menu;
   above the base page (crud edit) focus stays in the router.
 - Settings previews the theme live; `Unmount` drops an unsaved preview.
-  `Options.SavePrefs` persists language and theme (`config.Config.Theme`).
+  `Options.SavePrefs` persists language, theme and the dashboard activity
+  (`theme`, `dashboard_audit_filter` in the config).
 - Deploy/verify: the page picks the scope, `deploy.Run` is a popup that
   streams progress with re-armed `c.Go` listens and answers connector
   questions through popups above it.
@@ -69,7 +74,6 @@ go build ./... && go test ./ui/...
 
 ## Next steps
 
-1. Port the audit log, agreeing each
-   deviation with the user (old notes: `nextold/CLAUDE.md`, "Next steps").
-2. Hard cut: `tui.Run` → `next`, drop the `--next-tui` flag, delete v1 and
-   `nextold`, `go mod tidy`, check `internal/archtest`.
+All v1 features are ported; v1 stays the default until the user asks for
+the hard cut: `tui.Run` → `next`, drop the `--next-tui` flag, delete v1 and
+`nextold`, `go mod tidy`, check `internal/archtest`.
