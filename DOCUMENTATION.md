@@ -60,6 +60,11 @@ Keymaster runs. Set `database.dsn` to a suitable persistent location if you
 start Keymaster from different directories. PostgreSQL and MySQL are also
 supported; see [database migration](#backups-restore-and-database-migration).
 
+At startup, Keymaster refuses databases containing applied migrations unknown
+to that client. Upgrade the client to a compatible version before connecting.
+When sharing a database, stop older instances before upgrading its schema: the
+startup check does not protect an instance that is already running.
+
 Use `--config <file>` to select a configuration file. Without it, Keymaster
 looks for the user configuration, then the system configuration, then
 `keymaster.yaml` in the working directory. For backward compatibility, an

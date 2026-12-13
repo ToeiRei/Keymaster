@@ -5,10 +5,12 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/toeirei/keymaster/v2/client/bunrewrite/db/migrations"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/migrate"
 )
 
 // legacyStages describes real historical snapshots of a user's on-disk
@@ -184,6 +187,7 @@ func TestOpen_FileBackedLegacyStages(t *testing.T) {
 			if err != nil {
 				t.Fatalf("open seed connection: %v", err)
 			}
+
 			applyLegacyMigrationsThrough(t, seedConn, stage.throughVersion)
 			if stage.oldShape {
 				seedLegacyShapeData(t, seedConn)
@@ -214,6 +218,69 @@ func TestOpen_FileBackedLegacyStages(t *testing.T) {
 				}
 			}()
 			assertBridgedCorrectly(t, bunDB2)
+		})
+	}
+}
+
+func TestOpen_RejectsUnknownAppliedMigrations(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		initialized bool
+		unknown     string
+	}{
+		{name: "future migration with pending known migration", initialized: true, unknown: "99999999999999"},
+		{name: "unknown earlier migration", initialized: true, unknown: "00000000000000"},
+		{name: "unknown migration without known migrations", unknown: "99999999999999"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "keymaster.db")
+			conn, err := sql.Open("sqlite", path)
+			if err != nil {
+				t.Fatalf("open seed connection: %v", err)
+			}
+			bunDB := newBunDB(conn)
+			ctx := context.Background()
+			migrator := migrate.NewMigrator(bunDB, migrations.Migrations)
+			if tc.initialized {
+				if err := runMigrations(ctx, conn, bunDB, "sqlite"); err != nil {
+					t.Fatalf("seed migrations: %v", err)
+				}
+				last := migrations.Migrations.Sorted()[migrationCount-1].Name
+				if _, err := conn.Exec("DELETE FROM bun_migrations WHERE name = ?", last); err != nil {
+					t.Fatalf("remove migration record: %v", err)
+				}
+			} else if err := migrator.Init(ctx); err != nil {
+				t.Fatalf("initialize migrator: %v", err)
+			}
+			if err := migrator.MarkApplied(ctx, &migrate.Migration{Name: tc.unknown, GroupID: 1}); err != nil {
+				t.Fatalf("seed unknown migration: %v", err)
+			}
+			before := appliedMigrationNames(t, bunDB)
+			if err := bunDB.Close(); err != nil {
+				t.Fatalf("close seed connection: %v", err)
+			}
+
+			opened, err := Open("sqlite", path)
+			if err == nil {
+				_ = opened.Close()
+				t.Fatal("Open succeeded with an unknown migration")
+			}
+			if !strings.Contains(err.Error(), tc.unknown) || !strings.Contains(err.Error(), "upgrade Keymaster") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			conn, err = sql.Open("sqlite", path)
+			if err != nil {
+				t.Fatalf("reopen seed database: %v", err)
+			}
+			defer func() { _ = conn.Close() }()
+			after := appliedMigrationNames(t, newBunDB(conn))
+			if !slices.Equal(before, after) {
+				t.Fatalf("migration records changed: before=%v after=%v", before, after)
+			}
+			if !tc.initialized && tableExistsSQLite(t, conn, "accounts") {
+				t.Fatal("baseline migration ran despite unknown migration")
+			}
 		})
 	}
 }
