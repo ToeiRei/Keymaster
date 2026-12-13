@@ -65,8 +65,9 @@ func (g linkGroup) where(ids []int) func(bun.QueryBuilder) bun.QueryBuilder {
 }
 
 // groupLinks groups pairs by the side with fewer distinct ids, so the links of
-// one account or of one key are one group. SQLite takes no list of row values
-// in IN, so a query selects one group at a time.
+// one account or of one key are one group. A list of row values in IN needs
+// a form per dialect (SQLite only through VALUES), so a query selects one
+// group at a time with IN on one column.
 func groupLinks(pairs []client.LinkPair) []linkGroup {
 	accounts := map[client.AccountId]bool{}
 	keys := map[client.PublicKeyId]bool{}
@@ -157,7 +158,7 @@ func (c *Client) writeLinkChanges(ctx context.Context, tx bun.Tx, changes []clie
 	for _, u := range updates {
 		err := eachGroup(u.pairs, func(g linkGroup, ids []int) error {
 			_, err := tx.NewUpdate().Model((*db.LinkModel)(nil)).
-				Set("expires_at = ?", nullTime(u.expiresAt)).
+				Set("? = ?", bun.Ident("expires_at"), nullTime(u.expiresAt)).
 				ApplyQueryBuilder(g.where(ids)).
 				Exec(ctx)
 			return err
@@ -175,7 +176,10 @@ func (c *Client) writeLinkChanges(ctx context.Context, tx bun.Tx, changes []clie
 
 	logs := make([]db.AuditLogModel, len(changes))
 	for i, ch := range changes {
-		logs[i] = c.newAuditLog(linkAudit(ch))
+		var err error
+		if logs[i], err = c.newAuditLog(linkAudit(ch)); err != nil {
+			return err
+		}
 	}
 	for batch := range slices.Chunk(logs, linkBatch) {
 		if _, err := tx.NewInsert().Model(&batch).Exec(ctx); err != nil {

@@ -6,15 +6,18 @@ package bunrewrite_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 // TestLinkedRecordsMatchTestui runs the link fixture on this client and on
@@ -91,6 +94,86 @@ func TestLinkedRecordsMatchTestui(t *testing.T) {
 			if b, u := accounts(bun.ListAccountsLinkedToPublicKey(ctx, k.Id, expired)), accounts(ui.ListAccountsLinkedToPublicKey(ctx, k.Id, expired)); b != u {
 				t.Errorf("ListAccountsLinkedToPublicKey(%s, %v): bunrewrite %s, testui %s", name, expired, b, u)
 			}
+		}
+	}
+}
+
+// TestChangeLinksMatchesTestui runs the same link changes on this client and
+// on testui: both must fail with the same error, or end with the same links.
+func TestChangeLinksMatchesTestui(t *testing.T) {
+	ctx := context.Background()
+	type step struct {
+		kind    client.LinkChangeKind
+		account string
+		key     string
+	}
+	for _, tc := range []struct {
+		name  string
+		steps []step
+	}{
+		{"mixed", []step{{client.LinkDelete, "a1", "live links"}, {client.LinkCreate, "bare", "no links"}, {client.LinkUpdate, "a2", "live links"}}},
+		{"update missing", []step{{client.LinkCreate, "bare", "no links"}, {client.LinkUpdate, "bare", "live links"}}},
+		{"delete missing", []step{{client.LinkDelete, "a1", "no links"}}},
+		{"create existing", []step{{client.LinkCreate, "a1", "live links"}}},
+		{"first failure named", []step{{client.LinkDelete, "bare", "no links"}, {client.LinkCreate, "a1", "live links"}}},
+		{"pair twice", []step{{client.LinkCreate, "bare", "no links"}, {client.LinkDelete, "bare", "no links"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.linked")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = bun.Close(ctx) })
+			ui := testui.NewClient()
+			var results []string
+			for _, cl := range []client.Client{bun, ui} {
+				f := testui.LinkFixture(t, cl)
+				var changes []client.LinkChange
+				for _, s := range tc.steps {
+					changes = append(changes, client.LinkChange{s.kind, f.Accounts[s.account].Id, f.Keys[s.key].Id, time.Time{}})
+				}
+				err := cl.ChangeLinks(ctx, changes...)
+				var le *i18n.LocalizedError
+				result := "ok"
+				if errors.As(err, &le) {
+					result = le.Error()
+				} else if err != nil {
+					t.Fatalf("%T: not a localized error: %v", cl, err)
+				}
+				for _, name := range []string{"a1", "a2", "bare"} {
+					ls, err := cl.ListLinksForAccount(ctx, f.Accounts[name].Id, true)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var pairs []string
+					for _, l := range ls {
+						pairs = append(pairs, fmt.Sprint(l.PublicKeyId, l.ExpiresAt.IsZero()))
+					}
+					slices.Sort(pairs)
+					result += fmt.Sprintf(" %s%v", name, pairs)
+				}
+				results = append(results, result)
+			}
+			if results[0] != results[1] {
+				t.Errorf("bunrewrite: %s\ntestui:     %s", results[0], results[1])
+			}
+		})
+	}
+}
+
+// TestCreateExistingLinkFails checks that both clients refuse to create a
+// link twice.
+func TestCreateExistingLinkFails(t *testing.T) {
+	ctx := context.Background()
+	bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.linked")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = bun.Close(ctx) })
+	for _, cl := range []client.Client{bun, testui.NewClient()} {
+		f := testui.LinkFixture(t, cl)
+		if _, err := cl.CreateLink(ctx, f.Accounts["a1"].Id, f.Keys["live links"].Id, time.Time{}); err == nil {
+			t.Errorf("%T: created an existing link", cl)
 		}
 	}
 }

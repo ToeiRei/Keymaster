@@ -81,7 +81,8 @@ type Client interface {
 	// result of calling CreateLink, UpdateLink and DeleteLink in this order:
 	// one audit entry per change in order and, on failure, the error of the
 	// first change that fails; creating an existing link fails too. A pair may
-	// occur only once.
+	// occur only once; that is checked before any change. An unknown kind
+	// panics.
 	ChangeLinks(ctx context.Context, changes ...LinkChange) error
 
 	// --- Deploy & Verify ---

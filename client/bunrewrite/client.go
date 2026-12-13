@@ -41,8 +41,8 @@ type Client struct {
 	// referer names the frontend implementation;
 	// it is stamped onto every audit log entry this client writes.
 	referer string
-	// hostname and username stamp every audit log entry, read once at start.
-	hostname, username string
+	// origin stamps every audit log entry, read once at start.
+	origin auditOrigin
 	// onboarding is shared with transaction-bound copies.
 	onboarding *onboardingSessions
 }
@@ -56,13 +56,7 @@ func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Cl
 		return nil, err
 	}
 
-	hostname, username, err := auditOrigin()
-	if err != nil {
-		_ = dbBun.Close()
-		return nil, err
-	}
-
-	return &Client{config, logger, dbBun, referer, hostname, username, newOnboardingSessions()}, nil
+	return &Client{config, logger, dbBun, referer, readAuditOrigin(), newOnboardingSessions()}, nil
 }
 
 func NewDefaultBunClient(logger *log.Logger, referer string) (*Client, error) {
@@ -82,7 +76,7 @@ func (c *Client) Close(ctx context.Context) error {
 
 func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
 	return c.bun.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.hostname, c.username, c.onboarding})
+		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.origin, c.onboarding})
 	})
 }
 
@@ -153,51 +147,64 @@ func accountOpAuditDetails(account client.Account, keyCount int, opErr error) cl
 // Callers pass the transaction (tx) from their surrounding RunInTx so the audit
 // entry is committed (or rolled back) atomically with the change it documents.
 func (c *Client) writeAuditLog(ctx context.Context, idb bun.IDB, action string, details client.AuditLogDetails) error {
-	auditLogModel := c.newAuditLog(action, details)
-	_, err := idb.NewInsert().
+	auditLogModel, err := c.newAuditLog(action, details)
+	if err != nil {
+		return err
+	}
+	_, err = idb.NewInsert().
 		Model(&auditLogModel).
 		Exec(ctx)
 	return err
 }
 
 // newAuditLog builds an audit log entry stamped with now, this host and user.
-func (c *Client) newAuditLog(action string, details client.AuditLogDetails) db.AuditLogModel {
+// Without a host or user no entry can be written, so the change fails.
+func (c *Client) newAuditLog(action string, details client.AuditLogDetails) (db.AuditLogModel, error) {
+	if c.origin.err != nil {
+		return db.AuditLogModel{}, c.origin.err
+	}
 	return db.AuditLogModel{
 		Timestamp: time.Now(),
-		Username:  c.username,
-		Hostname:  nullString(c.hostname),
+		Username:  c.origin.username,
+		Hostname:  nullString(c.origin.hostname),
 		Referrer:  nullString(c.referer),
 		Action:    action,
 		Details:   details,
-	}
+	}, nil
 }
 
-// auditOrigin is the host and the OS user audit log entries are stamped with.
-func auditOrigin() (hostname, username string, err error) {
-	hostname, err = os.Hostname()
+// auditOrigin is the host and the OS user audit log entries are stamped with,
+// or why they could not be read.
+type auditOrigin struct {
+	hostname, username string
+	err                error
+}
+
+func readAuditOrigin() auditOrigin {
+	hostname, err := os.Hostname()
 	if err != nil {
-		return "", "", err
+		return auditOrigin{"", "", err}
 	}
 
 	osUser, err := user.Current()
 	if err != nil {
-		return "", "", err
+		return auditOrigin{"", "", err}
 	}
 
-	username = osUser.Username
+	username := osUser.Username
 	if runtime.GOOS == "windows" {
 		usernameParts := strings.Split(username, "\\")
 		username = usernameParts[len(usernameParts)-1]
 	}
-	return hostname, username, nil
+	return auditOrigin{hostname, username, nil}
 }
 
 // isExpired reports whether an expiry is still active at time now. A NULL/zero
 // expiry never expires.
 //
-// Note: the same rule is in the SQL of ListPublicKeysLinkedToAccount
-// (expires_at > now), in testui.publicKeyActive and in ui/tui. At
-// expires == now this calls the link active, the SQL expired.
+// Note: the same rule is in the SQL filters (expires_at > now), in testui
+// and in ui/tui. At expires == now this calls a link active; the SQL and
+// testui (time.Before) call it expired.
 func isExpired(expiresAt sql.NullTime, now time.Time) bool {
 	return expiresAt.Valid && now.After(expiresAt.Time)
 }

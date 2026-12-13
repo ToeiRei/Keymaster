@@ -120,8 +120,9 @@ type Call struct {
 	Args   map[string]any
 }
 
-// Recorder passes every call to its base and records it, the calls inside
-// WithTransaction too.
+// Recorder passes every call to its base and records it. WithTransaction is
+// flattened: fn runs on the Recorder itself, so its calls are recorded, but
+// nothing rolls back.
 type Recorder struct {
 	*mock.Client
 	mu    sync.Mutex
@@ -131,6 +132,7 @@ type Recorder struct {
 // *[Recorder] implements [client.Client]
 var _ client.Client = (*Recorder)(nil)
 
+// NewRecorder records the calls to base.
 func NewRecorder(base client.Client) *Recorder {
 	r := &Recorder{}
 	r.Client = mock.NewClient(

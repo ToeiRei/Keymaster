@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -73,9 +72,6 @@ func seedLinkTargets(t *testing.T, c *Client, accounts, keys int) {
 		ks[i] = db.PublicKeyModel{ID: i + 1, Algorithm: "ssh-ed25519", Data: "AAAA" + strconv.Itoa(i+1), Comment: "key" + strconv.Itoa(i+1)}
 	}
 	for _, models := range []any{&as, &ks} {
-		if reflect.ValueOf(models).Elem().Len() == 0 {
-			continue
-		}
 		if _, err := c.bun.NewInsert().Model(models).Exec(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -111,11 +107,11 @@ func auditRows(t *testing.T, c *Client) []string {
 }
 
 func link(a, k int, expires time.Time) client.Link {
-	return client.Link{AccountId: client.AccountId(a), PublicKeyId: client.PublicKeyId(k), ExpiresAt: expires}
+	return client.Link{client.AccountId(a), client.PublicKeyId(k), expires}
 }
 
 func change(kind client.LinkChangeKind, a, k int, expires time.Time) client.LinkChange {
-	return client.LinkChange{Kind: kind, AccountId: client.AccountId(a), PublicKeyId: client.PublicKeyId(k), ExpiresAt: expires}
+	return client.LinkChange{kind, client.AccountId(a), client.PublicKeyId(k), expires}
 }
 
 func sameLinks(a, b []client.Link) bool {
