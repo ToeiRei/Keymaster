@@ -5,8 +5,11 @@ package account
 
 import (
 	"context"
+	"maps"
 	"testing"
+	"time"
 
+	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/testui"
 )
 
@@ -85,5 +88,48 @@ func TestListRecordsQueries(t *testing.T) {
 	want := map[string]int{"ListAccounts": 1, "ListPublicKeys": 1, "ListLinksForAccount": n, "IsAccountDirty": n}
 	if calls := c.Take(); !testui.SameCounts(calls, want) {
 		t.Fatalf("got calls %v, want %v", testui.Counts(calls), want)
+	}
+}
+
+// TestSetKeys checks that the keys checkbox page changes only the links it
+// names, in one call, and keeps the others with their expiry, also those to
+// global keys the page does not show.
+func TestSetKeys(t *testing.T) {
+	ctx := context.Background()
+	base := testui.NewClient()
+	f := testui.LinkFixture(t, base)
+	soon := time.Now().Add(time.Hour).Truncate(time.Second)
+	if _, err := base.CreateLink(ctx, f.Accounts["a1"].Id, f.Keys["global live"].Id, soon); err != nil {
+		t.Fatal(err)
+	}
+	account, add, remove := f.Accounts["a1"].Id, f.Keys["no links"].Id, f.Keys["live links"].Id
+	before, err := base.ListLinksForAccount(ctx, account, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[client.PublicKeyId]time.Time{add: {}}
+	for _, l := range before {
+		if l.PublicKeyId != remove {
+			want[l.PublicKeyId] = l.ExpiresAt
+		}
+	}
+
+	c := testui.NewRecorder(base)
+	if err := setKeys(ctx, c, account, []int{int(add)}, []int{int(remove)}); err != nil {
+		t.Fatal(err)
+	}
+	if calls := c.Take(); !testui.SameCounts(calls, map[string]int{"ListLinksForAccount": 1, "SetLinksForAccount": 1}) {
+		t.Fatalf("calls %v", testui.Counts(calls))
+	}
+	after, err := base.ListLinksForAccount(ctx, account, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[client.PublicKeyId]time.Time{}
+	for _, l := range after {
+		got[l.PublicKeyId] = l.ExpiresAt
+	}
+	if !maps.EqualFunc(got, want, time.Time.Equal) {
+		t.Fatalf("links %v, want %v", got, want)
 	}
 }
