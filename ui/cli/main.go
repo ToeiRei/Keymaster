@@ -24,7 +24,6 @@ import (
 	"github.com/spf13/viper"
 
 	kmclient "github.com/toeirei/keymaster/v2/client"
-	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/internal/errcat"
@@ -214,7 +213,7 @@ Running without a subcommand will launch the interactive TUI.`,
 		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
-			client, err := bun.NewBunClient(appConfig, cliAuditReferrer())
+			client, err := newClient(appConfig)
 			if err != nil {
 				return fmt.Errorf("initialize TUI client: %w", err)
 			}

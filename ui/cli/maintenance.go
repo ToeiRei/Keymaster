@@ -16,7 +16,6 @@ import (
 	"github.com/klauspost/compress/zstd"
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
-	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/config"
 )
 
@@ -217,7 +216,7 @@ Afterwards, point your configuration at the new database.`,
 				return fmt.Errorf("could not export the current database: %w", err)
 			}
 
-			target, err := bun.NewBunClient(config.Config{Database: config.ConfigDatabase{Type: targetType, Dsn: targetDsn}}, cliAuditReferrer())
+			target, err := newClient(config.Config{Database: config.ConfigDatabase{Type: targetType, Dsn: targetDsn}})
 			if err != nil {
 				return fmt.Errorf("could not open the target database: %w", err)
 			}
