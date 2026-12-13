@@ -69,6 +69,11 @@ with `-vv`, and debug with `-vvv`. These flags apply only to the current run
 and do not change the file level. While the TUI is active, terminal logging is
 suppressed and configured file logging continues. Operational logs are separate
 from the database audit log.
+Backend operation events describe database initialization and management
+operations without connection strings, credentials, key material, or raw
+error text. Other diagnostics may still contain sensitive information.
+An operation completing inside a larger transaction does not imply that the
+outer transaction was committed.
 
 The relative SQLite DSN is resolved against the working directory each time
 Keymaster runs. Set `database.dsn` to a suitable persistent location if you
