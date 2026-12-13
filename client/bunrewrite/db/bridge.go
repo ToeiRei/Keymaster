@@ -27,6 +27,19 @@ func runMigrations(ctx context.Context, conn *sql.DB, bunDB *bun.DB, dbType stri
 		return fmt.Errorf("initializing migrator: %w", err)
 	}
 
+	missing, err := migrator.MissingMigrations(ctx)
+	if err != nil {
+		return fmt.Errorf("checking database migration compatibility: %w", err)
+	}
+	if len(missing) > 0 {
+		names := make([]string, len(missing))
+		for i, migration := range missing {
+			names[i] = migration.Name
+		}
+		slices.Sort(names)
+		return fmt.Errorf("database has migrations unknown to this Keymaster version: %v; upgrade Keymaster to a version compatible with the database", names)
+	}
+
 	if err := bridgeLegacySchema(ctx, conn, bunDB, migrator, dbType); err != nil {
 		return fmt.Errorf("bridging legacy schema: %w", err)
 	}

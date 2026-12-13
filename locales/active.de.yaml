@@ -740,6 +740,10 @@ errors.client.out_of_sync: "authorized_keys auf dem Host ist nicht synchron"
 errors.client.audit_write_failed: "Schreiben ins Audit-Log fehlgeschlagen: %v"
 errors.client.backup_version: "Nicht unterstützte Backup-Version %d"
 errors.client.backup_invalid: "Backup ist ungültig: %v"
+errors.client.backup_legacy: "Backup-Version 1 enthält keine Migrationsmetadaten und kann nicht geprüft werden; aktualisiere die Quellinstallation von Keymaster und erstelle ein neues Backup"
+errors.client.backup_schema_unknown: "Das Backup verweist auf Migrationen, die diese Keymaster-Version nicht unterstützt: %s; aktualisiere Keymaster vor der Wiederherstellung"
+errors.client.backup_schema_invalid: "Die Migrationsmetadaten des Backups fehlen oder sind inkonsistent"
+errors.client.backup_database_schema: "Die Datenbankmigrationen stimmen nicht mit dieser Keymaster-Version überein; aktualisiere Keymaster oder vervollständige die Migrationen vor dem Import oder Export"
 
 # Progress statuses (deploy/verify progress popup, per-account status word)
 client.status.not_started: "nicht gestartet"

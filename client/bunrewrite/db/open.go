@@ -7,6 +7,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -66,7 +67,7 @@ func Open(dbType, dsn string) (*bun.DB, error) {
 	bunDB.RegisterModel((*LinkModel)(nil))
 
 	if err := runMigrations(context.Background(), conn, bunDB, dbType); err != nil {
-		return nil, fmt.Errorf("failed to run migrations: %w", err)
+		return nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, bunDB.Close()))
 	}
 
 	return bunDB, nil
