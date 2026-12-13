@@ -29,6 +29,10 @@ type Chip[ID comparable] struct {
 // Active reports whether the link has not expired at now.
 func (ch Chip[ID]) Active(now time.Time) bool { return ch.Expires.IsZero() || ch.Expires.After(now) }
 
+// Expired reports whether an expiry has passed at now, as the client decides
+// it: the zero time never expires.
+func Expired(expires, now time.Time) bool { return !expires.IsZero() && now.After(expires) }
+
 // String is the chip text: the record and, if set, the expiry.
 func (ch Chip[ID]) String() string {
 	switch {
