@@ -201,9 +201,10 @@ func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId cl
 		if _, ok := seen[link.PublicKeyId]; ok {
 			continue
 		}
-		publicKey, err := c.GetPublicKey(ctx, link.PublicKeyId)
-		if err != nil {
-			return nil, err
+		// a link to a missing key does not count, as in bunrewrite
+		publicKey, ok := c.publicKeys[link.PublicKeyId]
+		if !ok {
+			continue
 		}
 		seen[publicKey.Id] = struct{}{}
 		result = append(result, publicKey)
