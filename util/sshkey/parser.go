@@ -8,7 +8,9 @@
 package sshkey
 
 import (
+	"crypto/rsa"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -17,11 +19,18 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+// Warnings Parse returns for keys that parse but will not work well.
+var (
+	ErrCertificate = errors.New("certificates do not work as plain authorized_keys entries")
+	ErrWeakRSA     = errors.New("RSA key is shorter than 2048 bits")
+)
+
 // Parse splits a raw public key string (like one from an authorized_keys file)
 // into its three core components: algorithm, key data, and comment.
 // It correctly handles leading options in the line (e.g., from="...",command="...").
-// The key itself is decoded, so any type golang.org/x/crypto/ssh knows is accepted.
-func Parse(rawKey string) (algorithm, keyData, comment string, err error) {
+// The key itself is decoded, so any type golang.org/x/crypto/ssh knows is accepted;
+// warning names a flaw of a usable key (ErrCertificate, ErrWeakRSA).
+func Parse(rawKey string) (algorithm, keyData, comment string, warning, err error) {
 	line := strings.TrimSpace(rawKey)
 	if line == "" {
 		err = fmt.Errorf("empty line")
@@ -38,7 +47,20 @@ func Parse(rawKey string) (algorithm, keyData, comment string, err error) {
 		return
 	}
 
-	return pub.Type(), base64.StdEncoding.EncodeToString(pub.Marshal()), comment, nil
+	return pub.Type(), base64.StdEncoding.EncodeToString(pub.Marshal()), comment, keyWarning(pub), nil
+}
+
+// keyWarning is the first flaw of pub, or nil.
+func keyWarning(pub ssh.PublicKey) error {
+	if _, ok := pub.(*ssh.Certificate); ok {
+		return ErrCertificate
+	}
+	if c, ok := pub.(ssh.CryptoPublicKey); ok {
+		if k, ok := c.CryptoPublicKey().(*rsa.PublicKey); ok && k.N.BitLen() < 2048 {
+			return fmt.Errorf("%w: %d bits", ErrWeakRSA, k.N.BitLen())
+		}
+	}
+	return nil
 }
 
 // ParseSerial extracts the Keymaster serial number from the header comment line

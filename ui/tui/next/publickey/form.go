@@ -21,7 +21,7 @@ type authorizedKey struct {
 }
 
 func parseKey(line string) (authorizedKey, error) {
-	algorithm, data, comment, err := sshkey.Parse(line)
+	algorithm, data, comment, _, err := sshkey.Parse(line)
 	if err != nil {
 		return authorizedKey{}, errors.New(i18n.T("public_key.parse_error"))
 	}

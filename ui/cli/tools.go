@@ -93,7 +93,7 @@ func importAuthorizedKeys(ctx context.Context, c client.Client, r io.Reader, out
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		alg, data, comment, err := sshkey.Parse(line)
+		alg, data, comment, _, err := sshkey.Parse(line)
 		if err != nil {
 			skipped++
 			_, _ = fmt.Fprintln(out, "Skipping invalid key line")

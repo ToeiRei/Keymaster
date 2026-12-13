@@ -4,6 +4,10 @@
 package sshkey
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/rsa"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,7 +17,7 @@ import (
 
 func TestParse_NormalLine(t *testing.T) {
 	line := "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDoDZQruqxMWp+ybCfiUJtkn6lSUpgjPYko4JzYmreBywUlwxgYu2q19dLQq7+mU7O0SWqj9AdcErijMtRHnGRrqmaZIEpPOnxoYqP7+zDkylrM70IeY/ZsRBiXDwgRs3Aqfhza9Z5B/CrZA0RQPPCdZ9GXaVo0jkdB2GNBkXZzwvUCryAB2RoTYCMD16R2tcKBI4dhlDUQ7cqNpcmDuQFgjHfwwdV+gD9D8cYGpMYhxfFARV/8sUYt2HUpgE7XbyqG31/pcDejrgzRQlPw9WMVUD6y/jj9nT4EJ+X0hnau8W2oTS8bA9lu8W4NLFSCKyYuSzsX+2zWf9nT9PuCEhPr test-key@example.com"
-	alg, key, comment, err := Parse(line)
+	alg, key, comment, _, err := Parse(line)
 	if err != nil {
 		t.Fatalf("Parse failed: %v", err)
 	}
@@ -30,7 +34,7 @@ func TestParse_NormalLine(t *testing.T) {
 
 func TestParse_WithOptions(t *testing.T) {
 	line := "no-agent-forwarding,command=\"echo hi\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKL6L0o1W6LpB6UwCenjfK3fesfmagi6B2MfVTBys/JM comment"
-	alg, key, comment, err := Parse(line)
+	alg, key, comment, _, err := Parse(line)
 	if err != nil {
 		t.Fatalf("Parse failed: %v", err)
 	}
@@ -46,14 +50,72 @@ func TestParse_WithOptions(t *testing.T) {
 }
 
 func TestParse_Errors(t *testing.T) {
-	if _, _, _, err := Parse(""); err == nil {
+	if _, _, _, _, err := Parse(""); err == nil {
 		t.Fatalf("expected error for empty line")
 	}
-	if _, _, _, err := Parse("just-some-text"); err == nil {
+	if _, _, _, _, err := Parse("just-some-text"); err == nil {
 		t.Fatalf("expected error for no key type")
 	}
-	if _, _, _, err := Parse("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 fake"); err == nil {
+	if _, _, _, _, err := Parse("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5key1 fake"); err == nil {
 		t.Fatalf("expected error for undecodable key data")
+	}
+}
+
+func authorizedLine(t *testing.T, key any) string {
+	t.Helper()
+	pub, ok := key.(ssh.PublicKey)
+	if !ok {
+		var err error
+		if pub, err = ssh.NewPublicKey(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return string(ssh.MarshalAuthorizedKey(pub))
+}
+
+func TestParse_Warnings(t *testing.T) {
+	edPub, edPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	weak, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	strong, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sshEd, err := ssh.NewPublicKey(edPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(edPriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := &ssh.Certificate{Key: sshEd, CertType: ssh.UserCert, ValidPrincipals: []string{"alice"}, ValidBefore: ssh.CertTimeInfinity}
+	if err := cert.SignCert(rand.Reader, signer); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		key  any
+		want error
+	}{
+		{"ed25519", edPub, nil},
+		{"rsa 2048", &strong.PublicKey, nil},
+		{"rsa 1024", &weak.PublicKey, ErrWeakRSA},
+		{"certificate", cert, ErrCertificate},
+	} {
+		_, _, _, warning, err := Parse(authorizedLine(t, tc.key))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if tc.want == nil && warning != nil || !errors.Is(warning, tc.want) {
+			t.Fatalf("%s: warning = %v, want %v", tc.name, warning, tc.want)
+		}
 	}
 }
 

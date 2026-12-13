@@ -201,7 +201,7 @@ func modelToClientPublicKey(publicKeyModel db.PublicKeyModel) client.PublicKey {
 
 func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
 	// Parse the key to extract algorithm and key data.
-	alg, data, _, err := sshkey.Parse(key)
+	alg, data, _, _, err := sshkey.Parse(key)
 	if err != nil {
 		return client.PublicKey{}, err
 	}
