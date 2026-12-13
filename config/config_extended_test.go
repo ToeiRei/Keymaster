@@ -391,6 +391,9 @@ func TestMergeLegacyConfig_MergesBothFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig returned error: %v", err)
 	}
+	if filepath.Clean(viper.ConfigFileUsed()) != filepath.Clean("keymaster.yaml") {
+		t.Fatalf("primary config path was not preserved: %q", viper.ConfigFileUsed())
+	}
 
 	// Primary file should be used for database
 	if got.Database.Type != "postgres" {

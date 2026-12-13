@@ -15,7 +15,9 @@ import (
 	"testing"
 
 	"github.com/spf13/viper"
+	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/internal/logging"
+	"gopkg.in/yaml.v3"
 )
 
 func TestStartupFileLevelAndRedaction(t *testing.T) {
@@ -127,6 +129,88 @@ func TestTUIClientInitializationReturnsError(t *testing.T) {
 	cmd := NewRootCmd()
 	if err := cmd.RunE(cmd, nil); err == nil || !strings.Contains(err.Error(), "initialize TUI client") {
 		t.Fatalf("TUI initialization error = %v", err)
+	}
+}
+
+func TestStartupPersistsLoggingDefaults(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		t.Run(fmt.Sprintf("existing=%t", existing), func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", dir)
+			if existing {
+				t.Setenv("KEYMASTER_LOGGING_LEVEL", "debug")
+			}
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			path, err := config.GetConfigPath(false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if existing {
+				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("language: en\nlogging:\n  path: ''\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := setupServices(NewRootCmd()); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved config.Config
+			if err := yaml.Unmarshal(data, &saved); err != nil {
+				t.Fatal(err)
+			}
+			wantPath := "./keymaster.log"
+			if existing {
+				wantPath = ""
+				if appConfig.Logging.Level != "debug" {
+					t.Fatalf("environment level = %q, want debug", appConfig.Logging.Level)
+				}
+			}
+			if saved.Logging.Path != wantPath || saved.Logging.Level != "info" || saved.Logging.RetentionDays != 7 {
+				t.Fatalf("saved logging settings = %+v", saved.Logging)
+			}
+		})
+	}
+}
+
+func TestStartupLeavesInactiveConfigFilesUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	userPath, err := config.GetConfigPath(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(userPath), 0755); err != nil {
+		t.Fatal(err)
+	}
+	userContent := []byte("language: en\n")
+	otherContent := []byte("language: de\n")
+	otherPath := filepath.Join(dir, "other.yaml")
+	for path, content := range map[string][]byte{userPath: userContent, otherPath: otherContent} {
+		if err := os.WriteFile(path, content, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := NewRootCmd()
+	if err := cmd.ParseFlags([]string{"--config", otherPath}); err != nil {
+		t.Fatal(err)
+	}
+	if err := setupServices(cmd); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string][]byte{userPath: userContent, otherPath: otherContent} {
+		data, err := os.ReadFile(path)
+		if err != nil || string(data) != string(want) {
+			t.Fatalf("config changed: %q, err = %v", data, err)
+		}
 	}
 }
 

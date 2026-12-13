@@ -36,6 +36,7 @@ type Bootstrap struct {
 	overflow bool
 }
 
+// Write stores or forwards a serialized startup record.
 func (b *Bootstrap) Write(p []byte) (int, error) {
 	if b.ready {
 		if b.output == nil || b.current < b.level {
