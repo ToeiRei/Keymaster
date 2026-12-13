@@ -204,6 +204,17 @@ func (l *List[R, ID]) Actions(as ...Action[R]) *List[R, ID] {
 	return l.changed()
 }
 
+// Menu adds operations to the action menu (m, a button) instead of the
+// action row: a numbered popup lists those the selection allows, and a
+// digit picks one. Their keys are not bound, so the list keeps its own.
+func (l *List[R, ID]) Menu(as ...Action[R]) *List[R, ID] {
+	for _, a := range as {
+		a.menu = true
+		l.actions = append(l.actions, a)
+	}
+	return l.changed()
+}
+
 // Search adds a search field matching the column texts (key /).
 func (l *List[R, ID]) Search() *List[R, ID] { l.searchable = true; return l.changed() }
 

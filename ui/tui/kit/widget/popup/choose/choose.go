@@ -8,6 +8,7 @@ package choose
 import (
 	"fmt"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
@@ -16,8 +17,10 @@ import (
 )
 
 type Popup[T any] struct {
-	title fmt.Stringer
-	list  *widget.List[T]
+	title     fmt.Stringer
+	items     []T
+	list      *widget.List[T]
+	shortcuts []key.Binding
 }
 
 // [Popup] implements [kit.Component]
@@ -37,8 +40,11 @@ var _ kit.Titled = (*Popup[any])(nil)
 //	choose.New(title, items, label).Current(i).Open(c, onPick)
 func New[T any](title fmt.Stringer, items []T, label func(T) string) *Popup[T] {
 	l := widget.NewList(items, label, func(c *kit.Ctx, picked []T) tea.Cmd { c.Resolve(picked[0]); return nil })
-	return &Popup[T]{title: title, list: l}
+	return &Popup[T]{title: title, items: items, list: l}
 }
+
+// Shortcuts lets ks[i] pick the item at index i without moving there.
+func (p *Popup[T]) Shortcuts(ks ...key.Binding) *Popup[T] { p.shortcuts = ks; return p }
 
 // Current puts the cursor on the item at index i.
 func (p *Popup[T]) Current(i int) *Popup[T] { p.list.SetCursor(i); return p }
@@ -55,7 +61,12 @@ func (p *Popup[T]) Children() []kit.Component   { return []kit.Component{p.list}
 func (p *Popup[T]) FocusedChild() kit.Component { return p.list }
 
 func (p *Popup[T]) Bindings(c *kit.Ctx) []kit.Binding {
-	return []kit.Binding{{Key: keys.Close(), Do: func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }, ClickOutside: true}}
+	bs := []kit.Binding{{Key: keys.Close(), Do: func(c *kit.Ctx) tea.Cmd { c.Close(); return nil }, ClickOutside: true}}
+	for i, k := range p.shortcuts[:min(len(p.shortcuts), len(p.items))] {
+		item := p.items[i]
+		bs = append(bs, kit.Binding{Key: k, Do: func(c *kit.Ctx) tea.Cmd { c.Resolve(item); return nil }, Hidden: true})
+	}
+	return bs
 }
 
 func (p *Popup[T]) Render(c *kit.Ctx, w, h int) string {
