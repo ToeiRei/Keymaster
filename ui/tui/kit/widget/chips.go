@@ -133,7 +133,10 @@ func (ch *Chips[T]) placeChip(c *kit.Ctx, f *flow, it T, lit bool, maxLabel int)
 	}
 	text := " " + ansi.Truncate(ch.Label(it), maxLabel, "…") + suffix + " "
 	style := c.Theme().Chip
-	if lit {
+	switch {
+	case c.Disabled():
+		style = c.Theme().ButtonDisabled
+	case lit:
 		style = c.Theme().ChipFocused
 	}
 	x0 := f.place(style.Render(text), ansi.StringWidth(suffix))

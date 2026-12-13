@@ -51,7 +51,7 @@ func (cb *Checkbox) SetValue(v any) {
 func (cb *Checkbox) Reset()          { cb.checked = false }
 func (cb *Checkbox) Focusable() bool { return !cb.Disabled }
 
-func (cb *Checkbox) NaturalWidth() int { return cb.LabelWidth() + 4 }
+func (cb *Checkbox) NaturalWidth() int { return cb.TextWidth() + 4 }
 
 func (cb *Checkbox) toggle(c *kit.Ctx) tea.Cmd {
 	cb.checked = !cb.checked

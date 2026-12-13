@@ -84,7 +84,7 @@ func (g *CheckGroup[T]) texts() []string {
 	return texts
 }
 
-func (g *CheckGroup[T]) NaturalWidth() int { return max(g.LabelWidth(), g.width(g.texts())) }
+func (g *CheckGroup[T]) NaturalWidth() int { return max(g.TextWidth(), g.width(g.texts())) }
 
 func (g *CheckGroup[T]) move(d int) bool {
 	next := g.cursor + d

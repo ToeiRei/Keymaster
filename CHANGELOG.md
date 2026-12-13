@@ -19,6 +19,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   current page, a dashboard with recent activity, searchable and filterable
   lists, forms that ask before discarding changes, mouse support, and
   selectable color themes.
+- Forms no longer look disabled while waiting for input: fields keep their
+  normal colors when not focused, and only disabled fields are dimmed.
 
 ## [2.0.1] - 2026-12-12
 

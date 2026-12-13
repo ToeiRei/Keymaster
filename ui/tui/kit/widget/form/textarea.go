@@ -25,6 +25,7 @@ type TextArea struct {
 	maxHeight   int
 	area        textarea.Model
 	styles      *theme.Styles
+	disabled    bool
 }
 
 // [TextArea] implements [Element]
@@ -73,7 +74,7 @@ func (t *TextArea) Focused(*kit.Ctx) { t.area.Focus() }
 func (t *TextArea) Blurred(*kit.Ctx) { t.area.Blur() }
 
 func (t *TextArea) NaturalWidth() int {
-	return max(t.LabelWidth(), ansi.StringWidth(str(t.placeholder))+3, 32)
+	return max(t.TextWidth(), ansi.StringWidth(str(t.placeholder))+3, 32)
 }
 
 // Bindings leave the area with ↑/↓ only from its first or last line and with
@@ -105,9 +106,9 @@ func (t *TextArea) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 }
 
 func (t *TextArea) Render(c *kit.Ctx, w, h int) string {
-	if st := c.Theme(); st != t.styles {
-		t.styles = st
-		t.area.SetStyles(areaStyles(st))
+	if st, off := c.Theme(), c.Disabled(); st != t.styles || off != t.disabled {
+		t.styles, t.disabled = st, off
+		t.area.SetStyles(areaStyles(st, off))
 	}
 	lines := max(1, t.minHeight, min(t.area.LineCount(), t.maxHeight))
 	if frame := t.Top() + t.bottom(); frame > 0 {
@@ -119,12 +120,13 @@ func (t *TextArea) Render(c *kit.Ctx, w, h int) string {
 	return t.Frame(c, w, t.area.View())
 }
 
-func areaStyles(st *theme.Styles) textarea.Styles {
+func areaStyles(st *theme.Styles, disabled bool) textarea.Styles {
 	s := textarea.DefaultStyles(true)
-	s.Focused.Text, s.Focused.Placeholder, s.Focused.Prompt = st.Text, st.Muted, st.SelectedParent
-	s.Focused.CursorLine = st.Text
-	s.Blurred.Text, s.Blurred.Placeholder, s.Blurred.Prompt = st.Muted, st.Muted, st.Muted
-	s.Blurred.CursorLine = st.Muted
+	f, b := lookFor(st, false, true), lookFor(st, disabled, false)
+	s.Focused.Text, s.Focused.Placeholder, s.Focused.Prompt = f.Value, f.Placeholder, f.Decor
+	s.Focused.CursorLine = f.Value
+	s.Blurred.Text, s.Blurred.Placeholder, s.Blurred.Prompt = b.Value, b.Placeholder, b.Decor
+	s.Blurred.CursorLine = b.Value
 	s.Cursor.Color = st.SelectedParent.GetForeground()
 	s.Cursor.Blink = false
 	return s

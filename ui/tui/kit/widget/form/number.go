@@ -97,7 +97,7 @@ func (n *Number) NaturalWidth() int {
 	if n.bounded {
 		digits = max(len(strconv.Itoa(n.min)), len(strconv.Itoa(n.max)))
 	}
-	return max(n.LabelWidth(), len(n.input.Prompt)+digits+2, 10)
+	return max(n.TextWidth(), len(n.input.Prompt)+digits+2, 10)
 }
 
 func (n *Number) add(c *kit.Ctx, d int) tea.Cmd {

@@ -27,6 +27,7 @@ type textInput[E any, V any] struct {
 	allow       func(r rune) bool
 	input       textinput.Model
 	styles      *theme.Styles
+	disabled    bool
 }
 
 func (t *textInput[E, V]) init(self *E, id string, label fmt.Stringer) {
@@ -73,7 +74,7 @@ func (t *textInput[E, V]) NaturalWidth() int {
 	if t.width > 0 {
 		return t.width
 	}
-	return max(t.LabelWidth(), ansi.StringWidth(str(t.placeholder))+3, ansi.StringWidth(t.input.Value())+4, 24)
+	return max(t.TextWidth(), ansi.StringWidth(str(t.placeholder))+3, ansi.StringWidth(t.input.Value())+4, 24)
 }
 
 func (t *textInput[E, V]) Bindings(c *kit.Ctx) []kit.Binding {
@@ -120,9 +121,9 @@ func (t *textInput[E, V]) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 }
 
 func (t *textInput[E, V]) Render(c *kit.Ctx, w, h int) string {
-	if st := c.Theme(); st != t.styles {
-		t.styles = st
-		t.input.SetStyles(inputStyles(st))
+	if st, off := c.Theme(), c.Disabled(); st != t.styles || off != t.disabled {
+		t.styles, t.disabled = st, off
+		t.input.SetStyles(inputStyles(st, off))
 	}
 	t.input.Placeholder = str(t.placeholder)
 	t.input.SetWidth(max(1, w-ansi.StringWidth(t.input.Prompt)-1))
