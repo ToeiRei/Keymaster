@@ -552,7 +552,7 @@ func (t *Template[T]) glyph(cells []cell, i int, ph []rune, empty, focused bool)
 	switch {
 	case !cl.slot():
 		return cl.lit, empty
-	case !cl.filled() && ph != nil && !(t.padded && partly(cells, i)):
+	case !cl.filled() && ph != nil && (!t.padded || !partly(cells, i)):
 		return ph[i], true
 	case !cl.filled():
 		return '_', true

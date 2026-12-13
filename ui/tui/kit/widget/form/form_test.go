@@ -410,7 +410,9 @@ func TestFocusID(t *testing.T) {
 
 func TestPickerWithoutFormat(t *testing.T) {
 	f := form.New[map[string]any](form.NewPicker[int]("n", i18n.RawText("N"), nil, nil))
-	f.Set(map[string]any{"n": 42})
+	if err := f.Set(map[string]any{"n": 42}); err != nil {
+		t.Fatal(err)
+	}
 	h := kittest.New(t, f)
 	if s := ansi.Strip(h.View()); !strings.Contains(s, "[ 42 ]") {
 		t.Fatalf("value not shown:\n%s", s)

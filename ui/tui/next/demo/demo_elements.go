@@ -73,7 +73,7 @@ func newDemoElementsForm() *form.Form[demoElements] {
 }
 
 func lettersOnly(s string) error {
-	if strings.ContainsFunc(s, func(r rune) bool { return !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z') }) {
+	if strings.ContainsFunc(s, func(r rune) bool { return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') }) {
 		return errors.New("use letters only")
 	}
 	return nil
