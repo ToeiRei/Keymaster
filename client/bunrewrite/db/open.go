@@ -25,10 +25,11 @@ import (
 
 // Open resolves the SQL driver for dbType, opens a connection to dsn, takes
 // the database lock, applies the embedded schema migrations, and returns a bun
-// database with the client's models registered. Once the lock is lost, every
-// query through bunDB fails with [ErrLockLost] and lock is cancelled with it.
-// closeDB releases the lock and closes the database.
-func Open(ctx context.Context, dbType, dsn string) (bunDB *bun.DB, lock context.Context, closeDB func(context.Context) error, err error) {
+// database with the client's models registered, the lock's context and a
+// function that releases the lock and closes the database. Once the lock is
+// lost, every query through the database fails with [ErrLockLost] and the
+// lock's context is cancelled with it.
+func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, func(context.Context) error, error) {
 	driver, dialect, err := resolveDriver(dbType)
 	if err != nil {
 		return nil, nil, nil, err
@@ -63,12 +64,12 @@ func Open(ctx context.Context, dbType, dsn string) (bunDB *bun.DB, lock context.
 		conn.SetMaxIdleConns(1)
 	}
 
-	bunDB = bun.NewDB(conn, dialect)
+	bunDB := bun.NewDB(conn, dialect)
 	hook, release, err := acquireLock(ctx, bunDB)
 	if err != nil {
 		return nil, nil, nil, errors.Join(err, bunDB.Close())
 	}
-	closeDB = func(ctx context.Context) error {
+	closeDB := func(ctx context.Context) error {
 		return errors.Join(release(ctx), bunDB.Close())
 	}
 	// the lock's own statements stay on the unhooked bunDB; the migrations run

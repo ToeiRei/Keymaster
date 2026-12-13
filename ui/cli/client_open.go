@@ -33,11 +33,11 @@ func cliAuditReferrer() string {
 }
 
 // withClient opens the client for a command, runs fn and closes the client.
-func withClient(cmd *cobra.Command, fn func(c client.Client) error) (err error) {
+func withClient(cmd *cobra.Command, fn func(c client.Client) error) error {
 	c, err := openClient(cmd)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, c.Close(cmd.Context())) }()
-	return fn(c)
+	err = fn(c)
+	return errors.Join(err, c.Close(cmd.Context()))
 }

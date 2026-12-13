@@ -71,12 +71,13 @@ func dbNowMs(bunDB *bun.DB) (bun.Safe, error) {
 	}
 }
 
-// acquireLock takes the database-wide lock or fails with [ErrLocked]. The
-// lock is kept alive until release; hook.lock is cancelled with [ErrLockLost]
-// when it is lost, and when it is released. release stops new transactions,
-// waits up to txGrace for the open ones, deletes the lock and reports whether
-// it was lost in between.
-func acquireLock(ctx context.Context, bunDB *bun.DB) (hook lockHook, release func(context.Context) error, err error) {
+// acquireLock takes the database-wide lock or fails with [ErrLocked]. It
+// returns the hook guarding queries by the lock, and the function releasing
+// it. The lock is kept alive until release; the hook's lock is cancelled with
+// [ErrLockLost] when it is lost, and when it is released. Release stops new
+// transactions, waits up to txGrace for the open ones, deletes the lock and
+// reports whether it was lost in between.
+func acquireLock(ctx context.Context, bunDB *bun.DB) (lockHook, func(context.Context) error, error) {
 	now, err := dbNowMs(bunDB)
 	if err != nil {
 		return lockHook{}, nil, err
