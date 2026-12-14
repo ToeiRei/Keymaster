@@ -219,6 +219,15 @@ func (c *Client) AccountHostInfo(ctx context.Context, id client.AccountId) ([]cl
 	return nil, nil
 }
 
+// ListServers knows no server software, so all accounts form the unknown group.
+func (c *Client) ListServers(ctx context.Context) ([]client.Server, error) {
+	if len(c.accounts) == 0 {
+		return nil, nil
+	}
+	ids := slices.Sorted(maps.Keys(c.accounts))
+	return []client.Server{{"", "", false, ids}}, nil
+}
+
 func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
 	if publicKey, ok := c.publicKeys[id]; ok {
 		publicKey.Comment = comment

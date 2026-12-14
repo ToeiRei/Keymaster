@@ -78,6 +78,13 @@ type Client interface {
 	// audited.
 	AccountHostInfo(ctx context.Context, id AccountId) ([]HostInfo, error)
 
+	// ListServers groups all accounts by the server software their targets
+	// reported at the last login, most accounts first. Accounts whose server
+	// is not known (never logged in to, or a connector that records nothing)
+	// form the last group, without a name. It reads stored data only: no host
+	// is contacted, nothing is audited.
+	ListServers(ctx context.Context) ([]Server, error)
+
 	// SetAccountTags is SetPublicKeyTags for an account. Rules for its tags
 	// apply from then on, so the account may become dirty.
 	SetAccountTags(ctx context.Context, id AccountId, tags []string) error
@@ -289,6 +296,22 @@ type Account struct {
 
 func (a Account) String() string {
 	return fmt.Sprintf("%s %s@%s:%d", a.Connector, a.Username, a.Host, a.Port)
+}
+
+// Server is one release of server software and the accounts whose targets
+// ran it at the last login; see ListServers.
+type Server struct {
+	// Name is the software, such as "OpenSSH" or "Dropbear"; empty for the
+	// accounts whose server is not known.
+	Name string
+	// Version is the release, such as "10.0p2"; empty if the server did not
+	// say.
+	Version string
+	// Unusual is set if the connector is not mainly built for this software
+	// (see Account.UnusualServer).
+	Unusual bool
+	// Accounts are sorted by id.
+	Accounts []AccountId
 }
 
 type AuditLogId id

@@ -166,6 +166,35 @@ func TestAccountCommands_ShowTheServer(t *testing.T) {
 	}
 }
 
+func TestAccountServers(t *testing.T) {
+	ctx := context.Background()
+	servers := []client.Server{
+		{"OpenSSH", "10.0p2", false, []client.AccountId{2, 5}},
+		{"Dropbear", "2025.89", true, []client.AccountId{7}},
+		{"", "", false, []client.AccountId{9}},
+	}
+	c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
+		ListServers: func(context.Context) ([]client.Server, error) { return servers, nil },
+	}))
+	var out bytes.Buffer
+	if err := listServers(ctx, c, &out); err != nil {
+		t.Fatal(err)
+	}
+	want := "SERVER    VERSION  ACCOUNTS  IDS\n" +
+		"OpenSSH   10.0p2   2         2,5\n" +
+		"Dropbear  2025.89  1         7\n" +
+		"unknown            1         9\n"
+	if out.String() != want {
+		t.Fatalf("servers:\n%s\nwant\n%s", out.String(), want)
+	}
+
+	servers = nil
+	out.Reset()
+	if err := listServers(ctx, c, &out); err != nil || out.String() != "No accounts found.\n" {
+		t.Fatalf("no accounts: %q (%v)", out.String(), err)
+	}
+}
+
 func TestAssignAndUnassignKey(t *testing.T) {
 	ctx := context.Background()
 	c := newTestClient(t)

@@ -435,6 +435,12 @@ restored). The bootstrap key shown for manual onboarding carries the `sftp`
 options; on a host without OpenSSH, paste it without the options (from `ssh-`
 on).
 
+To see which SSH servers your hosts run, open **SSH servers** in the TUI menu
+or run `keymaster account servers`: one line per software and version with
+the accounts that run it, most accounts first; hosts Keymaster has not logged
+in to yet are listed as unknown. The dashboard names the three most common
+ones. Both read what Keymaster recorded at the last login and contact no host.
+
 ### Testing a host
 
 If you do not trust what a host reports about itself, let Keymaster find out:

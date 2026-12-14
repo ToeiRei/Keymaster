@@ -79,6 +79,33 @@ func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFil
 	return w.Flush()
 }
 
+// listServers prints the server software of the hosts with the accounts
+// that run it.
+func listServers(ctx context.Context, c client.Client, out io.Writer) error {
+	servers, err := c.ListServers(ctx)
+	if err != nil {
+		return err
+	}
+	if len(servers) == 0 {
+		_, _ = fmt.Fprintln(out, "No accounts found.")
+		return nil
+	}
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "SERVER\tVERSION\tACCOUNTS\tIDS")
+	for _, s := range servers {
+		name := s.Name
+		if name == "" {
+			name = "unknown"
+		}
+		ids := make([]string, len(s.Accounts))
+		for i, id := range s.Accounts {
+			ids[i] = strconv.Itoa(int(id))
+		}
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", name, s.Version, len(s.Accounts), strings.Join(ids, ","))
+	}
+	return w.Flush()
+}
+
 // findAccount resolves an account by numeric ID, hostname or user@hostname.
 func findAccount(ctx context.Context, c client.Client, identifier string) (client.Account, error) {
 	if id, err := strconv.Atoi(identifier); err == nil {

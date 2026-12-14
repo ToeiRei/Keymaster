@@ -234,6 +234,30 @@ func TestCache_DescribesTheHost(t *testing.T) {
 	}
 }
 
+// Overviews group hosts by the name and version of their server software.
+func TestCache_NamesTheServer(t *testing.T) {
+	for _, tc := range []struct{ version, name, release string }{
+		{"", "", ""},
+		{"not an identification", "", ""},
+		{"SSH-2.0-OpenSSH_10.0p2 Debian-5", "OpenSSH", "10.0p2"},
+		{"SSH-2.0-OpenSSH_for_Windows_9.5", "OpenSSH for Windows", "9.5"},
+		{"SSH-2.0-dropbear_2025.89", "Dropbear", "2025.89"},
+		{"SSH-2.0-wolfSSHv1.4.12", "wolfSSH", "1.4.12"},
+		{"SSH-2.0-Cisco-1.25", "Cisco", "1.25"},
+		{"SSH-2.0-tinyssh", "TinySSH", ""},
+		{"SSH-2.0-Go", "Go", ""},
+		{"SSH-2.0-1.82_sshlib", "1.82 sshlib", ""},
+	} {
+		c := &cache{LastSeen: &lastSeen{ServerVersion: tc.version}}
+		if name, release := c.Server(); name != tc.name || release != tc.release {
+			t.Errorf("%q: Server() = %q, %q, want %q, %q", tc.version, name, release, tc.name, tc.release)
+		}
+	}
+	if name, release := (&cache{}).Server(); name != "" || release != "" {
+		t.Errorf("never seen: Server() = %q, %q", name, release)
+	}
+}
+
 // The host's own list decides whether a key type is accepted, whatever
 // software it runs and whatever release it reports. A host that does not say
 // is only tried if the user decides so.

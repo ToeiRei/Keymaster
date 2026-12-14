@@ -28,6 +28,10 @@ type HostDescriber interface {
 	// mainly built for (OpenSSH for SSH); empty otherwise. Lists flag such
 	// targets.
 	UnusualServer() string
+	// Server names the target's server software, such as "OpenSSH" and
+	// "10.0p2"; both are empty if it is not known. Overviews group targets
+	// by it.
+	Server() (name, version string)
 	// HostInfo describes the target for a details view, nil if nothing is
 	// known. secret is the account's, nil if it is unreadable; it lets the
 	// connector point out settings that do not fit the target.

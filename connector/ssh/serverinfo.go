@@ -206,6 +206,46 @@ func (c *cache) UnusualServer() string {
 	return software
 }
 
+// Server splits the software of the last login into its name and version.
+func (c *cache) Server() (string, string) {
+	if c.LastSeen == nil {
+		return "", ""
+	}
+	return splitSoftware(serverSoftware(c.LastSeen.ServerVersion))
+}
+
+// softwareNames spells known server software the way its authors do.
+var softwareNames = map[string]string{
+	"openssh":  "OpenSSH",
+	"pkix-ssh": "PKIX-SSH",
+	"dropbear": "Dropbear",
+	"tinyssh":  "TinySSH",
+	"wolfssh":  "wolfSSH",
+}
+
+// splitSoftware splits "OpenSSH_10.0p2" into "OpenSSH" and "10.0p2",
+// "wolfSSHv1.4.12" into "wolfSSH" and "1.4.12": the version starts at the
+// first digit. Underscores in the name become spaces ("OpenSSH for
+// Windows").
+func splitSoftware(software string) (string, string) {
+	name, version := software, ""
+	if i := strings.IndexAny(software, "0123456789"); i > 0 {
+		name, version = software[:i], software[i:]
+		if n := len(name); n > 1 && name[n-1] == 'v' && name[n-2] != '_' && name[n-2] != '-' {
+			name = name[:n-1]
+		}
+		name = strings.TrimRight(name, "_-")
+	}
+	name = strings.TrimSpace(strings.ReplaceAll(name, "_", " "))
+	if known, ok := softwareNames[strings.ToLower(name)]; ok {
+		name = known
+	}
+	if name == "" {
+		return "", ""
+	}
+	return name, version
+}
+
 // HostInfo lists what the target reported at the last login and, if the
 // account's key line differs from what is known to work on that server, the
 // suggestion.

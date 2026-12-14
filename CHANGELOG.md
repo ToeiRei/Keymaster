@@ -56,6 +56,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   last login, and suggest the key restriction known to work on that server.
   Account lists mark hosts that do not run OpenSSH (`SERVER` column on the
   CLI).
+- **SSH server overview:** a new **SSH servers** page (and
+  `keymaster account servers`) lists the server software and versions your
+  hosts run, with their accounts; the dashboard shows the three most common.
 - **Test a host** with temporary keys (`keymaster probe <account>`, or
   **Test host** in the account menu): finds out which key types the host
   accepts and the strongest restriction of Keymaster's key that works there,
