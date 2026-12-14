@@ -232,3 +232,18 @@ func (c *Client) SetPublicKeyAllAccounts(ctx context.Context, id client.PublicKe
 		return nil
 	})
 }
+
+// deleteRulesOf deletes the rules naming one of ids in column (public_key_id
+// or account_id) and returns their ids, for the audit entry of the delete.
+func deleteRulesOf[T ~int](ctx context.Context, tx bun.Tx, column string, ids []T) ([]client.RuleId, error) {
+	var rules []client.RuleId
+	if err := tx.NewSelect().Model((*db.RuleModel)(nil)).Column("id").
+		Where("? IN (?)", bun.Ident(column), bun.List(ids)).Order("id").Scan(ctx, &rules); err != nil {
+		return nil, err
+	}
+	if len(rules) == 0 {
+		return nil, nil
+	}
+	_, err := tx.NewDelete().Model((*db.RuleModel)(nil)).Where("id IN (?)", bun.List(rules)).Exec(ctx)
+	return rules, err
+}

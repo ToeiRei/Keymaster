@@ -219,11 +219,10 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		return client.Account{}, err
 	}
 	now := time.Now()
-	everywhere := map[keyIdentity]bool{}
+	// keys rules already give the account (for all accounts or by its tags)
+	reached := map[keyIdentity]bool{}
 	for _, a := range client.ResolveAccess(data, []client.AccountId{0}, now, false)[0] {
-		if a.AllAccounts {
-			everywhere[keyIdentity{a.PublicKey.Algorithm, a.PublicKey.Data}] = true
-		}
+		reached[keyIdentity{a.PublicKey.Algorithm, a.PublicKey.Data}] = true
 	}
 	existing := map[keyIdentity]client.PublicKey{}
 	var pending client.PublicKeyId
@@ -235,7 +234,8 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		}
 	}
 
-	// existing keys are reused; keys every account gets already need no link
+	// existing keys are reused; keys rules give the account need no link, so
+	// they leave again with the rule or the tag
 	type linkedKey struct {
 		model db.PublicKeyModel
 		isNew bool
@@ -243,7 +243,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	var linked []linkedKey
 	for _, record := range imported {
 		identity := keyIdentity{record.Algorithm, record.Data}
-		if everywhere[identity] {
+		if reached[identity] {
 			continue
 		}
 		if k, ok := existing[identity]; ok {

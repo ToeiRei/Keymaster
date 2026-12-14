@@ -68,7 +68,7 @@ func TestQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := c.Take()
-	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "SetPublicKeyAllAccounts": 1, "SetLinksForPublicKey": 1}
+	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "SetLinksForPublicKey": 1}
 	if !testui.SameCounts(calls, want) {
 		t.Fatalf("update calls %v, want %v", testui.Counts(calls), want)
 	}

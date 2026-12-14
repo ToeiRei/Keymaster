@@ -13,6 +13,7 @@ import (
 	"log"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -364,6 +365,9 @@ func TestTagsAndRulesCRUD(t *testing.T) {
 	}
 	for _, l := range logs {
 		actions = append(actions, l.Action)
+		if l.Action == "public_key.delete" && !strings.Contains(l.Details.String(), "rules=") {
+			t.Errorf("the delete entry must list the removed rules: %s", l.Details)
+		}
 	}
 	for _, want := range []string{"public_key.tags", "account.tags", "rule.create", "rule.update", "tag.update", "tag.rename"} {
 		if !slices.Contains(actions, want) {

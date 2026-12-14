@@ -416,7 +416,11 @@ func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		// SQLite does not enforce the links foreign keys, and tags and rules
 		// have none, so cascade explicitly.
-		for _, model := range []any{(*db.LinkModel)(nil), (*db.PublicKeyTagModel)(nil), (*db.RuleModel)(nil)} {
+		rules, err := deleteRulesOf(ctx, tx, "public_key_id", ids)
+		if err != nil {
+			return err
+		}
+		for _, model := range []any{(*db.LinkModel)(nil), (*db.PublicKeyTagModel)(nil)} {
 			if _, err := tx.NewDelete().
 				Model(model).
 				Where("public_key_id IN (?)", bun.List(ids)).
@@ -445,6 +449,7 @@ func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 
 		return c.writeAuditLog(ctx, tx, "public_key.delete", client.AuditLogDetails{
 			{Key: "ids", Value: auditIds(ids)},
+			{Key: "rules", Value: auditIds(rules)},
 		})
 	})
 }
@@ -801,7 +806,11 @@ func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) er
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		// SQLite does not enforce the links foreign keys, and tags and rules
 		// have none, so cascade explicitly.
-		for _, model := range []any{(*db.LinkModel)(nil), (*db.AccountTagModel)(nil), (*db.RuleModel)(nil)} {
+		rules, err := deleteRulesOf(ctx, tx, "account_id", ids)
+		if err != nil {
+			return err
+		}
+		for _, model := range []any{(*db.LinkModel)(nil), (*db.AccountTagModel)(nil)} {
 			if _, err := tx.NewDelete().
 				Model(model).
 				Where("account_id IN (?)", bun.List(ids)).
@@ -830,6 +839,7 @@ func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) er
 
 		return c.writeAuditLog(ctx, tx, "account.delete", client.AuditLogDetails{
 			{Key: "ids", Value: auditIds(ids)},
+			{Key: "rules", Value: auditIds(rules)},
 		})
 	})
 }

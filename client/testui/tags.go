@@ -112,6 +112,9 @@ func (c *Client) UpdateTag(ctx context.Context, name string, color string, descr
 		return err
 	}
 	description = strings.TrimSpace(description)
+	if old := c.tagMetadata[name]; old.Color == color && old.Description == description {
+		return nil
+	}
 	if color == "" && description == "" {
 		delete(c.tagMetadata, name)
 	} else {
@@ -132,6 +135,19 @@ func (c *Client) RenameTag(ctx context.Context, oldName string, newName string) 
 	}
 	if oldName == newName {
 		return nil
+	}
+	_, used := c.tagMetadata[oldName]
+	for _, k := range c.publicKeys {
+		used = used || slices.Contains(k.Tags, oldName)
+	}
+	for _, a := range c.accounts {
+		used = used || slices.Contains(a.Tags, oldName)
+	}
+	for _, r := range c.rules {
+		used = used || r.PublicKeyTag == oldName || r.AccountTag == oldName
+	}
+	if !used {
+		return i18n.NewError("errors.client.tag_not_found", oldName)
 	}
 	rename := func(tags []string) []string {
 		if !slices.Contains(tags, oldName) {

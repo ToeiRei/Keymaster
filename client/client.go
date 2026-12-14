@@ -141,6 +141,8 @@ type Client interface {
 	// UpdateRule sets a rule's expiry; the zero time never expires.
 	UpdateRule(ctx context.Context, id RuleId, expiresAt time.Time) (Rule, error)
 
+	// DeleteRule deletes a rule; the keys it gave leave the accounts on their
+	// next deploy. It writes a rule.delete audit entry.
 	DeleteRule(ctx context.Context, id RuleId) error
 
 	// --- Deploy & Verify ---
@@ -181,7 +183,8 @@ type Client interface {
 	// keys (indexes into HostInspection.Keys) as public keys linked to the new
 	// account, generates the account's own key, writes the managed
 	// authorized_keys and records its hash. The account gets tags, and the
-	// written file includes the keys rules give it through them. The session
+	// written file includes the keys rules give it; selected keys that rules
+	// already give it are not linked. The session
 	// is closed afterwards, whether it succeeds or not. The caller owns
 	// progress and must close it.
 	OnboardAccount(ctx context.Context, progress chan<- ProgressAccount, id OnboardingId, description string, tags []string, selectedKeys []int) (Account, error)

@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,9 +69,27 @@ func TestLinkedRecordsMatchTestui(t *testing.T) {
 		})
 	}
 
+	access := func(as []client.Access, err error) string {
+		if err != nil {
+			return "error"
+		}
+		var out []string
+		for _, a := range as {
+			var via []string
+			for _, v := range a.Via {
+				via = append(via, fmt.Sprintf("%d@%s", v.Rule, v.ExpiresAt.UTC().Format(time.RFC3339)))
+			}
+			out = append(out, fmt.Sprintf("%d@%s all=%v via=%v", a.PublicKey.Id, a.ExpiresAt.UTC().Format(time.RFC3339), a.AllAccounts, via))
+		}
+		return strings.Join(out, "; ")
+	}
+
 	for name, a := range fb.Accounts {
 		if a.Id != fu.Accounts[name].Id {
 			t.Fatalf("account %s has id %d and %d", name, a.Id, fu.Accounts[name].Id)
+		}
+		if b, u := access(bun.ListAccountAccess(ctx, a.Id)), access(ui.ListAccountAccess(ctx, a.Id)); b != u {
+			t.Errorf("ListAccountAccess(%s): bunrewrite %s, testui %s", name, b, u)
 		}
 		for _, expired := range []bool{false, true} {
 			if b, u := links(bun.ListLinksForAccount(ctx, a.Id, expired)), links(ui.ListLinksForAccount(ctx, a.Id, expired)); b != u {

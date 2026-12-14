@@ -176,8 +176,11 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 		if err != nil {
 			return err
 		}
-		if err := cl.SetPublicKeyAllAccounts(ctx, id, d.IsGlobal); err != nil {
-			return err
+		// only on a change: switching it on again would lift an expired rule
+		if pk.AllAccounts != d.IsGlobal {
+			if err := cl.SetPublicKeyAllAccounts(ctx, id, d.IsGlobal); err != nil {
+				return err
+			}
 		}
 		if err := cl.SetLinksForPublicKey(ctx, id, links.Expiries(d.Accounts)); err != nil {
 			return err
