@@ -6,6 +6,7 @@ package ssh
 import (
 	"context"
 	"encoding/base64"
+	"slices"
 	"strings"
 	"sync"
 	"unsafe"
@@ -179,10 +180,72 @@ type onboardingSession struct {
 	records   []connector.DeployRecord
 	skipped   []string
 	closed    bool
+	// probe and algs are what a host test found, nil without one.
+	probe *probeResult
+	algs  []string
 }
 
 // implements [connector.OnboardingSession]
 var _ connector.OnboardingSession = (*onboardingSession)(nil)
+
+// implements [connector.ProbingSession]
+var _ connector.ProbingSession = (*onboardingSession)(nil)
+
+// Probe tests the host over the bootstrap connection, see
+// [Connector.ProbeHost]. No account line exists yet, so every restriction is
+// a candidate; the bootstrap key's type needs no test.
+func (s *onboardingSession) Probe(ctx context.Context, userRequester connector.UserRequester, progress chan<- connector.Progress) ([]connector.HostInfo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, i18n.NewError("errors.connector.onboarding_closed")
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if userRequester == nil {
+		return nil, i18n.NewError("errors.connector.probe_unattended")
+	}
+	// A probe that fails says as little about the target as a missing list.
+	algs, _ := sigAlgsProbe(s.addr, s.hostKey, transport.DefaultConnectionConfig().ConnectionTimeout)
+	plan := planProbe(algs, s.client.AuthKeyType(), s.client.ServerVersion(), hardening{}, false)
+	run := probeRun{s.connector, ctx, s.client, s.addr, s.user, s.hostKey, s.original, progress, plan.logins(), 0}
+	result, err := run.carryOut(plan, userRequester)
+	if err != nil {
+		return nil, err
+	}
+	s.probe, s.algs = result, algs
+	last := seen(s.addr, s.client, s.client.AuthKeyType()).listing(algs)
+	last.Probe = result
+	return (&cache{LastSeen: last}).HostInfo(nil), nil
+}
+
+// newKeyType is the type of the account's key: the one Keymaster prefers among
+// those a host test saw log in, else what the server's list allows.
+func (s *onboardingSession) newKeyType(algs []string) keyType {
+	if s.probe != nil {
+		accepted := splitNames(s.probe.Accepted)
+		for _, t := range keyTypes {
+			if slices.Contains(accepted, t.name) {
+				return t
+			}
+		}
+	}
+	return chooseKeyType(algs, s.client.AuthKeyType())
+}
+
+// newKeyLine is how the account's key is restricted: the strongest line a
+// host test saw work, else the one known for the server's family, else the
+// default.
+func (s *onboardingSession) newKeyLine() hardening {
+	if h, ok := s.probe.restriction(); ok {
+		return h
+	}
+	if h, ok := hardeningFor(s.client.ServerVersion()); ok {
+		return h
+	}
+	return hardening{}
+}
 
 func (s *onboardingSession) ExistingKeys() []connector.DeployRecord {
 	return append([]connector.DeployRecord(nil), s.records...)
@@ -218,14 +281,17 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	}
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.generating_key")}
-	// A probe that fails says as little about the target as a missing list.
-	algs, _ := sigAlgsProbe(s.addr, s.hostKey, transport.DefaultConnectionConfig().ConnectionTimeout)
-	newType := chooseKeyType(algs, s.client.AuthKeyType())
+	algs := s.algs
+	if s.probe == nil {
+		// A probe that fails says as little about the target as a missing list.
+		algs, _ = sigAlgsProbe(s.addr, s.hostKey, transport.DefaultConnectionConfig().ConnectionTimeout)
+	}
+	newType := s.newKeyType(algs)
 	privatePEM, publicLine, signer, err := newKeyPair(newType)
 	if err != nil {
 		return nil, nil, err
 	}
-	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine}
+	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine, Hardening: s.newKeyLine()}
 	content := s.connector.makeAuthorizedKeys(systemKeySerial, newSecret.Hardening, newSecret.PublicKey, records)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.uploading_keys")}
@@ -244,7 +310,9 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	// The check above logged in with the new key, so the target accepts its type.
-	return newSecret, &cache{s.connector.hashAuthorizedKeys(content), s.knownHost, seen(s.addr, s.client, newType.algorithm).listing(algs)}, nil
+	last := seen(s.addr, s.client, newType.algorithm).listing(algs)
+	last.Probe = s.probe
+	return newSecret, &cache{s.connector.hashAuthorizedKeys(content), s.knownHost, last}, nil
 }
 
 // verifyKeyLogin proves a new key works, on a second connection, before the

@@ -6,6 +6,8 @@ package bunrewrite
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,6 +65,17 @@ func (s *onboardingSessions) take(id client.OnboardingId) (*onboardingEntry, boo
 	if ok {
 		delete(s.entries, id)
 		entry.timer.Stop()
+	}
+	return entry, ok
+}
+
+// get returns the entry and starts its idle timeout again; it stays listed.
+func (s *onboardingSessions) get(id client.OnboardingId) (*onboardingEntry, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.entries[id]
+	if ok {
+		entry.timer.Reset(onboardingIdleTimeout)
 	}
 	return entry, ok
 }
@@ -143,7 +156,8 @@ func (c *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 		keys:         keys,
 	})
 
-	inspection := client.HostInspection{Id: id, Skipped: session.Skipped()}
+	_, canProbe := session.(connector.ProbingSession)
+	inspection := client.HostInspection{Id: id, Skipped: session.Skipped(), CanProbe: canProbe}
 	for _, key := range keys {
 		inspection.Keys = append(inspection.Keys, client.PublicKey{
 			Algorithm: key.Algorithm,
@@ -177,6 +191,40 @@ func (c *Client) knownTargetCaches(ctx context.Context, con connector.Connector,
 		known = append(known, cache)
 	}
 	return known, nil
+}
+
+func (c *Client) ProbeOnboarding(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) ([]client.HostInfo, error) {
+	entry, ok := c.onboarding.get(id)
+	if !ok {
+		return nil, i18n.NewError("errors.client.onboarding_not_found")
+	}
+	prober, ok := entry.session.(connector.ProbingSession)
+	if !ok {
+		return nil, i18n.NewError("errors.client.probe_unsupported", entry.connectorKey)
+	}
+	connection := client.AuditLogDetail{Key: "connection", Value: fmt.Sprintf("%s@%s:%d", entry.username, entry.host, entry.port)}
+	if err := c.writeAuditLog(ctx, c.bun, "account.probe.requested", client.AuditLogDetails{connection}); err != nil {
+		return nil, i18n.WrapError(err, "errors.client.audit_write_failed")
+	}
+
+	var (
+		info     []client.HostInfo
+		probeErr error
+	)
+	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
+		info, probeErr = prober.Probe(ctx, userRequester, connectorProgress)
+	})
+
+	details := client.AuditLogDetails{connection, {Key: "connector", Value: entry.connectorKey}}
+	if probeErr != nil {
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "error"}, client.AuditLogDetail{Key: "error", Value: probeErr.Error()})
+	} else {
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "success"})
+	}
+	if err := c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "account.probe", details); err != nil {
+		return nil, errors.Join(probeErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
+	}
+	return info, probeErr
 }
 
 func (c *Client) CancelOnboarding(id client.OnboardingId) {

@@ -426,11 +426,14 @@ previous `authorized_keys` is restored and the deploy fails, so a wrong choice
 does not lock you out. Account transfer needs `sftp`, because only OpenSSH is
 known to let the temporary key expire on its own (`expiry-time`).
 
-Onboarding writes the `sftp` line. On a host without OpenSSH it fails safely
-(the previous `authorized_keys` is restored); add such a host with
-`keymaster account create` and the restriction it needs, then deploy. The
-bootstrap key shown for manual onboarding carries the `sftp` options too; on a
-host without OpenSSH, paste it without the options (from `ssh-` on).
+Onboarding picks the restriction known to work on the server it talks to:
+`sftp` for OpenSSH and unknown servers, `sftp-server` with
+`/usr/lib/sftp-server` for Dropbear, `plain` for TinySSH and wolfSSH. If you
+tested the host during onboarding, the test result wins. Should the line not
+work after all, onboarding fails safely (the previous `authorized_keys` is
+restored). The bootstrap key shown for manual onboarding carries the `sftp`
+options; on a host without OpenSSH, paste it without the options (from `ssh-`
+on).
 
 ### Testing a host
 
@@ -456,6 +459,11 @@ The result (accepted and refused key types, the strongest restriction that
 worked) shows up in the account's host details and `keymaster account show`,
 and is suggested there if the account uses a different restriction. Keymaster
 does not change the setting itself.
+
+During onboarding in the TUI, the review page offers **Test host** when the
+host can be tested over the onboarding connection. The test runs the same
+way; the new account then gets the best key type and the strongest restriction
+that worked.
 
 ### Rotating the system key
 

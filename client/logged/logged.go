@@ -255,6 +255,14 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	return err
 }
 
+// ProbeOnboarding logs the wrapped client's ProbeOnboarding.
+func (c *Client) ProbeOnboarding(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) ([]client.HostInfo, error) {
+	done := start(ctx, "account.probe", "onboarding_id", id)
+	info, err := c.Client.ProbeOnboarding(ctx, userRequester, progress, id)
+	done(err)
+	return info, err
+}
+
 // ProbeAccount logs the wrapped client's ProbeAccount.
 func (c *Client) ProbeAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
 	done := start(ctx, "account.probe", "account_id", id)

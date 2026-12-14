@@ -657,6 +657,11 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	return nil
 }
 
+// ProbeOnboarding fails like InspectHost: the fake cannot onboard.
+func (c *Client) ProbeOnboarding(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) ([]client.HostInfo, error) {
+	return nil, errors.New("client.ProbeOnboarding not implemented")
+}
+
 // ProbeAccount pretends the test found nothing: the fake has no hosts.
 func (c *Client) ProbeAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
 	if _, ok := c.accounts[id]; !ok {

@@ -72,6 +72,7 @@ type ClientOverwrites struct {
 	CancelOnboarding      func(id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error
+	ProbeOnboarding       func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) ([]client.HostInfo, error)
 	ProbeAccount          func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error)
 	CreateAccountTransfer func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error
 	ExportData            func(ctx context.Context, w io.Writer, opts client.ExportOptions) error
@@ -632,6 +633,20 @@ func (m *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 		return m.BaseClient.RotateAccountKey(ctx, userRequester, progress, id, keyType)
 	}
 	panic("Client.RotateAccountKey not implemented")
+}
+
+func (m *Client) ProbeOnboarding(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) ([]client.HostInfo, error) {
+	if m.Pre != nil {
+		if err := m.Pre("ProbeOnboarding", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "id": id}); err != nil {
+			return nil, err
+		}
+	}
+	if m.Overwrites.ProbeOnboarding != nil {
+		return m.Overwrites.ProbeOnboarding(ctx, userRequester, progress, id)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ProbeOnboarding(ctx, userRequester, progress, id)
+	}
+	panic("Client.ProbeOnboarding not implemented")
 }
 
 func (m *Client) ProbeAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {

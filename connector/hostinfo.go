@@ -34,6 +34,14 @@ type HostDescriber interface {
 	HostInfo(secret Secret) []HostInfo
 }
 
+// ProbingSession is implemented by onboarding sessions that can test the host
+// over the bootstrap connection before Complete, as [HostProber] does for an
+// account; Complete then uses what the test found. The same confirmation and
+// restore rules apply. It returns what the test found.
+type ProbingSession interface {
+	Probe(ctx context.Context, userRequester UserRequester, progress chan<- Progress) ([]HostInfo, error)
+}
+
 // HostInfo is one fact about a target.
 type HostInfo struct {
 	Label fmt.Stringer

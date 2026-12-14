@@ -20,6 +20,62 @@ type answer int
 func (a answer) RequestText(fmt.Stringer) string                { return "" }
 func (a answer) RequestChoice(fmt.Stringer, []fmt.Stringer) int { return int(a) }
 
+// A host test during onboarding keeps the session open for OnboardAccount
+// and is audited like one of an account.
+func TestProbeOnboarding(t *testing.T) {
+	ctx := context.Background()
+	c, _ := newSeededClient(t, 0, 0)
+	inspect := func() client.HostInspection {
+		t.Helper()
+		progress := make(chan client.ProgressAccount, 16)
+		defer close(progress)
+		inspection, err := c.InspectHost(ctx, nil, progress, "mock", "new.example", 22, "root", &client.BootstrapCredentials{Password: []byte("pw")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return inspection
+	}
+	probe := func(id client.OnboardingId, requester client.UserRequester) ([]client.HostInfo, error) {
+		progress := make(chan client.ProgressAccount, 16)
+		defer close(progress)
+		return c.ProbeOnboarding(ctx, requester, progress, id)
+	}
+
+	inspection := inspect()
+	if !inspection.CanProbe {
+		t.Fatal("the mock session can be tested")
+	}
+	if _, err := probe(inspection.Id, answer(-1)); err == nil {
+		t.Fatal("a refused test must fail")
+	}
+	info, err := probe(inspection.Id, answer(0))
+	if err != nil || len(info) != 1 || info[0].Value.String() != "tested" {
+		t.Fatalf("ProbeOnboarding: %v %v", info, err)
+	}
+	progress := make(chan client.ProgressAccount, 16)
+	if _, err := c.OnboardAccount(ctx, progress, inspection.Id, "", nil, nil); err != nil {
+		t.Fatalf("OnboardAccount after the test: %v", err)
+	}
+	close(progress)
+	if _, err := probe(inspection.Id, answer(0)); err == nil {
+		t.Fatal("an onboarded session cannot be tested any more")
+	}
+
+	logs, err := c.ListAuditLogs(ctx, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probes := 0
+	for _, l := range logs {
+		if l.Action == "account.probe" {
+			probes++
+		}
+	}
+	if probes != 2 {
+		t.Fatalf("%d account.probe entries, want 2", probes)
+	}
+}
+
 // A host test is audited before and after, keeps the account as dirty or
 // clean as it was, and stores nothing when it fails.
 func TestProbeAccount(t *testing.T) {

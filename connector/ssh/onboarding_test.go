@@ -168,6 +168,69 @@ func TestOnboardingSession(t *testing.T) {
 	}
 }
 
+// Without a host test, the account's key line is the one known for the
+// server's family.
+func TestOnboarding_RestrictionFollowsTheServer(t *testing.T) {
+	h := &fakeHost{original: ""}
+	session, _ := beginTestOnboarding(t, h)
+	defer session.Close()
+	h.takeover.serverVersion = "SSH-2.0-dropbear_2025.89"
+
+	newSecret, _, err := session.Complete(context.Background(), nil, 1, make(chan connector.Progress, 16))
+	if err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+	if got := newSecret.(*secret).Hardening; got != (hardening{profileSFTPServer, "/usr/lib/sftp-server"}) {
+		t.Fatalf("restriction %+v", got)
+	}
+	if !strings.Contains(h.takeover.deployed, `command="/usr/lib/sftp-server",`) {
+		t.Fatalf("deployed:\n%s", h.takeover.deployed)
+	}
+}
+
+// A host test during onboarding decides the key type and the restriction,
+// leaves the file as it was until Complete, and is kept in the cache.
+func TestOnboarding_ProbeDecides(t *testing.T) {
+	alice := testAuthorizedKeyLine(t, "alice")
+	h := &fakeHost{original: alice + "\n"}
+	session, _ := beginTestOnboarding(t, h)
+	defer session.Close()
+	h.takeover.serverVersion = "SSH-2.0-tinyssh_noversion"
+	h.takeover.deployed = h.original
+	host := &fakeProbeHost{main: h.takeover, rejectsOptions: true, refuses: []string{ssh.KeyAlgoED25519}}
+	oldConnect, oldPause := probeConnect, probePause
+	t.Cleanup(func() { probeConnect, probePause = oldConnect, oldPause })
+	probeConnect, probePause = host.connect, 0
+
+	prober, ok := session.(connector.ProbingSession)
+	if !ok {
+		t.Fatal("the SSH onboarding session must offer a host test")
+	}
+	requester := &fakeUserRequester{choice: 0}
+	info, err := prober.Probe(context.Background(), requester, make(chan connector.Progress, 64))
+	if err != nil {
+		t.Fatalf("Probe: %v", err)
+	}
+	if len(requester.asked) != 1 || len(info) == 0 {
+		t.Fatalf("asked %d times, info %v", len(requester.asked), info)
+	}
+	if h.takeover.deployed != h.original {
+		t.Fatalf("the test must leave the file as it was:\n%s", h.takeover.deployed)
+	}
+
+	newSecret, newCache, err := session.Complete(context.Background(), session.ExistingKeys(), 1, make(chan connector.Progress, 16))
+	if err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+	s := newSecret.(*secret)
+	if s.Hardening.profile() != profilePlain || !strings.HasPrefix(s.PublicKey, ssh.KeyAlgoECDSA384+" ") {
+		t.Fatalf("key %q restricted %+v, want the preferred type that logged in, on a plain line", s.PublicKey, s.Hardening)
+	}
+	if p := newCache.(*cache).LastSeen.Probe; p == nil || p.Restriction != profilePlain || p.Refused != "ed25519" {
+		t.Fatalf("probe in the cache: %+v", p)
+	}
+}
+
 // The target's server-sig-algs list decides the type of the new system key.
 func TestOnboarding_KeyTypeFollowsTheServer(t *testing.T) {
 	h := &fakeHost{original: "", sigAlgs: []string{ssh.KeyAlgoECDSA256, ssh.KeyAlgoRSASHA512}}

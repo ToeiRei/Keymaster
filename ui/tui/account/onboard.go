@@ -297,10 +297,13 @@ func (p *onboarding) newReview(target string) *form.Form[map[string]any] {
 	if len(in.Skipped) > 0 {
 		parts = append(parts, form.NewLabel(i18n.Text("onboarding.review_skipped", len(in.Skipped), strings.Join(in.Skipped, "\n"))))
 	}
-	parts = append(parts, form.Row(
-		form.NewButton(i18n.Text("onboarding.btn_back"), form.Do(form.Cancel), keys.Cancel()),
-		form.NewButton(i18n.Text("onboarding.btn_finish"), form.Do(form.Submit), keys.Save()),
-	))
+	buttons := []form.Element{form.NewButton(i18n.Text("onboarding.btn_back"), form.Do(form.Cancel), keys.Cancel())}
+	if in.CanProbe {
+		parts = append(parts, form.NewLabel(i18n.Text("onboarding.probe_hint")))
+		buttons = append(buttons, form.NewButton(i18n.Text("onboarding.btn_probe"), func(*kit.Ctx) tea.Cmd { p.probe(target); return nil }))
+	}
+	buttons = append(buttons, form.NewButton(i18n.Text("onboarding.btn_finish"), form.Do(form.Submit), keys.Save()))
+	parts = append(parts, form.Row(buttons...))
 	return form.New[map[string]any](parts...).
 		SetInitial(initial).
 		OnCancel(func(*kit.Ctx) tea.Cmd { p.dropInspection(); return nil }).
@@ -314,6 +317,33 @@ func (p *onboarding) newReview(target string) *form.Form[map[string]any] {
 			p.finish(target, selected)
 			return nil
 		})
+}
+
+// probe tests the inspected host with temporary keys; finishing then uses
+// what the test found. The client asks before the test through the run's
+// requester. The inspection stays open either way.
+func (p *onboarding) probe(target string) {
+	c := p.self
+	id := p.inspection.Id
+	var info []client.HostInfo
+	op := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) (err error) {
+		info, err = p.s.cl.ProbeOnboarding(ctx, ur, pc, id)
+		return err
+	}
+	run.OpenSingle(c, i18n.Text("account.probe.running", target), target, op, func(res run.Result) tea.Cmd {
+		switch {
+		case res.Cancelled:
+		case res.Err != nil:
+			message.Open(c, message.Error, i18n.Text("onboarding.probe_failed", res.Err), nil)
+		default:
+			lines := []string{i18n.T("onboarding.probe_done"), ""}
+			for _, i := range info {
+				lines = append(lines, i18n.T("account.form.host_info_line", i.Label, i.Value))
+			}
+			message.Open(c, message.Info, i18n.RawText(strings.Join(lines, "\n")), nil)
+		}
+		return nil
+	})
 }
 
 // finish writes the managed authorized_keys and records the account. The

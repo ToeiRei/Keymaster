@@ -155,13 +155,24 @@ func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployDa
 	currentWorks := !needsLoginCheck(authKeyType, original, connectorSecret.Hardening.line(internalPublicKey, sshInternalKeyComment))
 	plan := planProbe(algs, authKeyType, client.ServerVersion(), connectorSecret.Hardening, currentWorks)
 
+	run := probeRun{c, ctx, client, addr, connectionData.User, hostKey, original, progress, plan.logins(), 0}
+	result, err := run.carryOut(plan, userRequester)
+	if err != nil {
+		return nil, err
+	}
+	last := seen(addr, client, authKeyType).listing(algs)
+	last.Probe = result
+	return &cache{connectorCache.AuthorizedKeysHash, knownHost, last}, nil
+}
+
+// carryOut asks if the plan needs logins, runs it and returns the result.
+func (r *probeRun) carryOut(plan probePlan, userRequester connector.UserRequester) (*probeResult, error) {
 	result := &probeResult{At: now().UTC().Truncate(time.Second)}
 	if plan.logins() > 0 {
-		if !confirmProbe(userRequester, addr, client.ServerVersion(), plan.logins()) {
+		if !confirmProbe(userRequester, r.addr, r.client.ServerVersion(), plan.logins()) {
 			return nil, i18n.NewError("errors.connector.probe_cancelled")
 		}
-		run := probeRun{c, ctx, client, addr, connectionData.User, hostKey, original, progress, plan.logins(), 0}
-		if err := run.test(plan, result); err != nil {
+		if err := r.test(plan, result); err != nil {
 			return nil, err
 		}
 	} else if plan.current != nil {
@@ -171,11 +182,8 @@ func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployDa
 		result.Accepted = joinNames(append([]string{plan.known.name}, splitNames(result.Accepted)...))
 	}
 	result.NotListed = joinNames(keyTypeNames(plan.notListed))
-
-	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
-	last := seen(addr, client, authKeyType).listing(algs)
-	last.Probe = result
-	return &cache{connectorCache.AuthorizedKeysHash, knownHost, last}, nil
+	r.progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
+	return result, nil
 }
 
 // confirmProbe asks before a test that may cost failed logins.

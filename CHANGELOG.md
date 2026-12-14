@@ -60,7 +60,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   **Test host** in the account menu): finds out which key types the host
   accepts and the strongest restriction of Keymaster's key that works there,
   then puts `authorized_keys` back as it was. It asks first and names how many
-  logins may fail, since fail2ban and similar tools count them.
+  logins may fail, since fail2ban and similar tools count them. Onboarding
+  offers the same test before the account is added, and uses its result.
+- Onboarding restricts Keymaster's key as the server allows: `sftp-server`
+  on Dropbear, `plain` on TinySSH and wolfSSH, `sftp` elsewhere.
 - **Action menu** for accounts and public keys: `m` opens a numbered list
   of what fits the selection; a digit picks an entry. Several accounts can be
   checked to deploy, verify, activate or deactivate them together, or to

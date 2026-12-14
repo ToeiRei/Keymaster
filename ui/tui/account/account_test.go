@@ -157,6 +157,13 @@ func (f *fake) client() client.Client {
 			return a, nil
 		},
 		CancelOnboarding: func(id client.OnboardingId) { f.record("cancel onboarding %d", id) },
+		ProbeOnboarding: func(_ context.Context, ur client.UserRequester, _ chan<- client.ProgressAccount, id client.OnboardingId) ([]client.HostInfo, error) {
+			f.record("probe onboarding %d", id)
+			if ur.RequestChoice(i18n.RawText("Fail2ban may block you."), []fmt.Stringer{i18n.RawText("Run the test")}) != 0 {
+				return nil, errors.New("cancelled")
+			}
+			return f.hostInfo, nil
+		},
 		// like the client: install, hand the key over, then deactivate or
 		// remove the key again
 		CreateAccountTransfer: func(_ context.Context, _ client.UserRequester, _ chan<- client.ProgressAccount, _ client.AccountId, _ time.Duration, w io.Writer) error {
@@ -323,6 +330,31 @@ func TestOnboardCancelledTooLateSucceeds(t *testing.T) {
 	await(h, "is now managed by Keymaster")
 	h.Press("enter") // close the message
 	await(h, "gamma")
+}
+
+// A host that can be tested offers the test on the review page; the session
+// stays open for finishing afterwards.
+func TestOnboardOffersTheHostTest(t *testing.T) {
+	f := oneAccount()
+	f.inspection = client.HostInspection{Id: 3, CanProbe: true}
+	f.hostInfo = []client.HostInfo{{Label: i18n.RawText("Strongest key restriction that worked"), Value: i18n.RawText("plain")}}
+	h := start(t, f)
+	h.Press("a")
+	h.Press("tab")
+	h.Type("gamma")
+	h.Press("ctrl+s")
+	await(h, "Test host")
+	h.Press("tab") // back -> test host
+	h.Press("enter")
+	await(h, "Fail2ban may block you.")
+	h.Press("enter")
+	await(h, "Strongest key restriction that worked: plain")
+	h.Press("enter") // close the result
+	h.Press("ctrl+s")
+	await(h, "is now managed by Keymaster")
+	if got := f.calls(); !slices.Equal(got, []string{"inspect root@gamma:22 agent=true", "probe onboarding 3", "onboard []"}) {
+		t.Fatalf("calls %v", got)
+	}
 }
 
 func TestOnboardBackCancelsSession(t *testing.T) {
