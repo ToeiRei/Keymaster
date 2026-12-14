@@ -6,6 +6,7 @@ package logging
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -90,6 +91,26 @@ func TestFileAndConsoleAreIndependent(t *testing.T) {
 	}
 	if record["level"] != "DEBUG" || record["msg"] != "file only" || record["component"] != "test" || record["count"] != float64(2) {
 		t.Fatalf("unexpected JSON record: %v", record)
+	}
+}
+
+func TestFileOnlySkipsTheConsole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "keymaster.log")
+	var output bytes.Buffer
+	logger, _, file, err := New(&output, 3, path, "info", 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger = logger.With("component", "test")
+	logger.ErrorContext(FileOnly(context.Background()), "quiet")
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if output.Len() != 0 {
+		t.Fatalf("console shows a file-only record: %q", output.String())
+	}
+	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), `"msg":"quiet"`) {
+		t.Fatalf("file misses the record: %s, %v", data, err)
 	}
 }
 

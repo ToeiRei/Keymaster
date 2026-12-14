@@ -11,8 +11,11 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"net/url"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/internal/errcat"
@@ -47,6 +50,47 @@ func defaultLogPathFor(goos string, getenv func(string) string) string {
 	return filepath.Join(filepath.Dir(configPath), "keymaster.log")
 }
 
+// logRedacted replaces secrets in error text written to the log file.
+const logRedacted = "[REDACTED]"
+
+// errorText is err's message for the log file with the database DSN and its
+// password replaced: error messages can quote them, and log files end up in
+// bug reports. The terminal shows the message unchanged.
+func errorText(err error, dsn string) string {
+	text := err.Error()
+	for _, secret := range dsnSecrets(dsn) {
+		text = strings.ReplaceAll(text, secret, logRedacted)
+	}
+	return text
+}
+
+// dsnSecrets is dsn itself, if it holds a password, followed by the password
+// as URL (postgres://u:p@h), key=value (password=p) or MySQL (u:p@tcp(h)) DSNs
+// spell it.
+func dsnSecrets(dsn string) []string {
+	var passwords []string
+	if u, err := url.Parse(dsn); err == nil && u.User != nil {
+		if p, ok := u.User.Password(); ok {
+			passwords = append(passwords, p, url.QueryEscape(p))
+		}
+	}
+	for _, field := range strings.Fields(dsn) {
+		if k, v, ok := strings.Cut(field, "="); ok && strings.EqualFold(k, "password") {
+			passwords = append(passwords, strings.Trim(v, `'"`))
+		}
+	}
+	if at := strings.LastIndex(dsn, "@"); at > 0 && !strings.Contains(dsn, "://") {
+		if _, p, ok := strings.Cut(dsn[:at], ":"); ok {
+			passwords = append(passwords, p)
+		}
+	}
+	passwords = slices.DeleteFunc(passwords, func(p string) bool { return p == "" })
+	if len(passwords) == 0 {
+		return nil
+	}
+	return append([]string{dsn}, passwords...)
+}
+
 type loggingContextKey struct{}
 
 type loggingSession struct {
@@ -77,7 +121,7 @@ func (s *loggingSession) configure(verbosity int, path, level string, retentionD
 	}
 	logger, console, file, err := logging.New(os.Stderr, verbosity, path, level, retentionDays)
 	if err != nil && path != "" {
-		slog.Error("cannot open the log file, logging to the console only", "error_category", errcat.Of(err))
+		slog.Error("cannot open the log file, logging to the console only", "path", path, "error", err.Error(), "error_category", errcat.Of(err))
 		logger, console, file, err = logging.New(os.Stderr, verbosity, "", level, retentionDays)
 	}
 	if err != nil {

@@ -71,6 +71,21 @@ func (c *Console) report(kind string, err error) {
 	}
 }
 
+type fileOnlyKey struct{}
+
+// FileOnly marks ctx so records logged with it skip the terminal and go to
+// the log file only: for what the terminal already shows in another form.
+func FileOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, fileOnlyKey{}, true)
+}
+
+// toScreen reports whether records logged with ctx may reach the terminal.
+func (h *handler) toScreen(ctx context.Context, level slog.Level) bool {
+	fileOnly, _ := ctx.Value(fileOnlyKey{}).(bool)
+	return !fileOnly && h.console.enabled.Load() && h.screen.Enabled(ctx, level)
+}
+
+// handler sends records to the terminal and, if one is open, the log file.
 type handler struct {
 	console *Console
 	screen  slog.Handler
@@ -78,13 +93,12 @@ type handler struct {
 }
 
 func (h *handler) Enabled(ctx context.Context, level slog.Level) bool {
-	return (h.console.enabled.Load() && h.screen.Enabled(ctx, level)) ||
-		(h.file != nil && h.file.Enabled(ctx, level))
+	return h.toScreen(ctx, level) || (h.file != nil && h.file.Enabled(ctx, level))
 }
 
 func (h *handler) Handle(ctx context.Context, record slog.Record) error {
 	var screenErr, fileErr error
-	if h.console.enabled.Load() && h.screen.Enabled(ctx, record.Level) {
+	if h.toScreen(ctx, record.Level) {
 		screenErr = h.screen.Handle(ctx, record.Clone())
 	}
 	if h.file != nil && h.file.Enabled(ctx, record.Level) {

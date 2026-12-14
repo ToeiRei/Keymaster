@@ -388,8 +388,8 @@ func TestExecuteLogsTUIInitializationFailure(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "events.log")
 	configPath := filepath.Join(dir, "keymaster.yaml")
-	secret := "secret-invalid-database-type"
-	content := fmt.Sprintf("database:\n  type: %s\nlogging:\n  path: %q\n  level: info\n", secret, path)
+	badType := "no-such-database-type"
+	content := fmt.Sprintf("database:\n  type: %s\nlogging:\n  path: %q\n  level: info\n", badType, path)
 	if err := os.WriteFile(configPath, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -415,14 +415,40 @@ func TestExecuteLogsTUIInitializationFailure(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "initialize TUI client") {
 		t.Fatalf("TUI initialization error = %v", err)
 	}
+	stderr, readErr := io.ReadAll(reader)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	// cobra prints the error itself; the log record goes to the file only
+	if strings.Contains(string(stderr), "command failed") {
+		t.Errorf("terminal shows the log record: %s", stderr)
+	}
 	data, readErr := os.ReadFile(path)
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
 	if !strings.Contains(string(data), `"msg":"command failed"`) ||
 		!strings.Contains(string(data), `"error_category":"other"`) ||
-		strings.Contains(string(data), secret) {
+		!strings.Contains(string(data), "initialize TUI client") {
 		t.Fatalf("unexpected file log: %s", data)
+	}
+}
+
+func TestErrorTextRedactsDSN(t *testing.T) {
+	for _, tc := range []struct{ dsn, secret string }{
+		{"postgres://km:s3cr%21t@db.example/km", "s3cr!t"},
+		{"host=db.example user=km password='s3cret' dbname=km", "s3cret"},
+		{"km:s3cret@tcp(db.example:3306)/km", "s3cret"},
+	} {
+		err := fmt.Errorf("open %s: connection refused (password %s)", tc.dsn, tc.secret)
+		got := errorText(err, tc.dsn)
+		if strings.Contains(got, tc.secret) || strings.Contains(got, tc.dsn) || !strings.Contains(got, "connection refused") {
+			t.Errorf("errorText(%q) = %q", tc.dsn, got)
+		}
+	}
+	// a DSN without a password is no secret: a SQLite path stays readable
+	if got := errorText(errors.New("open ./keymaster.db: locked"), "./keymaster.db"); got != "open ./keymaster.db: locked" {
+		t.Errorf("errorText changed a passwordless DSN: %q", got)
 	}
 }
 

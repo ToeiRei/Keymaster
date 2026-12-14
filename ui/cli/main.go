@@ -28,6 +28,7 @@ import (
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/internal/errcat"
+	"github.com/toeirei/keymaster/v2/internal/logging"
 	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
@@ -159,8 +160,11 @@ func Execute() (err error) {
 	context.AfterFunc(ctx, stop)
 	ctx = context.WithValue(ctx, loggingContextKey{}, session)
 	err = NewRootCmd().ExecuteContext(ctx)
-	if err != nil && session.file != nil {
-		slog.Error("command failed", "error_category", errcat.Of(err))
+	if err != nil {
+		// the terminal shows the error already (cobra prints it); the file
+		// gets it with its category
+		slog.ErrorContext(logging.FileOnly(ctx), "command failed",
+			"error", errorText(err, appConfig.Database.Dsn), "error_category", errcat.Of(err))
 	}
 	return err
 }
