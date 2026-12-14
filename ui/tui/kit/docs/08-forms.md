@@ -354,7 +354,7 @@ and `Disable` are listed below the table.
 | `Parsed[T]`, `Number`       | as `Text`, plus `Allow`; `Number`: `Range`, `Step` |
 | `TextArea`                  | `Placeholder`, `Lines(min, max)`                   |
 | `Chips[T]`                  | `Placeholder`, `AddLabel`, `Edit`                  |
-| `Tags`                      | `Placeholder`, `Normalize`, `ChipStyle`            |
+| `Tags`                      | `Placeholder`, `Normalize`, `ChipStyle`, `Suggestions`, `Unmatched` |
 | `Template[T]`               | `Placeholder`, `Pad`, `PadBlank`                   |
 | `Radio[T]`, `CheckGroup[T]` | `Vertical`                                         |
 | `Choice[T]`, `Select[T]`    | `Placeholder`                                      |
@@ -362,7 +362,12 @@ and `Disable` are listed below the table.
 
 `Tags.Normalize` rewrites each entered tag or rejects it (the error shows and
 the text stays in the input); normalized chips stay sorted. `ChipStyle`
-styles each chip, e.g. in the tag's color.
+styles each chip, e.g. in the tag's color. `Suggestions` lists known tags
+below the input while the user types (prefix matches first): `↓`/`↑` pick
+one, `enter` adds the pick or else the typed text, `tab` completes to the
+pick or the first one (without suggestions `tab` moves on as usual), a click
+adds one. `Unmatched` adds a note such as "new tag" while the text matches
+no suggestion.
 
 All labels and texts are `fmt.Stringer`, resolved at render time. Labels of
 inputs are drawn above them in bold, and in the accent color while focused.

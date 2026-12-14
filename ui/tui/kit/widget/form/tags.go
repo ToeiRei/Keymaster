@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -30,6 +31,15 @@ type Tags struct {
 	disabled    bool
 	onChips     bool
 	normalize   func(string) (string, error)
+	suggestions func() []string
+	unmatched   func(string) string
+	// highlight is the suggestion ↓/↑ chose for the input text highlightFor
+	highlight    int
+	highlightFor string
+	// suggestY and suggestAt are where Render drew the suggestions, for
+	// HandleMouse: the line and each suggestion's columns
+	suggestY  int
+	suggestAt [][2]int
 }
 
 // [Tags] implements [Element]
@@ -80,6 +90,80 @@ func (t *Tags) ChipStyle(f func(st *theme.Styles, tag string) lipgloss.Style) *T
 // removing and re-adding one leaves the value as it was.
 func (t *Tags) Normalize(f func(string) (string, error)) *Tags { t.normalize = f; return t }
 
+// Suggestions are the known values the field offers while the user types:
+// those starting with the input first, then those containing it. ↓/↑ pick
+// one, enter adds it, tab completes the input to it; enter without a pick
+// adds the text as typed.
+func (t *Tags) Suggestions(f func() []string) *Tags { t.suggestions = f; return t }
+
+// Unmatched is the note the suggestion line ends with while the typed text
+// is none of the suggestions, e.g. "new tag"; "" shows none. It gets the
+// text in lower case.
+func (t *Tags) Unmatched(f func(typed string) string) *Tags { t.unmatched = f; return t }
+
+// typed is the input text as suggestions are matched against it.
+func (t *Tags) typed() string { return strings.ToLower(strings.TrimSpace(t.input.Value())) }
+
+// matches are the suggestions for the input: none on the chips or with an
+// empty input.
+func (t *Tags) matches() []string {
+	if t.suggestions == nil || t.onChips || t.typed() == "" {
+		return nil
+	}
+	return matchTags(t.suggestions(), t.typed(), t.chips.Items)
+}
+
+// matchTags returns the candidates starting with typed, then those
+// containing it, each sorted, without typed itself and those in chosen.
+func matchTags(candidates []string, typed string, chosen []string) []string {
+	var prefix, inside []string
+	for _, s := range candidates {
+		switch {
+		case s == typed || slices.Contains(chosen, s):
+		case strings.HasPrefix(s, typed):
+			prefix = append(prefix, s)
+		case strings.Contains(s, typed):
+			inside = append(inside, s)
+		}
+	}
+	slices.Sort(prefix)
+	slices.Sort(inside)
+	return slices.Compact(append(prefix, inside...))
+}
+
+// highlighted is the index of the suggestion picked with ↓/↑, or -1.
+func (t *Tags) highlighted(matches []string) int {
+	if t.highlightFor != t.input.Value() || t.highlight >= len(matches) {
+		return -1
+	}
+	return t.highlight
+}
+
+// moveHighlight picks the next (d=1) or previous (d=-1) suggestion; past
+// the first one nothing is picked.
+func (t *Tags) moveHighlight(d int) func(*kit.Ctx) tea.Cmd {
+	return func(*kit.Ctx) tea.Cmd {
+		n := len(t.matches())
+		i := t.highlighted(t.matches()) + d
+		if i < -1 {
+			i = n - 1
+		}
+		if i >= n {
+			i = n - 1
+		}
+		t.highlight, t.highlightFor = i, t.input.Value()
+		return nil
+	}
+}
+
+// complete puts the picked (else the first) suggestion into the input.
+func (t *Tags) complete(c *kit.Ctx, matches []string) tea.Cmd {
+	i := max(t.highlighted(matches), 0)
+	t.input.SetValue(matches[i])
+	t.input.CursorEnd()
+	return Changed(c)
+}
+
 func (t *Tags) Value() any     { return chipsValue(&t.chips) }
 func (t *Tags) SetValue(v any) { setChips(&t.chips, v) }
 
@@ -97,7 +181,10 @@ func (t *Tags) Focused(*kit.Ctx) {
 	}
 }
 
-func (t *Tags) Blurred(*kit.Ctx) { t.input.Blur() }
+func (t *Tags) Blurred(*kit.Ctx) {
+	t.input.Blur()
+	t.highlightFor = ""
+}
 
 func (t *Tags) toInput() {
 	t.onChips = false
@@ -123,12 +210,21 @@ func (t *Tags) NaturalWidth() int {
 	return max(t.TextWidth(), w, 24)
 }
 
-// enter adds the typed text as a chip; an empty input moves on.
+// enter adds the picked suggestion or the typed text as a chip; an empty
+// input moves on.
 func (t *Tags) enter(c *kit.Ctx) tea.Cmd {
 	text := strings.TrimSpace(t.input.Value())
 	if text == "" {
 		return Act(c, Next)
 	}
+	if matches := t.matches(); t.highlighted(matches) >= 0 {
+		text = matches[t.highlighted(matches)]
+	}
+	return t.add(c, text)
+}
+
+// add adds text as a chip and empties the input.
+func (t *Tags) add(c *kit.Ctx, text string) tea.Cmd {
 	if t.normalize != nil {
 		normalized, err := t.normalize(text)
 		t.err = err
@@ -138,6 +234,7 @@ func (t *Tags) enter(c *kit.Ctx) tea.Cmd {
 		text = normalized
 	}
 	t.input.SetValue("")
+	t.highlightFor = ""
 	if slices.Contains(t.chips.Items, text) {
 		return nil
 	}
@@ -179,6 +276,13 @@ func (t *Tags) Bindings(c *kit.Ctx) []kit.Binding {
 		nav(keys.UpArrow(), Prev, true),
 		nav(keys.DownArrow(), Next, true),
 	}
+	if len(t.matches()) > 0 {
+		// ↓/↑ go through the suggestions
+		bs = []kit.Binding{
+			{Key: keys.UpArrow(), Do: t.moveHighlight(-1), Minor: true},
+			{Key: keys.DownArrow(), Do: t.moveHighlight(1), Minor: true},
+		}
+	}
 	if t.onChips {
 		return append(bs,
 			kit.Binding{Key: keys.Remove(), Do: t.removeCursor},
@@ -206,6 +310,10 @@ func (t *Tags) inputBindings() []kit.Binding {
 }
 
 func (t *Tags) HandleKey(c *kit.Ctx, k tea.KeyPressMsg) (bool, tea.Cmd) {
+	// tab completes while there are suggestions, else it moves on
+	if matches := t.matches(); len(matches) > 0 && key.Matches(k, keys.Next()) {
+		return true, t.complete(c, matches)
+	}
 	if !edits(k, keyMapBindings(t.input.KeyMap)) {
 		return false, nil
 	}
@@ -223,6 +331,15 @@ func (t *Tags) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 func (t *Tags) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 	if !leftClick(ev) {
 		return false, nil
+	}
+	if ev.Y == t.suggestY && t.suggestAt != nil {
+		matches := t.matches()
+		for i, at := range t.suggestAt {
+			if ev.X >= at[0] && ev.X < at[1] && i < len(matches) {
+				return true, t.add(c, matches[i])
+			}
+		}
+		return true, nil
 	}
 	i, onX, tail := t.chips.Hit(ev.X-len(tagsPrompt), ev.Y-t.Top())
 	switch {
@@ -248,7 +365,62 @@ func (t *Tags) Render(c *kit.Ctx, w, h int) string {
 	t.input.Placeholder = str(t.placeholder)
 	t.input.SetWidth(max(1, min(t.inputWidth(), cw-1)))
 	view := t.chips.View(c, cw, c.Focused() && t.onChips, t.input.View())
+	t.suggestAt = nil
+	if c.Focused() {
+		if line := t.suggestLine(c.Theme(), cw); line != "" {
+			t.suggestY = t.Top() + lipgloss.Height(view)
+			view += "\n" + line
+		}
+	}
 	prompt := LookOf(c).Decor
 	indent := strings.Repeat(" ", len(tagsPrompt))
 	return t.Frame(c, w, prompt.Render(tagsPrompt)+strings.ReplaceAll(view, "\n", "\n"+indent))
+}
+
+// suggestLine is the line below the input: "tab", the suggestions that fit
+// into w, "+N" for the rest, and the Unmatched note. It records where each
+// suggestion is for HandleMouse.
+func (t *Tags) suggestLine(st *theme.Styles, w int) string {
+	matches := t.matches()
+	note := ""
+	if t.unmatched != nil && t.typed() != "" && !t.onChips && (t.suggestions == nil || !slices.Contains(t.suggestions(), t.typed())) {
+		note = t.unmatched(t.typed())
+	}
+	if len(matches) == 0 && note == "" {
+		return ""
+	}
+	var b strings.Builder
+	x := len(tagsPrompt)
+	put := func(s string, style lipgloss.Style) {
+		b.WriteString(style.Render(s))
+		x += ansi.StringWidth(s)
+	}
+	if len(matches) > 0 {
+		put("tab ", st.Muted)
+	}
+	hl := t.highlighted(matches)
+	for i, m := range matches {
+		rest := ""
+		if i < len(matches)-1 {
+			rest = fmt.Sprintf(" +%d", len(matches)-1-i)
+		}
+		if x-len(tagsPrompt)+ansi.StringWidth(m)+len(rest)+1 > w && i > 0 {
+			put(fmt.Sprintf("+%d ", len(matches)-i), st.Muted)
+			break
+		}
+		style := st.Muted
+		if i == hl {
+			style = st.Selected
+		}
+		t.suggestAt = append(t.suggestAt, [2]int{x, x + ansi.StringWidth(m)})
+		put(m, style)
+		put(" ", lipgloss.NewStyle())
+	}
+	if note != "" {
+		if len(matches) > 0 {
+			put("· ", st.Muted)
+		}
+		put(note, st.Muted.Italic(true))
+	}
+	return ansi.Truncate(b.String(), w, "…")
 }
