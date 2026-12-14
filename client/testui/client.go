@@ -170,20 +170,9 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 
 func (c *Client) GetPublicKey(ctx context.Context, id client.PublicKeyId) (client.PublicKey, error) {
 	if publicKey, ok := c.publicKeys[id]; ok {
-		return c.withAllAccounts(publicKey), nil
+		return publicKey, nil
 	}
 	return client.PublicKey{}, fmt.Errorf("public key with id %v not found", id)
-}
-
-// withAllAccounts sets AllAccounts from the rules, as bunrewrite does.
-func (c *Client) withAllAccounts(publicKey client.PublicKey) client.PublicKey {
-	publicKey.AllAccounts = false
-	for _, r := range c.rules {
-		if r.PublicKeyId == publicKey.Id && r.AllAccounts() {
-			publicKey.AllAccounts = true
-		}
-	}
-	return publicKey
 }
 
 // accessData is what client.ResolveAccess works on.
@@ -207,12 +196,12 @@ func (c *Client) GetPublicKeys(ctx context.Context, ids ...client.PublicKeyId) (
 }
 
 func (c *Client) ListPublicKeys(ctx context.Context) ([]client.PublicKey, error) {
-	return slicest.Map(slicest.MapValues(c.publicKeys), c.withAllAccounts), nil
+	return slicest.MapValues(c.publicKeys), nil
 }
 
 func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
 	access := client.ResolveAccess(c.accessData(), []client.Account{c.account(accountId)}, time.Now(), expired)
-	return slicest.Map(access[accountId], func(a client.Access) client.PublicKey { return c.withAllAccounts(a.PublicKey) }), nil
+	return slicest.Map(access[accountId], func(a client.Access) client.PublicKey { return a.PublicKey }), nil
 }
 
 func (c *Client) ListAccountAccess(ctx context.Context, accountId client.AccountId) ([]client.Access, error) {
@@ -230,7 +219,7 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 		c.publicKeys[id] = publicKey
 
 		_ = c.writeAuditLog("public_key.update", client.AuditLogDetails{{Key: "publicKey", Value: fmt.Sprintf("%#v", publicKey)}})
-		return c.withAllAccounts(publicKey), nil
+		return publicKey, nil
 	}
 	return client.PublicKey{}, fmt.Errorf("public key with id %v not found", id)
 }

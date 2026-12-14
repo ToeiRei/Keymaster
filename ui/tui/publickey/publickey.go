@@ -15,6 +15,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
@@ -24,6 +25,8 @@ import (
 
 type record struct {
 	key client.PublicKey
+	// an unexpired rule gives the key to all accounts
+	allAccounts bool
 	// rules naming the key, unexpired and all
 	activeRules, totalRules int
 	// accounts the key gives access to through rules
@@ -53,7 +56,7 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 		DeleteMany(func(ctx context.Context, ids []client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, ids...) }).
 		Multi().
 		Search().
-		Filters(crud.FlagFilter(i18n.Text("public_key.col_global"), func(r record) bool { return r.key.AllAccounts })).
+		Filters(crud.FlagFilter(i18n.Text("public_key.col_global"), func(r record) bool { return r.allAccounts })).
 		Groupings(tags.Groupings(&k.meta, func(r record) []string { return r.key.Tags })...).
 		Menu(
 			crud.Many(i18n.Text("public_key.btn_deploy"), key.Binding{}, k.runOn(deploy.Deploy)),
@@ -93,8 +96,8 @@ func (k *store) list(ctx context.Context) ([]record, error) {
 	active, reached := reach(client.AccessData{pks, rules}, accounts, now)
 	records := make([]record, len(pks))
 	for i, pk := range pks {
-		activeRules, totalRules := tags.CountRules(rules, now, func(r client.Rule) bool { return r.MatchesKey(pk) })
-		records[i] = record{pk, activeRules, totalRules, active[pk.Id], len(reached[pk.Id]), reached[pk.Id]}
+		activeRules, totalRules := ruleset.Count(rules, now, func(r client.Rule) bool { return r.MatchesKey(pk) })
+		records[i] = record{pk, ruleset.AllAccounts(rules, pk, now), activeRules, totalRules, active[pk.Id], len(reached[pk.Id]), reached[pk.Id]}
 	}
 	return records, nil
 }
@@ -134,7 +137,7 @@ func (k *store) create(ctx context.Context, d createData) (record, error) {
 				return err
 			}
 		}
-		r = record{pk, 0, 0, 0, 0, nil} // the list reloads after a change and takes only the id
+		r = record{pk, false, 0, 0, 0, 0, nil} // the list reloads after a change and takes only the id
 		return nil
 	})
 	return r, err
@@ -150,7 +153,7 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 		if err := cl.SetPublicKeyTags(ctx, id, d.Tags); err != nil {
 			return err
 		}
-		r = record{pk, 0, 0, 0, 0, nil} // the list reloads after a change and takes only the id
+		r = record{pk, false, 0, 0, 0, 0, nil} // the list reloads after a change and takes only the id
 		return nil
 	})
 	return r, err
@@ -160,7 +163,7 @@ func ratio(active, total int) string { return fmt.Sprintf("%d/%d", active, total
 
 func columns(meta *tags.Meta) []widget.Column[record] {
 	global := func(r record) string {
-		if r.key.AllAccounts {
+		if r.allAccounts {
 			return "✓"
 		}
 		return ""
@@ -168,7 +171,7 @@ func columns(meta *tags.Meta) []widget.Column[record] {
 	return []widget.Column[record]{
 		widget.TextColumn(i18n.Text("public_key.col_comment"), 0, func(r record) string { return r.key.Comment }),
 		widget.TextColumn(i18n.Text("public_key.col_description"), 0, func(r record) string { return r.key.Description }),
-		{i18n.Text("public_key.col_global"), 7, global, widget.CompareBool(func(r record) bool { return r.key.AllAccounts }), nil},
+		{i18n.Text("public_key.col_global"), 7, global, widget.CompareBool(func(r record) bool { return r.allAccounts }), nil},
 		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return widget.FormatTime(r.key.ExpiresAt) }, compareExpiry, nil},
 		widget.TextColumn(i18n.Text("public_key.col_algorithm"), 12, func(r record) string { return r.key.Algorithm }),
 		tags.Column(meta, func(r record) []string { return r.key.Tags }),

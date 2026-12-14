@@ -256,8 +256,10 @@ accounts); type to search it.
 
 Links from older versions became rules for one key and one account, with the
 same expiry, and global keys became rules for all accounts; their hosts do not
-change. `key add --global`, `key enable-global` and `key disable-global`
-still work and create or delete that rule.
+change. `key add --all-accounts` gives a new key to all accounts, and
+`key list --all-accounts yes` lists the keys a rule gives to all accounts.
+`--global`, `key enable-global` and `key disable-global` still work but are
+deprecated.
 
 ## Deployment and audit
 

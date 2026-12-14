@@ -19,6 +19,7 @@ import (
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/bunrewrite/db"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/connector"
 	_ "github.com/toeirei/keymaster/v2/connector/mock" // tests drive the client through the mock connector
 )
@@ -100,7 +101,7 @@ func TestSmokeCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePublicKey key1: %v", err)
 	}
-	if key1.AllAccounts || key1.ExpiresAt.IsZero() || key1.Data == "" {
+	if key1.ExpiresAt.IsZero() || key1.Data == "" {
 		t.Fatalf("key1 not persisted correctly: %+v", key1)
 	}
 
@@ -109,11 +110,8 @@ func TestSmokeCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePublicKey key2: %v", err)
 	}
-	if err := c.SetPublicKeyAllAccounts(ctx, key2.Id, true); err != nil {
-		t.Fatalf("SetPublicKeyAllAccounts key2: %v", err)
-	}
-	if key2, err = c.GetPublicKey(ctx, key2.Id); err != nil || !key2.AllAccounts {
-		t.Fatalf("key2 should be global: %+v", key2)
+	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyId: key2.Id}); err != nil {
+		t.Fatalf("CreateRule key2: %v", err)
 	}
 
 	// key1 for the account (direct 1:1)
@@ -161,8 +159,8 @@ func TestSmokeCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePublicKey expiredGlobal: %v", err)
 	}
-	if err := c.SetPublicKeyAllAccounts(ctx, expiredGlobal.Id, true); err != nil {
-		t.Fatalf("SetPublicKeyAllAccounts expiredGlobal: %v", err)
+	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyId: expiredGlobal.Id}); err != nil {
+		t.Fatalf("CreateRule expiredGlobal: %v", err)
 	}
 	// account now sees: linked key1 + active global key2 (expired global key3 excluded)
 	if linked, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false); err != nil || len(linked) != 2 {
@@ -210,8 +208,11 @@ func TestSmokeCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdatePublicKey: %v", err)
 	}
-	if updated.Comment != "bob2" || !updated.AllAccounts || !updated.ExpiresAt.IsZero() {
+	if updated.Comment != "bob2" || !updated.ExpiresAt.IsZero() {
 		t.Fatalf("UpdatePublicKey not applied: %+v", updated)
+	}
+	if rules, err := c.ListRules(ctx, false); err != nil || !ruleset.AllAccounts(rules, updated, time.Now()) {
+		t.Fatalf("the all-accounts rule did not stay: %+v, %v", rules, err)
 	}
 }
 

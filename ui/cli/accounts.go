@@ -16,7 +16,7 @@ import (
 // accountCmd is the root command for account management operations.
 var accountCmd = &cobra.Command{
 	Use:   "account",
-	Short: "Manage SSH accounts (list, create, update, delete, assign keys)",
+	Short: "Manage SSH accounts (list, create, update, delete, tag)",
 	Long: `The 'account' command group provides full account management capabilities:
   - List all accounts with status and assignment info
   - View detailed account information

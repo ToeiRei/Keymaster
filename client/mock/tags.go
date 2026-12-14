@@ -13,20 +13,6 @@ import (
 
 // --- Tags & Rules ---
 
-func (m *Client) SetPublicKeyAllAccounts(ctx context.Context, id client.PublicKeyId, on bool) error {
-	if m.Pre != nil {
-		if err := m.Pre("SetPublicKeyAllAccounts", map[string]any{"ctx": ctx, "id": id, "on": on}); err != nil {
-			return err
-		}
-	}
-	if m.Overwrites.SetPublicKeyAllAccounts != nil {
-		return m.Overwrites.SetPublicKeyAllAccounts(ctx, id, on)
-	} else if m.BaseClient != nil {
-		return m.BaseClient.SetPublicKeyAllAccounts(ctx, id, on)
-	}
-	panic("Client.SetPublicKeyAllAccounts not implemented")
-}
-
 func (m *Client) SetPublicKeyTags(ctx context.Context, id client.PublicKeyId, tags []string) error {
 	if m.Pre != nil {
 		if err := m.Pre("SetPublicKeyTags", map[string]any{"ctx": ctx, "id": id, "tags": tags}); err != nil {

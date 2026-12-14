@@ -248,29 +248,9 @@ func modelToClientPublicKey(publicKeyModel db.PublicKeyModel) client.PublicKey {
 	return publicKey
 }
 
-// publicKeys reads the keys ids (all with nil) ordered by comment, with their
-// tags and whether a rule gives them to all accounts.
+// publicKeys loads the keys with ids (nil = all), ordered by comment, with
+// their tags.
 func (c *Client) publicKeys(ctx context.Context, ids []int) ([]client.PublicKey, error) {
-	keys, err := c.publicKeysWithTags(ctx, ids)
-	if err != nil || len(keys) == 0 {
-		return keys, err
-	}
-	var allAccounts []int
-	allQ := c.bun.NewSelect().Model((*db.RuleModel)(nil)).Column("public_key_id").
-		Where("public_key_id IS NOT NULL").Apply(whereAllAccounts)
-	if ids != nil {
-		allQ = allQ.Where("public_key_id IN (?)", bun.List(ids))
-	}
-	if err := allQ.Scan(ctx, &allAccounts); err != nil {
-		return nil, err
-	}
-	markAllAccounts(keys, allAccounts)
-	return keys, nil
-}
-
-// publicKeysWithTags loads the keys with ids (nil = all), ordered by comment,
-// with their tags but without [client.PublicKey.AllAccounts].
-func (c *Client) publicKeysWithTags(ctx context.Context, ids []int) ([]client.PublicKey, error) {
 	if ids != nil && len(ids) == 0 {
 		return []client.PublicKey{}, nil
 	}
@@ -292,18 +272,6 @@ func (c *Client) publicKeysWithTags(ctx context.Context, ids []int) ([]client.Pu
 		keys[i].Tags = tags[m.ID]
 	}
 	return keys, nil
-}
-
-// markAllAccounts sets [client.PublicKey.AllAccounts] on the keys whose id is
-// in ids.
-func markAllAccounts(keys []client.PublicKey, ids []int) {
-	set := make(map[client.PublicKeyId]bool, len(ids))
-	for _, id := range ids {
-		set[client.PublicKeyId(id)] = true
-	}
-	for i := range keys {
-		keys[i].AllAccounts = set[keys[i].Id]
-	}
 }
 
 func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {

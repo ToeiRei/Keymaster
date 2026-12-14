@@ -44,17 +44,16 @@ type ClientOverwrites struct {
 	IsAccountDirty                func(ctx context.Context, account client.Account) (bool, error)
 
 	// --- Tags & Rules ---
-	SetPublicKeyAllAccounts func(ctx context.Context, id client.PublicKeyId, on bool) error
-	SetPublicKeyTags        func(ctx context.Context, id client.PublicKeyId, tags []string) error
-	SetAccountTags          func(ctx context.Context, id client.AccountId, tags []string) error
-	ListAccountAccess       func(ctx context.Context, accountId client.AccountId) ([]client.Access, error)
-	ListTags                func(ctx context.Context) ([]client.Tag, error)
-	UpdateTag               func(ctx context.Context, name string, color string, description string) error
-	RenameTag               func(ctx context.Context, oldName string, newName string) error
-	CreateRule              func(ctx context.Context, rule client.Rule) (client.Rule, error)
-	ListRules               func(ctx context.Context, expired bool) ([]client.Rule, error)
-	UpdateRule              func(ctx context.Context, id client.RuleId, expiresAt time.Time) (client.Rule, error)
-	DeleteRule              func(ctx context.Context, id client.RuleId) error
+	SetPublicKeyTags  func(ctx context.Context, id client.PublicKeyId, tags []string) error
+	SetAccountTags    func(ctx context.Context, id client.AccountId, tags []string) error
+	ListAccountAccess func(ctx context.Context, accountId client.AccountId) ([]client.Access, error)
+	ListTags          func(ctx context.Context) ([]client.Tag, error)
+	UpdateTag         func(ctx context.Context, name string, color string, description string) error
+	RenameTag         func(ctx context.Context, oldName string, newName string) error
+	CreateRule        func(ctx context.Context, rule client.Rule) (client.Rule, error)
+	ListRules         func(ctx context.Context, expired bool) ([]client.Rule, error)
+	UpdateRule        func(ctx context.Context, id client.RuleId, expiresAt time.Time) (client.Rule, error)
+	DeleteRule        func(ctx context.Context, id client.RuleId) error
 
 	// --- Deploy & Verify ---
 	DeployAccount  func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DeployProgressAccount, accountId client.AccountId) error

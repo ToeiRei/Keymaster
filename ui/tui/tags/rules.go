@@ -37,20 +37,6 @@ type accountSide struct {
 	tag string
 }
 
-// CountRules counts the rules that match, unexpired at now and all.
-func CountRules(rules []client.Rule, now time.Time, match func(client.Rule) bool) (int, int) {
-	active, total := 0, 0
-	for _, r := range rules {
-		if match(r) {
-			total++
-			if !client.Expired(r.ExpiresAt, now) {
-				active++
-			}
-		}
-	}
-	return active, total
-}
-
 type ruleRecord struct {
 	rule client.Rule
 	// the keys and the active accounts the rule matches now

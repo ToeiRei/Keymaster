@@ -12,12 +12,14 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
@@ -28,7 +30,7 @@ type Data struct {
 	AccountCount       int
 	ActiveAccountCount int
 	PublicKeyCount     int
-	GlobalKeyCount     int
+	AllAccountsKeys    int
 	AlgoCounts         map[string]int
 	HostsUpToDate      int
 	HostsOutdated      int
@@ -125,6 +127,10 @@ func Load(ctx context.Context, c client.Client, filter client.AuditFilter) (Data
 	if err != nil {
 		return Data{}, err
 	}
+	rules, err := c.ListRules(ctx, false)
+	if err != nil {
+		return Data{}, err
+	}
 	logs, err := client.ListFilteredAuditLogs(ctx, c, filter, 0, 25)
 	if err != nil {
 		return Data{}, err
@@ -144,9 +150,10 @@ func Load(ctx context.Context, c client.Client, filter client.AuditFilter) (Data
 			d.ActiveAccountCount++
 		}
 	}
+	now := time.Now()
 	for _, k := range publicKeys {
-		if k.AllAccounts {
-			d.GlobalKeyCount++
+		if ruleset.AllAccounts(rules, k, now) {
+			d.AllAccountsKeys++
 		}
 		d.AlgoCounts[k.Algorithm]++
 	}
@@ -169,7 +176,7 @@ func (d *Dashboard) Render(c *kit.Ctx, w, h int) string {
 
 	accounts, keysLine := pair(st.Value, st.Value, false,
 		fmt.Sprintf(i18n.T("dashboard.accounts"), data.ActiveAccountCount, data.AccountCount),
-		fmt.Sprintf(i18n.T("dashboard.public_keys"), data.PublicKeyCount, data.GlobalKeyCount))
+		fmt.Sprintf(i18n.T("dashboard.public_keys"), data.PublicKeyCount, data.AllAccountsKeys))
 	current, dirty := pair(st.Value, st.Warning, true,
 		fmt.Sprintf(i18n.T("dashboard.hosts_current_key"), data.HostsUpToDate),
 		fmt.Sprintf(i18n.T("dashboard.hosts_past_keys"), data.HostsOutdated))

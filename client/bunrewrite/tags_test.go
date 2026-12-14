@@ -23,6 +23,7 @@ import (
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/bunrewrite/db/migrations"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/connector"
 )
@@ -126,9 +127,13 @@ func TestUpgrade_GlobalKeysKeepDeployRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rules, err := c.ListRules(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, k := range keys {
-		if wantAll := k.Id >= 2 && k.Id <= 4; k.AllAccounts != wantAll {
-			t.Errorf("key %d (%s): AllAccounts = %v", k.Id, k.Comment, k.AllAccounts)
+		if wantAll := k.Id >= 2 && k.Id <= 4; ruleset.AllAccounts(rules, k, time.Now()) != wantAll {
+			t.Errorf("key %d (%s): for all accounts = %v", k.Id, k.Comment, !wantAll)
 		}
 	}
 }
@@ -327,14 +332,8 @@ func TestTagsAndRulesCRUD(t *testing.T) {
 	if err := c.UpdateTag(ctx, "nitrokey", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.SetPublicKeyAllAccounts(ctx, key.Id, true); err != nil {
+	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyId: key.Id}); err != nil {
 		t.Fatal(err)
-	}
-	if err := c.SetPublicKeyAllAccounts(ctx, key.Id, true); err != nil {
-		t.Fatal("setting it twice is no error")
-	}
-	if k, _ := c.GetPublicKey(ctx, key.Id); !k.AllAccounts {
-		t.Fatal("AllAccounts not set")
 	}
 
 	// deleting key and account removes their tags and rules
@@ -394,7 +393,7 @@ func TestExportImportTagsAndRules(t *testing.T) {
 	for _, err := range []error{
 		src.SetPublicKeyTags(ctx, key.Id, []string{"mine"}),
 		src.SetAccountTags(ctx, account.Id, []string{"os:debian"}),
-		src.SetPublicKeyAllAccounts(ctx, key.Id, true),
+		createRule(ctx, src, client.Rule{PublicKeyId: key.Id}),
 		src.UpdateTag(ctx, "mine", "green", "my keys"),
 	} {
 		if err != nil {
@@ -413,7 +412,8 @@ func TestExportImportTagsAndRules(t *testing.T) {
 	check := func(label string, dst *Client) {
 		t.Helper()
 		keys, err := dst.ListPublicKeys(ctx)
-		if err != nil || len(keys) != 1 || !slices.Equal(keys[0].Tags, []string{"mine"}) || !keys[0].AllAccounts {
+		live, _ := dst.ListRules(ctx, false)
+		if err != nil || len(keys) != 1 || !slices.Equal(keys[0].Tags, []string{"mine"}) || !ruleset.AllAccounts(live, keys[0], time.Now()) {
 			t.Fatalf("%s: keys = %+v, %v", label, keys, err)
 		}
 		accounts, err := dst.ListAccounts(ctx)
@@ -487,8 +487,15 @@ func TestExportImportTagsAndRules(t *testing.T) {
 			t.Fatalf("import pre-tags backup (full=%v): %v", wipe, err)
 		}
 		keys, err := dst.ListPublicKeys(ctx)
-		if err != nil || len(keys) != 1 || !keys[0].AllAccounts || len(keys[0].Tags) != 0 {
+		rules, _ := dst.ListRules(ctx, false)
+		if err != nil || len(keys) != 1 || !ruleset.AllAccounts(rules, keys[0], time.Now()) || len(keys[0].Tags) != 0 {
 			t.Fatalf("pre-tags backup (full=%v): keys = %+v, %v", wipe, keys, err)
 		}
 	}
+}
+
+// createRule is CreateRule for a list of errors.
+func createRule(ctx context.Context, c client.Client, r client.Rule) error {
+	_, err := c.CreateRule(ctx, r)
+	return err
 }

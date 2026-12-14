@@ -312,33 +312,3 @@ func (c *Client) DeleteRule(ctx context.Context, id client.RuleId) error {
 	_ = c.writeAuditLog("rule.delete", ruleAudit(r))
 	return nil
 }
-
-// SetPublicKeyAllAccounts implements [client.Client].
-func (c *Client) SetPublicKeyAllAccounts(ctx context.Context, id client.PublicKeyId, on bool) error {
-	if _, ok := c.publicKeys[id]; !ok {
-		return fmt.Errorf("public key with id %v not found", id)
-	}
-	var mine []client.RuleId
-	for _, rid := range slices.Sorted(maps.Keys(c.rules)) {
-		if r := c.rules[rid]; r.PublicKeyId == id && r.AllAccounts() {
-			mine = append(mine, rid)
-		}
-	}
-	switch {
-	case on && len(mine) == 0:
-		_, err := c.CreateRule(ctx, client.Rule{PublicKeyId: id})
-		return err
-	case on:
-		if slices.ContainsFunc(mine, func(rid client.RuleId) bool { return c.rules[rid].ExpiresAt.IsZero() }) {
-			return nil
-		}
-		_, err := c.UpdateRule(ctx, mine[0], time.Time{})
-		return err
-	}
-	for _, rid := range mine {
-		if err := c.DeleteRule(ctx, rid); err != nil {
-			return err
-		}
-	}
-	return nil
-}

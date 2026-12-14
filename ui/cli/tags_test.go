@@ -168,9 +168,11 @@ func TestTagAndRuleCommands(t *testing.T) {
 	r.ok(args("rule delete 1"), "Rule 1 deleted")
 
 	// the old global commands keep working, deprecated
-	r.ok(args("key enable-global 1"), "deprecated", "enabled for global deployment")
+	r.ok(args("key enable-global 1"), "deprecated", "goes to all accounts")
 	r.ok(args("key list --global yes"), "me@laptop")
+	r.ok(args("key list --all-accounts yes"), "me@laptop", "ALL_ACCOUNTS")
+	r.ok(args("key show 1"), "All accounts:  yes")
 	r.ok(args("rule list"), "key 1", "all accounts")
-	r.ok(args("key disable-global 1"), "disabled from global deployment")
+	r.ok(args("key disable-global 1"), "no longer goes to all accounts")
 	r.ok(args("rule list"), "No rules found.")
 }

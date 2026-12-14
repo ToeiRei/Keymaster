@@ -112,10 +112,9 @@ func AccessFixture(t testing.TB, cl client.Client) Fixture {
 			t.Fatal(err)
 		}
 		if s.global {
-			if err := cl.SetPublicKeyAllAccounts(ctx, k.Id, true); err != nil {
+			if _, err := cl.CreateRule(ctx, client.Rule{PublicKeyId: k.Id}); err != nil {
 				t.Fatal(err)
 			}
-			k.AllAccounts = true
 		}
 		if s.tags != nil {
 			if err := cl.SetPublicKeyTags(ctx, k.Id, s.tags); err != nil {

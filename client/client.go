@@ -47,11 +47,6 @@ type Client interface {
 	// them, in one transaction.
 	DeletePublicKeys(ctx context.Context, ids ...PublicKeyId) error
 
-	// SetPublicKeyAllAccounts gives the key to every account (on) through a
-	// rule that never expires, or deletes the key's rules for all accounts.
-	// Audited as rule changes; a no-op when nothing changes.
-	SetPublicKeyAllAccounts(ctx context.Context, id PublicKeyId, on bool) error
-
 	// SetPublicKeyTags makes tags (normalized, see NormalizeTag) the key's
 	// tags in one transaction, with one audit entry naming the added and
 	// removed tags; none when nothing changes.
@@ -227,9 +222,6 @@ type PublicKey struct {
 	ExpiresAt   time.Time
 	// Tags are sorted.
 	Tags []string
-	// AllAccounts is set while a rule gives this key (by id) to every
-	// account, expired or not; see SetPublicKeyAllAccounts.
-	AllAccounts bool
 }
 
 // String is the key's comment, its description if any, and its algorithm.

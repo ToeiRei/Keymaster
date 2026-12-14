@@ -151,10 +151,10 @@ func TestSetKeyGlobal(t *testing.T) {
 		global bool
 		want   string
 	}{
-		{true, "enabled for global deployment"},
-		{true, "enabled for global deployment"}, // a no-op, but it would lift an expired rule
-		{false, "disabled from global deployment"},
-		{false, "already non-global"},
+		{true, "goes to all accounts (rule 1)"},
+		{true, "already goes to all accounts"},
+		{false, "Rule 1 deleted"},
+		{false, "No rule gives key"},
 	}
 	for _, s := range steps {
 		var out bytes.Buffer
@@ -163,8 +163,7 @@ func TestSetKeyGlobal(t *testing.T) {
 		}
 	}
 
-	// an expired rule for all accounts still shows as global but reaches
-	// nobody: enabling again must make it reach everyone
+	// enabling again lifts an expired rule for all accounts
 	if err := setKeyGlobal(ctx, c, io.Discard, key.Id, true); err != nil {
 		t.Fatal(err)
 	}

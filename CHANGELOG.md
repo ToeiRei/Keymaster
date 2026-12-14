@@ -47,9 +47,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   **Rules** page, which picks keys and accounts from a grouped, searchable
   list with descriptions and how many keys or accounts each tag has. The lists count the rules naming each key or account.
 - **Global keys are now rules for all accounts.** Upgrading converts them
-  without changing any host. `key enable-global` and `disable-global` still
-  work but are deprecated; `--global` on `key add` stays. "Global" is
-  called "all accounts" in the TUI.
+  without changing any host. "Global" is called "all accounts" now:
+  `key add --all-accounts`, `key list --all-accounts yes|no` and an
+  ALL_ACCOUNTS column in `key list` and `account show`. `--global`,
+  `key enable-global` and `disable-global` still work but are deprecated.
 - Key counts and `account show` now include keys that reach an account
   through rules, and no longer count keys whose own expiry has passed.
 - **New TUI:** `keymaster` opens a redesigned interface: a menu beside the

@@ -164,7 +164,7 @@ func start(t *testing.T, f *fake) *kittest.Harness {
 func oneAccount() *fake {
 	return &fake{
 		accounts: []client.Account{{Id: 1, Username: "root", Host: "alpha", Port: 22, Connector: "ssh", IsActive: true}},
-		keys:     []client.PublicKey{{Id: 7, Algorithm: "ssh-ed25519", Comment: "me@host"}, {Id: 8, Comment: "ci", AllAccounts: true}},
+		keys:     []client.PublicKey{{Id: 7, Algorithm: "ssh-ed25519", Comment: "me@host"}, {Id: 8, Comment: "ci"}},
 		rules:    []client.Rule{{Id: 1, PublicKeyId: 8}, {Id: 2, PublicKeyId: 7, AccountId: 1}},
 	}
 }

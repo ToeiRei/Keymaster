@@ -64,7 +64,7 @@ func TestShowAccountKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	global, _ := c.CreatePublicKey(ctx, alg+" "+data, "global", "", time.Time{})
-	if err := c.SetPublicKeyAllAccounts(ctx, global.Id, true); err != nil {
+	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyId: global.Id}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.CreatePublicKey(ctx, alg+" "+data, "unlinked", "", time.Time{}); err != nil {

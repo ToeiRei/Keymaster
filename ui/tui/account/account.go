@@ -18,6 +18,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
@@ -123,7 +124,7 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	active, total := client.ResolveAccess(data, accounts, now, false), client.ResolveAccess(data, accounts, now, true)
 	records := make([]record, len(accounts))
 	for i, a := range accounts {
-		activeRules, totalRules := tags.CountRules(rules, now, func(r client.Rule) bool { return r.MatchesAccount(a.Id, a.Tags) })
+		activeRules, totalRules := ruleset.Count(rules, now, func(r client.Rule) bool { return r.MatchesAccount(a.Id, a.Tags) })
 		isDirty := slices.ContainsFunc(dirty, func(d client.Account) bool { return d.Id == a.Id })
 		records[i] = record{a, isDirty, activeRules, totalRules, len(active[a.Id]), len(total[a.Id])}
 	}

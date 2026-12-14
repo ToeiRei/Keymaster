@@ -13,6 +13,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 )
 
 // accountChanges holds the account fields an update changes; nil fields and an
@@ -125,9 +126,9 @@ func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier
 	if err != nil || len(access) == 0 {
 		return err
 	}
-	_, _ = fmt.Fprintln(out, "\nAssigned Keys:")
+	_, _ = fmt.Fprintln(out, "\nKeys:")
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "KEY_ID\tALGORITHM\tCOMMENT\tDESCRIPTION\tIS_GLOBAL\tEXPIRES\tVIA")
+	_, _ = fmt.Fprintln(w, "KEY_ID\tALGORITHM\tCOMMENT\tDESCRIPTION\tALL_ACCOUNTS\tEXPIRES\tVIA")
 	for _, a := range access {
 		key := a.PublicKey
 		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", key.Id, key.Algorithm, key.Comment, key.Description,
@@ -236,13 +237,8 @@ func keyRule(ctx context.Context, c client.Client, accountID client.AccountId, k
 	if err != nil {
 		return client.Rule{}, false, err
 	}
-	target := client.Rule{PublicKeyId: keyID, AccountId: accountID}
-	for _, r := range rules {
-		if r.SameTarget(target) {
-			return r, true, nil
-		}
-	}
-	return client.Rule{}, false, nil
+	r, ok := ruleset.Find(rules, client.Rule{PublicKeyId: keyID, AccountId: accountID})
+	return r, ok, nil
 }
 
 // assignKey gives a key to an account with a rule. An existing rule is

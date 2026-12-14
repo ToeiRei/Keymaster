@@ -71,7 +71,7 @@ func (f *fake) client() client.Client {
 			defer f.mu.Unlock()
 			f.record("create %s | %s", key, comment)
 			alg, data, _ := strings.Cut(key, " ")
-			k := client.PublicKey{client.PublicKeyId(len(f.keys) + 1), alg, data, comment, description, expires, nil, false}
+			k := client.PublicKey{client.PublicKeyId(len(f.keys) + 1), alg, data, comment, description, expires, nil}
 			f.keys = append(f.keys, k)
 			return k, nil
 		},
@@ -93,13 +93,7 @@ func (f *fake) client() client.Client {
 		ListRules: func(context.Context, bool) ([]client.Rule, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			rules := slices.Clone(f.rules)
-			for _, k := range f.keys {
-				if k.AllAccounts {
-					rules = append(rules, client.Rule{Id: client.RuleId(len(rules) + 1), PublicKeyId: k.Id})
-				}
-			}
-			return rules, nil
+			return slices.Clone(f.rules), nil
 		},
 		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
 	}))

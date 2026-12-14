@@ -56,11 +56,6 @@ func listRules(ctx context.Context, idb bun.IDB) ([]client.Rule, error) {
 	return rules, nil
 }
 
-// whereAllAccounts narrows a rule query to the rules for all accounts.
-func whereAllAccounts(q *bun.SelectQuery) *bun.SelectQuery {
-	return q.Where("account_id IS NULL").Where("account_tag = ''")
-}
-
 // laterExpiry returns the later of two expiries; zero never expires.
 func laterExpiry(a, b time.Time) time.Time {
 	if a.IsZero() || b.IsZero() {
@@ -191,53 +186,6 @@ func (c *Client) DeleteRule(ctx context.Context, id client.RuleId) error {
 			return err
 		}
 		return c.writeAuditLog(ctx, tx, "rule.delete", ruleAudit(rule))
-	})
-}
-
-// SetPublicKeyAllAccounts implements [client.Client].
-func (c *Client) SetPublicKeyAllAccounts(ctx context.Context, id client.PublicKeyId, on bool) error {
-	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		if exists, err := tx.NewSelect().Model((*db.PublicKeyModel)(nil)).Where("id = ?", int(id)).Exists(ctx); err != nil {
-			return err
-		} else if !exists {
-			return i18n.NewError("errors.client.public_key_not_found", id)
-		}
-		var models []db.RuleModel
-		if err := tx.NewSelect().Model(&models).Where("public_key_id = ?", int(id)).
-			Apply(whereAllAccounts).Order("id").Scan(ctx); err != nil {
-			return err
-		}
-		switch {
-		case on && len(models) == 0:
-			rule := client.Rule{PublicKeyId: id}
-			model := clientRuleToModel(rule)
-			if _, err := tx.NewInsert().Model(&model).Exec(ctx); err != nil {
-				return err
-			}
-			rule.Id = client.RuleId(model.ID)
-			return c.writeAuditLog(ctx, tx, "rule.create", ruleAudit(rule))
-		case on:
-			// a rule that may expire becomes one that does not
-			if slices.ContainsFunc(models, func(m db.RuleModel) bool { return !m.ExpiresAt.Valid }) {
-				return nil
-			}
-			rule := modelToClientRule(models[0])
-			rule.ExpiresAt = time.Time{}
-			if _, err := tx.NewUpdate().Model((*db.RuleModel)(nil)).Set("expires_at = NULL").
-				Where("id = ?", int(rule.Id)).Exec(ctx); err != nil {
-				return err
-			}
-			return c.writeAuditLog(ctx, tx, "rule.update", ruleAudit(rule))
-		}
-		for _, m := range models {
-			if _, err := tx.NewDelete().Model((*db.RuleModel)(nil)).Where("id = ?", m.ID).Exec(ctx); err != nil {
-				return err
-			}
-			if err := c.writeAuditLog(ctx, tx, "rule.delete", ruleAudit(modelToClientRule(m))); err != nil {
-				return err
-			}
-		}
-		return nil
 	})
 }
 

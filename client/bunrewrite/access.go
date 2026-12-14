@@ -28,7 +28,7 @@ func (c *Client) accessData(ctx context.Context) (client.AccessData, error) {
 }
 
 func (c *Client) loadAccessData(ctx context.Context) (client.AccessData, error) {
-	keys, err := c.publicKeysWithTags(ctx, nil)
+	keys, err := c.publicKeys(ctx, nil)
 	if err != nil {
 		return client.AccessData{}, err
 	}
@@ -36,13 +36,6 @@ func (c *Client) loadAccessData(ctx context.Context) (client.AccessData, error) 
 	if err != nil {
 		return client.AccessData{}, err
 	}
-	var allAccounts []int
-	for _, r := range rules {
-		if r.AllAccounts() && r.PublicKeyId != 0 {
-			allAccounts = append(allAccounts, int(r.PublicKeyId))
-		}
-	}
-	markAllAccounts(keys, allAccounts)
 	return client.AccessData{keys, rules}, nil
 }
 
