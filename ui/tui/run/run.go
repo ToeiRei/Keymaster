@@ -223,13 +223,9 @@ func OpenSingle(c *kit.Ctx, title fmt.Stringer, name string, op Single, onDone f
 func newRun(title fmt.Stringer, op Operation, targets []target) *Run {
 	r := &Run{title: title, targets: targets, op: op, bar: widget.NewProgressBar()}
 	r.bar.MaxWidth = 0
-	nameW := lipgloss.Width(i18n.T("run.col_account"))
-	for _, t := range targets {
-		nameW = max(nameW, lipgloss.Width(t.name))
-	}
 	r.table = widget.NewTable(
-		widget.Column[target]{i18n.Text("run.col_account"), layout.Fixed(min(nameW, runWidth/2) + 1), func(t target) string { return t.name }, nil, nil},
-		widget.Column[target]{i18n.Text("run.col_status"), layout.Flex(1), r.status, nil, nil},
+		widget.Column[target]{i18n.Text("run.col_account"), layout.Fit().Shrink(), func(t target) string { return t.name }, nil, nil},
+		widget.Column[target]{i18n.Text("run.col_status"), layout.Fixed(runWidth / 2).Grow(1).Shrink(), r.status, nil, nil},
 	).ID(func(t target) string { return fmt.Sprint(t.id) }).OnActivate(r.details).ActivateKey(keys.Details())
 	r.table.SetItems(targets)
 	r.running = widget.NewButtons(widget.Button{

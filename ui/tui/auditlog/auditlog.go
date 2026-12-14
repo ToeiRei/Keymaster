@@ -186,10 +186,10 @@ func (s *store) applyOlder(gen int, o olderLoad) bool {
 
 func columns() []widget.Column[record] {
 	return []widget.Column[record]{
-		{i18n.Text("auditlog.col_time"), layout.Fixed(16), func(r record) string { return r.entry.Timestamp.Local().Format("2006-01-02 15:04") },
+		{i18n.Text("auditlog.col_time"), layout.Fit(), func(r record) string { return r.entry.Timestamp.Local().Format("2006-01-02 15:04") },
 			func(a, b record) int { return a.entry.Timestamp.Compare(b.entry.Timestamp) }, nil},
-		widget.TextColumn(i18n.Text("auditlog.col_user"), layout.Fixed(14), func(r record) string { return r.entry.Metadata.Hostuser }),
-		widget.TextColumn(i18n.Text("auditlog.col_action"), layout.Flex(1), func(r record) string { return i18n.TAuditAction(r.entry.Action) }),
-		widget.TextColumn(i18n.Text("auditlog.col_details"), layout.Flex(1), func(r record) string { return r.details }),
+		widget.TextColumn(i18n.Text("auditlog.col_user"), layout.Fit().Shrink(), func(r record) string { return r.entry.Metadata.Hostuser }),
+		widget.TextColumn(i18n.Text("auditlog.col_action"), widget.AutoWidth(), func(r record) string { return i18n.TAuditAction(r.entry.Action) }),
+		widget.TextColumn(i18n.Text("auditlog.col_details"), widget.AutoWidth(), func(r record) string { return r.details }),
 	}
 }

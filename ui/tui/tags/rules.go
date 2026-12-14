@@ -172,15 +172,15 @@ func (s *ruleStore) accountText(r client.Rule) string {
 
 func (s *ruleStore) columns() []widget.Column[ruleRecord] {
 	return []widget.Column[ruleRecord]{
-		{i18n.Text("rules.col_id"), layout.Fixed(5), func(r ruleRecord) string { return fmt.Sprint(r.rule.Id) },
+		{i18n.Text("rules.col_id"), layout.Fit(), func(r ruleRecord) string { return fmt.Sprint(r.rule.Id) },
 			widget.CompareBy(func(r ruleRecord) client.RuleId { return r.rule.Id }), nil},
-		cellColumn(widget.TextColumn(i18n.Text("rules.col_keys"), layout.Flex(1), func(r ruleRecord) string { return s.keyText(r.rule) }),
+		cellColumn(widget.TextColumn(i18n.Text("rules.col_keys"), widget.AutoWidth(), func(r ruleRecord) string { return s.keyText(r.rule) }),
 			func(st *theme.Styles, r ruleRecord) string { return s.keyCell(st, keyOf(r.rule)) }),
-		cellColumn(widget.TextColumn(i18n.Text("rules.col_accounts"), layout.Flex(1), func(r ruleRecord) string { return s.accountText(r.rule) }),
+		cellColumn(widget.TextColumn(i18n.Text("rules.col_accounts"), widget.AutoWidth(), func(r ruleRecord) string { return s.accountText(r.rule) }),
 			func(st *theme.Styles, r ruleRecord) string { return s.accountCell(st, accountOf(r.rule)) }),
 		widget.CountColumn(i18n.Text("rules.col_matched_keys"), func(r ruleRecord) int { return r.keys }),
 		widget.CountColumn(i18n.Text("rules.col_matched_accounts"), func(r ruleRecord) int { return r.accounts }),
-		widget.TextColumn(i18n.Text("rules.col_expires_at"), layout.Fixed(17), func(r ruleRecord) string { return widget.FormatTime(r.rule.ExpiresAt) }),
+		widget.TextColumn(i18n.Text("rules.col_expires_at"), layout.Fit(), func(r ruleRecord) string { return widget.FormatTime(r.rule.ExpiresAt) }),
 	}
 }
 

@@ -82,7 +82,7 @@ func newDemoGroups() *demoGroups {
 		Groups(byEnv, byRole)
 
 	t := widget.NewTable(
-		widget.Column[demoHost]{Title: i18n.RawText("Host"), Size: layout.Fixed(10), Value: func(h demoHost) string { return h.name }, Compare: widget.CompareText(func(h demoHost) string { return h.name })},
+		widget.Column[demoHost]{Title: i18n.RawText("Host"), Size: layout.Fit().Shrink(), Value: func(h demoHost) string { return h.name }, Compare: widget.CompareText(func(h demoHost) string { return h.name })},
 		widget.Column[demoHost]{Title: i18n.RawText("Roles"), Value: func(h demoHost) string { return strings.Join(h.roles, ", ") }},
 	).Multi(true).OnActivate(show).Groups(byEnv, byRole)
 	t.SetItems(demoHosts)
