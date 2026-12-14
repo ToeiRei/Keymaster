@@ -420,3 +420,22 @@ func TestAddLaterWithOwnLoginKey(t *testing.T) {
 		t.Fatalf("wrong confirmation:\n%s", s)
 	}
 }
+
+func TestNarrowListKeepsTheHost(t *testing.T) {
+	f := &fake{accounts: []client.Account{
+		{Id: 1, Username: "deployment-user", Host: "2001:db8:1234:5678::abcd", Port: 22, Connector: "ssh", IsActive: true,
+			Description: "a rather long description of what this host does"},
+		{Id: 2, Username: "root", Host: "192.168.100.200", Port: 2222, Connector: "ssh"},
+	}}
+	h := start(t, f)
+	h.Send(tea.WindowSizeMsg{Width: 80, Height: 30})
+	s := screen(h)
+	for _, host := range []string{"2001:db8:1234:5678::abcd", "192.168.100.200"} {
+		if !strings.Contains(s, host) {
+			t.Errorf("host %s cut:\n%s", host, s)
+		}
+	}
+	if strings.Contains(s, "what this host does") {
+		t.Errorf("the description should give way:\n%s", s)
+	}
+}

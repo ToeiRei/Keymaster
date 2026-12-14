@@ -163,7 +163,8 @@ func columns(meta *tags.Meta) []widget.Column[record] {
 	}
 	return []widget.Column[record]{
 		widget.TextColumn(i18n.Text("account.col_username"), widget.AutoWidth(), func(r record) string { return r.account.Username }),
-		widget.TextColumn(i18n.Text("account.col_host"), widget.AutoWidth(), func(r record) string { return r.account.Host }),
+		// the host identifies the account: never cut it
+		widget.TextColumn(i18n.Text("account.col_host"), layout.Fit(), func(r record) string { return r.account.Host }),
 		{i18n.Text("account.col_port"), layout.Fit(), func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port }), nil},
 		widget.TextColumn(i18n.Text("account.col_description"), widget.AutoWidth(), func(r record) string { return r.account.Description }),
 		widget.TextColumn(i18n.Text("account.col_connector"), layout.Fit().Shrink(), func(r record) string { return r.account.Connector }),
