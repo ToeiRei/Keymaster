@@ -31,12 +31,7 @@ func (km *Keymaster) bootstrapCredentials() *client.BootstrapCredentials {
 // succeed. The account's description is what Onboard stores.
 func (km *Keymaster) Inspect(a AccountSpec) *Inspection {
 	km.t.Helper()
-	i := km.inspect(a, km.bootstrapCredentials())
-	i.checked = true
-	if i.err != nil {
-		km.fatalf("%s failed:\n%s", i.what, describeError(i.err))
-	}
-	return i
+	return km.InspectWith(a, km.bootstrapCredentials())
 }
 
 // InspectWith is [Keymaster.Inspect] with the given credentials.
@@ -64,6 +59,15 @@ func (km *Keymaster) inspect(a AccountSpec, credentials *client.BootstrapCredent
 
 // Progress is what the inspection reported.
 func (i *Inspection) Progress() *ProgressLog { return i.log }
+
+// As is the inspection onboarded as account instead, for a second attempt
+// after one that failed, such as with a bad tag. account must be on the same
+// target.
+func (i *Inspection) As(account AccountSpec) *Inspection {
+	as := *i
+	as.account = account
+	return &as
+}
 
 // ShouldFind checks the inspection found exactly keys, as the target holds
 // them.

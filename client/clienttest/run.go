@@ -110,11 +110,6 @@ func open(t testing.TB, engine Engine, sc *scene) *Keymaster {
 	if err != nil {
 		t.Fatalf("open %s client: %v", engine, err)
 	}
-	t.Cleanup(func() {
-		if err := c.Close(context.Background()); err != nil {
-			t.Errorf("close %s client: %v", engine, err)
-		}
-	})
 	km := &Keymaster{
 		t:      t,
 		ctx:    stub.WithWorld(context.Background(), sc.world),
@@ -128,6 +123,13 @@ func open(t testing.TB, engine Engine, sc *scene) *Keymaster {
 		mark: Mark{calls: len(sc.world.Calls())},
 	}
 	km.answers = &Answers{km: km}
+	t.Cleanup(func() {
+		closing := *km
+		closing.ctx = context.Background()
+		if err := closing.call().Close(); err != nil {
+			t.Errorf("close %s client: %v", engine, err)
+		}
+	})
 	t.Cleanup(km.checkInvariants)
 	return km
 }

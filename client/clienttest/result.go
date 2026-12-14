@@ -206,6 +206,20 @@ func (r *Outcome) ShouldFailFor(a AccountSpec, want any) {
 	}
 }
 
+// failure is the error of the call, or of the first account it failed for.
+func (r *Outcome) failure() error {
+	r.checked = true
+	if r.err != nil {
+		return r.err
+	}
+	for _, id := range r.accountIds {
+		if last, _ := r.log.last(id); last.Err != nil {
+			return fmt.Errorf("%s: %w", r.km.accountName(id), last.Err)
+		}
+	}
+	return nil
+}
+
 // must fails the test unless the run succeeded.
 func (r *Outcome) must() *Outcome {
 	r.km.t.Helper()

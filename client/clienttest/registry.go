@@ -4,8 +4,10 @@
 package clienttest
 
 import (
+	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"sync"
 
 	"github.com/toeirei/keymaster/v2/client"
@@ -24,6 +26,8 @@ type registry struct {
 	accountAliases map[client.AccountId]string
 	rules          map[string]client.RuleId
 	ruleNames      map[client.RuleId]string
+	// past are ids an alias had before its current one, newest last
+	past map[string][]int
 }
 
 func newRegistry() *registry {
@@ -34,32 +38,62 @@ func newRegistry() *registry {
 		accountAliases: map[client.AccountId]string{},
 		rules:          map[string]client.RuleId{},
 		ruleNames:      map[client.RuleId]string{},
+		past:           map[string][]int{},
+	}
+}
+
+// remember keeps the id an alias had before it changes to id.
+func (r *registry) remember(name string, old, id int, had bool) {
+	if had && old != id {
+		r.past[name] = append(r.past[name], old)
 	}
 }
 
 func (r *registry) addKey(alias string, id client.PublicKeyId) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	old, had := r.keys[alias]
+	r.remember("key "+alias, int(old), int(id), had)
 	r.keys[alias], r.keyAliases[id] = id, alias
 }
 
 func (r *registry) addAccount(alias string, id client.AccountId) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	old, had := r.accounts[alias]
+	r.remember("account "+alias, int(old), int(id), had)
 	r.accounts[alias], r.accountAliases[id] = id, alias
 }
 
-func (r *registry) addRule(spec RuleSpec, id client.RuleId) {
+func (r *registry) addRule(spec RuleSpec, id client.RuleId) { r.addRuleNamed(spec.name(), id) }
+
+func (r *registry) addRuleNamed(name string, id client.RuleId) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.rules[spec.name()], r.ruleNames[id] = id, spec.name()
+	old, had := r.rules[name]
+	r.remember("rule "+name, int(old), int(id), had)
+	r.rules[name], r.ruleNames[id] = id, name
 }
 
-// lookupRule is the id of the rule for the keys and accounts of spec, if it
-// exists.
+// seeRules registers every rule there is, so the ids of rules the client
+// made itself (onboarding, imports) stay nameable after they are gone.
+func (km *Keymaster) seeRules() {
+	km.t.Helper()
+	rules, err := km.lookups().ListRules(true)
+	if err != nil {
+		km.fatalf("list rules:\n%s", describeError(err))
+	}
+	for _, r := range rules {
+		km.reg.addRuleNamed(km.nameOfRule(r), r.Id)
+	}
+}
+
+// lookupRule is the rule for the keys and accounts of spec, if it exists.
 func (km *Keymaster) lookupRule(spec RuleSpec) (client.Rule, bool) {
+	km.t.Helper()
+	spec.mustBeNormalized(km)
 	want := spec.rule(km)
-	rules, err := km.call().ListRules(true)
+	rules, err := km.lookups().ListRules(true)
 	if err != nil {
 		km.fatalf("list rules to find %s: %v", spec.name(), err)
 	}
@@ -72,46 +106,47 @@ func (km *Keymaster) lookupRule(spec RuleSpec) (client.Rule, bool) {
 	return client.Rule{}, false
 }
 
-// ruleId is the id of the rule of spec, which must exist.
-func (km *Keymaster) ruleId(spec RuleSpec) client.RuleId {
-	km.t.Helper()
-	r, ok := km.lookupRule(spec)
-	if !ok {
-		km.fatalf("rule %s does not exist", spec.name())
-	}
-	return r.Id
-}
-
-// ruleIdOrMissing is the id of the rule of spec, or of one gone or that never
-// existed: the last one the registry saw, or one that does not exist.
+// ruleIdOrMissing is the id of the rule of spec, or of one gone: the last id
+// the registry saw for it, unless a rule of other sides holds that id now
+// (a tag was renamed), or one that does not exist.
 func (km *Keymaster) ruleIdOrMissing(spec RuleSpec) client.RuleId {
+	km.t.Helper()
 	if r, ok := km.lookupRule(spec); ok {
 		return r.Id
 	}
 	km.reg.mu.Lock()
-	defer km.reg.mu.Unlock()
-	if id, ok := km.reg.rules[spec.name()]; ok {
+	id, ok := km.reg.rules[spec.name()]
+	km.reg.mu.Unlock()
+	if ok && !km.ruleExists(id) {
 		return id
 	}
 	return missingId
 }
 
-// ruleName names a rule id in messages: by the rule, while it exists or was
-// seen.
-func (km *Keymaster) ruleName(id client.RuleId) string {
-	km.reg.mu.Lock()
-	name, ok := km.reg.ruleNames[id]
-	km.reg.mu.Unlock()
-	if ok {
-		return name
+func (km *Keymaster) ruleExists(id client.RuleId) bool {
+	km.t.Helper()
+	rules, err := km.lookups().ListRules(true)
+	if err != nil {
+		km.fatalf("list rules:\n%s", describeError(err))
 	}
-	rules, err := km.call().ListRules(true)
-	if err == nil {
+	return slices.ContainsFunc(rules, func(r client.Rule) bool { return r.Id == id })
+}
+
+// ruleName names a rule id in messages: by its sides now, or the last ones
+// the registry saw once it is gone.
+func (km *Keymaster) ruleName(id client.RuleId) string {
+	if rules, err := km.lookups().ListRules(true); err == nil {
 		for _, r := range rules {
 			if r.Id == id {
 				return km.nameOfRule(r)
 			}
 		}
+	}
+	km.reg.mu.Lock()
+	name, ok := km.reg.ruleNames[id]
+	km.reg.mu.Unlock()
+	if ok {
+		return name
 	}
 	return fmt.Sprintf("rule#%d", id)
 }
@@ -134,15 +169,26 @@ func (km *Keymaster) nameOfRule(r client.Rule) string {
 	return keys + " -> " + accounts
 }
 
-// lookupKey is the id of k, if it exists.
+// lookups are calls for the harness's own bookkeeping, which a cancelled
+// context must not stop.
+func (km *Keymaster) lookups() calls {
+	quiet := *km
+	quiet.ctx = context.WithoutCancel(km.ctx)
+	return quiet.call()
+}
+
+// lookupKey is the id of k, if it exists. A remembered id counts only while
+// it still holds k's material.
 func (km *Keymaster) lookupKey(k KeySpec) (client.PublicKeyId, bool) {
 	km.reg.mu.Lock()
 	id, ok := km.reg.keys[k.alias]
 	km.reg.mu.Unlock()
 	if ok {
-		return id, true
+		if key, err := km.lookups().GetPublicKey(id); err == nil && key.Data == k.Data() {
+			return id, true
+		}
 	}
-	keys, err := km.call().ListPublicKeys()
+	keys, err := km.lookups().ListPublicKeys()
 	if err != nil {
 		km.fatalf("list keys to find %s: %v", k, err)
 	}
@@ -168,31 +214,57 @@ func (km *Keymaster) keyId(k KeySpec) client.PublicKeyId {
 // missingId is the id of what was never created.
 const missingId = 1 << 30
 
-// keyIdOrMissing is the id of k, or one that does not exist.
+// keyIdOrMissing is the id of k, or of k gone: the last id the registry saw,
+// or one that does not exist.
 func (km *Keymaster) keyIdOrMissing(k KeySpec) client.PublicKeyId {
 	if id, ok := km.lookupKey(k); ok {
 		return id
 	}
-	return missingId
-}
-
-// accountIdOrMissing is the id of a, or one that does not exist.
-func (km *Keymaster) accountIdOrMissing(a AccountSpec) client.AccountId {
-	if id, ok := km.lookupAccount(a); ok {
+	km.reg.mu.Lock()
+	defer km.reg.mu.Unlock()
+	if id, ok := km.reg.keys[k.alias]; ok {
 		return id
 	}
 	return missingId
 }
 
-// lookupAccount is the id of a, if it exists.
+// accountIdOrMissing is [Keymaster.keyIdOrMissing] for accounts.
+func (km *Keymaster) accountIdOrMissing(a AccountSpec) client.AccountId {
+	if id, ok := km.lookupAccount(a); ok {
+		return id
+	}
+	km.reg.mu.Lock()
+	defer km.reg.mu.Unlock()
+	if id, ok := km.reg.accounts[a.alias]; ok {
+		return id
+	}
+	return missingId
+}
+
+// pastId is the id a spec's alias had before its current one, for audit
+// entries written before it was deleted and created again, or merged away.
+func (km *Keymaster) pastId(name string) (int, bool) {
+	km.reg.mu.Lock()
+	defer km.reg.mu.Unlock()
+	past := km.reg.past[name]
+	if len(past) == 0 {
+		return 0, false
+	}
+	return past[len(past)-1], true
+}
+
+// lookupAccount is the id of a, if it exists. A remembered id counts while
+// its account exists: the alias is the identity, so updates may move it.
 func (km *Keymaster) lookupAccount(a AccountSpec) (client.AccountId, bool) {
 	km.reg.mu.Lock()
 	id, ok := km.reg.accounts[a.alias]
 	km.reg.mu.Unlock()
 	if ok {
-		return id, true
+		if _, err := km.lookups().GetAccount(id); err == nil {
+			return id, true
+		}
 	}
-	accounts, err := km.call().ListAccounts()
+	accounts, err := km.lookups().ListAccounts()
 	if err != nil {
 		km.fatalf("list accounts to find %s: %v", a, err)
 	}
@@ -232,7 +304,7 @@ func (km *Keymaster) keyName(id client.PublicKeyId) string {
 	if ok {
 		return alias
 	}
-	if key, err := km.call().GetPublicKey(id); err == nil {
+	if key, err := km.lookups().GetPublicKey(id); err == nil {
 		return nameOfKey(key)
 	}
 	return fmt.Sprintf("key#%d", id)
@@ -246,7 +318,7 @@ func (km *Keymaster) accountName(id client.AccountId) string {
 	if ok {
 		return alias
 	}
-	if account, err := km.call().GetAccount(id); err == nil {
+	if account, err := km.lookups().GetAccount(id); err == nil {
 		return km.nameOfAccount(account)
 	}
 	return fmt.Sprintf("account#%d", id)
@@ -256,7 +328,7 @@ func (km *Keymaster) accountName(id client.AccountId) string {
 func (r *registry) save() *registry {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return &registry{sync.Mutex{}, maps.Clone(r.keys), maps.Clone(r.accounts), maps.Clone(r.keyAliases), maps.Clone(r.accountAliases), maps.Clone(r.rules), maps.Clone(r.ruleNames)}
+	return &registry{sync.Mutex{}, maps.Clone(r.keys), maps.Clone(r.accounts), maps.Clone(r.keyAliases), maps.Clone(r.accountAliases), maps.Clone(r.rules), maps.Clone(r.ruleNames), maps.Clone(r.past)}
 }
 
 // restore puts back the aliases of saved, as after a rollback.
@@ -264,7 +336,7 @@ func (r *registry) restore(saved *registry) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.keys, r.accounts, r.keyAliases, r.accountAliases = saved.keys, saved.accounts, saved.keyAliases, saved.accountAliases
-	r.rules, r.ruleNames = saved.rules, saved.ruleNames
+	r.rules, r.ruleNames, r.past = saved.rules, saved.ruleNames, saved.past
 }
 
 // forget drops every alias, as an import may have given their ids to other
@@ -278,6 +350,7 @@ func (r *registry) forget() {
 	clear(r.accountAliases)
 	clear(r.rules)
 	clear(r.ruleNames)
+	clear(r.past)
 }
 
 // nameOfKey names a key read from the client by its material.

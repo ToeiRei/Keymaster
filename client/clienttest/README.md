@@ -65,9 +65,11 @@ factory that opens the client under test (see `client/bunrewrite/main_test.go`).
 `Run` runs the scenario as a parallel subtest per engine, named `sqlite`,
 `postgres` and `mysql`. Every scenario follows three steps:
 
-1. **Given:** declare the world with `km.Given(...)`. Afterwards the audit log
-   and the targets count as empty: expectations only see what the scenario
-   does next.
+1. **Given:** declare the world with `km.Given(...)`: specs, and the facts
+   `Deployed(accounts...)` and `Verified(accounts...)`. Afterwards the audit
+   log and the targets count as empty: expectations only see what the
+   scenario does next. `km.Mark()` takes such a mark at any later step, for
+   `km.Audit().Since(mark)`.
 2. **Act:** call an action. It must succeed unless it is called through
    `km.Try()`.
 3. **Check:** call `Should…` expectations. They compare against what the
@@ -134,11 +136,19 @@ Specs are immutable values. Every modifier returns a changed copy.
 - **Calls on several accounts report per account:** check them with
   `ShouldSucceedFor(...)` and `ShouldFailFor(a, want)`.
 - **`km.Update(spec)` writes the whole intent:** a key or an account with its
-  tags, a rule's expiry, a tag's metadata. Unchanged tags write no audit entry.
+  tags and whether it is active, a rule's expiry, a tag's metadata. Unchanged
+  tags write no audit entry.
+- **`km.Try().Create(facts...)` creates in one transaction**, so a failure,
+  such as a bad tag, leaves nothing behind. With `Deployed` or `Verified`
+  among the facts there is no transaction.
+- **A second onboarding attempt** after a failed one takes the same inspection
+  as another spec of the same target: `km.Onboard(inspection.As(web.Tagged("web")), keys...)`.
 - **`km.Another()` and `km.AnotherOn(engine)`** open a fresh database that
   reaches the same targets, for backups.
 - **`km.Cancelled()`** is `km` with a cancelled context.
-- **Export options:** `WithAudit()`, `AuditMax(n)` and `AuditSince(t)`. To build
+- **Export options:** `WithAudit()`, `AuditMax(n)` and `AuditSince(t)`.
+  `km.Try().Export(...)` returns the snapshot and its result. After a full
+  import that brings an audit log, `km.Audit()` starts at the import. To build
   snapshots an older or foreign version would write, edit them with
   `s.WithVersion(n)`, `.WithMigration(id)`, `.WithoutKeyField(f)`, or with
   `.Edited(fn)` on the JSON document.
@@ -151,7 +161,7 @@ Specs are immutable values. Every modifier returns a changed copy.
 |---|---|
 | `.Down()` / `.Up()` | every call fails with `stub.ErrDown` |
 | `.FailNext(stub.OpDeploy, err)` | the next deploy fails with `err`; failures queue up |
-| `.ChangedByHand(keys...)` | the host drifts; verify reports it as out of sync |
+| `.ChangedByHand(keys...)` | the host drifts; verify reports it as out of sync. Keys are `KeyRef`s, as for `ShouldHaveReceived` |
 | `.Authorizes(keys...)`, `.Unrepresentable(lines...)` | what onboarding finds |
 | `.Asks("question", "yes", "no")` | the next call asks the user; script the answer with `km.Answering(Choose(0))` or `Abort()` |
 | `.During(stub.OpRotate, fn)` | runs `fn` after the call took effect, before it returns to the client. `fn` may run on a goroutine of the client, where a test must not stop: use `Try()` forms there, not the actions that must succeed |
@@ -166,7 +176,7 @@ generation it logged in with, and decommissioning removes all generations.
 | Area | Expectations |
 |---|---|
 | Records | `km.ShouldHave(specs...)` checks every declared attribute of keys and accounts (tags included), both as `Get*` and as the list endpoints return it, of rules (expiry) through `ListRules`, and of tags (metadata, `.Used` counts) through `ListTags`; `km.ShouldNotHave(specs...)` |
-| Lists | `km.Keys()`, `.Accounts()`, `.KeysFor(a)`, `.AccountsFor(k)`, `.DirtyAccounts()`, `.Rules()`, each with `.IncludingExpired()` where the client offers it, then `.ShouldBe(...)` (any order), `.ShouldBeInOrder(...)` or `.ShouldBeEmpty()`; `km.Tags().ShouldBe(tags...)` by name |
+| Lists | `km.Keys()`, `.Accounts()`, `.DirtyAccounts()`, `.KeysFor(a)`, `.AccountsFor(k)`, then `.ShouldBe(...)` (any order), `.ShouldBeInOrder(...)` or `.ShouldBeEmpty()`; `.KeysFor` and `.AccountsFor` take `.IncludingExpired()` (the others refuse it: the client has nothing to leave out). `km.Rules()` (with `.IncludingExpired()`) and `km.Tags()` (by name) have `.ShouldBe` and `.ShouldBeEmpty` |
 | Access | `km.AccessOf(a).ShouldBe(Access(alice).Until(t).Via(rules...))`, every value declared |
 | Dirty state | `km.ShouldBeDirty(...)` / `ShouldBeClean(...)` ask both `IsAccountDirty` and `ListAccountsDirty`; pass an account declared `.Inactive()` to expect it off the list |
 | Targets | `.ShouldHaveReceived(keys...)` checks the last deploy or onboarding: comments, `ForAllAccounts` and expiries as declared; also `.ShouldHaveSerial(n)`, `.ShouldAcceptSystemKeys(gens...)`, `.ShouldHaveSeen(ops...)`, `.ShouldNotHaveBeenContacted()`, `.ShouldAuthorize(keys...)` (what the host holds now), `.ShouldHoldTransferKeys(n)`, and `.LastCall(op)` with `.ShouldUseGeneration(n)`, `.ShouldAskForKeyType(t)`, `.ShouldKnowAbout(accounts...)` (the caches handed to onboarding, empty for accounts never deployed), `.ShouldLogInWith(credential)` |
@@ -184,10 +194,11 @@ Audit entries:
 - `Entry("rule.create").With("publicKeyId", alice, "accountId", web, "expiresAt", Never)` matches
   some of an entry's details; `.Exactly(...)` matches all of them, in order.
 - Imports write `data.import`, so expect it after `km.Import`.
-- Values can be a string, int, bool, time, a spec (rendered as its id; rules
-  too) or one
-  of these matchers: `Ids(specs...)`, `Redacted(fields...)`, `AnyValue`,
-  `Containing(s)`.
+- Values can be a string, int, bool, time, a key, account or rule spec
+  (rendered as its id now, or its last id once it is gone) or one of these
+  matchers: `Ids(specs...)` (in any order), `Former(spec)` (the id a spec had
+  before it was created again, or before a tag rename merged its rule away),
+  `Redacted(fields...)`, `AnyValue`, `Containing(s)`.
 - Bulk deploys write their entries concurrently. Check those with one
   `ShouldContain` call per entry.
 
@@ -208,8 +219,9 @@ Every scenario also checks, without writing anything for it, that:
 ## Rules
 
 1. **Exactly one call site per client method.** `calls.go` is the only file
-   that calls the client. `calls_test.go` fails when `client.Client` has a
-   method without a call site there.
+   that calls the client. `calls_test.go` fails when `client.Client` and
+   `calls` differ in their methods; that no other file calls the client is
+   for review to keep.
 2. **Expect what was declared.** Never compute an expected value the way the
    client would, such as an effective expiry, which accounts a rule
    reaches, the dirty state or a merge result. Write the value down:

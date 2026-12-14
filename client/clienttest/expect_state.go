@@ -186,17 +186,15 @@ func (km *Keymaster) ShouldNotHave(facts ...Fact) {
 		var err error
 		switch f := fact.(type) {
 		case KeySpec:
-			id, ok := km.lookupKey(f)
-			if !ok {
-				continue
+			if _, ok := km.lookupKey(f); ok {
+				km.errorf("key %s still exists", f)
 			}
-			_, err = km.call().GetPublicKey(id)
+			continue
 		case AccountSpec:
-			id, ok := km.lookupAccount(f)
-			if !ok {
-				continue
+			if _, ok := km.lookupAccount(f); ok {
+				km.errorf("account %s still exists", f)
 			}
-			_, err = km.call().GetAccount(id)
+			continue
 		case RuleSpec:
 			if _, ok := km.lookupRule(f); ok {
 				km.errorf("rule %s still exists", f.name())
@@ -242,25 +240,31 @@ type KeyList struct {
 	km      *Keymaster
 	what    string
 	expired bool
-	list    func(expired bool) ([]client.PublicKey, error)
+	// expirable lists say whether to include expired ones
+	expirable bool
+	list      func(expired bool) ([]client.PublicKey, error)
 }
 
 // Keys are all keys.
 func (km *Keymaster) Keys() *KeyList {
-	return &KeyList{km, "keys", false, func(bool) ([]client.PublicKey, error) { return km.call().ListPublicKeys() }}
+	return &KeyList{km, "keys", false, false, func(bool) ([]client.PublicKey, error) { return km.call().ListPublicKeys() }}
 }
 
 // KeysFor are the keys that reach account through rules.
 func (km *Keymaster) KeysFor(a AccountSpec) *KeyList {
 	km.t.Helper()
 	id := km.accountId(a)
-	return &KeyList{km, "keys for " + a.alias, false, func(expired bool) ([]client.PublicKey, error) {
+	return &KeyList{km, "keys for " + a.alias, false, true, func(expired bool) ([]client.PublicKey, error) {
 		return km.call().ListAccountKeys(id, expired)
 	}}
 }
 
 // IncludingExpired lists expired ones too.
 func (l *KeyList) IncludingExpired() *KeyList {
+	l.km.t.Helper()
+	if !l.expirable {
+		l.km.fatalf("the client lists all %s, expired ones included", l.what)
+	}
 	including := *l
 	including.expired, including.what = true, l.what+" (including expired)"
 	return &including
@@ -303,33 +307,38 @@ func (l *KeyList) ShouldBeEmpty() {
 
 // AccountList is a list of accounts the client returns.
 type AccountList struct {
-	km      *Keymaster
-	what    string
-	expired bool
-	list    func(expired bool) ([]client.Account, error)
+	km        *Keymaster
+	what      string
+	expired   bool
+	expirable bool
+	list      func(expired bool) ([]client.Account, error)
 }
 
 // Accounts are all accounts.
 func (km *Keymaster) Accounts() *AccountList {
-	return &AccountList{km, "accounts", false, func(bool) ([]client.Account, error) { return km.call().ListAccounts() }}
+	return &AccountList{km, "accounts", false, false, func(bool) ([]client.Account, error) { return km.call().ListAccounts() }}
 }
 
 // DirtyAccounts are the active accounts a deploy would change.
 func (km *Keymaster) DirtyAccounts() *AccountList {
-	return &AccountList{km, "dirty accounts", false, func(bool) ([]client.Account, error) { return km.call().ListAccountsDirty() }}
+	return &AccountList{km, "dirty accounts", false, false, func(bool) ([]client.Account, error) { return km.call().ListAccountsDirty() }}
 }
 
 // AccountsFor are the accounts key reaches.
 func (km *Keymaster) AccountsFor(k KeySpec) *AccountList {
 	km.t.Helper()
 	id := km.keyId(k)
-	return &AccountList{km, "accounts for " + k.alias, false, func(expired bool) ([]client.Account, error) {
+	return &AccountList{km, "accounts for " + k.alias, false, true, func(expired bool) ([]client.Account, error) {
 		return km.call().ListKeyAccounts(id, expired)
 	}}
 }
 
 // IncludingExpired lists expired ones too.
 func (l *AccountList) IncludingExpired() *AccountList {
+	l.km.t.Helper()
+	if !l.expirable {
+		l.km.fatalf("the client has no expired %s to list", l.what)
+	}
 	including := *l
 	including.expired, including.what = true, l.what+" (including expired)"
 	return &including
@@ -473,16 +482,11 @@ func (l AccessList) ShouldBeEmpty() {
 
 // nameOfAccess writes access as [AccessSpec.String] does.
 func (km *Keymaster) nameOfAccess(a client.Access) string {
-	text := fmt.Sprintf("%s %s", nameOfKey(a.PublicKey), untilText(a.ExpiresAt))
-	if a.AllAccounts {
-		text += " for all accounts"
-	}
 	via := make([]string, len(a.Via))
 	for i, source := range a.Via {
 		via[i] = km.ruleName(source.Rule) + " " + untilText(source.ExpiresAt)
 	}
-	slices.Sort(via)
-	return text + " via [" + strings.Join(via, "; ") + "]"
+	return accessText(nameOfKey(a.PublicKey), a.ExpiresAt, a.AllAccounts, via)
 }
 
 func aliases[T fmt.Stringer](specs []T) []string {

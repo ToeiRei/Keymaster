@@ -27,21 +27,34 @@ func (km *Keymaster) Target(a AccountSpec) *TargetView {
 
 // Authorizes sets the keys the target carries before Keymaster takes it
 // over.
-func (v *TargetView) Authorizes(keys ...KeySpec) {
+func (v *TargetView) Authorizes(keys ...KeyRef) {
 	v.Target.Authorizes(records(keys)...)
 }
 
 // ChangedByHand makes the target hold keys instead of what was deployed.
-func (v *TargetView) ChangedByHand(keys ...KeySpec) {
+func (v *TargetView) ChangedByHand(keys ...KeyRef) {
 	v.Target.ChangedByHand(records(keys)...)
 }
 
-func records(keys []KeySpec) []connector.DeployRecord {
+func records(keys []KeyRef) []connector.DeployRecord {
 	records := make([]connector.DeployRecord, len(keys))
 	for i, k := range keys {
-		records[i] = k.Record()
+		records[i] = k.record()
 	}
 	return records
+}
+
+// describeRefs renders keys as [describeRecord] does.
+func describeRefs(keys []KeyRef) []string {
+	return describeRecords(records(keys))
+}
+
+func describeRecords(records []connector.DeployRecord) []string {
+	text := make([]string, len(records))
+	for i, r := range records {
+		text[i] = describeRecord(r)
+	}
+	return text
 }
 
 // sinceMark are the calls to the target since the mark; the embedded
@@ -73,15 +86,7 @@ func (v *TargetView) ShouldHaveReceived(keys ...KeyRef) {
 		v.km.errorf("nothing was deployed to %s", v.account)
 		return
 	}
-	want := make([]string, len(keys))
-	for i, ref := range keys {
-		want[i] = describeRecord(ref.record())
-	}
-	got := make([]string, len(last.Records))
-	for i, r := range last.Records {
-		got[i] = describeRecord(r)
-	}
-	if diff := setDiff(want, got); diff != "" {
+	if diff := setDiff(describeRefs(keys), describeRecords(last.Records)); diff != "" {
 		v.km.errorf("%s received other keys:\n%s", v.account, diff)
 	}
 }
@@ -106,17 +111,14 @@ func (v *TargetView) ShouldAcceptSystemKeys(gens ...int) {
 // ShouldHaveSeen checks the calls since the mark, in order.
 func (v *TargetView) ShouldHaveSeen(ops ...stub.Op) {
 	v.km.t.Helper()
-	var got []string
-	for _, call := range v.sinceMark() {
-		got = append(got, describeCall(call))
+	calls := v.sinceMark()
+	got, opsOnly := make([]string, len(calls)), make([]string, len(calls))
+	for i, call := range calls {
+		got[i], opsOnly[i] = describeCall(call), string(call.Op)
 	}
 	want := make([]string, len(ops))
 	for i, op := range ops {
 		want[i] = string(op)
-	}
-	opsOnly := make([]string, len(got))
-	for i, call := range v.sinceMark() {
-		opsOnly[i] = string(call.Op)
 	}
 	if !slices.Equal(want, opsOnly) {
 		v.km.errorf("%s saw other calls:\n%s", v.account, sequenceDiff(want, got))
@@ -211,16 +213,7 @@ func (c *CallView) ShouldLogInWith(credential string) {
 // [TargetView.ShouldHaveReceived]).
 func (v *TargetView) ShouldAuthorize(keys ...KeyRef) {
 	v.km.t.Helper()
-	want := make([]string, len(keys))
-	for i, ref := range keys {
-		want[i] = describeRecord(ref.record())
-	}
-	authorized := v.Authorized()
-	got := make([]string, len(authorized))
-	for i, r := range authorized {
-		got[i] = describeRecord(r)
-	}
-	if diff := setDiff(want, got); diff != "" {
+	if diff := setDiff(describeRefs(keys), describeRecords(v.Authorized())); diff != "" {
 		v.km.errorf("%s authorizes other keys:\n%s", v.account, diff)
 	}
 }
