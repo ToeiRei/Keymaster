@@ -69,8 +69,8 @@ to that client. Upgrade the client to a compatible version before connecting.
 
 Only one Keymaster instance can use a database at a time; another instance
 fails at startup until the first one exits. The lock of a crashed instance
-expires after 30 seconds, by the database server's clock. An instance that
-cannot renew its lock for 20 seconds, e.g. while the database is unreachable,
+expires after 60 seconds, by the database server's clock. An instance that
+cannot renew its lock for 40 seconds, e.g. while the database is unreachable,
 or that finds it taken over, stops using the database: every operation fails
 until it is restarted. On Ctrl+C, or when its terminal closes, Keymaster lets
 open database transactions finish for up to 10 seconds and releases its lock;
