@@ -290,7 +290,7 @@ color is one of `gray`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
 In the TUI, the key and account forms have a tags field (`enter` adds a tag)
 and the lists a tags column; search finds tags, and **View** groups by tag or
 by the part before `:`. The lists also count the rules naming each key or
-account. **Tags** renames tags and sets colors and descriptions; **Rules**
+account, and the keys or accounts they reach, as active/total (`2/3`). **Tags** renames tags and sets colors and descriptions; **Rules**
 creates, edits and deletes rules and warns about a rule that matches nothing
 yet. It picks each side from a grouped list (all, tags, then the keys or
 accounts); type to search it.
