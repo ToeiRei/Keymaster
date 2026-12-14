@@ -121,19 +121,16 @@ keymaster key show 1
 keymaster key set-description 1 "Proxmox host 1"
 ```
 
-Replace example IDs with the IDs shown by the list commands. To assign or
-unassign a key for an account, respectively:
+Replace example IDs with the IDs shown by the list commands. To give a key to
+an account, add a [rule](#tags-and-rules) for the two (the account is an ID,
+host or `user@host`); `rule delete` takes it away again:
 
 ```sh
-keymaster account assign-key 1 2
+keymaster rule add --key 2 --account user@host
 ```
 
-```sh
-keymaster account unassign-key 1 2
-```
-
-The first ID is the account; the second is the public key. To give keys to
-many accounts at once, use [tags and rules](#tags-and-rules). Key descriptions are optional local metadata;
+Rules also give keys to many accounts at once. `account assign-key` and
+`unassign-key` still work but are deprecated. Key descriptions are optional local metadata;
 they are not written to `authorized_keys`. Different keys may share an SSH
 comment. Use `--description` when adding a key, or `set-description` to edit
 one (pass an empty string to clear it). `keymaster key --help` describes adding,
@@ -151,12 +148,12 @@ keymaster import /path/to/authorized_keys
 ```
 
 Use `-` instead of a filename to read from standard input. Imported keys are
-not assigned automatically. Invalid lines, lines without comments, and keys
+not given to any account automatically. Invalid lines, lines without comments, and keys
 whose comments already exist are skipped. The importer does **not** preserve
 `authorized_keys` options; do not rely on restrictions in the source file
 being retained when those keys are deployed.
 
-To see the user keys that reach an account now, through links and rules:
+To see the user keys that reach an account now, through rules:
 
 ```sh
 keymaster show-keys user@host
@@ -194,16 +191,23 @@ keymaster account list --tag os:debian --tag site:berlin   # both tags
 
 `key add` and `account create` take `--tag` too.
 
-A **rule** gives keys to accounts while it lasts: one key or every key with a
-tag, to one account, every account with a tag, or all accounts.
+A **rule** gives keys to accounts while it lasts: one key, every key with a
+tag or all keys, to one account, every account with a tag, or all accounts.
+All keys for all accounts is refused.
 
 ```sh
+# One key for one host
+keymaster rule add --key 7 --account web1.example.com
+
 # The ansible key on every Debian host
 keymaster rule add --key 7 --account-tag os:debian
 
 # All my keys on one host, until the end of the year (expiry is at the
 # start of the given day, UTC)
 keymaster rule add --key-tag mine --account web1.example.com --expires 2027-01-01
+
+# Every key on the lab hosts
+keymaster rule add --all-keys --account-tag lab
 
 keymaster rule list            # --expired includes expired rules
 keymaster rule set-expiry 2 2027-06-30
@@ -214,10 +218,9 @@ Rules are live: a host tagged `os:debian` later gets the ansible key on its
 next deployment, and untagging it takes the key away. Such changes mark the
 accounts as outdated, so `keymaster deploy` picks them up. A rule may name a
 tag nobody uses yet; `rule add` then warns, and the TUI asks before saving
-(it offers the tags it knows, so create others from the CLI). One key for one account is still a link
-(`account assign-key`), not a rule.
+(it offers the tags it knows, so create others from the CLI).
 
-A key reaches an account through every link and rule that applies; it stays as
+A key reaches an account through every rule that applies; it stays as
 long as the longest of them, but never past the key's own expiry. To see what
 reaches an account and why:
 
@@ -225,7 +228,7 @@ reaches an account and why:
 keymaster account show web1.example.com
 ```
 
-lists each key with its expiry and where it comes from (`link` or `rule N`).
+lists each key with its expiry and the rules it comes from (`rule N`).
 In the TUI, **Accounts** → `m` → **Effective keys** shows the same.
 
 Tags can carry a color and a description, both optional: a hint for whoever
@@ -245,12 +248,15 @@ color is one of `gray`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
 
 In the TUI, the key and account forms have a tags field (`enter` adds a tag)
 and the lists a tags column; search finds tags, and **View** groups by tag or
-by the part before `:`. **Tags** renames tags and sets colors and
-descriptions; **Rules** creates, edits and deletes rules and warns about a rule
-that matches nothing yet.
+by the part before `:`. The lists also count the rules naming each key or
+account. **Tags** renames tags and sets colors and descriptions; **Rules**
+creates, edits and deletes rules and warns about a rule that matches nothing
+yet. It picks each side from a grouped list (all, tags, then the keys or
+accounts); type to search it.
 
-Global keys from older versions became rules for all accounts; their hosts do
-not change. `key add --global`, `key enable-global` and `key disable-global`
+Links from older versions became rules for one key and one account, with the
+same expiry, and global keys became rules for all accounts; their hosts do not
+change. `key add --global`, `key enable-global` and `key disable-global`
 still work and create or delete that rule.
 
 ## Deployment and audit
@@ -281,7 +287,7 @@ Commands that accept an account selector generally accept its ID, hostname, or
 numeric ID from `keymaster account list`.
 
 Deployment renders the managed `authorized_keys` from the database. A
-successful deployment is necessary for assignment changes to take effect on
+successful deployment is necessary for access changes to take effect on
 the host. Removing a key does not terminate existing SSH sessions.
 
 An audit compares the remote file with the configuration rendered from the
@@ -432,7 +438,7 @@ keymaster restore ./keymaster-backup.json.zst
 For a destructive full restore:
 
 ```sh
-# Replace existing accounts, public keys, and assignments after confirmation
+# Replace existing accounts, public keys, tags and rules after confirmation
 keymaster restore ./keymaster-backup.json.zst --full
 ```
 
@@ -458,8 +464,8 @@ To migrate the configured database to a separate PostgreSQL database:
 keymaster migrate --type postgres --dsn "host=localhost user=keymaster dbname=keymaster"
 ```
 
-The target's schema is created as needed and its accounts, keys, and
-assignments are replaced. The audit log is copied as well; trim it with
+The target's schema is created as needed and its accounts, keys, tags and
+rules are replaced. The audit log is copied as well; trim it with
 `--audit-days` and `--audit-max`, or leave it out with `--audit=false`. Use a separate
 target, then update `database.type` and `database.dsn` in your configuration.
 The command also supports `sqlite` and `mysql` targets; use a DSN appropriate
@@ -480,7 +486,7 @@ keymaster decommission user@host
 ```
 
 Keymaster removes its system key and header from the host, leaving other keys
-in place, then deletes the account and its assignments. If the host cannot be
+in place, then deletes the account and the rules naming it. If the host cannot be
 cleaned up, the account is kept. `--force` deletes it anyway, leaving
 Keymaster's key on the host; `--yes` skips the confirmation prompt.
 `keymaster account delete <id>` provides the same operation by account ID.

@@ -12,8 +12,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   `site:berlin`), each with an optional color and description. Lists show
   them as colored chips, can be filtered by them and grouped by tag or by the
   part before `:`.
-- **Rules** give keys to many accounts at once: one key or all keys with a
-  tag, to one account, all accounts with a tag, or every account, optionally
+- **Rules** give keys to accounts: one key, all keys with a tag or every
+  key, to one account, all accounts with a tag, or every account, optionally
   until a date. They follow your tags: tag a new host `os:debian` and the
   next deploy puts the ansible key on it. **Effective keys** on an account
   (`account show` on the CLI) shows which keys reach it and why.
@@ -26,8 +26,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   of what fits the selection; a digit picks an entry. Several accounts can be
   checked to deploy, verify, activate or deactivate them together, or to
   rotate their system key (with a choice of the new key type). Transfer moved
-  from `t` into this menu. Public keys can be made global or not, and their linked
-  accounts deployed or verified.
+  from `t` into this menu. The accounts that public keys reach can be deployed
+  or verified.
 - Deleting several accounts at once removes Keymaster from each host; for
   hosts that could not be cleaned up you can delete the accounts anyway.
 - Backups can include the audit log (`backup --audit`), limited to the last
@@ -39,6 +39,13 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Changed
 
+- **Links are rules now.** Upgrading turns each link into a rule for its key
+  and account, with the same expiry, without changing any host; older backups
+  restore the same way. `account assign-key` and `unassign-key` still work
+  but are deprecated: use `rule add --key … --account …` and `rule delete`.
+  The key and account forms edit tags; give keys to accounts on the
+  **Rules** page, which picks keys and accounts from a grouped, searchable
+  list. The lists count the rules naming each key or account.
 - **Global keys are now rules for all accounts.** Upgrading converts them
   without changing any host. `key enable-global` and `disable-global` still
   work but are deprecated; `--global` on `key add` stays. "Global" is
@@ -51,10 +58,6 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   selectable color themes.
 - Forms no longer look disabled while waiting for input: fields keep their
   normal colors when not focused, and only disabled fields are dimmed.
-- **Links** are edited from the public key and account forms: the field opens
-  a list of every account or key that can be linked. Tick a box (`space` or a
-  click) to link it, `enter` sets the expiry. The separate link pages (`l` on
-  public keys, `p` on accounts) are gone.
 - Deploy and verify show progress in a scrolling list, grouped into accounts
   that had pending changes and accounts that were up to date. `enter` on a
   failed account shows the full error.

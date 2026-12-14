@@ -28,7 +28,7 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
     `authorized_keys` files. No remote agents required.
 - **Automatic System Key Hardening:** Adds SFTP-only restrictions to its own
     system key on deployment, when supported by the SSH server.
-- **Database Portability:** `backup` accounts, keys and assignments to compressed
+- **Database Portability:** `backup` accounts, keys, tags and rules to compressed
     JSON, `restore` them, or `migrate` them from SQLite to PostgreSQL/MySQL.
     The audit log can be included, trimmed by age or count.
 - **Robust Operations:**
@@ -118,7 +118,7 @@ under **Settings**; filtering does not delete audit entries.
    lines are removed. Review the selection and keep independent recovery
    access. See [onboarding](DOCUMENTATION.md#onboarding-an-account) for details.
 
-4. **Manage access:** Add or import public keys, assign them to accounts, and
+4. **Manage access:** Add or import public keys, give them to accounts with rules, and
    deploy changes from the TUI. For CLI commands, backups, transfers, and
    troubleshooting, see the [documentation](DOCUMENTATION.md).
 
