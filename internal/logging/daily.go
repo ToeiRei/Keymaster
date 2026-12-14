@@ -59,22 +59,35 @@ func newDailyWriter(path string, retention int, now func() time.Time, report fun
 	return w, nil
 }
 
-func (w *dailyWriter) withLock(fn func() error) (err error) {
+// withLock runs fn holding the lock file that coordinates the processes
+// sharing the log.
+func (w *dailyWriter) withLock(fn func() error) error {
 	if err := lockFile(w.lock); err != nil {
 		return fmt.Errorf("lock log file: %w", err)
 	}
+	unlocked := false
 	defer func() {
-		if unlockErr := unlockFile(w.lock); unlockErr != nil {
-			err = errors.Join(err, fmt.Errorf("unlock log file: %w", unlockErr))
+		if !unlocked {
+			// fn panicked
+			_ = unlockFile(w.lock)
 		}
 	}()
-	return fn()
+	err := fn()
+	unlocked = true
+	if unlockErr := unlockFile(w.lock); unlockErr != nil {
+		err = errors.Join(err, fmt.Errorf("unlock log file: %w", unlockErr))
+	}
+	return err
 }
 
-func (w *dailyWriter) Write(p []byte) (n int, err error) {
+// Write appends p to the active log after rotating and purging as due. It
+// opens and closes the file per record, so another process's rotation is
+// seen at once; at Keymaster's volume of records that costs nothing.
+func (w *dailyWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	err = w.withLock(func() error {
+	var n int
+	err := w.withLock(func() error {
 		w.maintain()
 		f, openErr := openRegular(w.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY)
 		if openErr != nil {
@@ -136,45 +149,56 @@ func (w *dailyWriter) rotate(now time.Time) error {
 }
 
 // compressArchive publishes a complete archive without overwriting an existing file.
-func compressArchive(active, archive string) (err error) {
+func compressArchive(active, archive string) error {
 	src, err := os.Open(active)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if src != nil {
-			err = errors.Join(err, src.Close())
-		}
-	}()
 	tmp, err := os.CreateTemp(filepath.Dir(archive), ".keymaster-log-*.tmp")
 	if err != nil {
-		return err
+		return errors.Join(err, src.Close())
 	}
-	tmpName := tmp.Name()
-	defer func() {
-		if removeErr := os.Remove(tmpName); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-			err = errors.Join(err, removeErr)
-		}
-	}()
+	// the source is closed before publishing: Windows cannot remove an open file
+	err = errors.Join(compressTo(tmp, src), src.Close())
+	if err == nil {
+		err = publishArchive(tmp.Name(), active, archive)
+	}
+	if removeErr := os.Remove(tmp.Name()); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+		err = errors.Join(err, removeErr)
+	}
+	return err
+}
+
+// compressTo writes src gzipped and marked as a Keymaster archive to tmp,
+// syncs and closes it.
+func compressTo(tmp *os.File, src io.Reader) error {
 	gz := gzip.NewWriter(tmp)
 	gz.Comment = archiveMarker
 	_, copyErr := io.Copy(gz, src)
-	zipErr := gz.Close()
-	syncErr := tmp.Sync()
-	closeErr := tmp.Close()
-	if err := errors.Join(copyErr, zipErr, syncErr, closeErr); err != nil {
-		return err
+	return errors.Join(copyErr, gz.Close(), tmp.Sync(), tmp.Close())
+}
+
+// linkFile is os.Link; tests replace it to act as a file system without
+// hard links.
+var linkFile = os.Link
+
+// publishArchive puts the finished tmp in place as archive, never over an
+// existing file, and removes the active log. A hard link publishes it
+// atomically; where the file system has none (FAT, some network shares) it
+// is renamed instead, which is safe as long as no archive exists: the log
+// lock keeps other Keymaster processes out meanwhile.
+func publishArchive(tmp, active, archive string) error {
+	err := linkFile(tmp, archive)
+	if errors.Is(err, os.ErrExist) {
+		return finishExistingArchive(active, archive)
 	}
-	if err := src.Close(); err != nil {
-		return err
-	}
-	// The source must be closed before removal on Windows.
-	src = nil
-	if err := os.Link(tmpName, archive); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return finishExistingArchive(active, archive)
+	if err != nil {
+		if _, statErr := os.Lstat(archive); !errors.Is(statErr, os.ErrNotExist) {
+			return err
 		}
-		return err
+		if renameErr := os.Rename(tmp, archive); renameErr != nil {
+			return errors.Join(err, renameErr)
+		}
 	}
 	return os.Remove(active)
 }

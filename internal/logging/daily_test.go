@@ -7,6 +7,7 @@ package logging
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -113,6 +114,45 @@ func TestDailyRotationAndRetention(t *testing.T) {
 	active, err := os.ReadFile(path)
 	if err != nil || string(active) != "next day\n" {
 		t.Fatalf("active log = %q, err = %v", active, err)
+	}
+}
+
+func TestRotationWithoutHardLinks(t *testing.T) {
+	previous := linkFile
+	linkFile = func(string, string) error { return &os.LinkError{Op: "link", Err: errors.ErrUnsupported} }
+	t.Cleanup(func() { linkFile = previous })
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "keymaster.log")
+	now := time.Date(2026, 1, 10, 12, 0, 0, 0, time.Local)
+	old := now.AddDate(0, 0, -1)
+	if err := os.WriteFile(path, []byte("previous day\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	var reports []error
+	w, err := newDailyWriter(path, 7, func() time.Time { return now }, func(_ string, err error) {
+		if err != nil {
+			reports = append(reports, err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = w.Close() }()
+	if len(reports) != 0 {
+		t.Fatalf("rotation failed: %v", reports)
+	}
+	if got := readArchive(t, filepath.Join(dir, "keymaster-2026-01-09.log.gz")); got != "previous day\n" {
+		t.Fatalf("archive = %q", got)
+	}
+	if active, err := os.ReadFile(path); err != nil || len(active) != 0 {
+		t.Fatalf("active log = %q, err = %v; want a fresh file", active, err)
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(dir, ".keymaster-log-*.tmp")); len(leftovers) != 0 {
+		t.Fatalf("temporary files left: %v", leftovers)
 	}
 }
 
