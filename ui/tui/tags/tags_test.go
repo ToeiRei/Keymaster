@@ -19,6 +19,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 )
 
 type item struct {
@@ -366,5 +367,116 @@ func TestPickerCountsLikeTheList(t *testing.T) {
 	}
 	if got := s.accountCount(accountSide{false, accounts[0].Id, ""}); got != "" {
 		t.Fatalf("one account has no count: %q", got)
+	}
+}
+
+// variants adds look-alikes of os:debian: os.debian on the key and debian
+// on the second account.
+func variants(t *testing.T) (client.Client, client.PublicKey, []client.Account) {
+	t.Helper()
+	ctx := context.Background()
+	cl, pk, accounts := fixture(t)
+	if err := cl.SetPublicKeyTags(ctx, pk.Id, []string{"mine", "os.debian"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cl.SetAccountTags(ctx, accounts[1].Id, []string{"debian"}); err != nil {
+		t.Fatal(err)
+	}
+	return cl, pk, accounts
+}
+
+func TestTagPageShowsLookalikes(t *testing.T) {
+	i18n.SetLang("en")
+	cl, _, _ := variants(t)
+	h := kittest.New(t, layout.NewRouter(New(cl)))
+	h.Send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	h.Settle()
+	s := ansi.Strip(h.View())
+	if !strings.Contains(s, "debian, os.debian") {
+		t.Fatalf("os:debian should list its look-alikes:\n%s", s)
+	}
+}
+
+func TestTagPageMergesCheckedTags(t *testing.T) {
+	i18n.SetLang("en")
+	cl, pk, accounts := variants(t)
+	ctx := context.Background()
+	h := kittest.New(t, layout.NewRouter(New(cl)))
+	h.Send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	h.Settle()
+	h.Press("space") // debian
+	h.Press("down")
+	h.Press("down")
+	h.Press("space") // os.debian
+	h.Press("down")
+	h.Press("space") // os:debian
+	click(t, h, "[ Merge ]", "")
+	h.Press("down")
+	h.Press("down")
+	h.Press("enter") // os:debian
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "Merge debian, os.debian into os:debian?") {
+		t.Fatalf("no confirmation:\n%s", s)
+	}
+	click(t, h, "Merge", "Cancel")
+	h.Settle()
+	tags, err := cl.ListTags(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, len(tags))
+	for i, tag := range tags {
+		names[i] = tag.Name
+	}
+	if !slices.Equal(names, []string{"mine", "os:debian"}) {
+		t.Fatalf("tags after the merge: %v\n%s", names, ansi.Strip(h.View()))
+	}
+	key, err := cl.GetPublicKey(ctx, pk.Id)
+	if err != nil || !slices.Equal(key.Tags, []string{"mine", "os:debian"}) {
+		t.Fatalf("key tags %v, %v", key.Tags, err)
+	}
+	if a, err := cl.GetAccount(ctx, accounts[1].Id); err != nil || !slices.Equal(a.Tags, []string{"os:debian"}) {
+		t.Fatalf("account tags %v, %v", a.Tags, err)
+	}
+}
+
+func TestTagPageMergeNeedsTwo(t *testing.T) {
+	i18n.SetLang("en")
+	cl, _, _ := variants(t)
+	h := kittest.New(t, layout.NewRouter(New(cl)))
+	h.Send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	h.Settle()
+	click(t, h, "[ Merge ]", "")
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "at least two") {
+		t.Fatalf("no hint:\n%s", s)
+	}
+}
+
+// click clicks the first s on a line that also holds with.
+func click(t *testing.T, h *kittest.Harness, s, with string) {
+	t.Helper()
+	for y, l := range strings.Split(ansi.Strip(h.View()), "\n") {
+		if before, _, ok := strings.Cut(l, s); ok && strings.Contains(l, with) {
+			h.Click(ansi.StringWidth(before)+1, y)
+			return
+		}
+	}
+	t.Fatalf("%q not on screen:\n%s", s, ansi.Strip(h.View()))
+}
+
+func TestFieldSuggestsAndWarnsOfLookalikes(t *testing.T) {
+	i18n.SetLang("en")
+	var meta Meta
+	meta.Set([]client.Tag{{Name: "os:debian"}, {Name: "webserver"}})
+	f := form.New[map[string]any](Field("tags", &meta))
+	f.FocusFirst()
+	h := kittest.New(t, f)
+	h.Type("web")
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "tab webserver · new tag") {
+		t.Fatalf("no suggestion:\n%s", s)
+	}
+	h.Press("ctrl+u")
+	h.Type("debian")
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "new tag · like os:debian") {
+		t.Fatalf("no look-alike warning:\n%s", s)
 	}
 }

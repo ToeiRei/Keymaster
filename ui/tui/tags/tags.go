@@ -8,6 +8,7 @@ package tags
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -53,13 +54,33 @@ func (m *Meta) Style(st *theme.Styles, tag string) lipgloss.Style {
 	return st.ColorChip(client.TagColor(tag, m.Get(tag).Color))
 }
 
-// Field is the tags field of a form, normalizing what is entered and showing
-// each tag in its color.
+// Names returns the names of the known tags, sorted.
+func (m *Meta) Names() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	names := make([]string, 0, len(m.tags))
+	for name := range m.tags {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// Field is the tags field of a form, normalizing what is entered, showing
+// each tag in its color and suggesting the known tags. A tag that is new
+// is marked as such, with the known tags it looks like.
 func Field(id string, meta *Meta) *form.Tags {
 	return form.NewTags(id, i18n.Text("tags.form.label")).
 		Placeholder(i18n.Text("tags.form.placeholder")).
 		Normalize(client.NormalizeTag).
-		ChipStyle(meta.Style)
+		ChipStyle(meta.Style).
+		Suggestions(meta.Names).
+		Unmatched(func(typed string) string {
+			if like := client.SimilarTags(typed, meta.Names()); len(like) > 0 {
+				return i18n.T("tags.form.new_like", strings.Join(like, ", "))
+			}
+			return i18n.T("tags.form.new")
+		})
 }
 
 // Text renders tags as plain text, e.g. for search.

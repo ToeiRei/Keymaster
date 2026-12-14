@@ -106,7 +106,8 @@ func New(kind Kind, cl client.Client) *Page {
 	label := func(scope string) string { return i18n.T("deploy.scope_" + scope) }
 	p.form = form.New[start](
 		form.NewRadio("scope", i18n.Text(kind.scopeLabel()), []string{ScopeDirty, ScopeAll}, label),
-		tags.Field("tags", &p.meta).Hint(i18n.Text("deploy.tags_hint")),
+		tags.Field("tags", &p.meta).Hint(i18n.Text("deploy.tags_hint")).
+			Unmatched(func(string) string { return i18n.T("tags.form.unknown") }),
 		form.Row(form.NewButton(i18n.Text("deploy.start"), form.Do(form.Submit))).Left(),
 	).
 		SetInitial(start{ScopeDirty, nil}).
