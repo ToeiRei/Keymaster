@@ -7,12 +7,14 @@ package bunrewrite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/i18n"
 
 	_ "modernc.org/sqlite"
 )
@@ -21,8 +23,10 @@ import (
 // schema, populated the way a real pre-bunrewrite install would be, and
 // records that migration so Open() takes the legacy bridge path. It returns the
 // system key it seeded: the connector validates a secret when it parses one, so
-// reading the migrated account back only works with a real key.
-func seedLegacyDatabase(t *testing.T, path string) string {
+// reading the migrated account back only works with a real key. Without
+// systemKey it seeds none and returns "", like an install that never generated
+// one.
+func seedLegacyDatabase(t *testing.T, path string, systemKey bool) string {
 	t.Helper()
 
 	legacyPrivateKey := testPrivateKeyPEM(t)
@@ -49,8 +53,12 @@ func seedLegacyDatabase(t *testing.T, path string) string {
 		`INSERT INTO accounts (id, username, hostname, label, serial, is_active) VALUES (1, 'root', 'example.com', 'production host', 3, 1)`,
 		`INSERT INTO public_keys (id, algorithm, key_data, comment, is_global) VALUES (1, 'ssh-ed25519', 'AAAAC3NzaC1lZDI1NTE5alice', 'alice', 0)`,
 		`INSERT INTO account_keys (account_id, key_id) VALUES (1, 1)`,
-		`INSERT INTO system_keys (serial, public_key, private_key, is_active) VALUES (3, 'ssh-ed25519 AAAAsystem', '` + legacyPrivateKey + `', 1)`,
 		`INSERT INTO audit_log (id, timestamp, username, action, details) VALUES (1, '2026-01-02 03:04:05+00:00', 'jannes', 'ADD_ACCOUNT', 'account: root@example.com')`,
+	}
+	if systemKey {
+		stmts = append(stmts, `INSERT INTO system_keys (serial, public_key, private_key, is_active) VALUES (3, 'ssh-ed25519 AAAAsystem', '`+legacyPrivateKey+`', 1)`)
+	} else {
+		legacyPrivateKey = ""
 	}
 	for _, stmt := range stmts {
 		if _, err := conn.Exec(stmt); err != nil {
@@ -68,7 +76,7 @@ func seedLegacyDatabase(t *testing.T, path string) string {
 func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "keymaster.db")
-	legacyPrivateKey := seedLegacyDatabase(t, path)
+	legacyPrivateKey := seedLegacyDatabase(t, path, true)
 
 	cfg := config.Config{
 		Database: config.ConfigDatabase{Type: "sqlite", Dsn: path},
@@ -141,5 +149,55 @@ func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 	}
 	if legacyEntry.Timestamp.IsZero() {
 		t.Error("legacy audit timestamp did not survive")
+	}
+}
+
+// TestLegacyUpgrade_WithoutSystemKeyStaysReadable covers #173: a legacy
+// install that never generated a system key migrates to an account without a
+// connector secret. That account must not take every listing (and with it the
+// dashboard) down; only the operations that need the secret fail, and they
+// say why.
+func TestLegacyUpgrade_WithoutSystemKeyStaysReadable(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "keymaster.db")
+	seedLegacyDatabase(t, path, false)
+
+	cfg := config.Config{
+		Database: config.ConfigDatabase{Type: "sqlite", Dsn: path},
+		Language: "en",
+	}
+	c, err := NewBunClient(cfg, "test.keymaster.legacy_upgrade")
+	if err != nil {
+		t.Fatalf("NewBunClient: %v", err)
+	}
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
+
+	accounts, err := c.ListAccounts(ctx)
+	if err != nil {
+		t.Fatalf("ListAccounts: %v", err)
+	}
+	if len(accounts) != 1 || accounts[0].ConnectorSecret != nil {
+		t.Fatalf("want the account without a secret, got %+v", accounts)
+	}
+	acc := accounts[0]
+	if _, err := c.GetAccount(ctx, acc.Id); err != nil {
+		t.Fatalf("GetAccount: %v", err)
+	}
+
+	dirty, err := c.ListAccountsDirty(ctx)
+	if err != nil {
+		t.Fatalf("ListAccountsDirty: %v", err)
+	}
+	if len(dirty) != 1 || dirty[0].Id != acc.Id {
+		t.Fatalf("an account that cannot be deployed is not up to date, got %+v", dirty)
+	}
+
+	_, err = c.IsAccountDirty(ctx, acc)
+	if le, ok := errors.AsType[*i18n.LocalizedError](err); !ok || le.MessageID() != "errors.connector.missing_secret" {
+		t.Fatalf("IsAccountDirty: want missing_secret, got %v", err)
 	}
 }

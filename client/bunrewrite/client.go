@@ -430,6 +430,11 @@ func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 
 // --- Account Management ---
 
+// modelToClientAccount converts a stored account. A secret that does not
+// parse, such as the empty one a legacy database without a system key
+// migrates to, leaves ConnectorSecret nil instead of failing: one such account
+// must not hide every other one from a listing. [Client.accountSecret] reports
+// the reason when the secret is actually needed.
 func modelToClientAccount(accountModel db.AccountModel) (client.Account, error) {
 	conn, err := connector.Resolve(accountModel.Connector)
 	if err != nil {
@@ -438,7 +443,7 @@ func modelToClientAccount(accountModel db.AccountModel) (client.Account, error) 
 
 	secret, err := conn.ParseSecret(accountModel.ConnectorSecret)
 	if err != nil {
-		return client.Account{}, err
+		secret = nil
 	}
 
 	return client.Account{
@@ -858,7 +863,33 @@ func (c *Client) accountConnectorCache(ctx context.Context, id client.AccountId)
 	return rawCache, err
 }
 
+// accountSecret returns the account's connector secret, or, when the account
+// carries none because the stored one does not parse, the connector's reason.
+func (c *Client) accountSecret(ctx context.Context, con connector.Connector, account client.Account) (connector.Secret, error) {
+	if account.ConnectorSecret != nil {
+		return account.ConnectorSecret, nil
+	}
+	var rawSecret string
+	err := c.bun.NewSelect().
+		Model((*db.AccountModel)(nil)).
+		Column("connector_secret").
+		Where("id = ?", int(account.Id)).
+		Scan(ctx, &rawSecret)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, i18n.NewError("errors.client.account_not_found", account.Id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return con.ParseSecret(rawSecret)
+}
+
 func (c *Client) accountDeployData(ctx context.Context, con connector.Connector, account client.Account) (connector.DeployData, error) {
+	secret, err := c.accountSecret(ctx, con, account)
+	if err != nil {
+		return connector.DeployData{}, err
+	}
+
 	rawCache, err := c.accountConnectorCache(ctx, account.Id)
 	if err != nil {
 		return connector.DeployData{}, err
@@ -886,7 +917,7 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 
 	return connector.DeployData{
 		Records:         deployRecords(access[account.Id]),
-		Secret:          account.ConnectorSecret,
+		Secret:          secret,
 		Cache:           cache,
 		SystemKeySerial: account.Serial,
 	}, nil
@@ -1229,6 +1260,10 @@ func (c *Client) decommissionTarget(ctx context.Context, account client.Account,
 		return err
 	}
 
+	secret, err := c.accountSecret(ctx, con, account)
+	if err != nil {
+		return err
+	}
 	rawCache, err := c.accountConnectorCache(ctx, account.Id)
 	if err != nil {
 		return err
@@ -1238,7 +1273,7 @@ func (c *Client) decommissionTarget(ctx context.Context, account client.Account,
 		return err
 	}
 
-	deployData := connector.DeployData{Secret: account.ConnectorSecret, Cache: cache, SystemKeySerial: account.Serial}
+	deployData := connector.DeployData{Secret: secret, Cache: cache, SystemKeySerial: account.Serial}
 
 	connectorProgress := make(chan connector.Progress)
 	go func() {

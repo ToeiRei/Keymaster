@@ -243,6 +243,8 @@ type Account struct {
 	Description     string
 	Serial          int
 	Connector       string // ssh, cisco, ...
+	// ConnectorSecret is nil when the stored secret is missing or unreadable;
+	// operations that need it then fail for this account with the reason.
 	ConnectorSecret connector.Secret
 	IsActive        bool
 	// Tags are sorted.

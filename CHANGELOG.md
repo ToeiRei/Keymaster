@@ -114,6 +114,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Fixed
 
+- The dashboard and account lists no longer fail with "no secret is stored
+  for this account" when one account has no key to reach its host, for
+  example after upgrading a database that never had a system key. Only
+  deploying to that account fails, until you save a key for it.
 - `rotate-key` keeps the type of the old key instead of always switching to
   Ed25519. RSA keys still become Ed25519.
 - Public keys are decoded: invalid key data is rejected, FIDO keys (`sk-…`) are
