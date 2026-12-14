@@ -184,8 +184,6 @@ type rows[E any, T any] struct {
 	offset    int
 	height    int
 	drag      *drag
-	// gen counts SetItems, for caches of the items
-	gen int
 }
 
 // SetItems replaces the items. Checked state and the cursor item are kept
@@ -200,7 +198,6 @@ func (r *rows[E, T]) SetItems(items []T) {
 	}
 
 	r.items = items
-	r.gen++
 	r.rebuild()
 	if keep != nil {
 		for i, it := range items {

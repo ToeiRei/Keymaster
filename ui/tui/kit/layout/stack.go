@@ -213,8 +213,14 @@ func Resolve(sizes []Size, total, gap int, measure func(i, remaining int) int) [
 		if s.kind != fit {
 			continue
 		}
-		bases[i] = clamp(measure(i, remaining), remaining)
-		remaining -= bases[i]
+		// a shrinking fit keeps its whole basis and leaves the cells to the
+		// sizes after it: it gives way on overflow
+		if s.shrink {
+			bases[i] = clamp(measure(i, remaining), avail)
+		} else {
+			bases[i] = clamp(measure(i, remaining), remaining)
+			remaining -= bases[i]
+		}
 		needed += bases[i]
 	}
 

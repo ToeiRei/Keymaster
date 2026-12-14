@@ -312,9 +312,9 @@ func picker[S comparable](id string, sd side[S]) *form.Picker[S] {
 		opts := sd.options()
 		choose.New(sd.title, opts, sd.text).
 			Columns(
-				widget.Column[S]{sd.name, widget.FitText(), sd.text, nil, sd.cell},
-				widget.Column[S]{sd.count, widget.FitText(), sd.number, nil, nil},
-				widget.Column[S]{i18n.Text("tags.col_description"), widget.FitText(), sd.description, nil, nil},
+				widget.Column[S]{sd.name, widget.AutoWidth(), sd.text, nil, sd.cell},
+				widget.Column[S]{sd.count, widget.AutoWidth(), sd.number, nil, nil},
+				widget.Column[S]{i18n.Text("tags.col_description"), widget.AutoWidth(), sd.description, nil, nil},
 			).
 			Groups(func(o S) []widget.GroupKey { return []widget.GroupKey{sd.group(o)} }).
 			Search().

@@ -7,7 +7,6 @@ package choose
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -24,7 +23,6 @@ type Popup[T any] struct {
 	all       []T
 	list      *widget.List[T]
 	table     *widget.Table[T]
-	columns   []widget.Column[T]
 	shortcuts []key.Binding
 	groups    []widget.Group[T]
 	current   int
@@ -79,10 +77,9 @@ func (p *Popup[T]) Current(i int) *Popup[T] {
 }
 
 // Columns shows the items in a table with these columns instead of the
-// label; columns of width 0 are as wide as their widest value.
+// label; the popup is as wide as the columns need.
 func (p *Popup[T]) Columns(cols ...widget.Column[T]) *Popup[T] {
-	p.columns = cols
-	p.table = widget.NewTable(slices.Clone(cols)...).OnActivate(resolve[T]).Groups(p.groups...).Typing(p.search)
+	p.table = widget.NewTable(cols...).OnActivate(resolve[T]).Groups(p.groups...).Typing(p.search)
 	p.table.SetItems(p.all)
 	p.table.SetCursor(p.current)
 	return p
@@ -166,8 +163,8 @@ func (p *Popup[T]) text(it T) string {
 	if p.table == nil {
 		return p.list.Label(it)
 	}
-	parts := make([]string, len(p.columns))
-	for i, col := range p.columns {
+	parts := make([]string, len(p.table.Columns))
+	for i, col := range p.table.Columns {
 		parts[i] = col.Value(it)
 	}
 	return strings.Join(parts, " ")
@@ -201,7 +198,7 @@ func (p *Popup[T]) natural(c *kit.Ctx) int {
 		return width
 	}
 	if p.tableWidth == 0 {
-		p.tableWidth = p.table.Natural(c)
+		p.tableWidth = p.table.NaturalWidth(c.Theme())
 	}
 	return p.tableWidth
 }
