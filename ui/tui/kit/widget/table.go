@@ -44,7 +44,7 @@ func TextColumn[T any](title fmt.Stringer, size layout.Size, value func(T) strin
 }
 
 // CountColumn is a column of numbers, sorted by value; it fits them and
-// shrinks only below a fair share.
+// keeps that width unless it exceeds a fair share.
 func CountColumn[T any](title fmt.Stringer, n func(T) int) Column[T] {
 	return Column[T]{title, layout.Fit().Shrink(), func(t T) string { return strconv.Itoa(n(t)) }, CompareBy(n), nil}
 }
@@ -85,8 +85,8 @@ const (
 // width instead of a tree.
 type Table[T any] struct {
 	rows[Table[T], T]
-	// Columns are replaced as a whole; one changed in place keeps its
-	// measured width until SetItems.
+	// Columns are changed by assigning a new slice; a column changed in
+	// place keeps its measured width until SetItems.
 	Columns []Column[T]
 	sortCol int
 	sortDir SortDir

@@ -62,7 +62,8 @@ Sizes are resolved in a fixed order:
    or `Fixed(0)` without `Grow`, is hidden: it takes no space and no gap.
 2. Bases of `Fixed` and `Func` items, in item order.
 3. Bases of `Fit` items, in item order. Each is rendered (unplaced) into the
-   remaining space and measured.
+   remaining space and measured. A `Fit` that also shrinks does not use up
+   the remaining space for the items after it: it gives way on overflow.
 4. **If the bases fit**, growing items split the free space by weight
    (integer division; the last growing item absorbs rounding).
 5. **If they do not fit**, items without `Shrink` keep their basis in item

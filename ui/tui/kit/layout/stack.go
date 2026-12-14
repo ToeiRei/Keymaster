@@ -183,7 +183,8 @@ func (s *Stack) Layout(c *kit.Ctx, w, h int) (offsets, sizes []int) {
 // Resolve returns the extent of each size in total cells, with gap cells
 // between visible ones; hidden sizes get 0 and no gap. Bases are resolved
 // fixed and func first, then fit through measure(i, remaining), which must
-// be set when sizes holds a Fit; free space then goes to growing sizes by
+// be set when sizes holds a Fit; a shrinking Fit does not use up the
+// remaining cells. Free space then goes to growing sizes by
 // weight, overflow is taken from shrinking ones.
 func Resolve(sizes []Size, total, gap int, measure func(i, remaining int) int) []int {
 	out := make([]int, len(sizes))
@@ -216,7 +217,7 @@ func Resolve(sizes []Size, total, gap int, measure func(i, remaining int) int) [
 		// a shrinking fit keeps its whole basis and leaves the cells to the
 		// sizes after it: it gives way on overflow
 		if s.shrink {
-			bases[i] = clamp(measure(i, remaining), avail)
+			bases[i] = clamp(measure(i, avail), avail)
 		} else {
 			bases[i] = clamp(measure(i, remaining), remaining)
 			remaining -= bases[i]
