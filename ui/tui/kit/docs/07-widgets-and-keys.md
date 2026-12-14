@@ -115,7 +115,7 @@ t.SetItems(users)
 A column's `Size` is a [layout size](06-layout.md#sizes) along the row:
 `Fit` measures the title and every value, `Grow` takes free space, `Shrink`
 gives way when the columns do not fit. An unset size is
-`widget.AutoWidth()`, `Fit().Grow(1).Shrink()`. Columns are measured over
+`widget.AutoWidth()`, `Fit().Grow(1).Shrink()`. Cells are truncated with `…`. Columns are measured over
 the items of `SetItems`; `Show(items)` shows a subset, e.g. a search
 result, and keeps the widths.
 
@@ -160,8 +160,6 @@ Two independent switches give the modes:
 t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)
 ```
 
-Cells are truncated with `…`.
-
 `Column.Cell(st, item)`, when set, draws a cell styled, e.g. tags as colored
 chips; search, sorting and `CompareText` keep using the plain `Value`. A
 highlighted row keeps the chip's own colors and goes on highlighting after
@@ -174,7 +172,7 @@ widget.Column[Host]{Title: i18n.Text("col.tags"), Value: tagText, Compare: widge
 
 A column with `Compare` is sortable; `widget.CompareBy(key)`,
 `widget.CompareText(text)` (case-insensitive) and `widget.CompareBool(flag)`
-(false first) build one. `widget.TextColumn(title, width, text)` and
+(false first) build one. `widget.TextColumn(title, size, text)` and
 `widget.CountColumn(title, n)` build a sortable text or number column. A sortable column is
 unsorted, ascending (`▲`) or descending (`▼`); at most one is sorted. A click
 on its header goes unsorted → ascending → descending → unsorted. `s` sorts
