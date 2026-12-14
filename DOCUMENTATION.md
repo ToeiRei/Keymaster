@@ -10,6 +10,7 @@ For an explanation of the terminology and scope, see the [FAQ](FAQ.md).
 - [Configuration](#configuration)
 - [Onboarding an account](#onboarding-an-account)
 - [Managing accounts and keys](#managing-accounts-and-keys)
+- [Tags and rules](#tags-and-rules)
 - [Deployment and audit](#deployment-and-audit)
 - [System key and security](#system-key-and-security)
 - [Account transfer](#account-transfer)
@@ -131,12 +132,12 @@ keymaster account assign-key 1 2
 keymaster account unassign-key 1 2
 ```
 
-The first ID is the account; the second is the public key. Global keys apply
-to all accounts while unexpired. Key descriptions are optional local metadata;
+The first ID is the account; the second is the public key. To give keys to
+many accounts at once, use [tags and rules](#tags-and-rules). Key descriptions are optional local metadata;
 they are not written to `authorized_keys`. Different keys may share an SSH
 comment. Use `--description` when adding a key, or `set-description` to edit
 one (pass an empty string to clear it). `keymaster key --help` describes adding,
-deleting, setting expiry, and changing global status. Account and key changes
+deleting, and setting expiry. Account and key changes
 must be [deployed](#deployment-and-audit) to reach hosts.
 
 `keymaster account create` creates an account record using the connector secret
@@ -155,7 +156,7 @@ whose comments already exist are skipped. The importer does **not** preserve
 `authorized_keys` options; do not rely on restrictions in the source file
 being retained when those keys are deployed.
 
-To see an account's active linked and global user keys:
+To see the user keys that reach an account now, through links and rules:
 
 ```sh
 keymaster show-keys user@host
@@ -174,6 +175,82 @@ The output file is overwritten if it exists. Omit the filename to print the
 generated configuration to standard output; do not overwrite an existing SSH
 configuration unintentionally.
 
+## Tags and rules
+
+Tags mark keys and accounts: `mine`, `nitrokey`, `os:debian`,
+`site:berlin`, `customer:acme`. Keys and accounts share one set of tags. A tag is
+lowercase letters, digits and `. _ : / -`, starts with a letter or digit and
+has at most 64 characters; Keymaster lowercases what you type. A `:` has no
+special meaning; `os:debian` is a convention you may follow, and the TUI can
+group lists by the part before it.
+
+`sh
+keymaster key tag 3 mine nitrokey
+keymaster account tag web1.example.com os:debian site:berlin
+keymaster account untag web1.example.com site:berlin
+keymaster key list --tag mine
+keymaster account list --tag os:debian --tag site:berlin   # both tags
+`
+
+`key add` and `account create` take `--tag` too.
+
+A **rule** gives keys to accounts while it lasts: one key or every key with a
+tag, to one account, every account with a tag, or all accounts.
+
+`sh
+# The ansible key on every Debian host
+keymaster rule add --key 7 --account-tag os:debian
+
+# All my keys on one host, until the end of the year
+keymaster rule add --key-tag mine --account web1.example.com --expires 2026-12-31
+
+keymaster rule list            # --expired includes expired rules
+keymaster rule set-expiry 2 2027-06-30
+keymaster rule delete 2
+`
+
+Rules are live: a host tagged `os:debian` later gets the ansible key on its
+next deployment, and untagging it takes the key away. Such changes mark the
+accounts as outdated, so `keymaster deploy` picks them up. A rule may name a
+tag nobody uses yet. One key for one account is still a link
+(`account assign-key`), not a rule.
+
+A key reaches an account through every link and rule that applies; it stays as
+long as the longest of them, but never past the key's own expiry. To see what
+reaches an account and why:
+
+`sh
+keymaster account show web1.example.com
+`
+
+lists each key with its expiry and where it comes from (`link` or `rule N`).
+In the TUI, **Accounts** → `m` → **Effective keys** shows the same.
+
+Tags can carry a color and a description, both optional: a hint for whoever
+works with the tag later.
+
+`sh
+keymaster tag list
+keymaster tag show os:debian          # its keys, accounts and rules
+keymaster tag set os:debian --color blue --description "bookworm and later"
+keymaster tag set os:debian --color auto   # back to the calculated color
+keymaster tag rename debian os:debian      # merges if os:debian exists
+`
+
+Every tag has a color calculated from its name, the same everywhere. A chosen
+color is one of `gray`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
+`magenta` (matching the theme) or a hex color such as `#3b82f6`.
+
+In the TUI, the key and account forms have a tags field (`enter` adds a tag)
+and the lists a tags column; search finds tags, and **View** groups by tag or
+by the part before `:`. **Tags** renames tags and sets colors and
+descriptions; **Rules** creates, edits and deletes rules and warns about a rule
+that matches nothing yet.
+
+Global keys from older versions became rules for all accounts; their hosts do
+not change. `key add --global`, `key enable-global` and `key disable-global`
+still work and create or delete that rule.
+
 ## Deployment and audit
 
 ```sh
@@ -186,7 +263,15 @@ keymaster deploy user@host
 # Check active accounts for drift, or check one account
 keymaster audit
 keymaster audit user@host
+
+# Only the active accounts with all of these tags, e.g. from cron
+keymaster audit --tag os:debian --tag site:berlin
+keymaster deploy --tag os:debian
 ```
+
+An unknown tag is an error; a known tag without active accounts prints
+"No accounts to process." and succeeds. In the TUI, **Deploy** and **Verify**
+have a tags field for the same.
 
 Commands that accept an account selector generally accept its ID, hostname, or
 `user@host`. If a hostname or `user@host` matches multiple accounts, use the

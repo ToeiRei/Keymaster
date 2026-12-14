@@ -8,6 +8,18 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Added
 
+- **Tags** for keys and accounts (`mine`, `nitrokey`, `os:debian`,
+  `site:berlin`), each with an optional color and description. Lists show
+  them as colored chips, can be filtered by them and grouped by tag or by the
+  part before `:`.
+- **Rules** give keys to many accounts at once: one key or all keys with a
+  tag, to one account, all accounts with a tag, or every account, optionally
+  until a date. They follow your tags: tag a new host `os:debian` and the
+  next deploy puts the ansible key on it. **Effective keys** on an account
+  (`account show` on the CLI) shows which keys reach it and why.
+- Deploy and audit can target tags, also from cron:
+  `keymaster audit --tag os:debian`. The TUI's deploy and verify pages have
+  a tags field.
 - The TUI header shows the version: the release tag, or the short commit
   for other builds (with `*` if the working tree was modified).
 - **Action menu** for accounts and public keys: `m` opens a numbered list
@@ -27,6 +39,12 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Changed
 
+- **Global keys are now rules for all accounts.** Upgrading converts them
+  without changing any host. `key enable-global` and `disable-global` still
+  work but are deprecated; `--global` on `key add` stays. "Global" is
+  called "all accounts" in the TUI.
+- Key counts and `account show` now include keys that reach an account
+  through rules, and no longer count keys whose own expiry has passed.
 - **New TUI:** `keymaster` opens a redesigned interface: a menu beside the
   current page, a dashboard with recent activity, searchable and filterable
   lists, forms that ask before discarding changes, mouse support, and
