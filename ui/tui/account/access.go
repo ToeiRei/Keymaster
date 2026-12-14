@@ -14,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
+	"github.com/toeirei/keymaster/v2/ui/tui/publickey"
 	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
@@ -50,7 +51,7 @@ func via(a client.Access) string {
 func accessColumns(meta *tags.Meta) []widget.Column[client.Access] {
 	return []widget.Column[client.Access]{
 		widget.TextColumn(i18n.Text("public_key.col_comment"), widget.AutoWidth(), func(a client.Access) string { return a.PublicKey.Comment }),
-		widget.TextColumn(i18n.Text("public_key.col_algorithm"), layout.Fixed(12), func(a client.Access) string { return a.PublicKey.Algorithm }),
+		publickey.AlgorithmColumn(func(a client.Access) string { return a.PublicKey.Algorithm }),
 		tags.Column(meta, func(a client.Access) []string { return a.PublicKey.Tags }),
 		widget.TextColumn(i18n.Text("rules.col_expires_at"), layout.Fit(), func(a client.Access) string { return widget.FormatTime(a.ExpiresAt) }),
 		widget.TextColumn(i18n.Text("account.col_via"), widget.AutoWidth(), via),

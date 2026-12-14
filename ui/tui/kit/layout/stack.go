@@ -172,8 +172,8 @@ func (s *Stack) Layout(c *kit.Ctx, w, h int) (offsets, sizes []int) {
 			ss[i] = it.Size
 		}
 	}
-	sizes = Resolve(ss, total, s.gap, func(i, remaining int) int {
-		bw, bh := s.box(remaining, cross)
+	sizes = Resolve(ss, total, s.gap, func(i, room int) int {
+		bw, bh := s.box(room, cross)
 		measured, _ := s.split(lipgloss.Size(c.Render(s.Items[i].Comp, bw, bh)))
 		return measured
 	})
@@ -182,11 +182,11 @@ func (s *Stack) Layout(c *kit.Ctx, w, h int) (offsets, sizes []int) {
 
 // Resolve returns the extent of each size in total cells, with gap cells
 // between visible ones; hidden sizes get 0 and no gap. Bases are resolved
-// fixed and func first, then fit through measure(i, remaining), which must
-// be set when sizes holds a Fit; a shrinking Fit does not use up the
-// remaining cells. Free space then goes to growing sizes by
-// weight, overflow is taken from shrinking ones.
-func Resolve(sizes []Size, total, gap int, measure func(i, remaining int) int) []int {
+// fixed and func first, then fit through measure(i, room), which must be
+// set when sizes holds a Fit. room is the cells left, or all of them for a
+// shrinking Fit, which does not use them up. Free space then goes to
+// growing sizes by weight, overflow is taken from shrinking ones.
+func Resolve(sizes []Size, total, gap int, measure func(i, room int) int) []int {
 	out := make([]int, len(sizes))
 	shown := 0
 	for _, s := range sizes {
@@ -214,8 +214,6 @@ func Resolve(sizes []Size, total, gap int, measure func(i, remaining int) int) [
 		if s.kind != fit {
 			continue
 		}
-		// a shrinking fit keeps its whole basis and leaves the cells to the
-		// sizes after it: it gives way on overflow
 		if s.shrink {
 			bases[i] = clamp(measure(i, avail), avail)
 		} else {

@@ -185,6 +185,13 @@ func TestResolve(t *testing.T) {
 	if got := layout.Resolve(first, 10, 0, func(i, _ int) int { return []int{20, 4}[i] }); !slices.Equal(got, []int{6, 4}) {
 		t.Fatalf("shrinking fit first: %v", got)
 	}
+	// a shrinking fit after a rigid one is measured against all the room
+	var room int
+	after := []layout.Size{layout.Fixed(4), layout.Fit().Shrink()}
+	layout.Resolve(after, 10, 0, func(_, r int) int { room = r; return r })
+	if room != 10 {
+		t.Fatalf("shrinking fit measured in %d cells", room)
+	}
 	// overflow: the rigid size keeps its basis, shrinking ones share the rest
 	over := []layout.Size{layout.Fixed(6), layout.Fixed(10).Shrink(), layout.Fixed(10).Shrink()}
 	if got := layout.Resolve(over, 12, 0, nil); !slices.Equal(got, []int{6, 3, 3}) {
