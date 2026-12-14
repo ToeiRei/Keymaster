@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
@@ -134,15 +135,15 @@ func findTag(ctx context.Context, cl client.Client, name string) (client.Tag, er
 func tagColumns(like *lookalikes) []widget.Column[client.Tag] {
 	return []widget.Column[client.Tag]{
 		nameColumn(),
-		widget.TextColumn(i18n.Text("tags.col_color"), 14, func(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }),
+		widget.TextColumn(i18n.Text("tags.col_color"), layout.Fixed(14), func(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }),
 		keysColumn(), accountsColumn(), rulesColumn(),
-		widget.TextColumn(i18n.Text("tags.col_similar"), 0, func(t client.Tag) string { return strings.Join(like.of(t.Name), ", ") }),
-		widget.TextColumn(i18n.Text("tags.col_description"), 0, func(t client.Tag) string { return t.Description }),
+		widget.TextColumn(i18n.Text("tags.col_similar"), layout.Flex(1), func(t client.Tag) string { return strings.Join(like.of(t.Name), ", ") }),
+		widget.TextColumn(i18n.Text("tags.col_description"), layout.Flex(1), func(t client.Tag) string { return t.Description }),
 	}
 }
 
 func nameColumn() widget.Column[client.Tag] {
-	return cellColumn(widget.TextColumn(i18n.Text("tags.col_name"), 0, func(t client.Tag) string { return t.Name }),
+	return cellColumn(widget.TextColumn(i18n.Text("tags.col_name"), layout.Flex(1), func(t client.Tag) string { return t.Name }),
 		func(st *theme.Styles, t client.Tag) string {
 			return st.ColorChip(client.TagColor(t.Name, t.Color)).Render(t.Name)
 		})

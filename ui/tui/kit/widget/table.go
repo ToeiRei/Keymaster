@@ -6,6 +6,7 @@ package widget
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,13 +16,15 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 )
 
 type Column[T any] struct {
 	Title fmt.Stringer
-	// Width is fixed; 0 shares the remaining width with other 0 columns.
-	Width int
+	// Size is the width, resolved like a stack item; Fit measures the title
+	// and all values. Unset, the same as Fixed(0), is [FitText].
+	Size  layout.Size
 	Value func(T) string
 	// Compare makes the column sortable; nil leaves it unsortable.
 	Compare func(a, b T) int
@@ -30,15 +33,17 @@ type Column[T any] struct {
 	Cell func(st *theme.Styles, t T) string
 }
 
+// FitText fits the content, grows into free space and shrinks on overflow.
+func FitText() layout.Size { return layout.Fit().Grow(1).Shrink() }
+
 // TextColumn is a column of text, sorted ignoring case.
-func TextColumn[T any](title fmt.Stringer, width int, value func(T) string) Column[T] {
-	return Column[T]{title, width, value, CompareText(value), nil}
+func TextColumn[T any](title fmt.Stringer, size layout.Size, value func(T) string) Column[T] {
+	return Column[T]{title, size, value, CompareText(value), nil}
 }
 
-// CountColumn is a column of numbers, sorted by value; it shares the
-// remaining width.
+// CountColumn is a column of numbers, sorted by value; it fits them.
 func CountColumn[T any](title fmt.Stringer, n func(T) int) Column[T] {
-	return Column[T]{title, 0, func(t T) string { return strconv.Itoa(n(t)) }, CompareBy(n), nil}
+	return Column[T]{title, layout.Fit(), func(t T) string { return strconv.Itoa(n(t)) }, CompareBy(n), nil}
 }
 
 // CompareBy compares items by a key, for [Column.Compare].
@@ -82,6 +87,11 @@ type Table[T any] struct {
 	sortDir SortDir
 	// ws are the column widths of the last render, for header clicks
 	ws []int
+	// fits caches the measured widths of Columns (-1: not yet) for the items
+	// of generation fitGen
+	fits    []int
+	fitGen  int
+	fitCols *Column[T]
 }
 
 // [Table] implements [kit.Component]
@@ -173,6 +183,9 @@ func (t *Table[T]) step(dir SortDir) {
 func (t *Table[T]) columnAt(x int) int {
 	x -= t.lead(0) + 1
 	for i, w := range t.ws {
+		if w == 0 {
+			continue
+		}
 		if x >= 0 && x < w {
 			return i
 		}
@@ -181,39 +194,85 @@ func (t *Table[T]) columnAt(x int) int {
 	return -1
 }
 
-// widths gives fixed columns their width and splits the rest evenly.
-func (t *Table[T]) widths(w int) []int {
-	ws := make([]int, len(t.Columns))
-	free, flex := w-max(0, len(t.Columns)-1), 0
-	for i, col := range t.Columns {
-		if col.Width > 0 {
-			ws[i] = min(col.Width, max(0, free))
-			free -= ws[i]
-		} else {
-			flex++
-		}
-	}
-	for i, col := range t.Columns {
-		if col.Width == 0 {
-			ws[i] = max(0, free/flex)
-			free -= ws[i]
-			flex--
-		}
-	}
-	return ws
+// widths resolves the column sizes in w cells, a space apart.
+func (t *Table[T]) widths(c *kit.Ctx, w int) []int {
+	return layout.Resolve(t.sizes(), w, 1, func(i, _ int) int { return t.fit(c, i) })
 }
 
+func (t *Table[T]) sizes() []layout.Size {
+	sizes := make([]layout.Size, len(t.Columns))
+	for i, col := range t.Columns {
+		sizes[i] = col.Size
+		if sizes[i].IsZero() {
+			sizes[i] = FitText()
+		}
+	}
+	return sizes
+}
+
+// Natural is the width the table takes without growing columns.
+func (t *Table[T]) Natural(c *kit.Ctx) int {
+	sizes := t.sizes()
+	for i := range sizes {
+		sizes[i] = sizes[i].Grow(0)
+	}
+	ws := layout.Resolve(sizes, math.MaxInt32, 1, func(i, _ int) int { return t.fit(c, i) })
+	w, shown := 0, 0
+	for _, cw := range ws {
+		if cw > 0 {
+			w += cw
+			shown++
+		}
+	}
+	return t.lead(0) + 2 + w + max(0, shown-1)
+}
+
+// fit is the width of the title and the widest value of column i.
+func (t *Table[T]) fit(c *kit.Ctx, i int) int {
+	if len(t.Columns) == 0 {
+		return 0
+	}
+	if t.fitGen != t.gen || t.fitCols != &t.Columns[0] || len(t.fits) != len(t.Columns) {
+		t.fits = slices.Repeat([]int{-1}, len(t.Columns))
+		t.fitGen, t.fitCols = t.gen, &t.Columns[0]
+	}
+	if t.fits[i] >= 0 {
+		return t.fits[i]
+	}
+	col := t.Columns[i]
+	w := ansi.StringWidth(col.Title.String())
+	if col.Compare != nil {
+		w += 2
+	}
+	for _, it := range t.items {
+		w = max(w, ansi.StringWidth(cell(c, col, it)))
+	}
+	t.fits[i] = w
+	return w
+}
+
+func cell[T any](c *kit.Ctx, col Column[T], t T) string {
+	if col.Cell != nil {
+		return col.Cell(c.Theme(), t)
+	}
+	return col.Value(t)
+}
+
+// cells joins the values a space apart; columns of width 0 are left out.
 func cells(values []string, ws []int) string {
-	parts := make([]string, len(values))
+	parts := make([]string, 0, len(values))
 	for i, v := range values {
+		if ws[i] == 0 {
+			continue
+		}
 		v = ansi.Truncate(v, ws[i], "…")
-		parts[i] = v + strings.Repeat(" ", max(0, ws[i]-ansi.StringWidth(v)))
+		parts = append(parts, v+strings.Repeat(" ", max(0, ws[i]-ansi.StringWidth(v))))
 	}
 	return strings.Join(parts, " ")
 }
 
 func (t *Table[T]) Render(c *kit.Ctx, w, h int) string {
-	ws := t.widths(max(0, w-t.lead(0)-2))
+	ws := t.widths(c, max(0, w-t.lead(0)-2))
 	t.ws = ws
 	titles := make([]string, len(t.Columns))
 	for i, col := range t.Columns {
@@ -230,11 +289,7 @@ func (t *Table[T]) Render(c *kit.Ctx, w, h int) string {
 	values := make([]string, len(t.Columns))
 	lines = append(lines, t.lines(c, w, h-1, func(i, _ int) string {
 		for j, col := range t.Columns {
-			if col.Cell != nil {
-				values[j] = col.Cell(c.Theme(), t.items[i])
-			} else {
-				values[j] = col.Value(t.items[i])
-			}
+			values[j] = cell(c, col, t.items[i])
 		}
 		return cells(values, ws)
 	})...)

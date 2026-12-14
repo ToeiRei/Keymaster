@@ -232,11 +232,11 @@ func newDemoStore() *demoStore {
 
 func demoColumns() []widget.Column[demoRecord] {
 	return []widget.Column[demoRecord]{
-		{Title: i18n.RawText("ID"), Width: 4, Value: func(r demoRecord) string { return fmt.Sprint(r.ID) }, Compare: widget.CompareBy(func(r demoRecord) int { return r.ID })},
+		{Title: i18n.RawText("ID"), Size: layout.Fixed(4), Value: func(r demoRecord) string { return fmt.Sprint(r.ID) }, Compare: widget.CompareBy(func(r demoRecord) int { return r.ID })},
 		{Title: i18n.RawText("Name"), Value: func(r demoRecord) string { return r.Name }, Compare: widget.CompareText(func(r demoRecord) string { return r.Name })},
-		{Title: i18n.RawText("Color"), Width: 8, Value: func(r demoRecord) string { return r.Color }, Compare: widget.CompareText(func(r demoRecord) string { return r.Color })},
-		{Title: i18n.RawText("Enabled"), Width: 8, Value: func(r demoRecord) string { return fmt.Sprint(r.Enabled) }, Compare: widget.CompareBool(func(r demoRecord) bool { return r.Enabled })},
-		{Title: i18n.RawText("Labels"), Width: 14, Value: func(r demoRecord) string { return strings.Join(r.Labels, ", ") }},
+		{Title: i18n.RawText("Color"), Size: layout.Fixed(8), Value: func(r demoRecord) string { return r.Color }, Compare: widget.CompareText(func(r demoRecord) string { return r.Color })},
+		{Title: i18n.RawText("Enabled"), Size: layout.Fixed(8), Value: func(r demoRecord) string { return fmt.Sprint(r.Enabled) }, Compare: widget.CompareBool(func(r demoRecord) bool { return r.Enabled })},
+		{Title: i18n.RawText("Labels"), Size: layout.Fixed(14), Value: func(r demoRecord) string { return strings.Join(r.Labels, ", ") }},
 	}
 }
 

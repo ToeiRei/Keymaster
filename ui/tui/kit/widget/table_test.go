@@ -12,13 +12,14 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
 
 func squares() *widget.Table[int] {
 	return widget.NewTable(
-		widget.Column[int]{Title: i18n.RawText("N"), Width: 3, Value: func(i int) string { return fmt.Sprint(i) }},
+		widget.Column[int]{Title: i18n.RawText("N"), Size: layout.Fixed(3), Value: func(i int) string { return fmt.Sprint(i) }},
 		widget.Column[int]{Title: i18n.RawText("Square"), Value: func(i int) string { return fmt.Sprint(i * i) }},
 	)
 }
@@ -94,8 +95,8 @@ type person struct {
 
 func people() *widget.Table[person] {
 	tb := widget.NewTable(
-		widget.Column[person]{Title: i18n.RawText("Name"), Width: 6, Value: func(p person) string { return p.name }, Compare: widget.CompareText(func(p person) string { return p.name })},
-		widget.Column[person]{Title: i18n.RawText("Age"), Width: 4, Value: func(p person) string { return fmt.Sprint(p.age) }, Compare: widget.CompareBy(func(p person) int { return p.age })},
+		widget.Column[person]{Title: i18n.RawText("Name"), Size: layout.Fixed(6), Value: func(p person) string { return p.name }, Compare: widget.CompareText(func(p person) string { return p.name })},
+		widget.Column[person]{Title: i18n.RawText("Age"), Size: layout.Fixed(4), Value: func(p person) string { return fmt.Sprint(p.age) }, Compare: widget.CompareBy(func(p person) int { return p.age })},
 		widget.Column[person]{Title: i18n.RawText("Note"), Value: func(p person) string { return p.note }},
 	)
 	tb.SetItems([]person{{"bob", 30, "x"}, {"Alice", 40, "y"}, {"carl", 20, "z"}})
@@ -190,7 +191,7 @@ func TestTableSortKeepsChecksCursorAndItems(t *testing.T) {
 
 func TestTableSortWithinGroups(t *testing.T) {
 	tb := widget.NewTable(
-		widget.Column[int]{Title: i18n.RawText("N"), Width: 3, Value: func(i int) string { return fmt.Sprint(i) }, Compare: widget.CompareBy(func(i int) int { return i })},
+		widget.Column[int]{Title: i18n.RawText("N"), Size: layout.Fixed(3), Value: func(i int) string { return fmt.Sprint(i) }, Compare: widget.CompareBy(func(i int) int { return i })},
 	).Groups(func(i int) []widget.GroupKey {
 		if i%2 == 0 {
 			return []widget.GroupKey{{Key: "even", Title: i18n.RawText("Even")}}
@@ -209,7 +210,7 @@ func TestCompareBool(t *testing.T) {
 	}
 	tb := widget.NewTable(
 		widget.Column[flag]{Title: i18n.RawText("Name"), Value: func(f flag) string { return f.name }},
-		widget.Column[flag]{Title: i18n.RawText("On"), Width: 5, Value: func(f flag) string { return fmt.Sprint(f.on) }, Compare: widget.CompareBool(func(f flag) bool { return f.on })},
+		widget.Column[flag]{Title: i18n.RawText("On"), Size: layout.Fixed(5), Value: func(f flag) string { return fmt.Sprint(f.on) }, Compare: widget.CompareBool(func(f flag) bool { return f.on })},
 	)
 	tb.SetItems([]flag{{"a", true}, {"b", false}, {"c", true}, {"d", false}})
 	h := kittest.New(t, tb)
@@ -233,9 +234,9 @@ func TestDisabledTableIgnoresHeaderClick(t *testing.T) {
 func TestTableCellChipsLineUp(t *testing.T) {
 	chip := func(st *theme.Styles, s string) string { return st.ColorChip("blue").Render(s) }
 	tb := widget.NewTable(
-		widget.Column[string]{Title: i18n.RawText("Tag"), Width: 8, Value: func(s string) string { return s },
+		widget.Column[string]{Title: i18n.RawText("Tag"), Size: layout.Fixed(8), Value: func(s string) string { return s },
 			Cell: func(st *theme.Styles, s string) string { return chip(st, s) }},
-		widget.Column[string]{Title: i18n.RawText("Also"), Width: 8, Value: func(s string) string { return s },
+		widget.Column[string]{Title: i18n.RawText("Also"), Size: layout.Fixed(8), Value: func(s string) string { return s },
 			Cell: func(st *theme.Styles, s string) string { return chip(st, s) }},
 		widget.Column[string]{Title: i18n.RawText("Plain"), Value: func(s string) string { return s }},
 	)
@@ -253,4 +254,32 @@ func TestTableCellChipsLineUp(t *testing.T) {
 	if !strings.Contains(h.View(), "\x1b[") {
 		t.Fatal("cells are not styled")
 	}
+}
+
+func TestTableColumnsFitTheirContent(t *testing.T) {
+	str := func(s string) string { return s }
+	tb := widget.NewTable(
+		widget.Column[string]{Title: i18n.RawText("Name"), Size: layout.Fit(), Value: str},
+		widget.CountColumn(i18n.RawText("Len"), func(s string) int { return len(s) }),
+		widget.Column[string]{Title: i18n.RawText("Note"), Value: func(s string) string { return strings.Repeat("x", len(s)*3) }},
+	)
+	tb.SetItems([]string{"a", "abcdef"})
+	h := kittest.New(t, tb)
+	h.Send(tea.WindowSizeMsg{Width: 30, Height: 3})
+	// Name fits "abcdef", Len its title and arrow room, Note grows into the rest
+	wantRows(t, h, "roomy", " Name   Len   Note", " a      1     xxx", " abcdef 6     xxxxxxxxxxxxxx…")
+	if got := tb.Natural(nil); got != 2+6+1+5+1+18 {
+		t.Fatalf("natural: %d", got)
+	}
+	h.Click(8, 0)
+	if col, _ := tb.Sorted(); col != 1 {
+		t.Fatalf("header click sorted %d", col)
+	}
+
+	h.Send(tea.WindowSizeMsg{Width: 20, Height: 3})
+	// rigid columns keep their width, Note shrinks
+	wantRows(t, h, "narrow", " Name   Len ▲ Note", " a      1     xxx", " abcdef 6     xxxx…")
+
+	tb.SetItems([]string{"abcdefghij"})
+	wantRows(t, h, "refit after SetItems", " Name       Len ▲ …", " abcdefghij 10    …")
 }

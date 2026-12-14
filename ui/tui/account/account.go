@@ -24,6 +24,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/tags"
@@ -157,21 +158,21 @@ func check(on bool) string {
 }
 
 func columns(meta *tags.Meta) []widget.Column[record] {
-	flag := func(title string, width int, on func(r record) bool) widget.Column[record] {
-		return widget.Column[record]{i18n.Text(title), width, func(r record) string { return check(on(r)) }, widget.CompareBool(on), nil}
+	flag := func(title string, size layout.Size, on func(r record) bool) widget.Column[record] {
+		return widget.Column[record]{i18n.Text(title), size, func(r record) string { return check(on(r)) }, widget.CompareBool(on), nil}
 	}
 	return []widget.Column[record]{
-		widget.TextColumn(i18n.Text("account.col_username"), 0, func(r record) string { return r.account.Username }),
-		widget.TextColumn(i18n.Text("account.col_host"), 0, func(r record) string { return r.account.Host }),
-		{i18n.Text("account.col_port"), 6, func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port }), nil},
-		widget.TextColumn(i18n.Text("account.col_description"), 0, func(r record) string { return r.account.Description }),
-		widget.TextColumn(i18n.Text("account.col_connector"), 10, func(r record) string { return r.account.Connector }),
+		widget.TextColumn(i18n.Text("account.col_username"), layout.Flex(1), func(r record) string { return r.account.Username }),
+		widget.TextColumn(i18n.Text("account.col_host"), layout.Flex(1), func(r record) string { return r.account.Host }),
+		{i18n.Text("account.col_port"), layout.Fixed(6), func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port }), nil},
+		widget.TextColumn(i18n.Text("account.col_description"), layout.Flex(1), func(r record) string { return r.account.Description }),
+		widget.TextColumn(i18n.Text("account.col_connector"), layout.Fixed(10), func(r record) string { return r.account.Connector }),
 		tags.Column(meta, func(r record) []string { return r.account.Tags }),
-		flag("account.col_active", 7, func(r record) bool { return r.account.IsActive }),
-		flag("account.col_dirty", 7, func(r record) bool { return r.dirty }),
-		{i18n.Text("account.col_rules"), 0, func(r record) string { return ratio(r.activeRules, r.totalRules) },
+		flag("account.col_active", layout.Fixed(7), func(r record) bool { return r.account.IsActive }),
+		flag("account.col_dirty", layout.Fixed(7), func(r record) bool { return r.dirty }),
+		{i18n.Text("account.col_rules"), layout.Flex(1), func(r record) string { return ratio(r.activeRules, r.totalRules) },
 			widget.CompareBy(func(r record) int { return r.activeRules }), nil},
-		{i18n.Text("account.col_public_keys"), 0, func(r record) string { return ratio(r.activeKeys, r.totalKeys) },
+		{i18n.Text("account.col_public_keys"), layout.Flex(1), func(r record) string { return ratio(r.activeKeys, r.totalKeys) },
 			widget.CompareBy(func(r record) int { return r.activeKeys }), nil},
 	}
 }

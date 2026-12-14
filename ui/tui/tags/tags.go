@@ -15,6 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
@@ -102,7 +103,7 @@ func (m *Meta) Chips(st *theme.Styles, tags []string) string {
 // Column is a table column of tags as chips, searched and sorted by their
 // text.
 func Column[R any](meta *Meta, tags func(R) []string) widget.Column[R] {
-	return cellColumn(widget.TextColumn(i18n.Text("tags.col"), 0, func(r R) string { return Text(tags(r)) }),
+	return cellColumn(widget.TextColumn(i18n.Text("tags.col"), layout.Flex(1), func(r R) string { return Text(tags(r)) }),
 		func(st *theme.Styles, r R) string { return meta.Chips(st, tags(r)) })
 }
 
