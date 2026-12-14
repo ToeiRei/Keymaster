@@ -115,9 +115,10 @@ t.SetItems(users)
 A column's `Size` is a [layout size](06-layout.md#sizes) along the row:
 `Fit` measures the title and every value, `Grow` takes free space, `Shrink`
 gives way when the columns do not fit. An unset size is
-`widget.AutoWidth()`, `Fit().Grow(1).Shrink()`. Cells are truncated with `…`. Columns are measured over
-the items of `SetItems`; `Show(items)` shows a subset, e.g. a search
-result, and keeps the widths.
+`widget.AutoWidth()`, `Fit().Grow(1).Shrink()`. Cells are truncated with
+`…`. Columns are measured over the items of `SetItems`, or of
+`Measure(items)`; `Show(items)` shows a subset, e.g. a search result, and
+keeps the widths.
 
 `List` and `Table` share one engine: items of any type `T` as scrollable
 rows with a cursor, optional checkboxes and optional groups. The list draws
@@ -136,10 +137,11 @@ Two independent switches give the modes:
 | Field / method                    | Meaning                                                          |
 | --------------------------------- | ---------------------------------------------------------------- |
 | `SetItems(items)`, `Items()`      | replace or read the items                                        |
+| `Show(items)`                     | show a subset, e.g. a search result; a table keeps its widths    |
 | `Rows()`                          | lines the items take, group rows included                        |
 | `Multi(on)`, `IsMulti()`          | checkbox column on the left; may be switched at runtime          |
 | `OnActivate(fn)`                  | the action, `fn(c, items)`; same signature in every mode         |
-| `ID(fn)`                          | optional; keeps checks and the cursor item across `SetItems`     |
+| `ID(fn)`                          | optional; keeps checks and the cursor across `SetItems`/`Show`   |
 | `Groups(levels...)`               | group levels, outermost first (see below)                        |
 | `Disable(on)`                     | like setting `Disabled`                                          |
 | `Scroll(mode)`                    | where the cursor stays when not all rows fit (see below)         |

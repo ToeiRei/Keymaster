@@ -172,7 +172,7 @@ func (l *List[R, ID]) query() string {
 // setAll replaces the records; the columns are measured over all of them.
 func (l *List[R, ID]) setAll(all []R) {
 	l.all = all
-	l.table.SetItems(all)
+	l.table.Measure(all)
 	l.refilter()
 }
 

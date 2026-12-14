@@ -115,9 +115,13 @@ var _ kit.Disabler = (*Table[any])(nil)
 // SetItems replaces the items, see [List.SetItems], and measures the
 // columns anew; [Table.Show] shows a subset without measuring.
 func (t *Table[T]) SetItems(items []T) {
-	t.measured, t.fits = items, nil
+	t.Measure(items)
 	t.rows.SetItems(items)
 }
+
+// Measure sizes the Fit columns over items from now on, e.g. all records
+// while [Table.Show] shows the ones a search finds.
+func (t *Table[T]) Measure(items []T) { t.measured, t.fits = items, nil }
 
 func NewTable[T any](columns ...Column[T]) *Table[T] {
 	t := &Table[T]{Columns: columns, sortCol: -1}
