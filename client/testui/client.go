@@ -657,6 +657,16 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	return nil
 }
 
+// ProbeAccount pretends the test found nothing: the fake has no hosts.
+func (c *Client) ProbeAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
+	if _, ok := c.accounts[id]; !ok {
+		return nil, fmt.Errorf("account with id %v not found", id)
+	}
+	progress <- client.ProgressAccount{Progress: 1, Status: i18n.Text("connector.status.done")}
+	_ = c.writeAuditLog("account.probe", client.AuditLogDetails{{Key: "id", Value: fmt.Sprintf("%#v", id)}})
+	return nil, nil
+}
+
 // CreateAccountTransfer implements client.Client.
 func (c *Client) CreateAccountTransfer(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error {
 	return errors.New("client.CreateAccountTransfer not implemented")

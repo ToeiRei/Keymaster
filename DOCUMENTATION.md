@@ -432,6 +432,31 @@ Onboarding writes the `sftp` line. On a host without OpenSSH it fails safely
 bootstrap key shown for manual onboarding carries the `sftp` options too; on a
 host without OpenSSH, paste it without the options (from `ssh-` on).
 
+### Testing a host
+
+If you do not trust what a host reports about itself, let Keymaster find out:
+
+```sh
+keymaster probe user@host
+```
+
+In the TUI, press **m** on an account and choose **Test host (temporary
+keys)**. Keymaster logs in with its own key, adds temporary keys to
+`authorized_keys` and logs in with each of them: one per key type the host's
+`server-sig-algs` does not rule out, then one per restriction, strongest first,
+until one still allows SFTP. Afterwards it writes the original file back and
+reads it back to check. The temporary keys exist only in memory.
+
+Keys the host refuses count there as failed logins, so fail2ban, sshd's
+`PerSourcePenalties` and similar tools may briefly block your address.
+Keymaster says how many logins the test may take and asks before it starts;
+without a terminal to ask on, it refuses. It pauses a second between logins.
+
+The result (accepted and refused key types, the strongest restriction that
+worked) shows up in the account's host details and `keymaster account show`,
+and is suggested there if the account uses a different restriction. Keymaster
+does not change the setting itself.
+
 ### Rotating the system key
 
 ```sh

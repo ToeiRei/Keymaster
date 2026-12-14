@@ -76,6 +76,7 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 			crud.Many(i18n.Text("account.btn_deactivate"), key.Binding{}, s.setActive(false)),
 			crud.One(i18n.Text("account.btn_transfer"), key.Binding{}, s.confirmTransfer),
 			crud.One(i18n.Text("account.btn_access"), key.Binding{}, s.showAccess),
+			crud.One(i18n.Text("account.btn_probe"), key.Binding{}, s.probe),
 		).
 		ReloadAfterChange()
 }

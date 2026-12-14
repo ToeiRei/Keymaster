@@ -1,0 +1,98 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+package bunrewrite
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
+)
+
+type answer int
+
+func (a answer) RequestText(fmt.Stringer) string                { return "" }
+func (a answer) RequestChoice(fmt.Stringer, []fmt.Stringer) int { return int(a) }
+
+// A host test is audited before and after, keeps the account as dirty or
+// clean as it was, and stores nothing when it fails.
+func TestProbeAccount(t *testing.T) {
+	ctx := context.Background()
+	c, _ := newSeededClient(t, 2, 0)
+	if _, err := c.bun.ExecContext(ctx, `UPDATE accounts SET connector_secret = ? WHERE id = 1`, `{"succeed":true}`); err != nil {
+		t.Fatal(err)
+	}
+	deployed := make(chan client.DeployProgressAccount, 16)
+	if err := c.DeployAccount(ctx, nil, deployed, 1); err != nil {
+		t.Fatal(err)
+	}
+	close(deployed)
+	cacheBefore, err := c.accountConnectorCache(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	probe := func(id client.AccountId, requester client.UserRequester) error {
+		progress := make(chan client.ProgressAccount, 16)
+		_, err := c.ProbeAccount(ctx, requester, progress, id)
+		close(progress)
+		return err
+	}
+	results := func() []string {
+		t.Helper()
+		logs, err := c.ListAuditLogs(ctx, 0, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, l := range slices.Backward(logs) {
+			if l.Action == "account.probe.requested" || l.Action == "account.probe" {
+				entry := l.Action
+				for _, d := range l.Details {
+					if d.Key == "result" {
+						entry += " " + d.Value
+					}
+				}
+				got = append(got, entry)
+			}
+		}
+		return got
+	}
+
+	if err := probe(1, answer(0)); err != nil {
+		t.Fatalf("ProbeAccount: %v", err)
+	}
+	if after, _ := c.accountConnectorCache(ctx, 1); after != cacheBefore {
+		t.Fatalf("cache %q, want it unchanged %q", after, cacheBefore)
+	}
+	if dirty, err := c.ListAccountsDirty(ctx); err != nil || slices.ContainsFunc(dirty, func(a client.Account) bool { return a.Id == 1 }) {
+		t.Fatalf("the test made the account dirty: %v %v", dirty, err)
+	}
+
+	err = probe(1, nil)
+	var localized *i18n.LocalizedError
+	if !errors.As(err, &localized) || localized.MessageID() != "errors.connector.probe_unattended" {
+		t.Fatalf("unattended: %v", err)
+	}
+	if err := probe(2, answer(0)); err == nil {
+		t.Fatal("a host that cannot be reached must fail the test")
+	}
+	if after, _ := c.accountConnectorCache(ctx, 2); after != "" {
+		t.Fatalf("a failed test stored %q", after)
+	}
+
+	want := []string{
+		"account.probe.requested", "account.probe success",
+		"account.probe.requested", "account.probe error",
+		"account.probe.requested", "account.probe error",
+	}
+	if got := results(); !slices.Equal(got, want) {
+		t.Fatalf("audit %q\nwant  %q", got, want)
+	}
+}

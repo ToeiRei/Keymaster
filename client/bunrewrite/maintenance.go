@@ -198,6 +198,66 @@ func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, ac
 	return nil
 }
 
+// ProbeAccount implements [client.Client].
+func (c *Client) ProbeAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
+	account, err := c.GetAccount(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	con, err := connector.Resolve(account.Connector)
+	if err != nil {
+		return nil, err
+	}
+	prober, ok := con.(connector.HostProber)
+	if !ok {
+		return nil, i18n.NewError("errors.client.probe_unsupported", account.Connector)
+	}
+
+	if err := c.writeAuditLog(ctx, c.bun, "account.probe.requested", client.AuditLogDetails{
+		{Key: "accountId", Value: strconv.Itoa(int(id))},
+	}); err != nil {
+		return nil, i18n.WrapError(err, "errors.client.audit_write_failed")
+	}
+
+	probeErr := c.probeAndStore(ctx, con, prober, account, userRequester, progress)
+
+	details := client.AuditLogDetails{
+		{Key: "accountId", Value: strconv.Itoa(int(id))},
+		{Key: "connection", Value: fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
+		{Key: "connector", Value: account.Connector},
+	}
+	if probeErr != nil {
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "error"}, client.AuditLogDetail{Key: "error", Value: probeErr.Error()})
+	} else {
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "success"})
+	}
+	if err := c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "account.probe", details); err != nil {
+		return nil, errors.Join(probeErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
+	}
+	if probeErr != nil {
+		return nil, probeErr
+	}
+	return c.AccountHostInfo(ctx, id)
+}
+
+// probeAndStore runs the connector's host test and stores the cache it
+// returns.
+func (c *Client) probeAndStore(ctx context.Context, con connector.Connector, prober connector.HostProber, account client.Account, userRequester client.UserRequester, progress chan<- client.ProgressAccount) error {
+	deployData, err := c.accountDeployData(ctx, con, account)
+	if err != nil {
+		return err
+	}
+	var cache connector.Cache
+	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
+		cache, err = prober.ProbeHost(ctx, deployData, accountConnectionData(account), userRequester, connectorProgress)
+	})
+	if err != nil {
+		return err
+	}
+	// The target is back as it was; keep what the test found.
+	return c.storeConnectorState(context.WithoutCancel(ctx), account.Id, nil, cache)
+}
+
 // storeConnectorState writes the account's connector cache and, if given, its
 // secret.
 func (c *Client) storeConnectorState(ctx context.Context, id client.AccountId, secret connector.Secret, cache connector.Cache) error {

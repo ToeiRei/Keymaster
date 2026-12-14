@@ -193,6 +193,17 @@ type Client interface {
 	// caller owns progress and must close it.
 	RotateAccountKey(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, keyType string) error
 
+	// ProbeAccount tests the account's target with temporary credentials to
+	// find what it accepts (connector.HostProber), stores the result and
+	// returns AccountHostInfo with it. A test may cost failed logins on the
+	// target, so the connector asks userRequester first and refuses without
+	// one. The target is left as it was found and the account's dirty state
+	// does not change; on error nothing is stored. It writes the audit entries
+	// account.probe.requested and account.probe. A connector that cannot test
+	// fails with errors.client.probe_unsupported. The caller owns progress and
+	// must close it.
+	ProbeAccount(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId) ([]HostInfo, error)
+
 	// CreateAccountTransfer installs a temporary access key, writes its private
 	// key to w, and deactivates the source account. The key expires on the
 	// target after ttl (0 < ttl <= MaxTransferTTL), even if it is never removed.

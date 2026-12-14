@@ -91,6 +91,13 @@ func (f *fake) client() client.Client {
 		ListRules:       func(context.Context, bool) ([]client.Rule, error) { return f.rules, nil },
 		ListAccountKeys: func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
 		AccountHostInfo: func(context.Context, client.AccountId) ([]client.HostInfo, error) { return f.hostInfo, nil },
+		ProbeAccount: func(_ context.Context, ur client.UserRequester, _ chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
+			f.record("probe %d", id)
+			if ur.RequestChoice(i18n.RawText("Fail2ban may block you."), []fmt.Stringer{i18n.RawText("Run the test")}) != 0 {
+				return nil, errors.New("cancelled")
+			}
+			return f.hostInfo, nil
+		},
 		UpdateAccount: func(_ context.Context, id client.AccountId, user, host string, port int, description, connector string, secret map[string]string) (client.Account, error) {
 			f.record("update %s@%s:%d %s", user, host, port, connector)
 			f.secret = secret

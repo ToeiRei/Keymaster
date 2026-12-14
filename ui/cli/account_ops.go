@@ -148,6 +148,11 @@ func showHostInfo(ctx context.Context, c client.Client, out io.Writer, id client
 		return err
 	}
 	_, _ = fmt.Fprintln(out, "\nHost:")
+	return printHostInfo(out, info)
+}
+
+// printHostInfo prints host facts as aligned "label: value" lines.
+func printHostInfo(out io.Writer, info []client.HostInfo) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, i := range info {
 		_, _ = fmt.Fprintf(w, "%s:\t%s\n", i.Label, i.Value)

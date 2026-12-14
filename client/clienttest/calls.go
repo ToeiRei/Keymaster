@@ -216,6 +216,16 @@ func (c calls) RotateAccountKey(id client.AccountId, keyType string) (*ProgressL
 	})
 }
 
+func (c calls) ProbeAccount(id client.AccountId) ([]client.HostInfo, *ProgressLog, error) {
+	var info []client.HostInfo
+	log, err := collectAccount(id, func(p chan<- client.ProgressAccount) error {
+		var err error
+		info, err = c.km.c.ProbeAccount(c.km.ctx, c.km.answers, p, id)
+		return err
+	})
+	return info, log, err
+}
+
 func (c calls) CreateAccountTransfer(id client.AccountId, ttl time.Duration, w io.Writer) (*ProgressLog, error) {
 	return collectAccount(id, func(p chan<- client.ProgressAccount) error {
 		return c.km.c.CreateAccountTransfer(c.km.ctx, c.km.answers, p, id, ttl, w)

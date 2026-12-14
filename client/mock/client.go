@@ -72,6 +72,7 @@ type ClientOverwrites struct {
 	CancelOnboarding      func(id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error
+	ProbeAccount          func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error)
 	CreateAccountTransfer func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error
 	ExportData            func(ctx context.Context, w io.Writer, opts client.ExportOptions) error
 	ImportData            func(ctx context.Context, r io.Reader, full bool) error
@@ -631,6 +632,20 @@ func (m *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 		return m.BaseClient.RotateAccountKey(ctx, userRequester, progress, id, keyType)
 	}
 	panic("Client.RotateAccountKey not implemented")
+}
+
+func (m *Client) ProbeAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
+	if m.Pre != nil {
+		if err := m.Pre("ProbeAccount", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "id": id}); err != nil {
+			return nil, err
+		}
+	}
+	if m.Overwrites.ProbeAccount != nil {
+		return m.Overwrites.ProbeAccount(ctx, userRequester, progress, id)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ProbeAccount(ctx, userRequester, progress, id)
+	}
+	panic("Client.ProbeAccount not implemented")
 }
 
 func (m *Client) ExportData(ctx context.Context, w io.Writer, opts client.ExportOptions) error {
