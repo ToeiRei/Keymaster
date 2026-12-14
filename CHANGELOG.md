@@ -83,7 +83,7 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Key counts and `account show` now include keys that reach an account
   through rules, and no longer count keys whose own expiry has passed.
 - A second instance on the same database fails at startup. A crashed
-  instance's lock expires after 30 seconds by the database clock. An instance
+  instance's lock expires after 60 seconds by the database clock. An instance
   that loses its lock stops using the database.
 - Keymaster refuses a database that has migrations it does not know. Backup
   and restore require the live database's migrations to match, and restore
