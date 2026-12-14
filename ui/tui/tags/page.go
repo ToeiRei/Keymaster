@@ -6,6 +6,7 @@ package tags
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/toeirei/keymaster/v2/client"
@@ -30,12 +31,26 @@ func New(cl client.Client) *crud.List[client.Tag, string] {
 	list := func(ctx context.Context) ([]client.Tag, error) { return cl.ListTags(ctx) }
 	update := func(ctx context.Context, name string, d tagData) (t client.Tag, err error) {
 		err = cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+			// the metadata as the form showed it: unchanged, it must not
+			// overwrite what a merge keeps of the other tag
+			all, err := cl.ListTags(ctx)
+			if err != nil {
+				return err
+			}
+			old := client.Tag{Name: name}
+			if i := slices.IndexFunc(all, func(t client.Tag) bool { return t.Name == name }); i >= 0 {
+				old = all[i]
+			}
 			if d.Name != name {
 				if err := cl.RenameTag(ctx, name, d.Name); err != nil {
 					return err
 				}
 			}
-			return cl.UpdateTag(ctx, d.Name, d.Color, strings.TrimSpace(d.Description))
+			description := strings.TrimSpace(d.Description)
+			if d.Color == old.Color && description == old.Description {
+				return nil
+			}
+			return cl.UpdateTag(ctx, d.Name, d.Color, description)
 		})
 		return client.Tag{Name: d.Name}, err
 	}

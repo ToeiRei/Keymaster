@@ -108,10 +108,13 @@ func (s *ruleStore) list(ctx context.Context) ([]ruleRecord, error) {
 	return records, nil
 }
 
-// matchedKeys counts the keys a rule names, expired ones included.
+// matchedKeys counts the unexpired keys a rule names, as deploys see them.
 func matchedKeys(pks []client.PublicKey, r client.Rule) int {
-	n := 0
+	n, now := 0, time.Now()
 	for _, k := range pks {
+		if client.Expired(k.ExpiresAt, now) {
+			continue
+		}
 		if k.Id == r.PublicKeyId || r.PublicKeyTag != "" && slices.Contains(k.Tags, r.PublicKeyTag) {
 			n++
 		}
@@ -180,14 +183,12 @@ func (s *ruleStore) columns() []widget.Column[ruleRecord] {
 	}
 }
 
-// keyOptions are the key tags in use, then the keys.
+// keyOptions are the known tags, then the keys.
 func (s *ruleStore) keyOptions() []keySide {
 	pks, _, tags := s.cached()
 	var opts []keySide
 	for _, t := range tags {
-		if t.PublicKeys > 0 {
-			opts = append(opts, keySide{0, t.Name})
-		}
+		opts = append(opts, keySide{0, t.Name})
 	}
 	for _, k := range pks {
 		opts = append(opts, keySide{k.Id, ""})
@@ -195,15 +196,12 @@ func (s *ruleStore) keyOptions() []keySide {
 	return opts
 }
 
-// accountOptions are all accounts, the account tags in use, then the
-// accounts.
+// accountOptions are all accounts, the known tags, then the accounts.
 func (s *ruleStore) accountOptions() []accountSide {
 	_, accounts, tags := s.cached()
 	opts := []accountSide{{}}
 	for _, t := range tags {
-		if t.Accounts > 0 {
-			opts = append(opts, accountSide{0, t.Name})
-		}
+		opts = append(opts, accountSide{0, t.Name})
 	}
 	for _, a := range accounts {
 		opts = append(opts, accountSide{a.Id, ""})

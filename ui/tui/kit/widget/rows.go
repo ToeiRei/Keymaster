@@ -24,7 +24,8 @@ type GroupKey struct {
 	Title fmt.Stringer
 	// Under, when set, puts the item into this group only beneath the
 	// enclosing group with that key, e.g. the tag "os:debian" beneath the
-	// prefix "os". An item needs a group beneath each of its outer ones.
+	// prefix "os". An item needs a group beneath each of its outer ones; it
+	// panics otherwise.
 	Under string
 }
 
@@ -398,13 +399,16 @@ func (r *rows[E, T]) place(n *node, i int, gks [][]GroupKey, level int) {
 		n.kids = append(n.kids, kid{nil, i})
 		return
 	}
-	for j, gk := range gks[level] {
-		if gk.Under != "" && gk.Under != n.key {
+	var placed []string
+	for _, gk := range gks[level] {
+		if gk.Under != "" && gk.Under != n.key || slices.Contains(placed, gk.Key) {
 			continue
 		}
-		if !slices.ContainsFunc(gks[level][:j], func(o GroupKey) bool { return o.Key == gk.Key }) {
-			r.place(n.child(gk), i, gks, level+1)
-		}
+		placed = append(placed, gk.Key)
+		r.place(n.child(gk), i, gks, level+1)
+	}
+	if len(placed) == 0 {
+		panic(fmt.Sprintf("widget: group level %d has no group for item %d under %q", level, i, n.key))
 	}
 }
 

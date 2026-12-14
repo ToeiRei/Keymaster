@@ -179,3 +179,29 @@ func TestTagPageRenames(t *testing.T) {
 		t.Fatalf("rename and color not saved: %+v\n%s", tags, ansi.Strip(h.View()))
 	}
 }
+
+func TestTagPageMergeKeepsMetadata(t *testing.T) {
+	i18n.SetLang("en")
+	cl, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := cl.UpdateTag(ctx, "os:debian", "blue", "DC1"); err != nil {
+		t.Fatal(err)
+	}
+	h := kittest.New(t, layout.NewRouter(New(cl)))
+	h.Send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	h.Settle()
+	h.Press("e") // mine, without metadata
+	for range len("mine") {
+		h.Press("backspace")
+	}
+	h.Type("os:debian")
+	h.Press("ctrl+s")
+	h.Settle()
+	tags, err := cl.ListTags(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tags) != 1 || tags[0] != (client.Tag{"os:debian", "blue", "DC1", 1, 1, 0}) {
+		t.Fatalf("merge lost the metadata: %+v\n%s", tags, ansi.Strip(h.View()))
+	}
+}

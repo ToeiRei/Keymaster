@@ -8,7 +8,6 @@ package tags
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 
@@ -47,18 +46,6 @@ func (m *Meta) Get(name string) client.Tag {
 		return t
 	}
 	return client.Tag{Name: name}
-}
-
-// Names are the names of all tags, sorted.
-func (m *Meta) Names() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	names := make([]string, 0, len(m.tags))
-	for name := range m.tags {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
 }
 
 // Style is the chip style of a tag: its chosen color, else the calculated one.
