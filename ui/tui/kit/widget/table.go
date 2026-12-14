@@ -107,8 +107,8 @@ func (t *Table[T]) Bindings(c *kit.Ctx) []kit.Binding {
 	bs := t.bindings(c)
 	if slices.ContainsFunc(t.Columns, func(col Column[T]) bool { return col.Compare != nil }) {
 		bs = append(bs,
-			kit.Binding{Key: keys.SortAsc(), Do: act(func() { t.step(SortAsc) })},
-			kit.Binding{Key: keys.SortDesc(), Do: act(func() { t.step(SortDesc) })},
+			kit.Binding{Key: keys.SortAsc(), Do: act(func() { t.step(SortAsc) }), Minor: true},
+			kit.Binding{Key: keys.SortDesc(), Do: act(func() { t.step(SortDesc) }), Minor: true},
 		)
 	}
 	return bs

@@ -175,7 +175,7 @@ on its header goes unsorted → ascending → descending → unsorted. `s` sorts
 ascending by the next sortable column and, after the last, unsorts; `S` does
 the same descending. A column sorted the other way first just turns. Items are sorted within their groups, the groups
 keep their order. The sort survives `SetItems`; `Items()` and item indices
-stay in data order.
+stay in data order. `s` and `S` are `Minor`: the key help lists them only when expanded.
 
 Keys: `↑`/`k`, `↓`/`j`; hidden: `b`/`pgup`, `f`/`pgdown` (one page;
 `space` stays free for the page), `g`/`home`, `G`/`end`. The wheel moves the

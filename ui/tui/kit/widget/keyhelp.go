@@ -95,7 +95,9 @@ func (k *KeyHelp) entry(c *kit.Ctx, b kit.Binding) string {
 	return st.HelpKey.Render(help.Key) + " " + st.HelpDesc.Render(help.Desc)
 }
 
+// short is one line of the bindings that are not Minor, the help key last.
 func (k *KeyHelp) short(c *kit.Ctx, entries []zone, w int) string {
+	entries = slices.DeleteFunc(slices.Clone(entries), func(z zone) bool { return z.binding.Minor })
 	st := c.Theme()
 	sep := st.HelpSep.Render(" • ")
 	tail := st.HelpSep.Render(" …")
