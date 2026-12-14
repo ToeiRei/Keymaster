@@ -58,7 +58,8 @@ func TestTagsAndRules_GlobalKeysBecomeRules(t *testing.T) {
 }
 
 // TestTagsAndRules_DownRestoresGlobalKeys rolls back and checks the keys of
-// all-accounts rules are global again and the new tables are gone.
+// never-expiring all-accounts rules are global again and the new tables are
+// gone.
 func TestTagsAndRules_DownRestoresGlobalKeys(t *testing.T) {
 	ctx := context.Background()
 	db := openMemBunDB(t)
@@ -66,6 +67,8 @@ func TestTagsAndRules_DownRestoresGlobalKeys(t *testing.T) {
 	exec(t, db, `INSERT INTO public_keys (id, algorithm, data, comment) VALUES (1, 'ssh-ed25519', 'a', 'a'), (2, 'ssh-ed25519', 'b', 'b'), (3, 'ssh-ed25519', 'c', 'c')`)
 	exec(t, db, `INSERT INTO rules (public_key_id, public_key_tag, account_tag) VALUES (1, '', ''), (2, '', 'os:debian')`)
 	exec(t, db, `INSERT INTO rules (public_key_tag, account_tag) VALUES ('mine', '')`)
+	// a global flag cannot expire: the key must not reach all accounts forever
+	exec(t, db, `INSERT INTO rules (public_key_id, public_key_tag, account_tag, expires_at) VALUES (3, '', '', '2020-01-01')`)
 
 	if err := tagsAndRulesDown(ctx, db); err != nil {
 		t.Fatalf("down: %v", err)

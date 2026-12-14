@@ -29,6 +29,7 @@ import (
 	"github.com/toeirei/keymaster/v2/util/slicest"
 	"github.com/toeirei/keymaster/v2/util/sshkey"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect"
 
 	// for now, directly import/activate connectors here
 	_ "github.com/toeirei/keymaster/v2/connector/ssh"
@@ -82,8 +83,29 @@ func (c *Client) Close(ctx context.Context) error {
 
 func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.origin, c.onboarding, c.lock, nil})
+		return fn(ctx, c.inTx(tx))
 	})
+}
+
+// inTx is c working in tx.
+func (c *Client) inTx(tx bun.Tx) *Client {
+	return &Client{c.config, c.log, tx, c.referer, c.origin, c.onboarding, c.lock, nil}
+}
+
+// readInTx runs fn on a consistent snapshot of the database: one
+// transaction, repeatable read where read committed is the default (PG). In a
+// transaction already, fn runs in that one.
+func (c *Client) readInTx(ctx context.Context, fn func(ctx context.Context, c *Client) error) error {
+	if _, ok := c.bun.(bun.Tx); ok {
+		return fn(ctx, c)
+	}
+	var opts *sql.TxOptions
+	if c.bun.Dialect().Name() == dialect.PG {
+		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead}
+	}
+	return db.TxErr(c.lock, c.bun.RunInTx(ctx, opts, func(ctx context.Context, tx bun.Tx) error {
+		return fn(ctx, c.inTx(tx))
+	}))
 }
 
 // runInTx runs fn in a transaction and reports a lost lock as such.
@@ -625,6 +647,16 @@ func hostLess(a, b string) bool {
 }
 
 func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error) {
+	var dirty []client.Account
+	err := c.readInTx(ctx, func(ctx context.Context, c *Client) error {
+		var err error
+		dirty, err = c.listAccountsDirty(ctx)
+		return err
+	})
+	return dirty, err
+}
+
+func (c *Client) listAccountsDirty(ctx context.Context) ([]client.Account, error) {
 	accounts, err := c.ListAccounts(ctx)
 	if err != nil {
 		return nil, err
@@ -1041,12 +1073,16 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 	}
 
 	// The caller's account may be stale; its tags decide which rules apply.
-	tags, err := tagsOf(ctx, c.bun, accountTagOwner, []int{int(account.Id)})
-	if err != nil {
-		return connector.DeployData{}, err
-	}
-	account.Tags = tags[int(account.Id)]
-	access, err := c.resolveAccess(ctx, []client.Account{account}, time.Now(), false)
+	var access map[client.AccountId][]client.Access
+	err = c.readInTx(ctx, func(ctx context.Context, c *Client) error {
+		tags, err := tagsOf(ctx, c.bun, accountTagOwner, []int{int(account.Id)})
+		if err != nil {
+			return err
+		}
+		account.Tags = tags[int(account.Id)]
+		access, err = c.resolveAccess(ctx, []client.Account{account}, time.Now(), false)
+		return err
+	})
 	if err != nil {
 		return connector.DeployData{}, err
 	}

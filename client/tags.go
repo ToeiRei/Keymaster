@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/toeirei/keymaster/v2/i18n"
 )
@@ -101,6 +102,16 @@ func ParseTagColor(color string) (string, error) {
 		return "#" + hex, nil
 	}
 	return "", i18n.NewError("errors.client.tag_color_invalid", color, strings.Join(TagColors, ", "))
+}
+
+// NormalizeTagDescription trims a tag description and rejects control
+// characters, which would reach terminals as they are.
+func NormalizeTagDescription(description string) (string, error) {
+	description = strings.TrimSpace(description)
+	if strings.ContainsFunc(description, unicode.IsControl) {
+		return "", i18n.NewError("errors.client.tag_description_invalid")
+	}
+	return description, nil
 }
 
 // TagColorText is a tag's color as one word: the chosen color, or

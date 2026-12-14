@@ -17,8 +17,19 @@ import (
 )
 
 // accessData loads what [client.ResolveAccess] works on: every key with its
-// tags, every link and every rule, in a fixed number of queries.
+// tags, every link and every rule, in a fixed number of queries on one
+// snapshot.
 func (c *Client) accessData(ctx context.Context) (client.AccessData, error) {
+	var data client.AccessData
+	err := c.readInTx(ctx, func(ctx context.Context, c *Client) error {
+		var err error
+		data, err = c.loadAccessData(ctx)
+		return err
+	})
+	return data, err
+}
+
+func (c *Client) loadAccessData(ctx context.Context) (client.AccessData, error) {
 	keys, err := c.publicKeysWithTags(ctx, nil)
 	if err != nil {
 		return client.AccessData{}, err

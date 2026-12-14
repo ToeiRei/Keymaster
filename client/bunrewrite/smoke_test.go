@@ -603,8 +603,9 @@ func TestListAccountsDirtyBatchesQueries(t *testing.T) {
 	if !slices.Equal(got, expected) {
 		t.Fatalf("batched dirty accounts = %v, individual checks = %v", got, expected)
 	}
-	if len(queries) != 7 {
-		t.Fatalf("33 accounts required %d queries, want 7:\n%v", len(queries), queries)
+	// seven queries in one transaction
+	if len(queries) != 9 {
+		t.Fatalf("33 accounts required %d queries, want 9:\n%v", len(queries), queries)
 	}
 	t.Logf("individual checks: %d queries; batched: %d", len(individualQueries), len(queries))
 }
@@ -630,7 +631,8 @@ func TestListAccountsDirtySkipsInactiveAccounts(t *testing.T) {
 	if err != nil || len(dirty) != 0 {
 		t.Fatalf("inactive accounts: %v, %v", dirty, err)
 	}
-	if queries := rec.take(); len(queries) != 2 {
-		t.Fatalf("inactive accounts required %d queries, want 2", len(queries))
+	// accounts and their tags, in one transaction
+	if queries := rec.take(); len(queries) != 4 {
+		t.Fatalf("inactive accounts required %d queries, want 4", len(queries))
 	}
 }

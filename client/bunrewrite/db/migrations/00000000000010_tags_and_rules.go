@@ -75,7 +75,7 @@ func tagsAndRulesUp(ctx context.Context, db *bun.DB) error {
 			{(*tagsPublicKeyTag)(nil), "idx_public_key_tags_tag"},
 			{(*tagsAccountTag)(nil), "idx_account_tags_tag"},
 		} {
-			if _, err := tx.NewCreateIndex().Model(index.model).Index(index.name).Column("tag").Exec(ctx); err != nil {
+			if _, err := tx.NewCreateIndex().Model(index.model).Index(index.name).IfNotExists().Column("tag").Exec(ctx); err != nil {
 				return err
 			}
 		}
@@ -92,15 +92,17 @@ func tagsAndRulesUp(ctx context.Context, db *bun.DB) error {
 	})
 }
 
-// tagsAndRulesDown restores the global flag of every key a rule gives to all
-// accounts and drops tags and rules; other rules are lost.
+// tagsAndRulesDown restores the global flag of every key a never-expiring
+// rule gives to all accounts and drops tags and rules; other rules are lost
+// (a global flag cannot expire).
 func tagsAndRulesDown(ctx context.Context, db *bun.DB) error {
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.ExecContext(ctx, `ALTER TABLE public_keys ADD COLUMN is_global BOOLEAN NOT NULL DEFAULT false`); err != nil {
 			return err
 		}
 		global := tx.NewSelect().Table("rules").Column("public_key_id").
-			Where("public_key_id IS NOT NULL").Where("account_id IS NULL").Where("account_tag = ''")
+			Where("public_key_id IS NOT NULL").Where("account_id IS NULL").Where("account_tag = ''").
+			Where("expires_at IS NULL")
 		if _, err := tx.NewUpdate().Table("public_keys").Set("is_global = ?", true).
 			Where("id IN (?)", global).Exec(ctx); err != nil {
 			return err

@@ -165,7 +165,9 @@ func (c *Client) UpdateTag(ctx context.Context, name string, color string, descr
 	if err != nil {
 		return err
 	}
-	description = strings.TrimSpace(description)
+	if description, err = client.NormalizeTagDescription(description); err != nil {
+		return err
+	}
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		old := db.TagModel{Name: name}
 		err := tx.NewSelect().Model(&old).WherePK().Scan(ctx)

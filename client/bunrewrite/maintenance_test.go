@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -557,22 +558,30 @@ func TestExportAuditTrimmedAndRestored(t *testing.T) {
 	if _, err := dst.CreateAccount(ctx, "root", "own.example.com", 22, "", "mock", map[string]string{"succeed": "true"}); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
+	// ids returns the audit ids, newest first, without the newest entry,
+	// which must be the import's own
 	ids := func() []client.AuditLogId {
 		logs, err := dst.ListAuditLogs(ctx, 0, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if len(logs) == 0 || logs[0].Action != "data.import" {
+			t.Fatalf("an import is audited: %+v", logs)
+		}
 		var out []client.AuditLogId
-		for _, l := range logs {
+		for _, l := range logs[1:] {
 			out = append(out, l.Id)
 		}
 		return out
 	}
-	before := ids()
+	before, err := dst.ListAuditLogs(ctx, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := dst.ImportData(ctx, bytes.NewReader(trimmed), false); err != nil {
 		t.Fatalf("merge: %v", err)
 	}
-	if got := ids(); !slices.Equal(got, before) {
+	if got := ids(); len(got) != len(before) || got[0] != before[0].Id {
 		t.Fatalf("merge must keep the audit log: %v, had %v", got, before)
 	}
 	if err := dst.ImportData(ctx, bytes.NewReader(trimmed), true); err != nil {
@@ -585,7 +594,7 @@ func TestExportAuditTrimmedAndRestored(t *testing.T) {
 	if err := dst.ImportData(ctx, bytes.NewReader(plain), true); err != nil {
 		t.Fatalf("full without audit: %v", err)
 	}
-	if got := ids(); len(got) != 2 {
+	if got := ids(); len(got) != 3 {
 		t.Fatalf("a snapshot without audit log must keep it: %v", got)
 	}
 
@@ -598,5 +607,92 @@ func TestExportAuditTrimmedAndRestored(t *testing.T) {
 	old, _ := json.Marshal(v2)
 	if err := dst.ImportData(ctx, bytes.NewReader(old), true); err != nil {
 		t.Fatalf("version 2: %v", err)
+	}
+}
+
+func TestImportChecksSnapshot(t *testing.T) {
+	ctx := context.Background()
+	open := func(name string) *Client {
+		c, err := NewDefaultBunClient(log.Default(), name)
+		if err != nil {
+			t.Fatalf("NewDefaultBunClient: %v", err)
+		}
+		t.Cleanup(func() { _ = c.Close(ctx) })
+		return c
+	}
+	src := open("test.keymaster.import_check_src")
+	key, err := src.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJI8TO82AhJlhSiPbvNt5NqWK94ukqZ44aUmH+ejagRI k", "k", "", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.CreateAccount(ctx, "root", "a.example.com", 22, "", "mock", map[string]string{"succeed": "true"}); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := src.ExportData(ctx, &buf, client.ExportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	tamper := func(edit func(map[string]any)) []byte {
+		t.Helper()
+		var m map[string]any
+		if err := json.Unmarshal(buf.Bytes(), &m); err != nil {
+			t.Fatal(err)
+		}
+		edit(m)
+		out, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	rule := func(fields map[string]any) func(map[string]any) {
+		return func(m map[string]any) {
+			r := map[string]any{"ID": 1, "PublicKeyId": map[string]any{"Int64": int(key.Id), "Valid": true}, "PublicKeyTag": "",
+				"AccountId": map[string]any{"Valid": false}, "AccountTag": "", "ExpiresAt": map[string]any{"Valid": false}}
+			maps.Copy(r, fields)
+			m["rules"] = []any{r}
+		}
+	}
+	dst := open("test.keymaster.import_check_dst")
+	for name, tc := range map[string]struct {
+		edit func(map[string]any)
+		full bool
+	}{
+		"invalid key tag": {func(m map[string]any) {
+			m["public_key_tags"] = []any{map[string]any{"PublicKeyId": int(key.Id), "Tag": "two words"}}
+		}, false},
+		"control character in description": {func(m map[string]any) {
+			m["tags"] = []any{map[string]any{"Name": "x", "Color": "", "Description": "\x1b]52;c;x\x07"}}
+		}, false},
+		"invalid color": {func(m map[string]any) {
+			m["tags"] = []any{map[string]any{"Name": "x", "Color": "chartreuse", "Description": ""}}
+		}, false},
+		"account id and tag": {rule(map[string]any{"AccountId": map[string]any{"Int64": 1, "Valid": true}, "AccountTag": "web"}), false},
+		"dangling key":       {rule(map[string]any{"PublicKeyId": map[string]any{"Int64": 99, "Valid": true}}), true},
+	} {
+		if err := dst.ImportData(ctx, bytes.NewReader(tamper(tc.edit)), tc.full); err == nil {
+			t.Errorf("%s: import succeeded", name)
+		}
+	}
+
+	if err := dst.ImportData(ctx, bytes.NewReader(tamper(rule(map[string]any{"AccountTag": "Web"}))), true); err != nil {
+		t.Fatalf("a valid rule: %v", err)
+	}
+	if rules, err := dst.ListRules(ctx, true); err != nil || len(rules) != 1 || rules[0].AccountTag != "web" {
+		t.Fatalf("rules %+v err=%v, want the tag normalized", rules, err)
+	}
+
+	upper := tamper(func(m map[string]any) {
+		m["public_key_tags"] = []any{
+			map[string]any{"PublicKeyId": int(key.Id), "Tag": "Mine"},
+			map[string]any{"PublicKeyId": int(key.Id), "Tag": "mine"},
+		}
+	})
+	if err := dst.ImportData(ctx, bytes.NewReader(upper), true); err != nil {
+		t.Fatalf("tags differing in case: %v", err)
+	}
+	got, err := dst.GetPublicKey(ctx, key.Id)
+	if err != nil || !slices.Equal(got.Tags, []string{"mine"}) {
+		t.Fatalf("tags %v err=%v, want [mine]", got.Tags, err)
 	}
 }

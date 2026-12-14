@@ -5,6 +5,7 @@
 package bunrewrite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -258,20 +259,95 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 		return i18n.NewError("errors.client.backup_schema_unknown", snap.Migration)
 	}
 
+	if err := checkSnapshot(&snap, full); err != nil {
+		return i18n.WrapError(err, "errors.client.backup_invalid")
+	}
+
 	apply := func(ctx context.Context, idb bun.IDB) error {
 		if err := backupDatabaseMigrations(ctx, idb); err != nil {
 			return err
 		}
+		apply, mode := mergeSnapshot, "merge"
 		if full {
-			return restoreSnapshot(ctx, idb, snap)
+			apply, mode = restoreSnapshot, "full"
 		}
-		return mergeSnapshot(ctx, idb, snap)
+		if err := apply(ctx, idb, snap); err != nil {
+			return err
+		}
+		return c.writeAuditLog(ctx, idb, "data.import", client.AuditLogDetails{
+			{Key: "mode", Value: mode},
+			{Key: "publicKeys", Value: strconv.Itoa(len(snap.PublicKeys))},
+			{Key: "accounts", Value: strconv.Itoa(len(snap.Accounts))},
+			{Key: "rules", Value: strconv.Itoa(len(snap.Rules))},
+		})
 	}
 
 	if _, ok := c.bun.(*bun.DB); ok {
 		return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error { return apply(ctx, tx) })
 	}
 	return apply(ctx, c.bun)
+}
+
+// checkSnapshot normalizes the tags, tag metadata and rules of snap as the
+// client would have written them, and rejects what it would not have
+// written. A full restore keeps ids, so its rules must name keys and accounts
+// of the snapshot.
+func checkSnapshot(snap *snapshot, full bool) error {
+	for i := range snap.PublicKeyTags {
+		tag, err := client.NormalizeTag(snap.PublicKeyTags[i].Tag)
+		if err != nil {
+			return err
+		}
+		snap.PublicKeyTags[i].Tag = tag
+	}
+	snap.PublicKeyTags = slices.CompactFunc(slices.SortedFunc(slices.Values(snap.PublicKeyTags), func(a, b db.PublicKeyTagModel) int {
+		return cmp.Or(cmp.Compare(a.PublicKeyId, b.PublicKeyId), cmp.Compare(a.Tag, b.Tag))
+	}), func(a, b db.PublicKeyTagModel) bool { return a == b })
+	for i := range snap.AccountTags {
+		tag, err := client.NormalizeTag(snap.AccountTags[i].Tag)
+		if err != nil {
+			return err
+		}
+		snap.AccountTags[i].Tag = tag
+	}
+	snap.AccountTags = slices.CompactFunc(slices.SortedFunc(slices.Values(snap.AccountTags), func(a, b db.AccountTagModel) int {
+		return cmp.Or(cmp.Compare(a.AccountId, b.AccountId), cmp.Compare(a.Tag, b.Tag))
+	}), func(a, b db.AccountTagModel) bool { return a == b })
+	for i, t := range snap.Tags {
+		name, err := client.NormalizeTag(t.Name)
+		if err != nil {
+			return err
+		}
+		color, err := client.ParseTagColor(t.Color)
+		if err != nil {
+			return err
+		}
+		description, err := client.NormalizeTagDescription(t.Description)
+		if err != nil {
+			return err
+		}
+		snap.Tags[i].Name, snap.Tags[i].Color, snap.Tags[i].Description = name, color, description
+	}
+	keys := make(map[int]bool, len(snap.PublicKeys))
+	for _, k := range snap.PublicKeys {
+		keys[k.ID] = true
+	}
+	accounts := make(map[int]bool, len(snap.Accounts))
+	for _, a := range snap.Accounts {
+		accounts[a.ID] = true
+	}
+	for i, m := range snap.Rules {
+		r, err := modelToClientRule(m).Normalize()
+		if err != nil {
+			return err
+		}
+		if full && (r.PublicKeyId != 0 && !keys[int(r.PublicKeyId)] || r.AccountId != 0 && !accounts[int(r.AccountId)]) {
+			return fmt.Errorf("rule %d names a key or account the backup does not have", m.ID)
+		}
+		r.Id = client.RuleId(m.ID)
+		snap.Rules[i] = clientRuleToModel(r)
+	}
+	return nil
 }
 
 // exportAudit reads the audit log trimmed by opts, oldest first. The id is

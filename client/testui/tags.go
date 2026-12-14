@@ -132,7 +132,9 @@ func (c *Client) UpdateTag(ctx context.Context, name string, color string, descr
 	if color, err = client.ParseTagColor(color); err != nil {
 		return err
 	}
-	description = strings.TrimSpace(description)
+	if description, err = client.NormalizeTagDescription(description); err != nil {
+		return err
+	}
 	if old := c.tagMetadata[name]; old.Color == color && old.Description == description {
 		return nil
 	}
