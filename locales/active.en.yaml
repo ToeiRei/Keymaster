@@ -165,6 +165,8 @@ errors.connector.transfer_needs_expiry: "a transfer needs a host that lets the t
 errors.connector.probe_unattended: "a host test can cause failed logins, so it needs someone to confirm it; run it from a terminal"
 errors.connector.probe_cancelled: "host test cancelled; nothing on the host was changed"
 errors.connector.probe_restore: "the host test could not put authorized_keys back as it was: %v. The temporary keys exist nowhere else, so their lines grant nothing, but check the file on the host or run deploy"
+errors.connector.probe_nothing_works: "The host test found no key line that lets Keymaster log in to %s and use SFTP, so onboarding stopped before changing anything."
+errors.connector.probe_unreachable: "%s stopped answering during the host test, so it was stopped and no result was kept. Tools like fail2ban may have blocked this address; try again later: %v"
 errors.connector.generate_key: "failed to generate a key for the account: %v"
 errors.connector.unknown_key_type: "unknown key type %q, choose one of: %s"
 errors.connector.key_type_unknown: "the host does not say which public key algorithms it accepts and %s keys were not tried; nothing was changed on the host"

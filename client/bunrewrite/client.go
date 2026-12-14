@@ -481,6 +481,7 @@ func unusualServer(con connector.Connector, rawCache string) string {
 	return ""
 }
 
+// AccountHostInfo implements [client.Client].
 func (c *Client) AccountHostInfo(ctx context.Context, id client.AccountId) ([]client.HostInfo, error) {
 	account, err := c.GetAccount(ctx, id)
 	if err != nil {
@@ -501,6 +502,7 @@ func (c *Client) AccountHostInfo(ctx context.Context, id client.AccountId) ([]cl
 	return describer.HostInfo(account.ConnectorSecret), nil
 }
 
+// ListServers implements [client.Client].
 func (c *Client) ListServers(ctx context.Context) ([]client.Server, error) {
 	var accounts []db.AccountModel
 	err := c.bun.NewSelect().
@@ -524,7 +526,7 @@ func (c *Client) ListServers(ctx context.Context) ([]client.Server, error) {
 			}
 		}
 		if r.name == "" {
-			r = release{}
+			r, unusual = release{}, false
 		}
 		g, ok := groups[r]
 		if !ok {

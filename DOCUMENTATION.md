@@ -460,6 +460,9 @@ Keys the host refuses count there as failed logins, so fail2ban, sshd's
 `PerSourcePenalties` and similar tools may briefly block your address.
 Keymaster says how many logins the test may take and asks before it starts;
 without a terminal to ask on, it refuses. It pauses a second between logins.
+If the host stops answering during the test (blocked, or gone from the
+network), the test stops, puts `authorized_keys` back and keeps no result,
+since it could no longer tell a refused key from a blocked address.
 
 The result (accepted and refused key types, the strongest restriction that
 worked) shows up in the account's host details and `keymaster account show`,
@@ -469,7 +472,7 @@ does not change the setting itself.
 During onboarding in the TUI, the review page offers **Test host** when the
 host can be tested over the onboarding connection. The test runs the same
 way; the new account then gets the best key type and the strongest restriction
-that worked.
+that worked. If nothing worked, finishing stops before anything is written.
 
 ### Rotating the system key
 

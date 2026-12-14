@@ -58,7 +58,7 @@ func (s *secret) Fields() []connector.SecretField {
 func hardeningChoices() []connector.SecretChoice {
 	choices := make([]connector.SecretChoice, len(hardeningProfiles))
 	for i, profile := range hardeningProfiles {
-		choices[i] = connector.SecretChoice{Value: profile, Label: i18n.Text("connector.ssh.hardening." + strings.ReplaceAll(profile, "-", "_"))}
+		choices[i] = connector.SecretChoice{profile, i18n.Text("connector.ssh.hardening." + strings.ReplaceAll(profile, "-", "_"))}
 	}
 	return choices
 }

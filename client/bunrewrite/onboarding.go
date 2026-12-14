@@ -193,6 +193,7 @@ func (c *Client) knownTargetCaches(ctx context.Context, con connector.Connector,
 	return known, nil
 }
 
+// ProbeOnboarding implements [client.Client].
 func (c *Client) ProbeOnboarding(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) ([]client.HostInfo, error) {
 	entry, ok := c.onboarding.get(id)
 	if !ok {

@@ -464,6 +464,8 @@ errors.connector.transfer_needs_expiry: "ofersending behōfaþ hordes þe þone 
 errors.connector.probe_unattended: "hōses costung mæġ misfangene ingangas wyrcan, for þȳ sceal hīe man ġeþafian; dō hīe of tīelunge"
 errors.connector.probe_cancelled: "hōses costung ālǣten; nāht on þǣm hōse wæs āwended"
 errors.connector.probe_restore: "sēo hōses costung ne mihte authorized_keys eft settan swā hēo wæs: %v. Þā hwīlendan cǣġas ne sindon nāhwǣr elles, for þȳ ne forġiefaþ hira līnan nāht; scēawa þēah þā fīle oþþe send ūt"
+errors.connector.probe_nothing_works: "Sēo fandung ne fand nāne cǣġlīnan þe Keymaster lǣt on %s gān and SFTP brūcan, forþon wæs se inngang ġestilled ǣr ǣniġ þing onwended wǣre."
+errors.connector.probe_unreachable: "%s ne andswarode mā on þǣre fandunge; sēo fandung wæs ġestilled and nān ǣndung ġehealden. fail2ban mihte þās stōwe belūcan; eft fanda æfter: %v"
 errors.connector.generate_key: "mislāmp tō wyrcenne cǣġ for þǣm ġerēfscipe: %v"
 errors.connector.unknown_key_type: "uncūþ cǣġcynn %q, ċēos ān of: %s"
 errors.connector.key_type_unknown: "se hōs ne sæġþ hwelce cǣġcræftas hē onfēhþ, and %s cǣġas nǣron ācunnode; nāht ne wearþ āwend on þǣm hōse"

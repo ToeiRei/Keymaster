@@ -53,7 +53,7 @@ type onboardingSession struct {
 // implements [connector.OnboardingSession]
 var _ connector.OnboardingSession = (*onboardingSession)(nil)
 
-// implements [connector.ProbingSession]
+// *[onboardingSession] implements [connector.ProbingSession]
 var _ connector.ProbingSession = (*onboardingSession)(nil)
 
 // Probe simulates a host test: it refuses without someone to ask, asks once
@@ -74,7 +74,7 @@ func (s *onboardingSession) Probe(ctx context.Context, userRequester connector.U
 		return nil, i18n.NewError("errors.connector.probe_cancelled")
 	}
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
-	return []connector.HostInfo{{Label: i18n.RawText("mock"), Value: i18n.RawText("tested")}}, nil
+	return []connector.HostInfo{{i18n.RawText("mock"), i18n.RawText("tested")}}, nil
 }
 
 func (s *onboardingSession) ExistingKeys() []connector.DeployRecord {

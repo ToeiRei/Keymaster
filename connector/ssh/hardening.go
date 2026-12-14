@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/toeirei/keymaster/v2/i18n"
+	"golang.org/x/crypto/ssh"
 )
 
 // The hardening profiles, strongest first.
@@ -143,12 +144,29 @@ const probeKeyComment = "keymaster-probe"
 // keys. Such a line is Keymaster's whatever options it carries.
 var keymasterComments = []string{sshInternalKeyComment, sshRetiringKeyComment, "keymaster-bootstrap", "keymaster-transfer", probeKeyComment}
 
+// keymasterOptions are the options Keymaster's own lines may carry, in any
+// hardening; command= and expiry-time= with any value.
+var keymasterOptions = []string{"command=", "expiry-time=", "no-port-forwarding", "no-x11-forwarding", "no-agent-forwarding", "no-pty"}
+
 // isOwnLine tells whether an authorized_keys line is one of Keymaster's own,
-// by the comment it ends with, whatever options it carries.
+// whatever hardening it was written with: its whole comment is one Keymaster
+// writes and it carries no option Keymaster does not write. A user's key
+// commented "admin key - do not remove" is not Keymaster's.
 func isOwnLine(line string) bool {
 	trimmed := strings.TrimSpace(line)
 	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 		return false
 	}
-	return slices.ContainsFunc(keymasterComments, func(comment string) bool { return strings.HasSuffix(trimmed, " "+comment) })
+	_, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(trimmed))
+	if err != nil || !slices.Contains(keymasterComments, comment) {
+		return false
+	}
+	for _, option := range options {
+		if !slices.ContainsFunc(keymasterOptions, func(own string) bool {
+			return option == own || strings.HasSuffix(own, "=") && strings.HasPrefix(option, own)
+		}) {
+			return false
+		}
+	}
+	return true
 }

@@ -188,7 +188,7 @@ type onboardingSession struct {
 // implements [connector.OnboardingSession]
 var _ connector.OnboardingSession = (*onboardingSession)(nil)
 
-// implements [connector.ProbingSession]
+// *[onboardingSession] implements [connector.ProbingSession]
 var _ connector.ProbingSession = (*onboardingSession)(nil)
 
 // Probe tests the host over the bootstrap connection, see
@@ -278,6 +278,10 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	}
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
+	}
+	if s.probe != nil && s.probe.Restriction == "" {
+		// the test saw no key line work, so a guess would fail as well
+		return nil, nil, i18n.NewError("errors.connector.probe_nothing_works", s.addr)
 	}
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.generating_key")}

@@ -99,12 +99,8 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	// The check above logged in with the new key, so the target accepts its type.
-	last := seen(addr, client, newType.algorithm)
-	if algs != nil {
-		last.listing(algs)
-	} else {
-		last.remembering(connectorCache.LastSeen)
-	}
+	// the list just sent replaces the stored one; a test result is kept
+	last := seen(addr, client, newType.algorithm).listing(algs).remembering(connectorCache.LastSeen)
 	return newSecret, &cache{c.hashAuthorizedKeys(content), knownHost, last}, nil
 }
 

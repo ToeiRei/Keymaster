@@ -101,9 +101,9 @@ func (p *probeResult) sanitized() *probeResult {
 	return clean
 }
 
-// maxSigAlgs bounds the stored server-sig-algs list; real servers send a
-// dozen or two.
-const maxSigAlgs = 64
+// maxSigAlgs bounds the stored server-sig-algs list, as the probe bounds what
+// it reads; real servers send a dozen or two.
+const maxSigAlgs = sigAlgsMaxNames
 
 // UnmarshalJSON never fails: a malformed entry becomes the zero value, which
 // [lastSeen.sanitized] drops.
@@ -190,7 +190,7 @@ func cleanSigAlgs(algs []string) string {
 	return strings.Join(algs, ",")
 }
 
-// implements [connector.HostDescriber]
+// *[cache] implements [connector.HostDescriber]
 var _ connector.HostDescriber = (*cache)(nil)
 
 // UnusualServer names the server software if the target is known not to run

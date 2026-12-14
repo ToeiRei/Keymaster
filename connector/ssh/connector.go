@@ -381,7 +381,7 @@ func (c *Connector) withoutManagedBlock(content, internalPublicKey string) (rema
 		} else if strings.Contains(" "+trimmed+" ", " "+internalPublicKey+" ") {
 			removed = true
 			continue
-		} else if strings.HasSuffix(trimmed, " "+sshRetiringKeyComment) {
+		} else if isOwnLine(trimmed) && strings.HasSuffix(trimmed, " "+sshRetiringKeyComment) {
 			continue
 		}
 		if slices.ContainsFunc(managedHeaderPrefixes, func(prefix string) bool { return strings.HasPrefix(trimmed, prefix) }) {

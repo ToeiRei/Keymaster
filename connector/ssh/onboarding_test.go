@@ -47,6 +47,34 @@ func TestParseExistingKeys(t *testing.T) {
 	}
 }
 
+// Keymaster's own lines are recognised in every hardening; a user's key is
+// not Keymaster's just because its comment sounds like one.
+func TestIsOwnLine(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		own  bool
+	}{
+		{sshInternalKeyOptions + " " + testAuthorizedKeyLine(t, sshInternalKeyComment), true},
+		{hardening{profileSFTPServer, "/usr/lib/sftp-server"}.line(testAuthorizedKeyLine(t, ""), sshInternalKeyComment), true},
+		{sshRestrictOptions + " " + testAuthorizedKeyLine(t, sshRetiringKeyComment), true},
+		{testAuthorizedKeyLine(t, sshInternalKeyComment), true}, // plain
+		{`expiry-time="20300102030405Z",` + sshInternalKeyOptions + " " + testAuthorizedKeyLine(t, "keymaster-transfer"), true},
+		{testAuthorizedKeyLine(t, "backup admin key - do not remove"), false},
+		{testAuthorizedKeyLine(t, "old keymaster-rotating"), false},
+		{`from="10.0.0.1" ` + testAuthorizedKeyLine(t, sshInternalKeyComment), false},
+		{"# " + testAuthorizedKeyLine(t, sshInternalKeyComment), false},
+		{"not a key do not remove", false},
+	} {
+		if got := isOwnLine(tc.line); got != tc.own {
+			t.Errorf("isOwnLine(%q) = %v, want %v", tc.line, got, tc.own)
+		}
+	}
+	records, _ := parseExistingKeys(testAuthorizedKeyLine(t, "backup admin key - do not remove"))
+	if len(records) != 1 {
+		t.Errorf("a user's key with a lookalike comment was dropped: %+v", records)
+	}
+}
+
 func TestBootstrapAuthMethods(t *testing.T) {
 	if _, err := bootstrapAuthMethods(nil); err == nil {
 		t.Error("nil credentials must be rejected")
@@ -346,5 +374,31 @@ func TestBeginOnboarding_ChecksHostKeyKnownFromOtherAccounts(t *testing.T) {
 				t.Fatalf("a changed host key must be asked as a mismatch, got %v", requester.asked)
 			}
 		})
+	}
+}
+
+// After a test that saw nothing work, onboarding stops before it writes.
+func TestOnboarding_ProbeFoundNothing(t *testing.T) {
+	alice := testAuthorizedKeyLine(t, "alice")
+	h := &fakeHost{original: alice + "\n"}
+	session, _ := beginTestOnboarding(t, h)
+	defer session.Close()
+	h.takeover.deployed = h.original
+	host := &fakeProbeHost{main: h.takeover, refusesAll: true}
+	oldConnect, oldPause := probeConnect, probePause
+	t.Cleanup(func() { probeConnect, probePause = oldConnect, oldPause })
+	probeConnect, probePause = host.connect, 0
+
+	if _, err := session.(connector.ProbingSession).Probe(context.Background(), &fakeUserRequester{choice: 0}, make(chan connector.Progress, 64)); err != nil {
+		t.Fatalf("Probe: %v", err)
+	}
+	writes := h.takeover.writes
+	_, _, err := session.Complete(context.Background(), session.ExistingKeys(), 1, make(chan connector.Progress, 16))
+	var localized *i18n.LocalizedError
+	if !errors.As(err, &localized) || localized.MessageID() != "errors.connector.probe_nothing_works" {
+		t.Fatalf("Complete: %v", err)
+	}
+	if h.takeover.writes != writes || h.takeover.deployed != h.original {
+		t.Fatal("nothing may be written")
 	}
 }

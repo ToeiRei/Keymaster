@@ -8,8 +8,11 @@
 package ssh
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
+	"net"
 	"slices"
 	"strings"
 	"time"
@@ -32,7 +35,7 @@ var probeConnect = func(addr, user string, hostKey ssh.PublicKey, signer ssh.Sig
 	return newAuthDeployer(addr, user, []ssh.AuthMethod{ssh.PublicKeys(signer)}, config)
 }
 
-// implements [connector.HostProber]
+// *[Connector] implements [connector.HostProber]
 var _ connector.HostProber = (*Connector)(nil)
 
 // probePlan is what a host test tries, worked out before anything is written.
@@ -76,6 +79,10 @@ func planProbe(algs []string, authKeyType, serverVersion string, current hardeni
 	}
 	if currentWorks {
 		p.current = &current
+	}
+	if p.known == nil && len(p.types) == 0 {
+		// no type to test restrictions with
+		return p
 	}
 	for _, h := range restrictionCandidates(serverVersion) {
 		if currentWorks && profileRank(h) >= profileRank(current) {
@@ -235,10 +242,11 @@ func (r *probeRun) test(plan probePlan, result *probeResult) (err error) {
 		}
 		var accepted, refused []string
 		for i, t := range plan.types {
-			if err := r.login(keys[i], i18n.Text("connector.status.testing_key_type", t.name)); err != nil {
-				if r.ctx.Err() != nil {
-					return r.ctx.Err()
-				}
+			works, err := r.login(keys[i], i18n.Text("connector.status.testing_key_type", t.name))
+			if err != nil {
+				return err
+			}
+			if !works {
 				refused = append(refused, t.name)
 				continue
 			}
@@ -261,10 +269,11 @@ func (r *probeRun) test(plan probePlan, result *probeResult) (err error) {
 			return err
 		}
 		for i, h := range plan.restrictions {
-			if err := r.login(keys[i], i18n.Text("connector.status.testing_restriction", h.describe())); err != nil {
-				if r.ctx.Err() != nil {
-					return r.ctx.Err()
-				}
+			works, err := r.login(keys[i], i18n.Text("connector.status.testing_restriction", h.describe()))
+			if err != nil {
+				return err
+			}
+			if !works {
 				continue
 			}
 			result.restrictWith(h)
@@ -301,22 +310,47 @@ func (r *probeRun) write(types []keyType, keyLine func(i int) hardening) ([]prob
 }
 
 // login logs in with key alone on a connection of its own and reads the file
-// over SFTP, which is what Keymaster needs from a line.
-func (r *probeRun) login(key probeKey, status fmt.Stringer) error {
+// over SFTP, which is what Keymaster needs from a line. works is false if the
+// target refused the key or the line did not allow SFTP. A login that failed
+// otherwise counts only while the target still answers: one that stopped
+// answering (fail2ban, sshd's penalties, the network) cannot tell what it
+// would have accepted, so the test stops with an error.
+func (r *probeRun) login(key probeKey, status fmt.Stringer) (works bool, err error) {
 	r.done++
 	r.progress <- connector.Progress{Progress: r.share(), Status: status}
 	select {
 	case <-r.ctx.Done():
-		return r.ctx.Err()
+		return false, r.ctx.Err()
 	case <-time.After(probePause):
 	}
 	tester, err := probeConnect(r.addr, r.user, r.hostKey, key.signer)
-	if err != nil {
-		return err
+	if err == nil {
+		_, err = tester.GetAuthorizedKeys()
+		tester.Close()
 	}
-	defer tester.Close()
-	_, err = tester.GetAuthorizedKeys()
-	return err
+	switch {
+	case err == nil:
+		return true, nil
+	case r.ctx.Err() != nil:
+		return false, r.ctx.Err()
+	case transport.IsAuthenticationError(err) || probeAnswers(r.addr):
+		return false, nil
+	}
+	return false, i18n.WrapError(err, "errors.connector.probe_unreachable", r.addr)
+}
+
+// probeAnswers tells whether the target still accepts connections and sends
+// an SSH identification, without logging in. It is a seam for tests.
+var probeAnswers = func(addr string) bool {
+	timeout := transport.DefaultConnectionConfig().ConnectionTimeout
+	conn, err := net.DialTimeout("tcp", addr, timeout)
+	if err != nil {
+		return false
+	}
+	defer conn.Close() //nolint:errcheck // throwaway check connection
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+	line, err := bufio.NewReader(io.LimitReader(conn, 256)).ReadString('\n')
+	return err == nil && strings.HasPrefix(line, "SSH-")
 }
 
 // restore puts the original file back and checks that it is there.

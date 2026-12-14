@@ -500,6 +500,8 @@ errors.connector.transfer_needs_expiry: "eine Übertragung braucht einen Host, d
 errors.connector.probe_unattended: "ein Host-Test kann fehlgeschlagene Anmeldungen verursachen und muss deshalb bestätigt werden; im Terminal starten"
 errors.connector.probe_cancelled: "Host-Test abgebrochen; auf dem Host wurde nichts geändert"
 errors.connector.probe_restore: "der Host-Test konnte die authorized_keys nicht wie vorher wiederherstellen: %v. Die temporären Schlüssel existieren nirgends sonst, ihre Zeilen erlauben also nichts; trotzdem die Datei auf dem Host prüfen oder ausrollen"
+errors.connector.probe_nothing_works: "Der Host-Test hat keine Schlüsselzeile gefunden, mit der sich Keymaster bei %s anmelden und SFTP nutzen kann; das Onboarding wurde abgebrochen, ohne etwas zu ändern."
+errors.connector.probe_unreachable: "%s hat während des Host-Tests nicht mehr geantwortet; der Test wurde abgebrochen und kein Ergebnis gespeichert. Werkzeuge wie fail2ban haben diese Adresse vielleicht gesperrt; später erneut versuchen: %v"
 errors.connector.generate_key: "Schlüssel für das Konto konnte nicht erzeugt werden: %v"
 errors.connector.unknown_key_type: "Unbekannter Schlüsseltyp %q, möglich sind: %s"
 errors.connector.key_type_unknown: "Der Host sagt nicht, welche Public-Key-Algorithmen er annimmt, und %s-Schlüssel wurden nicht versucht; auf dem Host wurde nichts geändert"

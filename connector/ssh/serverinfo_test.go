@@ -290,6 +290,8 @@ func TestRotateKey_StopsBeforeWritingWhenTheServerRefusesTheType(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data, _ := rotationFixture(t)
+			// a test of the same server is kept, whether or not it sends a list
+			data.Cache.(*cache).LastSeen = &lastSeen{Addr: "host.example:22", ServerVersion: tc.serverVersion, Probe: &probeResult{Accepted: "ed25519"}}
 			old := stubRotation(t, "# original\n", nil)
 			old.serverVersion, old.authKeyType = tc.serverVersion, tc.authKeyType
 			stubSigAlgs(t, tc.sigAlgs, tc.sigAlgsErr)
@@ -307,6 +309,9 @@ func TestRotateKey_StopsBeforeWritingWhenTheServerRefusesTheType(t *testing.T) {
 				}
 				if want := strings.Join(tc.sigAlgs, ","); got.SigAlgs != want {
 					t.Fatalf("server-sig-algs recorded as %q, want %q", got.SigAlgs, want)
+				}
+				if got.Probe == nil || got.Probe.Accepted != "ed25519" {
+					t.Fatalf("test result lost: %+v", got.Probe)
 				}
 				return
 			}

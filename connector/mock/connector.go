@@ -136,7 +136,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	return newSecret, &cache{fmt.Sprintf("%x", sha256.Sum256([]byte("rotating")))}, nil
 }
 
-// implements [connector.HostProber]
+// *[Connector] implements [connector.HostProber]
 var _ connector.HostProber = (*Connector)(nil)
 
 // ProbeHost simulates a host test: it refuses without someone to ask, asks

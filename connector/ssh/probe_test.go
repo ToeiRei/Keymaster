@@ -25,8 +25,10 @@ import (
 // connection last wrote.
 type fakeProbeHost struct {
 	main *fakeSSHDeployer
-	// refuses are key algorithms the host does not take.
-	refuses []string
+	// refuses are key algorithms the host does not take; refusesAll takes
+	// none.
+	refuses    []string
+	refusesAll bool
 	// sftpCommands are the forced commands that give SFTP; internal-sftp only
 	// on OpenSSH.
 	sftpCommands []string
@@ -34,6 +36,13 @@ type fakeProbeHost struct {
 	rejectsOptions bool
 	// lines are the lines the test logins used, in order.
 	lines []string
+	// drops are key algorithms the host hangs up on instead of refusing them,
+	// as an old server may do with a type it does not know.
+	drops []string
+	// blockAfter blocks this address after so many test logins (fail2ban);
+	// 0 never does. blocked is set once it does.
+	blockAfter int
+	blocked    bool
 }
 
 func (h *fakeProbeHost) connect(_, _ string, _ ssh.PublicKey, signer ssh.Signer) (deployerClient, error) {
@@ -45,8 +54,17 @@ func (h *fakeProbeHost) connect(_, _ string, _ ssh.PublicKey, signer ssh.Signer)
 			line = l
 		}
 	}
+	if h.blockAfter > 0 && len(h.lines) >= h.blockAfter {
+		h.blocked = true
+	}
+	if h.blocked {
+		return nil, errors.New("dial tcp: connection refused")
+	}
 	h.lines = append(h.lines, line)
-	if line == "" || slices.Contains(h.refuses, signer.PublicKey().Type()) {
+	if slices.Contains(h.drops, signer.PublicKey().Type()) {
+		return nil, errors.New("ssh: handshake failed: EOF")
+	}
+	if line == "" || h.refusesAll || slices.Contains(h.refuses, signer.PublicKey().Type()) {
 		return nil, refused
 	}
 	options := strings.TrimSpace(line[:strings.Index(line, key)])
@@ -93,12 +111,15 @@ func probeFixture(t *testing.T, keyLine hardening, version, authKeyType string, 
 
 	main := &fakeSSHDeployer{remote: []byte(original), deployed: original, serverVersion: version, authKeyType: authKeyType}
 	host := &fakeProbeHost{main: main}
-	oldDeployer, oldConnect, oldPause := newDeployer, probeConnect, probePause
-	t.Cleanup(func() { newDeployer, probeConnect, probePause = oldDeployer, oldConnect, oldPause })
+	oldDeployer, oldConnect, oldPause, oldAnswers := newDeployer, probeConnect, probePause, probeAnswers
+	t.Cleanup(func() {
+		newDeployer, probeConnect, probePause, probeAnswers = oldDeployer, oldConnect, oldPause, oldAnswers
+	})
 	newDeployer = func(string, string, security.Secret, []byte, *transport.ConnectionConfig) (deployerClient, error) {
 		return main, nil
 	}
 	probeConnect, probePause = host.connect, 0
+	probeAnswers = func(string) bool { return !host.blocked }
 	stubSigAlgs(t, algs, nil)
 	return data, host
 }
@@ -246,6 +267,30 @@ func TestProbeHost_Refuses(t *testing.T) {
 			t.Fatalf("the original must be written back: %d writes", host.main.writes)
 		}
 	})
+	t.Run("when the host stops answering", func(t *testing.T) {
+		data, host := probeFixture(t, hardening{}, "SSH-2.0-OpenSSH_10.0", ssh.KeyAlgoED25519, nil)
+		host.blockAfter = 2
+		_, err := probe(data, &fakeUserRequester{choice: 0})
+		expect(t, err, "errors.connector.probe_unreachable")
+		if host.main.deployed != string(host.main.remote) {
+			t.Fatal("the original must be written back")
+		}
+	})
+}
+
+// A host that hangs up on a key type but still answers refused that type; the
+// test goes on.
+func TestProbeHost_HangUpIsARefusal(t *testing.T) {
+	data, host := probeFixture(t, hardening{}, "SSH-2.0-OpenSSH_6.6", ssh.KeyAlgoED25519, nil)
+	host.drops = []string{ssh.KeyAlgoMLDSA44Ed25519}
+	tested, err := probe(data, &fakeUserRequester{choice: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := tested.(*cache).LastSeen.Probe
+	if !strings.Contains(result.Refused, "mldsa44-ed25519") || strings.Contains(result.Accepted, "mldsa44-ed25519") {
+		t.Fatalf("result %+v", result)
+	}
 }
 
 // A deploy keeps the result of the last test while the same server answers.
