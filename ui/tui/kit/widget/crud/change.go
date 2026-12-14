@@ -263,8 +263,7 @@ func (l *List[R, ID]) patch(fn func([]R) []R) tea.Cmd {
 	if l.reloadAfterChange {
 		return l.Reload()
 	}
-	l.all = fn(slices.Clone(l.all))
-	l.refilter()
+	l.setAll(fn(slices.Clone(l.all)))
 	return nil
 }
 

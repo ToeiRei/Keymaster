@@ -169,9 +169,16 @@ func (l *List[R, ID]) query() string {
 	return strings.ToLower(strings.TrimSpace(l.search.Value().(string)))
 }
 
+// setAll replaces the records; the columns are measured over all of them.
+func (l *List[R, ID]) setAll(all []R) {
+	l.all = all
+	l.table.SetItems(all)
+	l.refilter()
+}
+
 // refilter shows the records passing search and filters; the table keeps
 // the selected record selected if it is still shown.
 func (l *List[R, ID]) refilter() {
 	q := l.query()
-	l.table.SetItems(slices.DeleteFunc(slices.Clone(l.all), func(r R) bool { return !l.matches(r, q) }))
+	l.table.Show(slices.DeleteFunc(slices.Clone(l.all), func(r R) bool { return !l.matches(r, q) }))
 }

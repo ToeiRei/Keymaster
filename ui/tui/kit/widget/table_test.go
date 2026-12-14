@@ -284,3 +284,19 @@ func TestTableColumnsFitTheirContent(t *testing.T) {
 	// Name is rigid; Len and Note shrink and share the rest
 	wantRows(t, h, "refit after SetItems", " Name       … ▲ No…", " abcdefghij 10  xx…")
 }
+
+func TestTableShowKeepsColumnWidths(t *testing.T) {
+	str := func(s string) string { return s }
+	tb := widget.NewTable(
+		widget.Column[string]{Title: i18n.RawText("Name"), Size: layout.Fit(), Value: str},
+		widget.Column[string]{Title: i18n.RawText("Note"), Size: layout.Fit(), Value: str},
+	)
+	tb.SetItems([]string{"a", "abcdef"})
+	h := kittest.New(t, tb)
+	h.Send(tea.WindowSizeMsg{Width: 30, Height: 3})
+	tb.Show([]string{"a"})
+	// widths stay those of all items, a search does not reflow them
+	wantRows(t, h, "shown", " Name   Note", " a      a")
+	tb.SetItems([]string{"a"})
+	wantRows(t, h, "set", " Name Note", " a    a")
+}

@@ -92,10 +92,12 @@ type Table[T any] struct {
 	sortDir SortDir
 	// ws are the column widths of the last render, for header clicks
 	ws []int
-	// fits caches the measured widths (-1: not yet) of the Columns starting
-	// at fitFor, for the items since the last SetItems
-	fits   []int
-	fitFor *Column[T]
+	// measured are the items of the last SetItems, which Fit columns are
+	// measured over; fits caches their widths (-1: not yet) for the Columns
+	// starting at fitFor
+	measured []T
+	fits     []int
+	fitFor   *Column[T]
 }
 
 // [Table] implements [kit.Component]
@@ -111,9 +113,9 @@ var _ kit.MouseHandler = (*Table[any])(nil)
 var _ kit.Disabler = (*Table[any])(nil)
 
 // SetItems replaces the items, see [List.SetItems], and measures the
-// columns anew.
+// columns anew; [Table.Show] shows a subset without measuring.
 func (t *Table[T]) SetItems(items []T) {
-	t.fits = nil
+	t.measured, t.fits = items, nil
 	t.rows.SetItems(items)
 }
 
@@ -222,7 +224,7 @@ func (t *Table[T]) sizes() []layout.Size {
 	return sizes
 }
 
-// NaturalWidth is the width the table takes over its current items without
+// NaturalWidth is the width the table takes over the SetItems items without
 // growing columns, checkboxes and padding included; Flex columns take none.
 func (t *Table[T]) NaturalWidth(st *theme.Styles) int {
 	sizes := t.sizes()
@@ -253,7 +255,7 @@ func (t *Table[T]) fit(st *theme.Styles, i int) int {
 	if col.Compare != nil {
 		w += 2
 	}
-	for _, it := range t.items {
+	for _, it := range t.measured {
 		w = max(w, ansi.StringWidth(cell(st, col, it)))
 	}
 	t.fits[i] = w
