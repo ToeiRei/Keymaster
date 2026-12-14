@@ -34,3 +34,5 @@ CLIPBOARD.md
 # Local golangci-lint download
 golangci/
 golangci.zip
+keymaster.log
+keymaster.log.lock
