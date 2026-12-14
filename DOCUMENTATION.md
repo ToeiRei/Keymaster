@@ -108,7 +108,9 @@ it; rotate each account to give it an independent key.
 
 ## Managing accounts and keys
 
-Use **Accounts** and **Public Keys** in the TUI, or use the CLI:
+Use **Accounts** and **Public Keys** in the TUI. In both lists, `space` checks
+rows and `m` opens the actions for the checked rows (or the current one), such
+as deploy or verify. Or use the CLI:
 
 ```sh
 keymaster account list
@@ -264,6 +266,9 @@ keymaster rotate-key --all
 keymaster rotate-key --type mldsa44-ed25519 user@host
 ```
 
+In the TUI, check one or more accounts, press **m** and choose **Rotate system
+key**.
+
 The new key has the same type as the old one unless `--type` is given. A type
 Keymaster cannot generate, such as RSA, is replaced by Ed25519.
 
@@ -296,7 +301,8 @@ For vulnerability reporting, see the [Security Policy](SECURITY.md).
 
 ## Account transfer
 
-On the source instance, select the account in the TUI and press **t**, or run:
+On the source instance, select the account in the TUI, press **m** and choose
+**Transfer**, or run:
 
 ```sh
 keymaster transfer create user@host --out transfer.key
@@ -371,9 +377,6 @@ target, then update `database.type` and `database.dsn` in your configuration.
 The command also supports `sqlite` and `mysql` targets; use a DSN appropriate
 to the chosen backend.
 
-Backup, restore, and migration are also available in the TUI under
-**Help → Database**, with the same audit log options.
-
 For database maintenance:
 
 ```sh
@@ -401,11 +404,11 @@ or `keymaster debug` to inspect configuration files. Verbose output can include
 configuration-related environment variables; review it for secrets before
 sharing. Use `keymaster version` to report the installed version.
 
-In the TUI, choose **Report an issue** to draft a bug report or feature request
-on GitHub. The draft includes the Keymaster version, OS/architecture and
-configured database type, but no database connection string or key data. If a
-browser cannot be opened, copy the displayed link (press `c` to use the
-clipboard, or remove line breaks when copying manually). Review the draft and
+In the TUI, choose **Help → Report a bug** to draft a bug report on GitHub. The
+draft includes the Keymaster version, OS/architecture and configured database
+type, but no database connection string or key data. If a browser cannot be
+opened, copy the displayed link (press `c` to use the clipboard, or remove line
+breaks when copying manually). Review the draft and
 any logs or screenshots for sensitive information before submitting. Report
 security vulnerabilities privately as described in the [security policy](SECURITY.md).
 
