@@ -77,10 +77,22 @@ func (km *Keymaster) Import(s Snapshot, mode ImportMode) {
 
 func (km *Keymaster) importData(s Snapshot, mode ImportMode) error {
 	err := km.call().ImportData(bytes.NewReader(s), bool(mode))
-	if err == nil {
-		km.reg.forget()
+	if err != nil {
+		return err
 	}
-	return err
+	km.reg.forget()
+	if mode == Full && s.Field("audit") == true {
+		// the restored log may renumber below the mark (postgres resets its
+		// sequence): the scenario's log starts at the import
+		logs, err := km.call().ListAuditLogs(0, 1)
+		if err != nil {
+			return err
+		}
+		if len(logs) > 0 {
+			km.mark.audit = logs[0].Id - 1
+		}
+	}
+	return nil
 }
 
 // Edited is the snapshot changed by edit, for imports of other formats.

@@ -86,6 +86,19 @@ func (r RuleSpec) String() string {
 // name is the rule without its expiry: its identity.
 func (r RuleSpec) name() string { return fmt.Sprintf("%s -> %s", r.keys, r.accounts) }
 
+// mustBeNormalized stops a lookup by tags the client would store otherwise:
+// write them as stored, see [KeySpec.Tagged]. Tags written otherwise are for
+// Try forms that test the normalization.
+func (r RuleSpec) mustBeNormalized(km *Keymaster) {
+	km.t.Helper()
+	for _, side := range []fmt.Stringer{r.keys, r.accounts} {
+		tag, ok := strings.CutPrefix(side.String(), "#")
+		if normalized, err := client.NormalizeTag(tag); ok && (err != nil || normalized != tag) {
+			km.fatalf("rule %s: declare the tag %q as the client stores it", r.name(), tag)
+		}
+	}
+}
+
 // rule is r for the client, with the ids of its records in km.
 func (r RuleSpec) rule(km *Keymaster) client.Rule {
 	keyId, keyTag := r.keys.keySide(km)
@@ -138,14 +151,29 @@ func (a AccessSpec) ForAllAccounts() AccessSpec { a.allAccounts = true; return a
 func (a AccessSpec) Via(rules ...RuleSpec) AccessSpec { a.via = rules; return a }
 
 func (a AccessSpec) String() string {
-	text := fmt.Sprintf("%s %s", a.key.alias, untilText(a.until))
-	if a.allAccounts {
+	return accessText(a.key.alias, a.until, a.allAccounts, aliases(a.via))
+}
+
+// accessText writes access alike for [AccessSpec] and what the client lists.
+func accessText(key string, until time.Time, allAccounts bool, via []string) string {
+	text := fmt.Sprintf("%s %s", key, untilText(until))
+	if allAccounts {
 		text += " for all accounts"
 	}
-	via := make([]string, len(a.via))
-	for i, r := range a.via {
-		via[i] = r.String()
-	}
-	slices.Sort(via)
+	via = slices.Sorted(slices.Values(via))
 	return text + " via [" + strings.Join(via, "; ") + "]"
 }
+
+// [KeySpec], [keysTagged] and [allKeys] implement [KeySide].
+var (
+	_ KeySide = KeySpec{}
+	_ KeySide = keysTagged("")
+	_ KeySide = allKeys{}
+)
+
+// [AccountSpec], [accountsTagged] and [allAccounts] implement [AccountSide].
+var (
+	_ AccountSide = AccountSpec{}
+	_ AccountSide = accountsTagged("")
+	_ AccountSide = allAccounts{}
+)

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
-	"github.com/toeirei/keymaster/v2/client/clienttest/stub"
 )
 
 // calls is the only place the harness calls the client: one method per
@@ -183,7 +182,7 @@ func (c calls) InspectHost(a AccountSpec, credentials *client.BootstrapCredentia
 	var inspection client.HostInspection
 	log, err := collectAccount(0, func(p chan<- client.ProgressAccount) error {
 		var err error
-		inspection, err = c.km.c.InspectHost(c.km.ctx, c.km.answers, p, stub.Key, a.host, a.port, a.user, credentials)
+		inspection, err = c.km.c.InspectHost(c.km.ctx, c.km.answers, p, a.connector, a.host, a.port, a.user, credentials)
 		return err
 	})
 	return inspection, log, err

@@ -94,8 +94,18 @@ func (e EntrySpec) Exactly(keyValues ...any) EntrySpec {
 	return e
 }
 
-// Ids are the ids of keys or accounts as the audit log lists them.
+// Ids are the ids of keys, accounts or rules as the audit log lists them, in
+// any order.
 func Ids(specs ...any) idsValue { return idsValue(specs) }
+
+// Former is the id spec had before it was created again or merged away: a
+// key, account or rule spec renders its current id, or its last one if it
+// is gone.
+func Former(spec Fact) formerValue { return formerValue{spec} }
+
+type formerValue struct{ spec Fact }
+
+func (f formerValue) String() string { return fmt.Sprintf("former %v", f.spec) }
 
 type idsValue []any
 
@@ -109,7 +119,7 @@ var AnyValue = anyValue{}
 
 type anyValue struct{}
 
-// text renders a detail value as the client would write it, and whether
+// detailMatches renders a detail value as the client would write it, and whether
 // got matches it.
 func (km *Keymaster) detailMatches(want any, got string) (string, bool) {
 	km.t.Helper()
@@ -131,17 +141,20 @@ func (km *Keymaster) detailMatches(want any, got string) (string, bool) {
 	case idsValue:
 		ids := make([]string, len(w))
 		for i, spec := range w {
-			ids[i] = km.idText(spec)
+			ids[i] = km.detailText(spec)
 		}
-		text := strings.Join(ids, ", ")
-		return text, text == got
+		var gotIds []string
+		if got != "" {
+			gotIds = strings.Split(got, ", ")
+		}
+		return strings.Join(ids, ", "), setDiff(ids, gotIds) == ""
 	}
-	text := km.idText(want)
+	text := km.detailText(want)
 	return text, text == got
 }
 
-// idText renders a single detail value.
-func (km *Keymaster) idText(value any) string {
+// detailText renders a single detail value.
+func (km *Keymaster) detailText(value any) string {
 	km.t.Helper()
 	switch v := value.(type) {
 	case string:
@@ -153,11 +166,13 @@ func (km *Keymaster) idText(value any) string {
 	case time.Time:
 		return formatTime(v)
 	case KeySpec:
-		return strconv.Itoa(int(km.keyId(v)))
+		return strconv.Itoa(int(km.keyIdOrMissing(v)))
 	case AccountSpec:
-		return strconv.Itoa(int(km.accountId(v)))
+		return strconv.Itoa(int(km.accountIdOrMissing(v)))
 	case RuleSpec:
 		return strconv.Itoa(int(km.ruleIdOrMissing(v)))
+	case formerValue:
+		return km.formerText(v.spec)
 	}
 	panic(fmt.Sprintf("clienttest: cannot render %T as an audit detail", value))
 }
@@ -314,4 +329,27 @@ func (km *Keymaster) checkAuditInvariants() {
 			}
 		}
 	}
+}
+
+// formerText renders the id spec had before its current one.
+func (km *Keymaster) formerText(spec Fact) string {
+	km.t.Helper()
+	var name string
+	switch s := spec.(type) {
+	case KeySpec:
+		km.lookupKey(s)
+		name = "key " + s.alias
+	case AccountSpec:
+		km.lookupAccount(s)
+		name = "account " + s.alias
+	case RuleSpec:
+		km.lookupRule(s)
+		name = "rule " + s.name()
+	default:
+		km.fatalf("%T has no id", spec)
+	}
+	if id, ok := km.pastId(name); ok {
+		return strconv.Itoa(id)
+	}
+	return km.detailText(spec)
 }

@@ -47,6 +47,14 @@ func (km *Keymaster) Given(facts ...Fact) {
 // Create makes facts true like [Keymaster.Given], as a step of the scenario.
 func (km *Keymaster) Create(facts ...Fact) {
 	km.t.Helper()
+	if fact, err := km.create(facts); err != nil {
+		km.fatalf("create %v:\n%s", fact, describeError(err))
+	}
+}
+
+// create applies facts phase by phase, and returns the one that failed.
+func (km *Keymaster) create(facts []Fact) (Fact, error) {
+	km.t.Helper()
 	for phase := phaseKeys; phase <= phaseStates; phase++ {
 		for _, fact := range facts {
 			var err error
@@ -56,10 +64,11 @@ func (km *Keymaster) Create(facts ...Fact) {
 				err = fact.apply(km)
 			}
 			if err != nil {
-				km.fatalf("create %v:\n%s", fact, describeError(err))
+				return fact, err
 			}
 		}
 	}
+	return nil, nil
 }
 
 func (k KeySpec) phase() int { return phaseKeys }
@@ -120,8 +129,8 @@ func Deployed(accounts ...AccountSpec) Fact { return deployed(accounts) }
 
 func (d deployed) phase() int { return phaseStates }
 func (d deployed) apply(km *Keymaster) error {
-	km.DeployAll(d...)
-	return nil
+	km.t.Helper()
+	return km.deployAll(d).failure()
 }
 func (d deployed) String() string { return fmt.Sprintf("deployed %v", []AccountSpec(d)) }
 
@@ -132,16 +141,32 @@ func Verified(accounts ...AccountSpec) Fact { return verified(accounts) }
 
 func (v verified) phase() int { return phaseStates }
 func (v verified) apply(km *Keymaster) error {
-	km.VerifyAll(v...)
-	return nil
+	km.t.Helper()
+	return km.verifyAll(v).failure()
 }
 func (v verified) String() string { return fmt.Sprintf("verified %v", []AccountSpec(v)) }
+
+// The specs, [deployed] and [verified] implement [Fact].
+var (
+	_ Fact = KeySpec{}
+	_ Fact = AccountSpec{}
+	_ Fact = TagSpec{}
+	_ Fact = RuleSpec{}
+	_ Fact = deployed{}
+	_ Fact = verified{}
+)
+
+// [KeySpec] and [AccountSpec] implement [tagged].
+var (
+	_ tagged = KeySpec{}
+	_ tagged = AccountSpec{}
+)
 
 // --- changing records ---
 
 // Update stores the specs' attributes over the records of the same alias:
-// keys and accounts with their tags (by alias, so user and host may change),
-// rule expiries and tag metadata.
+// keys and accounts with their tags (by alias, so user and host may change)
+// and whether accounts are active, rule expiries and tag metadata.
 func (km *Keymaster) Update(facts ...Fact) {
 	km.t.Helper()
 	for _, fact := range facts {
@@ -169,6 +194,11 @@ func (km *Keymaster) update(fact Fact) error {
 		km.scene.declare(f)
 		if _, err = km.call().UpdateAccount(id, f, stub.SecretValues(km.scene.world.Id(), f.target(), secretGen(current))); err != nil {
 			return err
+		}
+		if current.IsActive == f.inactive {
+			if _, err = km.call().SetAccountActive(id, !f.inactive); err != nil {
+				return err
+			}
 		}
 		return km.call().SetAccountTags(id, f.tags)
 	case RuleSpec:
@@ -199,6 +229,7 @@ func (km *Keymaster) Delete(facts ...Fact) {
 
 func (km *Keymaster) delete(facts []Fact) error {
 	km.t.Helper()
+	km.seeRules()
 	var keys []client.PublicKeyId
 	var accounts []client.AccountId
 	for _, fact := range facts {
@@ -266,9 +297,16 @@ func (km *Keymaster) setTags(fact Fact, tags []string) error {
 // use.
 func (km *Keymaster) RenameTag(oldName, newName string) {
 	km.t.Helper()
-	if err := km.call().RenameTag(oldName, newName); err != nil {
+	if err := km.renameTag(oldName, newName); err != nil {
 		km.fatalf("rename tag %s to %s:\n%s", oldName, newName, describeError(err))
 	}
+}
+
+// renameTag registers the rules first: a rename may merge some away.
+func (km *Keymaster) renameTag(oldName, newName string) error {
+	km.t.Helper()
+	km.seeRules()
+	return km.call().RenameTag(oldName, newName)
 }
 
 // InTransaction runs fn with a Keymaster bound to one transaction, which
@@ -324,7 +362,7 @@ func (km *Keymaster) deployAll(accounts []AccountSpec) *Outcome {
 	km.t.Helper()
 	ids := km.accountIds(accounts)
 	log, err := km.call().DeployAccounts(ids...)
-	return km.outcome(fmt.Sprintf("deploy %s", names(accounts)), log, err, ids...)
+	return km.outcome("deploy "+strings.Join(aliases(accounts), ", "), log, err, ids...)
 }
 
 // Verify verifies one account, which must succeed.
@@ -349,7 +387,7 @@ func (km *Keymaster) verifyAll(accounts []AccountSpec) *Outcome {
 	km.t.Helper()
 	ids := km.accountIds(accounts)
 	log, err := km.call().VerifyAccounts(ids...)
-	return km.outcome(fmt.Sprintf("verify %s", names(accounts)), log, err, ids...)
+	return km.outcome("verify "+strings.Join(aliases(accounts), ", "), log, err, ids...)
 }
 
 // Rotate replaces the system key of an account with one of keyType ("" for
@@ -381,6 +419,7 @@ func (km *Keymaster) ForceDecommission(a AccountSpec) *Outcome {
 
 func (km *Keymaster) decommission(a AccountSpec, force bool) *Outcome {
 	km.t.Helper()
+	km.seeRules()
 	log, err := km.call().DecommissionAccount(km.accountId(a), force)
 	what := "decommission " + a.alias
 	if force {
@@ -395,14 +434,6 @@ func (km *Keymaster) Maintain() {
 	if err := km.call().MaintainDatabase(); err != nil {
 		km.fatalf("maintain the database:\n%s", describeError(err))
 	}
-}
-
-func names[T fmt.Stringer](specs []T) string {
-	parts := make([]string, len(specs))
-	for i, s := range specs {
-		parts[i] = s.String()
-	}
-	return strings.Join(parts, ", ")
 }
 
 // secretGen is the stub system key generation an account's secret holds.

@@ -6,6 +6,7 @@ package clienttest
 import (
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
@@ -18,13 +19,21 @@ type Attempt struct{ km *Keymaster }
 // Try is for actions expected to fail, or whose outcome is the point.
 func (km *Keymaster) Try() Attempt { return Attempt{km} }
 
-func (a Attempt) Create(fact Fact) *Result {
+// Create makes facts true in one transaction: on failure none of them is.
+// With [Deployed] or [Verified] among them there is no transaction.
+func (a Attempt) Create(facts ...Fact) *Result {
 	a.km.t.Helper()
-	err := fact.apply(a.km)
-	if t, ok := fact.(tagged); ok && err == nil {
-		err = t.applyTags(a.km)
+	create := func(km *Keymaster) error {
+		_, err := km.create(facts)
+		return err
 	}
-	return a.km.result(fmt.Sprintf("create %v", fact), err)
+	var err error
+	if slices.ContainsFunc(facts, func(f Fact) bool { return f.phase() == phaseStates }) {
+		err = create(a.km)
+	} else {
+		err = a.km.inTransaction(create)
+	}
+	return a.km.result(fmt.Sprintf("create %v", facts), err)
 }
 
 func (a Attempt) Update(fact Fact) *Result {
@@ -95,7 +104,7 @@ func (a Attempt) SetTags(fact Fact, tags ...string) *Result {
 
 func (a Attempt) RenameTag(oldName, newName string) *Result {
 	a.km.t.Helper()
-	return a.km.result("rename tag "+oldName+" to "+newName, a.km.call().RenameTag(oldName, newName))
+	return a.km.result("rename tag "+oldName+" to "+newName, a.km.renameTag(oldName, newName))
 }
 
 func (a Attempt) InTransaction(fn func(tx *Keymaster) error) *Result {

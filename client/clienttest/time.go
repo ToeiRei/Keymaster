@@ -47,5 +47,5 @@ func untilText(t time.Time) string {
 	if t.IsZero() {
 		return "forever"
 	}
-	return "until " + t.UTC().Format(time.RFC3339)
+	return "until " + t.UTC().Format(time.RFC3339Nano)
 }

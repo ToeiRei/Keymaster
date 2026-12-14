@@ -139,7 +139,7 @@ func (s *server) start(engine Engine) error {
 			return err
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
 	switch engine {
@@ -172,6 +172,8 @@ func (s *server) start(engine Engine) error {
 			mysql.WithPassword("keymaster"),
 			mysql.WithDatabase("keymaster"),
 			testcontainers.WithCmdArgs("--max-connections=400"),
+			// the module waits a minute, too short while other binaries start containers
+			testcontainers.WithWaitStrategy(wait.ForLog("port: 3306  MySQL Community Server").WithStartupTimeout(4*time.Minute)),
 		)
 		s.container = c
 		if err != nil {
