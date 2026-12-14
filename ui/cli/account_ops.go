@@ -34,8 +34,9 @@ func statusName(active bool) string {
 }
 
 // listAccounts prints all accounts, optionally filtered by status ("active" or
-// "inactive") and a username/host/description search.
-func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFilter, searchTerm string) error {
+// "inactive"), a username/host/description search and tags (accounts with all
+// of them).
+func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFilter, searchTerm string, tags ...string) error {
 	statusFilter = strings.ToLower(statusFilter)
 	if statusFilter != "" && statusFilter != "active" && statusFilter != "inactive" {
 		return fmt.Errorf("invalid status %q (use active or inactive)", statusFilter)
@@ -50,6 +51,9 @@ func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFil
 	var shown []client.Account
 	for _, acc := range accounts {
 		if statusFilter != "" && statusName(acc.IsActive) != statusFilter {
+			continue
+		}
+		if !client.HasTags(acc.Tags, tags) {
 			continue
 		}
 		if search != "" &&
@@ -67,10 +71,10 @@ func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFil
 	}
 
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "ID\tUSERNAME\tHOSTNAME\tPORT\tDESCRIPTION\tCONNECTOR\tSTATUS")
+	_, _ = fmt.Fprintln(w, "ID\tUSERNAME\tHOSTNAME\tPORT\tDESCRIPTION\tCONNECTOR\tSTATUS\tTAGS")
 	for _, acc := range shown {
-		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\n",
-			acc.Id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, statusName(acc.IsActive))
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n",
+			acc.Id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, statusName(acc.IsActive), formatTags(acc.Tags))
 	}
 	return w.Flush()
 }
@@ -100,7 +104,8 @@ func findAccount(ctx context.Context, c client.Client, identifier string) (clien
 	return client.Account{}, fmt.Errorf("%q matches %d accounts, use the ID or user@host", identifier, len(matches))
 }
 
-// showAccount prints the details of one account and its assigned keys.
+// showAccount prints the details of one account and the keys that reach it,
+// with how: assignments (link) and rules.
 func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier string) error {
 	acc, err := findAccount(ctx, c, identifier)
 	if err != nil {
@@ -115,23 +120,51 @@ func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier
 	_, _ = fmt.Fprintf(out, "Connector:    %s\n", acc.Connector)
 	_, _ = fmt.Fprintf(out, "Status:       %s\n", statusName(acc.IsActive))
 	_, _ = fmt.Fprintf(out, "Serial:       %d\n", acc.Serial)
+	_, _ = fmt.Fprintf(out, "Tags:         %s\n", formatTags(acc.Tags))
 
-	keys, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false)
-	if err != nil || len(keys) == 0 {
-		return nil
+	access, err := c.ListAccountAccess(ctx, acc.Id)
+	if err != nil || len(access) == 0 {
+		return err
 	}
 	_, _ = fmt.Fprintln(out, "\nAssigned Keys:")
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "KEY_ID\tALGORITHM\tCOMMENT\tDESCRIPTION\tIS_GLOBAL")
-	for _, key := range keys {
-		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n", key.Id, key.Algorithm, key.Comment, key.Description, yesNo(key.AllAccounts))
+	_, _ = fmt.Fprintln(w, "KEY_ID\tALGORITHM\tCOMMENT\tDESCRIPTION\tIS_GLOBAL\tEXPIRES\tVIA")
+	for _, a := range access {
+		key := a.PublicKey
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", key.Id, key.Algorithm, key.Comment, key.Description,
+			yesNo(a.AllAccounts), formatExpiry(a.ExpiresAt, "2006-01-02"), accessVia(a.Via))
 	}
 	return w.Flush()
 }
 
-// createAccount stores a new account.
-func createAccount(ctx context.Context, c client.Client, out io.Writer, username, host string, port int, description, connectorKey string, secret map[string]string) error {
-	acc, err := c.CreateAccount(ctx, username, host, port, description, connectorKey, secret)
+// accessVia renders how a key reaches an account: "link" for an assignment,
+// "rule <id>" for a rule.
+func accessVia(via []client.AccessSource) string {
+	parts := make([]string, len(via))
+	for i, v := range via {
+		if v.Rule == 0 {
+			parts[i] = "link"
+		} else {
+			parts[i] = fmt.Sprintf("rule %d", v.Rule)
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+// createAccount stores a new account with its tags; either all of it is
+// stored or nothing.
+func createAccount(ctx context.Context, c client.Client, out io.Writer, username, host string, port int, description, connectorKey string, secret map[string]string, tags ...string) error {
+	var acc client.Account
+	err := c.WithTransaction(ctx, func(ctx context.Context, c client.Client) error {
+		var err error
+		if acc, err = c.CreateAccount(ctx, username, host, port, description, connectorKey, secret); err != nil {
+			return err
+		}
+		if len(tags) > 0 {
+			return c.SetAccountTags(ctx, acc.Id, tags)
+		}
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("failed to create account: %w", err)
 	}

@@ -27,7 +27,7 @@ var keyCmd = &cobra.Command{
   - Add new public keys
   - Delete public keys
   - Set or clear key expiration dates
-  - Enable/disable global deployment status`,
+  - Tag keys (see also the 'tag' and 'rule' commands)`,
 }
 
 // keyListCmd lists all public keys with optional filtering.
@@ -35,12 +35,17 @@ var keyListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List all public keys",
 	Long: `Display all public keys in table format with their algorithms, comments, and status.
-You can filter by global status or search by comment, description, or algorithm.`,
+You can filter by global status (a rule for all accounts) or tags (--tag, repeatable:
+keys with all of them), or search by comment, description, or algorithm.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		globalFilter, _ := cmd.Flags().GetString("global")
 		searchTerm, _ := cmd.Flags().GetString("search")
+		tags, err := tagFlag(cmd)
+		if err != nil {
+			return err
+		}
 		return withClient(cmd, func(c client.Client) error {
-			return listKeys(cmd.Context(), c, cmd.OutOrStdout(), globalFilter, searchTerm)
+			return listKeys(cmd.Context(), c, cmd.OutOrStdout(), globalFilter, searchTerm, tags...)
 		})
 	},
 }
@@ -74,6 +79,10 @@ var keyAddCmd = &cobra.Command{
 		description, _ := cmd.Flags().GetString("description")
 		isGlobal, _ := cmd.Flags().GetBool("global")
 		expiresStr, _ := cmd.Flags().GetString("expires")
+		tags, err := tagFlag(cmd)
+		if err != nil {
+			return err
+		}
 
 		if algorithm == "" {
 			return fmt.Errorf("--algorithm is required")
@@ -94,7 +103,7 @@ var keyAddCmd = &cobra.Command{
 		}
 
 		return withClient(cmd, func(c client.Client) error {
-			return addKey(cmd.Context(), c, cmd.OutOrStdout(), algorithm, keyData, comment, description, isGlobal, expiresAt)
+			return addKey(cmd.Context(), c, cmd.OutOrStdout(), algorithm, keyData, comment, description, isGlobal, expiresAt, tags...)
 		})
 	},
 }
@@ -162,8 +171,10 @@ Keys past their expiration date will not be deployed.`,
 var keyEnableGlobalCmd = &cobra.Command{
 	Use:   "enable-global <id>",
 	Short: "Enable global deployment for a key",
-	Long:  `Mark a key as global, so it will be deployed to all active accounts automatically.`,
-	Args:  cobra.ExactArgs(1),
+	Long: `Give a key to all accounts with a rule, so it is deployed to all active accounts
+automatically.`,
+	Deprecated: "use 'rule add --key <id> --all-accounts'",
+	Args:       cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		id, err := parseKeyID(args[0])
 		if err != nil {
@@ -179,8 +190,10 @@ var keyEnableGlobalCmd = &cobra.Command{
 var keyDisableGlobalCmd = &cobra.Command{
 	Use:   "disable-global <id>",
 	Short: "Disable global deployment for a key",
-	Long:  `Remove global status from a key, so it will only be deployed to explicitly assigned accounts.`,
-	Args:  cobra.ExactArgs(1),
+	Long: `Remove the rule giving a key to all accounts, so it is only deployed where
+assignments and other rules put it.`,
+	Deprecated: "use 'rule delete <id>' (see 'rule list')",
+	Args:       cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		id, err := parseKeyID(args[0])
 		if err != nil {
@@ -215,8 +228,9 @@ func yesNo(b bool) string {
 }
 
 // listKeys prints all keys, optionally filtered by global status
-// ("yes"/"true" or anything else for non-global) and a metadata search.
-func listKeys(ctx context.Context, c client.Client, out io.Writer, globalFilter, searchTerm string) error {
+// ("yes"/"true" or anything else for non-global), a metadata search and
+// tags (keys with all of them).
+func listKeys(ctx context.Context, c client.Client, out io.Writer, globalFilter, searchTerm string, tags ...string) error {
 	keys, err := c.ListPublicKeys(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to list keys: %w", err)
@@ -227,6 +241,9 @@ func listKeys(ctx context.Context, c client.Client, out io.Writer, globalFilter,
 	var shown []client.PublicKey
 	for _, key := range keys {
 		if globalFilter != "" && key.AllAccounts != wantGlobal {
+			continue
+		}
+		if !client.HasTags(key.Tags, tags) {
 			continue
 		}
 		if search != "" &&
@@ -244,10 +261,10 @@ func listKeys(ctx context.Context, c client.Client, out io.Writer, globalFilter,
 	}
 
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "ID\tALGORITHM\tCOMMENT\tDESCRIPTION\tGLOBAL\tEXPIRES")
+	_, _ = fmt.Fprintln(w, "ID\tALGORITHM\tCOMMENT\tDESCRIPTION\tGLOBAL\tEXPIRES\tTAGS")
 	for _, key := range shown {
-		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\n",
-			key.Id, key.Algorithm, key.Comment, key.Description, yesNo(key.AllAccounts), formatExpiry(key.ExpiresAt, "2006-01-02"))
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			key.Id, key.Algorithm, key.Comment, key.Description, yesNo(key.AllAccounts), formatExpiry(key.ExpiresAt, "2006-01-02"), formatTags(key.Tags))
 	}
 	return w.Flush()
 }
@@ -265,6 +282,7 @@ func showKey(ctx context.Context, c client.Client, out io.Writer, id client.Publ
 	_, _ = fmt.Fprintf(out, "Description: %s\n", key.Description)
 	_, _ = fmt.Fprintf(out, "Global:     %s\n", yesNo(key.AllAccounts))
 	_, _ = fmt.Fprintf(out, "Expires:    %s\n", formatExpiry(key.ExpiresAt, "2006-01-02 15:04:05"))
+	_, _ = fmt.Fprintf(out, "Tags:       %s\n", formatTags(key.Tags))
 	_, _ = fmt.Fprintf(out, "Key Data:   %s... (truncated)\n", truncateString(key.Data, 50))
 
 	accounts, err := c.ListAccountsLinkedToPublicKey(ctx, id, false)
@@ -280,14 +298,19 @@ func showKey(ctx context.Context, c client.Client, out io.Writer, id client.Publ
 	return w.Flush()
 }
 
-// addKey stores a new public key, with isGlobal for all accounts; either
-// all of it is stored or nothing.
-func addKey(ctx context.Context, c client.Client, out io.Writer, algorithm, keyData, comment, description string, isGlobal bool, expiresAt time.Time) error {
+// addKey stores a new public key with its tags, with isGlobal for all
+// accounts; either all of it is stored or nothing.
+func addKey(ctx context.Context, c client.Client, out io.Writer, algorithm, keyData, comment, description string, isGlobal bool, expiresAt time.Time, tags ...string) error {
 	var key client.PublicKey
 	err := c.WithTransaction(ctx, func(ctx context.Context, c client.Client) error {
 		var err error
 		if key, err = c.CreatePublicKey(ctx, algorithm+" "+keyData, comment, description, expiresAt); err != nil {
 			return err
+		}
+		if len(tags) > 0 {
+			if err := c.SetPublicKeyTags(ctx, key.Id, tags); err != nil {
+				return err
+			}
 		}
 		if isGlobal {
 			return c.SetPublicKeyAllAccounts(ctx, key.Id, true)
@@ -402,7 +425,8 @@ func registerKeyCommands() {
 		keyAddCmd.Flags().StringP("key-data", "k", "", "Base64-encoded key data (required)")
 		keyAddCmd.Flags().StringP("comment", "c", "", "Key comment/identifier (required)")
 		keyAddCmd.Flags().String("description", "", "Optional description identifying the key")
-		keyAddCmd.Flags().BoolP("global", "g", false, "Deploy to all accounts")
+		keyAddCmd.Flags().BoolP("global", "g", false, "Deploy to all accounts (adds a rule)")
+		keyAddCmd.Flags().StringArray("tag", nil, "Tag the key (repeatable)")
 		keyAddCmd.Flags().String("expires", "", "Expiration date (YYYY-MM-DD)")
 		_ = keyAddCmd.MarkFlagRequired("algorithm")
 		_ = keyAddCmd.MarkFlagRequired("key-data")
@@ -418,6 +442,7 @@ func registerKeyCommands() {
 	if keyListCmd.Flags().Lookup("global") == nil {
 		keyListCmd.Flags().String("global", "", "Filter by global status (yes or no)")
 		keyListCmd.Flags().String("search", "", "Search by comment, description, or algorithm")
+		keyListCmd.Flags().StringArray("tag", nil, "Only keys with this tag (repeatable: all of them)")
 	}
 }
 

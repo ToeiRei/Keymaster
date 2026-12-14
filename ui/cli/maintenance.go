@@ -74,7 +74,7 @@ Use --all to rotate every active account; failures do not stop the others.`,
 			return errors.New("specify exactly one of <account> or --all")
 		}
 		return withClient(cmd, func(c client.Client) error {
-			accounts, err := selectAccounts(cmd.Context(), c, args, activeAccounts(c))
+			accounts, err := selectAccounts(cmd.Context(), c, args, nil, activeAccounts(c))
 			if err != nil {
 				return err
 			}

@@ -24,7 +24,8 @@ var accountCmd = &cobra.Command{
   - Update account properties (username, hostname, port, description, secret)
   - Enable/disable accounts (active/inactive status)
   - Delete accounts
-  - Assign and unassign SSH keys to/from accounts`,
+  - Assign and unassign SSH keys to/from accounts
+  - Tag accounts (see also the 'tag' and 'rule' commands)`,
 }
 
 // accountListCmd lists all accounts with optional filtering.
@@ -32,12 +33,17 @@ var accountListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List all accounts",
 	Long: `Display all accounts in table format with their hostnames, descriptions and status.
-You can filter by status (active, inactive) or search by hostname, username or description.`,
+You can filter by status (active, inactive) or tags (--tag, repeatable: accounts with
+all of them), or search by hostname, username or description.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		statusFilter, _ := cmd.Flags().GetString("status")
 		searchTerm, _ := cmd.Flags().GetString("search")
+		tags, err := tagFlag(cmd)
+		if err != nil {
+			return err
+		}
 		return withClient(cmd, func(c client.Client) error {
-			return listAccounts(cmd.Context(), c, cmd.OutOrStdout(), statusFilter, searchTerm)
+			return listAccounts(cmd.Context(), c, cmd.OutOrStdout(), statusFilter, searchTerm, tags...)
 		})
 	},
 }
@@ -46,8 +52,9 @@ You can filter by status (active, inactive) or search by hostname, username or d
 var accountShowCmd = &cobra.Command{
 	Use:   "show <id or hostname>",
 	Short: "Show detailed account information",
-	Long:  `Display full details of an account including assigned SSH keys.`,
-	Args:  cobra.ExactArgs(1),
+	Long: `Display full details of an account including the SSH keys that reach it, by
+assignment (link) or rule.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return withClient(cmd, func(c client.Client) error {
 			return showAccount(cmd.Context(), c, cmd.OutOrStdout(), args[0])
@@ -75,8 +82,12 @@ or --secret-file key=path.`,
 		if err != nil {
 			return err
 		}
+		tags, err := tagFlag(cmd)
+		if err != nil {
+			return err
+		}
 		return withClient(cmd, func(c client.Client) error {
-			return createAccount(cmd.Context(), c, cmd.OutOrStdout(), username, hostname, port, description, connectorKey, secret)
+			return createAccount(cmd.Context(), c, cmd.OutOrStdout(), username, hostname, port, description, connectorKey, secret, tags...)
 		})
 	},
 }
@@ -272,6 +283,7 @@ func registerAccountCommands() {
 		accountCreateCmd.Flags().String("connector", "ssh", "Connector used to reach the host")
 		accountCreateCmd.Flags().StringToString("secret", nil, "Connector secret field as key=value (repeatable)")
 		accountCreateCmd.Flags().StringToString("secret-file", nil, "Connector secret field read from a file as key=path (repeatable)")
+		accountCreateCmd.Flags().StringArray("tag", nil, "Tag the account (repeatable)")
 	}
 
 	// Setup flags for update (only if not already defined)
@@ -294,5 +306,6 @@ func registerAccountCommands() {
 	if accountListCmd.Flags().Lookup("status") == nil {
 		accountListCmd.Flags().String("status", "", "Filter by status (active or inactive)")
 		accountListCmd.Flags().String("search", "", "Search by username, hostname, or description")
+		accountListCmd.Flags().StringArray("tag", nil, "Only accounts with this tag (repeatable: all of them)")
 	}
 }
