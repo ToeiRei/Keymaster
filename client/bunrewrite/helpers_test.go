@@ -9,9 +9,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/bunrewrite/db"
 	"github.com/uptrace/bun"
 )
@@ -72,31 +70,4 @@ func newSeededClient(t *testing.T, accounts, keys int) (*Client, *statements) {
 	rec := &statements{}
 	c.bun = c.bun.(*bun.DB).WithQueryHook(rec)
 	return c, rec
-}
-
-// giveKey gives one key to one account by a rule, failing the test on error.
-func giveKey(t testing.TB, c client.Client, account client.AccountId, key client.PublicKeyId, expiresAt time.Time) client.Rule {
-	t.Helper()
-	r, err := c.CreateRule(context.Background(), client.Rule{PublicKeyId: key, AccountId: account, ExpiresAt: expiresAt})
-	if err != nil {
-		t.Fatalf("CreateRule: %v", err)
-	}
-	return r
-}
-
-// keyRules returns the rules giving one key to the account, with expired
-// ones when expired.
-func keyRules(t testing.TB, c client.Client, account client.AccountId, expired bool) []client.Rule {
-	t.Helper()
-	rules, err := c.ListRules(context.Background(), expired)
-	if err != nil {
-		t.Fatalf("ListRules: %v", err)
-	}
-	var out []client.Rule
-	for _, r := range rules {
-		if r.PublicKeyId != 0 && r.AccountId == account {
-			out = append(out, r)
-		}
-	}
-	return out
 }
