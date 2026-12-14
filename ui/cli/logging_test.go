@@ -275,16 +275,25 @@ func TestUsageOnlyForUsageMistakes(t *testing.T) {
 	}{
 		{"failing command", []string{"--config", configPath, "key", "list"}, false},
 		{"unknown flag", []string{"--config", configPath, "key", "list", "--no-such-flag"}, true},
+		{"missing required flag", []string{"--config", configPath, "key", "add"}, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			viper.Reset()
 			t.Cleanup(viper.Reset)
+			// before logging starts, slog writes through the standard logger
+			var std bytes.Buffer
+			oldOutput := stdlog.Writer()
+			stdlog.SetOutput(&std)
+			t.Cleanup(func() { stdlog.SetOutput(oldOutput) })
 			stderr, err := executeWithStderr(t, tt.args...)
 			if err == nil {
 				t.Fatal("expected the command to fail")
 			}
 			if got := strings.Contains(stderr, "Usage:"); got != tt.wantUsage {
 				t.Fatalf("usage shown = %v, want %v:\n%s", got, tt.wantUsage, stderr)
+			}
+			if strings.Contains(stderr+std.String(), "command failed") {
+				t.Fatalf("terminal shows the log record:\n%s%s", stderr, std.String())
 			}
 		})
 	}

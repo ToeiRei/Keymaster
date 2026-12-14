@@ -160,9 +160,9 @@ func Execute() (err error) {
 	context.AfterFunc(ctx, stop)
 	ctx = context.WithValue(ctx, loggingContextKey{}, session)
 	err = NewRootCmd().ExecuteContext(ctx)
-	if err != nil {
-		// the terminal shows the error already (cobra prints it); the file
-		// gets it with its category
+	// without a log file (or before logging started, on a flag mistake) slog
+	// would print to the terminal, which shows the error already
+	if err != nil && session.file != nil {
 		slog.ErrorContext(logging.FileOnly(ctx), "command failed",
 			"error", errorText(err, appConfig.Database.Dsn), "error_category", errcat.Of(err))
 	}
@@ -260,8 +260,15 @@ Running without a subcommand will launch the interactive TUI.`,
 	}
 
 	cmd.PersistentPreRunE = func(c *cobra.Command, args []string) error {
-		// Flags and arguments are valid by now: an error from here on is not a
-		// usage mistake, so cobra prints only the error, not the usage text.
+		// Cobra checks required flags and flag groups only after this hook;
+		// check them here, so that from here on an error is not a usage
+		// mistake and cobra prints only the error, not the usage text.
+		if err := c.ValidateRequiredFlags(); err != nil {
+			return err
+		}
+		if err := c.ValidateFlagGroups(); err != nil {
+			return err
+		}
 		c.Root().SilenceUsage = true
 		if showVersionFlag {
 			v, commit, date := resolveBuildVersion(nil)
