@@ -20,7 +20,8 @@ const optionGap = 2
 // one per line, and remembers where each is for clicks.
 type optionList struct {
 	vertical bool
-	zones    [][2]int
+	// zones are the x range and line of each option
+	zones [][3]int
 }
 
 func (l *optionList) width(texts []string) int {
@@ -39,38 +40,35 @@ func (l *optionList) width(texts []string) int {
 	return w
 }
 
-// render draws texts with style(i) each.
+// render draws texts with style(i) each. Side by side they wrap onto the
+// next line where w runs out.
 func (l *optionList) render(w int, texts []string, style func(i int) lipgloss.Style) string {
-	parts := make([]string, len(texts))
+	var lines []string
+	var line strings.Builder
 	l.zones = l.zones[:0]
-	x := 0
+	x, y := 0, 0
 	for i, t := range texts {
 		t = ansi.Truncate(t, w, "…")
-		parts[i] = style(i).Render(t)
 		tw := ansi.StringWidth(t)
-		l.zones = append(l.zones, [2]int{x, x + tw})
-		if !l.vertical {
-			x += tw + optionGap
+		switch {
+		case l.vertical && i > 0, !l.vertical && x > 0 && x+optionGap+tw > w:
+			lines = append(lines, line.String())
+			line.Reset()
+			x, y = 0, y+1
+		case x > 0:
+			line.WriteString(strings.Repeat(" ", optionGap))
+			x += optionGap
 		}
+		line.WriteString(style(i).Render(t))
+		l.zones = append(l.zones, [3]int{x, x + tw, y})
+		x += tw
 	}
-	if l.vertical {
-		return strings.Join(parts, "\n")
-	}
-	return ansi.Truncate(strings.Join(parts, strings.Repeat(" ", optionGap)), w, "…")
+	return strings.Join(append(lines, line.String()), "\n")
 }
 
 // hit is the option at x, y of the body, or -1.
 func (l *optionList) hit(x, y int) int {
-	if l.vertical {
-		if y >= 0 && y < len(l.zones) && x < l.zones[y][1] {
-			return y
-		}
-		return -1
-	}
-	if y != 0 {
-		return -1
-	}
-	return slices.IndexFunc(l.zones, func(z [2]int) bool { return x >= z[0] && x < z[1] })
+	return slices.IndexFunc(l.zones, func(z [3]int) bool { return y == z[2] && x >= z[0] && x < z[1] })
 }
 
 // bindings moves with the arrows along the list (move reports false at an
