@@ -14,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
@@ -69,7 +70,8 @@ type expiryData struct {
 // ruleStore loads and saves rules. It keeps the keys, accounts and tags of
 // the last load for the labels and the form.
 type ruleStore struct {
-	cl client.Client
+	cl   client.Client
+	meta Meta
 
 	mu       sync.Mutex
 	keys     []client.PublicKey
@@ -120,6 +122,7 @@ func (s *ruleStore) list(ctx context.Context) ([]ruleRecord, error) {
 	s.mu.Lock()
 	s.keys, s.accounts, s.tags = pks, accounts, tags
 	s.mu.Unlock()
+	s.meta.Set(tags)
 	records := make([]ruleRecord, len(rules))
 	for i, r := range rules {
 		records[i] = ruleRecord{r, matchedKeys(pks, r), matchedAccounts(accounts, r)}
@@ -183,9 +186,11 @@ func (s *ruleStore) accountText(r client.Rule) string {
 func (s *ruleStore) columns() []widget.Column[ruleRecord] {
 	return []widget.Column[ruleRecord]{
 		{i18n.Text("rules.col_id"), 5, func(r ruleRecord) string { return fmt.Sprint(r.rule.Id) },
-			widget.CompareBy(func(r ruleRecord) client.RuleId { return r.rule.Id })},
-		widget.TextColumn(i18n.Text("rules.col_keys"), 0, func(r ruleRecord) string { return s.keyText(r.rule) }),
-		widget.TextColumn(i18n.Text("rules.col_accounts"), 0, func(r ruleRecord) string { return s.accountText(r.rule) }),
+			widget.CompareBy(func(r ruleRecord) client.RuleId { return r.rule.Id }), nil},
+		cellColumn(widget.TextColumn(i18n.Text("rules.col_keys"), 0, func(r ruleRecord) string { return s.keyText(r.rule) }),
+			func(st *theme.Styles, r ruleRecord) string { return s.keyCell(st, keyOf(r.rule)) }),
+		cellColumn(widget.TextColumn(i18n.Text("rules.col_accounts"), 0, func(r ruleRecord) string { return s.accountText(r.rule) }),
+			func(st *theme.Styles, r ruleRecord) string { return s.accountCell(st, accountOf(r.rule)) }),
 		widget.CountColumn(i18n.Text("rules.col_matched_keys"), func(r ruleRecord) int { return r.keys }),
 		widget.CountColumn(i18n.Text("rules.col_matched_accounts"), func(r ruleRecord) int { return r.accounts }),
 		widget.TextColumn(i18n.Text("rules.col_expires_at"), 17, func(r ruleRecord) string { return widget.FormatTime(r.rule.ExpiresAt) }),
@@ -229,17 +234,112 @@ func sideGroup(all bool, tag string, entities fmt.Stringer) widget.GroupKey {
 	return widget.GroupKey{Key: "entities", Title: entities}
 }
 
-// pickSide opens a grouped, searchable popup of options.
-func pickSide[S comparable](title fmt.Stringer, options func() []S, text func(S) string, group func(S) widget.GroupKey) func(*kit.Ctx, S, func(S) tea.Cmd) tea.Cmd {
-	return func(c *kit.Ctx, current S, set func(S) tea.Cmd) tea.Cmd {
-		opts := options()
-		choose.New(title, opts, text).
-			Groups(func(o S) []widget.GroupKey { return []widget.GroupKey{group(o)} }).
+// cellColumn is col drawn by cell.
+func cellColumn[R any](col widget.Column[R], cell func(st *theme.Styles, r R) string) widget.Column[R] {
+	col.Cell = cell
+	return col
+}
+
+func keyOf(r client.Rule) keySide { return keySide{r.AllKeys(), r.PublicKeyId, r.PublicKeyTag} }
+
+func accountOf(r client.Rule) accountSide {
+	return accountSide{r.AllAccounts(), r.AccountId, r.AccountTag}
+}
+
+func (k keySide) rule() client.Rule     { return client.Rule{0, k.id, k.tag, 0, "", time.Time{}} }
+func (a accountSide) rule() client.Rule { return client.Rule{0, 0, "", a.id, a.tag, time.Time{}} }
+
+// tagCell is a tag side: the tag as a chip in its color, which says it is
+// a tag.
+func (s *ruleStore) tagCell(st *theme.Styles, tag string) string { return s.meta.Chip(st, tag, tag) }
+
+func (s *ruleStore) keyCell(st *theme.Styles, k keySide) string {
+	if k.tag != "" {
+		return s.tagCell(st, k.tag)
+	}
+	return s.keyText(k.rule())
+}
+
+func (s *ruleStore) accountCell(st *theme.Styles, a accountSide) string {
+	if a.tag != "" {
+		return s.tagCell(st, a.tag)
+	}
+	return s.accountText(a.rule())
+}
+
+// keyDescription is the description of the tag or key.
+func (s *ruleStore) keyDescription(k keySide) string {
+	if k.tag != "" {
+		return s.meta.Get(k.tag).Description
+	}
+	pks, _, _ := s.cached()
+	if i := slices.IndexFunc(pks, func(p client.PublicKey) bool { return p.Id == k.id }); i >= 0 && !k.all {
+		return pks[i].Description
+	}
+	return ""
+}
+
+func (s *ruleStore) accountDescription(a accountSide) string {
+	if a.tag != "" {
+		return s.meta.Get(a.tag).Description
+	}
+	_, accounts, _ := s.cached()
+	if i := slices.IndexFunc(accounts, func(acc client.Account) bool { return acc.Id == a.id }); i >= 0 && !a.all {
+		return accounts[i].Description
+	}
+	return ""
+}
+
+// keyCount is how many keys all keys or a tag names; nothing for one key.
+func (s *ruleStore) keyCount(k keySide) string {
+	pks, _, _ := s.cached()
+	switch {
+	case k.all:
+		return fmt.Sprint(len(pks))
+	case k.tag != "":
+		return fmt.Sprint(s.meta.Get(k.tag).PublicKeys)
+	}
+	return ""
+}
+
+func (s *ruleStore) accountCount(a accountSide) string {
+	_, accounts, _ := s.cached()
+	switch {
+	case a.all:
+		return fmt.Sprint(len(accounts))
+	case a.tag != "":
+		return fmt.Sprint(s.meta.Get(a.tag).Accounts)
+	}
+	return ""
+}
+
+// side is how the picker of one rule side shows its options.
+type side[S comparable] struct {
+	title, entities, name, count fmt.Stringer
+	options                      func() []S
+	text, description, number    func(S) string
+	cell                         func(st *theme.Styles, o S) string
+	group                        func(S) widget.GroupKey
+}
+
+// picker is the form field of a side: a grouped, searchable table of the
+// options, the picked tag shown in its color.
+func picker[S comparable](id string, sd side[S]) *form.Picker[S] {
+	pick := func(c *kit.Ctx, current S, set func(S) tea.Cmd) tea.Cmd {
+		opts := sd.options()
+		choose.New(sd.title, opts, sd.text).
+			Columns(
+				widget.Column[S]{sd.name, 0, sd.text, nil, sd.cell},
+				widget.Column[S]{sd.count, 0, sd.number, nil, nil},
+				widget.Column[S]{i18n.Text("tags.col_description"), 0, sd.description, nil, nil},
+			).
+			Groups(func(o S) []widget.GroupKey { return []widget.GroupKey{sd.group(o)} }).
 			Search().
 			Current(max(0, slices.Index(opts, current))).
 			Open(c, set)
 		return nil
 	}
+	return form.NewPicker(id, sd.entities, pick, sd.text).Style(sd.cell).Required()
 }
 
 func (s *ruleStore) createRows() []form.Part {
@@ -247,22 +347,23 @@ func (s *ruleStore) createRows() []form.Part {
 		if k == (keySide{}) {
 			return i18n.T("rules.form.pick")
 		}
-		return s.keyText(client.Rule{0, k.id, k.tag, 0, "", time.Time{}})
+		return s.keyText(k.rule())
 	}
 	accountText := func(a accountSide) string {
 		if a == (accountSide{}) {
 			return i18n.T("rules.form.pick")
 		}
-		return s.accountText(client.Rule{0, 0, "", a.id, a.tag, time.Time{}})
+		return s.accountText(a.rule())
 	}
-	keyGroup := func(k keySide) widget.GroupKey { return sideGroup(k.all, k.tag, i18n.Text("rules.group_keys")) }
-	accountGroup := func(a accountSide) widget.GroupKey { return sideGroup(a.all, a.tag, i18n.Text("rules.group_accounts")) }
-	return append([]form.Part{
-		form.NewPicker("key", i18n.Text("rules.form.keys_label"),
-			pickSide(i18n.Text("rules.form.pick_keys"), s.keyOptions, keyText, keyGroup), keyText).Required(),
-		form.NewPicker("account", i18n.Text("rules.form.accounts_label"),
-			pickSide(i18n.Text("rules.form.pick_accounts"), s.accountOptions, accountText, accountGroup), accountText).Required(),
-	}, expiryRows()...)
+	keys := side[keySide]{i18n.Text("rules.form.pick_keys"), i18n.Text("rules.form.keys_label"),
+		i18n.Text("rules.col_keys"), i18n.Text("rules.col_matched_keys"),
+		s.keyOptions, keyText, s.keyDescription, s.keyCount, s.keyCell,
+		func(k keySide) widget.GroupKey { return sideGroup(k.all, k.tag, i18n.Text("rules.group_keys")) }}
+	accounts := side[accountSide]{i18n.Text("rules.form.pick_accounts"), i18n.Text("rules.form.accounts_label"),
+		i18n.Text("rules.col_accounts"), i18n.Text("rules.col_matched_accounts"),
+		s.accountOptions, accountText, s.accountDescription, s.accountCount, s.accountCell,
+		func(a accountSide) widget.GroupKey { return sideGroup(a.all, a.tag, i18n.Text("rules.group_accounts")) }}
+	return append([]form.Part{picker("key", keys), picker("account", accounts)}, expiryRows()...)
 }
 
 func expiryRows() []form.Part {

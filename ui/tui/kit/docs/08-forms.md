@@ -515,7 +515,9 @@ form.NewPicker[Connector]("connector", i18n.Text("form.connector"),
 
 `open` receives the current value and a `set` function. Call `set` with the
 chosen value (from a popup callback, for example); it stores the value and
-reports the change. `format` renders the value.
+reports the change. `format` renders the value. `.Style(fn)` draws a picked
+value styled instead, e.g. as a colored chip (`fn(st, value)`); `format`
+still shows the empty value.
 
 ### Chips and Tags
 

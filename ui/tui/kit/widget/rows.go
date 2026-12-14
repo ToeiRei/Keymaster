@@ -17,6 +17,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 )
 
 // GroupKey names a group on one level. The first title seen for a key wins.
@@ -170,19 +171,19 @@ type rows[E any, T any] struct {
 	// of group rows spans the width (tables)
 	flatGroups bool
 	// typing leaves the printable keys to a parent that types
-	typing bool
-	items  []T
-	groups     []Group[T]
-	checked    []bool
-	nChecked   int
-	root       *node
-	memberOf   [][]*node
-	flat       []row
-	collapsed  map[string]bool
-	cursor     int
-	offset     int
-	height     int
-	drag       *drag
+	typing    bool
+	items     []T
+	groups    []Group[T]
+	checked   []bool
+	nChecked  int
+	root      *node
+	memberOf  [][]*node
+	flat      []row
+	collapsed map[string]bool
+	cursor    int
+	offset    int
+	height    int
+	drag      *drag
 }
 
 // SetItems replaces the items. Checked state and the cursor item are kept
@@ -774,9 +775,9 @@ func (r *rows[E, T]) lines(c *kit.Ctx, w, h int, body func(i, tw int) string) []
 		tw := max(0, w-r.lead(d)-2)
 		var text string
 		if x.group() {
-			text = r.groupText(x.g, sel, tw)
+			text = r.groupText(x.g, st, sel, tw)
 		} else {
-			text = sel.Render(" " + body(x.item, tw) + " ")
+			text = paint(sel, " "+body(x.item, tw)+" ")
 		}
 		out = append(out, box+st.Muted.Render(r.tree(d))+text)
 	}
@@ -790,13 +791,17 @@ func (r *rows[E, T]) scroll(h int) {
 }
 
 // groupText draws the fold mark and title of g; flat groups fill tw.
-func (r *rows[E, T]) groupText(g *node, sel lipgloss.Style, tw int) string {
+func (r *rows[E, T]) groupText(g *node, st *theme.Styles, sel lipgloss.Style, tw int) string {
 	mark := "▾ "
 	if r.collapsed[g.path] {
 		mark = "▸ "
 	}
-	title := ansi.Truncate(g.name(), max(0, tw-2), "…")
-	text := sel.Render(" "+mark) + sel.Underline(true).Italic(true).Render(title) + sel.Render(" ")
+	name := g.name()
+	if s, ok := g.title.(Styled); ok {
+		name = s.Styled(st)
+	}
+	title := ansi.Truncate(name, max(0, tw-2), "…")
+	text := sel.Render(" "+mark) + paint(sel.Underline(true).Italic(true), title) + sel.Render(" ")
 	if r.flatGroups {
 		text += sel.Render(strings.Repeat(" ", max(0, tw-2-ansi.StringWidth(title))))
 	}

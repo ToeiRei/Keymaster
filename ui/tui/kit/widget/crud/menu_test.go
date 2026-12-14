@@ -24,7 +24,7 @@ func TestMenuListsWhatTheSelectionAllows(t *testing.T) {
 	var ran []string
 	name := func(f flag) string { return "item" + string(rune('0'+f.ID)) }
 	l := crud.NewLocal(i18n.RawText("item"), i18n.RawText("items"), func(f flag) int { return f.ID }, []flag{{1, false}, {2, false}}).
-		Columns(widget.Column[flag]{i18n.RawText("Name"), 0, name, nil}).
+		Columns(widget.Column[flag]{i18n.RawText("Name"), 0, name, nil, nil}).
 		Multi().
 		Menu(
 			crud.One(i18n.RawText("Rename"), key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "rename")), func(_ *kit.Ctx, f flag) tea.Cmd {

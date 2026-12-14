@@ -17,6 +17,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
 
@@ -251,6 +252,9 @@ func TestRulePickersCreateRule(t *testing.T) {
 	h.Type("me@")
 	h.Press("down") // past the group row
 	h.Press("enter")
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "[ me@host (ssh-ed25519) ]") {
+		t.Fatalf("the field misses the picked key:\n%s", s)
+	}
 	h.Press("tab")
 	h.Press("enter") // the account picker
 	h.Type("root@b")
@@ -288,5 +292,61 @@ func TestRuleForAllKeys(t *testing.T) {
 	everything := ruleData{keySide{true, 0, ""}, accountSide{true, 0, ""}, time.Time{}}
 	if _, err := s.create(context.Background(), everything); err == nil {
 		t.Fatal("all keys for all accounts must fail")
+	}
+}
+
+func TestRulePickerShowsCountsAndDescriptions(t *testing.T) {
+	i18n.SetLang("en")
+	cl, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := cl.UpdateTag(ctx, "mine", "blue", "my own keys"); err != nil {
+		t.Fatal(err)
+	}
+	h := kittest.New(t, layout.NewRouter(Rules(cl)))
+	h.Send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	h.Settle()
+	h.Press("a")
+	h.Press("enter") // keys
+	row := func(s, text string) string {
+		for l := range strings.SplitSeq(s, "\n") {
+			if strings.Contains(l, text) {
+				return strings.Join(strings.Fields(strings.Trim(l, "│ ")), " ")
+			}
+		}
+		return ""
+	}
+	s := ansi.Strip(h.View())
+	if got := row(s, "all keys"); got != "all keys 1" {
+		t.Fatalf("all keys row %q:\n%s", got, s)
+	}
+	if got := row(s, "my own keys"); !strings.HasPrefix(got, "mine 1 my own keys") {
+		t.Fatalf("tag row %q:\n%s", got, s)
+	}
+	if got := row(s, "os:debian"); !strings.HasPrefix(got, "os:debian 0") {
+		t.Fatalf("an account tag counts no keys: %q", got)
+	}
+	h.Press("esc")
+	h.Press("tab")
+	h.Press("enter") // accounts
+	s = ansi.Strip(h.View())
+	if got := row(s, "all accounts"); got != "all accounts 2" {
+		t.Fatalf("all accounts row %q:\n%s", got, s)
+	}
+	if got := row(s, "os:debian"); !strings.HasPrefix(got, "os:debian 1") {
+		t.Fatalf("os:debian counts one account: %q\n%s", got, s)
+	}
+}
+
+func TestColumnDrawsChips(t *testing.T) {
+	var meta Meta
+	meta.Set([]client.Tag{{Name: "mine", Color: "blue"}})
+	col := Column(&meta, func(tags []string) []string { return tags })
+	st := theme.NewStyles(theme.Builtin()[0].Palette(true))
+	if v := col.Value([]string{"mine", "os:debian"}); v != "mine, os:debian" {
+		t.Fatalf("value %q, want plain text for search", v)
+	}
+	cell := col.Cell(st, []string{"mine", "os:debian"})
+	if ansi.Strip(cell) != "mine os:debian" || !strings.Contains(cell, "\x1b[") {
+		t.Fatalf("cell %q", cell)
 	}
 }

@@ -46,7 +46,7 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 	k := &store{cl: cl}
 	return crud.New(i18n.Text("public_key.entity_singular"), i18n.Text("public_key.entity_plural"),
 		func(r record) client.PublicKeyId { return r.key.Id }, k.list).
-		Columns(columns()...).
+		Columns(columns(&k.meta)...).
 		Create(crud.CreateForm(k.createRows, k.create).Duplicate(duplicate).Confirm(confirmKey)).
 		Update(crud.UpdateForm(k.updateRows, toUpdate, k.update)).
 		Delete(func(ctx context.Context, id client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, id) }).
@@ -158,7 +158,7 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 
 func ratio(active, total int) string { return fmt.Sprintf("%d/%d", active, total) }
 
-func columns() []widget.Column[record] {
+func columns(meta *tags.Meta) []widget.Column[record] {
 	global := func(r record) string {
 		if r.key.AllAccounts {
 			return "✓"
@@ -168,14 +168,14 @@ func columns() []widget.Column[record] {
 	return []widget.Column[record]{
 		widget.TextColumn(i18n.Text("public_key.col_comment"), 0, func(r record) string { return r.key.Comment }),
 		widget.TextColumn(i18n.Text("public_key.col_description"), 0, func(r record) string { return r.key.Description }),
-		{i18n.Text("public_key.col_global"), 7, global, widget.CompareBool(func(r record) bool { return r.key.AllAccounts })},
-		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return widget.FormatTime(r.key.ExpiresAt) }, compareExpiry},
+		{i18n.Text("public_key.col_global"), 7, global, widget.CompareBool(func(r record) bool { return r.key.AllAccounts }), nil},
+		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return widget.FormatTime(r.key.ExpiresAt) }, compareExpiry, nil},
 		widget.TextColumn(i18n.Text("public_key.col_algorithm"), 12, func(r record) string { return r.key.Algorithm }),
-		widget.TextColumn(i18n.Text("tags.col"), 0, func(r record) string { return tags.Text(r.key.Tags) }),
+		tags.Column(meta, func(r record) []string { return r.key.Tags }),
 		{i18n.Text("public_key.col_rules"), 0, func(r record) string { return ratio(r.activeRules, r.totalRules) },
-			widget.CompareBy(func(r record) int { return r.activeRules })},
+			widget.CompareBy(func(r record) int { return r.activeRules }), nil},
 		{i18n.Text("public_key.col_accounts"), 0, func(r record) string { return ratio(r.activeAccounts, r.totalAccounts) },
-			widget.CompareBy(func(r record) int { return r.activeAccounts })},
+			widget.CompareBy(func(r record) int { return r.activeAccounts }), nil},
 	}
 }
 

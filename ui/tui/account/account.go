@@ -53,7 +53,7 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 	s := &store{cl: cl, copy: copy}
 	return crud.New(i18n.Text("account.entity_singular"), i18n.Text("account.entity_plural"),
 		func(r record) client.AccountId { return r.account.Id }, s.list).
-		Columns(columns()...).
+		Columns(columns(&s.meta)...).
 		Update(crud.UpdateForm(s.rows, toUpdate, s.update)).
 		Search().
 		Filters(
@@ -155,22 +155,22 @@ func check(on bool) string {
 	return ""
 }
 
-func columns() []widget.Column[record] {
+func columns(meta *tags.Meta) []widget.Column[record] {
 	flag := func(title string, width int, on func(r record) bool) widget.Column[record] {
-		return widget.Column[record]{i18n.Text(title), width, func(r record) string { return check(on(r)) }, widget.CompareBool(on)}
+		return widget.Column[record]{i18n.Text(title), width, func(r record) string { return check(on(r)) }, widget.CompareBool(on), nil}
 	}
 	return []widget.Column[record]{
 		widget.TextColumn(i18n.Text("account.col_username"), 0, func(r record) string { return r.account.Username }),
 		widget.TextColumn(i18n.Text("account.col_host"), 0, func(r record) string { return r.account.Host }),
-		{i18n.Text("account.col_port"), 6, func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port })},
+		{i18n.Text("account.col_port"), 6, func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port }), nil},
 		widget.TextColumn(i18n.Text("account.col_description"), 0, func(r record) string { return r.account.Description }),
 		widget.TextColumn(i18n.Text("account.col_connector"), 10, func(r record) string { return r.account.Connector }),
-		widget.TextColumn(i18n.Text("tags.col"), 0, func(r record) string { return tags.Text(r.account.Tags) }),
+		tags.Column(meta, func(r record) []string { return r.account.Tags }),
 		flag("account.col_active", 7, func(r record) bool { return r.account.IsActive }),
 		flag("account.col_dirty", 7, func(r record) bool { return r.dirty }),
 		{i18n.Text("account.col_rules"), 0, func(r record) string { return ratio(r.activeRules, r.totalRules) },
-			widget.CompareBy(func(r record) int { return r.activeRules })},
+			widget.CompareBy(func(r record) int { return r.activeRules }), nil},
 		{i18n.Text("account.col_public_keys"), 0, func(r record) string { return ratio(r.activeKeys, r.totalKeys) },
-			widget.CompareBy(func(r record) int { return r.activeKeys })},
+			widget.CompareBy(func(r record) int { return r.activeKeys }), nil},
 	}
 }

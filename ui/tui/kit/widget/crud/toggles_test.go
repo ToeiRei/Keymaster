@@ -26,7 +26,7 @@ func TestTogglesKeepsFlagsAndDrags(t *testing.T) {
 	items := []flag{{1, false}, {2, false}, {3, false}, {4, true}}
 	name := func(f flag) string { return "item" + string(rune('0'+f.ID)) }
 	l := crud.NewLocal(i18n.RawText("item"), i18n.RawText("items"), func(f flag) int { return f.ID }, items).
-		Columns(widget.Column[flag]{i18n.RawText("Name"), 0, name, nil}).
+		Columns(widget.Column[flag]{i18n.RawText("Name"), 0, name, nil, nil}).
 		Toggles(func(f flag) bool { return f.On }, func(f flag, on bool) flag { f.On = on; return f })
 	h := kittest.New(t, layout.NewRouter(l))
 	h.Send(tea.WindowSizeMsg{Width: 60, Height: 20})

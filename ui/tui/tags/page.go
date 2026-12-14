@@ -10,6 +10,7 @@ import (
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
@@ -85,7 +86,10 @@ func findTag(ctx context.Context, cl client.Client, name string) (client.Tag, er
 
 func tagColumns() []widget.Column[client.Tag] {
 	return []widget.Column[client.Tag]{
-		widget.TextColumn(i18n.Text("tags.col_name"), 0, func(t client.Tag) string { return t.Name }),
+		cellColumn(widget.TextColumn(i18n.Text("tags.col_name"), 0, func(t client.Tag) string { return t.Name }),
+			func(st *theme.Styles, t client.Tag) string {
+				return st.ColorChip(client.TagColor(t.Name, t.Color)).Render(t.Name)
+			}),
 		widget.TextColumn(i18n.Text("tags.col_color"), 14, func(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }),
 		widget.CountColumn(i18n.Text("tags.col_keys"), func(t client.Tag) int { return t.PublicKeys }),
 		widget.CountColumn(i18n.Text("tags.col_accounts"), func(t client.Tag) int { return t.Accounts }),

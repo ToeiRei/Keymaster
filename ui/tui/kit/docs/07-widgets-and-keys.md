@@ -156,6 +156,16 @@ t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)
 `Column.Width` is fixed; `0` shares the remaining width evenly with other
 `0` columns. Cells are truncated with `…`.
 
+`Column.Cell(st, item)`, when set, draws a cell styled, e.g. tags as colored
+chips; search, sorting and `CompareText` keep using the plain `Value`. A
+highlighted row keeps the chip's own colors and goes on highlighting after
+it. Leave chips in cells unpadded, so they start under the column title:
+
+```go
+widget.Column[Host]{Title: i18n.Text("col.tags"), Value: tagText, Compare: widget.CompareText(tagText),
+    Cell: func(st *theme.Styles, h Host) string { return st.ColorChip("blue").Render(h.Tag) }}
+```
+
 A column with `Compare` is sortable; `widget.CompareBy(key)`,
 `widget.CompareText(text)` (case-insensitive) and `widget.CompareBool(flag)`
 (false first) build one. `widget.TextColumn(title, width, text)` and
@@ -231,6 +241,9 @@ your own, such as "untagged". Several groups put the item in each of them
 (the paths multiply over levels). The first title seen for a key wins.
 Groups appear in the order of their first item; items keep their order, so
 sort them first for another order.
+
+A title that implements `widget.Styled` (`String()` plus
+`Styled(st *theme.Styles) string`) is drawn styled, e.g. as a colored chip.
 
 A key with `Under` set belongs only below the group of that key on the level
 above: grouping tags by the part before `:`, then by the whole tag, gives

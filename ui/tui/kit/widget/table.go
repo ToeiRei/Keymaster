@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 )
 
 type Column[T any] struct {
@@ -24,17 +25,20 @@ type Column[T any] struct {
 	Value func(T) string
 	// Compare makes the column sortable; nil leaves it unsortable.
 	Compare func(a, b T) int
+	// Cell, when set, draws the value styled, e.g. as colored chips; search
+	// and sorting still use Value.
+	Cell func(st *theme.Styles, t T) string
 }
 
 // TextColumn is a column of text, sorted ignoring case.
 func TextColumn[T any](title fmt.Stringer, width int, value func(T) string) Column[T] {
-	return Column[T]{title, width, value, CompareText(value)}
+	return Column[T]{title, width, value, CompareText(value), nil}
 }
 
 // CountColumn is a column of numbers, sorted by value; it shares the
 // remaining width.
 func CountColumn[T any](title fmt.Stringer, n func(T) int) Column[T] {
-	return Column[T]{title, 0, func(t T) string { return strconv.Itoa(n(t)) }, CompareBy(n)}
+	return Column[T]{title, 0, func(t T) string { return strconv.Itoa(n(t)) }, CompareBy(n), nil}
 }
 
 // CompareBy compares items by a key, for [Column.Compare].
@@ -226,7 +230,11 @@ func (t *Table[T]) Render(c *kit.Ctx, w, h int) string {
 	values := make([]string, len(t.Columns))
 	lines = append(lines, t.lines(c, w, h-1, func(i, _ int) string {
 		for j, col := range t.Columns {
-			values[j] = col.Value(t.items[i])
+			if col.Cell != nil {
+				values[j] = col.Cell(c.Theme(), t.items[i])
+			} else {
+				values[j] = col.Value(t.items[i])
+			}
 		}
 		return cells(values, ws)
 	})...)

@@ -177,6 +177,10 @@ moving; the arrows still move:
 choose.New(title, options, label).Groups(byKind).Search().Current(i).Open(c, set)
 ```
 
+`.Columns(cols...)` shows the items as a table with a header instead of the
+label; columns of width `0` are as wide as their widest value, `Cell`
+draws styled cells, and search matches the text of every column.
+
 ---
 
 Previous: [4. Input and focus](04-input-and-focus.md) · Next: [6. Layout](06-layout.md)

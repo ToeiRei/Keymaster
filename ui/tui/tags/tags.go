@@ -62,16 +62,60 @@ func Field(id string, meta *Meta) *form.Tags {
 		ChipStyle(meta.Style)
 }
 
-// Text renders tags in a table cell.
+// Text renders tags as plain text, e.g. for search.
 func Text(tags []string) string { return strings.Join(tags, ", ") }
 
-// title is a group title: the text and the tag's description, if any.
-func (m *Meta) title(text, tag string) fmt.Stringer {
-	if d := strings.Join(strings.Fields(m.Get(tag).Description), " "); d != "" {
-		return i18n.RawText(text + " · " + d)
+// Chip draws text in the color of tag, without padding, so it lines up in
+// tables.
+func (m *Meta) Chip(st *theme.Styles, tag, text string) string { return m.Style(st, tag).Render(text) }
+
+// Chips draws tags as chips in their colors.
+func (m *Meta) Chips(st *theme.Styles, tags []string) string {
+	chips := make([]string, len(tags))
+	for i, t := range tags {
+		chips[i] = m.Chip(st, t, t)
 	}
-	return i18n.RawText(text)
+	return strings.Join(chips, " ")
 }
+
+// Column is a table column of tags as chips, searched and sorted by their
+// text.
+func Column[R any](meta *Meta, tags func(R) []string) widget.Column[R] {
+	text := func(r R) string { return Text(tags(r)) }
+	return widget.Column[R]{i18n.Text("tags.col"), 0, text, widget.CompareText(text),
+		func(st *theme.Styles, r R) string { return meta.Chips(st, tags(r)) }}
+}
+
+// title is a group title: text as a chip in the color of tag, and the tag's
+// description, if any.
+type title struct {
+	meta      *Meta
+	text, tag string
+}
+
+// [title] implements [widget.Styled]
+var _ widget.Styled = title{}
+
+func (t title) description() string {
+	return strings.Join(strings.Fields(t.meta.Get(t.tag).Description), " ")
+}
+
+func (t title) String() string {
+	if d := t.description(); d != "" {
+		return t.text + " · " + d
+	}
+	return t.text
+}
+
+func (t title) Styled(st *theme.Styles) string {
+	chip := t.meta.Chip(st, t.tag, t.text)
+	if d := t.description(); d != "" {
+		return chip + " · " + d
+	}
+	return chip
+}
+
+func (m *Meta) title(text, tag string) fmt.Stringer { return title{m, text, tag} }
 
 // untagged is the group of records without tags.
 var untagged = widget.GroupKey{Key: "\x00untagged", Title: i18n.Text("tags.untagged")}

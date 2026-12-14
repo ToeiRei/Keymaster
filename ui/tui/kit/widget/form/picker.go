@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 )
 
 // Picker holds a value chosen in a popup. open receives the current value
@@ -18,6 +19,7 @@ type Picker[T any] struct {
 	Base[Picker[T], T]
 	open   func(c *kit.Ctx, current T, set func(T) tea.Cmd) tea.Cmd
 	format func(T) string
+	style  func(st *theme.Styles, v T) string
 	value  T
 }
 
@@ -41,6 +43,10 @@ func NewPicker[T any](id string, label fmt.Stringer, open func(c *kit.Ctx, curre
 	p.Init(p, id, label)
 	return p
 }
+
+// Style draws a picked value styled, e.g. as a colored chip, in place of
+// format; format still gives its width.
+func (p *Picker[T]) Style(fn func(st *theme.Styles, v T) string) *Picker[T] { p.style = fn; return p }
 
 func (p *Picker[T]) Value() any { return p.value }
 func (p *Picker[T]) SetValue(v any) {
@@ -81,6 +87,9 @@ func (p *Picker[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 
 func (p *Picker[T]) Render(c *kit.Ctx, w, h int) string {
 	l := LookOf(c)
-	value := ansi.Truncate(p.text(), max(0, w-4), "…")
-	return p.Frame(c, w, l.Decor.Render("[ ")+l.ValueOr(empty(p)).Render(value)+l.Decor.Render(" ]"))
+	value := l.ValueOr(empty(p)).Render(ansi.Truncate(p.text(), max(0, w-4), "…"))
+	if p.style != nil && !empty(p) {
+		value = ansi.Truncate(p.style(c.Theme(), p.value), max(0, w-4), "…")
+	}
+	return p.Frame(c, w, l.Decor.Render("[ ")+value+l.Decor.Render(" ]"))
 }

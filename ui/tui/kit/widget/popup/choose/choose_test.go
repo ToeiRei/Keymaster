@@ -126,3 +126,25 @@ func TestSearchTurnsShortcutsOff(t *testing.T) {
 		t.Fatalf("picked %q, want web2", o.picked)
 	}
 }
+
+func TestColumnsSearchEveryColumn(t *testing.T) {
+	notes := map[string]string{"alpha": "first", "jade": "green stone", "kilo": "", "juliet": "romeo's"}
+	h, o := start(t, func() *choose.Popup[string] {
+		return choose.New(i18n.RawText("Pick"), names, identity).Columns(
+			widget.Column[string]{Title: i18n.RawText("Name"), Value: identity},
+			widget.Column[string]{Title: i18n.RawText("Note"), Value: func(s string) string { return notes[s] }},
+		).Search()
+	})
+	s := ansi.Strip(h.View())
+	if !strings.Contains(s, "Name") || !strings.Contains(s, "Note") || !strings.Contains(s, "green stone") {
+		t.Fatalf("the table misses its header or a column:\n%s", s)
+	}
+	h.Type("stone") // only in the second column
+	if s := ansi.Strip(h.View()); strings.Contains(s, "alpha") || !strings.Contains(s, "jade") {
+		t.Fatalf("search should match the note column:\n%s", s)
+	}
+	h.Press("enter")
+	if o.picked != "jade" {
+		t.Fatalf("picked %q, want jade", o.picked)
+	}
+}

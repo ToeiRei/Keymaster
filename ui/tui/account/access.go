@@ -28,7 +28,7 @@ func (s *store) showAccess(c *kit.Ctx, r record) tea.Cmd {
 	list := func(ctx context.Context) ([]client.Access, error) { return s.cl.ListAccountAccess(ctx, id) }
 	router.Push(crud.New(i18n.Text("public_key.entity_singular"), i18n.Text("account.access_title", r.account.String()),
 		func(a client.Access) client.PublicKeyId { return a.PublicKey.Id }, list).
-		Columns(accessColumns()...).
+		Columns(accessColumns(&s.meta)...).
 		Search())
 	return nil
 }
@@ -47,11 +47,11 @@ func via(a client.Access) string {
 	return strings.Join(parts, ", ")
 }
 
-func accessColumns() []widget.Column[client.Access] {
+func accessColumns(meta *tags.Meta) []widget.Column[client.Access] {
 	return []widget.Column[client.Access]{
 		widget.TextColumn(i18n.Text("public_key.col_comment"), 0, func(a client.Access) string { return a.PublicKey.Comment }),
 		widget.TextColumn(i18n.Text("public_key.col_algorithm"), 12, func(a client.Access) string { return a.PublicKey.Algorithm }),
-		widget.TextColumn(i18n.Text("tags.col"), 0, func(a client.Access) string { return tags.Text(a.PublicKey.Tags) }),
+		tags.Column(meta, func(a client.Access) []string { return a.PublicKey.Tags }),
 		widget.TextColumn(i18n.Text("rules.col_expires_at"), 17, func(a client.Access) string { return widget.FormatTime(a.ExpiresAt) }),
 		widget.TextColumn(i18n.Text("account.col_via"), 0, via),
 	}

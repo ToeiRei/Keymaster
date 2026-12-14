@@ -12,6 +12,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
 
@@ -226,5 +227,30 @@ func TestDisabledTableIgnoresHeaderClick(t *testing.T) {
 	h.Click(2, 0)
 	if col, _ := tb.Sorted(); col != -1 {
 		t.Fatalf("disabled table sorted by %d", col)
+	}
+}
+
+func TestTableCellChipsLineUp(t *testing.T) {
+	chip := func(st *theme.Styles, s string) string { return st.ColorChip("blue").Render(s) }
+	tb := widget.NewTable(
+		widget.Column[string]{Title: i18n.RawText("Tag"), Width: 8, Value: func(s string) string { return s },
+			Cell: func(st *theme.Styles, s string) string { return chip(st, s) }},
+		widget.Column[string]{Title: i18n.RawText("Also"), Width: 8, Value: func(s string) string { return s },
+			Cell: func(st *theme.Styles, s string) string { return chip(st, s) }},
+		widget.Column[string]{Title: i18n.RawText("Plain"), Value: func(s string) string { return s }},
+	)
+	tb.SetItems([]string{"mine", "ab"})
+	h := kittest.New(t, tb)
+	h.Send(tea.WindowSizeMsg{Width: 40, Height: 4})
+	ls := lines(h)
+	for _, col := range []struct{ title, value string }{{"Tag", "mine"}, {"Also", "mine"}, {"Plain", "mine"}} {
+		head := strings.Index(ls[0], col.title)
+		at := strings.Index(ls[1][head:], col.value)
+		if at != 0 {
+			t.Fatalf("%s: the value does not start under its title:\n%s", col.title, strings.Join(ls, "\n"))
+		}
+	}
+	if !strings.Contains(h.View(), "\x1b[") {
+		t.Fatal("cells are not styled")
 	}
 }

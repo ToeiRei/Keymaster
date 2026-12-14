@@ -227,8 +227,8 @@ func newRun(title fmt.Stringer, op Operation, targets []target) *Run {
 		nameW = max(nameW, lipgloss.Width(t.name))
 	}
 	r.table = widget.NewTable(
-		widget.Column[target]{i18n.Text("run.col_account"), min(nameW, runWidth/2) + 1, func(t target) string { return t.name }, nil},
-		widget.Column[target]{i18n.Text("run.col_status"), 0, r.status, nil},
+		widget.Column[target]{i18n.Text("run.col_account"), min(nameW, runWidth/2) + 1, func(t target) string { return t.name }, nil, nil},
+		widget.Column[target]{i18n.Text("run.col_status"), 0, r.status, nil, nil},
 	).ID(func(t target) string { return fmt.Sprint(t.id) }).OnActivate(r.details).ActivateKey(keys.Details())
 	r.table.SetItems(targets)
 	r.running = widget.NewButtons(widget.Button{

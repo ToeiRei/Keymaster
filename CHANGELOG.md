@@ -45,7 +45,7 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   but are deprecated: use `rule add --key … --account …` and `rule delete`.
   The key and account forms edit tags; give keys to accounts on the
   **Rules** page, which picks keys and accounts from a grouped, searchable
-  list. The lists count the rules naming each key or account.
+  list with descriptions and how many keys or accounts each tag has. The lists count the rules naming each key or account.
 - **Global keys are now rules for all accounts.** Upgrading converts them
   without changing any host. `key enable-global` and `disable-global` still
   work but are deprecated; `--global` on `key add` stays. "Global" is
