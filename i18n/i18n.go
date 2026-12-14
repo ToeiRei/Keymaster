@@ -111,6 +111,9 @@ type text struct {
 
 func (m text) String() string { return T(string(m.messageID), m.args...) }
 
+// MessageID returns the i18n key backing this text, for tests and introspection.
+func (m text) MessageID() string { return m.messageID }
+
 // Join returns a fmt.Stringer that joins parts' resolved strings with sep,
 // evaluated at String() call time so it stays lazy under a language switch.
 func Join(sep string, parts ...fmt.Stringer) fmt.Stringer {
