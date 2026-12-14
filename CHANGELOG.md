@@ -117,6 +117,12 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Fixed
 
+- A deploy can no longer lock Keymaster out of a host. When it changes how
+  Keymaster logs in (the first deploy of an account, or a login through your
+  SSH agent), Keymaster logs in again with its own key afterwards. If that
+  fails, the previous `authorized_keys` is put back and the deploy is reported
+  as failed. If the host stops answering in between, the error says so and
+  the next deploy checks again.
 - The dashboard and account lists no longer fail with "no secret is stored
   for this account" when one account has no key to reach its host, for
   example after upgrading a database that never had a system key. Only

@@ -7,11 +7,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
@@ -109,6 +113,12 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	progress <- connector.Progress{Progress: 0.4, Status: i18n.Text("connector.status.reading_keys")}
+	original, err := readOriginal(client)
+	if err != nil {
+		return nil, err
+	}
+
 	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.uploading_keys")}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -117,8 +127,89 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 		return nil, i18n.WrapError(err, "errors.connector.deploy_keys")
 	}
 
+	authKeyType := client.AuthKeyType()
+	if needsLoginCheck(authKeyType, original, c.systemKeyLine(internalPublicKey)) {
+		progress <- connector.Progress{Progress: 0.8, Status: i18n.Text("connector.status.verifying_login")}
+		signer, err := connectorSecret.signer()
+		if err == nil {
+			err = c.verifyLoginRetrying(ctx, addr, connectionData.User, hostKey, signer, authorizedKeys)
+		}
+		if err != nil {
+			progress <- connector.Progress{Progress: 0.9, Status: i18n.Text("connector.status.restoring_keys")}
+			if restoreErr := client.DeployAuthorizedKeys(original); restoreErr != nil {
+				if isNetworkError(err) {
+					return nil, i18n.WrapError(restoreErr, "errors.connector.deploy_unconfirmed", err)
+				}
+				return nil, i18n.WrapError(restoreErr, "errors.connector.deploy_restore", err)
+			}
+			return nil, i18n.WrapError(err, "errors.connector.deploy_verify")
+		}
+		// The check logged in with the system key, so the target accepts its type.
+		authKeyType = signer.PublicKey().Type()
+	}
+
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
-	return &cache{c.hashAuthorizedKeys(authorizedKeys), knownHost, seen(addr, client, client.AuthKeyType())}, nil
+	return &cache{c.hashAuthorizedKeys(authorizedKeys), knownHost, seen(addr, client, authKeyType)}, nil
+}
+
+// readOriginal reads the target's authorized_keys before a deploy replaces it,
+// so a failed login check can put it back. A missing file reads as empty, which
+// is what writing it back means to sshd.
+func readOriginal(client deployerClient) (string, error) {
+	original, err := client.GetAuthorizedKeys()
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", i18n.WrapError(err, "errors.connector.read_keys")
+	}
+	return string(original), nil
+}
+
+// needsLoginCheck tells whether a deploy has to prove that the system key still
+// logs in. It is proven already if this connection logged in with the system
+// key (authKeyType is empty after a login through the agent) and the target
+// already carried the very line that was written.
+func needsLoginCheck(authKeyType, original, systemKeyLine string) bool {
+	if authKeyType == "" {
+		return true
+	}
+	for line := range strings.SplitSeq(strings.ReplaceAll(original, "\r\n", "\n"), "\n") {
+		if strings.TrimSpace(line) == systemKeyLine {
+			return false
+		}
+	}
+	return true
+}
+
+// verifyRetryDelay is the pause before the one retry of a login check that
+// failed on the network; a seam for tests.
+var verifyRetryDelay = 2 * time.Second
+
+// verifyLoginRetrying is [Connector.verifyKeyLogin], retried once if it failed
+// on the network. A refused key is not retried: every refused login counts
+// against this address on the target (fail2ban, PerSourcePenalties).
+func (c *Connector) verifyLoginRetrying(ctx context.Context, addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected string) error {
+	err := c.verifyKeyLogin(addr, user, hostKey, signer, expected)
+	if err == nil || !isNetworkError(err) {
+		return err
+	}
+	select {
+	case <-ctx.Done():
+		return err
+	case <-time.After(verifyRetryDelay):
+	}
+	return c.verifyKeyLogin(addr, user, hostKey, signer, expected)
+}
+
+// isNetworkError tells whether err came from the network rather than from the
+// target refusing something: a dial or I/O failure, or a connection the target
+// closed.
+func isNetworkError(err error) bool {
+	if _, ok := errors.AsType[net.Error](err); ok {
+		return true
+	}
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (bool, connector.Cache, error) {
@@ -331,7 +422,7 @@ func (c *Connector) makeAuthorizedKeys(serial int, internalPublicKey string, rec
 		fmt.Sprintf("# Managed Key Fingerprint: %s", managedKeyFingerprint),
 		fmt.Sprintf("# Payload Hash: sha256:%s", payloadHash),
 		`# Verify: h=$(sed '1,/^$/d' ~/.ssh/authorized_keys | sed -z 's/\n*$//' | sha256sum | cut -d' ' -f1); grep -q "^# Payload Hash: sha256:$h$" ~/.ssh/authorized_keys && echo "matches" || echo "MODIFIED"`,
-		sshInternalKeyOptions+" "+internalPublicKey+" "+sshInternalKeyComment,
+		c.systemKeyLine(internalPublicKey),
 	)
 
 	if keyPayload != "" {
@@ -341,6 +432,12 @@ func (c *Connector) makeAuthorizedKeys(serial int, internalPublicKey string, rec
 	lines = append(lines, "")
 
 	return strings.Join(lines, "\n")
+}
+
+// systemKeyLine is the authorized_keys line that lets Keymaster in with
+// internalPublicKey.
+func (c *Connector) systemKeyLine(internalPublicKey string) string {
+	return sshInternalKeyOptions + " " + internalPublicKey + " " + sshInternalKeyComment
 }
 
 func (c *Connector) userKeyPayload(records []connector.DeployRecord) string {

@@ -119,6 +119,10 @@ type Client interface {
 
 	// --- Deploy & Verify ---
 
+	// DeployAccount writes the account's keys to its host. When the write may
+	// have changed how Keymaster logs in, the connector proves the login and
+	// restores the previous file if it fails; the deploy is then an error and
+	// the account stays dirty, as it does when the host could not be reached.
 	DeployAccount(ctx context.Context, userRequester UserRequester, progress chan<- DeployProgressAccount, accountId AccountId) error
 
 	DeployAccounts(ctx context.Context, userRequester UserRequester, progress chan<- DeployProgressAccounts, accountIds ...AccountId) error

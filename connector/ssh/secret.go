@@ -66,6 +66,22 @@ func (s *secret) passphraseBytes() []byte {
 	return []byte(s.Passphrase)
 }
 
+// signer parses the private key, with the passphrase if it is encrypted, for a
+// login that must use this key and nothing else.
+func (s *secret) signer() (ssh.Signer, error) {
+	signer, err := ssh.ParsePrivateKey([]byte(s.PrivateKey))
+	if _, ok := errors.AsType[*ssh.PassphraseMissingError](err); ok {
+		if s.Passphrase == "" {
+			return nil, i18n.NewError("errors.connector.passphrase_required")
+		}
+		signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(s.PrivateKey), []byte(s.Passphrase))
+	}
+	if err != nil {
+		return nil, i18n.WrapError(err, "errors.connector.parse_private_key")
+	}
+	return signer, nil
+}
+
 // publicKey returns the public key stored alongside the private one. It is
 // never re-derived here: authorized_keys, and therefore the hash drift
 // detection compares, has to stay byte-stable, so the key that was written

@@ -109,9 +109,10 @@ func TestDeployVerify_RecordWhatTheTargetReported(t *testing.T) {
 	data, _ := rotationFixture(t)
 	old := stubRotation(t, "", nil)
 	old.serverVersion = "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13"
-	old.authKeyType = ssh.KeyAlgoED25519
+	systemKeyType, _, _ := strings.Cut(data.Secret.(*secret).PublicKey, " ")
+	old.authKeyType = systemKeyType
 	target := connector.ConnectionData{User: "root", Host: "host.example", Port: 22}
-	want := lastSeen{At: at.UTC().Truncate(time.Second), Addr: "host.example:22", ServerVersion: old.serverVersion, AuthKeyType: ssh.KeyAlgoED25519}
+	want := lastSeen{At: at.UTC().Truncate(time.Second), Addr: "host.example:22", ServerVersion: old.serverVersion, AuthKeyType: systemKeyType}
 
 	deployed, err := (&Connector{}).Deploy(context.Background(), data, target, nil, make(chan connector.Progress, 32))
 	if err != nil {
