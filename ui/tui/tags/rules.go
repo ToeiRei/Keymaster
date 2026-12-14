@@ -10,22 +10,28 @@ import (
 	"sync"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
 )
 
-// keySide is the key side of a rule: one key or a key tag.
+// keySide is the key side of a rule: all keys, a key tag or one key. The
+// zero value is not picked yet.
 type keySide struct {
+	all bool
 	id  client.PublicKeyId
 	tag string
 }
 
-// accountSide is the account side of a rule: one account, an account tag,
-// or neither for all accounts.
+// accountSide is the account side of a rule: all accounts, an account tag
+// or one account. The zero value is not picked yet.
 type accountSide struct {
+	all bool
 	id  client.AccountId
 	tag string
 }
@@ -71,8 +77,8 @@ type ruleStore struct {
 	tags     []client.Tag
 }
 
-// Rules is the rule list: which keys (one, or by tag) go to which accounts
-// (one, by tag, or all).
+// Rules is the rule list: which keys (one, by tag, or all) go to which
+// accounts (one, by tag, or all).
 func Rules(cl client.Client) *crud.List[ruleRecord, client.RuleId] {
 	s := &ruleStore{cl: cl}
 	return crud.New(i18n.Text("rules.entity_singular"), i18n.Text("rules.entity_plural"),
@@ -147,7 +153,10 @@ func matchedAccounts(accounts []client.Account, r client.Rule) int {
 }
 
 func (s *ruleStore) keyText(r client.Rule) string {
-	if r.PublicKeyTag != "" {
+	switch {
+	case r.AllKeys():
+		return i18n.T("rules.all_keys")
+	case r.PublicKeyTag != "":
 		return i18n.T("rules.tag", r.PublicKeyTag)
 	}
 	pks, _, _ := s.cached()
@@ -183,15 +192,15 @@ func (s *ruleStore) columns() []widget.Column[ruleRecord] {
 	}
 }
 
-// keyOptions are the known tags, then the keys.
+// keyOptions are all keys, the known tags, then the keys.
 func (s *ruleStore) keyOptions() []keySide {
 	pks, _, tags := s.cached()
-	var opts []keySide
+	opts := []keySide{{all: true}}
 	for _, t := range tags {
-		opts = append(opts, keySide{0, t.Name})
+		opts = append(opts, keySide{tag: t.Name})
 	}
 	for _, k := range pks {
-		opts = append(opts, keySide{k.Id, ""})
+		opts = append(opts, keySide{id: k.Id})
 	}
 	return opts
 }
@@ -199,22 +208,60 @@ func (s *ruleStore) keyOptions() []keySide {
 // accountOptions are all accounts, the known tags, then the accounts.
 func (s *ruleStore) accountOptions() []accountSide {
 	_, accounts, tags := s.cached()
-	opts := []accountSide{{}}
+	opts := []accountSide{{all: true}}
 	for _, t := range tags {
-		opts = append(opts, accountSide{0, t.Name})
+		opts = append(opts, accountSide{tag: t.Name})
 	}
 	for _, a := range accounts {
-		opts = append(opts, accountSide{a.Id, ""})
+		opts = append(opts, accountSide{id: a.Id})
 	}
 	return opts
 }
 
+// sideGroup puts an option under everything, the tags or the entities.
+func sideGroup(all bool, tag string, entities fmt.Stringer) widget.GroupKey {
+	switch {
+	case all:
+		return widget.GroupKey{Key: "all", Title: i18n.Text("rules.group_all")}
+	case tag != "":
+		return widget.GroupKey{Key: "tags", Title: i18n.Text("rules.group_tags")}
+	}
+	return widget.GroupKey{Key: "entities", Title: entities}
+}
+
+// pickSide opens a grouped, searchable popup of options.
+func pickSide[S comparable](title fmt.Stringer, options func() []S, text func(S) string, group func(S) widget.GroupKey) func(*kit.Ctx, S, func(S) tea.Cmd) tea.Cmd {
+	return func(c *kit.Ctx, current S, set func(S) tea.Cmd) tea.Cmd {
+		opts := options()
+		choose.New(title, opts, text).
+			Groups(func(o S) []widget.GroupKey { return []widget.GroupKey{group(o)} }).
+			Search().
+			Current(max(0, slices.Index(opts, current))).
+			Open(c, set)
+		return nil
+	}
+}
+
 func (s *ruleStore) createRows() []form.Part {
-	keyText := func(k keySide) string { return s.keyText(client.Rule{0, k.id, k.tag, 0, "", time.Time{}}) }
-	accountText := func(a accountSide) string { return s.accountText(client.Rule{0, 0, "", a.id, a.tag, time.Time{}}) }
+	keyText := func(k keySide) string {
+		if k == (keySide{}) {
+			return i18n.T("rules.form.pick")
+		}
+		return s.keyText(client.Rule{0, k.id, k.tag, 0, "", time.Time{}})
+	}
+	accountText := func(a accountSide) string {
+		if a == (accountSide{}) {
+			return i18n.T("rules.form.pick")
+		}
+		return s.accountText(client.Rule{0, 0, "", a.id, a.tag, time.Time{}})
+	}
+	keyGroup := func(k keySide) widget.GroupKey { return sideGroup(k.all, k.tag, i18n.Text("rules.group_keys")) }
+	accountGroup := func(a accountSide) widget.GroupKey { return sideGroup(a.all, a.tag, i18n.Text("rules.group_accounts")) }
 	return append([]form.Part{
-		form.NewSelect("key", i18n.Text("rules.form.keys_label"), s.keyOptions(), keyText).Required(),
-		form.NewSelect("account", i18n.Text("rules.form.accounts_label"), s.accountOptions(), accountText).Required(),
+		form.NewPicker("key", i18n.Text("rules.form.keys_label"),
+			pickSide(i18n.Text("rules.form.pick_keys"), s.keyOptions, keyText, keyGroup), keyText).Required(),
+		form.NewPicker("account", i18n.Text("rules.form.accounts_label"),
+			pickSide(i18n.Text("rules.form.pick_accounts"), s.accountOptions, accountText, accountGroup), accountText).Required(),
 	}, expiryRows()...)
 }
 

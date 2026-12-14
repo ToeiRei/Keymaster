@@ -115,18 +115,18 @@ func TestRuleStore(t *testing.T) {
 	if _, err := s.list(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(s.keyOptions(), keySide{0, "mine"}) || !slices.Contains(s.keyOptions(), keySide{pk.Id, ""}) {
+	if !slices.Contains(s.keyOptions(), keySide{false, 0, "mine"}) || !slices.Contains(s.keyOptions(), keySide{false, pk.Id, ""}) {
 		t.Fatalf("key options %v", s.keyOptions())
 	}
-	if opts := s.accountOptions(); opts[0] != (accountSide{}) || !slices.Contains(opts, accountSide{0, "os:debian"}) {
+	if opts := s.accountOptions(); opts[0] != (accountSide{true, 0, ""}) || !slices.Contains(opts, accountSide{false, 0, "os:debian"}) {
 		t.Fatalf("account options %v", opts)
 	}
 
-	nothing := ruleData{keySide{0, "nobody"}, accountSide{}, time.Time{}}
+	nothing := ruleData{keySide{false, 0, "nobody"}, accountSide{true, 0, ""}, time.Time{}}
 	if s.confirm(nothing) == nil {
 		t.Fatalf("a rule for an unused tag should ask")
 	}
-	debian := ruleData{keySide{0, "mine"}, accountSide{0, "os:debian"}, time.Time{}}
+	debian := ruleData{keySide{false, 0, "mine"}, accountSide{false, 0, "os:debian"}, time.Time{}}
 	if q := s.confirm(debian); q != nil {
 		t.Fatalf("a matching rule should not ask: %s", q)
 	}
@@ -229,5 +229,64 @@ func TestTagPageMergeKeepsUnchangedColor(t *testing.T) {
 	}
 	if len(tags) != 1 || tags[0] != (client.Tag{"os:debian", "blue", "hosts", 1, 1, 0}) {
 		t.Fatalf("an edited description must keep the merged color: %+v\n%s", tags, ansi.Strip(h.View()))
+	}
+}
+
+func TestRulePickersCreateRule(t *testing.T) {
+	i18n.SetLang("en")
+	cl, pk, accounts := fixture(t)
+	h := kittest.New(t, layout.NewRouter(Rules(cl)))
+	h.Send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	h.Settle()
+	h.Press("a")
+	h.Press("ctrl+s") // nothing picked: no rule for all keys or all accounts by accident
+	h.Settle()
+	if rules, _ := cl.ListRules(context.Background(), true); len(rules) != 0 {
+		t.Fatalf("an empty form must not save: %+v", rules)
+	}
+	h.Press("enter") // the key picker
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "Everything") || !strings.Contains(s, "all keys") || !strings.Contains(s, "me@host") {
+		t.Fatalf("key picker misses its groups:\n%s", s)
+	}
+	h.Type("me@")
+	h.Press("down") // past the group row
+	h.Press("enter")
+	h.Press("tab")
+	h.Press("enter") // the account picker
+	h.Type("root@b")
+	h.Press("down")
+	h.Press("enter")
+	h.Press("ctrl+s")
+	h.Settle()
+	rules, err := cl.ListRules(context.Background(), true)
+	if err != nil || len(rules) != 1 || rules[0].PublicKeyId != pk.Id || rules[0].AccountId != accounts[1].Id {
+		t.Fatalf("rules %+v, %v\n%s", rules, err, ansi.Strip(h.View()))
+	}
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "root@b") {
+		t.Fatalf("the list misses the new rule:\n%s", s)
+	}
+}
+
+func TestRuleForAllKeys(t *testing.T) {
+	i18n.SetLang("en")
+	cl, _, _ := fixture(t)
+	s := &ruleStore{cl: cl}
+	if _, err := s.list(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	all := ruleData{keySide{true, 0, ""}, accountSide{false, 0, "os:debian"}, time.Time{}}
+	if q := s.confirm(all); q != nil {
+		t.Fatalf("all keys for a matching tag should not ask: %s", q)
+	}
+	if _, err := s.create(context.Background(), all); err != nil {
+		t.Fatal(err)
+	}
+	records, err := s.list(context.Background())
+	if err != nil || len(records) != 1 || s.keyText(records[0].rule) != "all keys" || records[0].keys != 1 {
+		t.Fatalf("records %+v, %v", records, err)
+	}
+	everything := ruleData{keySide{true, 0, ""}, accountSide{true, 0, ""}, time.Time{}}
+	if _, err := s.create(context.Background(), everything); err == nil {
+		t.Fatal("all keys for all accounts must fail")
 	}
 }
