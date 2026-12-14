@@ -162,8 +162,8 @@ func (c calls) VerifyAccounts(ids ...client.AccountId) (*ProgressLog, error) {
 	})
 }
 
-func (c calls) ListAuditLogs(offset, limit int) ([]client.AuditLog, error) {
-	return c.km.c.ListAuditLogs(c.km.ctx, offset, limit)
+func (c calls) ListAuditLogs(after client.AuditLogId, limit int) ([]client.AuditLog, error) {
+	return c.km.c.ListAuditLogs(c.km.ctx, after, limit)
 }
 
 func (c calls) ListConnectorKeys() ([]string, error) {

@@ -129,7 +129,9 @@ type Client interface {
 
 	// --- Other ---
 
-	ListAuditLogs(ctx context.Context, offset int, limit int) ([]AuditLog, error)
+	// ListAuditLogs returns up to limit entries (all for 0), newest first,
+	// starting below the entry after (at the newest for 0).
+	ListAuditLogs(ctx context.Context, after AuditLogId, limit int) ([]AuditLog, error)
 
 	ListConnectorKeys(ctx context.Context) ([]string, error)
 

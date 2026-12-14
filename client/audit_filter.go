@@ -55,28 +55,23 @@ func (f AuditFilter) Matches(entry AuditLog) bool {
 	}
 }
 
-// ListFilteredAuditLogs filters the complete log before applying offset and limit.
-func ListFilteredAuditLogs(ctx context.Context, c Client, filter AuditFilter, offset, limit int) ([]AuditLog, error) {
+// ListFilteredAuditLogs is [Client.ListAuditLogs] with only the entries filter matches.
+func ListFilteredAuditLogs(ctx context.Context, c Client, filter AuditFilter, after AuditLogId, limit int) ([]AuditLog, error) {
 	if !filter.Valid() {
 		return nil, fmt.Errorf("invalid audit filter %q", filter)
 	}
 	if filter == AuditAll {
-		return c.ListAuditLogs(ctx, offset, limit)
+		return c.ListAuditLogs(ctx, after, limit)
 	}
 	const batchSize = 100
 	var filtered []AuditLog
-	skipped := 0
-	for rawOffset := 0; ; rawOffset += batchSize {
-		entries, err := c.ListAuditLogs(ctx, rawOffset, batchSize)
+	for {
+		entries, err := c.ListAuditLogs(ctx, after, batchSize)
 		if err != nil {
 			return nil, err
 		}
 		for _, entry := range entries {
 			if !filter.Matches(entry) {
-				continue
-			}
-			if skipped < offset {
-				skipped++
 				continue
 			}
 			filtered = append(filtered, entry)
@@ -87,5 +82,6 @@ func ListFilteredAuditLogs(ctx context.Context, c Client, filter AuditFilter, of
 		if len(entries) < batchSize {
 			return filtered, nil
 		}
+		after = entries[len(entries)-1].Id
 	}
 }

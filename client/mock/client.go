@@ -62,7 +62,7 @@ type ClientOverwrites struct {
 	VerifyAccounts func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.VerifyProgressAccounts, accountIds ...client.AccountId) error
 
 	// --- Other ---
-	ListAuditLogs         func(ctx context.Context, offset int, limit int) ([]client.AuditLog, error)
+	ListAuditLogs         func(ctx context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error)
 	ListConnectorKeys     func(ctx context.Context) ([]string, error)
 	ConnectorSecretFields func(connectorKey string) ([]client.SecretField, error)
 	NewBootstrapKey       func(ctx context.Context, connectorKey string) (client.BootstrapKey, error)
@@ -497,17 +497,17 @@ func (m *Client) VerifyAccounts(ctx context.Context, userRequester client.UserRe
 
 // --- Other ---
 
-func (m *Client) ListAuditLogs(ctx context.Context, offset int, limit int) ([]client.AuditLog, error) {
+func (m *Client) ListAuditLogs(ctx context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error) {
 	if m.Pre != nil {
-		err := m.Pre("ListAuditLogs", map[string]any{"ctx": ctx, "offset": offset, "limit": limit})
+		err := m.Pre("ListAuditLogs", map[string]any{"ctx": ctx, "after": after, "limit": limit})
 		if err != nil {
 			return nil, nil
 		}
 	}
 	if m.Overwrites.ListAuditLogs != nil {
-		return m.Overwrites.ListAuditLogs(ctx, offset, limit)
+		return m.Overwrites.ListAuditLogs(ctx, after, limit)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.ListAuditLogs(ctx, offset, limit)
+		return m.BaseClient.ListAuditLogs(ctx, after, limit)
 	}
 	panic("Client.ListAuditLogs not implemented")
 }

@@ -576,19 +576,13 @@ func projectSingleAccount(accountId client.AccountId, progress chan<- client.Pro
 
 // --- Other ---
 
-func (c *Client) ListAuditLogs(ctx context.Context, offset int, limit int) ([]client.AuditLog, error) {
+func (c *Client) ListAuditLogs(ctx context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error) {
 	// newest-first, mirroring the bunrewrite impl (ORDER BY id DESC)
-	logs := make([]client.AuditLog, len(c.auditLogs))
-	for i, log := range c.auditLogs {
-		logs[len(c.auditLogs)-1-i] = log
-	}
-
-	// skip offset entries from the front (newest), guarding bounds
-	if offset > 0 {
-		if offset >= len(logs) {
-			return []client.AuditLog{}, nil
+	logs := make([]client.AuditLog, 0, len(c.auditLogs))
+	for _, log := range slices.Backward(c.auditLogs) {
+		if after == 0 || log.Id < after {
+			logs = append(logs, log)
 		}
-		logs = logs[offset:]
 	}
 
 	// cap to limit

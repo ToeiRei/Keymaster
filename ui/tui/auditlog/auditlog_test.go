@@ -56,19 +56,23 @@ func (f *fakeLog) client() client.Client {
 			return []client.Account{{Id: 7, Username: "root", Host: "alpha", Port: 22}}, nil
 		},
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) { return nil, nil },
-		ListAuditLogs: func(ctx context.Context, offset, limit int) ([]client.AuditLog, error) {
+		ListAuditLogs: func(ctx context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			f.windows = append(f.windows, fmt.Sprintf("%d+%d", offset, limit))
-			if f.block && offset > 0 {
+			f.windows = append(f.windows, fmt.Sprintf("%d+%d", after, limit))
+			if f.block && after > 0 {
 				f.mu.Unlock()
 				<-ctx.Done()
 				f.mu.Lock()
 				return nil, ctx.Err()
 			}
+			top := f.n
+			if after > 0 {
+				top = int(after) - 1
+			}
 			var logs []client.AuditLog
-			for i := offset; i < min(f.n, offset+limit); i++ {
-				logs = append(logs, entryAt(f.n-i))
+			for id := top; id > 0 && len(logs) < limit; id-- {
+				logs = append(logs, entryAt(id))
 			}
 			return logs, nil
 		},
@@ -154,7 +158,7 @@ func TestLoadOlderUntilComplete(t *testing.T) {
 	h.Press("o")
 	h.Settle()
 	windows, lists := f.asked()
-	if !slices.Equal(windows, []string{"0+500", "500+500"}) || lists != 1 {
+	if !slices.Equal(windows, []string{"0+500", "2+500"}) || lists != 1 {
 		t.Fatalf("windows %v, lists %d", windows, lists)
 	}
 	checkIDs(t, l.Records(), window+1, 1)
@@ -165,22 +169,22 @@ func TestLoadOlderUntilComplete(t *testing.T) {
 	}
 }
 
-func TestLoadOlderSkipsEntriesAddedMeanwhile(t *testing.T) {
+func TestLoadOlderIgnoresEntriesAddedMeanwhile(t *testing.T) {
 	f := &fakeLog{n: 600}
 	h, l := startList(t, f)
 	checkIDs(t, l.Records(), 600, 101)
-	f.add(50) // shifts the next window by 50 known entries
+	f.add(50)
 	h.Press("o")
 	h.Settle()
 	checkIDs(t, l.Records(), 600, 1)
-	if windows, lists := f.asked(); !slices.Equal(windows, []string{"0+500", "500+500"}) || lists != 1 {
+	if windows, lists := f.asked(); !slices.Equal(windows, []string{"0+500", "101+500"}) || lists != 1 {
 		t.Fatalf("windows %v, lists %d", windows, lists)
 	}
-	// reload loads fresh, as many as asked for so far
+	// reload loads fresh, down to the oldest entry loaded so far
 	h.Press("r")
 	h.Settle()
 	checkIDs(t, l.Records(), 650, 1)
-	if windows, lists := f.asked(); windows[len(windows)-1] != "0+1000" || lists != 2 {
+	if windows, lists := f.asked(); !slices.Equal(windows[2:], []string{"0+500", "151+500"}) || lists != 2 {
 		t.Fatalf("reload: windows %v, lists %d", windows, lists)
 	}
 }
@@ -197,20 +201,19 @@ func TestActivityOptions(t *testing.T) {
 	}
 }
 
-func TestLoadOlderSkipsAWindowOfKnownEntries(t *testing.T) {
+func TestReloadReachesPastManyNewEntries(t *testing.T) {
 	f := &fakeLog{n: 600}
 	h, l := startList(t, f)
-	f.add(600) // the next window holds known and newer entries only
+	f.add(600)
 	h.Press("o")
 	h.Settle()
 	checkIDs(t, l.Records(), 600, 1)
-	if windows, _ := f.asked(); !slices.Equal(windows, []string{"0+500", "500+500", "1000+500"}) {
-		t.Fatalf("windows %v", windows)
-	}
-	// a reload reaches as far as the window did, past the skipped one
 	h.Press("r")
 	h.Settle()
 	checkIDs(t, l.Records(), 1200, 1)
+	if windows, _ := f.asked(); !slices.Equal(windows, []string{"0+500", "101+500", "0+500", "701+500", "201+500"}) {
+		t.Fatalf("windows %v", windows)
+	}
 }
 
 func TestLoadOlderCancelChangesNothing(t *testing.T) {
@@ -240,23 +243,22 @@ func TestLoadOlderCancelChangesNothing(t *testing.T) {
 func TestLoadOlderDropsAWindowOfAnEarlierLoad(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeLog{n: 600}
-	s := &store{cl: f.client(), limit: window}
+	s := &store{cl: f.client()}
 	if _, err := s.list(ctx); err != nil {
 		t.Fatal(err)
 	}
-	records, reach, complete, err := s.older(ctx, s.loaded, *s.format)
-	if err != nil {
-		t.Fatal(err)
+	o := s.older(ctx, s.loaded, *s.format)
+	if o.err != nil {
+		t.Fatal(o.err)
 	}
-	o := olderLoad{records, reach, complete, nil}
 	if _, err := s.list(ctx); err != nil { // a reload while the window was fetched
 		t.Fatal(err)
 	}
-	if s.applyOlder(1, o) || s.pending != nil || s.limit != window {
-		t.Fatalf("stale window applied: limit %d, %d pending", s.limit, len(s.pending))
+	if s.applyOlder(1, o) || s.pending != nil || s.reach != 0 {
+		t.Fatalf("stale window applied: reach %d, %d pending", s.reach, len(s.pending))
 	}
-	if !s.applyOlder(2, o) || len(s.pending) != 600 || s.limit != 2*window {
-		t.Fatalf("current window not applied: limit %d, %d pending", s.limit, len(s.pending))
+	if !s.applyOlder(2, o) || len(s.pending) != 600 || s.reach != 1 {
+		t.Fatalf("current window not applied: reach %d, %d pending", s.reach, len(s.pending))
 	}
 }
 
