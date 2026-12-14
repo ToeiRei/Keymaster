@@ -481,7 +481,8 @@ form.NewCheckGroup("days", i18n.Text("form.days"), weekdays, nil).Vertical(),
 ```
 
 - `Radio` shows all options as `(•) a  ( ) b` and selects with the arrows
-  along it; `Vertical()` puts one option per line. Nothing is selected until
+  along it; side by side they wrap where the width runs out, `Vertical()`
+  puts one option per line. Nothing is selected until
   the user picks one, so `Required` works.
 - `Choice` shows only the selected option as `◂ a ▸`, or its placeholder.
   `←`/`→` cycle through the options, wrapping around.
