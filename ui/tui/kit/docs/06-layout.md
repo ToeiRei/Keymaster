@@ -88,7 +88,7 @@ offsets and sizes. Both are useful in tests or when a parent needs to know
 them.
 
 `layout.Resolve(sizes, total, gap, measure)` runs the same steps without a
-Stack; `measure(i, remaining)` gives the basis of each `Fit`. Table columns
+Stack; `measure(i, room)` gives the basis of each `Fit`. Table columns
 are sized this way.
 
 ### Justify
