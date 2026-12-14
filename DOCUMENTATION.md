@@ -51,6 +51,9 @@ uses:
 database:
   type: sqlite
   dsn: ./keymaster.db
+logging:
+  level: info
+  retention_days: 7
 language: en
 dashboard_audit_filter: notable
 ```
@@ -79,6 +82,44 @@ looks for the user configuration, then the system configuration, then
 existing `.keymaster.yaml` in the working directory is also merged.
 
 The configuration can contain database credentials; protect it accordingly.
+
+### Logging
+
+Keymaster keeps a log of what it did, to help when something goes wrong. It
+is separate from the audit log in the database, which records who changed
+what.
+
+The log is `keymaster.log` next to the configuration file, e.g.
+`~/.config/keymaster/keymaster.log`. On Windows it goes to
+`C:\Users\<user>\AppData\Local\keymaster\` instead, so it stays on the machine
+when the profile roams. If `XDG_CONFIG_HOME` is set, it goes next to the
+configuration there. All settings are optional:
+
+```yaml
+logging:
+  path: /var/log/keymaster/keymaster.log # elsewhere; '' turns the file off
+  level: info                            # debug, info, warn or error
+  retention_days: 7                      # 0 keeps old logs forever
+```
+
+A relative `path` is relative to the directory Keymaster is started from.
+Each day starts a new file; earlier days are compressed next to it as
+`keymaster-YYYY-MM-DD.log.gz` and deleted after `retention_days` days. Only
+archives Keymaster wrote itself are deleted. Several Keymaster processes can
+share one log.
+
+On the terminal you see errors only. Add `-v` for warnings, `-vv` for info and
+`-vvv` for debug output; this does not change what goes into the file. While
+the TUI is open nothing is printed, and problems are shown when it closes.
+
+The log records commands, the changes to keys, accounts and links and the
+work on hosts, by id, with the error message when something failed. Keymaster
+keeps private keys and connector secrets out of it and removes the database
+password from error messages. Still, read a log before you share it.
+
+A problem with the log never stops Keymaster: an invalid setting falls back to
+its default, and a log file that cannot be written is reported once and left
+aside.
 
 ## Onboarding an account
 
@@ -399,10 +440,12 @@ Keymaster's key on the host; `--yes` skips the confirmation prompt.
 
 ## Troubleshooting
 
-Use `keymaster -v <command>` for verbose startup and configuration diagnostics,
-or `keymaster debug` to inspect configuration files. Verbose output can include
-configuration-related environment variables; review it for secrets before
-sharing. Use `keymaster version` to report the installed version.
+Use `keymaster -vv <command>` for startup and configuration diagnostics, and
+look into the [log file](#logging). `keymaster debug` shows which configuration
+file is used, why it could not be read, and the settings, flags and
+environment Keymaster sees, with the database connection string and other
+secrets hidden. Review diagnostic output before sharing. Use
+`keymaster version` to report the installed version.
 
 In the TUI, choose **Help → Report a bug** to draft a bug report on GitHub. The
 draft includes the Keymaster version, OS/architecture and configured database

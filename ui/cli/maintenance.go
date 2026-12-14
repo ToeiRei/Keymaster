@@ -16,9 +16,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/backup"
-	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/config"
-	stdlog "log"
 )
 
 // printAccountProgress prints connector progress lines until progress is closed.
@@ -114,7 +112,7 @@ func exportOptions(cmd *cobra.Command, now time.Time) client.ExportOptions {
 
 // migrateTo copies source into the database dbType/dsn, see [backup.Copy].
 func migrateTo(ctx context.Context, source client.Client, dbType, dsn string, opts client.ExportOptions) error {
-	target, err := bun.NewBunClient(config.Config{Database: config.ConfigDatabase{Type: dbType, Dsn: dsn}}, stdlog.New(io.Discard, "", 0), cliAuditReferrer())
+	target, err := newClient(config.Config{Database: config.ConfigDatabase{Type: dbType, Dsn: dsn}})
 	if err != nil {
 		return fmt.Errorf("could not open the target database: %w", err)
 	}

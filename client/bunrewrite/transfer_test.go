@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log"
 	"slices"
 	"strings"
 	"testing"
@@ -74,7 +73,7 @@ func TestCreateAccountTransfer(t *testing.T) {
 		{name: "cleanup failure", writeFail: true, abortFail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c, err := NewDefaultBunClient(log.Default(), "test.transfer")
+			c, err := NewDefaultBunClient("test.transfer")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -151,7 +150,7 @@ func TestCreateAccountTransfer(t *testing.T) {
 
 func TestCreateAccountTransfer_RejectsInvalidTTL(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.transfer.ttl")
+	c, err := NewDefaultBunClient("test.transfer.ttl")
 	if err != nil {
 		t.Fatal(err)
 	}

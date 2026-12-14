@@ -7,13 +7,12 @@ package bunrewrite
 import (
 	"context"
 	"fmt"
-	"log"
 	"testing"
 )
 
 func TestListAuditLogs_NewestFirst(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.auditlog.order")
+	c, err := NewDefaultBunClient("test.keymaster.auditlog.order")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}

@@ -6,7 +6,6 @@ package bunrewrite
 
 import (
 	"context"
-	"log"
 	"slices"
 	"testing"
 	"time"
@@ -35,7 +34,7 @@ func TestInspectHost_PassesCachesOfAccountsOnTheTarget(t *testing.T) {
 	fake := &knownCapturingConnector{Connector: base}
 	connector.Register("known-test", fake)
 
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.onboarding.known")
+	c, err := NewDefaultBunClient("test.keymaster.onboarding.known")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -107,7 +106,7 @@ func TestOnboardAccount_PreservesDuplicateComments(t *testing.T) {
 		{Algorithm: "ssh-ed25519", Data: "AAAAC3NzaC1lZDI1NTE5AAAAIcomment4", Comment: "dup"},
 	}})
 
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.onboarding.comments")
+	c, err := NewDefaultBunClient("test.keymaster.onboarding.comments")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}

@@ -7,8 +7,6 @@ package bunrewrite_test
 import (
 	"context"
 	"fmt"
-	"io"
-	"log"
 	"slices"
 	"testing"
 	"time"
@@ -23,7 +21,7 @@ import (
 // on testui; this keeps their counts those of the real client.
 func TestLinkedRecordsMatchTestui(t *testing.T) {
 	ctx := context.Background()
-	bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.linked")
+	bun, err := bunrewrite.NewDefaultBunClient("test.keymaster.linked")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +122,7 @@ func TestSetLinksMatchesTestui(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.linked")
+			bun, err := bunrewrite.NewDefaultBunClient("test.keymaster.linked")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -161,7 +159,7 @@ func TestSetLinksMatchesTestui(t *testing.T) {
 // link twice.
 func TestCreateExistingLinkFails(t *testing.T) {
 	ctx := context.Background()
-	bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.linked")
+	bun, err := bunrewrite.NewDefaultBunClient("test.keymaster.linked")
 	if err != nil {
 		t.Fatal(err)
 	}

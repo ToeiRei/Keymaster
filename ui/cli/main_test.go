@@ -7,10 +7,10 @@ package cli
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -74,6 +74,25 @@ func executeCommand(t *testing.T, stdin io.Reader, args ...string) string {
 	return buf.String()
 }
 
+func TestDebugSettingsRedactsUnknownValues(t *testing.T) {
+	input := map[string]any{
+		"database": map[string]any{"type": "bogus", "dsn": "secret"},
+		"logging":  map[string]any{"level": "loud", "path": "/var/log/km.log", "retention_days": 7},
+		"extra":    map[string]any{"nested": []string{"secret"}},
+		"language": "xx",
+	}
+	// harmless settings show as they are, invalid ones too
+	want := map[string]any{
+		"database": map[string]any{"type": "bogus", "dsn": debugRedacted},
+		"logging":  map[string]any{"level": "loud", "path": "/var/log/km.log", "retention_days": 7},
+		"extra":    map[string]any{"nested": debugRedacted},
+		"language": "xx",
+	}
+	if got := debugSettings(input, ""); !reflect.DeepEqual(got, want) {
+		t.Errorf("redacted settings = %#v; want %#v", got, want)
+	}
+}
+
 func TestConfigHandling(t *testing.T) {
 	// Helper to set up a temporary directory for config tests
 	setup := func(t *testing.T) (string, func()) {
@@ -103,8 +122,10 @@ func TestConfigHandling(t *testing.T) {
 		customConfig := `
 database:
   type: sqlite
-  dsn: "file:custom.db?mode=memory"
+  dsn: "secret-dsn-value"
 language: de
+extra:
+  token: "secret-setting-value"
 `
 		configPath := filepath.Join(tmpDir, "custom_config.yaml")
 		if err := os.WriteFile(configPath, []byte(customConfig), 0644); err != nil {
@@ -112,11 +133,10 @@ language: de
 		}
 
 		// Execute the debug command with the --config flag
-		// We use "debug" because it prints the used config file and settings
 		output := executeCommand(t, nil, "debug", "--config", configPath)
 
-		// Verify that the output confirms the config file was used
-		expectedOutput := fmt.Sprintf("Config file used: %s", configPath)
+		// The path is no secret and the first thing to check
+		expectedOutput := "Config file used: " + configPath
 		if !strings.Contains(output, expectedOutput) {
 			t.Errorf("Expected output to contain '%s', but it didn't.\nOutput:\n%s", expectedOutput, output)
 		}
@@ -125,6 +145,11 @@ language: de
 		if !strings.Contains(output, `"language": "de"`) {
 			t.Errorf("Expected output to contain '\"language\": \"de\"', but it didn't.\nOutput:\n%s", output)
 		}
+		for _, secret := range []string{"secret-dsn-value", "secret-setting-value"} {
+			if strings.Contains(output, secret) {
+				t.Errorf("debug output contains sensitive value %q", secret)
+			}
+		}
 	})
 
 	t.Run("should display keymaster environment variables in debug output", func(t *testing.T) {
@@ -132,10 +157,55 @@ language: de
 		defer cleanup()
 		t.Setenv("XDG_CONFIG_HOME", tmpDir)
 		// Set a specific env var to trigger the loop body in debug.go
-		t.Setenv("KEYMASTER_TEST_VAR", "visible")
+		t.Setenv("KEYMASTER_TEST_VAR", "secret-environment-value")
+		t.Setenv("KEYMASTER_LOGGING_LEVEL", "loud")
 		output := executeCommand(t, nil, "debug")
-		if !strings.Contains(output, "KEYMASTER_TEST_VAR=visible") {
+		if !strings.Contains(output, "KEYMASTER_TEST_VAR=[REDACTED]") {
 			t.Errorf("Expected debug output to contain env var, got:\n%s", output)
+		}
+		// a harmless setting shows, invalid or not
+		if !strings.Contains(output, "KEYMASTER_LOGGING_LEVEL=loud") {
+			t.Errorf("expected the logging level from the environment, got:\n%s", output)
+		}
+		if strings.Contains(output, "secret-environment-value") {
+			t.Error("debug output contains environment value")
+		}
+	})
+
+	t.Run("should redact flag values in debug output", func(t *testing.T) {
+		tmpDir, cleanup := setup(t)
+		defer cleanup()
+		t.Setenv("XDG_CONFIG_HOME", tmpDir)
+		NewRootCmd()
+		flag := debugCmd.Flags().Lookup("database.dsn")
+		previous, changed := flag.Value.String(), flag.Changed
+		t.Cleanup(func() {
+			_ = flag.Value.Set(previous)
+			flag.Changed = changed
+		})
+		output := executeCommand(t, nil, "debug", "--database.dsn", "secret-flag-value")
+		if !strings.Contains(output, "database.dsn = [REDACTED]") {
+			t.Errorf("expected redacted flag in debug output: %s", output)
+		}
+		if strings.Contains(output, "secret-flag-value") {
+			t.Error("debug output contains flag value")
+		}
+		if !strings.Contains(output, "database.type = sqlite") {
+			t.Errorf("expected a harmless flag value in debug output: %s", output)
+		}
+	})
+
+	t.Run("should show why the config could not be read", func(t *testing.T) {
+		tmpDir, cleanup := setup(t)
+		defer cleanup()
+		t.Setenv("XDG_CONFIG_HOME", tmpDir)
+		configPath := filepath.Join(tmpDir, "broken.yaml")
+		if err := os.WriteFile(configPath, []byte("language: \"d\x01e\"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		output := executeCommand(t, nil, "debug", "--config", configPath)
+		if !strings.Contains(output, "Config problem") || !strings.Contains(output, "control characters") {
+			t.Errorf("expected the parse problem in debug output: %s", output)
 		}
 	})
 }

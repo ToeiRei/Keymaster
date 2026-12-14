@@ -25,7 +25,7 @@ type rule struct {
 var rules = []rule{
 	{
 		"core has no presentation or persistence deps",
-		[]string{mod + "client", mod + "client/mock", mod + "client/testui", mod + "connector/...", mod + "i18n", mod + "locales", mod + "util/..."},
+		[]string{mod + "client", mod + "client/logged", mod + "client/mock", mod + "client/testui", mod + "connector/...", mod + "i18n", mod + "locales", mod + "util/..."},
 		nil,
 		append([]string{mod + "ui/", mod + "config", mod + "client/bunrewrite", "charm.land/", "github.com/charmbracelet/", "github.com/spf13/", "github.com/uptrace/bun"}, drivers...),
 	},
@@ -40,6 +40,12 @@ var rules = []rule{
 		[]string{mod + "connector/..."},
 		nil,
 		[]string{mod + "client"},
+	},
+	{
+		"errcat depends on the standard library only",
+		[]string{mod + "internal/errcat"},
+		nil,
+		[]string{mod, "github.com/", "golang.org/", "gopkg.in/"},
 	},
 	{
 		"tui talks to the client interface only",
@@ -62,6 +68,12 @@ var owned = []ownership{
 	{
 		[]string{"github.com/spf13/cobra"},
 		[]string{mod + "ui/cli"},
+	},
+	{
+		// The console handler renders with charm; only the composition root
+		// wires logging up, every other layer logs through log/slog.
+		[]string{"github.com/charmbracelet/log", mod + "internal/logging"},
+		[]string{mod + "internal/logging", mod + "ui/cli"},
 	},
 	{
 		[]string{"github.com/spf13/pflag", "github.com/spf13/viper"},

@@ -7,9 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	stdlog "log"
+	"log"
 
-	log "github.com/charmbracelet/log"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	_ "github.com/toeirei/keymaster/v2/connector/mock"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -24,7 +23,7 @@ func main() {
 func run() (err error) {
 	ctx := context.Background()
 	i18n.Init("en")
-	c, err := bun.NewDefaultBunClient(stdlog.Default(), "debug export")
+	c, err := bun.NewDefaultBunClient("debug export")
 	if err != nil {
 		return fmt.Errorf("open client: %w", err)
 	}
@@ -63,16 +62,16 @@ func run() (err error) {
 			activeCount++
 		}
 	}
-	log.Infof("active accounts: %d", activeCount)
+	fmt.Printf("active accounts: %d\n", activeCount)
 	for _, account := range all {
 		if account.IsActive {
-			log.Infof("account: %+v", account)
+			fmt.Printf("account: %+v\n", account)
 		}
 	}
 
-	log.Infof("all accounts: %d", len(all))
+	fmt.Printf("all accounts: %d\n", len(all))
 	for _, account := range all {
-		log.Infof("all account: %+v", account)
+		fmt.Printf("all account: %+v\n", account)
 	}
 	return nil
 }

@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"net/netip"
 	"os"
 	"os/user"
@@ -36,7 +35,6 @@ import (
 
 type Client struct {
 	config config.Config
-	log    *log.Logger
 	bun    bun.IDB
 	// referer names the frontend implementation;
 	// it is stamped onto every audit log entry this client writes.
@@ -56,20 +54,22 @@ type Client struct {
 // *[Client] implements [client.Client]
 var _ client.Client = (*Client)(nil)
 
-func NewBunClient(config config.Config, logger *log.Logger, referer string) (*Client, error) {
+// NewBunClient opens a configured client with the given audit referrer.
+func NewBunClient(config config.Config, referer string) (*Client, error) {
 	dbBun, lock, closeDB, err := db.Open(context.Background(), config.Database.Type, config.Database.Dsn)
 	if err != nil {
 		return nil, err
 	}
 
-	return &Client{config, logger, dbBun, referer, readAuditOrigin(), newOnboardingSessions(), lock, closeDB}, nil
+	return &Client{config, dbBun, referer, readAuditOrigin(), newOnboardingSessions(), lock, closeDB}, nil
 }
 
-func NewDefaultBunClient(logger *log.Logger, referer string) (*Client, error) {
+// NewDefaultBunClient opens an in-memory client with the given audit referrer.
+func NewDefaultBunClient(referer string) (*Client, error) {
 	return NewBunClient(config.Config{
 		Database: config.ConfigDatabase{Type: "sqlite", Dsn: ":memory:"},
 		Language: "de",
-	}, logger, referer)
+	}, referer)
 }
 
 func (c *Client) Close(ctx context.Context) error {
@@ -82,7 +82,7 @@ func (c *Client) Close(ctx context.Context) error {
 
 func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		return fn(ctx, &Client{c.config, c.log, tx, c.referer, c.origin, c.onboarding, c.lock, nil})
+		return fn(ctx, &Client{c.config, tx, c.referer, c.origin, c.onboarding, c.lock, nil})
 	})
 }
 
@@ -1225,7 +1225,6 @@ func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connec
 		}
 		progress <- client.ProgressAccounts{Accounts: snapshot}
 	}
-
 	return nil
 }
 

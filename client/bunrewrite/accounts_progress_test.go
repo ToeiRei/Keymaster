@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"testing"
 	"time"
 
@@ -20,7 +19,7 @@ func TestRunAccountsProgressBeyondConcurrencyLimit(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			c, err := NewDefaultBunClient(log.Default(), "test.progress."+action)
+			c, err := NewDefaultBunClient("test.progress." + action)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +82,7 @@ func TestRunAccountsProgressBeyondConcurrencyLimit(t *testing.T) {
 func TestRunAccountsCancelStopsQueuedAccounts(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c, err := NewDefaultBunClient(log.Default(), "test.progress.cancel")
+	c, err := NewDefaultBunClient("test.progress.cancel")
 	if err != nil {
 		t.Fatal(err)
 	}

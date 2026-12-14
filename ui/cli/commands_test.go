@@ -300,6 +300,9 @@ func TestRootCmd_StartupDoesNotOpenDatabase(t *testing.T) {
 			if appConfig.Database.Dsn != dbPath {
 				t.Fatalf("database configuration = %q, want %q", appConfig.Database.Dsn, dbPath)
 			}
+			if appConfig.Logging.RetentionDays != 7 {
+				t.Fatalf("default log retention = %d, want 7", appConfig.Logging.RetentionDays)
+			}
 			if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
 				t.Fatalf("expected no database at %s, stat err: %v", dbPath, err)
 			}
