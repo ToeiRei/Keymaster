@@ -78,6 +78,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   dates and counts take only the room they need, long text gets the rest,
   and on narrow terminals the text columns share the width instead of
   pushing others off screen. Searching no longer changes column widths.
+  Hosts are never cut, and count columns have short titles.
+- The audit log and the dashboard's recent activity show each entry's
+  details as a short readable line (`Web server · root@192.0.2.1:22 ·
+  success · keys 6`) instead of `key=value` pairs; the entry popup still
+  has them all.
 
 ### Fixed
 

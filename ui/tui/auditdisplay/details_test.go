@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 func TestDetails(t *testing.T) {
+	i18n.SetLang("en")
 	f := New(
 		[]client.Account{
 			{Id: 1, Username: "new", Host: "example.com", Port: 22, Description: "Web server"},
@@ -30,7 +32,7 @@ func TestDetails(t *testing.T) {
 			log: client.AuditLog{Action: "account.deploy", Details: client.AuditLogDetails{
 				{Key: "accountId", Value: "1"}, {Key: "connection", Value: "old@example.com:22"}, {Key: "result", Value: "success"},
 			}},
-			want: []string{"account=old@example.com:22", "result=success"}, absent: []string{"new@example.com", "Web server", "connection="},
+			want: []string{"old@example.com:22", "success"}, absent: []string{"new@example.com", "Web server"},
 		},
 		{
 			name: "description and recorded connection appear once",
@@ -38,8 +40,8 @@ func TestDetails(t *testing.T) {
 				{Key: "accountId", Value: "1"}, {Key: "connection", Value: "new@example.com:22"},
 				{Key: "connector", Value: "ssh"}, {Key: "result", Value: "success"}, {Key: "keyCount", Value: "6"},
 			}},
-			want:   []string{`account="Web server (current)"`, "result=success keyCount=6", "connection=new@example.com:22", "connector=ssh"},
-			absent: []string{"accountId=", "#1"},
+			want:   []string{"Web server · new@example.com:22 · success · keys 6 · connector ssh"},
+			absent: []string{"accountId", "#1", "current"},
 		},
 		{
 			name: "recorded description beats current",
@@ -47,39 +49,39 @@ func TestDetails(t *testing.T) {
 				{Key: "host", Value: "example.com"}, {Key: "id", Value: "1"},
 				{Key: "username", Value: "new"}, {Key: "port", Value: "22"}, {Key: "description", Value: "Old web server"},
 			}},
-			want:   []string{`account="Old web server"`, "connection=new@example.com:22"},
-			absent: []string{"Web server", "username=", "host=", "port=", "description="},
+			want:   []string{"Old web server · new@example.com:22"},
+			absent: []string{"Web server", "username", "host ", "port", "description"},
 		},
 		{
 			name: "recorded blank description stays blank",
 			log: client.AuditLog{Action: "account.update", Details: client.AuditLogDetails{
 				{Key: "id", Value: "1"}, {Key: "username", Value: "new"}, {Key: "host", Value: "example.com"}, {Key: "port", Value: "22"}, {Key: "description", Value: ""},
 			}},
-			want:   []string{"account=new@example.com:22", "description="},
-			absent: []string{"Web server", "connection="},
+			want:   []string{"new@example.com:22"},
+			absent: []string{"Web server", "description"},
 		},
 		{
 			name: "current names and missing ids in a list",
 			log:  client.AuditLog{Action: "account.deploy.requested", Details: client.AuditLogDetails{{Key: "accountIds", Value: "1, 8"}}},
-			want: []string{"Web server (current)", ", 8"},
+			want: []string{"Web server, 8"}, absent: []string{"current"},
 		},
 		{
 			name:   "current connection when description missing",
 			log:    client.AuditLog{Action: "link.create", Details: client.AuditLogDetails{{Key: "accountId", Value: "4"}}},
-			want:   []string{`account="root@host.example:2222 (current)"`},
-			absent: []string{"#4"},
+			want:   []string{"root@host.example:2222"},
+			absent: []string{"#4", "current"},
 		},
 		{
 			name: "missing account retains id",
 			log:  client.AuditLog{Action: "account.set_active", Details: client.AuditLogDetails{{Key: "id", Value: "42"}}},
-			want: []string{"account=42"},
+			want: []string{"42"},
 		},
 		{
 			name: "link resolves account and key",
 			log: client.AuditLog{Action: "link.create", Details: client.AuditLogDetails{
 				{Key: "accountId", Value: "1"}, {Key: "publicKeyId", Value: "2"},
 			}},
-			want: []string{"Web server (current)", "workstation (#2, current)"},
+			want: []string{"Web server · workstation (#2)"}, absent: []string{"current"},
 		},
 		{
 			name: "recorded key comment beats current",
@@ -93,12 +95,12 @@ func TestDetails(t *testing.T) {
 			log: client.AuditLog{Action: "account.onboard", Details: client.AuditLogDetails{
 				{Key: "importedKeys", Value: "3, 9"}, {Key: "legacy", Value: "line one\nline two"},
 			}},
-			want: []string{"ssh-ed25519 (#3, current)", ", 9", "line one line two"},
+			want: []string{"ssh-ed25519 (#3), 9", "legacy line one line two"},
 		},
 		{
 			name: "unknown action ids stay unchanged",
 			log:  client.AuditLog{Action: "unknown", Details: client.AuditLogDetails{{Key: "id", Value: "1"}}},
-			want: []string{"id=1"}, absent: []string{"new@example.com"},
+			want: []string{"id 1"}, absent: []string{"new@example.com"},
 		},
 	}
 	for _, tt := range tests {
@@ -114,6 +116,9 @@ func TestDetails(t *testing.T) {
 					t.Errorf("Details() = %q, unexpectedly contains %q", got, unwanted)
 				}
 			}
+			if strings.ContainsAny(got, "=\"") {
+				t.Errorf("Details() = %q: no key=value and no quotes", got)
+			}
 			if strings.Count(got, "new@example.com:22") > 1 {
 				t.Errorf("connection duplicated: %q", got)
 			}
@@ -121,17 +126,19 @@ func TestDetails(t *testing.T) {
 	}
 }
 
-func TestDetailsPrioritizesOutcomeOverKeyData(t *testing.T) {
+func TestDetailsLeavesBulkyDataOut(t *testing.T) {
+	i18n.SetLang("en")
 	got := New(nil, nil).Details(client.AuditLog{Details: client.AuditLogDetails{
 		{Key: "data", Value: "long-key-data"}, {Key: "result", Value: "error"}, {Key: "error", Value: "failed"},
+		{Key: "force", Value: "true"}, {Key: "comment", Value: ""},
 	}})
-	if strings.Index(got, "result=error") > strings.Index(got, "data=long-key-data") ||
-		strings.Index(got, "error=failed") > strings.Index(got, "data=long-key-data") {
-		t.Fatalf("outcome should precede key data: %q", got)
+	if want := "error · failed · force yes"; got != want {
+		t.Fatalf("Details() = %q, want %q", got, want)
 	}
 }
 
 func TestVerifyDetailsUsesDescriptionWithoutDuplicatingConnection(t *testing.T) {
+	i18n.SetLang("en")
 	f := New([]client.Account{{
 		Id: 16, Username: "root", Host: "192.0.2.1", Port: 22, Description: "Alex Server (Sargnagel/ACX)",
 	}}, nil)
@@ -139,12 +146,11 @@ func TestVerifyDetailsUsesDescriptionWithoutDuplicatingConnection(t *testing.T) 
 		{Key: "accountId", Value: "16"}, {Key: "connection", Value: "root@192.0.2.1:22"},
 		{Key: "connector", Value: "ssh"}, {Key: "result", Value: "success"}, {Key: "keyCount", Value: "6"},
 	}}
-	want := `account="Alex Server (Sargnagel/ACX) (current)" result=success keyCount=6 connection=root@192.0.2.1:22 connector=ssh`
+	want := "Alex Server (Sargnagel/ACX) · root@192.0.2.1:22 · success · keys 6 · connector ssh"
 	if got := f.Details(entry); got != want {
 		t.Fatalf("Details() = %q, want %q", got, want)
 	}
 }
-
 func TestSectionsGroupDetails(t *testing.T) {
 	f := New([]client.Account{{Id: 4, Username: "root", Host: "host.example", Port: 2222}}, nil)
 	s := f.Sections(client.AuditLog{Action: "account.update", Details: client.AuditLogDetails{
@@ -158,7 +164,7 @@ func TestSectionsGroupDetails(t *testing.T) {
 	if !reflect.DeepEqual(s, want) {
 		t.Fatalf("sections %+v, want %+v", s, want)
 	}
-	if got := f.Details(client.AuditLog{Action: "account.update", Details: client.AuditLogDetails{{"result", "success"}, {"accountId", "4"}}}); !strings.HasPrefix(got, "account=") {
+	if got := f.Details(client.AuditLog{Action: "account.update", Details: client.AuditLogDetails{{"result", "success"}, {"accountId", "4"}}}); !strings.HasPrefix(got, "root@host.example:2222 · ") {
 		t.Fatalf("details start with the subject: %q", got)
 	}
 }

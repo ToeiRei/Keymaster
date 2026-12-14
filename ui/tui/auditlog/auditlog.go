@@ -36,7 +36,7 @@ type record struct {
 
 func newRecord(l client.AuditLog, f auditdisplay.Formatter) record {
 	s := f.Sections(l)
-	return record{l, s.String(), s}
+	return record{l, s.Summary(), s}
 }
 
 // store loads the newest limit entries; complete is set once a load
@@ -189,7 +189,7 @@ func columns() []widget.Column[record] {
 		{i18n.Text("auditlog.col_time"), layout.Fit(), func(r record) string { return r.entry.Timestamp.Local().Format("2006-01-02 15:04") },
 			func(a, b record) int { return a.entry.Timestamp.Compare(b.entry.Timestamp) }, nil},
 		widget.TextColumn(i18n.Text("auditlog.col_user"), layout.Fit().Shrink(), func(r record) string { return r.entry.Metadata.Hostuser }),
-		widget.TextColumn(i18n.Text("auditlog.col_action"), widget.AutoWidth(), func(r record) string { return i18n.TAuditAction(r.entry.Action) }),
-		widget.TextColumn(i18n.Text("auditlog.col_details"), widget.AutoWidth(), func(r record) string { return r.details }),
+		widget.TextColumn(i18n.Text("auditlog.col_action"), layout.Fit().Shrink(), func(r record) string { return i18n.TAuditAction(r.entry.Action) }),
+		widget.TextColumn(i18n.Text("auditlog.col_details"), layout.Flex(1).Shrink(), func(r record) string { return r.details }),
 	}
 }
