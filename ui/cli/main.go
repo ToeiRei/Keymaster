@@ -236,7 +236,10 @@ Running without a subcommand will launch the interactive TUI.`,
 				return nil
 			}
 			prefs := tui.Prefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter)}
-			_ = tui.Run(cmd.Context(), tui.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs})
+			migrate := func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
+				return migrateTo(ctx, client, dbType, dsn, opts)
+			}
+			_ = tui.Run(cmd.Context(), tui.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs, migrate})
 		},
 	}
 

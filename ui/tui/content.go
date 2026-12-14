@@ -16,6 +16,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/account"
 	"github.com/toeirei/keymaster/v2/ui/tui/auditlog"
 	"github.com/toeirei/keymaster/v2/ui/tui/dashboard"
+	"github.com/toeirei/keymaster/v2/ui/tui/database"
 	"github.com/toeirei/keymaster/v2/ui/tui/demo"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/help"
@@ -169,7 +170,11 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "settings":
 		return ct.show(c, settings.New(c.App().Theme(), ct.activity(), ct.savePrefs))
 	case "help":
-		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser, clipboard.WriteAll})
+		var showDatabase func(c *kit.Ctx) tea.Cmd
+		if ct.opts.Test {
+			showDatabase = func(c *kit.Ctx) tea.Cmd { return ct.show(c, database.New(ct.opts.Client, ct.opts.Migrate)) }
+		}
+		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser, clipboard.WriteAll, showDatabase})
 		return nil
 	case "verify":
 		return ct.show(c, deploy.New(deploy.Verify, ct.opts.Client))

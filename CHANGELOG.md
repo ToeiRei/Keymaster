@@ -17,6 +17,12 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   or verified on the accounts they reach.
 - Deleting several accounts at once removes Keymaster from each host; for
   hosts that could not be cleaned up you can delete the accounts anyway.
+- **Database page** under Help: back up to a file, restore from one, or
+  migrate to another database from the TUI.
+- Backups can include the audit log (`backup --audit`), limited to the last
+  days (`--audit-days`) or the newest entries (`--audit-max`) to keep the file
+  small. `migrate` copies the audit log too; a full restore brings back the
+  audit log of the backup.
 
 ### Fixed
 
