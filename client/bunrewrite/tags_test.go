@@ -10,7 +10,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,7 +30,7 @@ import (
 // newTagClient opens a fresh client on an in-memory database.
 func newTagClient(t *testing.T, name string) *Client {
 	t.Helper()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.tags."+name)
+	c, err := NewDefaultBunClient("test.keymaster.tags." + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +88,7 @@ func TestUpgrade_GlobalKeysKeepDeployRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	c, err := NewBunClient(config.Config{Database: config.ConfigDatabase{Type: "sqlite", Dsn: path}}, log.Default(), "test.keymaster.tags.upgrade")
+	c, err := NewBunClient(config.Config{Database: config.ConfigDatabase{Type: "sqlite", Dsn: path}}, "test.keymaster.tags.upgrade")
 	if err != nil {
 		t.Fatalf("upgrade: %v", err)
 	}

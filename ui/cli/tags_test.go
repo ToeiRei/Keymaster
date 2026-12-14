@@ -5,6 +5,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -38,7 +39,8 @@ func (r cliRunner) run(args ...string) (string, error) {
 	viper.Reset()
 	cfgFile = ""
 	root := NewRootCmd()
-	// The commands are package globals: drop the flags of the last run.
+	// The commands are package globals: drop the flags and the context of the
+	// last run (a cancelled one would stick).
 	var reset func(c *cobra.Command)
 	reset = func(c *cobra.Command) {
 		c.Flags().VisitAll(func(f *pflag.Flag) {
@@ -49,6 +51,7 @@ func (r cliRunner) run(args ...string) (string, error) {
 			}
 			f.Changed = false
 		})
+		c.SetContext(context.Background())
 		for _, sub := range c.Commands() {
 			reset(sub)
 		}

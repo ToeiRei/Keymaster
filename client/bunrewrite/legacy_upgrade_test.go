@@ -7,7 +7,6 @@ package bunrewrite
 import (
 	"context"
 	"database/sql"
-	"log"
 	"os"
 	"path/filepath"
 	"testing"
@@ -75,7 +74,7 @@ func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 		Database: config.ConfigDatabase{Type: "sqlite", Dsn: path},
 		Language: "de",
 	}
-	c, err := NewBunClient(cfg, log.Default(), "test.keymaster.legacy_upgrade")
+	c, err := NewBunClient(cfg, "test.keymaster.legacy_upgrade")
 	if err != nil {
 		t.Fatalf("NewBunClient: %v", err)
 	}

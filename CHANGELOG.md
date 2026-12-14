@@ -23,6 +23,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Tag fields suggest the tags you already have and warn before you create
   a look-alike (`web-server` next to `webserver`). The **Tags** page shows
   look-alike tags and merges them into one in a single step.
+- **Log file:** Keymaster now keeps a log of what it did, to help when
+  something goes wrong. It starts a new file every day and deletes old ones
+  after a week; where it goes and how long it is kept can be changed in
+  `keymaster.yaml`. A problem with the log never stops Keymaster from working.
+  Use `-v` (up to `-vvv`) to see more on the terminal.
 - The TUI header shows the version: the release tag, or the short commit
   for other builds (with `*` if the working tree was modified).
 - **Action menu** for accounts and public keys: `m` opens a numbered list
@@ -37,8 +42,6 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   days (`--audit-days`) or the newest entries (`--audit-max`) to keep the file
   small. `migrate` copies the audit log too; a full restore brings back the
   audit log of the backup.
-
-### Fixed
 
 ### Changed
 
@@ -67,6 +70,16 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   failed account shows the full error.
 - The audit entry popup lays its details out as aligned tables under the
   headings Subject, Outcome and Details instead of one long line.
+- `-v` can be repeated (`-vv`, `-vvv`) to see more on the terminal. It no
+  longer takes a value: write `-v` instead of `--verbose=true`.
+- `keymaster debug` hides the database connection string and other secrets,
+  so its output can go into a bug report as it is.
+
+### Fixed
+
+- A command that fails now shows just the error, without the full help text.
+  The help text still appears for a mistyped flag or argument, or a missing
+  required one.
 
 ## [2.0.1] - 2026-12-12
 

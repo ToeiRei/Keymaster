@@ -7,24 +7,35 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	stdlog "log"
 
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
 	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
+	"github.com/toeirei/keymaster/v2/client/logged"
+	"github.com/toeirei/keymaster/v2/config"
 )
+
+// newClient opens a client on the database cfg names, with operational
+// logging. Every client the CLI and the TUI use comes from here.
+func newClient(cfg config.Config) (client.Client, error) {
+	c, err := bun.NewBunClient(cfg, cliAuditReferrer())
+	if err != nil {
+		return nil, err
+	}
+	return logged.Wrap(c), nil
+}
 
 // openClient opens the configured Keymaster client for a command. The caller
 // must close it.
 func openClient(cmd *cobra.Command) (client.Client, error) {
-	c, err := bun.NewBunClient(appConfig, stdlog.New(io.Discard, "", 0), cliAuditReferrer())
+	c, err := newClient(appConfig)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize client: %w", err)
 	}
 	return c, nil
 }
 
+// cliAuditReferrer is the referrer audit entries record: --referrer or "keymaster cli".
 func cliAuditReferrer() string {
 	referrer := sanitizeAuditReferrer(auditReferrer)
 	if referrer == "" {

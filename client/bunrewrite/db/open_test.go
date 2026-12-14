@@ -5,9 +5,11 @@
 package db
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -28,6 +30,34 @@ import (
 // recorded. Derived from the registry so adding one does not mean touching
 // every assertion below.
 var migrationCount = len(migrations.Migrations.Sorted())
+
+func TestOpenLogsWithoutConnectionDetails(t *testing.T) {
+	var output bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	const secret = "sensitive-database-value"
+	ctx := context.Background()
+	if _, _, _, err := Open(ctx, secret, secret); err == nil {
+		t.Fatal("expected invalid driver to fail")
+	}
+	_, _, closeDB, err := Open(ctx, "sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := closeDB(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(output.String(), secret) {
+		t.Fatal("database log contains connection details")
+	}
+	for _, message := range []string{"database initialization failed", "database initialization started", "database initialized"} {
+		if !strings.Contains(output.String(), message) {
+			t.Errorf("missing %q in logs: %s", message, output.String())
+		}
+	}
+}
 
 // openMemSQLite returns an in-memory SQLite DB pinned to a single connection
 // so the schema is shared across queries.

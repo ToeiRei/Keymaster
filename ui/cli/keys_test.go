@@ -10,7 +10,6 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"io"
-	"log"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +21,7 @@ import (
 
 func newTestClient(t *testing.T) client.Client {
 	t.Helper()
-	c, err := bun.NewDefaultBunClient(log.Default(), "test.keymaster.cli")
+	c, err := bun.NewDefaultBunClient("test.keymaster.cli")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}

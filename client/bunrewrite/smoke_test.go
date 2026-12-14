@@ -10,7 +10,6 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"fmt"
-	"log"
 	"slices"
 	"testing"
 	"time"
@@ -43,7 +42,7 @@ func testPrivateKeyPEM(t *testing.T) string {
 
 func TestPublicKeyDescriptionsAndDuplicateComments(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.key-description")
+	c, err := NewDefaultBunClient("test.keymaster.key-description")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +73,7 @@ func TestPublicKeyDescriptionsAndDuplicateComments(t *testing.T) {
 // database created by the vendored migrations.
 func TestSmokeCRUD(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.smoke_test")
+	c, err := NewDefaultBunClient("test.keymaster.smoke_test")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -220,7 +219,7 @@ func TestSmokeCRUD(t *testing.T) {
 // it from the dirty list, so bulk deploys skip it, and that unknown ids fail.
 func TestSetAccountActive(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.set_active")
+	c, err := NewDefaultBunClient("test.keymaster.set_active")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -260,7 +259,7 @@ func TestSetAccountActive(t *testing.T) {
 // replaced on update.
 func TestAccountDescription(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.description")
+	c, err := NewDefaultBunClient("test.keymaster.description")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -289,7 +288,7 @@ func TestAccountDescription(t *testing.T) {
 // numeric IP.
 func TestListOrdering(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.ordering")
+	c, err := NewDefaultBunClient("test.keymaster.ordering")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -321,7 +320,7 @@ func TestListOrdering(t *testing.T) {
 // the rules naming them, since SQLite does not enforce the ON DELETE CASCADE by itself.
 func TestDeleteRemovesLinks(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.delete_links")
+	c, err := NewDefaultBunClient("test.keymaster.delete_links")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -368,7 +367,7 @@ func TestDeleteRemovesLinks(t *testing.T) {
 // a failed one keeps it unless forced, and both outcomes are audited.
 func TestOnboarding(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.onboarding")
+	c, err := NewDefaultBunClient("test.keymaster.onboarding")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}
@@ -466,7 +465,7 @@ func TestOnboarding(t *testing.T) {
 
 func TestDecommissionAccount(t *testing.T) {
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.decommission")
+	c, err := NewDefaultBunClient("test.keymaster.decommission")
 	if err != nil {
 		t.Fatalf("NewDefaultBunClient: %v", err)
 	}

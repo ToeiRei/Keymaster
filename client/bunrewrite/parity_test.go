@@ -7,8 +7,6 @@ package bunrewrite_test
 import (
 	"context"
 	"fmt"
-	"io"
-	"log"
 	"slices"
 	"strings"
 	"testing"
@@ -24,7 +22,7 @@ import (
 // count on testui; this keeps their counts those of the real client.
 func TestAccessMatchesTestui(t *testing.T) {
 	ctx := context.Background()
-	bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.parity")
+	bun, err := bunrewrite.NewDefaultBunClient("test.keymaster.parity")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +116,7 @@ func TestAccessMatchesTestui(t *testing.T) {
 // for the same keys and accounts.
 func TestCreateExistingRuleFails(t *testing.T) {
 	ctx := context.Background()
-	bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.parity")
+	bun, err := bunrewrite.NewDefaultBunClient("test.keymaster.parity")
 	if err != nil {
 		t.Fatal(err)
 	}

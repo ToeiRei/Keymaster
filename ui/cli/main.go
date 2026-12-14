@@ -12,6 +12,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	stdlog "log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -19,16 +21,14 @@ import (
 
 	"runtime/debug"
 
-	stdlog "log"
-
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	log "github.com/charmbracelet/log"
 	kmclient "github.com/toeirei/keymaster/v2/client"
-	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
+	"github.com/toeirei/keymaster/v2/internal/logging"
 	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
@@ -37,7 +37,7 @@ var gitCommit = "dev" // set at build time with the short commit SHA
 var buildDate = ""    // set at build time (RFC3339)
 var cfgFile string
 
-var verbose bool
+var verbose int
 var showVersionFlag bool
 var auditReferrer string
 
@@ -46,29 +46,21 @@ var appConfig config.Config
 
 // setupServices loads configuration and initializes i18n.
 func setupServices(cmd *cobra.Command) error {
+	configProblem = nil
 	// Load optional config file argument from cli
 	optionalConfigPath, err := getConfigPathFromCli(cmd)
 	if err != nil {
 		return err
 	}
 
-	// Diagnostic: print current working directory and KEYMASTER-related env vars
-	if verbose {
-		if wd, wderr := os.Getwd(); wderr == nil {
-			log.Infof("startup cwd: %s", wd)
-		}
-		// Print any environment variables that might affect config discovery/parsing
-		for _, e := range os.Environ() {
-			if strings.HasPrefix(e, "KEYMASTER_") || strings.HasPrefix(e, "KEYMASTER") || strings.HasPrefix(e, "CONFIG") {
-				log.Infof("env: %s", e)
-			}
-		}
-	}
+	slog.Info("startup")
 
 	// Load config
 	defauls := map[string]any{
 		"database.type":          "sqlite",
 		"database.dsn":           "./keymaster.db",
+		"logging.level":          defaultLogLevel,
+		"logging.retention_days": defaultLogRetentionDays,
 		"language":               "en",
 		"dashboard_audit_filter": "notable",
 	}
@@ -81,21 +73,23 @@ func setupServices(cmd *cobra.Command) error {
 		// This is the first run, or the config file was deleted. Create a default one.
 		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
 			// Log a warning but don't fail, as the app can run on defaults.
-			log.Warnf("Warning: could not write default config file: %v", writeErr)
+			slog.Warn("could not write default config file", "error_category", errcat.Of(writeErr))
 		}
 	} else if err != nil {
 		// If it's a YAML parse error caused by control characters, log a
 		// user-friendly message pointing users at the `debug` command, but
 		// continue running on defaults so the app is still usable.
 		if strings.Contains(err.Error(), "control characters are not allowed") {
-			used := viper.ConfigFileUsed()
-			if used == "" {
-				log.Errorf("The config appears to be invalid (parse error). Run 'keymaster debug' to inspect configuration files: %v", err)
-			} else {
-				log.Errorf("The config you are using (%s) appears to be invalid: %v. Run 'keymaster debug' to inspect and fix it.", used, err)
+			configProblem = err
+			// LoadConfig stopped at the broken file: run on the defaults
+			appConfig = config.Config{}
+			if err := viper.Unmarshal(&appConfig); err != nil {
+				return fmt.Errorf("error loading config defaults: %w", err)
 			}
+			slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it",
+				"path", viper.ConfigFileUsed(), "error", err.Error(), "error_category", errcat.Of(err))
 		} else {
-			return fmt.Errorf("error loading config: %w", err)
+			return fmt.Errorf("error loading config %s: %w", viper.ConfigFileUsed(), err)
 		}
 	}
 
@@ -103,9 +97,9 @@ func setupServices(cmd *cobra.Command) error {
 	// config for the user so subsequent runs have a persisted file to inspect.
 	if viper.ConfigFileUsed() == "" {
 		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
-			log.Warnf("Warning: could not write default config file: %v", writeErr)
-		} else if verbose {
-			log.Info("Wrote default config to user config path")
+			slog.Warn("could not write default config file", "error_category", errcat.Of(writeErr))
+		} else {
+			slog.Info("wrote default config to user config path")
 		}
 	}
 
@@ -128,6 +122,13 @@ func setupServices(cmd *cobra.Command) error {
 		return fmt.Errorf("invalid dashboard_audit_filter %q", appConfig.DashboardAuditFilter)
 	}
 
+	// logging.path has no default, so a saved config leaves it out; the
+	// environment can still set it, which the config struct does not see
+	if viper.IsSet("logging.path") {
+		path := viper.GetString("logging.path")
+		appConfig.Logging.Path = &path
+	}
+
 	// Initialize i18n
 	i18n.Init(appConfig.Language)
 
@@ -145,12 +146,38 @@ func sanitizeAuditReferrer(referrer string) string {
 // Execute runs the CLI entrypoint. The cmd/keymaster main package should
 // call this function and handle process exit.
 func Execute() error {
+	// slog.SetDefault also redirects the standard log package into the new
+	// handler, and restoring the previous slog logger does not undo that;
+	// restore the standard logger's own output and flags as well.
+	previous, previousOutput, previousFlags := slog.Default(), stdlog.Writer(), stdlog.Flags()
+	defer func() {
+		slog.SetDefault(previous)
+		stdlog.SetOutput(previousOutput)
+		stdlog.SetFlags(previousFlags)
+	}()
+	session := &loggingSession{}
+	closed := false
+	defer func() {
+		if !closed {
+			// the command panicked
+			_ = session.close()
+		}
+	}()
 	// a signal cancels the command, so it returns and closes its client; a
 	// second one kills at once
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	context.AfterFunc(ctx, stop)
-	return NewRootCmd().ExecuteContext(ctx)
+	ctx = context.WithValue(ctx, loggingContextKey{}, session)
+	err := NewRootCmd().ExecuteContext(ctx)
+	// without a log file (or before logging started, on a flag mistake) slog
+	// would print to the terminal, which shows the error already
+	if err != nil && session.file != nil {
+		slog.ErrorContext(logging.FileOnly(ctx), "command failed",
+			"error", errorText(err, appConfig.Database.Dsn), "error_category", errcat.Of(err))
+	}
+	closed = true
+	return errors.Join(err, session.close())
 }
 
 func applyDefaultFlags(cmd *cobra.Command) {
@@ -203,18 +230,18 @@ system key per account and uses it as a foothold to rewrite and
 version-control access. A database becomes the source of truth.
 
 Running without a subcommand will launch the interactive TUI.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
-			logger := stdlog.New(os.Stdout, "[tui] ", stdlog.LstdFlags)
-			client, err := bun.NewBunClient(appConfig, logger, cliAuditReferrer())
+			client, err := newClient(appConfig)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "failed to initialize TUI client: %v\n", err)
-				os.Exit(1)
+				return fmt.Errorf("initialize TUI client: %w", err)
 			}
+			closed := false
 			defer func() {
-				if err := closeClient(cmd, client); err != nil {
-					fmt.Fprintf(os.Stderr, "failed to close the database: %v\n", err)
+				if !closed {
+					// the TUI panicked
+					_ = closeClient(cmd, client)
 				}
 			}()
 			test, _ := cmd.Flags().GetBool("test")
@@ -239,11 +266,28 @@ Running without a subcommand will launch the interactive TUI.`,
 			migrate := func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
 				return migrateTo(ctx, client, dbType, dsn, opts)
 			}
-			_ = tui.Run(cmd.Context(), tui.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs, migrate})
+			err = runTUI(cmd.Context(), sessionFromContext(cmd.Context()), func() error {
+				return tui.Run(cmd.Context(), tui.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs, migrate})
+			})
+			closed = true
+			if closeErr := closeClient(cmd, client); closeErr != nil {
+				err = errors.Join(err, fmt.Errorf("close TUI client: %w", closeErr))
+			}
+			return err
 		},
 	}
 
 	cmd.PersistentPreRunE = func(c *cobra.Command, args []string) error {
+		// Cobra checks required flags and flag groups only after this hook;
+		// check them here, so that from here on an error is not a usage
+		// mistake and cobra prints only the error, not the usage text.
+		if err := c.ValidateRequiredFlags(); err != nil {
+			return err
+		}
+		if err := c.ValidateFlagGroups(); err != nil {
+			return err
+		}
+		c.Root().SilenceUsage = true
 		if showVersionFlag {
 			v, commit, date := resolveBuildVersion(nil)
 			compositeVersion := v
@@ -256,7 +300,21 @@ Running without a subcommand will launch the interactive TUI.`,
 			fmt.Println(compositeVersion)
 			os.Exit(0)
 		}
-		return setupServices(c)
+		session := sessionFromContext(c.Context())
+		if session != nil {
+			session.start(verbose)
+		}
+		if err := setupServices(c); err != nil {
+			return err
+		}
+		if session != nil {
+			if err := session.configure(verbose, logPath(appConfig.Logging), appConfig.Logging.Level, appConfig.Logging.RetentionDays); err != nil {
+				return fmt.Errorf("configure logging: %w", err)
+			}
+			slog.Info("command started", "command", c.CommandPath())
+			slog.Debug("logging initialized")
+		}
+		return nil
 	}
 
 	v, c, d := resolveBuildVersion(nil)
@@ -288,7 +346,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	cmd.AddCommand(tagCmd, ruleCmd)
 
 	// Define flags
-	cmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose startup output")
+	cmd.PersistentFlags().CountVarP(&verbose, "verbose", "v", "Increase console log verbosity (repeat up to three times)")
 	cmd.PersistentFlags().BoolVarP(&showVersionFlag, "version", "V", false, "Print version and exit")
 	cmd.PersistentFlags().StringVar(&auditReferrer, "referrer", "", "Optional referrer metadata included in audit logs")
 	cmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file")
@@ -346,6 +404,19 @@ Running without a subcommand will launch the interactive TUI.`,
 	)
 
 	return cmd
+}
+
+// runTUI runs a TUI with terminal logging off. A TUI that ends because ctx
+// was cancelled (Ctrl+C or a termination signal) is a regular exit.
+func runTUI(ctx context.Context, session *loggingSession, run func() error) error {
+	if session != nil && session.console != nil {
+		session.console.SetEnabled(false)
+		defer session.console.SetEnabled(true)
+	}
+	if err := run(); err != nil && ctx.Err() == nil {
+		return fmt.Errorf("run TUI: %w", err)
+	}
+	return nil
 }
 
 // resolveBuildVersion computes the best-available version, commit and build

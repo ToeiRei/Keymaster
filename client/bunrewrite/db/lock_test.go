@@ -25,10 +25,21 @@ func openLocked(t *testing.T, path string) func(context.Context) error {
 	return closeDB
 }
 
-func setLockTTL(t *testing.T, ttl time.Duration) {
+// shortTTL returns a migrated database whose next Open runs with a lock TTL of
+// ttl. Migrating takes long under the race detector, longer than a short
+// TTL's 2/3 the first keep-alive must succeed within; the database is
+// migrated with the normal TTL first, so the short one only covers the test.
+func shortTTL(t *testing.T, ttl time.Duration) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "keymaster.db")
+	if err := openLocked(t, path)(context.Background()); err != nil {
+		t.Fatalf("close after migrating: %v", err)
+	}
+	// no keep-alive runs now: release waited for it to end
 	old := lockTTL
 	lockTTL = ttl
 	t.Cleanup(func() { lockTTL = old })
+	return path
 }
 
 func TestLock_SecondOpenFailsUntilClose(t *testing.T) {
@@ -71,9 +82,9 @@ func TestLock_ExpiredLockIsTakenOver(t *testing.T) {
 }
 
 func TestLock_KeepAliveExtends(t *testing.T) {
-	setLockTTL(t, 2*time.Second)
+	path := shortTTL(t, 2*time.Second)
 	ctx := context.Background()
-	bunDB, _, closeDB, err := Open(ctx, "sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
+	bunDB, _, closeDB, err := Open(ctx, "sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,9 +107,9 @@ func TestLock_KeepAliveExtends(t *testing.T) {
 }
 
 func TestLock_ReleaseReportsLostLock(t *testing.T) {
-	setLockTTL(t, 2*time.Second)
+	path := shortTTL(t, 2*time.Second)
 	ctx := context.Background()
-	bunDB, _, closeDB, err := Open(ctx, "sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
+	bunDB, _, closeDB, err := Open(ctx, "sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,11 +122,15 @@ func TestLock_ReleaseReportsLostLock(t *testing.T) {
 	}
 }
 
-// openWithTable opens a database with a table t to write to.
-func openWithTable(t *testing.T) (*bun.DB, context.Context, func(context.Context) error) {
+// openWithTable opens the database at path, or a new one for "", with a
+// table t to write to.
+func openWithTable(t *testing.T, path string) (*bun.DB, context.Context, func(context.Context) error) {
 	t.Helper()
 	ctx := context.Background()
-	bunDB, lock, closeDB, err := Open(ctx, "sqlite", filepath.Join(t.TempDir(), "keymaster.db"))
+	if path == "" {
+		path = filepath.Join(t.TempDir(), "keymaster.db")
+	}
+	bunDB, lock, closeDB, err := Open(ctx, "sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,9 +158,9 @@ func waitLost(t *testing.T, lock context.Context) {
 }
 
 func TestLock_LostLockStopsWrites(t *testing.T) {
-	setLockTTL(t, 2*time.Second)
+	path := shortTTL(t, 2*time.Second)
 	ctx := context.Background()
-	bunDB, lock, closeDB := openWithTable(t)
+	bunDB, lock, closeDB := openWithTable(t, path)
 	takeOver(t, bunDB)
 	waitLost(t, lock)
 
@@ -162,9 +177,9 @@ func TestLock_LostLockStopsWrites(t *testing.T) {
 }
 
 func TestLock_LostLockRollsBackTx(t *testing.T) {
-	setLockTTL(t, 2*time.Second)
+	path := shortTTL(t, 2*time.Second)
 	ctx := context.Background()
-	bunDB, lock, closeDB := openWithTable(t)
+	bunDB, lock, closeDB := openWithTable(t, path)
 	defer func() { _ = closeDB(ctx) }()
 
 	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -188,9 +203,9 @@ func TestLock_LostLockRollsBackTx(t *testing.T) {
 }
 
 func TestLock_UnextendableLockExpires(t *testing.T) {
-	setLockTTL(t, 2*time.Second)
+	path := shortTTL(t, 2*time.Second)
 	ctx := context.Background()
-	bunDB, lock, closeDB := openWithTable(t)
+	bunDB, lock, closeDB := openWithTable(t, path)
 	if _, err := bunDB.DB.Exec("DROP TABLE keymaster_lock"); err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +231,7 @@ func setTxGrace(t *testing.T, grace time.Duration) {
 
 func TestLock_ReleaseWaitsForTx(t *testing.T) {
 	ctx := context.Background()
-	bunDB, _, closeDB := openWithTable(t)
+	bunDB, _, closeDB := openWithTable(t, "")
 	began := make(chan struct{})
 	txErr := make(chan error, 1)
 	go func() {
@@ -243,7 +258,7 @@ func TestLock_ReleaseWaitsForTx(t *testing.T) {
 
 func TestLock_NoTxAfterClosing(t *testing.T) {
 	ctx := context.Background()
-	bunDB, _, closeDB := openWithTable(t)
+	bunDB, _, closeDB := openWithTable(t, "")
 	began, end := make(chan struct{}), make(chan struct{})
 	txErr := make(chan error, 1)
 	go func() {
@@ -282,7 +297,7 @@ func TestLock_NoTxAfterClosing(t *testing.T) {
 func TestLock_ReleaseGraceRollsBack(t *testing.T) {
 	setTxGrace(t, 300*time.Millisecond)
 	ctx := context.Background()
-	bunDB, lock, closeDB := openWithTable(t)
+	bunDB, lock, closeDB := openWithTable(t, "")
 	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		start := time.Now()
 		if err := closeDB(context.Background()); err != nil {
@@ -302,7 +317,7 @@ func TestLock_ReleaseGraceRollsBack(t *testing.T) {
 }
 
 func TestLock_CallerCancelDoesNotAbortTx(t *testing.T) {
-	bunDB, _, closeDB := openWithTable(t)
+	bunDB, _, closeDB := openWithTable(t, "")
 	defer func() { _ = closeDB(context.Background()) }()
 	ctx, cancel := context.WithCancel(context.Background())
 	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -321,7 +336,7 @@ func TestLock_CallerCancelDoesNotAbortTx(t *testing.T) {
 
 func TestLock_TxBegunInAnothersContextKeepsItAlive(t *testing.T) {
 	ctx := context.Background()
-	bunDB, _, closeDB := openWithTable(t)
+	bunDB, _, closeDB := openWithTable(t, "")
 	defer func() { _ = closeDB(ctx) }()
 
 	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -341,7 +356,7 @@ func TestLock_TxBegunInAnothersContextKeepsItAlive(t *testing.T) {
 
 func TestLock_CancelledBeginKeepsOuterTxAlive(t *testing.T) {
 	ctx := context.Background()
-	bunDB, _, closeDB := openWithTable(t)
+	bunDB, _, closeDB := openWithTable(t, "")
 	defer func() { _ = closeDB(ctx) }()
 
 	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {

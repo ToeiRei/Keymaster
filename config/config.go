@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
 	yaml "gopkg.in/yaml.v3"
 )
 
@@ -22,10 +23,23 @@ const RuntimeOS = runtime.GOOS
 // Config holds the application's configuration, loaded from file/env/flags.
 type Config struct {
 	Database             ConfigDatabase `mapstructure:"database"`
+	Logging              ConfigLogging  `mapstructure:"logging"`
 	Language             string         `mapstructure:"language"`
 	Theme                string         `mapstructure:"theme" yaml:"theme,omitempty"`
 	DashboardAuditFilter string         `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 }
+
+// ConfigLogging is the logging section of the configuration.
+type ConfigLogging struct {
+	// Path is the log file: nil for the default location, which the
+	// frontend resolves and which is never written to the file, so it can
+	// change and does not travel with a roaming profile; "" for no file.
+	Path          *string `mapstructure:"path" yaml:"path,omitempty"`
+	Level         string  `mapstructure:"level" yaml:"level"`
+	RetentionDays int     `mapstructure:"retention_days" yaml:"retention_days"`
+}
+
+// ConfigDatabase is the database section of the configuration.
 type ConfigDatabase struct {
 	Type string `mapstructure:"type"`
 	Dsn  string `mapstructure:"dsn"`
@@ -106,17 +120,17 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 		}
 		if fi, err := os.Stat(p); err == nil {
 			if fi.Size() == 0 {
-				slog.Info("candidate config empty", "path", p)
+				slog.Info("candidate config empty")
 				// treat empty as absent
 				continue
 			}
 			// Attempt to read this explicit file
 			viper.SetConfigFile(p)
 			if rerr := viper.ReadInConfig(); rerr != nil {
-				// If parsing failed, surface diagnostic information
-				slog.Error("failed reading config", "path", p, "err", rerr)
+				// The caller reports the error; this adds where it came from.
+				slog.Info("failed reading config", "path", p, "error", rerr.Error(), "error_category", errcat.Of(rerr))
 				// dump candidate info
-				slog.Info("candidate config", "path", p, "size", fi.Size())
+				slog.Info("candidate config", "size", fi.Size())
 				return c, rerr
 			}
 			foundConfig = true
@@ -133,11 +147,8 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 
 	// If a config file was successfully read/merged, log it for easier debugging.
 	used := viper.ConfigFileUsed()
-	verboseFlag, _ := flags.GetBool("verbose")
 	if used != "" {
-		if verboseFlag {
-			slog.Info("using config", "path", used)
-		}
+		slog.Info("using config")
 	} else {
 		// If none was used, check whether any candidate existed but was zero-length
 		// (helpful for debugging cases where an empty file causes defaults to be used).
@@ -153,12 +164,10 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 				}
 			}
 		}
-		if verboseFlag {
-			if foundEmpty != "" {
-				slog.Info("using config none, found zero-length config", "path", foundEmpty)
-			} else {
-				slog.Info("using config none (defaults)")
-			}
+		if foundEmpty != "" {
+			slog.Info("using config none, found zero-length config")
+		} else {
+			slog.Info("using config none (defaults)")
 		}
 	}
 
@@ -178,42 +187,7 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 
 	// parse config
 	if err := viper.Unmarshal(&c); err != nil {
-		slog.Error("viper.Unmarshal failed", "err", err)
-		if used := viper.ConfigFileUsed(); used != "" {
-			slog.Info("viper.ConfigFileUsed", "path", used)
-			if data, rerr := os.ReadFile(used); rerr == nil {
-				sample := data
-				if len(sample) > 512 {
-					sample = sample[:512]
-				}
-				slog.Info("first bytes of config", "path", used, "sample", string(sample))
-			} else {
-				slog.Error("could not read used config file", "path", used, "err", rerr)
-			}
-		}
-		// Also dump candidate files if present
-		for _, p := range candidateFiles {
-			if p == "" {
-				continue
-			}
-			if fi, err := os.Stat(p); err == nil {
-				if fi.Size() > 0 {
-					if data, rerr := os.ReadFile(p); rerr == nil {
-						sample := data
-						if len(sample) > 256 {
-							sample = sample[:256]
-						}
-						slog.Info("first bytes of candidate", "path", p, "sample", string(sample))
-					} else {
-						slog.Error("could not read candidate", "path", p, "err", rerr)
-					}
-				} else {
-					slog.Info("candidate is empty", "path", p)
-				}
-			} else {
-				slog.Info("candidate not present", "path", p)
-			}
-		}
+		slog.Error("failed to decode configuration")
 		return c, err
 	}
 
@@ -227,14 +201,15 @@ func mergeLegacyConfig(v *viper.Viper) {
 	legacyConfigFile := ".keymaster.yaml"
 	if _, err := os.Stat(legacyConfigFile); err == nil {
 		// File exists, let's try to merge it.
+		previousConfigFile := v.ConfigFileUsed()
 		v.SetConfigFile(legacyConfigFile)
 		if err := v.MergeInConfig(); err != nil {
-			slog.Error("error merging legacy config", "path", legacyConfigFile, "err", err)
+			slog.Error("error merging legacy config", "error_category", errcat.Of(err))
 		} else {
-			slog.Info("using config", "path", legacyConfigFile)
+			slog.Info("using legacy config")
 		}
 		// Reset the config file path to avoid side effects.
-		v.SetConfigFile("")
+		v.SetConfigFile(previousConfigFile)
 	}
 }
 

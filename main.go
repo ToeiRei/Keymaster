@@ -14,7 +14,6 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"os"
 
 	"github.com/toeirei/keymaster/v2/ui/cli"
@@ -31,8 +30,8 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Keymaster version: %s\n", version)
 	}
 
+	// cobra has already printed the error.
 	if err := cli.Execute(); err != nil {
-		log.Printf("Keymaster CLI error: %v", err)
 		os.Exit(1)
 	}
 }

@@ -13,7 +13,7 @@ import (
 
 // TestRun verifies the shared-client probe's active and total account output.
 func TestRun(t *testing.T) {
-	// Capture stderr (charm log writes to stderr)
+	// Capture stdout (the report) and stderr
 	oldOut := os.Stdout
 	oldErr := os.Stderr
 	r, w, err := os.Pipe()

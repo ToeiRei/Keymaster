@@ -6,7 +6,6 @@ package bunrewrite
 
 import (
 	"context"
-	"log"
 	"strconv"
 	"sync"
 	"testing"
@@ -45,7 +44,7 @@ func (s *statements) take() []string {
 func newSeededClient(t *testing.T, accounts, keys int) (*Client, *statements) {
 	t.Helper()
 	ctx := context.Background()
-	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.seeded")
+	c, err := NewDefaultBunClient("test.keymaster.seeded")
 	if err != nil {
 		t.Fatal(err)
 	}
