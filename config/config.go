@@ -28,6 +28,7 @@ type Config struct {
 	Theme                string         `mapstructure:"theme" yaml:"theme,omitempty"`
 	DashboardAuditFilter string         `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 }
+
 // ConfigLogging is the logging section of the configuration.
 type ConfigLogging struct {
 	// Path is the log file: nil for the default location, which the
