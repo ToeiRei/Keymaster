@@ -61,6 +61,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   The key is still stored.
 - The TUI header shows the version: the release tag, or the short commit
   for other builds (with `*` if the working tree was modified).
+- The TUI's help menu links to the documentation and the FAQ, and drafts a
+  feature request next to the bug report. Links open in your browser, or you
+  can copy them or scan them as a QR code.
 
 ### Changed
 

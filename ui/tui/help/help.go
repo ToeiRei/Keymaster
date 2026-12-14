@@ -3,7 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package help is the help popup: a list of help actions, posing as a menu,
-// such as the database page and issue reports.
+// such as the documentation, issue reports and the database page.
 package help
 
 import (
@@ -33,8 +33,19 @@ type entry struct {
 	do    func(c *kit.Ctx, env Env) tea.Cmd
 }
 
+// Pages the help menu links to.
+const (
+	DocumentationURL = "https://github.com/ToeiRei/Keymaster/blob/main/DOCUMENTATION.md"
+	FAQURL           = "https://github.com/ToeiRei/Keymaster/blob/main/FAQ.md"
+)
+
 func Open(c *kit.Ctx, env Env) kit.LayerID {
-	entries := []entry{{i18n.Text("report.bug"), reportBug}}
+	entries := []entry{
+		{i18n.Text("help.docs"), openPage(DocumentationURL, "help.docs")},
+		{i18n.Text("help.faq"), openPage(FAQURL, "help.faq")},
+		{i18n.Text("report.bug"), reportIssue("bug")},
+		{i18n.Text("report.feature"), reportIssue("feature")},
+	}
 	if env.ShowDatabase != nil {
 		entries = append(entries, entry{i18n.Text("help.database"), func(c *kit.Ctx, env Env) tea.Cmd { return env.ShowDatabase(c) }})
 	}
@@ -42,12 +53,23 @@ func Open(c *kit.Ctx, env Env) kit.LayerID {
 		Open(c, func(e entry) tea.Cmd { return e.do(c, env) })
 }
 
-func reportBug(c *kit.Ctx, env Env) tea.Cmd {
-	url, err := issuereport.URL("bug", env.Version, runtime.GOOS+"/"+runtime.GOARCH, env.Database)
-	if err != nil {
-		message.Open(c, message.Error, i18n.Text("report.failed", err), nil)
+// openPage shows the page at url, titled by the message id title.
+func openPage(url, title string) func(c *kit.Ctx, env Env) tea.Cmd {
+	return func(c *kit.Ctx, env Env) tea.Cmd {
+		c.Open(newLink(url, pageTexts(title), env))
 		return nil
 	}
-	OpenReport(c, url, env)
-	return nil
+}
+
+// reportIssue shows a draft for an issue of kind, see [issuereport.URL].
+func reportIssue(kind string) func(c *kit.Ctx, env Env) tea.Cmd {
+	return func(c *kit.Ctx, env Env) tea.Cmd {
+		url, err := issuereport.URL(kind, env.Version, runtime.GOOS+"/"+runtime.GOARCH, env.Database)
+		if err != nil {
+			message.Open(c, message.Error, i18n.Text("report.failed", err), nil)
+			return nil
+		}
+		OpenReport(c, url, env)
+		return nil
+	}
 }

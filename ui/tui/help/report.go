@@ -37,11 +37,22 @@ type (
 	copied struct{ err error }
 )
 
-// Report shows an issue link after trying to open it in the browser. The QR
-// code button shows the full link as QR code; it is enabled while the window
-// has room for it.
+// linkTexts are the message ids a [Report] words its link with.
+type linkTexts struct{ title, opening, opened, manual string }
+
+var issueTexts = linkTexts{"report.title", "report.opening", "report.opened", "report.manual"}
+
+// pageTexts words a link to a page, titled by the message id title.
+func pageTexts(title string) linkTexts {
+	return linkTexts{title, "help.page_opening", "help.page_opened", "help.page_manual"}
+}
+
+// Report shows a link, such as an issue draft, after trying to open it in the
+// browser. The QR code button shows the full link as QR code; it is enabled
+// while the window has room for it.
 type Report struct {
 	url     string
+	texts   linkTexts
 	env     Env
 	code    qr.Code
 	hasCode bool
@@ -84,8 +95,12 @@ func (r *Report) room(c *kit.Ctx) bool { return r.fits(c.App().PopupSize(true)) 
 // syncQRButton enables the QR code button while there is room.
 func (r *Report) syncQRButton(c *kit.Ctx) { r.buttons.Items[qrButton].Disabled = !r.room(c) }
 
-func NewReport(url string, env Env) *Report {
-	r := &Report{url: url, env: env, status: i18n.Text("report.opening")}
+// NewReport shows the issue draft at url.
+func NewReport(url string, env Env) *Report { return newLink(url, issueTexts, env) }
+
+// newLink shows url, worded by texts.
+func newLink(url string, texts linkTexts, env Env) *Report {
+	r := &Report{url: url, texts: texts, env: env, status: i18n.Text(texts.opening)}
 	r.code, r.hasCode = encode(url)
 	r.buttons = widget.NewButtons(
 		widget.Button{
@@ -115,7 +130,7 @@ func encode(url string) (qr.Code, bool) {
 	return code, err == nil
 }
 
-func (r *Report) Title() string { return i18n.T("report.title") }
+func (r *Report) Title() string { return i18n.T(r.texts.title) }
 
 func (r *Report) Mount(c *kit.Ctx) tea.Cmd {
 	r.self = c
@@ -136,7 +151,7 @@ func (r *Report) copy(*kit.Ctx) tea.Cmd {
 func (r *Report) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case opened:
-		r.status = i18n.Text("report.opened")
+		r.status = i18n.Text(r.texts.opened)
 		if msg.err != nil {
 			r.status = i18n.Text("report.browser_failed", msg.err)
 		}
@@ -159,7 +174,7 @@ func (r *Report) text(c *kit.Ctx, w int) string {
 	return lipgloss.JoinVertical(lipgloss.Left,
 		para.Inherit(st.Text).Render(r.status.String()),
 		"",
-		para.Inherit(st.Muted).Render(i18n.T("report.manual")),
+		para.Inherit(st.Muted).Render(i18n.T(r.texts.manual)),
 		"",
 		st.Info.Render(ansi.Hardwrap(r.url, w, false)),
 	)
@@ -199,7 +214,7 @@ func (r *Report) textHeight(w int) int {
 		return 0
 	}
 	wrap := func(s string) int { return lipgloss.Height(lipgloss.NewStyle().Width(w).Render(s)) }
-	return wrap(r.status.String()) + 1 + wrap(i18n.T("report.manual")) + 1 + (ansi.StringWidth(r.url)+w-1)/w
+	return wrap(r.status.String()) + 1 + wrap(i18n.T(r.texts.manual)) + 1 + (ansi.StringWidth(r.url)+w-1)/w
 }
 
 func (r *Report) Render(c *kit.Ctx, w, h int) string {

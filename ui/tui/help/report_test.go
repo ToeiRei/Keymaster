@@ -45,9 +45,46 @@ func reportAt(t *testing.T, w, h int, openErr error) (*kittest.Harness, *recorde
 	if hn.App.Title() != i18n.T("menu.help") {
 		t.Fatalf("help not open: %q", hn.App.Title())
 	}
+	hn.Press("down")
+	hn.Press("down")
 	hn.Press("enter") // report a bug
 	hn.Settle()
 	return hn, rec
+}
+
+// TestHelpLinks opens every other entry of the menu: each opens its link and
+// says what it opened.
+func TestHelpLinks(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		downs        int
+		url, title   string
+		status, deny string
+	}{
+		{"documentation", 0, DocumentationURL, "help.docs", "page was opened", "draft"},
+		{"faq", 1, FAQURL, "help.faq", "page was opened", "draft"},
+		{"feature", 3, "template=feature_request.md", "report.title", "issue draft was opened", "\x00"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			i18n.SetLang("en")
+			rec := &recorder{}
+			h := kittest.New(t, &opener{rec.env(nil)})
+			h.Send(tea.WindowSizeMsg{Width: 80, Height: 24})
+			h.Press("h")
+			for range tc.downs {
+				h.Press("down")
+			}
+			h.Press("enter")
+			h.Settle()
+			if len(rec.opened) != 1 || !strings.Contains(rec.opened[0], tc.url) {
+				t.Fatalf("opened: %q, want %q", rec.opened, tc.url)
+			}
+			s := ansi.Strip(h.View())
+			if h.App.Title() != i18n.T(tc.title) || !strings.Contains(s, tc.status) || strings.Contains(s, tc.deny) {
+				t.Fatalf("title %q or status wrong:\n%s", h.App.Title(), s)
+			}
+		})
+	}
 }
 
 func TestReportOpensBrowserAndCopies(t *testing.T) {
