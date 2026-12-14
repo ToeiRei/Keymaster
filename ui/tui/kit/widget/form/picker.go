@@ -52,7 +52,7 @@ func (p *Picker[T]) Reset()          { var zero T; p.value = zero }
 func (p *Picker[T]) Focusable() bool { return !p.Disabled }
 
 func (p *Picker[T]) NaturalWidth() int {
-	return max(p.LabelWidth(), ansi.StringWidth(p.text())+4)
+	return max(p.TextWidth(), ansi.StringWidth(p.text())+4)
 }
 
 // text is the formatted value; without format it uses fmt.Sprint.
@@ -80,11 +80,7 @@ func (p *Picker[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 }
 
 func (p *Picker[T]) Render(c *kit.Ctx, w, h int) string {
-	st := c.Theme()
-	brackets, text := st.Muted, st.Muted
-	if c.Focused() {
-		brackets, text = st.SelectedParent, st.Text.Bold(true)
-	}
+	l := LookOf(c)
 	value := ansi.Truncate(p.text(), max(0, w-4), "…")
-	return p.Frame(c, w, brackets.Render("[ ")+text.Render(value)+brackets.Render(" ]"))
+	return p.Frame(c, w, l.Decor.Render("[ ")+l.ValueOr(empty(p)).Render(value)+l.Decor.Render(" ]"))
 }

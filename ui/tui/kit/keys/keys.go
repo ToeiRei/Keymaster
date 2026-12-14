@@ -45,7 +45,7 @@ func Open() key.Binding { return bind("enter", "keys.open", "enter") }
 func LineUp() key.Binding       { return bind("↑/k", "keys.up", "up", "k") }
 func LineDown() key.Binding     { return bind("↓/j", "keys.down", "down", "j") }
 func PageUp() key.Binding       { return bind("b/pgup", "keys.page_up", "b", "pgup") }
-func PageDown() key.Binding     { return bind("f/pgdn", "keys.page_down", "f", "pgdown", "space") }
+func PageDown() key.Binding     { return bind("f/pgdn", "keys.page_down", "f", "pgdown") }
 func HalfPageUp() key.Binding   { return bind("u", "keys.half_page_up", "u", "ctrl+u") }
 func HalfPageDown() key.Binding { return bind("d", "keys.half_page_down", "d", "ctrl+d") }
 func GotoTop() key.Binding      { return bind("g/home", "keys.goto_start", "home", "g") }
@@ -53,6 +53,7 @@ func GotoBottom() key.Binding   { return bind("G/end", "keys.goto_end", "end", "
 
 func Submit() key.Binding      { return bind("enter", "keys.submit", "enter") }
 func Select() key.Binding      { return bind("enter", "keys.select", "enter") }
+func Details() key.Binding     { return bind("enter", "keys.details", "enter") }
 func Toggle() key.Binding      { return bind("space", "keys.toggle", "space") }
 func ToggleEnter() key.Binding { return bind("space", "keys.toggle", "space", "enter") }
 func SelectAll() key.Binding   { return bind("ctrl+a", "keys.select_all", "ctrl+a") }
@@ -72,6 +73,7 @@ func Reload() key.Binding      { return bind("r", "keys.reload", "r") }
 func ForceQuit() key.Binding   { return bind("ctrl+c", "keys.quit", "ctrl+c") }
 func Search() key.Binding      { return bind("/", "keys.search", "/") }
 func Options() key.Binding     { return bind("o", "keys.options", "o") }
+func Menu() key.Binding        { return bind("m", "keys.menu", "m") }
 func Back() key.Binding        { return bind("esc", "keys.back", "esc") }
 func Remove() key.Binding      { return bind("del", "keys.remove", "delete", "backspace") }
 func EnterEdit() key.Binding   { return bind("enter", "keys.edit", "enter") }

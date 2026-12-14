@@ -127,3 +127,22 @@ func TestSelectMouseAndSideKeys(t *testing.T) {
 		t.Fatalf("a click should open the popup: %+v", got)
 	}
 }
+
+// Side by side options that do not fit wrap, and clicks find them there.
+func TestRadioWraps(t *testing.T) {
+	type pick struct {
+		Action string `form:"action"`
+	}
+	f := form.New[pick](form.NewRadio("action", i18n.RawText("Action"), []string{"back up", "restore", "migrate"}, nil))
+	h := kittest.New(t, f)
+	h.Send(tea.WindowSizeMsg{Width: 24, Height: 10})
+	h.Settle()
+	lines := strings.Split(ansi.Strip(h.View()), "\n")
+	if !strings.Contains(lines[1], "back up") || !strings.Contains(lines[2], "( ) migrate") {
+		t.Fatalf("options should wrap:\n%s", strings.Join(lines, "\n"))
+	}
+	h.Click(2, 2)
+	if got, _ := f.Get(); got.Action != "migrate" {
+		t.Fatalf("click on the second line picked %q", got.Action)
+	}
+}

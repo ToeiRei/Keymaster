@@ -151,11 +151,11 @@ f.Disabled = true                                // the whole form
 ```
 
 - A **disabled element** is skipped by `tab`, the arrows and clicks, takes
-  no keys and is drawn muted. A disabled button's global keys do nothing.
+  no keys and is drawn dimmed. A disabled button's global keys do nothing.
   If the focused element gets disabled, `tab` moves on from it.
 - A **disabled form** takes no input at all: no element keys, no `tab`, no
   global button keys, no clicks. Its keys disappear from the help, and the
-  keys of the page around it keep working. Every element is drawn muted.
+  keys of the page around it keep working. Every element is drawn dimmed.
 - Values of disabled elements **stay in `Get()`** and `Changed()`, so a
   field locked while editing (an id, say) still reaches `OnSubmit`.
 
@@ -361,7 +361,10 @@ and `Disable` are listed below the table.
 | `Button`                    | `Disable`                                          |
 
 All labels and texts are `fmt.Stringer`, resolved at render time. Labels of
-inputs are drawn above them, muted, and in the accent color while focused.
+inputs are drawn above them in bold, and in the accent color while focused.
+Every element takes its styles from `form.LookOf(c)`: values stay in the
+text color whether focused or not, placeholders and decoration are muted,
+and only disabled elements are dimmed.
 Clicking an element focuses it. Clicking a button presses it, a checkbox
 toggles, and a picker opens.
 
@@ -478,7 +481,8 @@ form.NewCheckGroup("days", i18n.Text("form.days"), weekdays, nil).Vertical(),
 ```
 
 - `Radio` shows all options as `(•) a  ( ) b` and selects with the arrows
-  along it; `Vertical()` puts one option per line. Nothing is selected until
+  along it; side by side they wrap where the width runs out, `Vertical()`
+  puts one option per line. Nothing is selected until
   the user picks one, so `Required` works.
 - `Choice` shows only the selected option as `◂ a ▸`, or its placeholder.
   `←`/`→` cycle through the options, wrapping around.

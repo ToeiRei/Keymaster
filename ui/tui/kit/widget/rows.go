@@ -154,6 +154,8 @@ type rows[E any, T any] struct {
 	multi      bool
 	id         func(T) string
 	onActivate func(c *kit.Ctx, items []T) tea.Cmd
+	activate   *key.Binding
+	onCheck    func()
 	scrolling  Scroll
 	// sorter orders the items within each group; nil keeps their order
 	sorter func(a, b T) int
@@ -176,10 +178,15 @@ type rows[E any, T any] struct {
 }
 
 // SetItems replaces the items. Checked state and the cursor item are kept
-// through ID; without it the checks are cleared.
+// through ID; without it the checks are cleared. A drag goes on as long as
+// the items are the same ones in the same order.
 func (r *rows[E, T]) SetItems(items []T) {
 	keep := r.checkedIDs()
 	cur, had := r.rowKey(r.cursor)
+	drag := r.drag
+	if r.id == nil || !slices.EqualFunc(r.items, items, func(a, b T) bool { return r.id(a) == r.id(b) }) {
+		drag = nil
+	}
 
 	r.items = items
 	r.rebuild()
@@ -197,7 +204,7 @@ func (r *rows[E, T]) SetItems(items []T) {
 		}
 	}
 	r.move(r.cursor)
-	r.drag = nil
+	r.drag = drag
 }
 
 // Multi shows checkboxes; enter then activates the checked items.
@@ -214,6 +221,20 @@ func (r *rows[E, T]) ID(fn func(T) string) *E { r.id = fn; return r.self }
 func (r *rows[E, T]) OnActivate(fn func(c *kit.Ctx, items []T) tea.Cmd) *E {
 	r.onActivate = fn
 	return r.self
+}
+
+// ActivateKey names what enter does in the help; the default is select.
+func (r *rows[E, T]) ActivateKey(k key.Binding) *E { r.activate = &k; return r.self }
+
+// OnCheck runs after the user changed checks: space, ctrl+a, a click or a
+// drag. Checks set by the program do not call it.
+func (r *rows[E, T]) OnCheck(fn func()) *E { r.onCheck = fn; return r.self }
+
+// userChecked reports a change of checks made by the user.
+func (r *rows[E, T]) userChecked() {
+	if r.onCheck != nil {
+		r.onCheck()
+	}
 }
 
 // Scroll sets where the cursor stays when not all rows fit (default
@@ -623,8 +644,8 @@ func (r *rows[E, T]) bindings(*kit.Ctx) []kit.Binding {
 	}
 	if r.multi {
 		bs = append(bs,
-			kit.Binding{Key: keys.Toggle(), Do: act(func() { r.toggle(r.cursor) })},
-			kit.Binding{Key: keys.SelectAll(), Do: act(r.toggleAll)},
+			kit.Binding{Key: keys.Toggle(), Do: act(func() { r.toggle(r.cursor); r.userChecked() })},
+			kit.Binding{Key: keys.SelectAll(), Do: act(func() { r.toggleAll(); r.userChecked() })},
 		)
 	}
 	w, ok := r.at(r.cursor)
@@ -640,7 +661,11 @@ func (r *rows[E, T]) bindings(*kit.Ctx) []kit.Binding {
 		enter := key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", desc))
 		bs = append(bs, kit.Binding{Key: enter, Do: r.pickCursor})
 	case ok && r.onActivate != nil:
-		bs = append(bs, kit.Binding{Key: keys.Select(), Do: r.pickCursor})
+		k := keys.Select()
+		if r.activate != nil {
+			k = *r.activate
+		}
+		bs = append(bs, kit.Binding{Key: k, Do: r.pickCursor})
 	}
 	if ok && len(r.groups) > 0 {
 		if collapsed {
@@ -775,6 +800,7 @@ func (r *rows[E, T]) click(c *kit.Ctx, ev kit.MouseEvent, top int) (bool, tea.Cm
 	case r.multi && ev.X < 3:
 		base := slices.Clone(r.checked)
 		r.drag = &drag{k, k, base, r.toggle(k)}
+		r.userChecked()
 	case w.group() && ev.X >= lead && ev.X <= lead+2:
 		r.flipCollapsed(w)
 	default:
@@ -805,6 +831,7 @@ func (r *rows[E, T]) dragTo(k int) {
 	r.dragRange(d.last, func(i int) { r.set(i, d.base[i]) })
 	d.last = k
 	r.dragRange(k, func(i int) { r.set(i, d.on) })
+	r.userChecked()
 }
 
 // dragRange calls f for the items of the rows from the drag start to k.

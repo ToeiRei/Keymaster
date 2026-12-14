@@ -13,6 +13,20 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   after a week; where it goes and how long it is kept can be changed in
   `keymaster.yaml`. A problem with the log never stops Keymaster from working.
   Use `-v` (up to `-vvv`) to see more on the terminal.
+- The TUI header shows the version: the release tag, or the short commit
+  for other builds (with `*` if the working tree was modified).
+- **Action menu** for accounts and public keys: `m` opens a numbered list
+  of what fits the selection; a digit picks an entry. Several accounts can be
+  checked to deploy, verify, activate or deactivate them together, or to
+  rotate their system key (with a choice of the new key type). Transfer moved
+  from `t` into this menu. Public keys can be made global or not, and their linked
+  accounts deployed or verified.
+- Deleting several accounts at once removes Keymaster from each host; for
+  hosts that could not be cleaned up you can delete the accounts anyway.
+- Backups can include the audit log (`backup --audit`), limited to the last
+  days (`--audit-days`) or the newest entries (`--audit-max`) to keep the file
+  small. `migrate` copies the audit log too; a full restore brings back the
+  audit log of the backup.
 
 ### Fixed
 
@@ -20,6 +34,22 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   The help text still appears for a mistyped flag or argument.
 
 ### Changed
+
+- **New TUI:** `keymaster` opens a redesigned interface: a menu beside the
+  current page, a dashboard with recent activity, searchable and filterable
+  lists, forms that ask before discarding changes, mouse support, and
+  selectable color themes.
+- Forms no longer look disabled while waiting for input: fields keep their
+  normal colors when not focused, and only disabled fields are dimmed.
+- **Links** are edited from the public key and account forms: the field opens
+  a list of every account or key that can be linked. Tick a box (`space` or a
+  click) to link it, `enter` sets the expiry. The separate link pages (`l` on
+  public keys, `p` on accounts) are gone.
+- Deploy and verify show progress in a scrolling list, grouped into accounts
+  that had pending changes and accounts that were up to date. `enter` on a
+  failed account shows the full error.
+- The audit entry popup lays its details out as aligned tables under the
+  headings Subject, Outcome and Details instead of one long line.
 
 ## [2.0.1] - 2026-12-12
 

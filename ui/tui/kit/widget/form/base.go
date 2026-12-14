@@ -174,9 +174,14 @@ func (b *baseState) labelText() string {
 	return l
 }
 
-// LabelWidth is the width the label needs, " *" included; use it in
-// NaturalWidth.
-func (b *baseState) LabelWidth() int { return ansi.StringWidth(b.labelText()) }
+// hintWidth caps how wide a hint makes its element; longer hints wrap.
+const hintWidth = 48
+
+// TextWidth is the width label and hint need, the label's " *" included;
+// use it in NaturalWidth.
+func (b *baseState) TextWidth() int {
+	return max(ansi.StringWidth(b.labelText()), min(ansi.StringWidth(str(b.hint)), hintWidth))
+}
 
 // Top is the line the body starts on, below the label; mouse handlers
 // subtract it from the event's Y.
@@ -211,7 +216,7 @@ func (b *baseState) below(c *kit.Ctx, w int, body string) string {
 	case b.err != nil:
 		line = st.Error.Width(w).Render(b.err.Error())
 	case str(b.hint) != "":
-		line = st.Muted.Width(w).Render(str(b.hint))
+		line = st.Muted.Italic(true).Width(w).Render(str(b.hint))
 	default:
 		return body
 	}

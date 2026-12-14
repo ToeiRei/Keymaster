@@ -30,7 +30,7 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
     system key on deployment, when supported by the SSH server.
 - **Database Portability:** `backup` accounts, keys and assignments to compressed
     JSON, `restore` them, or `migrate` them from SQLite to PostgreSQL/MySQL.
-    The audit log is not included.
+    The audit log can be included, trimmed by age or count.
 - **Robust Operations:**
   - **Key Rotation:** `rotate-key` installs and tests a new per-account key
       before removing the old one.
@@ -146,7 +146,7 @@ Keymaster is an open-source project, and contributions are always welcome! Wheth
 
 We are particularly looking for help with **translations**. If you speak a language other than English, you can easily contribute through our [Weblate project](https://weblate.stargazer.at/engage/keymaster/).
 
-Use **Report an issue** in the TUI to prepare a bug report or feature request.
+Use **Help → Report a bug** in the TUI to prepare a bug report.
 Review the draft for sensitive information before submitting it on GitHub.
 For vulnerabilities, follow the private reporting process in [SECURITY.md](SECURITY.md).
 

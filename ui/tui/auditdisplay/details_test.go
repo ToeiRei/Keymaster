@@ -4,6 +4,7 @@
 package auditdisplay
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -141,5 +142,23 @@ func TestVerifyDetailsUsesDescriptionWithoutDuplicatingConnection(t *testing.T) 
 	want := `account="Alex Server (Sargnagel/ACX) (current)" result=success keyCount=6 connection=root@192.0.2.1:22 connector=ssh`
 	if got := f.Details(entry); got != want {
 		t.Fatalf("Details() = %q, want %q", got, want)
+	}
+}
+
+func TestSectionsGroupDetails(t *testing.T) {
+	f := New([]client.Account{{Id: 4, Username: "root", Host: "host.example", Port: 2222}}, nil)
+	s := f.Sections(client.AuditLog{Action: "account.update", Details: client.AuditLogDetails{
+		{"connector", "ssh"}, {"data", "{}"}, {"result", "success"}, {"accountId", "4"},
+	}})
+	want := Sections{
+		[]client.AuditLogDetail{{"account", "root@host.example:2222 (current)"}},
+		[]client.AuditLogDetail{{"result", "success"}},
+		[]client.AuditLogDetail{{"connector", "ssh"}, {"data", "{}"}},
+	}
+	if !reflect.DeepEqual(s, want) {
+		t.Fatalf("sections %+v, want %+v", s, want)
+	}
+	if got := f.Details(client.AuditLog{Action: "account.update", Details: client.AuditLogDetails{{"result", "success"}, {"accountId", "4"}}}); !strings.HasPrefix(got, "account=") {
+		t.Fatalf("details start with the subject: %q", got)
 	}
 }

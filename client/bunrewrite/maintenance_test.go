@@ -86,7 +86,7 @@ func TestExportImport(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := src.ExportData(ctx, &buf); err != nil {
+	if err := src.ExportData(ctx, &buf, client.ExportOptions{}); err != nil {
 		t.Fatalf("ExportData: %v", err)
 	}
 	snapshot := buf.String()
@@ -179,7 +179,7 @@ func TestBackupMigrationCompatibility(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	var buf bytes.Buffer
-	if err := c.ExportData(ctx, &buf); err != nil {
+	if err := c.ExportData(ctx, &buf, client.ExportOptions{}); err != nil {
 		t.Fatalf("ExportData: %v", err)
 	}
 	var exported snapshot
@@ -243,7 +243,7 @@ func TestBackupRejectsChangedLiveDatabase(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	var valid bytes.Buffer
-	if err := c.ExportData(ctx, &valid); err != nil {
+	if err := c.ExportData(ctx, &valid, client.ExportOptions{}); err != nil {
 		t.Fatalf("ExportData: %v", err)
 	}
 	if _, err := c.bun.NewInsert().Model(&migrate.Migration{Name: "99999999999999", GroupID: 1}).
@@ -252,7 +252,7 @@ func TestBackupRejectsChangedLiveDatabase(t *testing.T) {
 	}
 	var output bytes.Buffer
 	for name, operation := range map[string]func() error{
-		"export":  func() error { return c.ExportData(ctx, &output) },
+		"export":  func() error { return c.ExportData(ctx, &output, client.ExportOptions{}) },
 		"restore": func() error { return c.ImportData(ctx, bytes.NewReader(valid.Bytes()), true) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -453,7 +453,7 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 		t.Fatalf("CreateLink: %v", err)
 	}
 	var buf bytes.Buffer
-	if err := src.ExportData(ctx, &buf); err != nil {
+	if err := src.ExportData(ctx, &buf, client.ExportOptions{}); err != nil {
 		t.Fatalf("ExportData: %v", err)
 	}
 
@@ -502,5 +502,100 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 				t.Fatalf("linked key = %+v, want %s under %q", linked[0], snapshotKey, tc.wantComment)
 			}
 		})
+	}
+}
+
+func TestExportAuditTrimmedAndRestored(t *testing.T) {
+	ctx := context.Background()
+	open := func(name string) *Client {
+		c, err := NewDefaultBunClient(name)
+		if err != nil {
+			t.Fatalf("NewDefaultBunClient: %v", err)
+		}
+		t.Cleanup(func() { _ = c.Close(ctx) })
+		return c
+	}
+	src := open("test.keymaster.export_audit")
+	for _, host := range []string{"a", "b", "c"} {
+		if _, err := src.CreateAccount(ctx, "root", host+".example.com", 22, "", "mock", map[string]string{"succeed": "true"}); err != nil {
+			t.Fatalf("CreateAccount: %v", err)
+		}
+	}
+	all, err := src.ListAuditLogs(ctx, 0, 0)
+	if err != nil || len(all) < 3 {
+		t.Fatalf("audit %v err=%v", all, err)
+	}
+	export := func(opts client.ExportOptions) (snapshot, []byte) {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := src.ExportData(ctx, &buf, opts); err != nil {
+			t.Fatalf("ExportData: %v", err)
+		}
+		var snap snapshot
+		if err := json.Unmarshal(buf.Bytes(), &snap); err != nil {
+			t.Fatal(err)
+		}
+		return snap, buf.Bytes()
+	}
+
+	if snap, _ := export(client.ExportOptions{}); snap.Audit || len(snap.AuditLogs) != 0 || snap.Version != 2 {
+		t.Fatalf("without audit: version %d, %d entries", snap.Version, len(snap.AuditLogs))
+	}
+	snap, trimmed := export(client.ExportOptions{Audit: true, AuditMax: 2})
+	if snap.Version != snapshotVersion {
+		t.Fatalf("with audit: version %d", snap.Version)
+	}
+	if len(snap.AuditLogs) != 2 || snap.AuditLogs[0].ID != int(all[1].Id) || snap.AuditLogs[1].ID != int(all[0].Id) {
+		t.Fatalf("want the newest two, oldest first: %+v", snap.AuditLogs)
+	}
+	if snap, _ := export(client.ExportOptions{Audit: true, AuditSince: time.Now().Add(time.Hour)}); !snap.Audit || len(snap.AuditLogs) != 0 {
+		t.Fatalf("since the future: %d entries, audit %v", len(snap.AuditLogs), snap.Audit)
+	}
+
+	dst := open("test.keymaster.import_audit")
+	if _, err := dst.CreateAccount(ctx, "root", "own.example.com", 22, "", "mock", map[string]string{"succeed": "true"}); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	ids := func() []client.AuditLogId {
+		logs, err := dst.ListAuditLogs(ctx, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []client.AuditLogId
+		for _, l := range logs {
+			out = append(out, l.Id)
+		}
+		return out
+	}
+	before := ids()
+	if err := dst.ImportData(ctx, bytes.NewReader(trimmed), false); err != nil {
+		t.Fatalf("merge: %v", err)
+	}
+	if got := ids(); !slices.Equal(got, before) {
+		t.Fatalf("merge must keep the audit log: %v, had %v", got, before)
+	}
+	if err := dst.ImportData(ctx, bytes.NewReader(trimmed), true); err != nil {
+		t.Fatalf("full: %v", err)
+	}
+	if got := ids(); !slices.Equal(got, []client.AuditLogId{all[0].Id, all[1].Id}) {
+		t.Fatalf("full restore should replace the audit log: %v", got)
+	}
+	_, plain := export(client.ExportOptions{})
+	if err := dst.ImportData(ctx, bytes.NewReader(plain), true); err != nil {
+		t.Fatalf("full without audit: %v", err)
+	}
+	if got := ids(); len(got) != 2 {
+		t.Fatalf("a snapshot without audit log must keep it: %v", got)
+	}
+
+	// version 2 snapshots, written before the audit log was part of it
+	var v2 map[string]json.RawMessage
+	if err := json.Unmarshal(plain, &v2); err != nil {
+		t.Fatal(err)
+	}
+	v2["version"] = json.RawMessage("2")
+	old, _ := json.Marshal(v2)
+	if err := dst.ImportData(ctx, bytes.NewReader(old), true); err != nil {
+		t.Fatalf("version 2: %v", err)
 	}
 }

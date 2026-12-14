@@ -59,11 +59,7 @@ func labelView(c *kit.Ctx, label string, w int) string {
 	if label == "" {
 		return ""
 	}
-	style := c.Theme().Muted
-	if c.Focused() {
-		style = c.Theme().SelectedParent.Bold(true)
-	}
-	return style.Render(ansi.Truncate(label, w, "…"))
+	return LookOf(c).Label.Render(ansi.Truncate(label, w, "…"))
 }
 
 // keyMapBindings lists the key.Binding fields of a bubbles key map.
@@ -134,10 +130,11 @@ func inputEdges(in textinput.Model) (atStart, atEnd bool) {
 	return in.Position() == 0, in.Position() >= len([]rune(in.Value()))
 }
 
-func inputStyles(st *theme.Styles) textinput.Styles {
+func inputStyles(st *theme.Styles, disabled bool) textinput.Styles {
 	s := textinput.DefaultStyles(true)
-	s.Focused = textinput.StyleState{Text: st.Text, Placeholder: st.Muted, Suggestion: st.Muted, Prompt: st.SelectedParent}
-	s.Blurred = textinput.StyleState{Text: st.Muted, Placeholder: st.Muted, Suggestion: st.Muted, Prompt: st.Muted}
+	f, b := lookFor(st, false, true), lookFor(st, disabled, false)
+	s.Focused = textinput.StyleState{Text: f.Value, Placeholder: f.Placeholder, Suggestion: f.Placeholder, Prompt: f.Decor}
+	s.Blurred = textinput.StyleState{Text: b.Value, Placeholder: b.Placeholder, Suggestion: b.Placeholder, Prompt: b.Decor}
 	s.Cursor.Color = st.SelectedParent.GetForeground()
 	s.Cursor.Blink = false
 	return s

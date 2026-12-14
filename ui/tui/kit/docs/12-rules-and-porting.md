@@ -1,7 +1,7 @@
-# 12. Rules, pitfalls and porting
+# 12. Rules, pitfalls and building blocks
 
-A checklist to keep at hand while writing components, plus the mapping from
-the old `ui/tui` (v1) to kit.
+A checklist to keep at hand while writing components, plus notes on the
+bigger building blocks.
 
 ## Rules
 
@@ -83,46 +83,13 @@ the old `ui/tui` (v1) to kit.
 | A test is flaky after `Settle`                 | async work still runs after `Quiet`; gate it with a channel                                                     |
 | Half-page keys conflict with "duplicate" (`d`) | the table leaves half-page keys out on purpose                                                                  |
 
-## Porting from `ui/tui` (v1)
-
-| v1                                           | kit                                                                  |
-| -------------------------------------------- | -------------------------------------------------------------------- |
-| `util.Model`, `*util.Model`, `BorrowModel*`  | a pointer component with typed fields                                |
-| `Init()`                                     | `Mount(c)`                                                           |
-| `Update(msg)` with `focused` guards          | `Bindings`/`KeyEater` for input, `Handle` for the rest               |
-| `Focus(parentKeyMap)` + `AnnounceKeyMapCmd`  | `Bindings(c)`; parents just declare their own                        |
-| `windowtitle.Announce/Denounce`              | `Title()`                                                            |
-| `util.Size` + `WindowSizeMsg`                | `Render(c, w, h)`, `c.Size()`                                        |
-| `stack.New(...)`, `SizeConfig`               | `layout.NewStack`, `Fixed`/`Flex`/`Fit`/`Func`                       |
-| `router.New`, `Controll`, `InitMsg`          | `layout.Router`, `kit.Nearest[*layout.Router](c)`                    |
-| `popup.Open/OpenWithCallback/Close`          | `c.Open`, `kit.OpenFor` + `c.Resolve`, `c.Close`                     |
-| `progresspopup.Open` + `ProgressChan`        | `progress.New(...).Open(c, onDone)` with `Report`                    |
-| `messagepopup`, `choicepopup`, `selectpopup` | `message`, `choice`, `choose` (in `kit/widget/popup`)                |
-| v1 form helpers (`ui/tui/helpers/form`)      | `kit/widget/form`: `form.New[T](parts...)`, `form.Do(form.Submit)`   |
-| create interceptors filling a form           | `form.SetValues(c, values)` from a popup inside the form             |
-| `ReloadOnNextFocus`                          | reload in the result callback, or `c.Emit` an event                  |
-| hard-coded `lipgloss.Color`                  | `c.Theme()` styles and palette                                       |
-
-Porting a view, step by step:
-
-1. Turn the model into a pointer struct and keep child components in fields.
-2. Move `Init` work to `Mount` and run loads with `c.Go`.
-3. Split `Update`: keys into `Bindings` (and `HandleKey` for text), messages
-   into `Handle`. Drop every `focused` guard, because only the focus path gets
-   keys anyway.
-4. Replace announcements with `Bindings` and `Title`.
-5. Replace popups with `c.Open`/`kit.OpenFor` and the `kit/widget/popup`
-   packages.
-6. Replace colors with `c.Theme()` and texts with `i18n.Text`.
-7. Write a `kittest` test, including small terminal sizes.
-
-Notes on the bigger building blocks:
+## Building blocks
 
 - **crud** (`kit/widget/crud`): `crud.New(singular, plural, id, list)` is a
   read-only list page to push on a router; chain methods add the rest:
   `Columns`, `Create(crud.CreateForm(rows, create).Preset(..).Duplicate(..).Confirm(..))`,
   `Update(crud.UpdateForm(rows, toUpdate, update))`, `Delete`, `DeleteMany`,
-  `Multi` (checkboxes), `Open` (enter on a record, e.g. details), `Actions`,
+  `Multi` (checkboxes), `Open` (enter on a record, e.g. details), `Actions`, `Menu`,
   `Search`, `Filters`, `Groupings`, `HideableColumns`, `ReloadAfterChange`.
   Create and edit pages are pushed on the same router, save in a progress
   popup and hand the record back to the still mounted list. `Confirm` asks a
@@ -133,6 +100,11 @@ Notes on the bigger building blocks:
     cursor row: one record or a whole group) or `crud.Always`. Edit and
     duplicate are `One`, delete is `Many`. An action whose records are not
     selected has no key and a muted button. They can call `crud.Reload(c)`.
+  - `Menu` takes the same actions but keeps them out of the action row and
+    the help: `[ Actions… ]` (`m`) opens a numbered popup of those the
+    selection allows; a digit picks one. Their keys are not bound (pass
+    `key.Binding{}`), so they cannot shadow the table's keys. Use it for rarer
+    operations, so the bar keeps the everyday ones.
   - Deleting several records asks once with their number, then uses
     `DeleteMany`, or `Delete` per record with a progress bar; records that
     failed stay and are reported. Checks belong to visible records: search
@@ -149,10 +121,14 @@ Notes on the bigger building blocks:
   - `[ View ]` (`o`) opens the view options: grouping (`crud.GroupBy`) and
     shown columns (`HideableColumns`), as far as configured. Sorting stays
     with the table (header click, `s`/`S`) and survives hiding columns.
+  - `Toggles(on, set)` shows a checkbox per record for a flag of it (e.g.
+    "linked"): space, clicks and drags change the flag through `set`, and
+    actions keep acting on the cursor row. `NewLocal` lists records held in
+    memory, without a reload key; `Replace` changes one, `Records` has them.
   - `crud.DiscardGuard` is reusable for any form. Create and edit forms set
     it, so they count as unsaved for a router with a `Guard`: leaving them
     through `Router.Leave`/`Navigate` asks first.
-- **deploy**: see `ui/tui/next/deploy` (run popup with connector questions); when a run finishes, `c.Emit`
+- **deploy**: see `ui/tui/deploy` (run popup with connector questions); when a run finishes, `c.Emit`
   an event such as `dashboard.Reload{}` that interested views handle.
 
 ---

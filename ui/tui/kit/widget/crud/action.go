@@ -5,12 +5,16 @@ package crud
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 )
 
 // target is what an action needs selected.
@@ -29,28 +33,42 @@ type Action[R any] struct {
 	label  fmt.Stringer
 	target target
 	do     func(c *kit.Ctx, rs []R) tea.Cmd
+	// menu puts the action into the action menu instead of the action row
+	menu bool
 }
 
 // One acts on one record: the only checked one, else the one under the
 // cursor. It is off while several are checked. label may be nil (key only).
 func One[R any](label fmt.Stringer, k key.Binding, do func(c *kit.Ctx, r R) tea.Cmd) Action[R] {
-	return Action[R]{k, label, one, func(c *kit.Ctx, rs []R) tea.Cmd { return do(c, rs[0]) }}
+	return Action[R]{k, label, one, func(c *kit.Ctx, rs []R) tea.Cmd { return do(c, rs[0]) }, false}
 }
 
 // Many acts on the checked records, else on the cursor row: its record or
 // all records of a group.
 func Many[R any](label fmt.Stringer, k key.Binding, do func(c *kit.Ctx, rs []R) tea.Cmd) Action[R] {
-	return Action[R]{k, label, many, do}
+	return Action[R]{k, label, many, do, false}
 }
 
 // Always needs no record.
 func Always[R any](label fmt.Stringer, k key.Binding, do func(c *kit.Ctx) tea.Cmd) Action[R] {
-	return Action[R]{k, label, always, func(c *kit.Ctx, _ []R) tea.Cmd { return do(c) }}
+	return Action[R]{k, label, always, func(c *kit.Ctx, _ []R) tea.Cmd { return do(c) }, false}
 }
 
 // targets returns the records an action of kind t acts on; false when the
 // selection does not fit.
 func (l *List[R, ID]) targets(t target) ([]R, bool) {
+	if l.toggleOn != nil {
+		// the checks are a flag, not a selection
+		switch t {
+		case one:
+			r, ok := l.table.Current()
+			return []R{r}, ok
+		case many:
+			rs := l.table.CurrentItems()
+			return rs, len(rs) > 0
+		}
+		return nil, true
+	}
 	switch t {
 	case one:
 		switch n := l.table.CheckedCount(); {
@@ -114,9 +132,49 @@ func (l *List[R, ID]) buildOps() []Action[R] {
 	if l.del != nil || l.delMany != nil {
 		ops = append(ops, Many(i18n.Text("crud.delete"), keys.Delete(), l.confirmDelete))
 	}
-	ops = append(ops, Always[R](nil, keys.Reload(), func(*kit.Ctx) tea.Cmd { return l.Reload() }))
+	if !l.local {
+		ops = append(ops, Always[R](nil, keys.Reload(), func(*kit.Ctx) tea.Cmd { return l.Reload() }))
+	}
 	if l.hasView() {
 		ops = append(ops, Always[R](nil, keys.Options(), l.openView))
 	}
-	return append(ops, l.actions...)
+	ops = append(ops, l.actions...)
+	if slices.ContainsFunc(ops, func(a Action[R]) bool { return a.menu }) {
+		ops = append(ops, Always[R](i18n.Text("crud.btn_menu"), keys.Menu(), l.openMenu))
+	}
+	return ops
+}
+
+// openMenu lists the menu actions the selection allows; picking one runs it.
+func (l *List[R, ID]) openMenu(c *kit.Ctx) tea.Cmd {
+	var items []Action[R]
+	for _, a := range l.ops {
+		if a.menu && a.label != nil && l.enabled(a) {
+			items = append(items, a)
+		}
+	}
+	if len(items) == 0 {
+		message.Open(c, message.Info, i18n.Text("crud.menu_empty"), nil)
+		return nil
+	}
+	// the first nine are numbered; their digit picks them
+	idx := make([]int, len(items))
+	var digits []key.Binding
+	for i := range items {
+		idx[i] = i
+		if i < 9 {
+			d := strconv.Itoa(i + 1)
+			digits = append(digits, key.NewBinding(key.WithKeys(d)))
+		}
+	}
+	label := func(i int) string {
+		if i < 9 {
+			return strconv.Itoa(i+1) + "  " + items[i].label.String()
+		}
+		return "   " + items[i].label.String()
+	}
+	choose.New(i18n.Text("crud.menu_title"), idx, label).
+		Shortcuts(digits...).
+		Open(c, func(i int) tea.Cmd { return l.run(items[i])(c) })
+	return nil
 }

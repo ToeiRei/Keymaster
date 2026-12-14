@@ -104,12 +104,12 @@ Rules:
 
 ```go
 func (r *Rating) Focusable() bool   { return !r.Disabled }
-func (r *Rating) NaturalWidth() int { return max(r.LabelWidth(), 7) }
+func (r *Rating) NaturalWidth() int { return max(r.TextWidth(), 7) }
 ```
 
 Return `!Disabled` from `Focusable`, so `tab` skips a disabled element.
-`NaturalWidth` should cover the label (`LabelWidth()` includes the `" *"` of
-required elements) and the body. Without `Sizer` the element takes a flexible
+`NaturalWidth` should cover label and hint (`TextWidth()` includes the `" *"`
+of required elements; hints count up to 48 columns and wrap beyond) and the body. Without `Sizer` the element takes a flexible
 share of the row.
 
 ### 4. Keys
@@ -174,10 +174,7 @@ on, below the label. The runtime has already focused the element when
 
 ```go
 func (r *Rating) Render(c *kit.Ctx, w, h int) string {
-    style := c.Theme().Muted
-    if c.Focused() {
-        style = c.Theme().Text
-    }
+    style := form.LookOf(c).Value
     stars := strings.Repeat("★ ", r.stars) + strings.Repeat("☆ ", 5-r.stars)
     return r.Frame(c, w, style.Render(ansi.Truncate(stars, w, "…")))
 }
@@ -186,8 +183,10 @@ func (r *Rating) Render(c *kit.Ctx, w, h int) string {
 - Draw the body and wrap it in `Frame(c, w, body)`: it adds the label above
   (accent color while focused) and the error or hint below.
 - Never draw wider than `w`. Truncate, and let `Frame` wrap the error.
-- Take colors only from `c.Theme()`. `c.Focused()` and `c.Disabled()` tell
-  you how to look; under a disabled form or element, draw muted.
+- Take colors from `form.LookOf(c)`: label, value, decoration (brackets,
+  arrows, prompts) and placeholder styles for the element's state. Focused
+  fields get the accent, idle ones stay readable, disabled ones are muted.
+  `Frame` uses it for the label.
 - `Render` runs twice per frame and must not change state.
 
 ### 7. Validation
@@ -337,7 +336,7 @@ validation and placeholders.
 - [ ] constructor calls `Init(self, id, label)` first
 - [ ] `Value` returns `V`, normalised; `SetValue` ignores wrong types
 - [ ] `Focusable` returns `!Disabled`
-- [ ] `NaturalWidth` covers `LabelWidth()` and the body
+- [ ] `NaturalWidth` covers `TextWidth()` and the body
 - [ ] `form.Changed(c)` after every change by input, not in `SetValue`
 - [ ] navigation through `form.Do`/`form.Act`; `tab`, `esc`, `ctrl+s` untouched
 - [ ] `Render` uses `Frame`, theme colors, width `w`, no state changes

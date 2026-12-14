@@ -159,7 +159,9 @@ it; rotate each account to give it an independent key.
 
 ## Managing accounts and keys
 
-Use **Accounts** and **Public Keys** in the TUI, or use the CLI:
+Use **Accounts** and **Public Keys** in the TUI. In both lists, `space` checks
+rows and `m` opens the actions for the checked rows (or the current one), such
+as deploy or verify. Or use the CLI:
 
 ```sh
 keymaster account list
@@ -315,6 +317,9 @@ keymaster rotate-key --all
 keymaster rotate-key --type mldsa44-ed25519 user@host
 ```
 
+In the TUI, check one or more accounts, press **m** and choose **Rotate system
+key**.
+
 The new key has the same type as the old one unless `--type` is given. A type
 Keymaster cannot generate, such as RSA, is replaced by Ed25519.
 
@@ -347,7 +352,8 @@ For vulnerability reporting, see the [Security Policy](SECURITY.md).
 
 ## Account transfer
 
-On the source instance, select the account in the TUI and press **t**, or run:
+On the source instance, select the account in the TUI, press **m** and choose
+**Transfer**, or run:
 
 ```sh
 keymaster transfer create user@host --out transfer.key
@@ -379,6 +385,9 @@ neither instance able to connect; retain independent recovery access.
 # Create a compressed backup
 keymaster backup ./keymaster-backup.json.zst
 
+# Include the audit log of the last 90 days, at most 10000 entries
+keymaster backup ./keymaster-backup.json.zst --audit --audit-days 90 --audit-max 10000
+
 # Merge data from a backup, keeping existing records
 keymaster restore ./keymaster-backup.json.zst
 ```
@@ -390,11 +399,14 @@ For a destructive full restore:
 keymaster restore ./keymaster-backup.json.zst --full
 ```
 
-Backups contain connector secrets, including system private keys, but **not**
-the audit log. Protect them like the database. An existing output file is
-overwritten; without an output path the name is
-`keymaster-backup-YYYY-MM-DD.json.zst`. A full restore is destructive and does
-not restore the audit log.
+Backups contain connector secrets, including system private keys. Protect them
+like the database. The audit log is included only with `--audit`;
+`--audit-days` and `--audit-max` keep the file small by dropping older entries.
+An existing output file is overwritten; without an output path the name is
+`keymaster-backup-YYYY-MM-DD.json.zst`. A full restore is destructive; it
+replaces the audit log if the backup includes one. Backups without the audit
+log keep the previous file format, so older versions can still restore them.
+A merging restore keeps the current audit log.
 
 Backups record the latest migration of the source database. Restore rejects
 backups whose migration is unknown to this Keymaster version; upgrade the
@@ -410,7 +422,8 @@ keymaster migrate --type postgres --dsn "host=localhost user=keymaster dbname=ke
 ```
 
 The target's schema is created as needed and its accounts, keys, and
-assignments are replaced. Migration excludes the audit log. Use a separate
+assignments are replaced. The audit log is copied as well; trim it with
+`--audit-days` and `--audit-max`, or leave it out with `--audit=false`. Use a separate
 target, then update `database.type` and `database.dsn` in your configuration.
 The command also supports `sqlite` and `mysql` targets; use a DSN appropriate
 to the chosen backend.
@@ -442,11 +455,11 @@ or `keymaster debug` to inspect redacted configuration, flag and environment
 information. Review diagnostic output before sharing. Use `keymaster version`
 to report the installed version.
 
-In the TUI, choose **Report an issue** to draft a bug report or feature request
-on GitHub. The draft includes the Keymaster version, OS/architecture and
-configured database type, but no database connection string or key data. If a
-browser cannot be opened, copy the displayed link (press `c` to use the
-clipboard, or remove line breaks when copying manually). Review the draft and
+In the TUI, choose **Help → Report a bug** to draft a bug report on GitHub. The
+draft includes the Keymaster version, OS/architecture and configured database
+type, but no database connection string or key data. If a browser cannot be
+opened, copy the displayed link (press `c` to use the clipboard, or remove line
+breaks when copying manually). Review the draft and
 any logs or screenshots for sensitive information before submitting. Report
 security vulnerabilities privately as described in the [security policy](SECURITY.md).
 

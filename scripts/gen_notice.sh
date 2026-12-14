@@ -20,11 +20,9 @@ self=$(go list -m)
 
 # Modules that declare their licence only in the README. go-licenses cannot
 # classify them, so they are listed here as "module,SPDX id".
-readme_licensed=(
-  "github.com/mattn/go-localereader,MIT"
-)
+readme_licensed=()
 ignore=(--ignore "$self")
-for entry in "${readme_licensed[@]}"; do
+for entry in ${readme_licensed[@]+"${readme_licensed[@]}"}; do
   ignore+=(--ignore "${entry%%,*}")
 done
 
@@ -50,7 +48,7 @@ if [[ -n "$save_dir" ]]; then
   done
 fi
 
-for entry in "${readme_licensed[@]}"; do
+for entry in ${readme_licensed[@]+"${readme_licensed[@]}"}; do
   mod=${entry%%,*}
   read -r version dir < <(go list -m -f '{{.Version}} {{.Dir}}' "$mod")
   echo "$mod,https://$mod/blob/$version/README.md,${entry#*,}" >>"$tmp/report.csv"

@@ -215,9 +215,9 @@ func (c *Client) CreateAccountTransfer(ctx context.Context, userRequester client
 
 // --- Data ---
 
-func (c *Client) ExportData(ctx context.Context, w io.Writer) error {
+func (c *Client) ExportData(ctx context.Context, w io.Writer, opts client.ExportOptions) error {
 	done := start(ctx, "database.export")
-	err := c.Client.ExportData(ctx, w)
+	err := c.Client.ExportData(ctx, w, opts)
 	done(err)
 	return err
 }

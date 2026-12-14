@@ -95,7 +95,7 @@ func (r *Radio[T]) texts() []string {
 	return texts
 }
 
-func (r *Radio[T]) NaturalWidth() int { return max(r.LabelWidth(), r.width(r.texts())) }
+func (r *Radio[T]) NaturalWidth() int { return max(r.TextWidth(), r.width(r.texts())) }
 
 func (r *Radio[T]) move(d int) bool {
 	next := r.sel + d
@@ -189,7 +189,7 @@ func (s *Choice[T]) SetValue(v any)    { s.selectValue(v) }
 func (s *Choice[T]) Reset()            { s.sel = -1 }
 func (s *Choice[T]) Focusable() bool   { return !s.Disabled && len(s.options) > 0 }
 func (s *Choice[T]) Empty() bool       { return s.empty() }
-func (s *Choice[T]) NaturalWidth() int { return max(s.LabelWidth(), s.widest(s.placeholder)+4) }
+func (s *Choice[T]) NaturalWidth() int { return max(s.TextWidth(), s.widest(s.placeholder)+4) }
 
 func (s *Choice[T]) cycle(c *kit.Ctx, d int) tea.Cmd {
 	n := len(s.options)
@@ -227,15 +227,8 @@ func (s *Choice[T]) HandleMouse(c *kit.Ctx, ev kit.MouseEvent) (bool, tea.Cmd) {
 }
 
 func (s *Choice[T]) Render(c *kit.Ctx, w, h int) string {
-	st := c.Theme()
-	arrows, text := st.Muted, st.Muted
-	if c.Focused() {
-		arrows, text = st.SelectedParent, st.Text.Bold(true)
-	}
-	if s.Empty() {
-		text = st.Muted
-	}
+	l := LookOf(c)
 	value := ansi.Truncate(s.text(s.placeholder), max(0, w-4), "…")
-	body := arrows.Render("◂ ") + text.Render(value) + arrows.Render(" ▸")
+	body := l.Decor.Render("◂ ") + l.ValueOr(s.Empty()).Render(value) + l.Decor.Render(" ▸")
 	return s.Frame(c, w, body)
 }
