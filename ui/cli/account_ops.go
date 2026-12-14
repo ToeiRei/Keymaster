@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
 )
@@ -105,7 +104,7 @@ func findAccount(ctx context.Context, c client.Client, identifier string) (clien
 }
 
 // showAccount prints the details of one account and the keys that reach it,
-// with how: assignments (link) and rules.
+// with the rules that give them.
 func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier string) error {
 	acc, err := findAccount(ctx, c, identifier)
 	if err != nil {
@@ -137,16 +136,11 @@ func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier
 	return w.Flush()
 }
 
-// accessVia renders how a key reaches an account: "link" for an assignment,
-// "rule <id>" for a rule.
+// accessVia renders the rules that give a key to an account.
 func accessVia(via []client.AccessSource) string {
 	parts := make([]string, len(via))
 	for i, v := range via {
-		if v.Rule == 0 {
-			parts[i] = "link"
-		} else {
-			parts[i] = fmt.Sprintf("rule %d", v.Rule)
-		}
+		parts[i] = fmt.Sprintf("rule %d", v.Rule)
 	}
 	return strings.Join(parts, ",")
 }
@@ -235,7 +229,24 @@ func setAccountActive(ctx context.Context, c client.Client, out io.Writer, id cl
 	return nil
 }
 
-// assignKey links a key to an account. An existing link is reported, not an error.
+// keyRule returns the rule that gives exactly this key to exactly this
+// account, expired or not.
+func keyRule(ctx context.Context, c client.Client, accountID client.AccountId, keyID client.PublicKeyId) (client.Rule, bool, error) {
+	rules, err := c.ListRules(ctx, true)
+	if err != nil {
+		return client.Rule{}, false, err
+	}
+	target := client.Rule{PublicKeyId: keyID, AccountId: accountID}
+	for _, r := range rules {
+		if r.SameTarget(target) {
+			return r, true, nil
+		}
+	}
+	return client.Rule{}, false, nil
+}
+
+// assignKey gives a key to an account with a rule. An existing rule is
+// reported, not an error.
 func assignKey(ctx context.Context, c client.Client, out io.Writer, accountID client.AccountId, keyID client.PublicKeyId) error {
 	if _, err := c.GetAccount(ctx, accountID); err != nil {
 		return err
@@ -243,23 +254,30 @@ func assignKey(ctx context.Context, c client.Client, out io.Writer, accountID cl
 	if _, err := c.GetPublicKey(ctx, keyID); err != nil {
 		return err
 	}
-	if _, err := c.GetLink(ctx, accountID, keyID); err == nil {
-		_, _ = fmt.Fprintf(out, "Key %d is already assigned to account %d\n", keyID, accountID)
+	if r, ok, err := keyRule(ctx, c, accountID, keyID); err != nil {
+		return err
+	} else if ok {
+		_, _ = fmt.Fprintf(out, "Key %d is already assigned to account %d (rule %d)\n", keyID, accountID, r.Id)
 		return nil
 	}
-	if _, err := c.CreateLink(ctx, accountID, keyID, time.Time{}); err != nil {
+	r, err := c.CreateRule(ctx, client.Rule{PublicKeyId: keyID, AccountId: accountID})
+	if err != nil {
 		return fmt.Errorf("failed to assign key: %w", err)
 	}
-	_, _ = fmt.Fprintf(out, "Key %d assigned to account %d\n", keyID, accountID)
+	_, _ = fmt.Fprintf(out, "Key %d assigned to account %d (rule %d)\n", keyID, accountID, r.Id)
 	return nil
 }
 
-// unassignKey removes the link between a key and an account.
+// unassignKey deletes the rule that gives a key to an account.
 func unassignKey(ctx context.Context, c client.Client, out io.Writer, accountID client.AccountId, keyID client.PublicKeyId) error {
-	if _, err := c.GetLink(ctx, accountID, keyID); err != nil {
+	r, ok, err := keyRule(ctx, c, accountID, keyID)
+	if err != nil {
 		return err
 	}
-	if err := c.DeleteLink(ctx, accountID, keyID); err != nil {
+	if !ok {
+		return fmt.Errorf("key %d is not assigned to account %d", keyID, accountID)
+	}
+	if err := c.DeleteRule(ctx, r.Id); err != nil {
 		return fmt.Errorf("failed to unassign key: %w", err)
 	}
 	_, _ = fmt.Fprintf(out, "Key %d unassigned from account %d\n", keyID, accountID)

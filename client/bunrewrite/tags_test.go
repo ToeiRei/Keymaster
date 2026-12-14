@@ -248,8 +248,8 @@ func TestTagsAndRulesCRUD(t *testing.T) {
 	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyTag: "mine", AccountTag: "os:debian"}); err == nil {
 		t.Fatal("a duplicate rule must be rejected")
 	}
-	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyId: key.Id, AccountId: account.Id}); err == nil {
-		t.Fatal("key and account is a link, not a rule")
+	if _, err := c.CreateRule(ctx, client.Rule{}); err == nil {
+		t.Fatal("all keys for all accounts must be rejected")
 	}
 	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyId: key.Id + 100}); err == nil {
 		t.Fatal("a rule for an unknown key must be rejected")

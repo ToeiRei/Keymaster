@@ -137,7 +137,7 @@ func migrateTo(ctx context.Context, source client.Client, dbType, dsn string, op
 var backupCmd = &cobra.Command{
 	Use:   "backup [output-file]",
 	Short: "Create a compressed (zstd) JSON backup of the database",
-	Long: `Writes a backup of the database: all keys, accounts (including their connector secrets) and links into a
+	Long: `Writes a backup of the database: all keys, accounts (including their connector secrets), tags and rules into a
 single Zstandard-compressed JSON file. With --audit the audit log is included,
 trimmed with --audit-days and --audit-max.
 Keep the file safe: it contains the private keys Keymaster uses to reach your hosts.
@@ -170,7 +170,7 @@ var restoreCmd = &cobra.Command{
 
 By default only data that does not exist yet is added (keys by algorithm and
 data, accounts by user and host); existing data and the audit log are kept. With
---full all existing keys, accounts and links are wiped first, and the audit log
+--full all existing keys, accounts, tags and rules are wiped first, and the audit log
 is replaced if the backup includes one. This cannot be undone.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -185,7 +185,7 @@ is replaced if the backup includes one. This cannot be undone.`,
 		defer func() { _ = f.Close() }()
 
 		if full && !yes {
-			_, _ = fmt.Fprint(out, "This wipes all existing keys, accounts and links. Continue? (yes/no): ")
+			_, _ = fmt.Fprint(out, "This wipes all existing keys, accounts, tags and rules. Continue? (yes/no): ")
 			if !strings.EqualFold(newTerminalRequester(cmd.Context(), cmd.InOrStdin(), out).readLine(), "yes") {
 				_, _ = fmt.Fprintln(out, "Restore cancelled.")
 				return nil
@@ -208,7 +208,7 @@ var migrateCmd = &cobra.Command{
 	Short: "Copy the current database into a new one",
 	Long: `Migrates the database (migrate): exports everything from the configured database and restores it into the target
 database given by --type and --dsn. The target's schema is created as needed and
-its keys, accounts and links are replaced (as with 'restore --full'). The audit
+its keys, accounts, tags and rules are replaced (as with 'restore --full'). The audit
 log is copied too, trimmed with --audit-days and --audit-max; --audit=false
 leaves it out. Afterwards, point your configuration at the new database.`,
 	Args: cobra.NoArgs,

@@ -128,7 +128,7 @@ var keySetDescriptionCmd = &cobra.Command{
 var keyDeleteCmd = &cobra.Command{
 	Use:   "delete <id>",
 	Short: "Delete a public key",
-	Long:  `Delete a public key and remove it from all account assignments.`,
+	Long:  `Delete a public key and the rules naming it.`,
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		id, err := parseKeyID(args[0])
@@ -191,7 +191,7 @@ var keyDisableGlobalCmd = &cobra.Command{
 	Use:   "disable-global <id>",
 	Short: "Disable global deployment for a key",
 	Long: `Remove the rule giving a key to all accounts, so it is only deployed where
-assignments and other rules put it.`,
+other rules put it.`,
 	Deprecated: "use 'rule delete <id>' (see 'rule list')",
 	Args:       cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -327,7 +327,7 @@ func addKey(ctx context.Context, c client.Client, out io.Writer, algorithm, keyD
 	return nil
 }
 
-// deleteKey deletes a key and its account assignments after confirmation,
+// deleteKey deletes a key and the rules naming it after confirmation,
 // which is skipped with force.
 func deleteKey(ctx context.Context, c client.Client, in io.Reader, out io.Writer, id client.PublicKeyId, force bool) error {
 	key, err := c.GetPublicKey(ctx, id)

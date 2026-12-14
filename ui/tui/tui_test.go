@@ -31,11 +31,8 @@ func mockClient() client.Client {
 		},
 		ListTags:                      func(context.Context) ([]client.Tag, error) { return nil, nil },
 		ListRules:                     func(context.Context, bool) ([]client.Rule, error) { return []client.Rule{{Id: 1, PublicKeyId: 1}}, nil },
-		ListLinks:                     func(context.Context, bool) ([]client.Link, error) { return nil, nil },
-		ListLinksForPublicKey:         func(context.Context, client.PublicKeyId, bool) ([]client.Link, error) { return nil, nil },
 		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
 		ListConnectorKeys:             func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
-		ListLinksForAccount:           func(context.Context, client.AccountId, bool) ([]client.Link, error) { return nil, nil },
 		ListPublicKeysLinkedToAccount: func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
 		ListAuditLogs: func(context.Context, int, int) ([]client.AuditLog, error) {
 			return []client.AuditLog{

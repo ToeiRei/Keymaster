@@ -33,14 +33,14 @@ const snapshotVersion = 3
 
 // snapshot is the JSON document exchanged by ExportData and ImportData.
 // Audit tells an included but empty audit log from none. Tags and rules came
-// with migration 10; the Migration name tells snapshots without them apart.
+// with migration 10, links became rules with migration 11; the Migration name
+// tells snapshots apart.
 type snapshot struct {
 	Version       int                    `json:"version"`
 	ExportedAt    time.Time              `json:"exported_at"`
 	Migration     string                 `json:"migration"`
 	PublicKeys    []db.PublicKeyModel    `json:"public_keys"`
 	Accounts      []db.AccountModel      `json:"accounts"`
-	Links         []db.LinkModel         `json:"links"`
 	PublicKeyTags []db.PublicKeyTagModel `json:"public_key_tags,omitempty"`
 	AccountTags   []db.AccountTagModel   `json:"account_tags,omitempty"`
 	Rules         []db.RuleModel         `json:"rules,omitempty"`
@@ -49,13 +49,59 @@ type snapshot struct {
 	AuditLogs     []db.AuditLogModel     `json:"audit_logs,omitempty"`
 }
 
-// legacyGlobalKeys reads the global flag of the keys of a snapshot taken
-// before global keys became rules.
-type legacyGlobalKeys struct {
+// legacySnapshot reads what older snapshots have that became rules: the
+// global flag of keys (before migration 10) and links (before 11).
+type legacySnapshot struct {
 	PublicKeys []struct {
 		ID       int
 		IsGlobal bool
 	} `json:"public_keys"`
+	Links []struct {
+		AccountId   int
+		PublicKeyId int
+		ExpiresAt   sql.NullTime
+	} `json:"links"`
+}
+
+// upgradeSnapshot turns the global keys and links of an older snapshot into
+// rules, numbered after its own.
+func upgradeSnapshot(raw []byte, snap *snapshot) error {
+	var legacy legacySnapshot
+	if err := json.Unmarshal(raw, &legacy); err != nil {
+		return err
+	}
+	next := 0
+	for _, r := range snap.Rules {
+		next = max(next, r.ID)
+	}
+	for _, key := range legacy.PublicKeys {
+		if key.IsGlobal && key.ID <= 0 {
+			return fmt.Errorf("global key without an id")
+		}
+	}
+	for _, l := range legacy.Links {
+		if l.PublicKeyId <= 0 || l.AccountId <= 0 {
+			return fmt.Errorf("link without a key or account: %d, %d", l.AccountId, l.PublicKeyId)
+		}
+	}
+	add := func(r client.Rule) {
+		next++
+		r.Id = client.RuleId(next)
+		snap.Rules = append(snap.Rules, clientRuleToModel(r))
+	}
+	for _, key := range legacy.PublicKeys {
+		if key.IsGlobal {
+			add(client.Rule{PublicKeyId: client.PublicKeyId(key.ID)})
+		}
+	}
+	for _, l := range legacy.Links {
+		r := client.Rule{PublicKeyId: client.PublicKeyId(l.PublicKeyId), AccountId: client.AccountId(l.AccountId)}
+		if l.ExpiresAt.Valid {
+			r.ExpiresAt = l.ExpiresAt.Time
+		}
+		add(r)
+	}
+	return nil
 }
 
 // auditBatch is how many audit entries a restore inserts per statement.
@@ -196,9 +242,6 @@ func (c *Client) ExportData(ctx context.Context, w io.Writer, opts client.Export
 	if err := c.bun.NewSelect().Model(&snap.Accounts).Order("id").Scan(ctx); err != nil {
 		return err
 	}
-	if err := c.bun.NewSelect().Model(&snap.Links).Order("account_id", "public_key_id").Scan(ctx); err != nil {
-		return err
-	}
 	if err := c.bun.NewSelect().Model(&snap.PublicKeyTags).Order("public_key_id", "tag").Scan(ctx); err != nil {
 		return err
 	}
@@ -234,15 +277,8 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 	if err := json.Unmarshal(raw, &snap); err != nil {
 		return i18n.WrapError(err, "errors.client.backup_invalid")
 	}
-	// global keys became rules for all accounts
-	var legacy legacyGlobalKeys
-	if err := json.Unmarshal(raw, &legacy); err != nil {
+	if err := upgradeSnapshot(raw, &snap); err != nil {
 		return i18n.WrapError(err, "errors.client.backup_invalid")
-	}
-	for _, key := range legacy.PublicKeys {
-		if key.IsGlobal {
-			snap.Rules = append(snap.Rules, db.RuleModel{PublicKeyId: sql.NullInt64{Int64: int64(key.ID), Valid: true}})
-		}
 	}
 	if snap.Version == 1 {
 		return i18n.NewError("errors.client.backup_legacy")
@@ -290,8 +326,8 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 
 // checkSnapshot normalizes the tags, tag metadata and rules of snap as the
 // client would have written them, and rejects what it would not have
-// written. A full restore keeps ids, so its rules must name keys and accounts
-// of the snapshot.
+// written. A full restore keeps ids, so its tags and rules must name keys
+// and accounts of the snapshot.
 func checkSnapshot(snap *snapshot, full bool) error {
 	for i := range snap.PublicKeyTags {
 		tag, err := client.NormalizeTag(snap.PublicKeyTags[i].Tag)
@@ -336,6 +372,19 @@ func checkSnapshot(snap *snapshot, full bool) error {
 	for _, a := range snap.Accounts {
 		accounts[a.ID] = true
 	}
+	if full {
+		for _, t := range snap.PublicKeyTags {
+			if !keys[t.PublicKeyId] {
+				return fmt.Errorf("tag %s names key %d the backup does not have", t.Tag, t.PublicKeyId)
+			}
+		}
+		for _, t := range snap.AccountTags {
+			if !accounts[t.AccountId] {
+				return fmt.Errorf("tag %s names account %d the backup does not have", t.Tag, t.AccountId)
+			}
+		}
+	}
+	var rules []client.Rule
 	for i, m := range snap.Rules {
 		r, err := modelToClientRule(m).Normalize()
 		if err != nil {
@@ -344,7 +393,11 @@ func checkSnapshot(snap *snapshot, full bool) error {
 		if full && (r.PublicKeyId != 0 && !keys[int(r.PublicKeyId)] || r.AccountId != 0 && !accounts[int(r.AccountId)]) {
 			return fmt.Errorf("rule %d names a key or account the backup does not have", m.ID)
 		}
+		if j := slices.IndexFunc(rules, r.SameTarget); j >= 0 {
+			return fmt.Errorf("rules %d and %d name the same keys and accounts", rules[j].Id, m.ID)
+		}
 		r.Id = client.RuleId(m.ID)
+		rules = append(rules, r)
 		snap.Rules[i] = clientRuleToModel(r)
 	}
 	return nil
@@ -395,11 +448,11 @@ func registeredBackupMigrations() []string {
 	return names
 }
 
-// restoreSnapshot wipes keys, accounts and links, and the audit log if the
-// snapshot has one, and inserts the snapshot with its original ids.
+// restoreSnapshot wipes keys, accounts, tags and rules, and the audit log if
+// the snapshot has one, and inserts the snapshot with its original ids.
 func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 	models := []any{
-		(*db.LinkModel)(nil), (*db.PublicKeyTagModel)(nil), (*db.AccountTagModel)(nil), (*db.RuleModel)(nil), (*db.TagModel)(nil),
+		(*db.PublicKeyTagModel)(nil), (*db.AccountTagModel)(nil), (*db.RuleModel)(nil), (*db.TagModel)(nil),
 		(*db.AccountModel)(nil), (*db.PublicKeyModel)(nil),
 	}
 	if snap.Audit {
@@ -421,11 +474,6 @@ func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 			return err
 		}
 	}
-	if len(snap.Links) > 0 {
-		if _, err := idb.NewInsert().Model(&snap.Links).Exec(ctx); err != nil {
-			return err
-		}
-	}
 	if len(snap.PublicKeyTags) > 0 {
 		if _, err := idb.NewInsert().Model(&snap.PublicKeyTags).Exec(ctx); err != nil {
 			return err
@@ -436,9 +484,8 @@ func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 			return err
 		}
 	}
-	for _, rule := range snap.Rules {
-		// converted global keys have no id yet
-		if _, err := idb.NewInsert().Model(&rule).Exec(ctx); err != nil {
+	if len(snap.Rules) > 0 {
+		if _, err := idb.NewInsert().Model(&snap.Rules).Exec(ctx); err != nil {
 			return err
 		}
 	}
@@ -470,7 +517,8 @@ func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 }
 
 // mergeSnapshot adds what is missing: keys by algorithm and data, accounts by
-// user and host, links by pair. Existing rows are left untouched.
+// user and host, tags, rules for the same keys and accounts, tag metadata by
+// name. Existing rows are left untouched.
 func mergeSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 	keyIds := make(map[int]int, len(snap.PublicKeys))
 	for _, key := range snap.PublicKeys {
@@ -512,18 +560,6 @@ func mergeSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 			return err
 		}
 		accountIds[oldId] = account.ID
-	}
-
-	for _, link := range snap.Links {
-		accountId, okAccount := accountIds[link.AccountId]
-		keyId, okKey := keyIds[link.PublicKeyId]
-		if !okAccount || !okKey {
-			continue
-		}
-		link.AccountId, link.PublicKeyId = accountId, keyId
-		if _, err := idb.NewInsert().Model(&link).Ignore().Exec(ctx); err != nil {
-			return err
-		}
 	}
 
 	for _, tag := range snap.PublicKeyTags {
@@ -594,7 +630,7 @@ func (c *Client) MaintainDatabase(ctx context.Context) error {
 	case dialect.PG:
 		statements = []string{"VACUUM (ANALYZE)"}
 	case dialect.MySQL:
-		statements = []string{"OPTIMIZE TABLE accounts, public_keys, links, public_key_tags, account_tags, rules, tags, audit_log"}
+		statements = []string{"OPTIMIZE TABLE accounts, public_keys, public_key_tags, account_tags, rules, tags, audit_log"}
 	default:
 		return fmt.Errorf("unsupported database dialect: %s", c.bun.Dialect().Name())
 	}

@@ -213,8 +213,8 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	}
 
 	// The account has no id yet: resolve it as account -1 (0 in a rule means
-	// all accounts) with its tags and its links to the imported keys, so it
-	// gets the file a later deploy writes and is not dirty.
+	// all accounts) with its tags and rules for the imported keys, so it gets
+	// the file a later deploy writes and is not dirty.
 	pendingAccount := client.Account{Id: -1, Tags: tags}
 	data, err := c.accessData(ctx)
 	if err != nil {
@@ -223,7 +223,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	now := time.Now()
 	// keys rules already give the account (for all accounts or by its tags)
 	// for as long as the key lives; one a rule gives only until an earlier
-	// date still gets its link, or it would leave with the rule
+	// date still gets a rule of its own, or it would leave with that rule
 	reached := map[keyIdentity]bool{}
 	for _, a := range client.ResolveAccess(data, []client.Account{pendingAccount}, now, false)[pendingAccount.Id] {
 		if a.ExpiresAt.Equal(a.PublicKey.ExpiresAt) {
@@ -240,34 +240,34 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		}
 	}
 
-	// existing keys are reused; keys rules give the account need no link, so
-	// they leave again with the rule or the tag
-	type linkedKey struct {
+	// existing keys are reused; keys other rules give the account need no
+	// rule of their own, so they leave again with that rule or the tag
+	type givenKey struct {
 		model db.PublicKeyModel
 		isNew bool
 	}
-	var linked []linkedKey
+	var given []givenKey
 	for _, record := range imported {
 		identity := keyIdentity{record.Algorithm, record.Data}
 		if reached[identity] {
 			continue
 		}
 		if k, ok := existing[identity]; ok {
-			linked = append(linked, linkedKey{db.PublicKeyModel{ID: int(k.Id), Algorithm: k.Algorithm, Data: k.Data, Comment: k.Comment}, false})
-			data.Links = append(data.Links, client.Link{AccountId: pendingAccount.Id, PublicKeyId: k.Id})
+			given = append(given, givenKey{db.PublicKeyModel{ID: int(k.Id), Algorithm: k.Algorithm, Data: k.Data, Comment: k.Comment}, false})
+			data.Rules = append(data.Rules, client.Rule{PublicKeyId: k.Id, AccountId: pendingAccount.Id})
 			continue
 		}
 		comment := strings.TrimSpace(record.Comment)
 		if comment == "" {
 			comment = entry.username + "@" + entry.host
 		}
-		linked = append(linked, linkedKey{db.PublicKeyModel{Algorithm: record.Algorithm, Data: record.Data, Comment: comment}, true})
+		given = append(given, givenKey{db.PublicKeyModel{Algorithm: record.Algorithm, Data: record.Data, Comment: comment}, true})
 		// Stand-in ids for the keys stored below: the database hands out
 		// larger ids than any existing key, in insert order, so the records
 		// sort the same as on a later deploy.
 		pending++
 		data.Keys = append(data.Keys, client.PublicKey{Id: pending, Algorithm: record.Algorithm, Data: record.Data, Comment: comment})
-		data.Links = append(data.Links, client.Link{AccountId: pendingAccount.Id, PublicKeyId: pending})
+		data.Rules = append(data.Rules, client.Rule{PublicKeyId: pending, AccountId: pendingAccount.Id})
 	}
 	records := deployRecords(client.ResolveAccess(data, []client.Account{pendingAccount}, now, false)[pendingAccount.Id])
 
@@ -316,27 +316,30 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 				return err
 			}
 		}
-		keyIds := make([]client.PublicKeyId, 0, len(linked))
-		for i := range linked {
-			if linked[i].isNew {
-				if _, err := tx.NewInsert().Model(&linked[i].model).Exec(ctx); err != nil {
+		keyIds := make([]client.PublicKeyId, 0, len(given))
+		for i := range given {
+			if given[i].isNew {
+				if _, err := tx.NewInsert().Model(&given[i].model).Exec(ctx); err != nil {
 					return err
 				}
 				if err := c.writeAuditLog(ctx, tx, "public_key.create", client.AuditLogDetails{
-					{Key: "id", Value: strconv.Itoa(linked[i].model.ID)},
-					{Key: "algorithm", Value: linked[i].model.Algorithm},
-					{Key: "data", Value: linked[i].model.Data},
-					{Key: "comment", Value: linked[i].model.Comment},
+					{Key: "id", Value: strconv.Itoa(given[i].model.ID)},
+					{Key: "algorithm", Value: given[i].model.Algorithm},
+					{Key: "data", Value: given[i].model.Data},
+					{Key: "comment", Value: given[i].model.Comment},
 					{Key: "expiresAt", Value: auditTime(time.Time{})},
 				}); err != nil {
 					return err
 				}
 			}
-			link := db.LinkModel{AccountId: accountModel.ID, PublicKeyId: linked[i].model.ID}
-			if _, err := tx.NewInsert().Model(&link).Exec(ctx); err != nil {
+			rule := clientRuleToModel(client.Rule{PublicKeyId: client.PublicKeyId(given[i].model.ID), AccountId: client.AccountId(accountModel.ID)})
+			if _, err := tx.NewInsert().Model(&rule).Exec(ctx); err != nil {
 				return err
 			}
-			keyIds = append(keyIds, client.PublicKeyId(linked[i].model.ID))
+			if err := c.writeAuditLog(ctx, tx, "rule.create", ruleAudit(modelToClientRule(rule))); err != nil {
+				return err
+			}
+			keyIds = append(keyIds, client.PublicKeyId(given[i].model.ID))
 		}
 		return c.writeAuditLog(ctx, tx, "account.onboard", client.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(accountModel.ID)},

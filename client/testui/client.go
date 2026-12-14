@@ -4,7 +4,6 @@
 package testui
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,7 +28,6 @@ type Client struct {
 	// local temporary repository for testing ui features
 	publicKeys   map[client.PublicKeyId]client.PublicKey
 	accounts     map[client.AccountId]client.Account
-	links        map[linkKey]client.Link
 	rules        map[client.RuleId]client.Rule
 	tagMetadata  map[string]client.Tag
 	auditLogs    []client.AuditLog
@@ -118,7 +116,6 @@ func NewClient() *Client {
 	return &Client{
 		publicKeys:   make(map[client.PublicKeyId]client.PublicKey),
 		accounts:     make(map[client.AccountId]client.Account),
-		links:        make(map[linkKey]client.Link),
 		rules:        make(map[client.RuleId]client.Rule),
 		tagMetadata:  make(map[string]client.Tag),
 		remoteStates: make(map[client.AccountId]string),
@@ -191,7 +188,7 @@ func (c *Client) withAllAccounts(publicKey client.PublicKey) client.PublicKey {
 
 // accessData is what client.ResolveAccess works on.
 func (c *Client) accessData() client.AccessData {
-	return client.AccessData{slicest.MapValues(c.publicKeys), slicest.MapValues(c.links), slicest.MapValues(c.rules)}
+	return client.AccessData{slicest.MapValues(c.publicKeys), slicest.MapValues(c.rules)}
 }
 
 func (c *Client) accountIds() []client.AccountId {
@@ -223,18 +220,6 @@ func (c *Client) ListAccountAccess(ctx context.Context, accountId client.Account
 		return nil, fmt.Errorf("account with id %v not found", accountId)
 	}
 	return client.ResolveAccess(c.accessData(), []client.Account{c.account(accountId)}, time.Now(), false)[accountId], nil
-}
-
-func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
-	key := linkKey{accountId, publicKeyId}
-	if link, ok := c.links[key]; ok {
-		link.ExpiresAt = expiresAt
-		c.links[key] = link
-
-		_ = c.writeAuditLog("link.update", client.AuditLogDetails{{Key: "link", Value: fmt.Sprintf("%#v", link)}})
-		return link, nil
-	}
-	return client.Link{}, fmt.Errorf("link not found: account %v, public key %v", accountId, publicKeyId)
 }
 
 func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
@@ -377,110 +362,6 @@ func (c *Client) IsAccountDirty(ctx context.Context, account client.Account) (bo
 	}
 
 	return c.accountDeployCache(account, deployData) != c.deployCaches[account.Id], nil
-}
-
-// --- client.Link Management ---
-
-func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
-	key := linkKey{accountId, publicKeyId}
-	if _, ok := c.links[key]; ok {
-		return client.Link{}, i18n.NewError("errors.client.link_exists", accountId, publicKeyId)
-	}
-	link := client.Link{AccountId: accountId, PublicKeyId: publicKeyId, ExpiresAt: expiresAt}
-	c.links[key] = link
-
-	_ = c.writeAuditLog("link.create", client.AuditLogDetails{{Key: "link", Value: fmt.Sprintf("%#v", link)}})
-	return link, nil
-}
-
-func (c *Client) GetLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) (client.Link, error) {
-	if link, ok := c.links[linkKey{accountId, publicKeyId}]; ok {
-		return link, nil
-	}
-	return client.Link{}, fmt.Errorf("link not found: account %v, public key %v", accountId, publicKeyId)
-}
-
-// ListLinks implements [client.Client].
-func (c *Client) ListLinks(ctx context.Context, expired bool) ([]client.Link, error) {
-	now := time.Now()
-	return slicest.Filter(slicest.MapValues(c.links), func(link client.Link) bool {
-		return expired || link.ExpiresAt.IsZero() || now.Before(link.ExpiresAt)
-	}), nil
-}
-
-func (c *Client) ListLinksForAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.Link, error) {
-	return slicest.Filter(slicest.MapValues(c.links), func(link client.Link) bool {
-		return link.AccountId == accountId && (expired || link.ExpiresAt.IsZero() || time.Now().Before(link.ExpiresAt))
-	}), nil
-}
-
-func (c *Client) ListLinksForPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Link, error) {
-	return slicest.Filter(slicest.MapValues(c.links), func(link client.Link) bool {
-		return link.PublicKeyId == publicKeyId && (expired || link.ExpiresAt.IsZero() || time.Now().Before(link.ExpiresAt))
-	}), nil
-}
-
-func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) error {
-	key := linkKey{accountId, publicKeyId}
-	if _, ok := c.links[key]; !ok {
-		return fmt.Errorf("link not found: account %v, public key %v", accountId, publicKeyId)
-	}
-
-	delete(c.links, key)
-	_ = c.writeAuditLog("link.delete", client.AuditLogDetails{{Key: "key", Value: fmt.Sprintf("%#v", key)}})
-
-	return nil
-}
-
-func (c *Client) SetLinksForAccount(ctx context.Context, accountId client.AccountId, keys map[client.PublicKeyId]time.Time) error {
-	return setLinks(ctx, c, keys,
-		func(id client.PublicKeyId) linkKey { return linkKey{accountId, id} },
-		func(k linkKey) (client.PublicKeyId, bool) { return k.publicKeyId, k.accountId == accountId })
-}
-
-func (c *Client) SetLinksForPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, accounts map[client.AccountId]time.Time) error {
-	return setLinks(ctx, c, accounts,
-		func(id client.AccountId) linkKey { return linkKey{id, publicKeyId} },
-		func(k linkKey) (client.AccountId, bool) { return k.accountId, k.publicKeyId == publicKeyId })
-}
-
-// linkKey names a link: the account and the public key it joins.
-type linkKey struct {
-	accountId   client.AccountId
-	publicKeyId client.PublicKeyId
-}
-
-// setLinks makes want the links of one account or key through the single link
-// calls in id order. key is the link to an id, mine the id of a link of the
-// account or key.
-func setLinks[ID cmp.Ordered](ctx context.Context, c *Client, want map[ID]time.Time, key func(ID) linkKey, mine func(linkKey) (ID, bool)) error {
-	ids := map[ID]bool{}
-	for k := range c.links {
-		if id, ok := mine(k); ok {
-			ids[id] = true
-		}
-	}
-	for id := range want {
-		ids[id] = true
-	}
-	for _, id := range slices.Sorted(maps.Keys(ids)) {
-		k := key(id)
-		expiresAt, wanted := want[id]
-		link, exists := c.links[k]
-		var err error
-		switch {
-		case wanted && !exists:
-			_, err = c.CreateLink(ctx, k.accountId, k.publicKeyId, expiresAt)
-		case wanted && !link.ExpiresAt.Equal(expiresAt):
-			_, err = c.UpdateLink(ctx, k.accountId, k.publicKeyId, expiresAt)
-		case !wanted:
-			err = c.DeleteLink(ctx, k.accountId, k.publicKeyId)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // --- Deploy & Verify ---

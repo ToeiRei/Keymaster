@@ -120,7 +120,7 @@ func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 		t.Fatalf("ListPublicKeysLinkedToAccount: %v", err)
 	}
 	if len(keys) != 1 || keys[0].Comment != "alice" {
-		t.Fatalf("account_keys not carried into links: %+v", keys)
+		t.Fatalf("account_keys not carried into rules: %+v", keys)
 	}
 
 	logs, err := c.ListAuditLogs(ctx, 0, 0)

@@ -426,19 +426,13 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 
 func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		// SQLite does not enforce the links foreign keys, and tags and rules
-		// have none, so cascade explicitly.
+		// tags and rules have no foreign keys, so cascade explicitly
 		rules, err := deleteRulesOf(ctx, tx, "public_key_id", ids)
 		if err != nil {
 			return err
 		}
-		for _, model := range []any{(*db.LinkModel)(nil), (*db.PublicKeyTagModel)(nil)} {
-			if _, err := tx.NewDelete().
-				Model(model).
-				Where("public_key_id IN (?)", bun.List(ids)).
-				Exec(ctx); err != nil {
-				return err
-			}
+		if _, err := tx.NewDelete().Model((*db.PublicKeyTagModel)(nil)).Where("public_key_id IN (?)", bun.List(ids)).Exec(ctx); err != nil {
+			return err
 		}
 
 		res, err := tx.NewDelete().
@@ -826,19 +820,13 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 
 func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		// SQLite does not enforce the links foreign keys, and tags and rules
-		// have none, so cascade explicitly.
+		// tags and rules have no foreign keys, so cascade explicitly
 		rules, err := deleteRulesOf(ctx, tx, "account_id", ids)
 		if err != nil {
 			return err
 		}
-		for _, model := range []any{(*db.LinkModel)(nil), (*db.AccountTagModel)(nil)} {
-			if _, err := tx.NewDelete().
-				Model(model).
-				Where("account_id IN (?)", bun.List(ids)).
-				Exec(ctx); err != nil {
-				return err
-			}
+		if _, err := tx.NewDelete().Model((*db.AccountTagModel)(nil)).Where("account_id IN (?)", bun.List(ids)).Exec(ctx); err != nil {
+			return err
 		}
 
 		res, err := tx.NewDelete().
@@ -883,165 +871,6 @@ func (c *Client) IsAccountDirty(ctx context.Context, account client.Account) (bo
 	}
 
 	return !valid, nil
-}
-
-// --- Link Management ---
-
-func modelToClientLink(linkModel db.LinkModel) client.Link {
-	link := client.Link{
-		AccountId:   client.AccountId(linkModel.AccountId),
-		PublicKeyId: client.PublicKeyId(linkModel.PublicKeyId),
-	}
-	if linkModel.ExpiresAt.Valid {
-		link.ExpiresAt = linkModel.ExpiresAt.Time
-	}
-	return link
-}
-
-func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
-	linkModel := db.LinkModel{
-		AccountId:   int(accountId),
-		PublicKeyId: int(publicKeyId),
-		ExpiresAt:   nullTime(expiresAt),
-	}
-
-	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewInsert().
-			Model(&linkModel).
-			Exec(ctx); err != nil {
-			return err
-		}
-		action, details := linkAudit("link.create", accountId, publicKeyId, expiresAt)
-		return c.writeAuditLog(ctx, tx, action, details)
-	})
-	if err != nil {
-		return client.Link{}, err
-	}
-
-	return modelToClientLink(linkModel), nil
-}
-
-func (c *Client) GetLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) (client.Link, error) {
-	linkModel := db.LinkModel{AccountId: int(accountId), PublicKeyId: int(publicKeyId)}
-	err := c.bun.NewSelect().
-		Model(&linkModel).
-		WherePK().
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return client.Link{}, i18n.NewError("errors.client.link_not_found", accountId, publicKeyId)
-	}
-	if err != nil {
-		return client.Link{}, err
-	}
-
-	return modelToClientLink(linkModel), nil
-}
-
-// ListLinks implements [client.Client].
-func (c *Client) ListLinks(ctx context.Context, expired bool) ([]client.Link, error) {
-	var linkModels []*db.LinkModel
-	if err := c.bun.NewSelect().Model(&linkModels).Scan(ctx); err != nil {
-		return nil, err
-	}
-	return filterLinkModels(linkModels, expired), nil
-}
-
-func (c *Client) ListLinksForAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.Link, error) {
-	var linkModels []*db.LinkModel
-	err := c.bun.NewSelect().
-		Model(&linkModels).
-		Where("account_id = ?", int(accountId)).
-		Scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return filterLinkModels(linkModels, expired), nil
-}
-
-func (c *Client) ListLinksForPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Link, error) {
-	var linkModels []*db.LinkModel
-	err := c.bun.NewSelect().
-		Model(&linkModels).
-		Where("public_key_id = ?", int(publicKeyId)).
-		Scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return filterLinkModels(linkModels, expired), nil
-}
-
-func filterLinkModels(linkModels []*db.LinkModel, expired bool) []client.Link {
-	now := time.Now()
-	return slices.Map(
-		slices.Filter(linkModels, func(link *db.LinkModel) bool {
-			return expired || !link.ExpiresAt.Valid || !client.Expired(link.ExpiresAt.Time, now)
-		}),
-		func(linkModel *db.LinkModel) client.Link {
-			return modelToClientLink(*linkModel)
-		},
-	)
-}
-
-func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
-	linkModel := db.LinkModel{
-		AccountId:   int(accountId),
-		PublicKeyId: int(publicKeyId),
-		ExpiresAt:   nullTime(expiresAt),
-	}
-
-	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		// account_id and public_key_id form the primary key, so only expiry is mutable.
-		res, err := tx.NewUpdate().
-			Model(&linkModel).
-			Column("expires_at").
-			WherePK().
-			Exec(ctx)
-		if err != nil {
-			return err
-		}
-
-		rowsAffected, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if rowsAffected == 0 {
-			return i18n.NewError("errors.client.link_not_found", accountId, publicKeyId)
-		}
-
-		action, details := linkAudit("link.update", accountId, publicKeyId, expiresAt)
-		return c.writeAuditLog(ctx, tx, action, details)
-	})
-	if err != nil {
-		return client.Link{}, err
-	}
-
-	return modelToClientLink(linkModel), nil
-}
-
-func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) error {
-	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		res, err := tx.NewDelete().
-			Model((*db.LinkModel)(nil)).
-			Where("account_id = ?", int(accountId)).
-			Where("public_key_id = ?", int(publicKeyId)).
-			Exec(ctx)
-		if err != nil {
-			return err
-		}
-
-		rowsAffected, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if rowsAffected == 0 {
-			return i18n.NewError("errors.client.link_not_found", accountId, publicKeyId)
-		}
-
-		action, details := linkAudit("link.delete", accountId, publicKeyId, time.Time{})
-		return c.writeAuditLog(ctx, tx, action, details)
-	})
 }
 
 // --- Deploy & Verify ---

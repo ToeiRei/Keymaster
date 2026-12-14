@@ -21,7 +21,7 @@ import (
 var showKeysCmd = &cobra.Command{
 	Use:   "show-keys <account>",
 	Short: "Show which public keys an account would receive on deploy",
-	Long: `Prints the active public keys (linked and global) that a deploy would write for
+	Long: `Prints the active public keys (given by rules) that a deploy would write for
 the account, in authorized_keys format. The account is an id, host or user@host.
 Connector-specific content such as the Keymaster header is not included.`,
 	Args: cobra.ExactArgs(1),
@@ -31,21 +31,18 @@ Connector-specific content such as the Keymaster header is not included.`,
 			if err != nil {
 				return err
 			}
-			return showAccountKeys(cmd.Context(), c, cmd.OutOrStdout(), acc.Id, time.Now())
+			return showAccountKeys(cmd.Context(), c, cmd.OutOrStdout(), acc.Id)
 		})
 	},
 }
 
 // showAccountKeys prints the account's non-expired keys, one per line.
-func showAccountKeys(ctx context.Context, c client.Client, out io.Writer, id client.AccountId, now time.Time) error {
+func showAccountKeys(ctx context.Context, c client.Client, out io.Writer, id client.AccountId) error {
 	keys, err := c.ListPublicKeysLinkedToAccount(ctx, id, false)
 	if err != nil {
 		return err
 	}
 	for _, k := range keys {
-		if !k.ExpiresAt.IsZero() && !k.ExpiresAt.After(now) {
-			continue
-		}
 		_, _ = fmt.Fprintf(out, "%s %s %s\n", k.Algorithm, k.Data, k.Comment)
 	}
 	return nil

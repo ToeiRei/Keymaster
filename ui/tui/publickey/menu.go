@@ -10,7 +10,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/ui/tui/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
@@ -29,42 +28,8 @@ func subject(rs []record) string {
 	return fmt.Sprintf("%d %s", len(rs), i18n.T("public_key.entity_plural"))
 }
 
-// setGlobal makes the records global or not, those that are not yet so.
-func (k *store) setGlobal(global bool) func(c *kit.Ctx, rs []record) tea.Cmd {
-	return func(c *kit.Ctx, rs []record) tea.Cmd {
-		var todo []record
-		for _, r := range rs {
-			// on goes to the client anyway: it also lifts an expired rule
-			if global || r.key.AllAccounts {
-				todo = append(todo, r)
-			}
-		}
-		if len(todo) == 0 {
-			message.Open(c, message.Info, i18n.Text("crud.nothing_to_change"), nil)
-			return nil
-		}
-		work := func(ctx context.Context, _ progress.Report) error {
-			return k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-				for _, r := range todo {
-					if err := cl.SetPublicKeyAllAccounts(ctx, r.key.Id, global); err != nil {
-						return err
-					}
-				}
-				return nil
-			})
-		}
-		progress.New(progress.Spinner, i18n.Text("public_key.saving_global", subject(todo)), work).Open(c, func(err error) tea.Cmd {
-			if err != nil {
-				message.Open(c, message.Error, i18n.Text("public_key.global_failed", err.Error()), nil)
-			}
-			return tea.Batch(crud.Reload(c), c.Emit(dashboard.Reload{}))
-		})
-		return nil
-	}
-}
-
-// reached are the active accounts the records give access to through links
-// and rules, expired ones included, so a run also removes keys that expired.
+// reached are the active accounts the records give access to through rules,
+// expired ones included, so a run also removes keys that expired.
 func (k *store) reached(rs []record) []client.Account {
 	all := k.knownAccounts()
 	in := map[client.AccountId]bool{}

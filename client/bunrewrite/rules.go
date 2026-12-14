@@ -75,10 +75,13 @@ func laterExpiry(a, b time.Time) time.Time {
 // ruleAudit describes a rule for the audit log.
 func ruleAudit(r client.Rule) client.AuditLogDetails {
 	details := client.AuditLogDetails{{Key: "id", Value: strconv.Itoa(int(r.Id))}}
-	if r.PublicKeyId != 0 {
+	switch {
+	case r.PublicKeyId != 0:
 		details = append(details, client.AuditLogDetail{Key: "publicKeyId", Value: strconv.Itoa(int(r.PublicKeyId))})
-	} else {
+	case r.PublicKeyTag != "":
 		details = append(details, client.AuditLogDetail{Key: "publicKeyTag", Value: r.PublicKeyTag})
+	default:
+		details = append(details, client.AuditLogDetail{Key: "allKeys", Value: "true"})
 	}
 	switch {
 	case r.AccountId != 0:

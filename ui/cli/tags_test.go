@@ -105,11 +105,10 @@ func TestTagAndRuleCommands(t *testing.T) {
 	if _, err := r.run(args("rule add --key-tag mine --account-tag os:debian")...); err == nil {
 		t.Fatal("a duplicate rule must fail")
 	}
-	if _, err := r.run(args("rule add --key 1 --account web1")...); err == nil {
-		t.Fatal("key and account is an assignment, not a rule")
-	}
-	r.ok(args("rule add --key-tag os:debain --all-accounts"), "Rule added", "Warning: the rule matches no unexpired key yet.")
+	r.ok(args("rule add --key 1 --account web1"), "Rule added with ID: 2")
 	r.ok(args("rule delete 2"))
+	r.ok(args("rule add --key-tag os:debain --all-accounts"), "Rule added", "Warning: the rule matches no unexpired key yet.")
+	r.ok(args("rule delete 3"))
 	if _, err := r.run(args("rule add --key-tag mine")...); err == nil {
 		t.Fatal("the account side is required")
 	}

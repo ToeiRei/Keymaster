@@ -71,7 +71,7 @@ func TestShowAccountKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := showAccountKeys(ctx, c, &out, acc.Id, time.Now()); err != nil {
+	if err := showAccountKeys(ctx, c, &out, acc.Id); err != nil {
 		t.Fatal(err)
 	}
 	want := global.Algorithm + " " + global.Data + " global\n"

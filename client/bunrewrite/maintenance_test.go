@@ -83,9 +83,7 @@ func TestExportImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
-	if _, err := src.CreateLink(ctx, acc.Id, key.Id, time.Time{}); err != nil {
-		t.Fatalf("CreateLink: %v", err)
-	}
+	giveKey(t, src, acc.Id, key.Id, time.Time{})
 
 	var buf bytes.Buffer
 	if err := src.ExportData(ctx, &buf, client.ExportOptions{}); err != nil {
@@ -113,9 +111,8 @@ func TestExportImport(t *testing.T) {
 		if err != nil || len(keys) != 1 || keys[0].Description != "rack 1" {
 			t.Fatalf("%s: keys = %+v err=%v", label, keys, err)
 		}
-		links, err := dst.ListLinksForAccount(ctx, accounts[0].Id, true)
-		if err != nil || len(links) != 1 || links[0].PublicKeyId != keys[0].Id {
-			t.Fatalf("%s: links = %+v err=%v", label, links, err)
+		if rs := keyRules(t, dst, accounts[0].Id, true); len(rs) != 1 || rs[0].PublicKeyId != keys[0].Id {
+			t.Fatalf("%s: rules = %+v", label, rs)
 		}
 	}
 
@@ -451,9 +448,7 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
-	if _, err := src.CreateLink(ctx, acc.Id, key.Id, time.Time{}); err != nil {
-		t.Fatalf("CreateLink: %v", err)
-	}
+	giveKey(t, src, acc.Id, key.Id, time.Time{})
 	var buf bytes.Buffer
 	if err := src.ExportData(ctx, &buf, client.ExportOptions{}); err != nil {
 		t.Fatalf("ExportData: %v", err)
@@ -625,7 +620,8 @@ func TestImportChecksSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := src.CreateAccount(ctx, "root", "a.example.com", 22, "", "mock", map[string]string{"succeed": "true"}); err != nil {
+	acc, err := src.CreateAccount(ctx, "root", "a.example.com", 22, "", "mock", map[string]string{"succeed": "true"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
@@ -669,6 +665,15 @@ func TestImportChecksSnapshot(t *testing.T) {
 		}, false},
 		"account id and tag": {rule(map[string]any{"AccountId": map[string]any{"Int64": 1, "Valid": true}, "AccountTag": "web"}), false},
 		"dangling key":       {rule(map[string]any{"PublicKeyId": map[string]any{"Int64": 99, "Valid": true}}), true},
+		"dangling key tag": {func(m map[string]any) {
+			m["public_key_tags"] = []any{map[string]any{"PublicKeyId": 99, "Tag": "admins"}}
+		}, true},
+		"dangling account tag": {func(m map[string]any) {
+			m["account_tags"] = []any{map[string]any{"AccountId": 99, "Tag": "web"}}
+		}, true},
+		"legacy link without key": {func(m map[string]any) {
+			m["links"] = []any{map[string]any{"AccountId": int(acc.Id), "PublicKeyId": 0}}
+		}, false},
 	} {
 		if err := dst.ImportData(ctx, bytes.NewReader(tamper(tc.edit)), tc.full); err == nil {
 			t.Errorf("%s: import succeeded", name)
@@ -680,6 +685,20 @@ func TestImportChecksSnapshot(t *testing.T) {
 	}
 	if rules, err := dst.ListRules(ctx, true); err != nil || len(rules) != 1 || rules[0].AccountTag != "web" {
 		t.Fatalf("rules %+v err=%v, want the tag normalized", rules, err)
+	}
+
+	expires := time.Date(2030, 1, 2, 3, 4, 0, 0, time.UTC)
+	legacy := tamper(func(m map[string]any) {
+		rule(map[string]any{"AccountTag": "web"})(m)
+		m["links"] = []any{map[string]any{"AccountId": int(acc.Id), "PublicKeyId": int(key.Id),
+			"ExpiresAt": map[string]any{"Time": expires, "Valid": true}}}
+	})
+	if err := dst.ImportData(ctx, bytes.NewReader(legacy), true); err != nil {
+		t.Fatalf("a backup with links: %v", err)
+	}
+	rules, err := dst.ListRules(ctx, true)
+	if err != nil || len(rules) != 2 || rules[1].Id != 2 || rules[1].PublicKeyId != key.Id || rules[1].AccountId != acc.Id || !rules[1].ExpiresAt.Equal(expires) {
+		t.Fatalf("rules %+v err=%v, want the link as rule 2 with its expiry", rules, err)
 	}
 
 	upper := tamper(func(m map[string]any) {

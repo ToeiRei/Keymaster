@@ -14,12 +14,11 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
-	"github.com/toeirei/keymaster/v2/ui/tui/links"
 	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
-// showAccess opens the keys that reach the account now and why: the
-// links and rules each one comes through.
+// showAccess opens the keys that reach the account now and why: the rules
+// each one comes through.
 func (s *store) showAccess(c *kit.Ctx, r record) tea.Cmd {
 	router, ok := kit.Nearest[*layout.Router](c)
 	if !ok {
@@ -34,17 +33,14 @@ func (s *store) showAccess(c *kit.Ctx, r record) tea.Cmd {
 	return nil
 }
 
-// via is where a key comes from: "link" or "rule 3", each with its own
-// expiry if it has one.
+// via is the rules a key comes from, "rule 3", each with its own expiry if
+// it has one.
 func via(a client.Access) string {
 	parts := make([]string, len(a.Via))
 	for i, v := range a.Via {
-		p := i18n.T("account.via_link")
-		if v.Rule != 0 {
-			p = i18n.T("account.via_rule", v.Rule)
-		}
+		p := i18n.T("account.via_rule", v.Rule)
 		if !v.ExpiresAt.IsZero() {
-			p += " (" + links.FormatTime(v.ExpiresAt) + ")"
+			p += " (" + widget.FormatTime(v.ExpiresAt) + ")"
 		}
 		parts[i] = p
 	}
@@ -56,7 +52,7 @@ func accessColumns() []widget.Column[client.Access] {
 		widget.TextColumn(i18n.Text("public_key.col_comment"), 0, func(a client.Access) string { return a.PublicKey.Comment }),
 		widget.TextColumn(i18n.Text("public_key.col_algorithm"), 12, func(a client.Access) string { return a.PublicKey.Algorithm }),
 		widget.TextColumn(i18n.Text("tags.col"), 0, func(a client.Access) string { return tags.Text(a.PublicKey.Tags) }),
-		widget.TextColumn(i18n.Text("links.col_expires"), 17, func(a client.Access) string { return links.FormatTime(a.ExpiresAt) }),
+		widget.TextColumn(i18n.Text("rules.col_expires_at"), 17, func(a client.Access) string { return widget.FormatTime(a.ExpiresAt) }),
 		widget.TextColumn(i18n.Text("account.col_via"), 0, via),
 	}
 }

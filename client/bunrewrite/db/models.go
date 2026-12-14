@@ -29,8 +29,6 @@ type AccountModel struct {
 	ConnectorSecret         string         `bun:"connector_secret"`
 	ConnectorSecretRollback sql.NullString `bun:"connector_secret_rollback"`
 	ConnectorCache          string         `bun:"connector_cache"`
-
-	Links []LinkModel `bun:"rel:has-many,join:id=account_id"`
 }
 
 type PublicKeyModel struct {
@@ -42,8 +40,6 @@ type PublicKeyModel struct {
 	Comment     string       `bun:"comment"`
 	Description string       `bun:"description"`
 	ExpiresAt   sql.NullTime `bun:"expires_at"`
-
-	Links []LinkModel `bun:"rel:has-many,join:id=public_key_id"`
 }
 
 // PublicKeyTagModel is one tag of a public key.
@@ -82,17 +78,6 @@ type TagModel struct {
 	Name        string `bun:"name,pk"`
 	Color       string `bun:"color"`
 	Description string `bun:"description"`
-}
-
-type LinkModel struct {
-	bun.BaseModel `bun:"table:links"`
-
-	AccountId   int          `bun:"account_id,pk"`
-	PublicKeyId int          `bun:"public_key_id,pk"`
-	ExpiresAt   sql.NullTime `bun:"expires_at"`
-
-	Account   *AccountModel   `bun:"rel:belongs-to,join:account_id=id"`
-	PublicKey *PublicKeyModel `bun:"rel:belongs-to,join:public_key_id=id"`
 }
 
 type AuditLogModel struct {

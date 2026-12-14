@@ -15,7 +15,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/v2/ui/tui/links"
 )
 
 // keySide is the key side of a rule: one key or a key tag.
@@ -29,6 +28,20 @@ type keySide struct {
 type accountSide struct {
 	id  client.AccountId
 	tag string
+}
+
+// CountRules counts the rules that match, unexpired at now and all.
+func CountRules(rules []client.Rule, now time.Time, match func(client.Rule) bool) (int, int) {
+	active, total := 0, 0
+	for _, r := range rules {
+		if match(r) {
+			total++
+			if !client.Expired(r.ExpiresAt, now) {
+				active++
+			}
+		}
+	}
+	return active, total
 }
 
 type ruleRecord struct {
@@ -166,7 +179,7 @@ func (s *ruleStore) columns() []widget.Column[ruleRecord] {
 		widget.TextColumn(i18n.Text("rules.col_accounts"), 0, func(r ruleRecord) string { return s.accountText(r.rule) }),
 		widget.CountColumn(i18n.Text("rules.col_matched_keys"), func(r ruleRecord) int { return r.keys }),
 		widget.CountColumn(i18n.Text("rules.col_matched_accounts"), func(r ruleRecord) int { return r.accounts }),
-		widget.TextColumn(i18n.Text("rules.col_expires_at"), 17, func(r ruleRecord) string { return links.FormatTime(r.rule.ExpiresAt) }),
+		widget.TextColumn(i18n.Text("rules.col_expires_at"), 17, func(r ruleRecord) string { return widget.FormatTime(r.rule.ExpiresAt) }),
 	}
 }
 

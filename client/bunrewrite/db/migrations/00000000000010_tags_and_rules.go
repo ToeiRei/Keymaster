@@ -57,12 +57,8 @@ func init() {
 // expires; the key's own expiry still applies, so deploys stay the same.
 func tagsAndRulesUp(ctx context.Context, db *bun.DB) error {
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		var global []int
-		if err := tx.NewSelect().Table("public_keys").Column("id").
-			Where("is_global = ?", true).Order("id").Scan(ctx, &global); err != nil {
-			return err
-		}
-
+		// writes first: on SQLite a transaction that read first cannot wait
+		// for the write lock, it fails if the lock's keep-alive wrote meanwhile
 		for _, model := range []any{(*tagsPublicKeyTag)(nil), (*tagsAccountTag)(nil), (*tagsRule)(nil), (*tagsTag)(nil)} {
 			if _, err := tx.NewCreateTable().Model(model).IfNotExists().Exec(ctx); err != nil {
 				return err
@@ -80,6 +76,11 @@ func tagsAndRulesUp(ctx context.Context, db *bun.DB) error {
 			}
 		}
 
+		var global []int
+		if err := tx.NewSelect().Table("public_keys").Column("id").
+			Where("is_global = ?", true).Order("id").Scan(ctx, &global); err != nil {
+			return err
+		}
 		for _, id := range global {
 			rule := tagsRule{PublicKeyID: sql.NullInt64{Int64: int64(id), Valid: true}}
 			if _, err := tx.NewInsert().Model(&rule).Exec(ctx); err != nil {

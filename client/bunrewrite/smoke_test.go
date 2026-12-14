@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"database/sql"
 	"encoding/pem"
 	"fmt"
 	"log"
@@ -117,16 +116,10 @@ func TestSmokeCRUD(t *testing.T) {
 		t.Fatalf("key2 should be global: %+v", key2)
 	}
 
-	// link account <-> key1 (direct 1:1)
-	link, err := c.CreateLink(ctx, acc.Id, key1.Id, future)
-	if err != nil {
-		t.Fatalf("CreateLink: %v", err)
-	}
-	if link.PublicKeyId != key1.Id || link.AccountId != acc.Id {
-		t.Fatalf("link wrong: %+v", link)
-	}
+	// key1 for the account (direct 1:1)
+	link := giveKey(t, c, acc.Id, key1.Id, future)
 
-	// linked keys for account = linked key1 + global key2
+	// keys for account = key1 + global key2
 	linked, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false)
 	if err != nil {
 		t.Fatalf("ListPublicKeysLinkedToAccount: %v", err)
@@ -153,12 +146,8 @@ func TestSmokeCRUD(t *testing.T) {
 		t.Fatalf("expected key1 linked to acc, got %+v", accsForKey1)
 	}
 
-	// link listings
-	if ls, err := c.ListLinksForAccount(ctx, acc.Id, false); err != nil || len(ls) != 1 {
-		t.Fatalf("ListLinksForAccount: len=%d err=%v", len(ls), err)
-	}
-	if ls, err := c.ListLinksForPublicKey(ctx, key1.Id, false); err != nil || len(ls) != 1 {
-		t.Fatalf("ListLinksForPublicKey: len=%d err=%v", len(ls), err)
+	if rs := keyRules(t, c, acc.Id, false); len(rs) != 1 || rs[0].PublicKeyId != key1.Id {
+		t.Fatalf("rules of the account: %+v", rs)
 	}
 
 	// all keys
@@ -194,24 +183,26 @@ func TestSmokeCRUD(t *testing.T) {
 		t.Fatalf("cleanup expiredGlobal: %v", err)
 	}
 
-	// expiry filter: an expired link is excluded unless expired=true
+	// expiry filter: an expired rule is excluded unless expired=true
 	past := time.Now().Add(-1 * time.Hour)
-	if _, err := c.UpdateLink(ctx, acc.Id, key1.Id, past); err != nil {
-		t.Fatalf("UpdateLink: %v", err)
+	if _, err := c.UpdateRule(ctx, link.Id, past); err != nil {
+		t.Fatalf("UpdateRule: %v", err)
 	}
-	if ls, err := c.ListLinksForAccount(ctx, acc.Id, false); err != nil || len(ls) != 0 {
-		t.Fatalf("expired link should be filtered when expired=false: len=%d err=%v", len(ls), err)
+	if rs := keyRules(t, c, acc.Id, false); len(rs) != 0 {
+		t.Fatalf("expired rule should be filtered when expired=false: %+v", rs)
 	}
-	if ls, err := c.ListLinksForAccount(ctx, acc.Id, true); err != nil || len(ls) != 1 {
-		t.Fatalf("expired link should be included when expired=true: len=%d err=%v", len(ls), err)
+	if rs := keyRules(t, c, acc.Id, true); len(rs) != 1 {
+		t.Fatalf("expired rule should be included when expired=true: %+v", rs)
+	}
+	if linked, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false); err != nil || len(linked) != 1 {
+		t.Fatalf("a key whose rule expired must not reach the account: len=%d err=%v", len(linked), err)
 	}
 
-	// delete link
-	if err := c.DeleteLink(ctx, acc.Id, key1.Id); err != nil {
-		t.Fatalf("DeleteLink: %v", err)
+	if err := c.DeleteRule(ctx, link.Id); err != nil {
+		t.Fatalf("DeleteRule: %v", err)
 	}
-	if _, err := c.GetLink(ctx, acc.Id, key1.Id); err == nil {
-		t.Fatalf("expected GetLink to fail after delete")
+	if rs := keyRules(t, c, acc.Id, true); len(rs) != 0 {
+		t.Fatalf("rule left after delete: %+v", rs)
 	}
 
 	// update a public key (comment + expiry); the all-accounts rule stays
@@ -326,7 +317,7 @@ func TestListOrdering(t *testing.T) {
 }
 
 // TestDeleteRemovesLinks checks that deleting a key or an account also removes
-// its links, since SQLite does not enforce the ON DELETE CASCADE by itself.
+// the rules naming them, since SQLite does not enforce the ON DELETE CASCADE by itself.
 func TestDeleteRemovesLinks(t *testing.T) {
 	ctx := context.Background()
 	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.delete_links")
@@ -354,25 +345,21 @@ func TestDeleteRemovesLinks(t *testing.T) {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
 	for _, key := range []client.PublicKey{key1, key2} {
-		if _, err := c.CreateLink(ctx, acc.Id, key.Id, time.Time{}); err != nil {
-			t.Fatalf("CreateLink: %v", err)
-		}
+		giveKey(t, c, acc.Id, key.Id, time.Time{})
 	}
 
 	if err := c.DeletePublicKeys(ctx, key1.Id); err != nil {
 		t.Fatalf("DeletePublicKeys: %v", err)
 	}
-	links, err := c.ListLinksForAccount(ctx, acc.Id, true)
-	if err != nil || len(links) != 1 || links[0].PublicKeyId != key2.Id {
-		t.Fatalf("link to deleted key should be gone: %+v err=%v", links, err)
+	if rs := keyRules(t, c, acc.Id, true); len(rs) != 1 || rs[0].PublicKeyId != key2.Id {
+		t.Fatalf("rule for deleted key should be gone: %+v", rs)
 	}
 
 	if err := c.DeleteAccounts(ctx, acc.Id); err != nil {
 		t.Fatalf("DeleteAccounts: %v", err)
 	}
-	links, err = c.ListLinksForPublicKey(ctx, key2.Id, true)
-	if err != nil || len(links) != 0 {
-		t.Fatalf("link to deleted account should be gone: %+v err=%v", links, err)
+	if rs, err := c.ListRules(ctx, true); err != nil || len(rs) != 0 {
+		t.Fatalf("rule for deleted account should be gone: %+v err=%v", rs, err)
 	}
 }
 
@@ -519,7 +506,7 @@ func TestDecommissionAccount(t *testing.T) {
 
 func TestListAccountsDirtyBatchesQueries(t *testing.T) {
 	ctx := context.Background()
-	c, rec := newLinkClient(t, 33, 15)
+	c, rec := newSeededClient(t, 33, 15)
 	past := time.Now().Add(-time.Hour)
 	for _, query := range []struct {
 		sql  string
@@ -535,17 +522,19 @@ func TestListAccountsDirtyBatchesQueries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	links := []db.LinkModel{
-		{AccountId: 1, PublicKeyId: 1},
-		{AccountId: 1, PublicKeyId: 4},
-		{AccountId: 1, PublicKeyId: 8},
-		{AccountId: 1, PublicKeyId: 5},
-		{AccountId: 1, PublicKeyId: 6, ExpiresAt: sql.NullTime{Time: past, Valid: true}},
-		{AccountId: 2, PublicKeyId: 9},
-		{AccountId: 2, PublicKeyId: 7},
-	}
-	if _, err := c.bun.NewInsert().Model(&links).Exec(ctx); err != nil {
-		t.Fatal(err)
+	for _, r := range []client.Rule{
+		{PublicKeyId: 1, AccountId: 1},
+		{PublicKeyId: 4, AccountId: 1},
+		{PublicKeyId: 8, AccountId: 1},
+		{PublicKeyId: 5, AccountId: 1},
+		{PublicKeyId: 6, AccountId: 1, ExpiresAt: past},
+		{PublicKeyId: 9, AccountId: 2},
+		{PublicKeyId: 7, AccountId: 2},
+	} {
+		model := clientRuleToModel(r)
+		if _, err := c.bun.NewInsert().Model(&model).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 	con, err := connector.Resolve("mock")
 	if err != nil {
@@ -603,16 +592,16 @@ func TestListAccountsDirtyBatchesQueries(t *testing.T) {
 	if !slices.Equal(got, expected) {
 		t.Fatalf("batched dirty accounts = %v, individual checks = %v", got, expected)
 	}
-	// seven queries in one transaction
-	if len(queries) != 9 {
-		t.Fatalf("33 accounts required %d queries, want 9:\n%v", len(queries), queries)
+	// six queries in one transaction
+	if len(queries) != 8 {
+		t.Fatalf("33 accounts required %d queries, want 8:\n%v", len(queries), queries)
 	}
 	t.Logf("individual checks: %d queries; batched: %d", len(individualQueries), len(queries))
 }
 
 func TestListAccountsDirtyReturnsBatchQueryError(t *testing.T) {
-	c, _ := newLinkClient(t, 1, 0)
-	if _, err := c.bun.NewDropTable().Model((*db.LinkModel)(nil)).Exec(context.Background()); err != nil {
+	c, _ := newSeededClient(t, 1, 0)
+	if _, err := c.bun.NewDropTable().Model((*db.RuleModel)(nil)).Exec(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.ListAccountsDirty(context.Background()); err == nil {
@@ -622,7 +611,7 @@ func TestListAccountsDirtyReturnsBatchQueryError(t *testing.T) {
 
 func TestListAccountsDirtySkipsInactiveAccounts(t *testing.T) {
 	ctx := context.Background()
-	c, rec := newLinkClient(t, 3, 0)
+	c, rec := newSeededClient(t, 3, 0)
 	if _, err := c.bun.ExecContext(ctx, "UPDATE accounts SET is_active = ?", false); err != nil {
 		t.Fatal(err)
 	}

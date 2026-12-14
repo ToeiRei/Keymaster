@@ -192,9 +192,8 @@ func TestOnboardAccount_WithTags(t *testing.T) {
 	if !slices.Equal(account.Tags, []string{"os:debian"}) {
 		t.Fatalf("tags = %v", account.Tags)
 	}
-	links, err := c.ListLinksForAccount(ctx, account.Id, true)
-	if err != nil || len(links) != 1 || links[0].PublicKeyId == ansible.Id {
-		t.Fatalf("only the new key is linked: %+v, %v", links, err)
+	if rs := keyRules(t, c, account.Id, true); len(rs) != 1 || rs[0].PublicKeyId == ansible.Id {
+		t.Fatalf("only the new key gets a rule of its own: %+v", rs)
 	}
 	access, err := c.ListAccountAccess(ctx, account.Id)
 	if err != nil || len(access) != 2 {
@@ -246,9 +245,8 @@ func TestOnboardAccount_ExpiringRuleKeepsLink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a bad tag must not use up the inspection: %v", err)
 	}
-	links, err := c.ListLinksForAccount(ctx, account.Id, true)
-	if err != nil || len(links) != 1 || links[0].PublicKeyId != key.Id {
-		t.Fatalf("the kept key needs its own link: %+v, %v", links, err)
+	if rs := keyRules(t, c, account.Id, true); len(rs) != 1 || rs[0].PublicKeyId != key.Id {
+		t.Fatalf("the kept key needs a rule of its own: %+v", rs)
 	}
 	if dirty, err := c.IsAccountDirty(ctx, account); err != nil || dirty {
 		t.Fatalf("onboarded account must be clean: dirty=%v err=%v", dirty, err)

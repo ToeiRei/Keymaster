@@ -104,6 +104,9 @@ func TestRuleNormalize(t *testing.T) {
 		{PublicKeyTag: "Mine", AccountTag: "OS:Debian"},
 		{PublicKeyTag: "mine", AccountId: 2},
 		{PublicKeyId: 1, AccountTag: "x"},
+		{PublicKeyId: 1, AccountId: 2},
+		{AccountTag: "Admin"},
+		{AccountId: 2},
 	}
 	for _, r := range ok {
 		got, err := r.Normalize()
@@ -115,9 +118,8 @@ func TestRuleNormalize(t *testing.T) {
 		}
 	}
 	bad := []Rule{
-		{},
+		{}, // all keys for all accounts
 		{PublicKeyId: 1, PublicKeyTag: "x"},
-		{PublicKeyId: 1, AccountId: 2},
 		{PublicKeyTag: "x", AccountId: 2, AccountTag: "y"},
 		{PublicKeyTag: "not ok"},
 		{PublicKeyTag: "x", AccountTag: "not ok"},
@@ -129,6 +131,9 @@ func TestRuleNormalize(t *testing.T) {
 	}
 	if !(Rule{PublicKeyId: 1}).AllAccounts() || (Rule{PublicKeyId: 1, AccountTag: "x"}).AllAccounts() {
 		t.Error("AllAccounts")
+	}
+	if !(Rule{AccountId: 2}).AllKeys() || (Rule{PublicKeyTag: "a"}).AllKeys() {
+		t.Error("AllKeys")
 	}
 	if !(Rule{Id: 1, PublicKeyTag: "a"}).SameTarget(Rule{Id: 2, PublicKeyTag: "a"}) || (Rule{PublicKeyTag: "a"}).SameTarget(Rule{PublicKeyTag: "a", AccountTag: "b"}) {
 		t.Error("SameTarget")
@@ -145,6 +150,7 @@ func TestRuleMatches(t *testing.T) {
 		{Rule{PublicKeyId: 4}, false},
 		{Rule{PublicKeyTag: "mine"}, true},
 		{Rule{PublicKeyTag: "other"}, false},
+		{Rule{AccountId: 7}, true}, // all keys
 	} {
 		if got := c.rule.MatchesKey(k); got != c.want {
 			t.Errorf("%+v.MatchesKey = %v", c.rule, got)
@@ -161,8 +167,9 @@ func TestRuleMatches(t *testing.T) {
 		{Rule{AccountId: 8}, 7, false},
 		{Rule{AccountTag: "os:debian"}, 7, true},
 		{Rule{AccountTag: "os:ubuntu"}, 7, false},
-		// account 0 is a stand-in (onboarding), not "no account"
-		{Rule{AccountTag: "os:ubuntu"}, 0, false},
+		// the pending account of an onboarding is -1
+		{Rule{AccountTag: "os:ubuntu"}, -1, false},
+		{Rule{AccountId: 7}, -1, false},
 	} {
 		if got := c.rule.MatchesAccount(c.id, tags); got != c.want {
 			t.Errorf("%+v.MatchesAccount(%d) = %v", c.rule, c.id, got)

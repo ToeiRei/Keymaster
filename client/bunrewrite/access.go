@@ -11,14 +11,12 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
-	"github.com/toeirei/keymaster/v2/client/bunrewrite/db"
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/uptrace/bun"
 )
 
 // accessData loads what [client.ResolveAccess] works on: every key with its
-// tags, every link and every rule, in a fixed number of queries on one
-// snapshot.
+// tags and every rule, in a fixed number of queries on one snapshot.
 func (c *Client) accessData(ctx context.Context) (client.AccessData, error) {
 	var data client.AccessData
 	err := c.readInTx(ctx, func(ctx context.Context, c *Client) error {
@@ -34,14 +32,6 @@ func (c *Client) loadAccessData(ctx context.Context) (client.AccessData, error) 
 	if err != nil {
 		return client.AccessData{}, err
 	}
-	var linkModels []*db.LinkModel
-	if err := c.bun.NewSelect().Model(&linkModels).Scan(ctx); err != nil {
-		return client.AccessData{}, err
-	}
-	links := make([]client.Link, len(linkModels))
-	for i, l := range linkModels {
-		links[i] = modelToClientLink(*l)
-	}
 	rules, err := listRules(ctx, c.bun)
 	if err != nil {
 		return client.AccessData{}, err
@@ -53,7 +43,7 @@ func (c *Client) loadAccessData(ctx context.Context) (client.AccessData, error) 
 		}
 	}
 	markAllAccounts(keys, allAccounts)
-	return client.AccessData{keys, links, rules}, nil
+	return client.AccessData{keys, rules}, nil
 }
 
 // resolveAccess resolves the keys of accounts at now, see

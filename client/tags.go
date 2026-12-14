@@ -140,10 +140,10 @@ func TagColor(name, color string) string {
 type RuleId id
 
 // Rule gives keys to accounts, worked out whenever keys are deployed or
-// checked, so keys and accounts tagged later are covered too. The key side
-// is PublicKeyId or PublicKeyTag (exactly one); the account side is
-// AccountId, AccountTag, or neither for all accounts. A key and an account
-// make a Link, not a rule. The zero ExpiresAt never expires.
+// checked, so keys and accounts tagged later are covered too. Each side is
+// one record (PublicKeyId, AccountId), a tag (PublicKeyTag, AccountTag), or
+// neither for all keys or all accounts, but not all keys for all accounts.
+// The zero ExpiresAt never expires.
 type Rule struct {
 	Id           RuleId
 	PublicKeyId  PublicKeyId
@@ -153,13 +153,16 @@ type Rule struct {
 	ExpiresAt    time.Time
 }
 
+// AllKeys reports whether r gives every key.
+func (r Rule) AllKeys() bool { return r.PublicKeyId == 0 && r.PublicKeyTag == "" }
+
 // AllAccounts reports whether r gives its keys to every account.
 func (r Rule) AllAccounts() bool { return r.AccountId == 0 && r.AccountTag == "" }
 
-// MatchesKey reports whether r names k, by id or by one of its tags. It
-// ignores expiry.
+// MatchesKey reports whether r names k: all keys, by id or by one of its
+// tags. It ignores expiry.
 func (r Rule) MatchesKey(k PublicKey) bool {
-	return r.PublicKeyId != 0 && k.Id == r.PublicKeyId || r.PublicKeyTag != "" && slices.Contains(k.Tags, r.PublicKeyTag)
+	return r.AllKeys() || r.PublicKeyId != 0 && k.Id == r.PublicKeyId || r.PublicKeyTag != "" && slices.Contains(k.Tags, r.PublicKeyTag)
 }
 
 // MatchesAccount reports whether r names the account id with tags. It
@@ -170,14 +173,14 @@ func (r Rule) MatchesAccount(id AccountId, tags []string) bool {
 
 // Normalize checks r and returns it with its tags normalized.
 func (r Rule) Normalize() (Rule, error) {
-	if (r.PublicKeyId == 0) == (r.PublicKeyTag == "") {
+	if r.PublicKeyId != 0 && r.PublicKeyTag != "" {
 		return Rule{}, i18n.NewError("errors.client.rule_key_side")
 	}
 	if r.AccountId != 0 && r.AccountTag != "" {
 		return Rule{}, i18n.NewError("errors.client.rule_account_side")
 	}
-	if r.PublicKeyId != 0 && r.AccountId != 0 {
-		return Rule{}, i18n.NewError("errors.client.rule_is_link")
+	if r.AllKeys() && r.AllAccounts() {
+		return Rule{}, i18n.NewError("errors.client.rule_all_to_all")
 	}
 	var err error
 	if r.PublicKeyTag != "" {

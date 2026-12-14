@@ -52,8 +52,8 @@ all of them), or search by hostname, username or description.`,
 var accountShowCmd = &cobra.Command{
 	Use:   "show <id or hostname>",
 	Short: "Show detailed account information",
-	Long: `Display full details of an account including the SSH keys that reach it, by
-assignment (link) or rule.`,
+	Long: `Display full details of an account including the SSH keys that reach it and
+the rules that give them.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return withClient(cmd, func(c client.Client) error {
@@ -170,8 +170,8 @@ var accountDeleteCmd = &cobra.Command{
 	Use:   "delete <id>",
 	Short: "Delete an account and remove Keymaster from its host",
 	Long: `Delete an account. Keymaster's key and header are removed from the host's
-authorized_keys first (other keys stay), then the account and its key
-assignments are deleted.
+authorized_keys first (other keys stay), then the account and the rules
+naming it are deleted.
 
 If the host cannot be cleaned up the account is kept; use --force to delete it
 anyway (Keymaster's key then stays on the host). Use --yes to skip the prompt.`,
@@ -191,10 +191,11 @@ anyway (Keymaster's key then stays on the host). Use --yes to skip the prompt.`,
 
 // accountAssignKeyCmd assigns a key to an account.
 var accountAssignKeyCmd = &cobra.Command{
-	Use:   "assign-key <account-id> <key-id>",
-	Short: "Assign a public key to an account",
-	Long: `Assign a public key (by ID) to an account. The key will be deployed
-to this account's authorized_keys file on next deploy.`,
+	Use:        "assign-key <account-id> <key-id>",
+	Short:      "Assign a public key to an account",
+	Deprecated: "use 'rule add --key <key-id> --account <account-id>' instead",
+	Long: `Assign a public key (by ID) to an account with a rule. The key will be
+deployed to this account's authorized_keys file on next deploy.`,
 	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		accountID, keyID, err := parseLinkIDs(args)
@@ -209,10 +210,11 @@ to this account's authorized_keys file on next deploy.`,
 
 // accountUnassignKeyCmd unassigns a key from an account.
 var accountUnassignKeyCmd = &cobra.Command{
-	Use:   "unassign-key <account-id> <key-id>",
-	Short: "Unassign a public key from an account",
-	Long: `Remove the assignment of a public key from an account.
-The key will no longer be deployed to this account's authorized_keys.`,
+	Use:        "unassign-key <account-id> <key-id>",
+	Short:      "Unassign a public key from an account",
+	Deprecated: "use 'rule delete' instead",
+	Long: `Delete the rule that gives a public key to an account. Rules for tags
+or all accounts stay. The key will no longer be deployed through that rule.`,
 	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		accountID, keyID, err := parseLinkIDs(args)

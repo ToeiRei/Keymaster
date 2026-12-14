@@ -113,8 +113,7 @@ var ruleCmd = &cobra.Command{
 	Long: `A rule gives keys to accounts: a key (--key) or all keys with a tag
 (--key-tag) to an account (--account), all accounts with a tag (--account-tag)
 or every account (--all-accounts). Rules are worked out on every deploy and
-audit, so a key or host tagged later is covered too and shows up as pending.
-One key for one account is an assignment ('account assign-key'), not a rule.`,
+audit, so a key or host tagged later is covered too and shows up as pending.`,
 }
 
 // ruleListCmd lists the rules.
@@ -400,7 +399,6 @@ func warnUnmatchedRule(ctx context.Context, c client.Client, w io.Writer, r clie
 	}
 	return err
 }
-
 
 func listTags(ctx context.Context, c client.Client, out io.Writer) error {
 	tags, err := c.ListTags(ctx)

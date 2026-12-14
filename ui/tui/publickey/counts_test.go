@@ -5,22 +5,21 @@ package publickey
 
 import (
 	"context"
-	"reflect"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/testui"
-	"github.com/toeirei/keymaster/v2/ui/tui/links"
 )
 
 // TestCountsMatchClient compares the counts of the list with the client calls
 // they replace. testui counts as the real client does (see bunrewrite's
-// TestLinkedRecordsMatchTestui).
+// TestAccessMatchesTestui).
 func TestCountsMatchClient(t *testing.T) {
 	ctx := context.Background()
 	cl := testui.NewClient()
-	f := testui.LinkFixture(t, cl)
+	f := testui.AccessFixture(t, cl)
 	k := &store{cl: cl}
 	rs, err := k.list(ctx)
 	if err != nil {
@@ -29,7 +28,19 @@ func TestCountsMatchClient(t *testing.T) {
 	if len(rs) != len(f.Keys) {
 		t.Fatalf("%d records, want %d", len(rs), len(f.Keys))
 	}
+	live, err := cl.ListRules(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	every, err := cl.ListRules(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, r := range rs {
+		match := func(rule client.Rule) bool { return rule.MatchesKey(r.key) }
+		if n, m := countMatching(live, match), countMatching(every, match); r.activeRules != n || r.totalRules != m {
+			t.Errorf("%q rules: %d/%d, client %d/%d", r.key.Comment, r.activeRules, r.totalRules, n, m)
+		}
 		active, err := cl.ListAccountsLinkedToPublicKey(ctx, r.key.Id, false)
 		if err != nil {
 			t.Fatal(err)
@@ -44,36 +55,40 @@ func TestCountsMatchClient(t *testing.T) {
 	}
 }
 
-// TestQueries pins the calls: the list reads all links and rules at once, saving
-// reads only the old links it syncs and writes the changes at once.
+func countMatching(rules []client.Rule, match func(client.Rule) bool) int {
+	n := 0
+	for _, r := range rules {
+		if match(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// TestQueries pins the calls: the list reads all rules at once, saving writes
+// the key and its tags.
 func TestQueries(t *testing.T) {
 	ctx := context.Background()
 	base := testui.NewClient()
-	f := testui.LinkFixture(t, base)
+	f := testui.AccessFixture(t, base)
 	c := testui.NewRecorder(base)
 	k := &store{cl: c}
 	rs, err := k.list(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"ListAccounts": 1, "ListPublicKeys": 1, "ListLinks": 1, "ListRules": 1, "ListTags": 1}
+	want := map[string]int{"ListAccounts": 1, "ListPublicKeys": 1, "ListRules": 1, "ListTags": 1}
 	if calls := c.Take(); !testui.SameCounts(calls, want) {
 		t.Fatalf("list calls %v, want %v", testui.Counts(calls), want)
 	}
 	i := slices.IndexFunc(rs, func(r record) bool { return r.key.Id == f.Keys["live links"].Id })
 	r := rs[i]
-	d := toUpdate(r)
-	d.Accounts = d.Accounts[:1] // drop a link
-	if _, err := k.update(ctx, r.key.Id, d); err != nil {
+	if _, err := k.update(ctx, r.key.Id, toUpdate(r)); err != nil {
 		t.Fatal(err)
 	}
-	calls := c.Take()
-	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "SetPublicKeyTags": 1, "SetLinksForPublicKey": 1}
-	if !testui.SameCounts(calls, want) {
+	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "SetPublicKeyTags": 1}
+	if calls := c.Take(); !testui.SameCounts(calls, want) {
 		t.Fatalf("update calls %v, want %v", testui.Counts(calls), want)
-	}
-	if got, want := testui.LinkSets(calls), []any{links.Expiries(d.Accounts)}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("update links set %v, want %v", got, want)
 	}
 
 	authorized, _ := testui.NewKey(t)
@@ -81,17 +96,13 @@ func TestQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created, err := k.create(ctx, createData{ak, "", "", false, time.Time{}, nil, d.Accounts})
+	created, err := k.create(ctx, createData{ak, "", "", time.Time{}, nil})
 	if err != nil {
 		t.Fatal(err)
 	}
-	calls = c.Take()
-	want = map[string]int{"WithTransaction": 1, "CreatePublicKey": 1, "SetLinksForPublicKey": 1}
-	if !testui.SameCounts(calls, want) {
+	want = map[string]int{"WithTransaction": 1, "CreatePublicKey": 1}
+	if calls := c.Take(); !testui.SameCounts(calls, want) {
 		t.Fatalf("create calls %v, want %v", testui.Counts(calls), want)
-	}
-	if got, want := testui.LinkSets(calls), []any{links.Expiries(d.Accounts)}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("create links set %v, want %v", got, want)
 	}
 	if created.key.Id == 0 || created.key.Comment != "new@host" {
 		t.Fatalf("created record %+v", created)

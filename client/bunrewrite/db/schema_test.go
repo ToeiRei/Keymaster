@@ -20,7 +20,6 @@ import (
 var modelTables = []any{
 	(*AccountModel)(nil),
 	(*PublicKeyModel)(nil),
-	(*LinkModel)(nil),
 	(*AuditLogModel)(nil),
 	(*PublicKeyTagModel)(nil),
 	(*AccountTagModel)(nil),
