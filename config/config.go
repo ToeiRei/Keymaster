@@ -127,8 +127,8 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 			// Attempt to read this explicit file
 			viper.SetConfigFile(p)
 			if rerr := viper.ReadInConfig(); rerr != nil {
-				// If parsing failed, surface diagnostic information
-				slog.Error("failed reading config", "path", p, "error", rerr.Error(), "error_category", errcat.Of(rerr))
+				// The caller reports the error; this adds where it came from.
+				slog.Info("failed reading config", "path", p, "error", rerr.Error(), "error_category", errcat.Of(rerr))
 				// dump candidate info
 				slog.Info("candidate config", "size", fi.Size())
 				return c, rerr

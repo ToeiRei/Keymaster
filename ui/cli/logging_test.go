@@ -101,7 +101,9 @@ func TestStartupConfigFailureRemainsOnStderr(t *testing.T) {
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
-	if err == nil || !strings.Contains(string(output), "failed reading config") {
+	// one error line, naming the file and the problem
+	if err == nil || !strings.Contains(string(output), configPath) || !strings.Contains(string(output), "yaml: line 1") ||
+		strings.Count(string(output), "\n") != 1 {
 		t.Fatalf("error = %v, stderr = %q", err, output)
 	}
 }

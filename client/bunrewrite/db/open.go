@@ -31,9 +31,11 @@ import (
 // lost, every query through the database fails with [ErrLockLost] and the
 // lock's context is cancelled with it.
 func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, func(context.Context) error, error) {
+	// A failure is logged at info level only, adding the stage: the error is
+	// returned, and whoever handles it reports it.
 	driver, dialect, err := resolveDriver(dbType)
 	if err != nil {
-		slog.Error("database initialization failed", "stage", "driver")
+		slog.Info("database initialization failed", "stage", "driver")
 		return nil, nil, nil, err
 	}
 	slog.Info("database initialization started", "backend", driver)
@@ -57,7 +59,7 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 
 	conn, err := sql.Open(driver, dsn)
 	if err != nil {
-		slog.Error("database initialization failed", "backend", driver, "stage", "open")
+		slog.Info("database initialization failed", "backend", driver, "stage", "open")
 		return nil, nil, nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
@@ -71,7 +73,7 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 	bunDB := bun.NewDB(conn, dialect)
 	hook, release, err := acquireLock(ctx, bunDB)
 	if err != nil {
-		slog.Error("database initialization failed", "backend", driver, "stage", "lock")
+		slog.Info("database initialization failed", "backend", driver, "stage", "lock")
 		return nil, nil, nil, errors.Join(err, bunDB.Close())
 	}
 	closeDB := func(ctx context.Context) error {
@@ -85,7 +87,7 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 	bunDB.RegisterModel((*LinkModel)(nil))
 
 	if err := runMigrations(ctx, conn, bunDB, dbType); err != nil {
-		slog.Error("database initialization failed", "backend", driver, "stage", "migrations")
+		slog.Info("database initialization failed", "backend", driver, "stage", "migrations")
 		return nil, nil, nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, closeDB(ctx)))
 	}
 

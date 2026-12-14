@@ -89,7 +89,7 @@ func setupServices(cmd *cobra.Command) error {
 			slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it",
 				"path", viper.ConfigFileUsed(), "error", err.Error(), "error_category", errcat.Of(err))
 		} else {
-			return fmt.Errorf("error loading config: %w", err)
+			return fmt.Errorf("error loading config %s: %w", viper.ConfigFileUsed(), err)
 		}
 	}
 
