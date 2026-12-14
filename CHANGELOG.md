@@ -28,11 +28,6 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   small. `migrate` copies the audit log too; a full restore brings back the
   audit log of the backup.
 
-### Fixed
-
-- A command that fails now shows just the error, without the full help text.
-  The help text still appears for a mistyped flag or argument.
-
 ### Changed
 
 - **New TUI:** `keymaster` opens a redesigned interface: a menu beside the
@@ -50,6 +45,16 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   failed account shows the full error.
 - The audit entry popup lays its details out as aligned tables under the
   headings Subject, Outcome and Details instead of one long line.
+- `-v` can be repeated (`-vv`, `-vvv`) to see more on the terminal. It no
+  longer takes a value: write `-v` instead of `--verbose=true`.
+- `keymaster debug` hides the database connection string and other secrets,
+  so its output can go into a bug report as it is.
+
+### Fixed
+
+- A command that fails now shows just the error, without the full help text.
+  The help text still appears for a mistyped flag or argument, or a missing
+  required one.
 
 ## [2.0.1] - 2026-12-12
 

@@ -58,48 +58,6 @@ language: en
 dashboard_audit_filter: notable
 ```
 
-Operational logs are appended as JSON to `logging.path`. By default, the log
-is written next to the user configuration file, e.g.
-`~/.config/keymaster/keymaster.log`; on Windows it goes to
-`C:\Users\<user>\AppData\Local\keymaster\keymaster.log` instead, so it does
-not travel with a roaming profile. If `XDG_CONFIG_HOME` is set, the log goes
-next to the configuration there on every platform. The default path is
-written into the configuration. A relative path is relative to the working
-directory. Missing directories are created. Set the path to an empty string to
-disable file logging. `logging.level` accepts `debug`, `info`, `warn`, or
-`error`. The log file is created with owner-only permissions where supported.
-Protect existing log files and review logs before sharing them.
-
-Logging problems never stop a command: an invalid `logging.level` or a
-negative `logging.retention_days` falls back to its default, and a log file
-that cannot be opened leaves file logging off for that run. Each case is
-reported on stderr.
-
-Logs rotate on startup or the first write after midnight in the client's local
-time. Older logs are compressed as `keymaster-YYYY-MM-DD.log.gz`. Archives
-older than `logging.retention_days` calendar days are removed; set it to `0` to
-disable deletion. Rotation errors are reported and logging continues to the
-active file. Each logging problem is reported on stderr once, and again only
-if it recurs after being resolved; problems that occur while the TUI is active
-are reported when it exits. Processes sharing a log path coordinate through a
-`.lock` file.
-Publishing archives requires hard-link support in the log directory.
-
-Human-readable logs go to stderr: errors by default, warnings with `-v`, info
-with `-vv`, and debug with `-vvv`. These flags apply only to the current run
-and do not change the file level. While the TUI is active, terminal logging is
-suppressed and configured file logging continues. Operational logs are separate
-from the database audit log. Startup records are buffered until the configured
-file is available and are filtered by its level; failures before configuration
-is available remain on stderr. The startup buffer is limited to 1 MiB and
-reports to stderr if records must be dropped. Error categories do not include
-the underlying error message.
-Backend operation events describe database initialization and management
-operations without connection strings, credentials, key material, or raw
-error text. Other diagnostics may still contain sensitive information.
-An operation completing inside a larger transaction does not imply that the
-outer transaction was committed.
-
 The relative SQLite DSN is resolved against the working directory each time
 Keymaster runs. Set `database.dsn` to a suitable persistent location if you
 start Keymaster from different directories. PostgreSQL and MySQL are also
@@ -124,6 +82,44 @@ looks for the user configuration, then the system configuration, then
 existing `.keymaster.yaml` in the working directory is also merged.
 
 The configuration can contain database credentials; protect it accordingly.
+
+### Logging
+
+Keymaster keeps a log of what it did, to help when something goes wrong. It
+is separate from the audit log in the database, which records who changed
+what.
+
+The log is `keymaster.log` next to the configuration file, e.g.
+`~/.config/keymaster/keymaster.log`. On Windows it goes to
+`C:\Users\<user>\AppData\Local\keymaster\` instead, so it stays on the machine
+when the profile roams. If `XDG_CONFIG_HOME` is set, it goes next to the
+configuration there. All settings are optional:
+
+```yaml
+logging:
+  path: /var/log/keymaster/keymaster.log # elsewhere; '' turns the file off
+  level: info                            # debug, info, warn or error
+  retention_days: 7                      # 0 keeps old logs forever
+```
+
+A relative `path` is relative to the directory Keymaster is started from.
+Each day starts a new file; earlier days are compressed next to it as
+`keymaster-YYYY-MM-DD.log.gz` and deleted after `retention_days` days. Only
+archives Keymaster wrote itself are deleted. Several Keymaster processes can
+share one log.
+
+On the terminal you see errors only. Add `-v` for warnings, `-vv` for info and
+`-vvv` for debug output; this does not change what goes into the file. While
+the TUI is open nothing is printed, and problems are shown when it closes.
+
+The log records commands, the changes to keys, accounts and links and the
+work on hosts, by id, with the error message when something failed. Keymaster
+keeps private keys and connector secrets out of it and removes the database
+password from error messages. Still, read a log before you share it.
+
+A problem with the log never stops Keymaster: an invalid setting falls back to
+its default, and a log file that cannot be written is reported once and left
+aside.
 
 ## Onboarding an account
 
@@ -444,10 +440,12 @@ Keymaster's key on the host; `--yes` skips the confirmation prompt.
 
 ## Troubleshooting
 
-Use `keymaster -vv <command>` for startup and configuration diagnostics,
-or `keymaster debug` to inspect redacted configuration, flag and environment
-information. Review diagnostic output before sharing. Use `keymaster version`
-to report the installed version.
+Use `keymaster -vv <command>` for startup and configuration diagnostics, and
+look into the [log file](#logging). `keymaster debug` shows which configuration
+file is used, why it could not be read, and the settings, flags and
+environment Keymaster sees, with the database connection string and other
+secrets hidden. Review diagnostic output before sharing. Use
+`keymaster version` to report the installed version.
 
 In the TUI, choose **Help → Report a bug** to draft a bug report on GitHub. The
 draft includes the Keymaster version, OS/architecture and configured database
