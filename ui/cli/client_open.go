@@ -35,6 +35,7 @@ func openClient(cmd *cobra.Command) (client.Client, error) {
 	return c, nil
 }
 
+// cliAuditReferrer is the referrer audit entries record: --referrer or "keymaster cli".
 func cliAuditReferrer() string {
 	referrer := sanitizeAuditReferrer(auditReferrer)
 	if referrer == "" {

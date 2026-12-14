@@ -100,14 +100,18 @@ func dsnSecrets(dsn string) []string {
 	return append([]string{dsn}, passwords...)
 }
 
+// loggingContextKey carries the [loggingSession] in the command context.
 type loggingContextKey struct{}
 
+// loggingSession is the logging of one CLI run: the startup buffer until the
+// configuration is read, then the configured console and file.
 type loggingSession struct {
 	console   *logging.Console
 	file      io.WriteCloser
 	bootstrap *logging.Bootstrap
 }
 
+// start logs to the terminal and buffers the records for the file.
 func (s *loggingSession) start(verbosity int) {
 	logger, bootstrap := logging.NewBootstrap(os.Stderr, verbosity)
 	s.bootstrap = bootstrap
@@ -151,6 +155,7 @@ func (s *loggingSession) configure(verbosity int, path, level string, retentionD
 	return nil
 }
 
+// close closes the log file, if one is open.
 func (s *loggingSession) close() error {
 	if s.file == nil {
 		return nil
@@ -161,6 +166,7 @@ func (s *loggingSession) close() error {
 	return nil
 }
 
+// sessionFromContext is the session of ctx, or nil.
 func sessionFromContext(ctx context.Context) *loggingSession {
 	if ctx == nil {
 		return nil

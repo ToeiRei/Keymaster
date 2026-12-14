@@ -12,10 +12,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// lockFile blocks until it holds an exclusive lock on f.
 func lockFile(f *os.File) error {
 	return unix.Flock(int(f.Fd()), unix.LOCK_EX)
 }
 
+// unlockFile releases the lock of lockFile.
 func unlockFile(f *os.File) error {
 	return unix.Flock(int(f.Fd()), unix.LOCK_UN)
 }

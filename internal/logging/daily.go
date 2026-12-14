@@ -20,6 +20,9 @@ import (
 
 const archiveMarker = "Keymaster operational log archive v1"
 
+// dailyWriter appends to a log file that starts afresh every day: earlier
+// days are gzipped next to it and purged after the retention. Processes
+// sharing the file coordinate through a lock file.
 type dailyWriter struct {
 	mu          sync.Mutex
 	path        string
@@ -31,6 +34,11 @@ type dailyWriter struct {
 	report func(kind string, err error)
 }
 
+// *[dailyWriter] implements [io.WriteCloser]
+var _ io.WriteCloser = (*dailyWriter)(nil)
+
+// newDailyWriter opens the log at path, rotating and purging as due. report
+// shows the problems of rotating and purging, which never stop logging.
 func newDailyWriter(path string, retention int, now func() time.Time, report func(kind string, err error)) (*dailyWriter, error) {
 	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
 		return nil, notRegular(path, info.Mode())
@@ -100,12 +108,15 @@ func (w *dailyWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// Close releases the lock file.
 func (w *dailyWriter) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.lock.Close()
 }
 
+// maintain rotates the active log if it is from an earlier day and purges
+// expired archives once a day, reporting problems instead of returning them.
 func (w *dailyWriter) maintain() {
 	now := w.now()
 	w.report("rotate log", w.rotate(now))
@@ -119,11 +130,13 @@ func (w *dailyWriter) maintain() {
 	}
 }
 
+// archivePath is the archive of date, e.g. keymaster-2026-01-09.log.gz.
 func (w *dailyWriter) archivePath(date string) string {
 	ext := filepath.Ext(w.path)
 	return strings.TrimSuffix(w.path, ext) + "-" + date + ext + ".gz"
 }
 
+// rotate archives the active log if it was last written before today.
 func (w *dailyWriter) rotate(now time.Time) error {
 	info, err := os.Lstat(w.path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -244,6 +257,8 @@ func finishExistingArchive(active, archive string) error {
 	return os.Remove(active)
 }
 
+// purge removes Keymaster's archives older than the retention; files it did
+// not write stay.
 func (w *dailyWriter) purge(now time.Time) error {
 	entries, err := os.ReadDir(filepath.Dir(w.path))
 	if err != nil {
@@ -276,6 +291,7 @@ func (w *dailyWriter) purge(now time.Time) error {
 	return result
 }
 
+// isOwnedArchive reports whether path is an archive Keymaster wrote.
 func isOwnedArchive(path string) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {

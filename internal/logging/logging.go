@@ -71,6 +71,7 @@ func (c *Console) report(kind string, err error) {
 	}
 }
 
+// fileOnlyKey marks a context of [FileOnly].
 type fileOnlyKey struct{}
 
 // FileOnly marks ctx so records logged with it skip the terminal and go to
@@ -92,10 +93,16 @@ type handler struct {
 	file    slog.Handler
 }
 
+// *[handler] implements [slog.Handler]
+var _ slog.Handler = (*handler)(nil)
+
+// Enabled reports whether the terminal or the file takes level.
 func (h *handler) Enabled(ctx context.Context, level slog.Level) bool {
 	return h.toScreen(ctx, level) || (h.file != nil && h.file.Enabled(ctx, level))
 }
 
+// Handle writes record to the terminal and the file as their levels allow;
+// a failing file is reported once on the console.
 func (h *handler) Handle(ctx context.Context, record slog.Record) error {
 	var screenErr, fileErr error
 	if h.toScreen(ctx, record.Level) {
@@ -108,6 +115,7 @@ func (h *handler) Handle(ctx context.Context, record slog.Record) error {
 	return errors.Join(screenErr, fileErr)
 }
 
+// WithAttrs returns a handler adding attrs on both outputs.
 func (h *handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	next := &handler{console: h.console, screen: h.screen.WithAttrs(attrs)}
 	if h.file != nil {
@@ -116,6 +124,7 @@ func (h *handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return next
 }
 
+// WithGroup returns a handler grouping under name on both outputs.
 func (h *handler) WithGroup(name string) slog.Handler {
 	next := &handler{console: h.console, screen: h.screen.WithGroup(name)}
 	if h.file != nil {
@@ -157,6 +166,7 @@ func New(output io.Writer, verbosity int, path, level string, retentionDays int)
 	return slog.New(h), console, closer, nil
 }
 
+// newConsole is the terminal output: errors, plus one level more per -v.
 func newConsole(output io.Writer, verbosity int) (*Console, slog.Handler) {
 	console := &Console{out: output, reported: map[string]string{}}
 	console.SetEnabled(true)

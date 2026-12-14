@@ -14,6 +14,7 @@ import (
 
 const maxBootstrapBytes = 1 << 20
 
+// bootstrapRecord is a buffered startup record and its level.
 type bootstrapRecord struct {
 	level slog.Level
 	data  []byte
@@ -52,13 +53,20 @@ func (b *Bootstrap) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// bootstrapHandler encodes startup records as JSON into the [Bootstrap]
+// buffer, noting each record's level for [Bootstrap.Replay].
 type bootstrapHandler struct {
 	state *Bootstrap
 	json  slog.Handler
 }
 
+// *[bootstrapHandler] implements [slog.Handler]
+var _ slog.Handler = (*bootstrapHandler)(nil)
+
+// Enabled takes every level; Replay applies the configured one.
 func (h *bootstrapHandler) Enabled(context.Context, slog.Level) bool { return true }
 
+// Handle buffers record.
 func (h *bootstrapHandler) Handle(ctx context.Context, record slog.Record) error {
 	h.state.mu.Lock()
 	defer h.state.mu.Unlock()
@@ -66,10 +74,12 @@ func (h *bootstrapHandler) Handle(ctx context.Context, record slog.Record) error
 	return h.json.Handle(ctx, record)
 }
 
+// WithAttrs returns a handler adding attrs, buffering into the same state.
 func (h *bootstrapHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return &bootstrapHandler{state: h.state, json: h.json.WithAttrs(attrs)}
 }
 
+// WithGroup returns a handler grouping under name, buffering into the same state.
 func (h *bootstrapHandler) WithGroup(name string) slog.Handler {
 	return &bootstrapHandler{state: h.state, json: h.json.WithGroup(name)}
 }

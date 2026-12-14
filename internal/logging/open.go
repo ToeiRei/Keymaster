@@ -43,6 +43,7 @@ func openRegular(path string, flag int) (*os.File, error) {
 	return f, nil
 }
 
+// notRegular is the error for a log path that is not a regular file.
 func notRegular(path string, mode fs.FileMode) error {
 	return fmt.Errorf("log path is not a regular file (%s): %s", mode.Type(), path)
 }

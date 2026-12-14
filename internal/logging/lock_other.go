@@ -11,10 +11,12 @@ import (
 	"os"
 )
 
+// lockFile fails: this platform has no file locks to coordinate processes.
 func lockFile(*os.File) error {
 	return errors.New("log file locking is unsupported on this platform")
 }
 
+// unlockFile fails, see lockFile.
 func unlockFile(*os.File) error {
 	return errors.New("log file locking is unsupported on this platform")
 }
