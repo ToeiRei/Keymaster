@@ -50,7 +50,7 @@ func (s *store) runOn(kind deploy.Kind) func(c *kit.Ctx, rs []record) tea.Cmd {
 
 // rotateTypes are the key types a rotation can switch to; "" keeps the
 // current one.
-var rotateTypes = []string{"", "ed25519", "ecdsa-p384", "mldsa44-ed25519"}
+var rotateTypes = []string{"", "ed25519", "ecdsa-p384", "ecdsa-p256", "rsa", "mldsa44-ed25519"}
 
 // rotate asks for the type of the new system key, then rotates it on every
 // record, one after another.

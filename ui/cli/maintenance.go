@@ -61,6 +61,8 @@ If anything fails the host and the stored key stay as they were.
 The new key has the same type as the old one. Use --type to change it:
   ed25519          the default for new accounts
   ecdsa-p384       for hosts that do not accept Ed25519
+  ecdsa-p256       for older hosts that take neither Ed25519 nor P-384
+  rsa              3072-bit RSA, for old or embedded SSH servers
   mldsa44-ed25519  post-quantum hybrid, needs OpenSSH 10.6 or later on the host
 
 Use --all to rotate every active account; failures do not stop the others.`,
@@ -246,7 +248,7 @@ var dbMaintainCmd = &cobra.Command{
 func registerMaintenanceCommands() {
 	if rotateKeyCmd.Flags().Lookup("all") == nil {
 		rotateKeyCmd.Flags().Bool("all", false, "Rotate the key of every active account")
-		rotateKeyCmd.Flags().String("type", "", "Type of the new key: ed25519, ecdsa-p384 or mldsa44-ed25519 (default: same as the old key)")
+		rotateKeyCmd.Flags().String("type", "", "Type of the new key: ed25519, ecdsa-p384, ecdsa-p256, rsa or mldsa44-ed25519 (default: same as the old key)")
 	}
 	if restoreCmd.Flags().Lookup("full") == nil {
 		restoreCmd.Flags().Bool("full", false, "Perform a full, destructive restore (wipes all existing data first)")

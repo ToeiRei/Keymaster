@@ -79,10 +79,13 @@ type fakeHost struct {
 	takeover   *fakeSSHDeployer
 	verifyErr  error
 	verifyHash string // when set, the verifier reads this instead of what was written
+	// sigAlgs is the target's server-sig-algs list; nil sends none.
+	sigAlgs []string
 }
 
 func (h *fakeHost) install(t *testing.T) {
 	t.Helper()
+	stubSigAlgs(t, h.sigAlgs, nil)
 	h.takeover = &fakeSSHDeployer{remote: []byte(h.original)}
 	calls := 0
 	old := newAuthDeployer
@@ -162,6 +165,47 @@ func TestOnboardingSession(t *testing.T) {
 	}
 	if _, _, err := session.Complete(context.Background(), existing, 1, progress); err == nil {
 		t.Error("a completed session must not complete again")
+	}
+}
+
+// The target's server-sig-algs list decides the type of the new system key.
+func TestOnboarding_KeyTypeFollowsTheServer(t *testing.T) {
+	h := &fakeHost{original: "", sigAlgs: []string{ssh.KeyAlgoECDSA256, ssh.KeyAlgoRSASHA512}}
+	session, _ := beginTestOnboarding(t, h)
+	defer session.Close()
+
+	newSecret, newCache, err := session.Complete(context.Background(), nil, 1, make(chan connector.Progress, 16))
+	if err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+	if algorithm, _, _ := strings.Cut(newSecret.(*secret).PublicKey, " "); algorithm != ssh.KeyAlgoECDSA256 {
+		t.Fatalf("new key is %s, want the type the server names", algorithm)
+	}
+	if got := newCache.(*cache).LastSeen.AuthKeyType; got != ssh.KeyAlgoECDSA256 {
+		t.Fatalf("last seen key type = %s", got)
+	}
+}
+
+func TestChooseKeyType(t *testing.T) {
+	const mldsa = ssh.KeyAlgoMLDSA44Ed25519
+	for name, tc := range map[string]struct {
+		algs              []string
+		authenticatedWith string
+		want              string
+	}{
+		"no list: the default":                       {nil, "", ssh.KeyAlgoED25519},
+		"the first type Keymaster prefers":           {[]string{ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384}, "", ssh.KeyAlgoECDSA384},
+		"RSA where the server names only that":       {[]string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoECDSA256 + "-not"}, "", ssh.KeyAlgoRSA},
+		"post-quantum only after everything else":    {[]string{mldsa, ssh.KeyAlgoED25519}, "", ssh.KeyAlgoED25519},
+		"post-quantum when it is all the server has": {[]string{mldsa}, "", mldsa},
+		// RFC 8308 section 3.1: such lists may leave things out.
+		"RSA signatures only settle nothing":   {[]string{ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512}, "", ssh.KeyAlgoED25519},
+		"list without the login's type":        {[]string{mldsa}, ssh.KeyAlgoECDSA384, ssh.KeyAlgoED25519},
+		"nothing Keymaster generates: default": {[]string{"sk-ssh-ed25519@openssh.com"}, "", ssh.KeyAlgoED25519},
+	} {
+		if got := chooseKeyType(tc.algs, tc.authenticatedWith).algorithm; got != tc.want {
+			t.Errorf("%s: got %s, want %s", name, got, tc.want)
+		}
 	}
 }
 

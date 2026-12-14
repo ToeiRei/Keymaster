@@ -417,12 +417,14 @@ In the TUI, check one or more accounts, press **m** and choose **Rotate system
 key**.
 
 The new key has the same type as the old one unless `--type` is given. A type
-Keymaster cannot generate, such as RSA, is replaced by Ed25519.
+Keymaster cannot generate, such as DSA, is replaced by Ed25519.
 
 | `--type` | Use |
 | --- | --- |
 | `ed25519` | Default for new accounts |
 | `ecdsa-p384` | Hosts or policies that do not accept Ed25519 |
+| `ecdsa-p256` | Older hosts that take neither Ed25519 nor P-384 |
+| `rsa` | 3072-bit RSA for old or embedded SSH servers; signs with `rsa-sha2-512` or `rsa-sha2-256` where the host names them |
 | `mldsa44-ed25519` | Post-quantum hybrid, needs OpenSSH 10.6 or later on the host |
 
 Before it changes anything on the host, `rotate-key` asks the host which
@@ -433,6 +435,11 @@ there. If the host sends no list, or one that is plainly incomplete, Keymaster
 asks whether to try the key type; with no one to ask, the rotation stops. A
 try is safe: if the host does not accept the new type, the previous
 `authorized_keys` is restored and the old key stays in use.
+
+Onboarding picks the key type the same way: the first type of the table above
+(post-quantum last) that the host names in `server-sig-algs`. A host that
+sends no list gets Ed25519; the login check after writing restores the host
+if it refuses that.
 
 With every deploy, audit, rotation and onboarding Keymaster records with the
 account what the host said about itself: the server's identification string

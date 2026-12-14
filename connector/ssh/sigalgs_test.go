@@ -154,11 +154,12 @@ func TestListsKeyType(t *testing.T) {
 		wanted            string
 		settled, accepted bool
 	}{
-		"listed":                         {openSSH, ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA384, true, true},
-		"not listed":                     {openSSH, ssh.KeyAlgoED25519, mldsa, true, false},
-		"only the vendor's variant":      {append([]string{mldsa + "@openssh.com"}, openSSH...), ssh.KeyAlgoED25519, mldsa, true, false},
-		"an RSA key proves the list too": {openSSH, ssh.KeyAlgoRSA, mldsa, true, false},
-		"no list":                        {nil, ssh.KeyAlgoED25519, mldsa, false, false},
+		"listed":                          {openSSH, ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA384, true, true},
+		"RSA listed under its signatures": {openSSH, ssh.KeyAlgoED25519, ssh.KeyAlgoRSA, true, true},
+		"not listed":                      {openSSH, ssh.KeyAlgoED25519, mldsa, true, false},
+		"only the vendor's variant":       {append([]string{mldsa + "@openssh.com"}, openSSH...), ssh.KeyAlgoED25519, mldsa, true, false},
+		"an RSA key proves the list too":  {openSSH, ssh.KeyAlgoRSA, mldsa, true, false},
+		"no list":                         {nil, ssh.KeyAlgoED25519, mldsa, false, false},
 		// RFC 8308 section 3.1: some servers do not name all they accept.
 		"list without the algorithm that logged in": {[]string{ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512}, ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA384, false, false},
 		"RSA signatures only, RSA key logged in":    {[]string{ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512}, ssh.KeyAlgoRSA, ssh.KeyAlgoED25519, false, false},

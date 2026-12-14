@@ -155,8 +155,8 @@ func TestRotateKey_StopsBeforeWritingWhenTheServerRefusesTheType(t *testing.T) {
 		// PKIX-SSH reports the OpenSSH it derives from, which knows the type
 		{"post-quantum on PKIX-SSH", "SSH-2.0-PKIX_SSH[20.1] OpenSSH_10.6p2", classic, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", notListed},
 		{"post-quantum named by a host with an old version", "SSH-2.0-OpenSSH_7.2", postQuantum, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", ""},
-		// a login with the type needs no list
-		{"same type that just logged in", "SSH-2.0-OpenSSH_5.3", nil, nil, ssh.KeyAlgoED25519, "", ""},
+		// a login with the type needs no list (rotationFixture's key is RSA)
+		{"same type that just logged in", "SSH-2.0-OpenSSH_5.3", nil, nil, ssh.KeyAlgoRSA, "", ""},
 		// a host that does not say is not tried with no one to ask
 		{"no list", "SSH-2.0-OpenSSH_10.6", nil, nil, ssh.KeyAlgoED25519, "mldsa44-ed25519", unknown},
 		{"no list and no version", "", nil, nil, ssh.KeyAlgoED25519, "ecdsa-p384", unknown},

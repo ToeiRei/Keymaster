@@ -35,11 +35,16 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Tag fields suggest the tags you already have and warn before you create
   a look-alike (`web-server` next to `webserver`). The **Tags** page shows
   look-alike tags and merges them into one in a single step.
-- **Choose the system key type:** `rotate-key --type ed25519|ecdsa-p384|mldsa44-ed25519`.
-  On a type change, Keymaster first checks the host's `server-sig-algs`. If the
-  host sends no list, Keymaster asks, and without a terminal it stops. If the
-  host refuses the key, the previous `authorized_keys` is restored.
-  `mldsa44-ed25519` needs OpenSSH 10.6 or later.
+- **Choose the system key type:** `rotate-key --type ed25519|ecdsa-p384|ecdsa-p256|rsa|mldsa44-ed25519`.
+  `ecdsa-p256` and 3072-bit `rsa` are for older and embedded SSH servers; an
+  RSA system key now stays RSA when it is rotated. On a type change, Keymaster
+  first checks the host's `server-sig-algs`. If the host sends no list,
+  Keymaster asks, and without a terminal it stops. If the host refuses the key,
+  the previous `authorized_keys` is restored. `mldsa44-ed25519` needs OpenSSH
+  10.6 or later.
+- Onboarding gives a new account a key type the host names in its
+  `server-sig-algs` list, so hosts that refuse Ed25519 can be onboarded.
+  Post-quantum keys are only picked when the host names them.
 - **Action menu** for accounts and public keys: `m` opens a numbered list
   of what fits the selection; a digit picks an entry. Several accounts can be
   checked to deploy, verify, activate or deactivate them together, or to
