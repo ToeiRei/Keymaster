@@ -31,7 +31,7 @@ import (
 )
 
 // Migrate copies the current database into the database dbType/dsn,
-// replacing its keys, accounts and links.
+// replacing its keys, accounts, tags and rules.
 type Migrate func(ctx context.Context, dbType, dsn string, opts client.ExportOptions) error
 
 // The actions of the page.

@@ -89,6 +89,7 @@ ch.Edit = func(c *kit.Ctx, i int) tea.Cmd { /* edit ch.Items[i] */ return nil }
 | `Removable` | `del`/`backspace` and a click on `×` remove (default from `NewChips`) |
 | `Edit`      | runs on `enter` or a click on the highlighted chip                    |
 | `OnChange`  | runs after a chip was removed                                         |
+| `Style`     | optional style per chip, e.g. a color per tag; the cursor still shows |
 
 The chip under the cursor uses `Styles.ChipFocused` and shows a `×` while
 focused; the others use `Styles.Chip`. Keys: `←`/`→` move, `del` removes,
@@ -128,12 +129,14 @@ Two independent switches give the modes:
 | Field / method                    | Meaning                                                          |
 | --------------------------------- | ---------------------------------------------------------------- |
 | `SetItems(items)`, `Items()`      | replace or read the items                                        |
+| `Rows()`                          | lines the items take, group rows included                        |
 | `Multi(on)`, `IsMulti()`          | checkbox column on the left; may be switched at runtime          |
 | `OnActivate(fn)`                  | the action, `fn(c, items)`; same signature in every mode         |
 | `ID(fn)`                          | optional; keeps checks and the cursor item across `SetItems`     |
 | `Groups(levels...)`               | group levels, outermost first (see below)                        |
 | `Disable(on)`                     | like setting `Disabled`                                          |
 | `Scroll(mode)`                    | where the cursor stays when not all rows fit (see below)         |
+| `Typing(on)`                      | leave `j`, `k`, `g`, `space`, ... to a parent that types         |
 | `Current()`, `SetCursor(i)`       | the item under the cursor (`false` on a group row), move to item |
 | `CurrentItems()`                  | items of the cursor row: its item, or a group's items once       |
 | `Checked()`, `CheckedCount()`     | checked items, each once, in tree order                          |
@@ -143,8 +146,8 @@ Two independent switches give the modes:
 | `Label` (List), `Columns` (Table) | what a row shows                                                 |
 | `SortBy(col, dir)`, `Sorted()`    | Table: sort by a column with `Compare`; `-1`/`SortNone` unsorts  |
 
-`Multi`, `OnActivate`, `ID`, `Groups`, `Scroll`, `Disable` and `SortBy` are
-chain methods that return the `*List` or `*Table`:
+`Multi`, `OnActivate`, `ID`, `Groups`, `Scroll`, `Typing`, `Disable` and
+`SortBy` are chain methods that return the `*List` or `*Table`:
 
 ```go
 t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)
@@ -153,15 +156,26 @@ t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)
 `Column.Width` is fixed; `0` shares the remaining width evenly with other
 `0` columns. Cells are truncated with `…`.
 
+`Column.Cell(st, item)`, when set, draws a cell styled, e.g. tags as colored
+chips; search, sorting and `CompareText` keep using the plain `Value`. A
+highlighted row keeps the chip's own colors and goes on highlighting after
+it. Leave chips in cells unpadded, so they start under the column title:
+
+```go
+widget.Column[Host]{Title: i18n.Text("col.tags"), Value: tagText, Compare: widget.CompareText(tagText),
+    Cell: func(st *theme.Styles, h Host) string { return st.ColorChip("blue").Render(h.Tag) }}
+```
+
 A column with `Compare` is sortable; `widget.CompareBy(key)`,
 `widget.CompareText(text)` (case-insensitive) and `widget.CompareBool(flag)`
-(false first) build one. A sortable column is
+(false first) build one. `widget.TextColumn(title, width, text)` and
+`widget.CountColumn(title, n)` build a sortable text or number column. A sortable column is
 unsorted, ascending (`▲`) or descending (`▼`); at most one is sorted. A click
 on its header goes unsorted → ascending → descending → unsorted. `s` sorts
 ascending by the next sortable column and, after the last, unsorts; `S` does
 the same descending. A column sorted the other way first just turns. Items are sorted within their groups, the groups
 keep their order. The sort survives `SetItems`; `Items()` and item indices
-stay in data order.
+stay in data order. `s` and `S` are `Minor`: the key help lists them only when expanded.
 
 Keys: `↑`/`k`, `↓`/`j`; hidden: `b`/`pgup`, `f`/`pgdown` (one page;
 `space` stays free for the page), `g`/`home`, `G`/`end`. The wheel moves the
@@ -227,6 +241,15 @@ your own, such as "untagged". Several groups put the item in each of them
 (the paths multiply over levels). The first title seen for a key wins.
 Groups appear in the order of their first item; items keep their order, so
 sort them first for another order.
+
+A title that implements `widget.Styled` (`String()` plus
+`Styled(st *theme.Styles) string`) is drawn styled, e.g. as a colored chip.
+
+A key with `Under` set belongs only below the group of that key on the level
+above: grouping tags by the part before `:`, then by the whole tag, gives
+`os:debian` `Under: "os"`, so it does not also appear under `site`. An item
+that gets no group on a level, because none of its keys fits under its
+parent, panics.
 
 - Checked state belongs to the item: all its rows show the same box, and
   everything that collects items (activation, `Checked()`, groups, drags)

@@ -58,7 +58,7 @@ func TestOperationsAreLoggedWithoutInputsOrErrorText(t *testing.T) {
 	inner.Overwrites.CreateAccount = func(context.Context, string, string, int, string, string, map[string]string) (client.Account, error) {
 		return client.Account{}, errors.Join(errors.New(secret), os.ErrPermission)
 	}
-	inner.Overwrites.CreatePublicKey = func(context.Context, string, string, string, bool, time.Time) (client.PublicKey, error) {
+	inner.Overwrites.CreatePublicKey = func(context.Context, string, string, string, time.Time) (client.PublicKey, error) {
 		return client.PublicKey{Id: 7}, nil
 	}
 	c := logged.Wrap(inner)
@@ -67,7 +67,7 @@ func TestOperationsAreLoggedWithoutInputsOrErrorText(t *testing.T) {
 	if _, err := c.CreateAccount(ctx, secret, secret, 22, secret, "ssh", map[string]string{"key": secret}); err == nil {
 		t.Fatal("the wrapper swallowed the error")
 	}
-	if key, err := c.CreatePublicKey(ctx, secret, secret, secret, false, time.Time{}); err != nil || key.Id != 7 {
+	if key, err := c.CreatePublicKey(ctx, secret, secret, secret, time.Time{}); err != nil || key.Id != 7 {
 		t.Fatalf("the wrapper changed the result: %v, %v", key, err)
 	}
 

@@ -115,7 +115,7 @@ func TestOnboardAccount_PreservesDuplicateComments(t *testing.T) {
 			t.Errorf("Close: %v", err)
 		}
 	}()
-	if _, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDR5B2Qwjgt7X3zJ1c3SmEX9gqA99T0s/+88AihUdIfF dup", "dup", "", false, time.Time{}); err != nil {
+	if _, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDR5B2Qwjgt7X3zJ1c3SmEX9gqA99T0s/+88AihUdIfF dup", "dup", "", time.Time{}); err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
 
@@ -125,12 +125,12 @@ func TestOnboardAccount_PreservesDuplicateComments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InspectHost: %v", err)
 	}
-	account, err := c.OnboardAccount(ctx, progress, inspection.Id, "", []int{0, 1, 2, 3})
+	account, err := c.OnboardAccount(ctx, progress, inspection.Id, "", nil, []int{0, 1, 2, 3})
 	if err != nil {
 		t.Fatalf("OnboardAccount: %v", err)
 	}
 
-	keys, err := c.ListPublicKeysLinkedToAccount(ctx, account.Id, false)
+	keys, err := c.ListAccountKeys(ctx, account.Id, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,5 +145,109 @@ func TestOnboardAccount_PreservesDuplicateComments(t *testing.T) {
 	}
 	if dirty, err := c.IsAccountDirty(ctx, account); err != nil || dirty {
 		t.Fatalf("the stored comments must match the written file: dirty=%v err=%v", dirty, err)
+	}
+}
+
+// TestOnboardAccount_WithTags onboards a tagged account: a selected key a tag
+// rule already gives the account is not linked, a new one is, and the written
+// file holds both, so the account is clean right away.
+func TestOnboardAccount_WithTags(t *testing.T) {
+	ctx := context.Background()
+	base, err := connector.Resolve("mock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ruleKey = "AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8"
+	connector.Register("tags-test", &recordsConnector{Connector: base, records: []connector.DeployRecord{
+		{Algorithm: "ssh-ed25519", Data: ruleKey, Comment: "ansible"},
+		{Algorithm: "ssh-ed25519", Data: "AAAAC3NzaC1lZDI1NTE5AAAAInewkey", Comment: "new"},
+	}})
+	c, err := NewDefaultBunClient("test.keymaster.onboarding.tags")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close(ctx) }()
+	ansible, err := c.CreatePublicKey(ctx, "ssh-ed25519 "+ruleKey+" ansible", "ansible", "", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetPublicKeyTags(ctx, ansible.Id, []string{"ansible"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyTag: "ansible", AccountTag: "os:debian"}); err != nil {
+		t.Fatal(err)
+	}
+
+	progress := make(chan client.ProgressAccount, 64)
+	defer close(progress)
+	inspection, err := c.InspectHost(ctx, nil, progress, "tags-test", "host.example", 22, "deploy", &client.BootstrapCredentials{UseAgent: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := c.OnboardAccount(ctx, progress, inspection.Id, "", []string{"OS:Debian"}, []int{0, 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(account.Tags, []string{"os:debian"}) {
+		t.Fatalf("tags = %v", account.Tags)
+	}
+	if rs := keyRules(t, c, account.Id, true); len(rs) != 1 || rs[0].PublicKeyId == ansible.Id {
+		t.Fatalf("only the new key gets a rule of its own: %+v", rs)
+	}
+	access, err := c.ListAccountAccess(ctx, account.Id)
+	if err != nil || len(access) != 2 {
+		t.Fatalf("access = %+v, %v", access, err)
+	}
+	if dirty, err := c.IsAccountDirty(ctx, account); err != nil || dirty {
+		t.Fatalf("onboarded account must be clean: dirty=%v err=%v", dirty, err)
+	}
+}
+
+func TestOnboardAccount_ExpiringRuleKeepsLink(t *testing.T) {
+	ctx := context.Background()
+	base, err := connector.Resolve("mock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const mine = "AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8"
+	connector.Register("tags-test-expiring", &recordsConnector{Connector: base, records: []connector.DeployRecord{
+		{Algorithm: "ssh-ed25519", Data: mine, Comment: "me"},
+	}})
+	c, err := NewDefaultBunClient("test.keymaster.onboarding.expiring")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close(ctx) }()
+	key, err := c.CreatePublicKey(ctx, "ssh-ed25519 "+mine+" me", "me", "", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetPublicKeyTags(ctx, key.Id, []string{"mine"}); err != nil {
+		t.Fatal(err)
+	}
+	// the rule gives the key only for a while; keeping it on the host must
+	// not depend on the rule
+	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyTag: "mine", AccountTag: "web", ExpiresAt: time.Now().Add(24 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+
+	progress := make(chan client.ProgressAccount, 64)
+	defer close(progress)
+	inspection, err := c.InspectHost(ctx, nil, progress, "tags-test-expiring", "host.example", 22, "deploy", &client.BootstrapCredentials{UseAgent: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.OnboardAccount(ctx, progress, inspection.Id, "", []string{"not a tag!"}, []int{0}); err == nil {
+		t.Fatalf("a bad tag must fail")
+	}
+	account, err := c.OnboardAccount(ctx, progress, inspection.Id, "", []string{"web"}, []int{0})
+	if err != nil {
+		t.Fatalf("a bad tag must not use up the inspection: %v", err)
+	}
+	if rs := keyRules(t, c, account.Id, true); len(rs) != 1 || rs[0].PublicKeyId != key.Id {
+		t.Fatalf("the kept key needs a rule of its own: %+v", rs)
+	}
+	if dirty, err := c.IsAccountDirty(ctx, account); err != nil || dirty {
+		t.Fatalf("onboarded account must be clean: dirty=%v err=%v", dirty, err)
 	}
 }

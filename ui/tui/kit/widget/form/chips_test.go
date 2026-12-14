@@ -187,3 +187,146 @@ func TestTagsEnterOnChipRemoves(t *testing.T) {
 		t.Fatalf("enter on a chip should remove it: %q", got.Labels)
 	}
 }
+
+func TestTagsNormalizedStaySorted(t *testing.T) {
+	var got tagged
+	f := form.New[tagged](
+		form.NewTags("labels", i18n.RawText("Labels")).Normalize(func(s string) (string, error) { return strings.ToLower(s), nil }),
+		form.NewButton(i18n.RawText("Save"), form.Do(form.Submit), keys.Save()),
+	).SetInitial(tagged{Labels: []string{"a", "b"}}).
+		OnSubmit(func(c *kit.Ctx, d tagged, err error) tea.Cmd { got = d; return nil })
+	h := kittest.New(t, f)
+	h.Press("left") // into the chips, on b
+	h.Press("left") // a
+	h.Press("backspace")
+	h.Type("A")
+	h.Press("enter")
+	if f.Changed() {
+		t.Errorf("removing and re-adding a tag changed the form")
+	}
+	h.Press("ctrl+s")
+	if !slices.Equal(got.Labels, []string{"a", "b"}) {
+		t.Fatalf("labels = %q", got.Labels)
+	}
+}
+
+// suggestForm has a tag field that suggests web, webserver, os:debian and db.
+func suggestForm(got *tagged) (*form.Form[tagged], *form.Tags) {
+	tags := form.NewTags("labels", i18n.RawText("Labels")).
+		Suggestions(func() []string { return []string{"webserver", "web", "os:debian", "db", "debian-old"} }).
+		Unmatched(func(typed string) string { return "new: " + typed })
+	return form.New[tagged](
+		form.NewText("name", i18n.RawText("Name")),
+		tags,
+		form.NewButton(i18n.RawText("Save"), form.Do(form.Submit), keys.Save()),
+	).OnSubmit(func(c *kit.Ctx, d tagged, err error) tea.Cmd { *got = d; return nil }), tags
+}
+
+func TestTagsSuggest(t *testing.T) {
+	var got tagged
+	f, _ := suggestForm(&got)
+	f.SetInitial(tagged{Labels: []string{"db"}})
+	h := kittest.New(t, f)
+	h.Press("tab")
+	h.Type("deb")
+	s := ansi.Strip(h.View())
+	if !strings.Contains(s, "tab debian-old os:debian · new: deb") {
+		t.Fatalf("prefix first, then inside, then the note:\n%s", s)
+	}
+	h.Press("backspace")
+	h.Press("backspace")
+	if s := ansi.Strip(h.View()); strings.Contains(s, "tab db") || !strings.Contains(s, "tab debian-old") {
+		t.Fatalf("a chosen tag must not be suggested:\n%s", s)
+	}
+}
+
+func TestTagsEnterAddsTheTypedText(t *testing.T) {
+	var got tagged
+	f, _ := suggestForm(&got)
+	h := kittest.New(t, f)
+	h.Press("tab")
+	h.Type("we")
+	h.Press("enter")
+	if s := ansi.Strip(h.View()); strings.Contains(s, "new:") {
+		t.Fatalf("the line stays after enter:\n%s", s)
+	}
+	h.Press("ctrl+s")
+	if !slices.Equal(got.Labels, []string{"we"}) {
+		t.Fatalf("labels = %q", got.Labels)
+	}
+}
+
+func TestTagsArrowsPickASuggestion(t *testing.T) {
+	var got tagged
+	f, _ := suggestForm(&got)
+	h := kittest.New(t, f)
+	h.Press("tab")
+	h.Type("web")
+	if s := ansi.Strip(h.View()); strings.Contains(s, "new:") {
+		t.Fatalf("an exact match has no note:\n%s", s)
+	}
+	h.Press("down") // webserver
+	h.Press("enter")
+	h.Type("o")
+	h.Press("up")   // none: to the last, debian-old
+	h.Press("down") // stays there
+	h.Press("up")   // os:debian
+	h.Press("enter")
+	h.Press("ctrl+s")
+	if !slices.Equal(got.Labels, []string{"webserver", "os:debian"}) {
+		t.Fatalf("labels = %q", got.Labels)
+	}
+}
+
+func TestTagsTabCompletes(t *testing.T) {
+	var got tagged
+	f, tags := suggestForm(&got)
+	h := kittest.New(t, f)
+	h.Press("tab")
+	h.Type("os")
+	h.Press("tab")
+	if f.FocusedChild() != tags {
+		t.Fatalf("tab with suggestions must stay in the field")
+	}
+	h.Press("enter")
+	h.Type("zz")
+	h.Press("tab") // no suggestions: on to the button
+	if f.FocusedChild() == tags {
+		t.Fatalf("tab without suggestions must move on")
+	}
+	h.Press("ctrl+s")
+	if !slices.Equal(got.Labels, []string{"os:debian"}) {
+		t.Fatalf("labels = %q", got.Labels)
+	}
+}
+
+func TestTagsArrowsNavigateWithoutSuggestions(t *testing.T) {
+	var got tagged
+	f, tags := suggestForm(&got)
+	h := kittest.New(t, f)
+	h.Press("down")
+	if f.FocusedChild() != tags {
+		t.Fatalf("↓ from the name should reach the tags")
+	}
+	h.Press("up")
+	if f.FocusedChild() == tags {
+		t.Fatalf("↑ on an empty tag input should move back")
+	}
+}
+
+func TestTagsClickASuggestion(t *testing.T) {
+	var got tagged
+	f, _ := suggestForm(&got)
+	h := kittest.New(t, f)
+	h.Press("tab")
+	h.Type("web")
+	for y, l := range strings.Split(ansi.Strip(h.View()), "\n") {
+		if before, _, ok := strings.Cut(l, "webserver"); ok && strings.Contains(l, "tab ") {
+			h.Click(ansi.StringWidth(before)+2, y)
+		}
+	}
+	h.Press("ctrl+s")
+	if !slices.Equal(got.Labels, []string{"webserver"}) {
+		t.Fatalf("labels = %q", got.Labels)
+	}
+}

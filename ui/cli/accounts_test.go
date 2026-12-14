@@ -51,7 +51,7 @@ func TestOpenClientAuditReferrer(t *testing.T) {
 				}
 			}()
 			alg, data := testKeyParts(t)
-			if _, err := c.CreatePublicKey(ctx, alg+" "+data, "test", "", false, time.Time{}); err != nil {
+			if _, err := c.CreatePublicKey(ctx, alg+" "+data, "test", "", time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 			logs, err := c.ListAuditLogs(ctx, 0, 0)
@@ -142,7 +142,7 @@ func TestAssignAndUnassignKey(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	alg, data := testKeyParts(t)
-	key, err := c.CreatePublicKey(ctx, alg+" "+data, "k@example.com", "", false, time.Time{})
+	key, err := c.CreatePublicKey(ctx, alg+" "+data, "k@example.com", "", time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -167,8 +167,11 @@ func TestAssignAndUnassignKey(t *testing.T) {
 		}
 	}
 
+	if rules, err := c.ListRules(ctx, true); err != nil || len(rules) != 0 {
+		t.Fatalf("unassign must delete the rule: %+v, %v", rules, err)
+	}
 	if err := unassignKey(ctx, c, &bytes.Buffer{}, acc.Id, key.Id); err == nil {
-		t.Fatalf("unassigning a missing link should fail")
+		t.Fatalf("unassigning a missing assignment should fail")
 	}
 	if err := assignKey(ctx, c, &bytes.Buffer{}, acc.Id, client.PublicKeyId(999)); err == nil {
 		t.Fatalf("assigning an unknown key should fail")

@@ -27,6 +27,39 @@ type Palette struct {
 	HelpKey    color.Color
 	HelpDesc   color.Color
 	HelpSep    color.Color
+	// Hues color things the user tells apart by color, such as tags.
+	Hues Hues
+}
+
+// Hues are the named colors a user can pick, in the order of [HueNames].
+type Hues struct {
+	Gray, Red, Orange, Yellow, Green, Cyan, Blue, Magenta color.Color
+}
+
+// HueNames are the names [Styles.ColorChip] takes besides hex colors.
+var HueNames = []string{"gray", "red", "orange", "yellow", "green", "cyan", "blue", "magenta"}
+
+// Hue returns the hue called name, or nil.
+func (h Hues) Hue(name string) color.Color {
+	switch name {
+	case "gray":
+		return h.Gray
+	case "red":
+		return h.Red
+	case "orange":
+		return h.Orange
+	case "yellow":
+		return h.Yellow
+	case "green":
+		return h.Green
+	case "cyan":
+		return h.Cyan
+	case "blue":
+		return h.Blue
+	case "magenta":
+		return h.Magenta
+	}
+	return nil
 }
 
 // Theme picks a palette by background brightness.

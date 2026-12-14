@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"maps"
 	"slices"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
@@ -18,7 +17,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
-	"github.com/toeirei/keymaster/v2/ui/tui/links"
+	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
 // connectorData is the connector and its secret, keyed by
@@ -34,7 +33,7 @@ type updateData struct {
 	Port        int           `form:"port"`
 	Description string        `form:"description"`
 	Connector   connectorData `form:"connector"`
-	Keys        []keyChip     `form:"keys"`
+	Tags        []string      `form:"tags"`
 }
 
 func toUpdate(r record) updateData {
@@ -45,7 +44,7 @@ func toUpdate(r record) updateData {
 			secret[f.Key] = f.Value
 		}
 	}
-	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, secret}, r.links}
+	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, secret}, a.Tags}
 }
 
 func (s *store) rows() []form.Part {
@@ -58,27 +57,13 @@ func (s *store) rows() []form.Part {
 		form.NewPicker("connector", i18n.Text("account.form.connector_label"), s.pickConnector, func(d connectorData) string {
 			return cmp.Or(d.Key, i18n.T("crud.none"))
 		}),
-		links.NewField("keys", i18n.Text("account.form.keys_label"),
-			links.Texts{i18n.Text("public_key.entity_singular"), i18n.Text("public_key.entity_plural")}, s.keyChips),
+		tags.Field("tags", &s.meta),
 	}
-}
-
-// keyChips are the keys an account can be linked to; global keys reach it
-// anyway.
-func (s *store) keyChips() []keyChip {
-	pks, _ := s.cached()
-	var chips []keyChip
-	for _, k := range pks {
-		if !k.IsGlobal {
-			chips = append(chips, keyChip{k.Id, keyLabel(k), time.Time{}})
-		}
-	}
-	return chips
 }
 
 // pickConnector picks the connector, then edits its secret.
 func (s *store) pickConnector(c *kit.Ctx, current connectorData, set func(connectorData) tea.Cmd) tea.Cmd {
-	_, connectors := s.cached()
+	connectors := s.cached()
 	choose.New(i18n.Text("account.select_connector"), connectors, func(k string) string { return k }).
 		Current(max(0, slices.Index(connectors, current.Key))).
 		Open(c, func(k string) tea.Cmd { return s.editSecret(c, k, current, set) })

@@ -151,7 +151,7 @@ func assertBridgedCorrectly(t *testing.T, bunDB *bun.DB) {
 	err := bunDB.QueryRow(`
 		SELECT a.host, a.connector, a.connector_secret, pk.data
 		FROM accounts a
-		JOIN links l ON l.account_id = a.id
+		JOIN rules l ON l.account_id = a.id
 		JOIN public_keys pk ON pk.id = l.public_key_id
 		WHERE a.id = 1
 	`).Scan(&host, &con, &connectorSecret, &data)

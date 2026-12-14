@@ -28,6 +28,7 @@ import (
 	"github.com/toeirei/keymaster/v2/util/slicest"
 	"github.com/toeirei/keymaster/v2/util/sshkey"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect"
 
 	// for now, directly import/activate connectors here
 	_ "github.com/toeirei/keymaster/v2/connector/ssh"
@@ -82,8 +83,29 @@ func (c *Client) Close(ctx context.Context) error {
 
 func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		return fn(ctx, &Client{c.config, tx, c.referer, c.origin, c.onboarding, c.lock, nil})
+		return fn(ctx, c.inTx(tx))
 	})
+}
+
+// inTx is c working in tx.
+func (c *Client) inTx(tx bun.Tx) *Client {
+	return &Client{c.config, tx, c.referer, c.origin, c.onboarding, c.lock, nil}
+}
+
+// readInTx runs fn on a consistent snapshot of the database: one
+// transaction, repeatable read where read committed is the default (PG). In a
+// transaction already, fn runs in that one.
+func (c *Client) readInTx(ctx context.Context, fn func(ctx context.Context, c *Client) error) error {
+	if _, ok := c.bun.(bun.Tx); ok {
+		return fn(ctx, c)
+	}
+	var opts *sql.TxOptions
+	if c.bun.Dialect().Name() == dialect.PG {
+		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead}
+	}
+	return db.TxErr(c.lock, c.bun.RunInTx(ctx, opts, func(ctx context.Context, tx bun.Tx) error {
+		return fn(ctx, c.inTx(tx))
+	}))
 }
 
 // runInTx runs fn in a transaction and reports a lost lock as such.
@@ -210,16 +232,6 @@ func readAuditOrigin() auditOrigin {
 	return auditOrigin{hostname, username, nil}
 }
 
-// isExpired reports whether an expiry is still active at time now. A NULL/zero
-// expiry never expires.
-//
-// Note: the same rule is in the SQL filters (expires_at > now), in testui
-// and in ui/tui. At expires == now this calls a link active; the SQL and
-// testui (time.Before) call it expired.
-func isExpired(expiresAt sql.NullTime, now time.Time) bool {
-	return expiresAt.Valid && now.After(expiresAt.Time)
-}
-
 // --- PublicKey Management ---
 
 func modelToClientPublicKey(publicKeyModel db.PublicKeyModel) client.PublicKey {
@@ -229,7 +241,6 @@ func modelToClientPublicKey(publicKeyModel db.PublicKeyModel) client.PublicKey {
 		Data:        publicKeyModel.Data,
 		Comment:     publicKeyModel.Comment,
 		Description: publicKeyModel.Description,
-		IsGlobal:    publicKeyModel.IsGlobal,
 	}
 	if publicKeyModel.ExpiresAt.Valid {
 		publicKey.ExpiresAt = publicKeyModel.ExpiresAt.Time
@@ -237,7 +248,33 @@ func modelToClientPublicKey(publicKeyModel db.PublicKeyModel) client.PublicKey {
 	return publicKey
 }
 
-func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+// publicKeys loads the keys with ids (nil = all), ordered by comment, with
+// their tags.
+func (c *Client) publicKeys(ctx context.Context, ids []int) ([]client.PublicKey, error) {
+	if ids != nil && len(ids) == 0 {
+		return []client.PublicKey{}, nil
+	}
+	var models []db.PublicKeyModel
+	q := c.bun.NewSelect().Model(&models).OrderExpr("lower(comment), id")
+	if ids != nil {
+		q = q.Where("id IN (?)", bun.List(ids))
+	}
+	if err := q.Scan(ctx); err != nil {
+		return nil, err
+	}
+	tags, err := tagsOf(ctx, c.bun, publicKeyTagOwner, ids)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]client.PublicKey, len(models))
+	for i, m := range models {
+		keys[i] = modelToClientPublicKey(m)
+		keys[i].Tags = tags[m.ID]
+	}
+	return keys, nil
+}
+
+func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
 	// Parse the key to extract algorithm and key data.
 	alg, data, _, _, err := sshkey.Parse(key)
 	if err != nil {
@@ -249,7 +286,6 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 		Data:        data,
 		Comment:     comment,
 		Description: description,
-		IsGlobal:    isGlobal,
 		ExpiresAt:   nullTime(expiresAt),
 	}
 
@@ -265,7 +301,6 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 			{Key: "data", Value: data},
 			{Key: "comment", Value: comment},
 			{Key: "description", Value: description},
-			{Key: "isGlobal", Value: strconv.FormatBool(isGlobal)},
 			{Key: "expiresAt", Value: auditTime(expiresAt)},
 		})
 	})
@@ -277,34 +312,21 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 }
 
 func (c *Client) GetPublicKey(ctx context.Context, id client.PublicKeyId) (client.PublicKey, error) {
-	publicKeyModel := db.PublicKeyModel{ID: int(id)}
-	err := c.bun.NewSelect().
-		Model(&publicKeyModel).
-		WherePK().
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return client.PublicKey{}, i18n.NewError("errors.client.public_key_not_found", id)
-	}
+	keys, err := c.publicKeys(ctx, []int{int(id)})
 	if err != nil {
 		return client.PublicKey{}, err
 	}
-
-	return modelToClientPublicKey(publicKeyModel), nil
+	if len(keys) == 0 {
+		return client.PublicKey{}, i18n.NewError("errors.client.public_key_not_found", id)
+	}
+	return keys[0], nil
 }
 
 func (c *Client) GetPublicKeys(ctx context.Context, ids ...client.PublicKeyId) ([]client.PublicKey, error) {
-	var publicKeysModel []*db.PublicKeyModel
-	err := c.bun.NewSelect().
-		Model(&publicKeysModel).
-		Where("id IN (?)", bun.List(ids)).
-		Scan(ctx)
+	publicKeys, err := c.publicKeys(ctx, slices.Map(ids, func(id client.PublicKeyId) int { return int(id) }))
 	if err != nil {
 		return nil, err
 	}
-
-	publicKeys := slices.Map(publicKeysModel, func(publicKeyModel *db.PublicKeyModel) client.PublicKey {
-		return modelToClientPublicKey(*publicKeyModel)
-	})
 
 	if len(publicKeys) != len(ids) {
 		publicKeyIds := slices.Map(publicKeys, func(publicKey client.PublicKey) client.PublicKeyId { return publicKey.Id })
@@ -318,107 +340,48 @@ func (c *Client) GetPublicKeys(ctx context.Context, ids ...client.PublicKeyId) (
 }
 
 func (c *Client) ListPublicKeys(ctx context.Context) ([]client.PublicKey, error) {
-	var publicKeysModel []*db.PublicKeyModel
-	err := c.bun.NewSelect().
-		Model(&publicKeysModel).
-		OrderExpr("lower(comment), id").
-		Scan(ctx)
+	return c.publicKeys(ctx, nil)
+}
+
+func (c *Client) ListAccountKeys(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
+	account, err := c.GetAccount(ctx, accountId)
 	if err != nil {
 		return nil, err
 	}
-
-	return slices.Map(publicKeysModel, func(publicKeyModel *db.PublicKeyModel) client.PublicKey {
-		return modelToClientPublicKey(*publicKeyModel)
-	}), nil
-}
-
-func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
-	now := time.Now()
-
-	// Resolve the account's links. Unless expired links were requested, a link
-	// only counts while active (a NULL expires_at never expires).
-	var linkModels []db.LinkModel
-	linkQuery := c.bun.NewSelect().
-		Model(&linkModels).
-		Where("account_id = ?", int(accountId))
-	if !expired {
-		linkQuery = linkQuery.Where("(expires_at IS NULL OR expires_at > ?)", now)
-	}
-	if err := linkQuery.Scan(ctx); err != nil {
+	access, err := c.resolveAccess(ctx, []client.Account{account}, time.Now(), expired)
+	if err != nil {
 		return nil, err
 	}
-
-	publicKeyIds := slices.Map(linkModels, func(link db.LinkModel) int { return link.PublicKeyId })
-
-	// Fetch the linked keys plus all global keys. A global key still respects
-	// its own expiry (a NULL expires_at never expires); linked keys are included
-	// regardless of their own expiry because the link's expiry already gates them.
-	var publicKeysModel []*db.PublicKeyModel
-	query := c.bun.NewSelect().Model(&publicKeysModel).
-		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
-			q = q.Where("is_global = ?", true)
-			if !expired {
-				q = q.Where("(expires_at IS NULL OR expires_at > ?)", now)
-			}
-			return q
-		})
-
-	if len(publicKeyIds) > 0 {
-		query = query.WhereOr("id IN (?)", bun.List(publicKeyIds))
-	}
-
-	if err := query.Scan(ctx); err != nil {
-		return nil, err
-	}
-
-	return slices.Map(publicKeysModel, func(publicKeyModel *db.PublicKeyModel) client.PublicKey {
-		return modelToClientPublicKey(*publicKeyModel)
-	}), nil
+	return slices.Map(access[accountId], func(a client.Access) client.PublicKey { return a.PublicKey }), nil
 }
 
-func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
 	publicKeyModel := db.PublicKeyModel{
 		ID:          int(id),
 		Comment:     comment,
 		Description: description,
-		IsGlobal:    isGlobal,
 		ExpiresAt:   nullTime(expiresAt),
 	}
 
-	var updated client.PublicKey
 	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		res, err := tx.NewUpdate().
-			Model(&publicKeyModel).
-			Column("comment", "description", "is_global", "expires_at").
-			WherePK().
-			Exec(ctx)
-		if err != nil {
+		// MySQL counts only changed rows, so check the key exists first.
+		if exists, err := tx.NewSelect().Model((*db.PublicKeyModel)(nil)).Where("id = ?", int(id)).Exists(ctx); err != nil {
 			return err
-		}
-
-		rowsAffected, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if rowsAffected == 0 {
+		} else if !exists {
 			return i18n.NewError("errors.client.public_key_not_found", id)
 		}
-
-		// re-read within the transaction to return the full, current row
-		updatedModel := db.PublicKeyModel{ID: int(id)}
-		if err := tx.NewSelect().
-			Model(&updatedModel).
+		if _, err := tx.NewUpdate().
+			Model(&publicKeyModel).
+			Column("comment", "description", "expires_at").
 			WherePK().
-			Scan(ctx); err != nil {
+			Exec(ctx); err != nil {
 			return err
 		}
-		updated = modelToClientPublicKey(updatedModel)
 
 		return c.writeAuditLog(ctx, tx, "public_key.update", client.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(int(id))},
 			{Key: "comment", Value: comment},
 			{Key: "description", Value: description},
-			{Key: "isGlobal", Value: strconv.FormatBool(isGlobal)},
 			{Key: "expiresAt", Value: auditTime(expiresAt)},
 		})
 	})
@@ -426,16 +389,17 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 		return client.PublicKey{}, err
 	}
 
-	return updated, nil
+	return c.GetPublicKey(ctx, id)
 }
 
 func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		// SQLite does not enforce the links foreign keys, so cascade explicitly.
-		if _, err := tx.NewDelete().
-			Model((*db.LinkModel)(nil)).
-			Where("public_key_id IN (?)", bun.List(ids)).
-			Exec(ctx); err != nil {
+		// tags and rules have no foreign keys, so cascade explicitly
+		rules, err := deleteRulesOf(ctx, tx, "public_key_id", ids)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.NewDelete().Model((*db.PublicKeyTagModel)(nil)).Where("public_key_id IN (?)", bun.List(ids)).Exec(ctx); err != nil {
 			return err
 		}
 
@@ -459,6 +423,7 @@ func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 
 		return c.writeAuditLog(ctx, tx, "public_key.delete", client.AuditLogDetails{
 			{Key: "ids", Value: auditIds(ids)},
+			{Key: "rules", Value: auditIds(rules)},
 		})
 	})
 }
@@ -556,7 +521,25 @@ func (c *Client) GetAccount(ctx context.Context, id client.AccountId) (client.Ac
 		return client.Account{}, err
 	}
 
-	return modelToClientAccount(accountModel)
+	account, err := modelToClientAccount(accountModel)
+	if err != nil {
+		return client.Account{}, err
+	}
+	tags, err := tagsOf(ctx, c.bun, accountTagOwner, []int{int(id)})
+	account.Tags = tags[int(id)]
+	return account, err
+}
+
+// withAccountTags fills in the tags of accounts.
+func (c *Client) withAccountTags(ctx context.Context, accounts []client.Account) ([]client.Account, error) {
+	tags, err := tagsOf(ctx, c.bun, accountTagOwner, slices.Map(accounts, func(a client.Account) int { return int(a.Id) }))
+	if err != nil {
+		return nil, err
+	}
+	for i := range accounts {
+		accounts[i].Tags = tags[int(accounts[i].Id)]
+	}
+	return accounts, nil
 }
 
 func (c *Client) GetAccounts(ctx context.Context, ids ...client.AccountId) ([]client.Account, error) {
@@ -584,7 +567,7 @@ func (c *Client) GetAccounts(ctx context.Context, ids ...client.AccountId) ([]cl
 		return nil, i18n.NewError("errors.client.accounts_not_found", strings.Join(missingIds, ", "))
 	}
 
-	return accounts, nil
+	return c.withAccountTags(ctx, accounts)
 }
 
 func (c *Client) ListAccounts(ctx context.Context) ([]client.Account, error) {
@@ -600,9 +583,13 @@ func (c *Client) ListAccounts(ctx context.Context) ([]client.Account, error) {
 		return hostLess(accountModels[i].Host, accountModels[j].Host)
 	})
 
-	return slicest.MapX(accountModels, func(accountModel *db.AccountModel) (client.Account, error) {
+	accounts, err := slicest.MapX(accountModels, func(accountModel *db.AccountModel) (client.Account, error) {
 		return modelToClientAccount(*accountModel)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return c.withAccountTags(ctx, accounts)
 }
 
 // hostLess orders IP addresses numerically and ahead of hostnames, which are
@@ -622,15 +609,27 @@ func hostLess(a, b string) bool {
 }
 
 func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error) {
+	var dirty []client.Account
+	err := c.readInTx(ctx, func(ctx context.Context, c *Client) error {
+		var err error
+		dirty, err = c.listAccountsDirty(ctx)
+		return err
+	})
+	return dirty, err
+}
+
+func (c *Client) listAccountsDirty(ctx context.Context) ([]client.Account, error) {
 	accounts, err := c.ListAccounts(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	var ids []int
+	var active []client.Account
 	for _, account := range accounts {
 		if account.IsActive {
 			ids = append(ids, int(account.Id))
+			active = append(active, account)
 		}
 	}
 	if len(ids) == 0 {
@@ -647,18 +646,9 @@ func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error
 		caches[model.ID] = model.ConnectorCache
 	}
 
-	now := time.Now()
-	links, err := c.deployLinks(ctx, ids, now)
+	access, err := c.resolveAccess(ctx, active, time.Now(), false)
 	if err != nil {
 		return nil, err
-	}
-	globalKeys, err := c.deployGlobalKeys(ctx, now)
-	if err != nil {
-		return nil, err
-	}
-	linksByAccount := make(map[int][]db.LinkModel)
-	for _, link := range links {
-		linksByAccount[link.AccountId] = append(linksByAccount[link.AccountId], link)
 	}
 
 	var dirty []client.Account
@@ -678,7 +668,7 @@ func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error
 			continue
 		}
 		data := connector.DeployData{
-			Records:         deployRecords(globalKeys, linksByAccount[int(account.Id)]),
+			Records:         deployRecords(access[account.Id]),
 			Secret:          account.ConnectorSecret,
 			Cache:           cache,
 			SystemKeySerial: account.Serial,
@@ -691,41 +681,21 @@ func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error
 	return dirty, nil
 }
 
-func (c *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error) {
-	// A global key applies to every account, as long as the key has not expired.
-	publicKey, err := c.GetPublicKey(ctx, publicKeyId)
+func (c *Client) ListKeyAccounts(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error) {
+	if _, err := c.GetPublicKey(ctx, publicKeyId); err != nil {
+		return nil, err
+	}
+	accounts, err := c.ListAccounts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if publicKey.IsGlobal {
-		if expired || !isExpired(nullTime(publicKey.ExpiresAt), time.Now()) {
-			return c.ListAccounts(ctx)
-		}
-		return []client.Account{}, nil
-	}
-
-	var linkModels []db.LinkModel
-	err = c.bun.NewSelect().
-		Model(&linkModels).
-		Where("public_key_id = ?", int(publicKeyId)).
-		Scan(ctx)
+	access, err := c.resolveAccess(ctx, accounts, time.Now(), expired)
 	if err != nil {
 		return nil, err
 	}
-
-	now := time.Now()
-	accountIds := slices.Map(
-		slices.Filter(linkModels, func(link db.LinkModel) bool {
-			return expired || !isExpired(link.ExpiresAt, now)
-		}),
-		func(link db.LinkModel) client.AccountId { return client.AccountId(link.AccountId) },
-	)
-
-	if len(accountIds) == 0 {
-		return []client.Account{}, nil
-	}
-
-	return c.GetAccounts(ctx, accountIds...)
+	return slices.Filter(accounts, func(a client.Account) bool {
+		return slices.ContainsFunc(access[a.Id], func(x client.Access) bool { return x.PublicKey.Id == publicKeyId })
+	}), nil
 }
 
 func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
@@ -777,7 +747,7 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 		return client.Account{}, err
 	}
 
-	return modelToClientAccount(accountModel)
+	return c.GetAccount(ctx, id)
 }
 
 func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, active bool) (client.Account, error) {
@@ -813,16 +783,17 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 		return client.Account{}, err
 	}
 
-	return modelToClientAccount(accountModel)
+	return c.GetAccount(ctx, id)
 }
 
 func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		// SQLite does not enforce the links foreign keys, so cascade explicitly.
-		if _, err := tx.NewDelete().
-			Model((*db.LinkModel)(nil)).
-			Where("account_id IN (?)", bun.List(ids)).
-			Exec(ctx); err != nil {
+		// tags and rules have no foreign keys, so cascade explicitly
+		rules, err := deleteRulesOf(ctx, tx, "account_id", ids)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.NewDelete().Model((*db.AccountTagModel)(nil)).Where("account_id IN (?)", bun.List(ids)).Exec(ctx); err != nil {
 			return err
 		}
 
@@ -846,6 +817,7 @@ func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) er
 
 		return c.writeAuditLog(ctx, tx, "account.delete", client.AuditLogDetails{
 			{Key: "ids", Value: auditIds(ids)},
+			{Key: "rules", Value: auditIds(rules)},
 		})
 	})
 }
@@ -867,165 +839,6 @@ func (c *Client) IsAccountDirty(ctx context.Context, account client.Account) (bo
 	}
 
 	return !valid, nil
-}
-
-// --- Link Management ---
-
-func modelToClientLink(linkModel db.LinkModel) client.Link {
-	link := client.Link{
-		AccountId:   client.AccountId(linkModel.AccountId),
-		PublicKeyId: client.PublicKeyId(linkModel.PublicKeyId),
-	}
-	if linkModel.ExpiresAt.Valid {
-		link.ExpiresAt = linkModel.ExpiresAt.Time
-	}
-	return link
-}
-
-func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
-	linkModel := db.LinkModel{
-		AccountId:   int(accountId),
-		PublicKeyId: int(publicKeyId),
-		ExpiresAt:   nullTime(expiresAt),
-	}
-
-	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewInsert().
-			Model(&linkModel).
-			Exec(ctx); err != nil {
-			return err
-		}
-		action, details := linkAudit("link.create", accountId, publicKeyId, expiresAt)
-		return c.writeAuditLog(ctx, tx, action, details)
-	})
-	if err != nil {
-		return client.Link{}, err
-	}
-
-	return modelToClientLink(linkModel), nil
-}
-
-func (c *Client) GetLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) (client.Link, error) {
-	linkModel := db.LinkModel{AccountId: int(accountId), PublicKeyId: int(publicKeyId)}
-	err := c.bun.NewSelect().
-		Model(&linkModel).
-		WherePK().
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return client.Link{}, i18n.NewError("errors.client.link_not_found", accountId, publicKeyId)
-	}
-	if err != nil {
-		return client.Link{}, err
-	}
-
-	return modelToClientLink(linkModel), nil
-}
-
-// ListLinks implements [client.Client].
-func (c *Client) ListLinks(ctx context.Context, expired bool) ([]client.Link, error) {
-	var linkModels []*db.LinkModel
-	if err := c.bun.NewSelect().Model(&linkModels).Scan(ctx); err != nil {
-		return nil, err
-	}
-	return filterLinkModels(linkModels, expired), nil
-}
-
-func (c *Client) ListLinksForAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.Link, error) {
-	var linkModels []*db.LinkModel
-	err := c.bun.NewSelect().
-		Model(&linkModels).
-		Where("account_id = ?", int(accountId)).
-		Scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return filterLinkModels(linkModels, expired), nil
-}
-
-func (c *Client) ListLinksForPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Link, error) {
-	var linkModels []*db.LinkModel
-	err := c.bun.NewSelect().
-		Model(&linkModels).
-		Where("public_key_id = ?", int(publicKeyId)).
-		Scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return filterLinkModels(linkModels, expired), nil
-}
-
-func filterLinkModels(linkModels []*db.LinkModel, expired bool) []client.Link {
-	now := time.Now()
-	return slices.Map(
-		slices.Filter(linkModels, func(link *db.LinkModel) bool {
-			return expired || !isExpired(link.ExpiresAt, now)
-		}),
-		func(linkModel *db.LinkModel) client.Link {
-			return modelToClientLink(*linkModel)
-		},
-	)
-}
-
-func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
-	linkModel := db.LinkModel{
-		AccountId:   int(accountId),
-		PublicKeyId: int(publicKeyId),
-		ExpiresAt:   nullTime(expiresAt),
-	}
-
-	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		// account_id and public_key_id form the primary key, so only expiry is mutable.
-		res, err := tx.NewUpdate().
-			Model(&linkModel).
-			Column("expires_at").
-			WherePK().
-			Exec(ctx)
-		if err != nil {
-			return err
-		}
-
-		rowsAffected, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if rowsAffected == 0 {
-			return i18n.NewError("errors.client.link_not_found", accountId, publicKeyId)
-		}
-
-		action, details := linkAudit("link.update", accountId, publicKeyId, expiresAt)
-		return c.writeAuditLog(ctx, tx, action, details)
-	})
-	if err != nil {
-		return client.Link{}, err
-	}
-
-	return modelToClientLink(linkModel), nil
-}
-
-func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) error {
-	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		res, err := tx.NewDelete().
-			Model((*db.LinkModel)(nil)).
-			Where("account_id = ?", int(accountId)).
-			Where("public_key_id = ?", int(publicKeyId)).
-			Exec(ctx)
-		if err != nil {
-			return err
-		}
-
-		rowsAffected, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if rowsAffected == 0 {
-			return i18n.NewError("errors.client.link_not_found", accountId, publicKeyId)
-		}
-
-		action, details := linkAudit("link.delete", accountId, publicKeyId, time.Time{})
-		return c.writeAuditLog(ctx, tx, action, details)
-	})
 }
 
 // --- Deploy & Verify ---
@@ -1056,81 +869,27 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 		return connector.DeployData{}, err
 	}
 
-	now := time.Now()
-	linkModels, err := c.deployLinks(ctx, []int{int(account.Id)}, now)
-	if err != nil {
-		return connector.DeployData{}, err
-	}
-	globalPublicKeyModels, err := c.deployGlobalKeys(ctx, now)
+	// The caller's account may be stale; its tags decide which rules apply.
+	var access map[client.AccountId][]client.Access
+	err = c.readInTx(ctx, func(ctx context.Context, c *Client) error {
+		tags, err := tagsOf(ctx, c.bun, accountTagOwner, []int{int(account.Id)})
+		if err != nil {
+			return err
+		}
+		account.Tags = tags[int(account.Id)]
+		access, err = c.resolveAccess(ctx, []client.Account{account}, time.Now(), false)
+		return err
+	})
 	if err != nil {
 		return connector.DeployData{}, err
 	}
 
 	return connector.DeployData{
-		Records:         deployRecords(globalPublicKeyModels, linkModels),
+		Records:         deployRecords(access[account.Id]),
 		Secret:          account.ConnectorSecret,
 		Cache:           cache,
 		SystemKeySerial: account.Serial,
 	}, nil
-}
-
-func (c *Client) deployLinks(ctx context.Context, accountIds []int, now time.Time) ([]db.LinkModel, error) {
-	var linkModels []db.LinkModel
-	err := c.bun.NewSelect().
-		Model(&linkModels).
-		Relation("PublicKey").
-		Where("link_model.account_id IN (?)", bun.List(accountIds)).
-		Where("(link_model.expires_at IS NULL OR link_model.expires_at > ?)", now).
-		Where("public_key.id IS NOT NULL"). // converts relation to inner join
-		Where("(public_key.expires_at IS NULL OR public_key.expires_at > ?)", now).
-		Where("public_key.is_global = ?", false).
-		Scan(ctx)
-	return linkModels, err
-}
-
-func (c *Client) deployGlobalKeys(ctx context.Context, now time.Time) ([]db.PublicKeyModel, error) {
-	var globalPublicKeyModels []db.PublicKeyModel
-	err := c.bun.NewSelect().
-		Model(&globalPublicKeyModels).
-		Where("(expires_at IS NULL OR expires_at > ?)", now).
-		Where("is_global = ?", true).
-		Scan(ctx)
-	return globalPublicKeyModels, err
-}
-
-func deployRecords(globalPublicKeyModels []db.PublicKeyModel, linkModels []db.LinkModel) []connector.DeployRecord {
-	globalRecords := slicest.Map(globalPublicKeyModels, func(publicKeyModel db.PublicKeyModel) connector.DeployRecord {
-		var expiresAt time.Time
-		if publicKeyModel.ExpiresAt.Valid {
-			expiresAt = publicKeyModel.ExpiresAt.Time
-		}
-		return connector.DeployRecord{
-			Algorithm: publicKeyModel.Algorithm,
-			Data:      publicKeyModel.Data,
-			Comment:   publicKeyModel.Comment,
-			IsGlobal:  publicKeyModel.IsGlobal,
-			ExpiresAt: expiresAt,
-		}
-	})
-
-	localRecords := slicest.Map(linkModels, func(linkModel db.LinkModel) connector.DeployRecord {
-		var expiresAt time.Time
-		// the effective expiry is the earlier of the link's and the key's
-		for _, t := range []sql.NullTime{linkModel.ExpiresAt, linkModel.PublicKey.ExpiresAt} {
-			if t.Valid && (expiresAt.IsZero() || t.Time.Before(expiresAt)) {
-				expiresAt = t.Time
-			}
-		}
-		return connector.DeployRecord{
-			Algorithm: linkModel.PublicKey.Algorithm,
-			Data:      linkModel.PublicKey.Data,
-			Comment:   linkModel.PublicKey.Comment,
-			IsGlobal:  linkModel.PublicKey.IsGlobal,
-			ExpiresAt: expiresAt,
-		}
-	})
-
-	return append(globalRecords, localRecords...)
 }
 
 func accountConnectionData(account client.Account) connector.ConnectionData {

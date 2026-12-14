@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 
 	"github.com/spf13/cobra"
@@ -68,11 +69,16 @@ var deployCmd = &cobra.Command{
 	Short: "Deploy authorized_keys to one or all hosts",
 	Long: `Renders the authorized_keys file from the database state and deploys it.
 If an account (id, host or user@host) is specified, deploys only to that account.
-If no account is specified, deploys to all active accounts that have pending changes.`,
+With --tag (repeatable), deploys to all active accounts that have all of the tags.
+Otherwise deploys to all active accounts that have pending changes.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		tags, err := tagFlag(cmd)
+		if err != nil {
+			return err
+		}
 		return withClient(cmd, func(c client.Client) error {
-			accounts, err := selectAccounts(cmd.Context(), c, args, c.ListAccountsDirty)
+			accounts, err := selectAccounts(cmd.Context(), c, args, tags, c.ListAccountsDirty)
 			if err != nil {
 				return err
 			}
@@ -87,11 +93,17 @@ var auditCmd = &cobra.Command{
 	Short: "Audit hosts for configuration drift",
 	Long: `Connects to the active hosts and verifies that their deployed authorized_keys
 content matches the configuration stored in the database, detecting any drift.
-If an account (id, host or user@host) is specified, only that account is audited.`,
+If an account (id, host or user@host) is specified, only that account is audited.
+With --tag (repeatable), only the active accounts that have all of the tags are
+audited, e.g. 'keymaster audit --tag site:berlin' from cron.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		tags, err := tagFlag(cmd)
+		if err != nil {
+			return err
+		}
 		return withClient(cmd, func(c client.Client) error {
-			accounts, err := selectAccounts(cmd.Context(), c, args, activeAccounts(c))
+			accounts, err := selectAccounts(cmd.Context(), c, args, tags, activeAccounts(c))
 			if err != nil {
 				return err
 			}
@@ -140,9 +152,29 @@ func activeAccounts(c client.Client) func(context.Context) ([]client.Account, er
 	}
 }
 
-// selectAccounts returns the account named by args[0], or all accounts from
-// fallback when no argument is given.
-func selectAccounts(ctx context.Context, c client.Client, args []string, fallback func(context.Context) ([]client.Account, error)) ([]client.Account, error) {
+// selectAccounts returns the account named by args[0], the active accounts
+// with all of tags, or the accounts from fallback when neither is given.
+func selectAccounts(ctx context.Context, c client.Client, args []string, tags []string, fallback func(context.Context) ([]client.Account, error)) ([]client.Account, error) {
+	if len(args) > 0 && len(tags) > 0 {
+		return nil, fmt.Errorf("give either an account or --tag, not both")
+	}
+	if len(tags) > 0 {
+		// a typo in a cron job must not pass as "nothing to do"
+		known, err := c.ListTags(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, tag := range tags {
+			if !slices.ContainsFunc(known, func(t client.Tag) bool { return t.Name == tag }) {
+				return nil, fmt.Errorf("unknown tag: %s", tag)
+			}
+		}
+		active, err := activeAccounts(c)(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return slices.DeleteFunc(active, func(a client.Account) bool { return !client.HasTags(a.Tags, tags) }), nil
+	}
 	if len(args) > 0 {
 		acc, err := findAccount(ctx, c, args[0])
 		if err != nil {
@@ -155,6 +187,11 @@ func selectAccounts(ctx context.Context, c client.Client, args []string, fallbac
 
 // registerOperationCommands defines operation command flags.
 func registerOperationCommands() {
+	for _, c := range []*cobra.Command{deployCmd, auditCmd} {
+		if c.Flags().Lookup("tag") == nil {
+			c.Flags().StringArray("tag", nil, "Only active accounts with this tag (repeatable: all of them)")
+		}
+	}
 	if decommissionCmd.Flags().Lookup("force") == nil {
 		decommissionCmd.Flags().BoolP("force", "f", false, "Delete the account even if Keymaster cannot be removed from the host")
 		decommissionCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")

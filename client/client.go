@@ -29,18 +29,28 @@ type Client interface {
 
 	// --- PublicKey Management ---
 
-	CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (PublicKey, error)
+	CreatePublicKey(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (PublicKey, error)
 
 	GetPublicKey(ctx context.Context, id PublicKeyId) (PublicKey, error)
 
 	GetPublicKeys(ctx context.Context, ids ...PublicKeyId) ([]PublicKey, error)
 
 	ListPublicKeys(ctx context.Context) ([]PublicKey, error)
-	ListPublicKeysLinkedToAccount(ctx context.Context, accountId AccountId, expired bool) ([]PublicKey, error)
+	// ListAccountKeys returns the keys that reach the account
+	// through rules (see ListAccountAccess); with expired, also through
+	// expired ones and expired keys.
+	ListAccountKeys(ctx context.Context, accountId AccountId, expired bool) ([]PublicKey, error)
 
-	UpdatePublicKey(ctx context.Context, id PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (PublicKey, error)
+	UpdatePublicKey(ctx context.Context, id PublicKeyId, comment string, description string, expiresAt time.Time) (PublicKey, error)
 
+	// DeletePublicKeys deletes the keys with their tags and the rules naming
+	// them, in one transaction.
 	DeletePublicKeys(ctx context.Context, ids ...PublicKeyId) error
+
+	// SetPublicKeyTags makes tags (normalized, see NormalizeTag) the key's
+	// tags in one transaction, with one audit entry naming the added and
+	// removed tags; none when nothing changes.
+	SetPublicKeyTags(ctx context.Context, id PublicKeyId, tags []string) error
 
 	// --- Account Management ---
 
@@ -52,7 +62,18 @@ type Client interface {
 
 	ListAccounts(ctx context.Context) ([]Account, error)
 	ListAccountsDirty(ctx context.Context) ([]Account, error)
-	ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId PublicKeyId, expired bool) ([]Account, error)
+	// ListKeyAccounts returns the accounts the key reaches
+	// through rules; with expired, also through expired ones and while the
+	// key itself is expired.
+	ListKeyAccounts(ctx context.Context, publicKeyId PublicKeyId, expired bool) ([]Account, error)
+
+	// ListAccountAccess returns the keys that reach the account now, each
+	// with its effective expiry and the rules it comes through.
+	ListAccountAccess(ctx context.Context, accountId AccountId) ([]Access, error)
+
+	// SetAccountTags is SetPublicKeyTags for an account. Rules for its tags
+	// apply from then on, so the account may become dirty.
+	SetAccountTags(ctx context.Context, id AccountId, tags []string) error
 
 	UpdateAccount(ctx context.Context, id AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (Account, error)
 
@@ -60,32 +81,41 @@ type Client interface {
 	// kept but excluded from ListAccountsDirty, so bulk deploys skip them.
 	SetAccountActive(ctx context.Context, id AccountId, active bool) (Account, error)
 
+	// DeleteAccounts deletes the accounts with their tags and the rules
+	// naming them, in one transaction.
 	DeleteAccounts(ctx context.Context, ids ...AccountId) error
 
 	IsAccountDirty(ctx context.Context, account Account) (bool, error)
 
-	// --- Link Management ---
+	// --- Tags & Rules ---
 
-	CreateLink(ctx context.Context, accountId AccountId, publicKeyId PublicKeyId, expiresAt time.Time) (Link, error)
+	// ListTags returns every tag a key, account or rule uses or that has
+	// metadata, by name.
+	ListTags(ctx context.Context) ([]Tag, error)
 
-	GetLink(ctx context.Context, accountId AccountId, publicKeyId PublicKeyId) (Link, error)
+	// UpdateTag sets the tag's color (see ParseTagColor; empty is the
+	// calculated one) and description, audited as tag.update. With both
+	// empty the tag has no metadata left.
+	UpdateTag(ctx context.Context, name string, color string, description string) error
 
-	// ListLinks returns all links, including expired links when expired is true.
-	ListLinks(ctx context.Context, expired bool) ([]Link, error)
-	ListLinksForAccount(ctx context.Context, accountId AccountId, expired bool) ([]Link, error)
-	ListLinksForPublicKey(ctx context.Context, publicKeyId PublicKeyId, expired bool) ([]Link, error)
+	// RenameTag renames a tag on keys, accounts, rules and its metadata in
+	// one transaction with one audit entry. If newName is in use already the
+	// two merge, and newName keeps its metadata where it has some.
+	RenameTag(ctx context.Context, oldName string, newName string) error
 
-	UpdateLink(ctx context.Context, accountId AccountId, publicKeyId PublicKeyId, expiresAt time.Time) (Link, error)
+	// CreateRule adds a rule (see Rule; it is normalized first), audited as
+	// rule.create. A rule for the same keys and accounts is an error.
+	CreateRule(ctx context.Context, rule Rule) (Rule, error)
 
-	DeleteLink(ctx context.Context, accountId AccountId, publicKeyId PublicKeyId) error
+	// ListRules returns the rules by id, including expired ones when expired.
+	ListRules(ctx context.Context, expired bool) ([]Rule, error)
 
-	// SetLinksForAccount makes keys the links of account in one transaction:
-	// links to other keys are deleted, the others created or given their
-	// expiry, with an audit entry per change like CreateLink, UpdateLink and
-	// DeleteLink. The zero time never expires.
-	SetLinksForAccount(ctx context.Context, accountId AccountId, keys map[PublicKeyId]time.Time) error
-	// SetLinksForPublicKey is SetLinksForAccount for the accounts of a key.
-	SetLinksForPublicKey(ctx context.Context, publicKeyId PublicKeyId, accounts map[AccountId]time.Time) error
+	// UpdateRule sets a rule's expiry; the zero time never expires.
+	UpdateRule(ctx context.Context, id RuleId, expiresAt time.Time) (Rule, error)
+
+	// DeleteRule deletes a rule; the keys it gave leave the accounts on their
+	// next deploy. It writes a rule.delete audit entry.
+	DeleteRule(ctx context.Context, id RuleId) error
 
 	// --- Deploy & Verify ---
 
@@ -122,11 +152,14 @@ type Client interface {
 	InspectHost(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, connectorKey string, host string, port int, username string, credentials *BootstrapCredentials) (HostInspection, error)
 
 	// OnboardAccount finishes an inspected onboarding: it imports the selected
-	// keys (indexes into HostInspection.Keys) as public keys linked to the new
-	// account, generates the account's own key, writes the managed
-	// authorized_keys and records its hash. The session is closed afterwards,
-	// whether it succeeds or not. The caller owns progress and must close it.
-	OnboardAccount(ctx context.Context, progress chan<- ProgressAccount, id OnboardingId, description string, selectedKeys []int) (Account, error)
+	// keys (indexes into HostInspection.Keys) as public keys, each given to the
+	// new account by a rule, generates the account's own key, writes the
+	// managed authorized_keys and records its hash. The account gets tags, and
+	// the written file includes the keys rules give it; selected keys that
+	// other rules already give it for their whole life get no rule. The session
+	// is closed afterwards, whether it succeeds or not. The caller owns
+	// progress and must close it.
+	OnboardAccount(ctx context.Context, progress chan<- ProgressAccount, id OnboardingId, description string, tags []string, selectedKeys []int) (Account, error)
 
 	// CancelOnboarding closes an inspected session without changing anything.
 	// Unknown ids are ignored.
@@ -157,16 +190,18 @@ type Client interface {
 	CreateAccountTransfer(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, ttl time.Duration, w io.Writer) error
 
 	// ExportData writes a JSON snapshot of all public keys, accounts (including
-	// their connector secrets, so protect the output) and links to w; opts
-	// add the audit log.
+	// their connector secrets, so protect the output), tags and rules to w;
+	// opts add the audit log.
 	ExportData(ctx context.Context, w io.Writer, opts ExportOptions) error
 
-	// ImportData restores a snapshot written by ExportData. Without full it only
-	// adds what does not exist yet (keys by algorithm and data, accounts by user
-	// and host, links by pair) and keeps the current data and audit log. With
-	// full it first wipes all keys, accounts and links and restores the
-	// snapshot with its ids; a snapshot with an audit log replaces the audit
-	// log too. Either way it is applied in one transaction.
+	// ImportData restores a snapshot written by ExportData; links and global
+	// keys of older snapshots become rules. Without full it only adds what does
+	// not exist yet (keys by algorithm and data, accounts by user and host,
+	// tags, rules for the same keys and accounts, tag metadata by name) and
+	// keeps the current data and audit log. With full it first wipes all keys,
+	// accounts, tags and rules and restores the snapshot with its ids; a
+	// snapshot with an audit log replaces the audit log too. Either way it is
+	// applied in one transaction and audited.
 	ImportData(ctx context.Context, r io.Reader, full bool) error
 
 	// MaintainDatabase runs the database engine's housekeeping (e.g. VACUUM).
@@ -184,8 +219,17 @@ type PublicKey struct {
 	Data        string
 	Comment     string
 	Description string
-	IsGlobal    bool
 	ExpiresAt   time.Time
+	// Tags are sorted.
+	Tags []string
+}
+
+// String is the key's comment, its description if any, and its algorithm.
+func (k PublicKey) String() string {
+	if k.Description != "" {
+		return fmt.Sprintf("%s - %s (%s)", k.Comment, k.Description, k.Algorithm)
+	}
+	return fmt.Sprintf("%s (%s)", k.Comment, k.Algorithm)
 }
 
 // Account represents an account on a target host.
@@ -201,22 +245,18 @@ type Account struct {
 	Connector       string // ssh, cisco, ...
 	ConnectorSecret connector.Secret
 	IsActive        bool
+	// Tags are sorted.
+	Tags []string
 }
 
 func (a Account) String() string {
 	return fmt.Sprintf("%s %s@%s:%d", a.Connector, a.Username, a.Host, a.Port)
 }
 
-type Link struct {
-	AccountId   AccountId
-	PublicKeyId PublicKeyId
-	ExpiresAt   time.Time
-}
-
 type AuditLogId id
 
-// ExportOptions chooses what ExportData writes besides keys, accounts and
-// links.
+// ExportOptions chooses what ExportData writes besides keys, accounts, tags
+// and rules.
 type ExportOptions struct {
 	// Audit includes the audit log, trimmed by the fields below.
 	Audit bool

@@ -4,6 +4,7 @@
 package widget
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -16,12 +17,18 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 )
 
 // GroupKey names a group on one level. The first title seen for a key wins.
 type GroupKey struct {
 	Key   string
 	Title fmt.Stringer
+	// Under, when set, puts the item into this group only beneath the
+	// enclosing group with that key, e.g. the tag "os:debian" beneath the
+	// prefix "os". An item needs a group beneath each of its outer ones; it
+	// panics otherwise.
+	Under string
 }
 
 // Group returns the groups of an item on one level, at least one; several
@@ -163,18 +170,20 @@ type rows[E any, T any] struct {
 	// flatGroups draws no tree lines: items stay unindented and the highlight
 	// of group rows spans the width (tables)
 	flatGroups bool
-	items      []T
-	groups     []Group[T]
-	checked    []bool
-	nChecked   int
-	root       *node
-	memberOf   [][]*node
-	flat       []row
-	collapsed  map[string]bool
-	cursor     int
-	offset     int
-	height     int
-	drag       *drag
+	// typing leaves the printable keys to a parent that types
+	typing    bool
+	items     []T
+	groups    []Group[T]
+	checked   []bool
+	nChecked  int
+	root      *node
+	memberOf  [][]*node
+	flat      []row
+	collapsed map[string]bool
+	cursor    int
+	offset    int
+	height    int
+	drag      *drag
 }
 
 // SetItems replaces the items. Checked state and the cursor item are kept
@@ -241,6 +250,10 @@ func (r *rows[E, T]) userChecked() {
 // [ScrollEdge]).
 func (r *rows[E, T]) Scroll(s Scroll) *E { r.scrolling = s; return r.self }
 
+// Typing leaves the printable keys (j, k, g, space, ...) to a parent that
+// types, e.g. a search; arrows, page keys and enter still work.
+func (r *rows[E, T]) Typing(on bool) *E { r.typing = on; return r.self }
+
 // Disable disables or enables the rows, like setting Disabled.
 func (r *rows[E, T]) Disable(on bool) *E { r.Disabled = on; return r.self }
 
@@ -263,6 +276,9 @@ func (r *rows[E, T]) relayout() {
 }
 
 func (r *rows[E, T]) Items() []T { return r.items }
+
+// Rows is the number of lines the items take, group rows included.
+func (r *rows[E, T]) Rows() int { return len(r.flat) }
 
 // Current returns the item under the cursor; false on a group row or when
 // there are no items.
@@ -394,10 +410,16 @@ func (r *rows[E, T]) place(n *node, i int, gks [][]GroupKey, level int) {
 		n.kids = append(n.kids, kid{nil, i})
 		return
 	}
-	for j, gk := range gks[level] {
-		if !slices.ContainsFunc(gks[level][:j], func(o GroupKey) bool { return o.Key == gk.Key }) {
-			r.place(n.child(gk), i, gks, level+1)
+	var placed []string
+	for _, gk := range gks[level] {
+		if gk.Under != "" && gk.Under != n.key || slices.Contains(placed, gk.Key) {
+			continue
 		}
+		placed = append(placed, gk.Key)
+		r.place(n.child(gk), i, gks, level+1)
+	}
+	if len(placed) == 0 {
+		panic(fmt.Sprintf("widget: group level %d has no group for item %d under %q", level, i, n.key))
 	}
 }
 
@@ -675,12 +697,36 @@ func (r *rows[E, T]) bindings(*kit.Ctx) []kit.Binding {
 			bs = append(bs, kit.Binding{Key: keys.Collapse(), Do: act(r.left)})
 		}
 	}
-	return append(bs,
+	bs = append(bs,
 		kit.Binding{Key: keys.PageUp(), Do: act(func() { r.move(r.cursor - r.page()) }), Hidden: true},
 		kit.Binding{Key: keys.PageDown(), Do: act(func() { r.move(r.cursor + r.page()) }), Hidden: true},
 		kit.Binding{Key: keys.GotoTop(), Do: act(func() { r.move(0) }), Hidden: true},
 		kit.Binding{Key: keys.GotoBottom(), Do: act(func() { r.move(len(r.flat) - 1) }), Hidden: true},
 	)
+	if r.typing {
+		for i := range bs {
+			bs[i].Key = withoutText(bs[i].Key)
+		}
+	}
+	return bs
+}
+
+// arrows are the help texts of the arrow keys.
+var arrows = map[string]string{"up": "↑", "down": "↓", "left": "←", "right": "→"}
+
+// withoutText drops the keys of b that type a character.
+func withoutText(b key.Binding) key.Binding {
+	var kept, help []string
+	for _, k := range b.Keys() {
+		if len([]rune(k)) > 1 && k != "space" {
+			kept = append(kept, k)
+			help = append(help, cmp.Or(arrows[k], k))
+		}
+	}
+	if len(kept) == len(b.Keys()) {
+		return b
+	}
+	return key.NewBinding(key.WithKeys(kept...), key.WithHelp(strings.Join(help, "/"), b.Help().Desc))
 }
 
 // act turns f into a binding action without a command.
@@ -729,9 +775,9 @@ func (r *rows[E, T]) lines(c *kit.Ctx, w, h int, body func(i, tw int) string) []
 		tw := max(0, w-r.lead(d)-2)
 		var text string
 		if x.group() {
-			text = r.groupText(x.g, sel, tw)
+			text = r.groupText(x.g, st, sel, tw)
 		} else {
-			text = sel.Render(" " + body(x.item, tw) + " ")
+			text = paint(sel, " "+body(x.item, tw)+" ")
 		}
 		out = append(out, box+st.Muted.Render(r.tree(d))+text)
 	}
@@ -745,13 +791,17 @@ func (r *rows[E, T]) scroll(h int) {
 }
 
 // groupText draws the fold mark and title of g; flat groups fill tw.
-func (r *rows[E, T]) groupText(g *node, sel lipgloss.Style, tw int) string {
+func (r *rows[E, T]) groupText(g *node, st *theme.Styles, sel lipgloss.Style, tw int) string {
 	mark := "▾ "
 	if r.collapsed[g.path] {
 		mark = "▸ "
 	}
-	title := ansi.Truncate(g.name(), max(0, tw-2), "…")
-	text := sel.Render(" "+mark) + sel.Underline(true).Italic(true).Render(title) + sel.Render(" ")
+	name := g.name()
+	if s, ok := g.title.(Styled); ok {
+		name = s.Styled(st)
+	}
+	title := ansi.Truncate(name, max(0, tw-2), "…")
+	text := sel.Render(" "+mark) + paint(sel.Underline(true).Italic(true), title) + sel.Render(" ")
 	if r.flatGroups {
 		text += sel.Render(strings.Repeat(" ", max(0, tw-2-ansi.StringWidth(title))))
 	}

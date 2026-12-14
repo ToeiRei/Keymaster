@@ -141,10 +141,12 @@ func (d *Disableable) IsDisabled() bool { return d.Disabled }
 // Binding is a key binding with its action. A nil Do only documents a key
 // handled elsewhere (e.g. by a [KeyEater]) and still shadows outer bindings.
 // ClickOutside marks the action a left click outside the top layer (or on its
-// frame) runs.
+// frame) runs. Hidden leaves the binding out of the help; Minor shows it only
+// in the expanded help, not in the short line.
 type Binding struct {
 	Key          key.Binding
 	Do           func(c *Ctx) tea.Cmd
 	Hidden       bool
+	Minor        bool
 	ClickOutside bool
 }

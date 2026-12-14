@@ -167,6 +167,20 @@ work finishes, the popup calls `c.Resolve(result)`, which reaches `onDone`
 through `kit.OpenFor`. Its context is cancelled on close, so cancellable work
 stops.
 
+`choose` also groups its items like a list (`.Groups(levels...)`) and can
+filter them by what the user types (`.Search()`, matching the labels;
+backspace takes a character back). While it searches, the list leaves the
+printable keys to the popup (`List.Typing`), so `j` and `k` type instead of
+moving; the arrows still move:
+
+```go
+choose.New(title, options, label).Groups(byKind).Search().Current(i).Open(c, set)
+```
+
+`.Columns(cols...)` shows the items as a table with a header instead of the
+label; columns of width `0` are as wide as their widest value, `Cell`
+draws styled cells, and search matches the text of every column.
+
 ---
 
 Previous: [4. Input and focus](04-input-and-focus.md) · Next: [6. Layout](06-layout.md)

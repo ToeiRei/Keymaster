@@ -63,12 +63,15 @@ func TestShowAccountKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	global, _ := c.CreatePublicKey(ctx, alg+" "+data, "global", "", true, time.Time{})
-	if _, err := c.CreatePublicKey(ctx, alg+" "+data, "unlinked", "", false, time.Time{}); err != nil {
+	global, _ := c.CreatePublicKey(ctx, alg+" "+data, "global", "", time.Time{})
+	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyId: global.Id}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreatePublicKey(ctx, alg+" "+data, "unlinked", "", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := showAccountKeys(ctx, c, &out, acc.Id, time.Now()); err != nil {
+	if err := showAccountKeys(ctx, c, &out, acc.Id); err != nil {
 		t.Fatal(err)
 	}
 	want := global.Algorithm + " " + global.Data + " global\n"

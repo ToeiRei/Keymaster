@@ -114,12 +114,12 @@ func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 		t.Fatalf("serial not preserved: %d", acc.Serial)
 	}
 
-	keys, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false)
+	keys, err := c.ListAccountKeys(ctx, acc.Id, false)
 	if err != nil {
-		t.Fatalf("ListPublicKeysLinkedToAccount: %v", err)
+		t.Fatalf("ListAccountKeys: %v", err)
 	}
 	if len(keys) != 1 || keys[0].Comment != "alice" {
-		t.Fatalf("account_keys not carried into links: %+v", keys)
+		t.Fatalf("account_keys not carried into rules: %+v", keys)
 	}
 
 	logs, err := c.ListAuditLogs(ctx, 0, 0)

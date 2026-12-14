@@ -27,14 +27,13 @@ func mockClient() client.Client {
 			return []client.Account{{Username: "deploy", Host: "b"}}, nil
 		},
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) {
-			return []client.PublicKey{{Algorithm: "ssh-ed25519", IsGlobal: true}}, nil
+			return []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519"}}, nil
 		},
-		ListLinks:                     func(context.Context, bool) ([]client.Link, error) { return nil, nil },
-		ListLinksForPublicKey:         func(context.Context, client.PublicKeyId, bool) ([]client.Link, error) { return nil, nil },
-		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
-		ListConnectorKeys:             func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
-		ListLinksForAccount:           func(context.Context, client.AccountId, bool) ([]client.Link, error) { return nil, nil },
-		ListPublicKeysLinkedToAccount: func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
+		ListTags:          func(context.Context) ([]client.Tag, error) { return nil, nil },
+		ListRules:         func(context.Context, bool) ([]client.Rule, error) { return []client.Rule{{Id: 1, PublicKeyId: 1}}, nil },
+		ListKeyAccounts:   func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
+		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
+		ListAccountKeys:   func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
 		ListAuditLogs: func(context.Context, int, int) ([]client.AuditLog, error) {
 			return []client.AuditLog{
 				{Timestamp: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Action: "ACCOUNT_CREATE"},
@@ -129,7 +128,7 @@ func TestPagesReplaceEachOther(t *testing.T) {
 
 func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 	h := start(t, 100, 40)
-	press(h, "down", 8)
+	press(h, "down", 10)
 	h.Press("enter") // test
 	press(h, "down", 6)
 	h.Press("enter") // crud
@@ -159,7 +158,7 @@ func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 }
 
 func openSettings(h *kittest.Harness) {
-	press(h, "down", 6)
+	press(h, "down", 8)
 	h.Press("enter")
 }
 
@@ -202,7 +201,7 @@ func TestSettingsApplyAndSaveAtOnce(t *testing.T) {
 
 func TestHelpOpensAsMenuPopup(t *testing.T) {
 	h := start(t, 100, 30)
-	press(h, "down", 7)
+	press(h, "down", 9)
 	h.Press("enter")
 	if h.App.Layers() != 1 || h.App.Title() != i18n.T("menu.help") || !strings.Contains(screen(h), i18n.T("report.bug")) {
 		t.Fatalf("help popup not open: %q\n%s", h.App.Title(), screen(h))

@@ -92,6 +92,7 @@ type Binding struct {
     Key          key.Binding     // keys and help text (bubbles/key)
     Do           func(c *kit.Ctx) tea.Cmd
     Hidden       bool            // acts, but is not shown in help
+    Minor        bool            // shown only in the expanded help
     ClickOutside bool            // run by a click outside the top layer
 }
 ```
@@ -100,6 +101,7 @@ type Binding struct {
 | ----------------------- | --------------------- | ------------------------------ |
 | normal                  | matches and runs `Do` | shown                          |
 | `Hidden: true`          | matches and runs `Do` | not shown, but claims its keys |
+| `Minor: true`           | matches and runs `Do` | only in the expanded help      |
 | `Do == nil`             | never matches         | shown, and claims its keys     |
 | `Key.SetEnabled(false)` | never matches         | not shown, claims nothing      |
 

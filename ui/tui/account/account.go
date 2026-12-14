@@ -3,7 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package account is the account list: onboarding a host, editing an
-// account with its connector secret and public keys, and an action menu to
+// account with its connector secret and tags, and an action menu to
 // deploy, verify, rotate the system key, (de)activate and transfer;
 // deleting decommissions.
 package account
@@ -18,6 +18,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
@@ -25,27 +26,26 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
-	"github.com/toeirei/keymaster/v2/ui/tui/links"
+	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
-
-type keyChip = links.Chip[client.PublicKeyId]
 
 type record struct {
 	account client.Account
 	dirty   bool
-	links   []keyChip
-	// keys that can log in; global keys count too
+	// rules naming the account, unexpired and all
+	activeRules, totalRules int
+	// keys that can log in
 	activeKeys, totalKeys int
 }
 
-// store loads and saves accounts. It keeps the public keys and connectors
-// of the last load for the form.
+// store loads and saves accounts. It keeps the connectors of the last load
+// for the form.
 type store struct {
 	cl   client.Client
 	copy func(string) error
+	meta tags.Meta
 
 	mu         sync.Mutex
-	keys       []client.PublicKey
 	connectors []string
 }
 
@@ -54,13 +54,14 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 	s := &store{cl: cl, copy: copy}
 	return crud.New(i18n.Text("account.entity_singular"), i18n.Text("account.entity_plural"),
 		func(r record) client.AccountId { return r.account.Id }, s.list).
-		Columns(columns()...).
+		Columns(columns(&s.meta)...).
 		Update(crud.UpdateForm(s.rows, toUpdate, s.update)).
 		Search().
 		Filters(
 			crud.FlagFilter(i18n.Text("account.col_dirty"), func(r record) bool { return r.dirty }),
 			crud.FlagFilter(i18n.Text("account.inactive"), func(r record) bool { return !r.account.IsActive }),
 		).
+		Groupings(tags.Groupings(&s.meta, func(r record) []string { return r.account.Tags })...).
 		Multi().
 		Actions(
 			crud.Always[record](i18n.Text("account.btn_add"), keys.Create(), s.onboard),
@@ -73,6 +74,7 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 			crud.Many(i18n.Text("account.btn_activate"), key.Binding{}, s.setActive(true)),
 			crud.Many(i18n.Text("account.btn_deactivate"), key.Binding{}, s.setActive(false)),
 			crud.One(i18n.Text("account.btn_transfer"), key.Binding{}, s.confirmTransfer),
+			crud.One(i18n.Text("account.btn_access"), key.Binding{}, s.showAccess),
 		).
 		ReloadAfterChange()
 }
@@ -80,10 +82,10 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 // changed reloads the list c belongs to and the dashboard.
 func changed(c *kit.Ctx) tea.Cmd { return tea.Batch(crud.Reload(c), c.Emit(dashboard.Reload{})) }
 
-func (s *store) cached() ([]client.PublicKey, []string) {
+func (s *store) cached() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.keys, s.connectors
+	return s.connectors
 }
 
 func (s *store) list(ctx context.Context) ([]record, error) {
@@ -96,7 +98,7 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	s.keys, s.connectors = pks, connectors
+	s.connectors = connectors
 	s.mu.Unlock()
 
 	accounts, err := s.cl.ListAccounts(ctx)
@@ -107,103 +109,39 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
-	allLinks, err := s.cl.ListLinks(ctx, true)
+	rules, err := s.cl.ListRules(ctx, true)
 	if err != nil {
 		return nil, err
 	}
-	linksByAccount := make(map[client.AccountId][]client.Link)
-	for _, link := range allLinks {
-		linksByAccount[link.AccountId] = append(linksByAccount[link.AccountId], link)
+	tagList, err := s.cl.ListTags(ctx)
+	if err != nil {
+		return nil, err
 	}
-	ks := newKeySet(pks, time.Now())
+	s.meta.Set(tagList)
+	data := client.AccessData{pks, rules}
+	// the counts ListAccountKeys gives without and with expired keys
+	now := time.Now()
+	active, total := client.ResolveAccess(data, accounts, now, false), client.ResolveAccess(data, accounts, now, true)
 	records := make([]record, len(accounts))
 	for i, a := range accounts {
-		records[i] = s.record(a, linksByAccount[a.Id], ks)
-		records[i].dirty = slices.ContainsFunc(dirty, func(d client.Account) bool { return d.Id == a.Id })
+		activeRules, totalRules := ruleset.Count(rules, now, func(r client.Rule) bool { return r.MatchesAccount(a.Id, a.Tags) })
+		isDirty := slices.ContainsFunc(dirty, func(d client.Account) bool { return d.Id == a.Id })
+		records[i] = record{a, isDirty, activeRules, totalRules, len(active[a.Id]), len(total[a.Id])}
 	}
 	return records, nil
 }
 
-// keySet counts the keys that reach an account, as ListPublicKeysLinkedToAccount
-// does without (active) and with (total) expired ones: every global key
-// unless it expired, plus the keys of the account's links unless the link
-// expired; a linked key's own expiry does not count. A key counts once.
-type keySet struct {
-	now          time.Time
-	byID         map[client.PublicKeyId]client.PublicKey
-	global, live int // global keys, of these not expired
-}
-
-func newKeySet(pks []client.PublicKey, now time.Time) keySet {
-	ks := keySet{now: now, byID: make(map[client.PublicKeyId]client.PublicKey, len(pks))}
-	for _, k := range pks {
-		ks.byID[k.Id] = k
-		if k.IsGlobal {
-			ks.global++
-			if !links.Expired(k.ExpiresAt, now) {
-				ks.live++
-			}
-		}
-	}
-	return ks
-}
-
-// count counts the keys reaching an account with the links ls. A link to a
-// key that is not in the set does not count.
-func (ks keySet) count(ls []client.Link) (active, total int) {
-	all := map[client.PublicKeyId]bool{}
-	live := map[client.PublicKeyId]bool{}
-	for _, l := range ls {
-		k, ok := ks.byID[l.PublicKeyId]
-		if !ok {
-			continue
-		}
-		if !k.IsGlobal {
-			all[k.Id] = true
-		}
-		liveGlobal := k.IsGlobal && !links.Expired(k.ExpiresAt, ks.now)
-		if !liveGlobal && !links.Expired(l.ExpiresAt, ks.now) {
-			live[k.Id] = true
-		}
-	}
-	return ks.live + len(live), ks.global + len(all)
-}
-
-func (s *store) keyLabel(id client.PublicKeyId) string {
-	pks, _ := s.cached()
-	if i := slices.IndexFunc(pks, func(k client.PublicKey) bool { return k.Id == id }); i >= 0 {
-		return keyLabel(pks[i])
-	}
-	return fmt.Sprintf("#%d", id)
-}
-
-func keyLabel(k client.PublicKey) string {
-	if k.Description != "" {
-		return fmt.Sprintf("%s - %s (%s)", k.Comment, k.Description, k.Algorithm)
-	}
-	return fmt.Sprintf("%s (%s)", k.Comment, k.Algorithm)
-}
-
-// record is a with its links ls; ks are the keys of the same load.
-func (s *store) record(a client.Account, ls []client.Link, ks keySet) record {
-	chips := make([]keyChip, len(ls))
-	for i, l := range ls {
-		chips[i] = keyChip{l.PublicKeyId, s.keyLabel(l.PublicKeyId), l.ExpiresAt}
-	}
-	active, total := ks.count(ls)
-	return record{a, false, chips, active, total}
-}
-
-func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (r record, err error) {
-	err = s.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (record, error) {
+	var r record
+	err := s.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
 		a, err := cl.UpdateAccount(ctx, id, d.Username, d.Host, d.Port, d.Description, d.Connector.Key, d.Connector.Secret)
 		if err != nil {
 			return err
 		}
-		if err := cl.SetLinksForAccount(ctx, id, links.Expiries(d.Keys)); err != nil {
+		if err := cl.SetAccountTags(ctx, id, d.Tags); err != nil {
 			return err
 		}
-		r = record{a, false, nil, 0, 0} // the list reloads after a change and takes only the id
+		r = record{a, false, 0, 0, 0, 0} // the list reloads after a change and takes only the id
 		return nil
 	})
 	return r, err
@@ -218,34 +156,22 @@ func check(on bool) string {
 	return ""
 }
 
-func activeLinks(r record) int {
-	now := time.Now()
-	n := 0
-	for _, l := range r.links {
-		if l.Active(now) {
-			n++
-		}
-	}
-	return n
-}
-
-func columns() []widget.Column[record] {
-	text := func(title string, width int, value func(r record) string) widget.Column[record] {
-		return widget.Column[record]{i18n.Text(title), width, value, widget.CompareText(value)}
-	}
+func columns(meta *tags.Meta) []widget.Column[record] {
 	flag := func(title string, width int, on func(r record) bool) widget.Column[record] {
-		return widget.Column[record]{i18n.Text(title), width, func(r record) string { return check(on(r)) }, widget.CompareBool(on)}
+		return widget.Column[record]{i18n.Text(title), width, func(r record) string { return check(on(r)) }, widget.CompareBool(on), nil}
 	}
 	return []widget.Column[record]{
-		text("account.col_username", 0, func(r record) string { return r.account.Username }),
-		text("account.col_host", 0, func(r record) string { return r.account.Host }),
-		{i18n.Text("account.col_port"), 6, func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port })},
-		text("account.col_description", 0, func(r record) string { return r.account.Description }),
-		text("account.col_connector", 10, func(r record) string { return r.account.Connector }),
+		widget.TextColumn(i18n.Text("account.col_username"), 0, func(r record) string { return r.account.Username }),
+		widget.TextColumn(i18n.Text("account.col_host"), 0, func(r record) string { return r.account.Host }),
+		{i18n.Text("account.col_port"), 6, func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port }), nil},
+		widget.TextColumn(i18n.Text("account.col_description"), 0, func(r record) string { return r.account.Description }),
+		widget.TextColumn(i18n.Text("account.col_connector"), 10, func(r record) string { return r.account.Connector }),
+		tags.Column(meta, func(r record) []string { return r.account.Tags }),
 		flag("account.col_active", 7, func(r record) bool { return r.account.IsActive }),
 		flag("account.col_dirty", 7, func(r record) bool { return r.dirty }),
-		{i18n.Text("account.col_links"), 0, func(r record) string { return ratio(activeLinks(r), len(r.links)) }, widget.CompareBy(activeLinks)},
+		{i18n.Text("account.col_rules"), 0, func(r record) string { return ratio(r.activeRules, r.totalRules) },
+			widget.CompareBy(func(r record) int { return r.activeRules }), nil},
 		{i18n.Text("account.col_public_keys"), 0, func(r record) string { return ratio(r.activeKeys, r.totalKeys) },
-			widget.CompareBy(func(r record) int { return r.activeKeys })},
+			widget.CompareBy(func(r record) int { return r.activeKeys }), nil},
 	}
 }

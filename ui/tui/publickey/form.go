@@ -9,10 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
-	"github.com/toeirei/keymaster/v2/ui/tui/links"
+	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 	"github.com/toeirei/keymaster/v2/util/sshkey"
 )
 
@@ -47,34 +46,30 @@ func (k authorizedKey) String() string {
 	return strings.TrimSpace(strings.Join([]string{k.Algorithm, k.Data, k.Comment}, " "))
 }
 
-type accountChip = links.Chip[client.AccountId]
-
 type createData struct {
 	Key         authorizedKey `form:"key"`
 	Comment     string        `form:"comment"`
 	Description string        `form:"description"`
-	IsGlobal    bool          `form:"is_global"`
 	ExpiresAt   time.Time     `form:"expires_at"`
-	Accounts    []accountChip `form:"accounts"`
+	Tags        []string      `form:"tags"`
 }
 
 type updateData struct {
-	Comment     string        `form:"comment"`
-	Description string        `form:"description"`
-	IsGlobal    bool          `form:"is_global"`
-	ExpiresAt   time.Time     `form:"expires_at"`
-	Accounts    []accountChip `form:"accounts"`
+	Comment     string    `form:"comment"`
+	Description string    `form:"description"`
+	ExpiresAt   time.Time `form:"expires_at"`
+	Tags        []string  `form:"tags"`
 }
 
 func toUpdate(r record) updateData {
 	k := r.key
-	return updateData{k.Comment, k.Description, k.IsGlobal, k.ExpiresAt, r.links}
+	return updateData{k.Comment, k.Description, k.ExpiresAt, k.Tags}
 }
 
 // duplicate starts a new key from r; the comment stays a field of its own.
 func duplicate(r record) createData {
 	k := r.key
-	return createData{authorizedKey{k.Algorithm, k.Data, ""}, k.Comment, k.Description, k.IsGlobal, k.ExpiresAt, r.links}
+	return createData{authorizedKey{k.Algorithm, k.Data, ""}, k.Comment, k.Description, k.ExpiresAt, k.Tags}
 }
 
 func (k *store) createRows() []form.Part {
@@ -96,19 +91,7 @@ func (k *store) sharedRows() []form.Part {
 	return []form.Part{
 		form.NewText("description", i18n.Text("public_key.form.description_label")).
 			Placeholder(i18n.Text("public_key.form.description_placeholder")),
-		form.NewCheckbox("is_global", i18n.Text("public_key.form.global_label")),
 		form.NewDateTime("expires_at", i18n.Text("public_key.form.expires_at_label")),
-		links.NewField("accounts", i18n.Text("public_key.form.accounts_label"),
-			links.Texts{i18n.Text("account.entity_singular"), i18n.Text("account.entity_plural")}, k.accountChips),
+		tags.Field("tags", &k.meta),
 	}
-}
-
-// accountChips are all accounts a key can be linked to.
-func (k *store) accountChips() []accountChip {
-	accounts := k.knownAccounts()
-	chips := make([]accountChip, len(accounts))
-	for i, a := range accounts {
-		chips[i] = accountChip{a.Id, a.String(), time.Time{}}
-	}
-	return chips
 }

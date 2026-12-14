@@ -27,7 +27,7 @@ type fake struct {
 }
 
 func (f *fake) client() client.Client {
-	accounts := []client.Account{{Id: 1, Username: "root", Host: "a"}, {Id: 2, Username: "deploy", Host: "b"}}
+	accounts := []client.Account{{Id: 1, Username: "root", Host: "a", Tags: []string{"os:debian"}}, {Id: 2, Username: "deploy", Host: "b"}}
 	return mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
 		ListAccounts: func(context.Context) ([]client.Account, error) {
 			f.mu.Lock()
@@ -36,6 +36,9 @@ func (f *fake) client() client.Client {
 			return accounts, nil
 		},
 		ListAccountsDirty: func(context.Context) ([]client.Account, error) { return accounts[1:], nil },
+		ListTags: func(context.Context) ([]client.Tag, error) {
+			return []client.Tag{{Name: "os:debian", Accounts: 1}}, nil
+		},
 		DeployAccounts: func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccounts, ids ...client.AccountId) error {
 			f.mu.Lock()
 			f.ran = ids
@@ -51,6 +54,12 @@ func progress(ids []client.AccountId, percent float64, status string) client.Pro
 		p.Accounts[id] = &client.ProgressAccountWithError{ProgressAccount: client.ProgressAccount{percent, i18n.RawText(status)}}
 	}
 	return p
+}
+
+func press(h *kittest.Harness, k string, n int) {
+	for range n {
+		h.Press(k)
+	}
 }
 
 func screen(h *kittest.Harness) string { return ansi.Strip(h.View()) }
@@ -81,7 +90,7 @@ func TestDeployAllWithQuestion(t *testing.T) {
 	if !strings.Contains(screen(h), "2 accounts affected") {
 		t.Fatalf("all count missing:\n%s", screen(h))
 	}
-	h.Press("down")
+	press(h, "down", 2)
 	h.Press("enter") // start
 	h.Settle()
 	if h.App.Layers() != 2 || !strings.Contains(screen(h), "Trust the host key?") {
@@ -109,7 +118,7 @@ func TestDeployCancel(t *testing.T) {
 		return ctx.Err()
 	}
 	h := startPage(t, f)
-	h.Press("down")
+	press(h, "down", 2)
 	h.Press("enter") // start, dirty only
 	h.Settle()
 	if !strings.Contains(screen(h), "connecting") {
@@ -119,5 +128,31 @@ func TestDeployCancel(t *testing.T) {
 	h.Settle()
 	if s := screen(h); h.App.Layers() != 1 || !strings.Contains(s, "cancelled") || !slices.Equal(f.ran, []client.AccountId{2}) {
 		t.Fatalf("cancel: layers=%d ran=%v\n%s", h.App.Layers(), f.ran, s)
+	}
+}
+
+func TestDeployByTag(t *testing.T) {
+	f := &fake{}
+	f.op = func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccounts, ids ...client.AccountId) error {
+		pc <- progress(ids, 1, "done")
+		return nil
+	}
+	h := startPage(t, f)
+	h.Press("down")
+	h.Type("OS:Debian")
+	h.Press("enter")
+	if !strings.Contains(screen(h), "0 accounts affected") {
+		t.Fatalf("dirty accounts with the tag should be none:\n%s", screen(h))
+	}
+	h.Press("up")
+	h.Press("right") // all
+	if !strings.Contains(screen(h), "1 accounts affected") {
+		t.Fatalf("all accounts with the tag should be one:\n%s", screen(h))
+	}
+	press(h, "down", 2)
+	h.Press("enter") // start
+	h.Settle()
+	if !slices.Equal(f.ran, []client.AccountId{1}) {
+		t.Fatalf("ran %v, want the tagged account\n%s", f.ran, screen(h))
 	}
 }

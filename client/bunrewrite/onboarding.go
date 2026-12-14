@@ -6,8 +6,6 @@ package bunrewrite
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -185,7 +183,13 @@ func (c *Client) CancelOnboarding(id client.OnboardingId) {
 	c.onboarding.cancel(id)
 }
 
-func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
+func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, tags []string, selectedKeys []int) (client.Account, error) {
+	// before taking the session: bad tags must not cost the inspection
+	tags, err := client.NormalizeTags(tags)
+	if err != nil {
+		return client.Account{}, err
+	}
+
 	entry, ok := c.onboarding.take(id)
 	if !ok {
 		return client.Account{}, i18n.NewError("errors.client.onboarding_not_found")
@@ -208,63 +212,67 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		}
 	}
 
-	// the same key set a later deploy would write, so the account is not dirty
-	var globalModels []db.PublicKeyModel
-	now := time.Now()
-	if err := c.bun.NewSelect().
-		Model(&globalModels).
-		Where("(expires_at IS NULL OR expires_at > ?)", now).
-		Where("is_global = ?", true).
-		Scan(ctx); err != nil {
+	// The account has no id yet: resolve it as account -1 (0 in a rule means
+	// all accounts) with its tags and rules for the imported keys, so it gets
+	// the file a later deploy writes and is not dirty.
+	pendingAccount := client.Account{Id: -1, Tags: tags}
+	data, err := c.accessData(ctx)
+	if err != nil {
 		return client.Account{}, err
 	}
-	var records []connector.DeployRecord
-	global := map[keyIdentity]bool{}
-	for _, m := range globalModels {
-		global[keyIdentity{m.Algorithm, m.Data}] = true
-		records = append(records, connector.DeployRecord{
-			Algorithm: m.Algorithm, Data: m.Data, Comment: m.Comment, IsGlobal: true, ExpiresAt: m.ExpiresAt.Time,
-		})
+	now := time.Now()
+	// keys rules already give the account (for all accounts or by its tags)
+	// for as long as the key lives; one a rule gives only until an earlier
+	// date still gets a rule of its own, or it would leave with that rule
+	reached := map[keyIdentity]bool{}
+	for _, a := range client.ResolveAccess(data, []client.Account{pendingAccount}, now, false)[pendingAccount.Id] {
+		if a.ExpiresAt.Equal(a.PublicKey.ExpiresAt) {
+			reached[keyIdentity{a.PublicKey.Algorithm, a.PublicKey.Data}] = true
+		}
+	}
+	existing := map[keyIdentity]client.PublicKey{}
+	var pending client.PublicKeyId
+	for _, k := range data.Keys {
+		pending = max(pending, k.Id)
+		identity := keyIdentity{k.Algorithm, k.Data}
+		if old, ok := existing[identity]; !ok || k.Id < old.Id {
+			existing[identity] = k
+		}
 	}
 
-	// existing non-global keys are reused; keys that are already global need no link
-	type linkedKey struct {
+	// existing keys are reused; keys other rules give the account need no
+	// rule of their own, so they leave again with that rule or the tag
+	type givenKey struct {
 		model db.PublicKeyModel
 		isNew bool
 	}
-	var linked []linkedKey
+	var given []givenKey
 	for _, record := range imported {
-		if global[keyIdentity{record.Algorithm, record.Data}] {
+		identity := keyIdentity{record.Algorithm, record.Data}
+		if reached[identity] {
 			continue
 		}
-		model := db.PublicKeyModel{Algorithm: record.Algorithm, Data: record.Data}
-		err := c.bun.NewSelect().
-			Model(&model).
-			Where("algorithm = ?", record.Algorithm).
-			Where("data = ?", record.Data).
-			Limit(1).
-			Scan(ctx)
-		switch {
-		case err == nil:
-			linked = append(linked, linkedKey{model, false})
-			record.Comment = model.Comment
-			record.ExpiresAt = model.ExpiresAt.Time
-		case errors.Is(err, sql.ErrNoRows):
-			record.Comment = strings.TrimSpace(record.Comment)
-			if record.Comment == "" {
-				record.Comment = entry.username + "@" + entry.host
-			}
-			model.Comment = record.Comment
-			linked = append(linked, linkedKey{model, true})
-		default:
-			return client.Account{}, err
+		if k, ok := existing[identity]; ok {
+			given = append(given, givenKey{db.PublicKeyModel{ID: int(k.Id), Algorithm: k.Algorithm, Data: k.Data, Comment: k.Comment}, false})
+			data.Rules = append(data.Rules, client.Rule{PublicKeyId: k.Id, AccountId: pendingAccount.Id})
+			continue
 		}
-		records = append(records, record)
+		comment := strings.TrimSpace(record.Comment)
+		if comment == "" {
+			comment = entry.username + "@" + entry.host
+		}
+		given = append(given, givenKey{db.PublicKeyModel{Algorithm: record.Algorithm, Data: record.Data, Comment: comment}, true})
+		// Stand-in ids for the keys stored below: the database hands out
+		// larger ids than any existing key, in insert order, so the records
+		// sort the same as on a later deploy.
+		pending++
+		data.Keys = append(data.Keys, client.PublicKey{Id: pending, Algorithm: record.Algorithm, Data: record.Data, Comment: comment})
+		data.Rules = append(data.Rules, client.Rule{PublicKeyId: pending, AccountId: pendingAccount.Id})
 	}
+	records := deployRecords(client.ResolveAccess(data, []client.Account{pendingAccount}, now, false)[pendingAccount.Id])
 
 	var secret connector.Secret
 	var cache connector.Cache
-	var err error
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
 		secret, cache, err = entry.session.Complete(ctx, records, 0, connectorProgress)
 	})
@@ -299,28 +307,39 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		if _, err := tx.NewInsert().Model(&accountModel).Exec(ctx); err != nil {
 			return err
 		}
-		keyIds := make([]client.PublicKeyId, 0, len(linked))
-		for i := range linked {
-			if linked[i].isNew {
-				if _, err := tx.NewInsert().Model(&linked[i].model).Exec(ctx); err != nil {
+		if len(tags) > 0 {
+			rows := make([]db.AccountTagModel, len(tags))
+			for i, tag := range tags {
+				rows[i] = db.AccountTagModel{AccountId: accountModel.ID, Tag: tag}
+			}
+			if _, err := tx.NewInsert().Model(&rows).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		keyIds := make([]client.PublicKeyId, 0, len(given))
+		for i := range given {
+			if given[i].isNew {
+				if _, err := tx.NewInsert().Model(&given[i].model).Exec(ctx); err != nil {
 					return err
 				}
 				if err := c.writeAuditLog(ctx, tx, "public_key.create", client.AuditLogDetails{
-					{Key: "id", Value: strconv.Itoa(linked[i].model.ID)},
-					{Key: "algorithm", Value: linked[i].model.Algorithm},
-					{Key: "data", Value: linked[i].model.Data},
-					{Key: "comment", Value: linked[i].model.Comment},
-					{Key: "isGlobal", Value: "false"},
+					{Key: "id", Value: strconv.Itoa(given[i].model.ID)},
+					{Key: "algorithm", Value: given[i].model.Algorithm},
+					{Key: "data", Value: given[i].model.Data},
+					{Key: "comment", Value: given[i].model.Comment},
 					{Key: "expiresAt", Value: auditTime(time.Time{})},
 				}); err != nil {
 					return err
 				}
 			}
-			link := db.LinkModel{AccountId: accountModel.ID, PublicKeyId: linked[i].model.ID}
-			if _, err := tx.NewInsert().Model(&link).Exec(ctx); err != nil {
+			rule := clientRuleToModel(client.Rule{PublicKeyId: client.PublicKeyId(given[i].model.ID), AccountId: client.AccountId(accountModel.ID)})
+			if _, err := tx.NewInsert().Model(&rule).Exec(ctx); err != nil {
 				return err
 			}
-			keyIds = append(keyIds, client.PublicKeyId(linked[i].model.ID))
+			if err := c.writeAuditLog(ctx, tx, "rule.create", ruleAudit(modelToClientRule(rule))); err != nil {
+				return err
+			}
+			keyIds = append(keyIds, client.PublicKeyId(given[i].model.ID))
 		}
 		return c.writeAuditLog(ctx, tx, "account.onboard", client.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(accountModel.ID)},
@@ -329,6 +348,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 			{Key: "port", Value: strconv.Itoa(entry.port)},
 			{Key: "description", Value: description},
 			{Key: "connector", Value: entry.connectorKey},
+			{Key: "tags", Value: strings.Join(tags, ", ")},
 			{Key: "importedKeys", Value: auditIds(keyIds)},
 			{Key: "skippedLines", Value: strconv.Itoa(len(entry.session.Skipped()))},
 		})
@@ -337,5 +357,9 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		return client.Account{}, i18n.WrapError(err, "errors.client.onboarding_commit")
 	}
 
-	return modelToClientAccount(accountModel)
+	account, err := modelToClientAccount(accountModel)
+	if len(tags) > 0 {
+		account.Tags = tags
+	}
+	return account, err
 }

@@ -29,8 +29,6 @@ type AccountModel struct {
 	ConnectorSecret         string         `bun:"connector_secret"`
 	ConnectorSecretRollback sql.NullString `bun:"connector_secret_rollback"`
 	ConnectorCache          string         `bun:"connector_cache"`
-
-	Links []LinkModel `bun:"rel:has-many,join:id=account_id"`
 }
 
 type PublicKeyModel struct {
@@ -42,20 +40,44 @@ type PublicKeyModel struct {
 	Comment     string       `bun:"comment"`
 	Description string       `bun:"description"`
 	ExpiresAt   sql.NullTime `bun:"expires_at"`
-	IsGlobal    bool         `bun:"is_global"`
-
-	Links []LinkModel `bun:"rel:has-many,join:id=public_key_id"`
 }
 
-type LinkModel struct {
-	bun.BaseModel `bun:"table:links"`
+// PublicKeyTagModel is one tag of a public key.
+type PublicKeyTagModel struct {
+	bun.BaseModel `bun:"table:public_key_tags"`
 
-	AccountId   int          `bun:"account_id,pk"`
-	PublicKeyId int          `bun:"public_key_id,pk"`
-	ExpiresAt   sql.NullTime `bun:"expires_at"`
+	PublicKeyId int    `bun:"public_key_id,pk"`
+	Tag         string `bun:"tag,pk"`
+}
 
-	Account   *AccountModel   `bun:"rel:belongs-to,join:account_id=id"`
-	PublicKey *PublicKeyModel `bun:"rel:belongs-to,join:public_key_id=id"`
+// AccountTagModel is one tag of an account.
+type AccountTagModel struct {
+	bun.BaseModel `bun:"table:account_tags"`
+
+	AccountId int    `bun:"account_id,pk"`
+	Tag       string `bun:"tag,pk"`
+}
+
+// RuleModel gives keys to accounts; see [client.Rule]. Unset ids are NULL,
+// unset tags empty.
+type RuleModel struct {
+	bun.BaseModel `bun:"table:rules"`
+
+	ID           int           `bun:"id,pk,autoincrement"`
+	PublicKeyId  sql.NullInt64 `bun:"public_key_id"`
+	PublicKeyTag string        `bun:"public_key_tag"`
+	AccountId    sql.NullInt64 `bun:"account_id"`
+	AccountTag   string        `bun:"account_tag"`
+	ExpiresAt    sql.NullTime  `bun:"expires_at"`
+}
+
+// TagModel holds the metadata of a tag; a tag needs none to exist.
+type TagModel struct {
+	bun.BaseModel `bun:"table:tags"`
+
+	Name        string `bun:"name,pk"`
+	Color       string `bun:"color"`
+	Description string `bun:"description"`
 }
 
 type AuditLogModel struct {

@@ -39,37 +39,38 @@ func NewKey(t testing.TB) (authorized, private string) {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sp))), string(pem.EncodeToMemory(block))
 }
 
-// MissingKey is the key id of the link LinkFixture adds to a key that does
-// not exist.
-const MissingKey client.PublicKeyId = 9999
-
-// Fixture is what LinkFixture created, by name.
+// Fixture is what AccessFixture created, by name.
 type Fixture struct {
 	Accounts map[string]client.Account
 	Keys     map[string]client.PublicKey
 }
 
-// fixtureNow is the time all LinkFixture expiries are relative to, so two
+// fixtureNow is the time all AccessFixture expiries are relative to, so two
 // fixtures have the same ones.
 var fixtureNow = time.Now().Truncate(time.Second)
 
-// LinkFixture creates every case the link counts tell apart, through the
-// client interface, in the same order on any client: global keys alive,
-// expiring and expired, keys without links, with live and with expired
-// links, an expired key that is linked, global keys that are linked too, a
-// deactivated account (off), an account without links (bare) and a link of
-// a2 to MissingKey. The last one only exists where the client does not
-// check the key.
-func LinkFixture(t testing.TB, cl client.Client) Fixture {
+// AccessFixture creates every case the access counts tell apart, through
+// the client interface, in the same order on any client: keys for all
+// accounts, for single accounts, for tags and all keys for a tag, each
+// alive, expiring and expired, and accounts that are tagged, deactivated
+// (off) or bare.
+func AccessFixture(t testing.TB, cl client.Client) Fixture {
 	t.Helper()
 	ctx := context.Background()
 	past, future := fixtureNow.Add(-48*time.Hour), fixtureNow.Add(48*time.Hour)
 	f := Fixture{map[string]client.Account{}, map[string]client.PublicKey{}}
+	accountTags := map[string][]string{"a1": {"os:debian", "site:berlin"}, "a2": {"os:debian"}, "off": {"os:debian", "site:berlin"}}
 	for _, name := range []string{"a1", "a2", "off", "bare"} {
 		_, private := NewKey(t)
 		a, err := cl.CreateAccount(ctx, "root", name+".example", 22, "", "ssh", map[string]string{"private_key": private})
 		if err != nil {
 			t.Fatal(err)
+		}
+		if tags := accountTags[name]; tags != nil {
+			if err := cl.SetAccountTags(ctx, a.Id, tags); err != nil {
+				t.Fatal(err)
+			}
+			a.Tags = tags
 		}
 		f.Accounts[name] = a
 	}
@@ -79,41 +80,67 @@ func LinkFixture(t testing.TB, cl client.Client) Fixture {
 	}
 	f.Accounts["off"] = off
 
-	type link struct {
+	type grant struct {
 		account string
 		expires time.Time
 	}
 	for _, s := range []struct {
 		name    string
-		global  bool
+		all     bool
 		expires time.Time
-		links   []link
+		grants  []grant
+		tags    []string
 	}{
-		{"global live", true, time.Time{}, nil},
-		{"global expiring", true, future, nil},
-		{"global expired", true, past, nil},
-		{"no links", false, time.Time{}, nil},
-		{"live links", false, time.Time{}, []link{{"a1", time.Time{}}, {"a2", future}}},
-		{"expired link", false, time.Time{}, []link{{"a1", past}}},
-		{"mixed links", false, future, []link{{"a1", time.Time{}}, {"a2", past}, {"off", past}}},
-		{"expired key linked", false, past, []link{{"a2", time.Time{}}, {"off", future}}},
-		{"global linked", true, time.Time{}, []link{{"a1", time.Time{}}, {"a2", past}}},
-		{"global expired linked", true, past, []link{{"a1", past}, {"a2", future}, {"off", time.Time{}}}},
+		{"all live", true, time.Time{}, nil, nil},
+		{"all expiring", true, future, nil, nil},
+		{"all expired", true, past, nil, nil},
+		{"no rules", false, time.Time{}, nil, nil},
+		{"live grants", false, time.Time{}, []grant{{"a1", time.Time{}}, {"a2", future}}, nil},
+		{"expired grant", false, time.Time{}, []grant{{"a1", past}}, nil},
+		{"mixed grants", false, future, []grant{{"a1", time.Time{}}, {"a2", past}, {"off", past}}, nil},
+		{"expired key granted", false, past, []grant{{"a2", time.Time{}}, {"off", future}}, nil},
+		{"all granted", true, time.Time{}, []grant{{"a1", time.Time{}}, {"a2", past}}, nil},
+		{"all expired granted", true, past, []grant{{"a1", past}, {"a2", future}, {"off", time.Time{}}}, nil},
+		{"mine", false, time.Time{}, nil, []string{"mine", "nitrokey"}},
+		{"mine granted", false, future, []grant{{"bare", past}}, []string{"mine"}},
+		{"mine expired", false, past, nil, []string{"mine"}},
+		{"ansible", false, time.Time{}, nil, []string{"ansible"}},
 	} {
 		authorized, _ := NewKey(t)
-		k, err := cl.CreatePublicKey(ctx, authorized, s.name, "", s.global, s.expires)
+		k, err := cl.CreatePublicKey(ctx, authorized, s.name, "", s.expires)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if s.all {
+			if _, err := cl.CreateRule(ctx, client.Rule{PublicKeyId: k.Id}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if s.tags != nil {
+			if err := cl.SetPublicKeyTags(ctx, k.Id, s.tags); err != nil {
+				t.Fatal(err)
+			}
+			k.Tags = s.tags
+		}
 		f.Keys[s.name] = k
-		for _, l := range s.links {
-			if _, err := cl.CreateLink(ctx, f.Accounts[l.account].Id, k.Id, l.expires); err != nil {
+		for _, g := range s.grants {
+			if _, err := cl.CreateRule(ctx, client.Rule{PublicKeyId: k.Id, AccountId: f.Accounts[g.account].Id, ExpiresAt: g.expires}); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	if _, err := cl.CreateLink(ctx, f.Accounts["a2"].Id, MissingKey, time.Time{}); err != nil {
-		t.Logf("no link to a missing key: %v", err)
+	for _, r := range []client.Rule{
+		{PublicKeyTag: "mine", AccountTag: "os:debian"},
+		{PublicKeyTag: "mine", AccountId: f.Accounts["bare"].Id, ExpiresAt: future},
+		{PublicKeyId: f.Keys["ansible"].Id, AccountTag: "site:berlin"},
+		{PublicKeyId: f.Keys["no rules"].Id, AccountTag: "os:debian", ExpiresAt: past},
+		{PublicKeyTag: "nitrokey"},
+		{AccountId: f.Accounts["bare"].Id, ExpiresAt: past},
+		{AccountTag: "site:berlin", ExpiresAt: future},
+	} {
+		if _, err := cl.CreateRule(ctx, r); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return f
 }
@@ -170,22 +197,6 @@ func Counts(calls []Call) map[string]int {
 		counts[c.Method]++
 	}
 	return counts
-}
-
-// LinkSets are the links of all SetLinksForAccount and SetLinksForPublicKey
-// calls, in order: a map[client.PublicKeyId]time.Time or a
-// map[client.AccountId]time.Time each.
-func LinkSets(calls []Call) []any {
-	var sets []any
-	for _, c := range calls {
-		switch c.Method {
-		case "SetLinksForAccount":
-			sets = append(sets, c.Args["keys"])
-		case "SetLinksForPublicKey":
-			sets = append(sets, c.Args["accounts"])
-		}
-	}
-	return sets
 }
 
 // SameCounts reports whether calls are exactly want, counted per method.

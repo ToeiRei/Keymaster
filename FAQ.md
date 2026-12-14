@@ -34,15 +34,15 @@ methods, or prevent access through other accounts or services.
 
 ## How do keys relate to accounts?
 
-You can assign a public key to specific accounts, or mark it as global. A
-non-expired global key applies to every account. This determines which accounts
-receive the key when changes are deployed; the SSH server still decides whether
+Rules give keys to accounts: one key, all keys with a tag or all keys, to one
+account, every account with a tag or all accounts. This determines which accounts receive the key when changes
+are deployed; the SSH server still decides whether
 to allow authentication. A key does not identify a person on its own; your
 organization is responsible for tracking who controls it.
 
 ## Do changes take effect immediately?
 
-Changes to keys and assignments must be deployed to the affected accounts.
+Changes to keys and rules must be deployed to the affected accounts.
 Until deployment succeeds, a host may still have the previous configuration.
 Removing a key does not terminate SSH sessions that are already established,
 and does not remove that key from accounts or systems you do not update.

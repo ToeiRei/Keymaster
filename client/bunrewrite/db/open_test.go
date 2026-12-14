@@ -114,7 +114,7 @@ func applyLegacyMigrations(t *testing.T, conn *sql.DB, excludePrefix string) {
 
 func newBunDB(conn *sql.DB) *bun.DB {
 	bunDB := bun.NewDB(conn, sqlitedialect.New())
-	bunDB.RegisterModel((*LinkModel)(nil))
+	bunDB.RegisterModel((*PublicKeyTagModel)(nil), (*AccountTagModel)(nil), (*RuleModel)(nil), (*TagModel)(nil))
 	return bunDB
 }
 
@@ -282,8 +282,9 @@ func TestOpen_LegacyMidChain(t *testing.T) {
 	}
 
 	var accountID, publicKeyID int
-	if err := conn.QueryRow("SELECT account_id, public_key_id FROM links").Scan(&accountID, &publicKeyID); err != nil {
-		t.Fatalf("query links: %v", err)
+	// links became rules
+	if err := conn.QueryRow("SELECT account_id, public_key_id FROM rules").Scan(&accountID, &publicKeyID); err != nil {
+		t.Fatalf("query rules: %v", err)
 	}
 	if accountID != 1 || publicKeyID != 1 {
 		t.Fatalf("link not backfilled from account_keys: account_id=%d public_key_id=%d", accountID, publicKeyID)

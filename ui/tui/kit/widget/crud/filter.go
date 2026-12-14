@@ -174,9 +174,4 @@ func (l *List[R, ID]) query() string {
 func (l *List[R, ID]) refilter() {
 	q := l.query()
 	l.table.SetItems(slices.DeleteFunc(slices.Clone(l.all), func(r R) bool { return !l.matches(r, q) }))
-	if l.toggleOn != nil {
-		for i, r := range l.table.Items() {
-			l.table.SetChecked(i, l.toggleOn(r))
-		}
-	}
 }

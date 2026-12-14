@@ -51,6 +51,27 @@ func TestKeyHelpShowsAndRunsBindings(t *testing.T) {
 	}
 }
 
+func TestKeyHelpShowsMinorOnlyExpanded(t *testing.T) {
+	nop := func(*kit.Ctx) tea.Cmd { return nil }
+	body := &keyed{bindings: []kit.Binding{
+		{Key: key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "alpha")), Do: nop},
+		{Key: key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "sort")), Do: nop, Minor: true},
+	}}
+	help := widget.NewKeyHelp()
+	root := layout.NewStack(layout.Vertical,
+		layout.Item{Comp: body, Size: layout.Flex(1)},
+		layout.Item{Comp: help, Size: layout.Fit()},
+	)
+	h := kittest.New(t, root)
+	if view := ansi.Strip(h.View()); !strings.Contains(view, "a alpha") || strings.Contains(view, "sort") {
+		t.Fatalf("the short line shows a minor binding:\n%s", view)
+	}
+	help.Expanded = true
+	if view := ansi.Strip(h.View()); !strings.Contains(view, "s sort") {
+		t.Fatalf("the expanded help misses the minor binding:\n%s", view)
+	}
+}
+
 func TestKeyHelpTruncates(t *testing.T) {
 	var bs []kit.Binding
 	for _, k := range []string{"a", "b", "c", "d", "e", "f"} {

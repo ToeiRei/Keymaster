@@ -61,19 +61,27 @@ func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Contex
 // --- PublicKey Management ---
 
 // CreatePublicKey logs the wrapped client's CreatePublicKey.
-func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
-	done := start(ctx, "public_key.create", "global", isGlobal)
-	created, err := c.Client.CreatePublicKey(ctx, key, comment, description, isGlobal, expiresAt)
+func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
+	done := start(ctx, "public_key.create")
+	created, err := c.Client.CreatePublicKey(ctx, key, comment, description, expiresAt)
 	done(err)
 	return created, err
 }
 
 // UpdatePublicKey logs the wrapped client's UpdatePublicKey.
-func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
-	done := start(ctx, "public_key.update", "key_id", id, "global", isGlobal)
-	updated, err := c.Client.UpdatePublicKey(ctx, id, comment, description, isGlobal, expiresAt)
+func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
+	done := start(ctx, "public_key.update", "key_id", id)
+	updated, err := c.Client.UpdatePublicKey(ctx, id, comment, description, expiresAt)
 	done(err)
 	return updated, err
+}
+
+// SetPublicKeyTags logs the wrapped client's SetPublicKeyTags.
+func (c *Client) SetPublicKeyTags(ctx context.Context, id client.PublicKeyId, tags []string) error {
+	done := start(ctx, "public_key.set_tags", "key_id", id, "count", len(tags))
+	err := c.Client.SetPublicKeyTags(ctx, id, tags)
+	done(err)
+	return err
 }
 
 // DeletePublicKeys logs the wrapped client's DeletePublicKeys.
@@ -102,6 +110,14 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 	return updated, err
 }
 
+// SetAccountTags logs the wrapped client's SetAccountTags.
+func (c *Client) SetAccountTags(ctx context.Context, id client.AccountId, tags []string) error {
+	done := start(ctx, "account.set_tags", "account_id", id, "count", len(tags))
+	err := c.Client.SetAccountTags(ctx, id, tags)
+	done(err)
+	return err
+}
+
 // SetAccountActive logs the wrapped client's SetAccountActive.
 func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, active bool) (client.Account, error) {
 	done := start(ctx, "account.set_active", "account_id", id, "active", active)
@@ -118,44 +134,47 @@ func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) er
 	return err
 }
 
-// --- Link Management ---
+// --- Tags and rules ---
 
-// CreateLink logs the wrapped client's CreateLink.
-func (c *Client) CreateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
-	done := start(ctx, "link.create", "account_id", accountId, "key_id", publicKeyId)
-	link, err := c.Client.CreateLink(ctx, accountId, publicKeyId, expiresAt)
-	done(err)
-	return link, err
-}
-
-// UpdateLink logs the wrapped client's UpdateLink.
-func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
-	done := start(ctx, "link.update", "account_id", accountId, "key_id", publicKeyId)
-	link, err := c.Client.UpdateLink(ctx, accountId, publicKeyId, expiresAt)
-	done(err)
-	return link, err
-}
-
-// DeleteLink logs the wrapped client's DeleteLink.
-func (c *Client) DeleteLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId) error {
-	done := start(ctx, "link.delete", "account_id", accountId, "key_id", publicKeyId)
-	err := c.Client.DeleteLink(ctx, accountId, publicKeyId)
+// UpdateTag logs the wrapped client's UpdateTag; the tag's name and
+// description are inputs and stay out.
+func (c *Client) UpdateTag(ctx context.Context, name string, color string, description string) error {
+	done := start(ctx, "tag.update")
+	err := c.Client.UpdateTag(ctx, name, color, description)
 	done(err)
 	return err
 }
 
-// SetLinksForAccount logs the wrapped client's SetLinksForAccount.
-func (c *Client) SetLinksForAccount(ctx context.Context, accountId client.AccountId, keys map[client.PublicKeyId]time.Time) error {
-	done := start(ctx, "link.set_for_account", "account_id", accountId, "count", len(keys))
-	err := c.Client.SetLinksForAccount(ctx, accountId, keys)
+// RenameTag logs the wrapped client's RenameTag.
+func (c *Client) RenameTag(ctx context.Context, oldName string, newName string) error {
+	done := start(ctx, "tag.rename")
+	err := c.Client.RenameTag(ctx, oldName, newName)
 	done(err)
 	return err
 }
 
-// SetLinksForPublicKey logs the wrapped client's SetLinksForPublicKey.
-func (c *Client) SetLinksForPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, accounts map[client.AccountId]time.Time) error {
-	done := start(ctx, "link.set_for_public_key", "key_id", publicKeyId, "count", len(accounts))
-	err := c.Client.SetLinksForPublicKey(ctx, publicKeyId, accounts)
+// CreateRule logs the wrapped client's CreateRule: which kind each side
+// is, not the tags it names.
+func (c *Client) CreateRule(ctx context.Context, rule client.Rule) (client.Rule, error) {
+	done := start(ctx, "rule.create", "key_id", rule.PublicKeyId, "key_tag", rule.PublicKeyTag != "",
+		"account_id", rule.AccountId, "account_tag", rule.AccountTag != "", "expires", !rule.ExpiresAt.IsZero())
+	created, err := c.Client.CreateRule(ctx, rule)
+	done(err)
+	return created, err
+}
+
+// UpdateRule logs the wrapped client's UpdateRule.
+func (c *Client) UpdateRule(ctx context.Context, id client.RuleId, expiresAt time.Time) (client.Rule, error) {
+	done := start(ctx, "rule.update", "rule_id", id, "expires", !expiresAt.IsZero())
+	updated, err := c.Client.UpdateRule(ctx, id, expiresAt)
+	done(err)
+	return updated, err
+}
+
+// DeleteRule logs the wrapped client's DeleteRule.
+func (c *Client) DeleteRule(ctx context.Context, id client.RuleId) error {
+	done := start(ctx, "rule.delete", "rule_id", id)
+	err := c.Client.DeleteRule(ctx, id)
 	done(err)
 	return err
 }
@@ -205,9 +224,9 @@ func (c *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 }
 
 // OnboardAccount logs the wrapped client's OnboardAccount.
-func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
-	done := start(ctx, "account.onboard", "selected_count", len(selectedKeys))
-	account, err := c.Client.OnboardAccount(ctx, progress, id, description, selectedKeys)
+func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, tags []string, selectedKeys []int) (client.Account, error) {
+	done := start(ctx, "account.onboard", "selected_count", len(selectedKeys), "tag_count", len(tags))
+	account, err := c.Client.OnboardAccount(ctx, progress, id, description, tags, selectedKeys)
 	done(err)
 	return account, err
 }

@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 )
 
 // accountChanges holds the account fields an update changes; nil fields and an
@@ -34,8 +34,9 @@ func statusName(active bool) string {
 }
 
 // listAccounts prints all accounts, optionally filtered by status ("active" or
-// "inactive") and a username/host/description search.
-func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFilter, searchTerm string) error {
+// "inactive"), a username/host/description search and tags (accounts with all
+// of them).
+func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFilter, searchTerm string, tags ...string) error {
 	statusFilter = strings.ToLower(statusFilter)
 	if statusFilter != "" && statusFilter != "active" && statusFilter != "inactive" {
 		return fmt.Errorf("invalid status %q (use active or inactive)", statusFilter)
@@ -50,6 +51,9 @@ func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFil
 	var shown []client.Account
 	for _, acc := range accounts {
 		if statusFilter != "" && statusName(acc.IsActive) != statusFilter {
+			continue
+		}
+		if !client.HasTags(acc.Tags, tags) {
 			continue
 		}
 		if search != "" &&
@@ -67,10 +71,10 @@ func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFil
 	}
 
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "ID\tUSERNAME\tHOSTNAME\tPORT\tDESCRIPTION\tCONNECTOR\tSTATUS")
+	_, _ = fmt.Fprintln(w, "ID\tUSERNAME\tHOSTNAME\tPORT\tDESCRIPTION\tCONNECTOR\tSTATUS\tTAGS")
 	for _, acc := range shown {
-		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\n",
-			acc.Id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, statusName(acc.IsActive))
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n",
+			acc.Id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, statusName(acc.IsActive), formatTags(acc.Tags))
 	}
 	return w.Flush()
 }
@@ -100,7 +104,8 @@ func findAccount(ctx context.Context, c client.Client, identifier string) (clien
 	return client.Account{}, fmt.Errorf("%q matches %d accounts, use the ID or user@host", identifier, len(matches))
 }
 
-// showAccount prints the details of one account and its assigned keys.
+// showAccount prints the details of one account and the keys that reach it,
+// with the rules that give them.
 func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier string) error {
 	acc, err := findAccount(ctx, c, identifier)
 	if err != nil {
@@ -115,23 +120,46 @@ func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier
 	_, _ = fmt.Fprintf(out, "Connector:    %s\n", acc.Connector)
 	_, _ = fmt.Fprintf(out, "Status:       %s\n", statusName(acc.IsActive))
 	_, _ = fmt.Fprintf(out, "Serial:       %d\n", acc.Serial)
+	_, _ = fmt.Fprintf(out, "Tags:         %s\n", formatTags(acc.Tags))
 
-	keys, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false)
-	if err != nil || len(keys) == 0 {
-		return nil
+	access, err := c.ListAccountAccess(ctx, acc.Id)
+	if err != nil || len(access) == 0 {
+		return err
 	}
-	_, _ = fmt.Fprintln(out, "\nAssigned Keys:")
+	_, _ = fmt.Fprintln(out, "\nKeys:")
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "KEY_ID\tALGORITHM\tCOMMENT\tDESCRIPTION\tIS_GLOBAL")
-	for _, key := range keys {
-		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n", key.Id, key.Algorithm, key.Comment, key.Description, yesNo(key.IsGlobal))
+	_, _ = fmt.Fprintln(w, "KEY_ID\tALGORITHM\tCOMMENT\tDESCRIPTION\tALL_ACCOUNTS\tEXPIRES\tVIA")
+	for _, a := range access {
+		key := a.PublicKey
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", key.Id, key.Algorithm, key.Comment, key.Description,
+			yesNo(a.AllAccounts), formatExpiry(a.ExpiresAt, "2006-01-02"), accessVia(a.Via))
 	}
 	return w.Flush()
 }
 
-// createAccount stores a new account.
-func createAccount(ctx context.Context, c client.Client, out io.Writer, username, host string, port int, description, connectorKey string, secret map[string]string) error {
-	acc, err := c.CreateAccount(ctx, username, host, port, description, connectorKey, secret)
+// accessVia renders the rules that give a key to an account.
+func accessVia(via []client.AccessSource) string {
+	parts := make([]string, len(via))
+	for i, v := range via {
+		parts[i] = fmt.Sprintf("rule %d", v.Rule)
+	}
+	return strings.Join(parts, ",")
+}
+
+// createAccount stores a new account with its tags; either all of it is
+// stored or nothing.
+func createAccount(ctx context.Context, c client.Client, out io.Writer, username, host string, port int, description, connectorKey string, secret map[string]string, tags ...string) error {
+	var acc client.Account
+	err := c.WithTransaction(ctx, func(ctx context.Context, c client.Client) error {
+		var err error
+		if acc, err = c.CreateAccount(ctx, username, host, port, description, connectorKey, secret); err != nil {
+			return err
+		}
+		if len(tags) > 0 {
+			return c.SetAccountTags(ctx, acc.Id, tags)
+		}
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("failed to create account: %w", err)
 	}
@@ -202,7 +230,19 @@ func setAccountActive(ctx context.Context, c client.Client, out io.Writer, id cl
 	return nil
 }
 
-// assignKey links a key to an account. An existing link is reported, not an error.
+// keyRule returns the rule that gives exactly this key to exactly this
+// account, expired or not.
+func keyRule(ctx context.Context, c client.Client, accountID client.AccountId, keyID client.PublicKeyId) (client.Rule, bool, error) {
+	rules, err := c.ListRules(ctx, true)
+	if err != nil {
+		return client.Rule{}, false, err
+	}
+	r, ok := ruleset.Find(rules, client.Rule{PublicKeyId: keyID, AccountId: accountID})
+	return r, ok, nil
+}
+
+// assignKey gives a key to an account with a rule. An existing rule is
+// reported, not an error.
 func assignKey(ctx context.Context, c client.Client, out io.Writer, accountID client.AccountId, keyID client.PublicKeyId) error {
 	if _, err := c.GetAccount(ctx, accountID); err != nil {
 		return err
@@ -210,23 +250,30 @@ func assignKey(ctx context.Context, c client.Client, out io.Writer, accountID cl
 	if _, err := c.GetPublicKey(ctx, keyID); err != nil {
 		return err
 	}
-	if _, err := c.GetLink(ctx, accountID, keyID); err == nil {
-		_, _ = fmt.Fprintf(out, "Key %d is already assigned to account %d\n", keyID, accountID)
+	if r, ok, err := keyRule(ctx, c, accountID, keyID); err != nil {
+		return err
+	} else if ok {
+		_, _ = fmt.Fprintf(out, "Key %d is already assigned to account %d (rule %d)\n", keyID, accountID, r.Id)
 		return nil
 	}
-	if _, err := c.CreateLink(ctx, accountID, keyID, time.Time{}); err != nil {
+	r, err := c.CreateRule(ctx, client.Rule{PublicKeyId: keyID, AccountId: accountID})
+	if err != nil {
 		return fmt.Errorf("failed to assign key: %w", err)
 	}
-	_, _ = fmt.Fprintf(out, "Key %d assigned to account %d\n", keyID, accountID)
+	_, _ = fmt.Fprintf(out, "Key %d assigned to account %d (rule %d)\n", keyID, accountID, r.Id)
 	return nil
 }
 
-// unassignKey removes the link between a key and an account.
+// unassignKey deletes the rule that gives a key to an account.
 func unassignKey(ctx context.Context, c client.Client, out io.Writer, accountID client.AccountId, keyID client.PublicKeyId) error {
-	if _, err := c.GetLink(ctx, accountID, keyID); err != nil {
+	r, ok, err := keyRule(ctx, c, accountID, keyID)
+	if err != nil {
 		return err
 	}
-	if err := c.DeleteLink(ctx, accountID, keyID); err != nil {
+	if !ok {
+		return fmt.Errorf("key %d is not assigned to account %d", keyID, accountID)
+	}
+	if err := c.DeleteRule(ctx, r.Id); err != nil {
 		return fmt.Errorf("failed to unassign key: %w", err)
 	}
 	_, _ = fmt.Fprintf(out, "Key %d unassigned from account %d\n", keyID, accountID)

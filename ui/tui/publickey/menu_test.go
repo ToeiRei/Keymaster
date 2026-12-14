@@ -7,42 +7,20 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
 )
 
-func TestMenuMakesCheckedKeysGlobal(t *testing.T) {
-	f := &fake{
-		accounts: someAccounts(),
-		keys: []client.PublicKey{
-			{Id: 1, Algorithm: "ssh-ed25519", Comment: "a@host"},
-			{Id: 2, Algorithm: "ssh-ed25519", Comment: "b@host", IsGlobal: true},
-			{Id: 3, Algorithm: "ssh-ed25519", Comment: "c@host"},
-		},
-	}
-	h := startList(t, f)
-	h.Press("ctrl+a")
-	h.Press("m")
-	h.Press("1") // make global
-	h.Settle()
-	for _, k := range f.keys {
-		if !k.IsGlobal || k.Comment == "" {
-			t.Fatalf("keys %+v", f.keys)
-		}
-	}
-}
-
-func TestDeployRunsOnLinkedActiveAccounts(t *testing.T) {
+func TestDeployRunsOnReachedActiveAccounts(t *testing.T) {
 	f := &fake{
 		accounts: someAccounts(),
 		keys:     []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "a@host"}},
-		links:    []client.Link{{1, 1, time.Time{}}, {2, 1, time.Time{}}},
+		rules:    []client.Rule{{Id: 10, PublicKeyId: 1, AccountId: 1}, {Id: 11, PublicKeyId: 1, AccountId: 2}},
 	}
 	f.accounts[0].IsActive = false
 	h := startList(t, f)
 	h.Press("m")
-	h.Press("3") // deploy
+	h.Press("1") // deploy
 	h.Await(func() bool { return strings.Contains(screen(h), "Deploying Accounts") })
 	h.Settle()
 	if !slices.Equal(f.log, []string{"deploy [2]"}) {
@@ -57,7 +35,7 @@ func TestDeployWithoutAccountsSaysSo(t *testing.T) {
 	}
 	h := startList(t, f)
 	h.Press("m")
-	h.Press("3")
+	h.Press("1")
 	if s := screen(h); !strings.Contains(s, "a@host reaches no account") {
 		t.Fatalf("no message:\n%s", s)
 	}

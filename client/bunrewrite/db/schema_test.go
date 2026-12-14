@@ -20,8 +20,11 @@ import (
 var modelTables = []any{
 	(*AccountModel)(nil),
 	(*PublicKeyModel)(nil),
-	(*LinkModel)(nil),
 	(*AuditLogModel)(nil),
+	(*PublicKeyTagModel)(nil),
+	(*AccountTagModel)(nil),
+	(*RuleModel)(nil),
+	(*TagModel)(nil),
 }
 
 // bookkeepingPrefixes match the tables that legitimately exist alongside the

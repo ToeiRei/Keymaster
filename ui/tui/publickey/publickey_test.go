@@ -9,7 +9,6 @@ import (
 	"crypto/rsa"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -23,24 +22,23 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
-	"github.com/toeirei/keymaster/v2/ui/tui/links"
 	"golang.org/x/crypto/ssh"
 )
 
-// fake keeps keys and links in memory and logs link changes.
+// fake keeps keys and rules in memory and logs changes.
 type fake struct {
 	mu       sync.Mutex
 	keys     []client.PublicKey
-	links    []client.Link
+	rules    []client.Rule
 	accounts []client.Account
 	log      []string
 }
 
-func TestListLinksError(t *testing.T) {
-	want := errors.New("list links failed")
+func TestListRulesError(t *testing.T) {
+	want := errors.New("list rules failed")
 	base := (&fake{}).client()
 	cl := mock.NewClient(mock.WitchBaseClient(base), mock.WitchOverwrites(mock.ClientOverwrites{
-		ListLinks: func(context.Context, bool) ([]client.Link, error) { return nil, want },
+		ListRules: func(context.Context, bool) ([]client.Rule, error) { return nil, want },
 	}))
 	if _, err := (&store{cl: cl}).list(context.Background()); !errors.Is(err, want) {
 		t.Fatalf("list error = %v, want %v", err, want)
@@ -68,69 +66,36 @@ func (f *fake) client() client.Client {
 			defer f.mu.Unlock()
 			return slices.Clone(f.keys), nil
 		},
-		ListLinks: func(context.Context, bool) ([]client.Link, error) {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			return slices.Clone(f.links), nil
-		},
-		CreatePublicKey: func(_ context.Context, key, comment, description string, global bool, expires time.Time) (client.PublicKey, error) {
+		CreatePublicKey: func(_ context.Context, key, comment, description string, expires time.Time) (client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.record("create %s | %s", key, comment)
 			alg, data, _ := strings.Cut(key, " ")
-			k := client.PublicKey{client.PublicKeyId(len(f.keys) + 1), alg, data, comment, description, global, expires}
+			k := client.PublicKey{client.PublicKeyId(len(f.keys) + 1), alg, data, comment, description, expires, nil}
 			f.keys = append(f.keys, k)
 			return k, nil
 		},
-		UpdatePublicKey: func(_ context.Context, id client.PublicKeyId, comment, description string, global bool, expires time.Time) (client.PublicKey, error) {
+		UpdatePublicKey: func(_ context.Context, id client.PublicKeyId, comment, description string, expires time.Time) (client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			i := slices.IndexFunc(f.keys, func(k client.PublicKey) bool { return k.Id == id })
 			k := &f.keys[i]
-			k.Comment, k.Description, k.IsGlobal, k.ExpiresAt = comment, description, global, expires
+			k.Comment, k.Description, k.ExpiresAt = comment, description, expires
 			return *k, nil
 		},
-		ListLinksForPublicKey: func(_ context.Context, id client.PublicKeyId, _ bool) ([]client.Link, error) {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			var out []client.Link
-			for _, l := range f.links {
-				if l.PublicKeyId == id {
-					out = append(out, l)
-				}
-			}
-			return out, nil
-		},
-		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
-		SetLinksForPublicKey: func(_ context.Context, id client.PublicKeyId, accounts map[client.AccountId]time.Time) error {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			had := map[client.AccountId]time.Time{}
-			for _, l := range f.links {
-				if l.PublicKeyId == id {
-					had[l.AccountId] = l.ExpiresAt
-				}
-			}
-			f.links = slices.DeleteFunc(f.links, func(l client.Link) bool { return l.PublicKeyId == id })
-			all := maps.Clone(had)
-			maps.Copy(all, accounts)
-			for _, a := range slices.Sorted(maps.Keys(all)) {
-				expires, want := accounts[a]
-				old, ok := had[a]
-				switch {
-				case want && !ok:
-					f.record("link %d", a)
-				case want && !old.Equal(expires):
-					f.record("expire %d", a)
-				case !want:
-					f.record("unlink %d", a)
-				}
-				if want {
-					f.links = append(f.links, client.Link{a, id, expires})
-				}
+		ListTags: func(context.Context) ([]client.Tag, error) { return nil, nil },
+		SetPublicKeyTags: func(_ context.Context, id client.PublicKeyId, tags []string) error {
+			if len(tags) > 0 {
+				f.record("tags %d %s", id, strings.Join(tags, ","))
 			}
 			return nil
 		},
+		ListRules: func(context.Context, bool) ([]client.Rule, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return slices.Clone(f.rules), nil
+		},
+		ListKeyAccounts: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
 	}))
 	return cl
 }
@@ -204,94 +169,18 @@ func TestCreateWarnsAboutWeakKey(t *testing.T) {
 	}
 }
 
-func TestEditShowsAccountLinks(t *testing.T) {
-	expires := time.Date(2030, 1, 2, 3, 4, 0, 0, time.UTC)
+func TestEditHasNoAccountsField(t *testing.T) {
 	f := &fake{
 		accounts: someAccounts(),
 		keys:     []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}},
-		links:    []client.Link{{1, 1, time.Time{}}, {2, 1, expires}},
+		rules:    []client.Rule{{Id: 10, PublicKeyId: 1, AccountId: 1}},
 	}
 	h := startList(t, f)
+	if s := screen(h); !strings.Contains(s, "1/1") {
+		t.Fatalf("list misses the rule count:\n%s", s)
+	}
 	h.Press("e")
-	if s := screen(h); !strings.Contains(s, "2 linked") {
-		t.Fatalf("edit form misses the account links:\n%s", s)
-	}
-	press(h, "tab", 4)
-	h.Press("enter")
-	h.Settle()
-	if s := screen(h); !strings.Contains(s, "root@alpha") || !strings.Contains(s, links.FormatTime(expires)) {
-		t.Fatalf("links page misses accounts or expiry:\n%s", s)
-	}
-}
-
-func TestLinkPageAppliesToForm(t *testing.T) {
-	f := &fake{
-		accounts: someAccounts(),
-		keys:     []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}},
-		links:    []client.Link{{2, 1, time.Time{}}},
-	}
-	h := startList(t, f)
-	h.Press("e")
-	press(h, "tab", 4)
-	h.Press("enter")
-	h.Settle()
-	h.Press("down") // the first unlinked account
-	h.Press("enter")
-	h.Type("203001020304")
-	h.Press("ctrl+s") // the expiry popup
-	h.Press("ctrl+s") // apply
-	h.Settle()
-	if s := screen(h); !strings.Contains(s, "2 linked") {
-		t.Fatalf("form should hold the new link:\n%s", s)
-	}
-	h.Press("ctrl+s")
-	h.Settle()
-	if !slices.Equal(f.log, []string{"link 1"}) {
-		t.Fatalf("changes %v", f.log)
-	}
-	want := time.Date(2030, 1, 2, 3, 4, 0, 0, time.Local)
-	if !slices.ContainsFunc(f.links, func(l client.Link) bool { return l.AccountId == 1 && l.ExpiresAt.Equal(want) }) {
-		t.Fatalf("links %v", f.links)
-	}
-}
-
-func TestLinkPageUnchangedKeepsForm(t *testing.T) {
-	expires := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
-	f := &fake{
-		accounts: someAccounts(),
-		keys:     []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}},
-		links:    []client.Link{{2, 1, expires}},
-	}
-	h := startList(t, f)
-	h.Press("e")
-	press(h, "tab", 4)
-	h.Press("enter")
-	h.Settle()
-	h.Press("enter")  // the expiry popup
-	h.Press("ctrl+s") // save it unchanged
-	h.Press("ctrl+s") // apply: nothing changed
-	h.Press("esc")    // the form is unchanged too: leaves without asking
-	if s := screen(h); strings.Contains(s, "Discard") || !strings.Contains(s, "me@host") {
-		t.Fatalf("an unchanged link page must leave the form unchanged:\n%s", s)
-	}
-}
-
-func TestLinkPageCancelDropsChanges(t *testing.T) {
-	f := &fake{accounts: someAccounts(), keys: []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}}}
-	h := startList(t, f)
-	h.Press("e")
-	press(h, "tab", 4)
-	h.Press("enter")
-	h.Settle()
-	h.Press("space")
-	h.Press("esc")
-	if s := screen(h); !strings.Contains(s, "none") {
-		t.Fatalf("esc should leave without the change:\n%s", s)
-	}
-}
-
-func press(h *kittest.Harness, k string, n int) {
-	for range n {
-		h.Press(k)
+	if s := screen(h); strings.Contains(s, "linked") || strings.Contains(s, "All accounts") {
+		t.Fatalf("the form edits only the key and its tags:\n%s", s)
 	}
 }

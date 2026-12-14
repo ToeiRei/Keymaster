@@ -203,13 +203,13 @@ func TestMigrate_LeavesOnlyTheModelTables(t *testing.T) {
 	db := openMemBunDB(t)
 	migrateAll(t, db)
 
-	for _, table := range []string{"accounts", "public_keys", "links", "audit_log"} {
+	for _, table := range []string{"accounts", "public_keys", "rules", "audit_log"} {
 		if !tableExists(t, db, table) {
 			t.Errorf("expected table %q to exist", table)
 		}
 	}
 	for _, table := range []string{
-		"account_keys", "system_keys", "known_hosts", "bootstrap_sessions",
+		"account_keys", "system_keys", "known_hosts", "bootstrap_sessions", "links",
 	} {
 		if tableExists(t, db, table) {
 			t.Errorf("expected table %q to be dropped", table)
@@ -596,8 +596,9 @@ func TestPurgeOrphanLinks_DeletesOnlyDanglingLinks(t *testing.T) {
 
 	migrateAll(t, db)
 
+	// the valid link is a rule by now
 	var remaining int
-	if err := db.QueryRow("SELECT COUNT(*) FROM links").Scan(&remaining); err != nil {
+	if err := db.QueryRow("SELECT COUNT(*) FROM rules WHERE account_id IS NOT NULL").Scan(&remaining); err != nil {
 		t.Fatal(err)
 	}
 	if remaining != 1 {

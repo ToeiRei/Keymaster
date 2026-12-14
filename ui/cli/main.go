@@ -341,6 +341,10 @@ Running without a subcommand will launch the interactive TUI.`,
 	registerKeyCommands()
 	cmd.AddCommand(keyCmd)
 
+	// Register tag and rule commands (and the tag subcommands of key and account)
+	registerTagCommands()
+	cmd.AddCommand(tagCmd, ruleCmd)
+
 	// Define flags
 	cmd.PersistentFlags().CountVarP(&verbose, "verbose", "v", "Increase console log verbosity (repeat up to three times)")
 	cmd.PersistentFlags().BoolVarP(&showVersionFlag, "version", "V", false, "Print version and exit")
@@ -365,7 +369,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	applyDefaultFlags(importCmd)
 	applyDefaultFlags(exportSSHConfigCmd)
 	applyDefaultFlags(debugCmd)
-	for _, parent := range []*cobra.Command{accountCmd, keyCmd} {
+	for _, parent := range []*cobra.Command{accountCmd, keyCmd, tagCmd, ruleCmd} {
 		for _, c := range parent.Commands() {
 			applyDefaultFlags(c)
 		}

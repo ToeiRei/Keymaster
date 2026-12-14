@@ -9,6 +9,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -140,7 +141,7 @@ func TestSetKeyGlobal(t *testing.T) {
 	ctx := context.Background()
 	c := newTestClient(t)
 	alg, data := testKeyParts(t)
-	key, err := c.CreatePublicKey(ctx, alg+" "+data, "g@example.com", "", false, time.Time{})
+	key, err := c.CreatePublicKey(ctx, alg+" "+data, "g@example.com", "", time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -149,16 +150,34 @@ func TestSetKeyGlobal(t *testing.T) {
 		global bool
 		want   string
 	}{
-		{true, "enabled for global deployment"},
-		{true, "already global"},
-		{false, "disabled from global deployment"},
-		{false, "already non-global"},
+		{true, "goes to all accounts (rule 1)"},
+		{true, "already goes to all accounts"},
+		{false, "Rule 1 deleted"},
+		{false, "No rule gives key"},
 	}
 	for _, s := range steps {
 		var out bytes.Buffer
 		if err := setKeyGlobal(ctx, c, &out, key.Id, s.global); err != nil || !strings.Contains(out.String(), s.want) {
 			t.Fatalf("global=%v: %q err=%v, want %q", s.global, out.String(), err, s.want)
 		}
+	}
+
+	// enabling again lifts an expired rule for all accounts
+	if err := setKeyGlobal(ctx, c, io.Discard, key.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := c.ListRules(ctx, true)
+	if err != nil || len(rules) != 1 {
+		t.Fatalf("rules %v, %v", rules, err)
+	}
+	if _, err := c.UpdateRule(ctx, rules[0].Id, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := setKeyGlobal(ctx, c, io.Discard, key.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	if rules, err := c.ListRules(ctx, false); err != nil || len(rules) != 1 || !rules[0].ExpiresAt.IsZero() {
+		t.Fatalf("the expired rule should be live again: %v, %v", rules, err)
 	}
 }
 
@@ -170,8 +189,8 @@ func TestListKeys_Filtering(t *testing.T) {
 		global  bool
 	}{{"global-key", true}, {"local-key", false}} {
 		alg, data := testKeyParts(t)
-		if _, err := c.CreatePublicKey(ctx, alg+" "+data, k.comment, "", k.global, time.Time{}); err != nil {
-			t.Fatalf("CreatePublicKey: %v", err)
+		if err := addKey(ctx, c, io.Discard, alg, data, k.comment, "", k.global, time.Time{}); err != nil {
+			t.Fatalf("addKey: %v", err)
 		}
 	}
 

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,7 +30,7 @@ type fake struct {
 	mu         sync.Mutex
 	accounts   []client.Account
 	keys       []client.PublicKey
-	links      []client.Link
+	rules      []client.Rule
 	inspection client.HostInspection
 	failOp     error
 	// failFor fails decommissioning these accounts
@@ -44,11 +43,11 @@ type fake struct {
 	copied      string
 }
 
-func TestListLinksError(t *testing.T) {
-	want := errors.New("list links failed")
+func TestListRulesError(t *testing.T) {
+	want := errors.New("list rules failed")
 	base := (&fake{}).client()
 	cl := mock.NewClient(mock.WitchBaseClient(base), mock.WitchOverwrites(mock.ClientOverwrites{
-		ListLinks: func(context.Context, bool) ([]client.Link, error) { return nil, want },
+		ListRules: func(context.Context, bool) ([]client.Rule, error) { return nil, want },
 	}))
 	if _, err := (&store{cl: cl}).list(context.Background()); !errors.Is(err, want) {
 		t.Fatalf("list error = %v, want %v", err, want)
@@ -75,42 +74,15 @@ func (f *fake) client() client.Client {
 		ListAccountsDirty: func(context.Context) ([]client.Account, error) { return nil, nil },
 		ListPublicKeys:    func(context.Context) ([]client.PublicKey, error) { return f.keys, nil },
 		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
-		ListLinks:         func(context.Context, bool) ([]client.Link, error) { return slices.Clone(f.links), nil },
-		ListLinksForAccount: func(_ context.Context, id client.AccountId, _ bool) ([]client.Link, error) {
-			var out []client.Link
-			for _, l := range f.links {
-				if l.AccountId == id {
-					out = append(out, l)
-				}
-			}
-			return out, nil
-		},
-		ListPublicKeysLinkedToAccount: func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
+		ListTags:          func(context.Context) ([]client.Tag, error) { return nil, nil },
+		ListRules:         func(context.Context, bool) ([]client.Rule, error) { return f.rules, nil },
+		ListAccountKeys:   func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
 		UpdateAccount: func(_ context.Context, id client.AccountId, user, host string, port int, description, connector string, secret map[string]string) (client.Account, error) {
 			f.record("update %s@%s:%d %s", user, host, port, connector)
 			return client.Account{Id: id, Username: user, Host: host, Port: port, Connector: connector, IsActive: true}, nil
 		},
-		SetLinksForAccount: func(_ context.Context, id client.AccountId, keys map[client.PublicKeyId]time.Time) error {
-			had := map[client.PublicKeyId]time.Time{}
-			for _, l := range f.links {
-				if l.AccountId == id {
-					had[l.PublicKeyId] = l.ExpiresAt
-				}
-			}
-			all := maps.Clone(had)
-			maps.Copy(all, keys)
-			for _, k := range slices.Sorted(maps.Keys(all)) {
-				expires, want := keys[k]
-				old, ok := had[k]
-				switch {
-				case want && !ok:
-					f.record("link %d", k)
-				case want && !old.Equal(expires):
-					f.record("expire %d", k)
-				case !want:
-					f.record("unlink %d", k)
-				}
-			}
+		SetAccountTags: func(_ context.Context, _ client.AccountId, tags []string) error {
+			f.record("tags %s", strings.Join(tags, ","))
 			return nil
 		},
 		DecommissionAccount: func(_ context.Context, _ client.UserRequester, _ chan<- client.DecommissionProgressAccount, id client.AccountId, _ bool) error {
@@ -153,7 +125,7 @@ func (f *fake) client() client.Client {
 			f.record("bootstrap")
 			return client.BootstrapKey{[]byte("THROWAWAY"), "ssh-ed25519 AAAAboot keymaster"}, nil
 		},
-		OnboardAccount: func(_ context.Context, _ chan<- client.ProgressAccount, _ client.OnboardingId, description string, selected []int) (client.Account, error) {
+		OnboardAccount: func(_ context.Context, _ chan<- client.ProgressAccount, _ client.OnboardingId, description string, _ []string, selected []int) (client.Account, error) {
 			f.record("onboard %v", selected)
 			if f.holdOnboard != nil {
 				<-f.holdOnboard
@@ -192,37 +164,25 @@ func start(t *testing.T, f *fake) *kittest.Harness {
 func oneAccount() *fake {
 	return &fake{
 		accounts: []client.Account{{Id: 1, Username: "root", Host: "alpha", Port: 22, Connector: "ssh", IsActive: true}},
-		keys:     []client.PublicKey{{Id: 7, Algorithm: "ssh-ed25519", Comment: "me@host"}, {Id: 8, Comment: "ci", IsGlobal: true}},
-		links:    []client.Link{{1, 7, time.Time{}}},
+		keys:     []client.PublicKey{{Id: 7, Algorithm: "ssh-ed25519", Comment: "me@host"}, {Id: 8, Comment: "ci"}},
+		rules:    []client.Rule{{Id: 1, PublicKeyId: 8}, {Id: 2, PublicKeyId: 7, AccountId: 1}},
 	}
 }
 
-func TestEditShowsKeysAndSaves(t *testing.T) {
+func TestEditSavesAccountAndTags(t *testing.T) {
 	f := oneAccount()
 	h := start(t, f)
+	if s := screen(h); !strings.Contains(s, "2/2") {
+		t.Fatalf("list misses the rule count:\n%s", s)
+	}
 	h.Press("e")
 	s := screen(h)
-	if !strings.Contains(s, "1 linked") || !strings.Contains(s, "ssh") {
-		t.Fatalf("edit form misses the key links or connector:\n%s", s)
-	}
-	for range 5 {
-		h.Press("tab")
-	}
-	h.Press("enter") // the key links page
-	h.Settle()
-	s = screen(h)
-	if !strings.Contains(s, "me@host (ssh-ed25519)") || strings.Contains(s, "ci") {
-		t.Fatalf("links page should list the non-global key only:\n%s", s)
-	}
-	h.Press("space")  // unlink it
-	h.Press("ctrl+s") // apply
-	h.Settle()
-	if s := screen(h); !strings.Contains(s, "none") {
-		t.Fatalf("form should show no links after applying:\n%s", s)
+	if !strings.Contains(s, "ssh") || strings.Contains(s, "linked") {
+		t.Fatalf("edit form misses the connector or still has a keys field:\n%s", s)
 	}
 	h.Press("ctrl+s")
 	h.Settle()
-	if got := f.calls(); !slices.Equal(got, []string{"update root@alpha:22 ssh", "unlink 7"}) {
+	if got := f.calls(); !slices.Equal(got, []string{"update root@alpha:22 ssh", "tags "}) {
 		t.Fatalf("calls %v", got)
 	}
 }
@@ -449,7 +409,7 @@ func TestAddLaterWithOwnLoginKey(t *testing.T) {
 	press(h, "down", 4)
 	h.Press("tab")
 	h.Type("gamma")
-	press(h, "tab", 4) // port, user, description, login key
+	press(h, "tab", 5) // port, user, description, tags, login key
 	h.Type("MY-PEM")
 	h.Press("ctrl+s")
 	h.Settle()

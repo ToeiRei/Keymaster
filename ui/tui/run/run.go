@@ -114,9 +114,9 @@ func ByDirty(dirty func(client.AccountId) bool) Option {
 	return func(r *Run) {
 		r.group = func(a client.Account) widget.GroupKey {
 			if dirty(a.Id) {
-				return widget.GroupKey{"dirty", i18n.Text("run.group_dirty")}
+				return widget.GroupKey{"dirty", i18n.Text("run.group_dirty"), ""}
 			}
-			return widget.GroupKey{"clean", i18n.Text("run.group_clean")}
+			return widget.GroupKey{"clean", i18n.Text("run.group_clean"), ""}
 		}
 		r.order = func(a, b client.Account) int {
 			return widget.CompareBool(func(a client.Account) bool { return !dirty(a.Id) })(a, b)
@@ -227,8 +227,8 @@ func newRun(title fmt.Stringer, op Operation, targets []target) *Run {
 		nameW = max(nameW, lipgloss.Width(t.name))
 	}
 	r.table = widget.NewTable(
-		widget.Column[target]{i18n.Text("run.col_account"), min(nameW, runWidth/2) + 1, func(t target) string { return t.name }, nil},
-		widget.Column[target]{i18n.Text("run.col_status"), 0, r.status, nil},
+		widget.Column[target]{i18n.Text("run.col_account"), min(nameW, runWidth/2) + 1, func(t target) string { return t.name }, nil, nil},
+		widget.Column[target]{i18n.Text("run.col_status"), 0, r.status, nil, nil},
 	).ID(func(t target) string { return fmt.Sprint(t.id) }).OnActivate(r.details).ActivateKey(keys.Details())
 	r.table.SetItems(targets)
 	r.running = widget.NewButtons(widget.Button{

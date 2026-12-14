@@ -28,16 +28,12 @@ func (l *List[R, ID]) Title() string { return l.plural.String() }
 func (l *List[R, ID]) Mount(c *kit.Ctx) tea.Cmd {
 	l.ctx = c
 	l.build()
-	if l.local {
-		l.refilter()
-		return nil
-	}
 	return l.Reload()
 }
 
-// Reload loads the records again; a local list has nothing to load.
+// Reload loads the records again.
 func (l *List[R, ID]) Reload() tea.Cmd {
-	if l.ctx == nil || l.local {
+	if l.ctx == nil {
 		return nil
 	}
 	l.loading = true

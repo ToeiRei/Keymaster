@@ -68,7 +68,7 @@ func Read(ctx context.Context, c client.Client, r io.Reader, full bool) error {
 }
 
 // Copy exports src and restores it into dst as a full restore: dst's keys,
-// accounts and links are replaced, and its audit log if opts include it.
+// accounts, tags and rules are replaced, and its audit log if opts include it.
 func Copy(ctx context.Context, src, dst client.Client, opts client.ExportOptions) error {
 	var buf bytes.Buffer
 	if err := src.ExportData(ctx, &buf, opts); err != nil {

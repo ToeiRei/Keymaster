@@ -3,38 +3,43 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package publickey is the public key list: create from an authorized_keys
-// line, edit (including the accounts a key is linked to), duplicate and
-// delete, and an action menu to make keys global or not and to deploy to or
-// verify the accounts they reach.
+// line, edit with its tags, duplicate and delete, and an action menu to
+// deploy to or verify the accounts the keys reach.
 package publickey
 
 import (
 	"context"
 	"fmt"
-	"slices"
 	"sync"
 	"time"
 
 	"charm.land/bubbles/v2/key"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
-	"github.com/toeirei/keymaster/v2/ui/tui/links"
+	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
 type record struct {
-	key   client.PublicKey
-	links []accountChip
-	// accounts the key gives access to; a global key reaches all
+	key client.PublicKey
+	// an unexpired rule gives the key to all accounts
+	allAccounts bool
+	// rules naming the key, unexpired and all
+	activeRules, totalRules int
+	// accounts the key gives access to through rules
 	activeAccounts, totalAccounts int
+	// reached are the accounts the key gives access to, expired ones included
+	reached []client.AccountId
 }
 
 // store loads and saves public keys. It keeps the accounts of the last load
-// for the account chips.
+// for the deploy menu.
 type store struct {
 	cl       client.Client
+	meta     tags.Meta
 	mu       sync.Mutex
 	accounts []client.Account
 }
@@ -44,17 +49,16 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 	k := &store{cl: cl}
 	return crud.New(i18n.Text("public_key.entity_singular"), i18n.Text("public_key.entity_plural"),
 		func(r record) client.PublicKeyId { return r.key.Id }, k.list).
-		Columns(columns()...).
+		Columns(columns(&k.meta)...).
 		Create(crud.CreateForm(k.createRows, k.create).Duplicate(duplicate).Confirm(confirmKey)).
 		Update(crud.UpdateForm(k.updateRows, toUpdate, k.update)).
 		Delete(func(ctx context.Context, id client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, id) }).
 		DeleteMany(func(ctx context.Context, ids []client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, ids...) }).
 		Multi().
 		Search().
-		Filters(crud.FlagFilter(i18n.Text("public_key.col_global"), func(r record) bool { return r.key.IsGlobal })).
+		Filters(crud.FlagFilter(i18n.Text("public_key.col_global"), func(r record) bool { return r.allAccounts })).
+		Groupings(tags.Groupings(&k.meta, func(r record) []string { return r.key.Tags })...).
 		Menu(
-			crud.Many(i18n.Text("public_key.btn_global_on"), key.Binding{}, k.setGlobal(true)),
-			crud.Many(i18n.Text("public_key.btn_global_off"), key.Binding{}, k.setGlobal(false)),
 			crud.Many(i18n.Text("public_key.btn_deploy"), key.Binding{}, k.runOn(deploy.Deploy)),
 			crud.Many(i18n.Text("public_key.btn_verify"), key.Binding{}, k.runOn(deploy.Verify)),
 		).
@@ -65,14 +69,6 @@ func (k *store) knownAccounts() []client.Account {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.accounts
-}
-
-func (k *store) label(id client.AccountId) string {
-	accounts := k.knownAccounts()
-	if i := slices.IndexFunc(accounts, func(a client.Account) bool { return a.Id == id }); i >= 0 {
-		return accounts[i].String()
-	}
-	return fmt.Sprintf("#%d", id)
 }
 
 func (k *store) list(ctx context.Context) ([]record, error) {
@@ -87,82 +83,77 @@ func (k *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
-	allLinks, err := k.cl.ListLinks(ctx, true)
+	rules, err := k.cl.ListRules(ctx, true)
 	if err != nil {
 		return nil, err
 	}
-	linksByKey := make(map[client.PublicKeyId][]client.Link)
-	for _, link := range allLinks {
-		linksByKey[link.PublicKeyId] = append(linksByKey[link.PublicKeyId], link)
+	tagList, err := k.cl.ListTags(ctx)
+	if err != nil {
+		return nil, err
 	}
+	k.meta.Set(tagList)
 	now := time.Now()
+	active, reached := reach(client.AccessData{pks, rules}, accounts, now)
 	records := make([]record, len(pks))
 	for i, pk := range pks {
-		records[i] = k.record(pk, linksByKey[pk.Id], len(accounts), now)
+		activeRules, totalRules := ruleset.Count(rules, now, func(r client.Rule) bool { return r.MatchesKey(pk) })
+		records[i] = record{pk, ruleset.AllAccounts(rules, pk, now), activeRules, totalRules, active[pk.Id], len(reached[pk.Id]), reached[pk.Id]}
 	}
 	return records, nil
 }
 
-// record is pk with its links ls; accounts is the number of all accounts.
-func (k *store) record(pk client.PublicKey, ls []client.Link, accounts int, now time.Time) record {
-	chips := make([]accountChip, len(ls))
-	for i, l := range ls {
-		chips[i] = accountChip{l.AccountId, k.label(l.AccountId), l.ExpiresAt}
-	}
-	active, total := reach(pk, ls, accounts, now)
-	return record{pk, chips, active, total}
-}
-
-// reach counts the accounts pk gives access to, as ListAccountsLinkedToPublicKey
-// does without (active) and with (total) expired ones: a global key reaches
-// all accounts unless it expired, any other key the accounts of its links;
-// only the link's expiry counts there.
-func reach(pk client.PublicKey, ls []client.Link, accounts int, now time.Time) (active, total int) {
-	if pk.IsGlobal {
-		if links.Expired(pk.ExpiresAt, now) {
-			return 0, accounts
-		}
-		return accounts, accounts
-	}
-	for _, l := range ls {
-		if !links.Expired(l.ExpiresAt, now) {
-			active++
+// reach resolves which accounts each key gives access to, as
+// ListKeyAccounts does: active counts them without expired keys
+// and rules, reached lists them with.
+func reach(data client.AccessData, accounts []client.Account, now time.Time) (map[client.PublicKeyId]int, map[client.PublicKeyId][]client.AccountId) {
+	active := map[client.PublicKeyId]int{}
+	for _, access := range client.ResolveAccess(data, accounts, now, false) {
+		for _, a := range access {
+			active[a.PublicKey.Id]++
 		}
 	}
-	return active, len(ls)
+	reached := map[client.PublicKeyId][]client.AccountId{}
+	all := client.ResolveAccess(data, accounts, now, true)
+	for _, acc := range accounts {
+		for _, a := range all[acc.Id] {
+			reached[a.PublicKey.Id] = append(reached[a.PublicKey.Id], acc.Id)
+		}
+	}
+	return active, reached
 }
-
-func (k *store) create(ctx context.Context, d createData) (r record, err error) {
+func (k *store) create(ctx context.Context, d createData) (record, error) {
 	comment := d.Comment
 	if comment == "" {
 		comment = d.Key.Comment
 	}
-	err = k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-		pk, err := cl.CreatePublicKey(ctx, d.Key.Algorithm+" "+d.Key.Data, comment, d.Description, d.IsGlobal, d.ExpiresAt)
+	var r record
+	err := k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+		pk, err := cl.CreatePublicKey(ctx, d.Key.Algorithm+" "+d.Key.Data, comment, d.Description, d.ExpiresAt)
 		if err != nil {
 			return err
 		}
-		if len(d.Accounts) > 0 {
-			if err := cl.SetLinksForPublicKey(ctx, pk.Id, links.Expiries(d.Accounts)); err != nil {
+		if len(d.Tags) > 0 {
+			if err := cl.SetPublicKeyTags(ctx, pk.Id, d.Tags); err != nil {
 				return err
 			}
 		}
-		r = record{pk, nil, 0, 0} // the list reloads after a change and takes only the id
+		r = record{pk, false, 0, 0, 0, 0, nil} // the list reloads after a change and takes only the id
 		return nil
 	})
 	return r, err
 }
 
-func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData) (r record, err error) {
-	err = k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-		pk, err := cl.UpdatePublicKey(ctx, id, d.Comment, d.Description, d.IsGlobal, d.ExpiresAt)
+func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData) (record, error) {
+	var r record
+	err := k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+		pk, err := cl.UpdatePublicKey(ctx, id, d.Comment, d.Description, d.ExpiresAt)
 		if err != nil {
 			return err
 		}
-		if err := cl.SetLinksForPublicKey(ctx, id, links.Expiries(d.Accounts)); err != nil {
+		if err := cl.SetPublicKeyTags(ctx, id, d.Tags); err != nil {
 			return err
 		}
-		r = record{pk, nil, 0, 0} // the list reloads after a change and takes only the id
+		r = record{pk, false, 0, 0, 0, 0, nil} // the list reloads after a change and takes only the id
 		return nil
 	})
 	return r, err
@@ -170,36 +161,24 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 
 func ratio(active, total int) string { return fmt.Sprintf("%d/%d", active, total) }
 
-func activeLinks(r record) int {
-	now := time.Now()
-	n := 0
-	for _, l := range r.links {
-		if l.Active(now) {
-			n++
-		}
-	}
-	return n
-}
-
-func columns() []widget.Column[record] {
-	text := func(title string, width int, value func(r record) string) widget.Column[record] {
-		return widget.Column[record]{i18n.Text(title), width, value, widget.CompareText(value)}
-	}
-	global := func(r record) string {
-		if r.key.IsGlobal {
+func columns(meta *tags.Meta) []widget.Column[record] {
+	allAccounts := func(r record) string {
+		if r.allAccounts {
 			return "✓"
 		}
 		return ""
 	}
 	return []widget.Column[record]{
-		text("public_key.col_comment", 0, func(r record) string { return r.key.Comment }),
-		text("public_key.col_description", 0, func(r record) string { return r.key.Description }),
-		{i18n.Text("public_key.col_global"), 7, global, widget.CompareBool(func(r record) bool { return r.key.IsGlobal })},
-		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return links.FormatTime(r.key.ExpiresAt) }, compareExpiry},
-		text("public_key.col_algorithm", 12, func(r record) string { return r.key.Algorithm }),
-		{i18n.Text("public_key.col_links"), 0, func(r record) string { return ratio(activeLinks(r), len(r.links)) }, widget.CompareBy(activeLinks)},
+		widget.TextColumn(i18n.Text("public_key.col_comment"), 0, func(r record) string { return r.key.Comment }),
+		widget.TextColumn(i18n.Text("public_key.col_description"), 0, func(r record) string { return r.key.Description }),
+		{i18n.Text("public_key.col_global"), 0, allAccounts, widget.CompareBool(func(r record) bool { return r.allAccounts }), nil},
+		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return widget.FormatTime(r.key.ExpiresAt) }, compareExpiry, nil},
+		widget.TextColumn(i18n.Text("public_key.col_algorithm"), 12, func(r record) string { return r.key.Algorithm }),
+		tags.Column(meta, func(r record) []string { return r.key.Tags }),
+		{i18n.Text("public_key.col_rules"), 0, func(r record) string { return ratio(r.activeRules, r.totalRules) },
+			widget.CompareBy(func(r record) int { return r.activeRules }), nil},
 		{i18n.Text("public_key.col_accounts"), 0, func(r record) string { return ratio(r.activeAccounts, r.totalAccounts) },
-			widget.CompareBy(func(r record) int { return r.activeAccounts })},
+			widget.CompareBy(func(r record) int { return r.activeAccounts }), nil},
 	}
 }
 
