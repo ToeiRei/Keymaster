@@ -3,7 +3,21 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 package connector
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
+
+// HostProber is implemented by connectors that can test what a target
+// accepts, for a user who does not trust what the target reports. A test may
+// cost failed logins on the target, so it runs only after userRequester
+// confirms and fails without one. Whatever it changes on the target is put
+// back before it returns; a failed restore is an error. The returned cache
+// replaces the account's, records the result (see [HostDescriber]) and keeps
+// the account's dirty state.
+type HostProber interface {
+	ProbeHost(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) (newCache Cache, err error)
+}
 
 // HostDescriber is implemented by caches that record what a target reported
 // about itself the last time Keymaster logged in. Everything it returns is

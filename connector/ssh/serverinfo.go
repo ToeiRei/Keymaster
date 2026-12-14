@@ -9,6 +9,7 @@ package ssh
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -48,6 +49,56 @@ type lastSeen struct {
 	// and key rotation ask, and later logins keep the list while the server
 	// reports the same version.
 	SigAlgs string `json:"sig_algs,omitempty"`
+	// Probe is what the last host test found; later logins keep it while the
+	// server reports the same version.
+	Probe *probeResult `json:"probe,omitempty"`
+}
+
+// probeResult is what a host test found, see [Connector.ProbeHost]. Key types
+// are stored by the names the user picks them by, comma separated.
+type probeResult struct {
+	// At is when the test ran, in UTC.
+	At time.Time `json:"at"`
+	// Accepted logged in, the system key's type among them; Refused did not;
+	// NotListed were left out by the server's server-sig-algs and not tried.
+	Accepted  string `json:"accepted,omitempty"`
+	Refused   string `json:"refused,omitempty"`
+	NotListed string `json:"not_listed,omitempty"`
+	// Restriction and SFTPServerPath are the strongest key line that worked;
+	// Restriction is empty if none did.
+	Restriction    string `json:"restriction,omitempty"`
+	SFTPServerPath string `json:"sftp_server_path,omitempty"`
+}
+
+// restrictWith records h as the strongest line that works.
+func (p *probeResult) restrictWith(h hardening) {
+	p.Restriction, p.SFTPServerPath = h.profile(), h.SFTPServerPath
+}
+
+// restriction returns the strongest line that worked, false if none did.
+func (p *probeResult) restriction() (hardening, bool) {
+	if p == nil || p.Restriction == "" {
+		return hardening{}, false
+	}
+	return hardening{p.Restriction, p.SFTPServerPath}, true
+}
+
+// sanitized returns the result with what Keymaster does not know dropped, or
+// nil if it has no time.
+func (p *probeResult) sanitized() *probeResult {
+	if p == nil || p.At.IsZero() {
+		return nil
+	}
+	known := func(names string) string {
+		return joinNames(slices.DeleteFunc(splitNames(names), func(name string) bool {
+			return !slices.ContainsFunc(keyTypes, func(t keyType) bool { return t.name == name })
+		}))
+	}
+	clean := &probeResult{At: p.At.UTC(), Accepted: known(p.Accepted), Refused: known(p.Refused), NotListed: known(p.NotListed)}
+	if h, ok := p.restriction(); ok && h.validate() == nil {
+		clean.restrictWith(h)
+	}
+	return clean
 }
 
 // maxSigAlgs bounds the stored server-sig-algs list; real servers send a
@@ -78,6 +129,7 @@ func (s *lastSeen) sanitized() *lastSeen {
 		ServerVersion: cleanServerVersion(s.ServerVersion),
 		AuthKeyType:   cleanKeyType(s.AuthKeyType),
 		SigAlgs:       cleanSigAlgs(strings.Split(s.SigAlgs, ",")),
+		Probe:         s.Probe.sanitized(),
 	}
 }
 
@@ -98,11 +150,18 @@ func (s *lastSeen) listing(algs []string) *lastSeen {
 	return s
 }
 
-// remembering keeps the server-sig-algs list of prev, the entry s replaces, if
-// s has none and the same server at the same address sent it.
+// remembering keeps the server-sig-algs list and the test result of prev, the
+// entry s replaces, where s has none and the same server at the same address
+// gave them.
 func (s *lastSeen) remembering(prev *lastSeen) *lastSeen {
-	if s.SigAlgs == "" && prev != nil && prev.Addr == s.Addr && prev.ServerVersion == s.ServerVersion {
+	if prev == nil || prev.Addr != s.Addr || prev.ServerVersion != s.ServerVersion {
+		return s
+	}
+	if s.SigAlgs == "" {
 		s.SigAlgs = prev.SigAlgs
+	}
+	if s.Probe == nil {
+		s.Probe = prev.Probe
 	}
 	return s
 }
@@ -168,16 +227,51 @@ func (c *cache) HostInfo(s connector.Secret) []connector.HostInfo {
 	if algs := last.sigAlgs(); algs != nil {
 		infos = append(infos, info("sig_algs", i18n.RawText(strings.Join(algs, ", "))))
 	}
-	if account, ok := s.(*secret); ok && account != nil && last.ServerVersion != "" {
-		suggested, known := hardeningFor(last.ServerVersion)
-		switch {
-		case !known:
-			infos = append(infos, info("hint", i18n.Text("connector.ssh.info.hint_unknown")))
-		case suggested.profile() != account.Hardening.profile() || suggested.SFTPServerPath != account.Hardening.SFTPServerPath:
-			infos = append(infos, info("hint", i18n.Text("connector.ssh.info.hint_profile", serverSoftware(last.ServerVersion), suggested.describe())))
+	if p := last.Probe; p != nil {
+		infos = append(infos, info("tested", i18n.RawText(p.At.Format("2006-01-02 15:04 UTC"))))
+		for _, names := range []struct{ key, names string }{{"tested_accepted", p.Accepted}, {"tested_refused", p.Refused}, {"tested_not_listed", p.NotListed}} {
+			if names.names != "" {
+				infos = append(infos, info(names.key, i18n.RawText(strings.Join(splitNames(names.names), ", "))))
+			}
+		}
+		if h, ok := p.restriction(); ok {
+			infos = append(infos, info("tested_restriction", i18n.RawText(h.describe())))
+		} else {
+			infos = append(infos, info("tested_restriction", i18n.Text("connector.ssh.info.tested_none")))
+		}
+	}
+	if account, ok := s.(*secret); ok && account != nil {
+		if hint := hardeningHint(last, account.Hardening); hint != nil {
+			infos = append(infos, info("hint", hint))
 		}
 	}
 	return infos
+}
+
+// hardeningHint suggests another key line than current if the last test, or
+// else what is known about the server's family, says a stronger or a working
+// one fits; nil if there is nothing to suggest.
+func hardeningHint(last *lastSeen, current hardening) fmt.Stringer {
+	same := func(h hardening) bool {
+		return h.profile() == current.profile() && h.SFTPServerPath == current.SFTPServerPath
+	}
+	if tested, ok := last.Probe.restriction(); ok {
+		if same(tested) {
+			return nil
+		}
+		return i18n.Text("connector.ssh.info.hint_tested", tested.describe())
+	}
+	if last.ServerVersion == "" {
+		return nil
+	}
+	suggested, known := hardeningFor(last.ServerVersion)
+	switch {
+	case !known:
+		return i18n.Text("connector.ssh.info.hint_unknown")
+	case !same(suggested):
+		return i18n.Text("connector.ssh.info.hint_profile", serverSoftware(last.ServerVersion), suggested.describe())
+	}
+	return nil
 }
 
 // isOpenSSH tells whether software, as [serverSoftware] returns it, is

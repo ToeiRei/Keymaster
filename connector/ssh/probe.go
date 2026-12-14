@@ -1,0 +1,349 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file tests what a target accepts with temporary keys: which key types
+// log in and how far the system key line can be restricted. It is for targets
+// whose own report (version, server-sig-algs) the user does not trust.
+package ssh
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/toeirei/keymaster/v2/connector"
+	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/util/security"
+	"golang.org/x/crypto/ssh"
+)
+
+// probePause is the pause before each test login, so a target that rate
+// limits logins is not hammered; a seam for tests.
+var probePause = time.Second
+
+// probeConnect logs in with signer alone, never the agent; a seam for tests.
+var probeConnect = func(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer) (deployerClient, error) {
+	config := transport.DefaultConnectionConfig()
+	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
+	return newAuthDeployer(addr, user, []ssh.AuthMethod{ssh.PublicKeys(signer)}, config)
+}
+
+// implements [connector.HostProber]
+var _ connector.HostProber = (*Connector)(nil)
+
+// probePlan is what a host test tries, worked out before anything is written.
+type probePlan struct {
+	// known is the type of the system key that just logged in, which needs no
+	// test; nil if the login went through the agent.
+	known *keyType
+	// types are tested with one plain line each.
+	types []keyType
+	// notListed are left out by a server-sig-algs list that settles the
+	// question, so they are not tried.
+	notListed []keyType
+	// restrictions are tried strongest first, until one works.
+	restrictions []hardening
+	// current is the account's own line if this login proved it works: the
+	// test stops there.
+	current *hardening
+}
+
+// logins is how many test logins the plan may take, each of which may fail.
+func (p probePlan) logins() int { return len(p.types) + len(p.restrictions) }
+
+// planProbe works out what to test on a target that sent algs as its
+// server-sig-algs list and serverVersion as its identification. authKeyType is
+// the type the current login used, empty for the agent. current is the
+// account's line, which is known to work if currentWorks.
+func planProbe(algs []string, authKeyType, serverVersion string, current hardening, currentWorks bool) probePlan {
+	var p probePlan
+	if t, ok := keyTypeOf(authKeyType); ok {
+		p.known = &t
+	}
+	for _, t := range keyTypes {
+		if p.known != nil && t.algorithm == p.known.algorithm {
+			continue
+		}
+		if settled, accepted := listsKeyType(algs, authKeyType, t.algorithm); settled && !accepted {
+			p.notListed = append(p.notListed, t)
+			continue
+		}
+		p.types = append(p.types, t)
+	}
+	if currentWorks {
+		p.current = &current
+	}
+	for _, h := range restrictionCandidates(serverVersion) {
+		if currentWorks && profileRank(h) >= profileRank(current) {
+			break
+		}
+		p.restrictions = append(p.restrictions, h)
+	}
+	return p
+}
+
+// restrictionCandidates are the lines a test tries, strongest first; the
+// sftp-server path the server's family is known to use comes first.
+func restrictionCandidates(serverVersion string) []hardening {
+	paths := slices.Clone(sftpServerPaths)
+	if suggested, ok := hardeningFor(serverVersion); ok && suggested.profile() == profileSFTPServer {
+		paths = slices.DeleteFunc(paths, func(p string) bool { return p == suggested.SFTPServerPath })
+		paths = append([]string{suggested.SFTPServerPath}, paths...)
+	}
+	candidates := []hardening{{}}
+	for _, path := range paths {
+		candidates = append(candidates, hardening{profileSFTPServer, path})
+	}
+	return append(candidates, hardening{Profile: profileRestricted}, hardening{Profile: profilePlain})
+}
+
+// profileRank orders profiles, 0 the strongest.
+func profileRank(h hardening) int { return slices.Index(hardeningProfiles, h.profile()) }
+
+// ProbeHost implements [connector.HostProber]. It logs in with the system key,
+// asks userRequester before the first temporary key is written, and tests key
+// types and restrictions with keys that exist only in memory, so a line a
+// failed restore leaves behind grants nothing.
+func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Cache, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if userRequester == nil {
+		return nil, i18n.NewError("errors.connector.probe_unattended")
+	}
+	connectorSecret, err := secretOf(deployData)
+	if err != nil {
+		return nil, err
+	}
+	connectorCache, err := cacheOf(deployData)
+	if err != nil {
+		return nil, err
+	}
+	internalPublicKey, err := connectorSecret.publicKey()
+	if err != nil {
+		return nil, err
+	}
+
+	config := transport.DefaultConnectionConfig()
+	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+
+	progress <- connector.Progress{Progress: 0.05, Status: i18n.Text("connector.status.checking_host_key")}
+	hostKey, knownHost, err := resolveKnownHost(addr, connectorCache.KnownHost, userRequester, config.ConnectionTimeout)
+	if err != nil {
+		return nil, err
+	}
+	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
+
+	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.connecting")}
+	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config)
+	if err != nil {
+		return nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
+	}
+	defer client.Close()
+
+	original, err := readOriginal(client)
+	if err != nil {
+		return nil, err
+	}
+	// A probe that fails says as little about the target as a missing list.
+	algs, _ := sigAlgsProbe(addr, hostKey, config.ConnectionTimeout)
+	authKeyType := client.AuthKeyType()
+	currentWorks := !needsLoginCheck(authKeyType, original, connectorSecret.Hardening.line(internalPublicKey, sshInternalKeyComment))
+	plan := planProbe(algs, authKeyType, client.ServerVersion(), connectorSecret.Hardening, currentWorks)
+
+	result := &probeResult{At: now().UTC().Truncate(time.Second)}
+	if plan.logins() > 0 {
+		if !confirmProbe(userRequester, addr, client.ServerVersion(), plan.logins()) {
+			return nil, i18n.NewError("errors.connector.probe_cancelled")
+		}
+		run := probeRun{c, ctx, client, addr, connectionData.User, hostKey, original, progress, plan.logins(), 0}
+		if err := run.test(plan, result); err != nil {
+			return nil, err
+		}
+	} else if plan.current != nil {
+		result.restrictWith(*plan.current)
+	}
+	if plan.known != nil {
+		result.Accepted = joinNames(append([]string{plan.known.name}, splitNames(result.Accepted)...))
+	}
+	result.NotListed = joinNames(keyTypeNames(plan.notListed))
+
+	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
+	last := seen(addr, client, authKeyType).listing(algs)
+	last.Probe = result
+	return &cache{connectorCache.AuthorizedKeysHash, knownHost, last}, nil
+}
+
+// confirmProbe asks before a test that may cost failed logins.
+func confirmProbe(userRequester connector.UserRequester, addr, serverVersion string, logins int) bool {
+	target := addr
+	if version := cleanServerVersion(serverVersion); version != "" {
+		target += " (" + version + ")"
+	}
+	question := i18n.Text("connector.ssh.probe.question", target, logins)
+	return userRequester.RequestChoice(question, []fmt.Stringer{i18n.Text("connector.ssh.probe.run")}) == 0
+}
+
+// probeRun is one host test over the connection that holds the system key.
+type probeRun struct {
+	c        *Connector
+	ctx      context.Context
+	client   deployerClient
+	addr     string
+	user     string
+	hostKey  ssh.PublicKey
+	original string
+	progress chan<- connector.Progress
+	total    int
+	done     int
+}
+
+// probeKey is one temporary key and the line that authorizes it.
+type probeKey struct {
+	signer ssh.Signer
+	line   string
+}
+
+// test runs the plan and records what it finds in result. The original file
+// is put back whatever happens once something was written.
+func (r *probeRun) test(plan probePlan, result *probeResult) (err error) {
+	defer func() {
+		if restoreErr := r.restore(); restoreErr != nil {
+			err = restoreErr
+		}
+	}()
+
+	// Key types, each on a plain line: options some servers reject must not
+	// decide whether a type is accepted.
+	working := plan.known
+	if len(plan.types) > 0 {
+		keys, err := r.write(plan.types, func(int) hardening { return hardening{Profile: profilePlain} })
+		if err != nil {
+			return err
+		}
+		var accepted, refused []string
+		for i, t := range plan.types {
+			if err := r.login(keys[i], i18n.Text("connector.status.testing_key_type", t.name)); err != nil {
+				if r.ctx.Err() != nil {
+					return r.ctx.Err()
+				}
+				refused = append(refused, t.name)
+				continue
+			}
+			accepted = append(accepted, t.name)
+			if working == nil {
+				working = &plan.types[i]
+			}
+		}
+		result.Accepted, result.Refused = joinNames(accepted), joinNames(refused)
+	}
+
+	// Restrictions, strongest first, with a type that logs in.
+	if len(plan.restrictions) > 0 && working != nil {
+		types := make([]keyType, len(plan.restrictions))
+		for i := range types {
+			types[i] = *working
+		}
+		keys, err := r.write(types, func(i int) hardening { return plan.restrictions[i] })
+		if err != nil {
+			return err
+		}
+		for i, h := range plan.restrictions {
+			if err := r.login(keys[i], i18n.Text("connector.status.testing_restriction", h.describe())); err != nil {
+				if r.ctx.Err() != nil {
+					return r.ctx.Err()
+				}
+				continue
+			}
+			result.restrictWith(h)
+			return nil
+		}
+	}
+	if plan.current != nil {
+		result.restrictWith(*plan.current)
+	}
+	return nil
+}
+
+// write generates a key of each type and writes the original file with their
+// lines appended, the i-th restricted as keyLine(i) says.
+func (r *probeRun) write(types []keyType, keyLine func(i int) hardening) ([]probeKey, error) {
+	content := r.original
+	if content != "" && !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
+	keys := make([]probeKey, len(types))
+	for i, t := range types {
+		_, publicLine, signer, err := newKeyPair(t)
+		if err != nil {
+			return nil, err
+		}
+		keys[i] = probeKey{signer, keyLine(i).line(publicLine, probeKeyComment)}
+		content += keys[i].line + "\n"
+	}
+	r.progress <- connector.Progress{Progress: r.share(), Status: i18n.Text("connector.status.uploading_keys")}
+	if err := r.client.DeployAuthorizedKeys(content); err != nil {
+		return nil, i18n.WrapError(err, "errors.connector.deploy_keys")
+	}
+	return keys, nil
+}
+
+// login logs in with key alone on a connection of its own and reads the file
+// over SFTP, which is what Keymaster needs from a line.
+func (r *probeRun) login(key probeKey, status fmt.Stringer) error {
+	r.done++
+	r.progress <- connector.Progress{Progress: r.share(), Status: status}
+	select {
+	case <-r.ctx.Done():
+		return r.ctx.Err()
+	case <-time.After(probePause):
+	}
+	tester, err := probeConnect(r.addr, r.user, r.hostKey, key.signer)
+	if err != nil {
+		return err
+	}
+	defer tester.Close()
+	_, err = tester.GetAuthorizedKeys()
+	return err
+}
+
+// restore puts the original file back and checks that it is there.
+func (r *probeRun) restore() error {
+	r.progress <- connector.Progress{Progress: 0.95, Status: i18n.Text("connector.status.restoring_keys")}
+	if err := r.client.DeployAuthorizedKeys(r.original); err != nil {
+		return i18n.WrapError(err, "errors.connector.probe_restore")
+	}
+	remote, err := readOriginal(r.client)
+	if err != nil {
+		return i18n.WrapError(err, "errors.connector.probe_restore")
+	}
+	if r.c.hashAuthorizedKeys(remote) != r.c.hashAuthorizedKeys(r.original) {
+		return i18n.WrapError(i18n.NewError("errors.connector.drift"), "errors.connector.probe_restore")
+	}
+	return nil
+}
+
+// share is the progress after the logins done so far.
+func (r *probeRun) share() float64 { return 0.15 + 0.8*float64(r.done)/float64(max(r.total, 1)) }
+
+func keyTypeNames(types []keyType) []string {
+	names := make([]string, len(types))
+	for i, t := range types {
+		names[i] = t.name
+	}
+	return names
+}
+
+// joinNames and splitNames store key type names as a comma separated list.
+func joinNames(names []string) string { return strings.Join(names, ",") }
+
+func splitNames(names string) []string {
+	if names == "" {
+		return nil
+	}
+	return strings.Split(names, ",")
+}
