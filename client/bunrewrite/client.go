@@ -1268,7 +1268,7 @@ func modelToClientAuditLog(auditLogModel db.AuditLogModel) client.AuditLog {
 	}
 }
 
-func (c *Client) ListAuditLogs(ctx context.Context, offset int, limit int) ([]client.AuditLog, error) {
+func (c *Client) ListAuditLogs(ctx context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error) {
 	var auditLogModels []*db.AuditLogModel
 	query := c.bun.NewSelect().
 		Model(&auditLogModels).
@@ -1276,8 +1276,8 @@ func (c *Client) ListAuditLogs(ctx context.Context, offset int, limit int) ([]cl
 		// tie at clock resolution, and SQLite stores them as text with
 		// trailing zeros trimmed, which does not sort chronologically.
 		OrderExpr("id DESC")
-	if offset > 0 {
-		query = query.Offset(int64(offset))
+	if after > 0 {
+		query = query.Where("id < ?", after)
 	}
 	if limit > 0 {
 		query = query.Limit(int64(limit))

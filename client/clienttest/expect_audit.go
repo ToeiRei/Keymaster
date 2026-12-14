@@ -42,11 +42,11 @@ func (l *AuditList) Since(m Mark) *AuditList { return l.km.auditSince(m) }
 func (l *AuditList) All() *AuditList { return l.km.auditSince(Mark{}) }
 
 // AuditPage is a page of the audit log as the client pages it: newest
-// first.
-func (km *Keymaster) AuditPage(offset, limit int) *AuditList {
-	return &AuditList{km, fmt.Sprintf("audit page %d+%d", offset, limit), func() []client.AuditLog {
+// first, below the entry after.
+func (km *Keymaster) AuditPage(after client.AuditLogId, limit int) *AuditList {
+	return &AuditList{km, fmt.Sprintf("audit page below %d, limit %d", after, limit), func() []client.AuditLog {
 		km.t.Helper()
-		logs, err := km.call().ListAuditLogs(offset, limit)
+		logs, err := km.call().ListAuditLogs(after, limit)
 		if err != nil {
 			km.fatalf("read the audit log:\n%s", describeError(err))
 		}

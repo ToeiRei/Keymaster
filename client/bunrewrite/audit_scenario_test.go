@@ -37,17 +37,29 @@ func TestTheAuditLogIsPagedNewestFirst(t *testing.T) {
 		created := createManyAccountsAtOnce(km)
 
 		km.Audit().ShouldBe(created...)
-		km.AuditPage(10, 5).ShouldBe(created[39], created[38], created[37], created[36], created[35])
-		km.AuditPage(50, 10).ShouldBeEmpty()
+		first := km.AuditPage(0, 5)
+		first.ShouldBe(created[49], created[48], created[47], created[46], created[45])
+		km.AuditPage(first.Entries()[4].Id, 5).ShouldBe(created[44], created[43], created[42], created[41], created[40])
 	})
 }
 
 func TestTheAuditLogIsPagedToItsEnd(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
-		t.Skip("client bug: ListAuditLogs with an offset and no limit is invalid SQL on sqlite and mysql")
 		created := createManyAccountsAtOnce(km)
+		logs := km.AuditPage(0, 0).Entries()
 
-		km.AuditPage(48, 0).ShouldBe(created[1], created[0])
+		km.AuditPage(logs[47].Id, 0).ShouldBe(created[1], created[0])
+		km.AuditPage(logs[49].Id, 10).ShouldBeEmpty()
+	})
+}
+
+func TestNewEntriesDoNotShiftTheNextAuditPage(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		created := createManyAccountsAtOnce(km)
+		first := km.AuditPage(0, 5).Entries()
+		km.Create(Account("late"))
+
+		km.AuditPage(first[4].Id, 5).ShouldBe(created[44], created[43], created[42], created[41], created[40])
 	})
 }
 
