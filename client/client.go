@@ -240,9 +240,9 @@ type Account struct {
 	Host     string
 	Port     int
 	// Description is free text saying what the host is, for humans.
-	Description     string
-	Serial          int
-	Connector       string // ssh, cisco, ...
+	Description string
+	Serial      int
+	Connector   string // ssh, cisco, ...
 	// ConnectorSecret is nil when the stored secret is missing or unreadable;
 	// operations that need it then fail for this account with the reason.
 	ConnectorSecret connector.Secret
