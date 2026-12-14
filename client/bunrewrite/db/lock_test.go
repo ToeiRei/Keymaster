@@ -273,7 +273,8 @@ func TestLock_NoTxAfterClosing(t *testing.T) {
 	go func() { closeErr <- closeDB(ctx) }()
 
 	for deadline := time.Now().Add(5 * time.Second); ; {
-		err := bunDB.RunInTx(ctx, nil, func(context.Context, bun.Tx) error { return nil })
+		// read-only: an immediate one would wait for the open tx's write lock
+		err := bunDB.RunInTx(ctx, &sql.TxOptions{ReadOnly: true}, func(context.Context, bun.Tx) error { return nil })
 		if errors.Is(err, errClosing) {
 			break
 		}
@@ -340,7 +341,7 @@ func TestLock_TxBegunInAnothersContextKeepsItAlive(t *testing.T) {
 	defer func() { _ = closeDB(ctx) }()
 
 	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, inner bun.Tx) error {
+		if err := bunDB.RunInTx(ctx, &sql.TxOptions{ReadOnly: true}, func(ctx context.Context, inner bun.Tx) error {
 			_, err := inner.NewSelect().Table("t").Count(ctx)
 			return err
 		}); err != nil {

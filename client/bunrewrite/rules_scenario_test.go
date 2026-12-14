@@ -271,10 +271,6 @@ func TestRulesRolledBackOnPurposeLeaveNothingBehind(t *testing.T) {
 }
 
 func TestARuleByTagReachesManyKeys(t *testing.T) {
-	// client bug: on SQLite, a transaction that reads before it writes fails
-	// with SQLITE_BUSY when the database lock's renewal commits in between,
-	// which this scenario's thousand writes run into after a few seconds
-	t.Skip("known client bug: SQLITE_BUSY when the database lock is renewed during a transaction")
 	Run(t, func(t *testing.T, km *Keymaster) {
 		web := Account("web")
 		var keys []KeySpec
