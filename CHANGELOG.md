@@ -74,6 +74,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   longer takes a value: write `-v` instead of `--verbose=true`.
 - `keymaster debug` hides the database connection string and other secrets,
   so its output can go into a bug report as it is.
+- TUI table columns size to their content: short values such as ports,
+  algorithms and counts take only the room they need, long text gets the
+  rest, and on narrow terminals wide columns give way first instead of
+  pushing others off screen.
 
 ### Fixed
 
