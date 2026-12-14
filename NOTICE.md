@@ -87,7 +87,7 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/xo/terminfo`](https://github.com/xo/terminfo/blob/v1.0.0/LICENSE) | MIT |
 | [`go.yaml.in/yaml/v3`](https://github.com/yaml/go-yaml/blob/v3.0.5/LICENSE) | MIT |
 | [`golang.org/x/crypto`](https://cs.opensource.google/go/x/crypto/+/v0.60.0:LICENSE) | BSD-3-Clause |
-| [`golang.org/x/mod/semver`](https://cs.opensource.google/go/x/mod/+/v0.42.0:LICENSE) | BSD-3-Clause |
+| [`golang.org/x/mod`](https://cs.opensource.google/go/x/mod/+/v0.42.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sync`](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sys`](https://cs.opensource.google/go/x/sys/+/v0.50.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/text`](https://cs.opensource.google/go/x/text/+/v0.44.0:LICENSE) | BSD-3-Clause |
