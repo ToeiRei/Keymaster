@@ -6,6 +6,18 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ## [unreleased]
 
+### Upgrading
+
+- **Stop all older instances first.** Only one Keymaster instance can use a
+  database at a time, and earlier versions ignore that lock. The database user
+  needs the right to create the lock table.
+- **Backups from 2.0.x cannot be restored.** Create a new backup after
+  upgrading.
+- Links and global keys become rules on first start, with the same expiry and
+  without changing any host (see Changed).
+- MySQL: times written by earlier versions stay shifted by the local time zone
+  offset.
+
 ### Added
 
 - **Tags** for keys and accounts (`mine`, `nitrokey`, `os:debian`,
@@ -23,13 +35,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Tag fields suggest the tags you already have and warn before you create
   a look-alike (`web-server` next to `webserver`). The **Tags** page shows
   look-alike tags and merges them into one in a single step.
-- **Log file:** Keymaster now keeps a log of what it did, to help when
-  something goes wrong. It starts a new file every day and deletes old ones
-  after a week; where it goes and how long it is kept can be changed in
-  `keymaster.yaml`. A problem with the log never stops Keymaster from working.
-  Use `-v` (up to `-vvv`) to see more on the terminal.
-- The TUI header shows the version: the release tag, or the short commit
-  for other builds (with `*` if the working tree was modified).
+- **Choose the system key type:** `rotate-key --type ed25519|ecdsa-p384|mldsa44-ed25519`.
+  On a type change, Keymaster first checks the host's `server-sig-algs`. If the
+  host sends no list, Keymaster asks, and without a terminal it stops. If the
+  host refuses the key, the previous `authorized_keys` is restored.
+  `mldsa44-ed25519` needs OpenSSH 10.6 or later.
 - **Action menu** for accounts and public keys: `m` opens a numbered list
   of what fits the selection; a digit picks an entry. Several accounts can be
   checked to deploy, verify, activate or deactivate them together, or to
@@ -42,16 +52,26 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   days (`--audit-days`) or the newest entries (`--audit-max`) to keep the file
   small. `migrate` copies the audit log too; a full restore brings back the
   audit log of the backup.
+- **Log file:** Keymaster now keeps a log of what it did, to help when
+  something goes wrong. It starts a new file every day and deletes old ones
+  after a week; where it goes and how long it is kept can be changed in
+  `keymaster.yaml`. A problem with the log never stops Keymaster from working.
+  Use `-v` (up to `-vvv`) to see more on the terminal.
+- `key add` and `import` warn about certificates and RSA keys under 2048 bits.
+  The key is still stored.
+- The TUI header shows the version: the release tag, or the short commit
+  for other builds (with `*` if the working tree was modified).
 
 ### Changed
 
 - **Links are rules now.** Upgrading turns each link into a rule for its key
-  and account, with the same expiry, without changing any host; older backups
-  restore the same way. `account assign-key` and `unassign-key` still work
-  but are deprecated: use `rule add --key … --account …` and `rule delete`.
-  The key and account forms edit tags; give keys to accounts on the
-  **Rules** page, which picks keys and accounts from a grouped, searchable
-  list with descriptions and how many keys or accounts each tag has. The lists count the rules naming each key or account.
+  and account, with the same expiry, without changing any host.
+  `account assign-key` and `unassign-key` still work but are deprecated: use
+  `rule add --key … --account …` and `rule delete`. The key and account forms
+  edit tags; give keys to accounts on the **Rules** page, which picks keys and
+  accounts from a grouped, searchable list with descriptions and how many keys
+  or accounts each tag has. The lists count the rules naming each key or
+  account.
 - **Global keys are now rules for all accounts.** Upgrading converts them
   without changing any host. "Global" is called "all accounts" now:
   `key add --all-accounts`, `key list --all-accounts yes|no` and an
@@ -59,6 +79,12 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   `key enable-global` and `disable-global` still work but are deprecated.
 - Key counts and `account show` now include keys that reach an account
   through rules, and no longer count keys whose own expiry has passed.
+- A second instance on the same database fails at startup. A crashed
+  instance's lock expires after 30 seconds by the database clock. An instance
+  that loses its lock stops using the database.
+- Keymaster refuses a database that has migrations it does not know. Backup
+  and restore require the live database's migrations to match, and restore
+  rejects backups whose schema this version does not know.
 - **New TUI:** `keymaster` opens a redesigned interface: a menu beside the
   current page, a dashboard with recent activity, searchable and filterable
   lists, forms that ask before discarding changes, mouse support, and
@@ -68,12 +94,6 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Deploy and verify show progress in a scrolling list, grouped into accounts
   that had pending changes and accounts that were up to date. `enter` on a
   failed account shows the full error.
-- The audit entry popup lays its details out as aligned tables under the
-  headings Subject, Outcome and Details instead of one long line.
-- `-v` can be repeated (`-vv`, `-vvv`) to see more on the terminal. It no
-  longer takes a value: write `-v` instead of `--verbose=true`.
-- `keymaster debug` hides the database connection string and other secrets,
-  so its output can go into a bug report as it is.
 - TUI table columns size to their content: short values such as ports,
   dates and counts take only the room they need, long text gets the rest,
   and on narrow terminals the text columns share the width instead of
@@ -83,13 +103,27 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   details as a short readable line (`Web server · root@192.0.2.1:22 ·
   success · keys 6`) instead of `key=value` pairs; the entry popup still
   has them all.
+- The audit entry popup lays its details out as aligned tables under the
+  headings Subject, Outcome and Details instead of one long line.
+- `-v` can be repeated (`-vv`, `-vvv`) to see more on the terminal. It no
+  longer takes a value: write `-v` instead of `--verbose=true`.
+- `keymaster debug` hides the database connection string and other secrets,
+  so its output can go into a bug report as it is.
+- **Performance:** key and account lists load their counts in far fewer
+  queries, and finding accounts with pending changes takes fewer queries.
 
 ### Fixed
 
+- `rotate-key` keeps the type of the old key instead of always switching to
+  Ed25519. RSA keys still become Ed25519.
+- Public keys are decoded: invalid key data is rejected, FIDO keys (`sk-…`) are
+  accepted, and DSA keys are rejected.
+- MySQL: expiry and audit times are stored in UTC.
+- Ctrl+C, SIGTERM, or a closed terminal waits up to 10 seconds for open
+  transactions and releases the lock. A second Ctrl+C quits at once.
 - A command that fails now shows just the error, without the full help text.
   The help text still appears for a mistyped flag or argument, or a missing
   required one.
-
 ## [2.0.1] - 2026-12-12
 
 ### Added - 2.0.1
