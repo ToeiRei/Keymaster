@@ -11,6 +11,7 @@ import "image/color"
 type Base struct {
 	Bg, Surface, Overlay, Subtle, Fg       color.Color
 	Red, Green, Yellow, Blue, Cyan, Accent color.Color
+	Orange, Magenta                        color.Color
 }
 
 // FromBase maps a base palette onto the semantic tokens.
@@ -20,5 +21,6 @@ func FromBase(b Base) Palette {
 		Success: b.Green, Warning: b.Yellow, Error: b.Red, Info: b.Cyan,
 		Border: b.Overlay, Dim: b.Surface,
 		HelpKey: b.Subtle, HelpDesc: b.Overlay, HelpSep: b.Surface,
+		Hues: Hues{b.Overlay, b.Red, b.Orange, b.Yellow, b.Green, b.Cyan, b.Blue, b.Magenta},
 	}
 }

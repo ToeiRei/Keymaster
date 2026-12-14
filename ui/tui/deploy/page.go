@@ -18,6 +18,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/run"
+	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
 // Kind is what a run does to the accounts.
@@ -63,11 +64,13 @@ const (
 )
 
 type start struct {
-	Scope string `form:"scope"`
+	Scope string   `form:"scope"`
+	Tags  []string `form:"tags"`
 }
 
 type loaded struct {
 	all, dirty []client.Account
+	tags       []client.Tag
 	err        error
 }
 
@@ -76,6 +79,7 @@ type Page struct {
 	kind    Kind
 	client  client.Client
 	form    *form.Form[start]
+	meta    tags.Meta
 	all     []client.Account
 	dirty   []client.Account
 	loading bool
@@ -102,9 +106,10 @@ func New(kind Kind, cl client.Client) *Page {
 	label := func(scope string) string { return i18n.T("deploy.scope_" + scope) }
 	p.form = form.New[start](
 		form.NewRadio("scope", i18n.Text(kind.scopeLabel()), []string{ScopeDirty, ScopeAll}, label),
+		tags.Field("tags", &p.meta).Hint(i18n.Text("deploy.tags_hint")),
 		form.Row(form.NewButton(i18n.Text("deploy.start"), form.Do(form.Submit))).Left(),
 	).
-		SetInitial(start{ScopeDirty}).
+		SetInitial(start{ScopeDirty, nil}).
 		Compact().
 		OnSubmit(p.start)
 	return p
@@ -119,10 +124,14 @@ func (p *Page) load(c *kit.Ctx) tea.Cmd {
 	return c.Go(func(ctx context.Context) tea.Msg {
 		all, err := p.client.ListAccounts(ctx)
 		if err != nil {
-			return loaded{nil, nil, err}
+			return loaded{nil, nil, nil, err}
 		}
 		dirty, err := p.client.ListAccountsDirty(ctx)
-		return loaded{all, dirty, err}
+		if err != nil {
+			return loaded{nil, nil, nil, err}
+		}
+		tagList, err := p.client.ListTags(ctx)
+		return loaded{all, dirty, tagList, err}
 	})
 }
 
@@ -130,17 +139,29 @@ func (p *Page) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(loaded); ok {
 		p.loading, p.err = false, msg.err
 		p.all, p.dirty = msg.all, msg.dirty
+		p.meta.Set(msg.tags)
 	}
 	return nil
 }
 
-// selected are the accounts of the chosen scope.
+// selected are the accounts of the chosen scope that have all the chosen
+// tags.
 func (p *Page) selected() []client.Account {
 	data, _ := p.form.Get()
+	accounts := p.dirty
 	if data.Scope == ScopeAll {
-		return p.all
+		accounts = p.all
 	}
-	return p.dirty
+	if len(data.Tags) == 0 {
+		return accounts
+	}
+	var tagged []client.Account
+	for _, a := range accounts {
+		if client.HasTags(a.Tags, data.Tags) {
+			tagged = append(tagged, a)
+		}
+	}
+	return tagged
 }
 
 func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {
@@ -149,6 +170,10 @@ func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {
 	}
 	accounts := p.selected()
 	if len(accounts) == 0 {
+		if len(data.Tags) > 0 {
+			message.Open(c, message.Info, i18n.Text("deploy.op_no_accounts_tagged"), nil)
+			return nil
+		}
 		message.Open(c, message.Info, i18n.Text("deploy.op_no_accounts_"+data.Scope), nil)
 		return nil
 	}

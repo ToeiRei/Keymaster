@@ -1,0 +1,181 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package tags
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
+)
+
+type item struct {
+	name string
+	tags []string
+}
+
+func rows(h *kittest.Harness, n int) string {
+	ls := strings.Split(ansi.Strip(h.View()), "\n")[:n]
+	for i := range ls {
+		ls[i] = strings.TrimRight(ls[i], " ")
+	}
+	return strings.Join(ls, "\n")
+}
+
+func grouped(t *testing.T, levels ...widget.Group[item]) *kittest.Harness {
+	t.Helper()
+	i18n.SetLang("en")
+	items := []item{{"x", []string{"os:debian", "mine"}}, {"y", []string{"os:ubuntu"}}, {"z", nil}}
+	return kittest.New(t, widget.NewList(items, func(it item) string { return it.name }, nil).Groups(levels...))
+}
+
+func itemTags(it item) []string { return it.tags }
+
+func TestGroupByTag(t *testing.T) {
+	var meta Meta
+	meta.Set([]client.Tag{{Name: "mine", Description: "my own\nkeys"}})
+	h := grouped(t, byTag(&meta, itemTags))
+	want := strings.Join([]string{
+		" ▾ os:debian", " │ x",
+		" ▾ mine · my own keys", " │ x",
+		" ▾ os:ubuntu", " │ y",
+		" ▾ Untagged", " │ z",
+	}, "\n")
+	if got := rows(h, 8); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestGroupByPrefix(t *testing.T) {
+	var meta Meta
+	h := grouped(t, byPrefix(itemTags), byValue(&meta, itemTags))
+	want := strings.Join([]string{
+		" ▾ os", " │ ▾ debian", " │ │ x", " │ ▾ ubuntu", " │ │ y",
+		" ▾ No prefix", " │ ▾ mine", " │ │ x",
+		" ▾ Untagged", " │ ▾ Untagged", " │ │ z",
+	}, "\n")
+	if got := rows(h, 11); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestParseColor(t *testing.T) {
+	for in, want := range map[string]string{"auto": "", " AUTO ": "", "": "", "Blue": "blue", "#ABC": "#aabbcc"} {
+		if got, err := parseColor(in); err != nil || got != want {
+			t.Errorf("parseColor(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	if _, err := parseColor("teal"); err == nil {
+		t.Errorf("teal should be rejected")
+	}
+	if got := ColorText(client.Tag{Name: "debian"}); got != "auto:"+client.TagColor("debian", "") {
+		t.Errorf("ColorText = %q", got)
+	}
+}
+
+// fixture is a key tagged mine and two accounts, one tagged os:debian.
+func fixture(t *testing.T) (client.Client, client.PublicKey, []client.Account) {
+	t.Helper()
+	ctx := context.Background()
+	cl := testui.NewClient()
+	authorized, _ := testui.NewKey(t)
+	pk, err := cl.CreatePublicKey(ctx, authorized, "me@host", "", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cl.SetPublicKeyTags(ctx, pk.Id, []string{"mine"}); err != nil {
+		t.Fatal(err)
+	}
+	var accounts []client.Account
+	for _, host := range []string{"a", "b"} {
+		a, err := cl.CreateAccount(ctx, "root", host, 22, "", "mock", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		accounts = append(accounts, a)
+	}
+	if err := cl.SetAccountTags(ctx, accounts[0].Id, []string{"os:debian"}); err != nil {
+		t.Fatal(err)
+	}
+	return cl, pk, accounts
+}
+
+func TestRuleStore(t *testing.T) {
+	ctx := context.Background()
+	cl, pk, accounts := fixture(t)
+	s := &ruleStore{cl: cl}
+	if _, err := s.list(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(s.keyOptions(), keySide{0, "mine"}) || !slices.Contains(s.keyOptions(), keySide{pk.Id, ""}) {
+		t.Fatalf("key options %v", s.keyOptions())
+	}
+	if opts := s.accountOptions(); opts[0] != (accountSide{}) || !slices.Contains(opts, accountSide{0, "os:debian"}) {
+		t.Fatalf("account options %v", opts)
+	}
+
+	nothing := ruleData{keySide{0, "nobody"}, accountSide{}, time.Time{}}
+	if s.confirm(nothing) == nil {
+		t.Fatalf("a rule for an unused tag should ask")
+	}
+	debian := ruleData{keySide{0, "mine"}, accountSide{0, "os:debian"}, time.Time{}}
+	if q := s.confirm(debian); q != nil {
+		t.Fatalf("a matching rule should not ask: %s", q)
+	}
+	if _, err := s.create(ctx, debian); err != nil {
+		t.Fatal(err)
+	}
+	records, err := s.list(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].keys != 1 || records[0].accounts != 1 {
+		t.Fatalf("records %+v", records)
+	}
+	if got := s.accountText(records[0].rule); got != "tag os:debian" {
+		t.Fatalf("account text %q", got)
+	}
+	access, err := cl.ListAccountAccess(ctx, accounts[0].Id)
+	if err != nil || len(access) != 1 || access[0].PublicKey.Id != pk.Id {
+		t.Fatalf("the rule should give the key to the debian account: %v, %v", access, err)
+	}
+}
+
+func TestTagPageRenames(t *testing.T) {
+	i18n.SetLang("en")
+	cl, _, _ := fixture(t)
+	h := kittest.New(t, layout.NewRouter(New(cl)))
+	h.Send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	h.Settle()
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "mine") || !strings.Contains(s, "os:debian") {
+		t.Fatalf("tags missing:\n%s", s)
+	}
+	h.Press("e") // the first tag, mine
+	for range len("mine") {
+		h.Press("backspace")
+	}
+	h.Type("Own")
+	h.Press("tab")
+	h.Type("red")
+	h.Press("ctrl+s")
+	h.Settle()
+	tags, err := cl.ListTags(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(tags, func(t client.Tag) bool { return t.Name == "own" })
+	if i < 0 || tags[i].Color != "red" || tags[i].PublicKeys != 1 || slices.ContainsFunc(tags, func(t client.Tag) bool { return t.Name == "mine" }) {
+		t.Fatalf("rename and color not saved: %+v\n%s", tags, ansi.Strip(h.View()))
+	}
+}

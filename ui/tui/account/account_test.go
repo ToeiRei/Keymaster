@@ -77,6 +77,7 @@ func (f *fake) client() client.Client {
 		ListPublicKeys:    func(context.Context) ([]client.PublicKey, error) { return f.keys, nil },
 		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
 		ListLinks:         func(context.Context, bool) ([]client.Link, error) { return slices.Clone(f.links), nil },
+		ListTags:          func(context.Context) ([]client.Tag, error) { return nil, nil },
 		ListRules:         func(context.Context, bool) ([]client.Rule, error) { return f.rules, nil },
 		ListLinksForAccount: func(_ context.Context, id client.AccountId, _ bool) ([]client.Link, error) {
 			var out []client.Link
@@ -91,6 +92,10 @@ func (f *fake) client() client.Client {
 		UpdateAccount: func(_ context.Context, id client.AccountId, user, host string, port int, description, connector string, secret map[string]string) (client.Account, error) {
 			f.record("update %s@%s:%d %s", user, host, port, connector)
 			return client.Account{Id: id, Username: user, Host: host, Port: port, Connector: connector, IsActive: true}, nil
+		},
+		SetAccountTags: func(_ context.Context, _ client.AccountId, tags []string) error {
+			f.record("tags %s", strings.Join(tags, ","))
+			return nil
 		},
 		SetLinksForAccount: func(_ context.Context, id client.AccountId, keys map[client.PublicKeyId]time.Time) error {
 			had := map[client.PublicKeyId]time.Time{}
@@ -208,7 +213,7 @@ func TestEditShowsKeysAndSaves(t *testing.T) {
 	if !strings.Contains(s, "1 linked") || !strings.Contains(s, "ssh") {
 		t.Fatalf("edit form misses the key links or connector:\n%s", s)
 	}
-	for range 5 {
+	for range 6 {
 		h.Press("tab")
 	}
 	h.Press("enter") // the key links page
@@ -225,7 +230,7 @@ func TestEditShowsKeysAndSaves(t *testing.T) {
 	}
 	h.Press("ctrl+s")
 	h.Settle()
-	if got := f.calls(); !slices.Equal(got, []string{"update root@alpha:22 ssh", "unlink 7"}) {
+	if got := f.calls(); !slices.Equal(got, []string{"update root@alpha:22 ssh", "tags ", "unlink 7"}) {
 		t.Fatalf("calls %v", got)
 	}
 }
@@ -452,7 +457,7 @@ func TestAddLaterWithOwnLoginKey(t *testing.T) {
 	press(h, "down", 4)
 	h.Press("tab")
 	h.Type("gamma")
-	press(h, "tab", 4) // port, user, description, login key
+	press(h, "tab", 5) // port, user, description, tags, login key
 	h.Type("MY-PEM")
 	h.Press("ctrl+s")
 	h.Settle()

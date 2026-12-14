@@ -10,6 +10,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
@@ -28,6 +29,7 @@ type Tags struct {
 	styles      *theme.Styles
 	disabled    bool
 	onChips     bool
+	normalize   func(string) (string, error)
 }
 
 // [Tags] implements [Element]
@@ -66,6 +68,16 @@ func NewTags(id string, label fmt.Stringer) *Tags {
 
 // Placeholder is shown while the input is empty.
 func (t *Tags) Placeholder(s fmt.Stringer) *Tags { t.placeholder = s; return t }
+
+// ChipStyle styles each chip, e.g. in the color of its tag.
+func (t *Tags) ChipStyle(f func(st *theme.Styles, tag string) lipgloss.Style) *Tags {
+	t.chips.Style = f
+	return t
+}
+
+// Normalize rewrites each entered text, e.g. to lower case; an error keeps
+// the text in the input and shows it.
+func (t *Tags) Normalize(f func(string) (string, error)) *Tags { t.normalize = f; return t }
 
 func (t *Tags) Value() any     { return chipsValue(&t.chips) }
 func (t *Tags) SetValue(v any) { setChips(&t.chips, v) }
@@ -115,6 +127,14 @@ func (t *Tags) enter(c *kit.Ctx) tea.Cmd {
 	text := strings.TrimSpace(t.input.Value())
 	if text == "" {
 		return Act(c, Next)
+	}
+	if t.normalize != nil {
+		normalized, err := t.normalize(text)
+		t.err = err
+		if err != nil {
+			return nil
+		}
+		text = normalized
 	}
 	t.input.SetValue("")
 	if slices.Contains(t.chips.Items, text) {

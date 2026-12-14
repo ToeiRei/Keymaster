@@ -19,6 +19,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/links"
+	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
 // connectorData is the connector and its secret, keyed by
@@ -34,6 +35,7 @@ type updateData struct {
 	Port        int           `form:"port"`
 	Description string        `form:"description"`
 	Connector   connectorData `form:"connector"`
+	Tags        []string      `form:"tags"`
 	Keys        []keyChip     `form:"keys"`
 }
 
@@ -45,7 +47,7 @@ func toUpdate(r record) updateData {
 			secret[f.Key] = f.Value
 		}
 	}
-	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, secret}, r.links}
+	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, secret}, a.Tags, r.links}
 }
 
 func (s *store) rows() []form.Part {
@@ -58,6 +60,7 @@ func (s *store) rows() []form.Part {
 		form.NewPicker("connector", i18n.Text("account.form.connector_label"), s.pickConnector, func(d connectorData) string {
 			return cmp.Or(d.Key, i18n.T("crud.none"))
 		}),
+		tags.Field("tags", &s.meta),
 		links.NewField("keys", i18n.Text("account.form.keys_label"),
 			links.Texts{i18n.Text("public_key.entity_singular"), i18n.Text("public_key.entity_plural")}, s.keyChips),
 	}

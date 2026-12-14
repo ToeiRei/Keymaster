@@ -22,6 +22,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/links"
+	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
 type record struct {
@@ -37,6 +38,7 @@ type record struct {
 // for the account chips.
 type store struct {
 	cl       client.Client
+	meta     tags.Meta
 	mu       sync.Mutex
 	accounts []client.Account
 }
@@ -54,6 +56,7 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 		Multi().
 		Search().
 		Filters(crud.FlagFilter(i18n.Text("public_key.col_global"), func(r record) bool { return r.key.AllAccounts })).
+		Groupings(tags.Groupings(&k.meta, func(r record) []string { return r.key.Tags })...).
 		Menu(
 			crud.Many(i18n.Text("public_key.btn_global_on"), key.Binding{}, k.setGlobal(true)),
 			crud.Many(i18n.Text("public_key.btn_global_off"), key.Binding{}, k.setGlobal(false)),
@@ -97,6 +100,11 @@ func (k *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
+	tagList, err := k.cl.ListTags(ctx)
+	if err != nil {
+		return nil, err
+	}
+	k.meta.Set(tagList)
 	linksByKey := make(map[client.PublicKeyId][]client.Link)
 	for _, link := range allLinks {
 		linksByKey[link.PublicKeyId] = append(linksByKey[link.PublicKeyId], link)
@@ -159,6 +167,11 @@ func (k *store) create(ctx context.Context, d createData) (r record, err error) 
 				return err
 			}
 		}
+		if len(d.Tags) > 0 {
+			if err := cl.SetPublicKeyTags(ctx, pk.Id, d.Tags); err != nil {
+				return err
+			}
+		}
 		if len(d.Accounts) > 0 {
 			if err := cl.SetLinksForPublicKey(ctx, pk.Id, links.Expiries(d.Accounts)); err != nil {
 				return err
@@ -174,6 +187,9 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 	err = k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
 		pk, err := cl.UpdatePublicKey(ctx, id, d.Comment, d.Description, d.ExpiresAt)
 		if err != nil {
+			return err
+		}
+		if err := cl.SetPublicKeyTags(ctx, id, d.Tags); err != nil {
 			return err
 		}
 		// only on a change: switching it on again would lift an expired rule
@@ -220,6 +236,7 @@ func columns() []widget.Column[record] {
 		{i18n.Text("public_key.col_global"), 7, global, widget.CompareBool(func(r record) bool { return r.key.AllAccounts })},
 		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return links.FormatTime(r.key.ExpiresAt) }, compareExpiry},
 		text("public_key.col_algorithm", 12, func(r record) string { return r.key.Algorithm }),
+		text("tags.col", 0, func(r record) string { return tags.Text(r.key.Tags) }),
 		{i18n.Text("public_key.col_links"), 0, func(r record) string { return ratio(activeLinks(r), len(r.links)) }, widget.CompareBy(activeLinks)},
 		{i18n.Text("public_key.col_accounts"), 0, func(r record) string { return ratio(r.activeAccounts, r.totalAccounts) },
 			widget.CompareBy(func(r record) int { return r.activeAccounts })},

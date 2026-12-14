@@ -114,9 +114,9 @@ func ByDirty(dirty func(client.AccountId) bool) Option {
 	return func(r *Run) {
 		r.group = func(a client.Account) widget.GroupKey {
 			if dirty(a.Id) {
-				return widget.GroupKey{"dirty", i18n.Text("run.group_dirty")}
+				return widget.GroupKey{"dirty", i18n.Text("run.group_dirty"), ""}
 			}
-			return widget.GroupKey{"clean", i18n.Text("run.group_clean")}
+			return widget.GroupKey{"clean", i18n.Text("run.group_clean"), ""}
 		}
 		r.order = func(a, b client.Account) int {
 			return widget.CompareBool(func(a client.Account) bool { return !dirty(a.Id) })(a, b)

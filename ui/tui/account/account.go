@@ -26,6 +26,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/links"
+	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
 type keyChip = links.Chip[client.PublicKeyId]
@@ -43,6 +44,7 @@ type record struct {
 type store struct {
 	cl   client.Client
 	copy func(string) error
+	meta tags.Meta
 
 	mu         sync.Mutex
 	keys       []client.PublicKey
@@ -61,6 +63,7 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 			crud.FlagFilter(i18n.Text("account.col_dirty"), func(r record) bool { return r.dirty }),
 			crud.FlagFilter(i18n.Text("account.inactive"), func(r record) bool { return !r.account.IsActive }),
 		).
+		Groupings(tags.Groupings(&s.meta, func(r record) []string { return r.account.Tags })...).
 		Multi().
 		Actions(
 			crud.Always[record](i18n.Text("account.btn_add"), keys.Create(), s.onboard),
@@ -73,6 +76,7 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 			crud.Many(i18n.Text("account.btn_activate"), key.Binding{}, s.setActive(true)),
 			crud.Many(i18n.Text("account.btn_deactivate"), key.Binding{}, s.setActive(false)),
 			crud.One(i18n.Text("account.btn_transfer"), key.Binding{}, s.confirmTransfer),
+			crud.One(i18n.Text("account.btn_access"), key.Binding{}, s.showAccess),
 		).
 		ReloadAfterChange()
 }
@@ -115,6 +119,11 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
+	tagList, err := s.cl.ListTags(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.meta.Set(tagList)
 	linksByAccount := make(map[client.AccountId][]client.Link)
 	for _, link := range allLinks {
 		linksByAccount[link.AccountId] = append(linksByAccount[link.AccountId], link)
@@ -165,6 +174,9 @@ func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (
 		if err != nil {
 			return err
 		}
+		if err := cl.SetAccountTags(ctx, id, d.Tags); err != nil {
+			return err
+		}
 		if err := cl.SetLinksForAccount(ctx, id, links.Expiries(d.Keys)); err != nil {
 			return err
 		}
@@ -207,6 +219,7 @@ func columns() []widget.Column[record] {
 		{i18n.Text("account.col_port"), 6, func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port })},
 		text("account.col_description", 0, func(r record) string { return r.account.Description }),
 		text("account.col_connector", 10, func(r record) string { return r.account.Connector }),
+		text("tags.col", 0, func(r record) string { return tags.Text(r.account.Tags) }),
 		flag("account.col_active", 7, func(r record) bool { return r.account.IsActive }),
 		flag("account.col_dirty", 7, func(r record) bool { return r.dirty }),
 		{i18n.Text("account.col_links"), 0, func(r record) string { return ratio(activeLinks(r), len(r.links)) }, widget.CompareBy(activeLinks)},

@@ -23,6 +23,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
 	"github.com/toeirei/keymaster/v2/ui/tui/run"
+	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
 // connectorKey is the only connector onboarding offers so far.
@@ -42,14 +43,15 @@ const (
 )
 
 type hostData struct {
-	Method      method `form:"method"`
-	Host        string `form:"host"`
-	Port        int    `form:"port"`
-	User        string `form:"user"`
-	Description string `form:"description"`
-	Password    string `form:"password"`
-	PrivateKey  string `form:"private_key"`
-	Passphrase  string `form:"passphrase"`
+	Method      method   `form:"method"`
+	Host        string   `form:"host"`
+	Port        int      `form:"port"`
+	User        string   `form:"user"`
+	Description string   `form:"description"`
+	Tags        []string `form:"tags"`
+	Password    string   `form:"password"`
+	PrivateKey  string   `form:"private_key"`
+	Passphrase  string   `form:"passphrase"`
 	// LoginKey is the key Keymaster keeps for methodLater
 	LoginKey        string `form:"login_key"`
 	LoginPassphrase string `form:"login_passphrase"`
@@ -89,6 +91,7 @@ type onboarding struct {
 	// set while the inspected host waits for the review
 	inspection  *client.HostInspection
 	description string
+	tags        []string
 	review      *form.Form[map[string]any]
 }
 
@@ -137,6 +140,7 @@ func newOnboarding(s *store, list *kit.Ctx) *onboarding {
 		form.NewNumber("port", i18n.Text("account.form.port_label")).Range(1, 65535).Required(),
 		form.NewText("user", i18n.Text("account.form.username_label")).Required(),
 		form.NewText("description", i18n.Text("account.form.description_label")).Placeholder(i18n.Text("account.form.description_placeholder")),
+		tags.Field("tags", &s.meta),
 		p.password,
 		p.privateKey,
 		p.passphrase,
@@ -258,7 +262,7 @@ func (p *onboarding) inspect(d hostData, credentials *client.BootstrapCredential
 		case res.Err != nil:
 			message.Open(c, message.Error, i18n.Text("onboarding.inspect_failed", res.Err), nil)
 		default:
-			p.inspection, p.description = &inspection, d.Description
+			p.inspection, p.description, p.tags = &inspection, d.Description, d.Tags
 			p.review = p.newReview(d.target())
 		}
 		return nil
@@ -319,7 +323,7 @@ func (p *onboarding) finish(target string, selected []int) {
 	id := p.inspection.Id
 	var account client.Account
 	op := func(ctx context.Context, _ client.UserRequester, pc chan<- client.ProgressAccount) (err error) {
-		account, err = p.s.cl.OnboardAccount(ctx, pc, id, p.description, nil, selected)
+		account, err = p.s.cl.OnboardAccount(ctx, pc, id, p.description, p.tags, selected)
 		return err
 	}
 	run.OpenSingle(c, i18n.Text("onboarding.finishing"), target, op, func(res run.Result) tea.Cmd {
@@ -359,7 +363,16 @@ func (p *onboarding) addLater(d hostData) {
 		err     error
 	}
 	work := func(ctx context.Context, _ progress.Report) added {
-		a, err := p.s.cl.CreateAccount(ctx, d.User, d.Host, d.Port, d.Description, connectorKey, secret)
+		var a client.Account
+		err := p.s.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) (err error) {
+			if a, err = cl.CreateAccount(ctx, d.User, d.Host, d.Port, d.Description, connectorKey, secret); err != nil {
+				return err
+			}
+			if len(d.Tags) > 0 {
+				err = cl.SetAccountTags(ctx, a.Id, d.Tags)
+			}
+			return err
+		})
 		return added{a, err}
 	}
 	progress.New(progress.Spinner, i18n.Text("onboarding.adding"), work).Open(c, func(r added) tea.Cmd {

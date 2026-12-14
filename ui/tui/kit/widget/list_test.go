@@ -292,6 +292,39 @@ func TestListItemInSeveralGroups(t *testing.T) {
 	}
 }
 
+func TestListGroupsUnder(t *testing.T) {
+	// two levels: the part before ":", then the whole tag, only under its part
+	tags := map[string][]string{"x": {"os:debian", "site:berlin"}, "y": {"os:debian"}}
+	ms := []member{{"x", nil}, {"y", nil}}
+	part := func(m member) []widget.GroupKey {
+		var gks []widget.GroupKey
+		for _, t := range tags[m.name] {
+			p, _, _ := strings.Cut(t, ":")
+			gks = append(gks, widget.GroupKey{Key: p})
+		}
+		return gks
+	}
+	whole := func(m member) []widget.GroupKey {
+		var gks []widget.GroupKey
+		for _, t := range tags[m.name] {
+			p, _, _ := strings.Cut(t, ":")
+			gks = append(gks, widget.GroupKey{Key: t, Under: p})
+		}
+		return gks
+	}
+	l := widget.NewList(ms, func(m member) string { return m.name }, nil).Groups(part, whole)
+	h := kittest.New(t, l)
+	wantRows(t, h, "tree",
+		" ▾ os",
+		" │ ▾ os:debian",
+		" │ │ x",
+		" │ │ y",
+		" ▾ site",
+		" │ ▾ site:berlin",
+		" │ │ x",
+	)
+}
+
 func TestListCurrentItems(t *testing.T) {
 	var picked []string
 	l := newGrouped(&picked, member{"x", []string{"A", "B"}}, member{"y", []string{"A"}})

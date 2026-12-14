@@ -18,14 +18,27 @@ func TestBuiltinThemesAreComplete(t *testing.T) {
 		}
 		seen[th.Name] = true
 		for _, dark := range []bool{false, true} {
-			v := reflect.ValueOf(th.Palette(dark))
-			for i := range v.NumField() {
-				if v.Field(i).IsNil() {
-					t.Errorf("%s (dark=%v): %s is nil", th.Name, dark, v.Type().Field(i).Name)
-				}
+			for _, name := range nilColors(reflect.ValueOf(th.Palette(dark)), "") {
+				t.Errorf("%s (dark=%v): %s is nil", th.Name, dark, name)
 			}
 		}
 	}
+}
+
+// nilColors are the unset colors in v, a struct of colors and of such
+// structs, named by their field path after prefix.
+func nilColors(v reflect.Value, prefix string) []string {
+	var names []string
+	for i := range v.NumField() {
+		f, name := v.Field(i), prefix+v.Type().Field(i).Name
+		switch {
+		case f.Kind() == reflect.Struct:
+			names = append(names, nilColors(f, name+".")...)
+		case f.IsNil():
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func TestDeriveCopies(t *testing.T) {

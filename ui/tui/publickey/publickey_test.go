@@ -100,6 +100,13 @@ func (f *fake) client() client.Client {
 			f.keys[i].AllAccounts = on
 			return nil
 		},
+		ListTags: func(context.Context) ([]client.Tag, error) { return nil, nil },
+		SetPublicKeyTags: func(_ context.Context, id client.PublicKeyId, tags []string) error {
+			if len(tags) > 0 {
+				f.record("tags %d %s", id, strings.Join(tags, ","))
+			}
+			return nil
+		},
 		ListRules: func(context.Context, bool) ([]client.Rule, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -237,7 +244,7 @@ func TestEditShowsAccountLinks(t *testing.T) {
 	if s := screen(h); !strings.Contains(s, "2 linked") {
 		t.Fatalf("edit form misses the account links:\n%s", s)
 	}
-	press(h, "tab", 4)
+	press(h, "tab", 5) // to the accounts, past the tags
 	h.Press("enter")
 	h.Settle()
 	if s := screen(h); !strings.Contains(s, "root@alpha") || !strings.Contains(s, links.FormatTime(expires)) {
@@ -253,7 +260,7 @@ func TestLinkPageAppliesToForm(t *testing.T) {
 	}
 	h := startList(t, f)
 	h.Press("e")
-	press(h, "tab", 4)
+	press(h, "tab", 5) // to the accounts, past the tags
 	h.Press("enter")
 	h.Settle()
 	h.Press("down") // the first unlinked account
@@ -285,7 +292,7 @@ func TestLinkPageUnchangedKeepsForm(t *testing.T) {
 	}
 	h := startList(t, f)
 	h.Press("e")
-	press(h, "tab", 4)
+	press(h, "tab", 5) // to the accounts, past the tags
 	h.Press("enter")
 	h.Settle()
 	h.Press("enter")  // the expiry popup
@@ -301,7 +308,7 @@ func TestLinkPageCancelDropsChanges(t *testing.T) {
 	f := &fake{accounts: someAccounts(), keys: []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", Comment: "me@host"}}}
 	h := startList(t, f)
 	h.Press("e")
-	press(h, "tab", 4)
+	press(h, "tab", 5) // to the accounts, past the tags
 	h.Press("enter")
 	h.Settle()
 	h.Press("space")

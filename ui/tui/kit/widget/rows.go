@@ -22,6 +22,10 @@ import (
 type GroupKey struct {
 	Key   string
 	Title fmt.Stringer
+	// Under, when set, puts the item into this group only beneath the
+	// enclosing group with that key, e.g. the tag "os:debian" beneath the
+	// prefix "os". An item needs a group beneath each of its outer ones.
+	Under string
 }
 
 // Group returns the groups of an item on one level, at least one; several
@@ -395,6 +399,9 @@ func (r *rows[E, T]) place(n *node, i int, gks [][]GroupKey, level int) {
 		return
 	}
 	for j, gk := range gks[level] {
+		if gk.Under != "" && gk.Under != n.key {
+			continue
+		}
 		if !slices.ContainsFunc(gks[level][:j], func(o GroupKey) bool { return o.Key == gk.Key }) {
 			r.place(n.child(gk), i, gks, level+1)
 		}

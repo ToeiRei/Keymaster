@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 )
 
 // Chips is a row of small labels wrapping onto further lines. The chip under
@@ -26,6 +27,9 @@ type Chips[T any] struct {
 	Edit func(c *kit.Ctx, i int) tea.Cmd
 	// OnChange runs after a chip was removed.
 	OnChange func(c *kit.Ctx) tea.Cmd
+	// Style, when set, styles each chip that is neither highlighted nor
+	// disabled, e.g. with [theme.Styles.ColorChip].
+	Style func(st *theme.Styles, it T) lipgloss.Style
 	kit.Disableable
 	zones []chipZone
 	tail  chipZone
@@ -133,6 +137,9 @@ func (ch *Chips[T]) placeChip(c *kit.Ctx, f *flow, it T, lit bool, maxLabel int)
 	}
 	text := " " + ansi.Truncate(ch.Label(it), maxLabel, "…") + suffix + " "
 	style := c.Theme().Chip
+	if ch.Style != nil {
+		style = ch.Style(c.Theme(), it)
+	}
 	switch {
 	case c.Disabled():
 		style = c.Theme().ButtonDisabled

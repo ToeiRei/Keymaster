@@ -56,7 +56,7 @@ func TestQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"ListAccounts": 1, "ListPublicKeys": 1, "ListLinks": 1, "ListRules": 1}
+	want := map[string]int{"ListAccounts": 1, "ListPublicKeys": 1, "ListLinks": 1, "ListRules": 1, "ListTags": 1}
 	if calls := c.Take(); !testui.SameCounts(calls, want) {
 		t.Fatalf("list calls %v, want %v", testui.Counts(calls), want)
 	}
@@ -68,7 +68,7 @@ func TestQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := c.Take()
-	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "SetLinksForPublicKey": 1}
+	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "SetPublicKeyTags": 1, "SetLinksForPublicKey": 1}
 	if !testui.SameCounts(calls, want) {
 		t.Fatalf("update calls %v, want %v", testui.Counts(calls), want)
 	}
@@ -81,7 +81,7 @@ func TestQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created, err := k.create(ctx, createData{ak, "", "", false, time.Time{}, d.Accounts})
+	created, err := k.create(ctx, createData{ak, "", "", false, time.Time{}, nil, d.Accounts})
 	if err != nil {
 		t.Fatal(err)
 	}
