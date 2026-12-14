@@ -277,3 +277,21 @@ func TestEntryLinesStableAtMeasuredWidth(t *testing.T) {
 		t.Fatalf("%d lines at width %d, %d when measured:\n%s", len(second), w, len(first), strings.Join(second, "\n"))
 	}
 }
+
+func TestRowsShowAReadableSummary(t *testing.T) {
+	h := start(t, &fakeLog{n: 1})
+	h.Send(tea.WindowSizeMsg{Width: 90, Height: 20})
+	var row string
+	for l := range strings.SplitSeq(screen(h), "\n") {
+		if strings.Contains(l, "jannes") {
+			row = l
+		}
+	}
+	if !strings.Contains(row, "root@alpha:22 · error") || strings.Contains(row, "=") {
+		t.Fatalf("details should read as a summary: %q", row)
+	}
+	action := i18n.TAuditAction("account.deploy")
+	if !strings.Contains(row, action+" root@alpha") {
+		t.Fatalf("action should be as wide as its text, details right after: %q", row)
+	}
+}

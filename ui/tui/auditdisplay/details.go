@@ -67,9 +67,10 @@ func (s Sections) String() string {
 	return strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
 }
 
-// Details formats an entry for a single-line table, preferring recorded names
-// and identifying names resolved from the current account and key lists.
-func (f Formatter) Details(entry client.AuditLog) string { return f.Sections(entry).String() }
+// Details formats an entry for a single-line table, see [Sections.Summary],
+// preferring recorded names and identifying names resolved from the current
+// account and key lists.
+func (f Formatter) Details(entry client.AuditLog) string { return f.Sections(entry).Summary() }
 
 // Sections groups the details of an entry like [Formatter.Details].
 func (f Formatter) Sections(entry client.AuditLog) Sections {
@@ -178,4 +179,63 @@ func (f Formatter) Sections(entry client.AuditLog) Sections {
 		other = append([]client.AuditLogDetail{{"connection", accountSnapshot}}, other...)
 	}
 	return Sections{primary, outcome, append(other, bulky...)}
+}
+
+// summaryLeftOut are details too bulky or too technical for one line; the
+// entry popup still shows them.
+var summaryLeftOut = map[string]bool{"data": true, "connectorSecret": true}
+
+// Summary is a short line for tables: the subject's names (with the
+// connection next to them), the outcome, then the other details as label
+// and value, a " · " apart. Empty values and bulky ones are left out, and
+// so are the "(current)" marks; the entry popup shows everything.
+func (s Sections) Summary() string {
+	var parts []string
+	add := func(p string) {
+		if p = strings.Join(strings.Fields(p), " "); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	current := i18n.T("auditlog.current")
+	uncurrent := strings.NewReplacer(" ("+current+")", "", ", "+current+")", ")")
+	for _, d := range s.Subject {
+		add(uncurrent.Replace(d.Value))
+	}
+	for _, d := range s.Other {
+		if d.Key == "connection" {
+			add(d.Value)
+		}
+	}
+	for _, d := range s.Outcome {
+		if d.Key == "result" || d.Key == "error" {
+			add(d.Value)
+		} else {
+			add(labeled(d))
+		}
+	}
+	for _, d := range s.Other {
+		if d.Key != "connection" && !summaryLeftOut[d.Key] {
+			add(labeled(d))
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// labeled is "label value" for a detail: the label translated where the
+// locale has one, booleans as yes or no; "" for an empty value.
+func labeled(d client.AuditLogDetail) string {
+	value := strings.TrimSpace(d.Value)
+	switch value {
+	case "":
+		return ""
+	case "true":
+		value = i18n.T("auditlog.yes")
+	case "false":
+		value = i18n.T("auditlog.no")
+	}
+	label := d.Key
+	if id := "auditlog.detail." + d.Key; i18n.T(id) != id {
+		label = i18n.T(id)
+	}
+	return label + " " + value
 }
