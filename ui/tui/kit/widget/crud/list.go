@@ -53,8 +53,7 @@ func (l *List[R, ID]) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 		l.loadFailed(c, m.err)
 		return nil
 	}
-	l.all = m.records
-	l.refilter()
+	l.setAll(m.records)
 	return nil
 }
 

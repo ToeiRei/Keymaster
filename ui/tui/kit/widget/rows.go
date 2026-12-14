@@ -216,6 +216,10 @@ func (r *rows[E, T]) SetItems(items []T) {
 	r.drag = drag
 }
 
+// Show replaces the items like SetItems, with a subset of them such as a
+// search result; a [Table] keeps the column widths of the SetItems items.
+func (r *rows[E, T]) Show(items []T) { r.SetItems(items) }
+
 // Multi shows checkboxes; enter then activates the checked items.
 func (r *rows[E, T]) Multi(on bool) *E { r.multi = on; return r.self }
 

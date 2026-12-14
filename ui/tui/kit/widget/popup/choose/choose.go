@@ -28,15 +28,12 @@ type Popup[T any] struct {
 	current   int
 	search    bool
 	query     string
-	// tableWidth is the natural width of the table over all items, measured
-	// on the first render, before a search filters them
-	tableWidth int
 }
 
 // view is what the popup shows: the list, or the table with Columns.
 type view[T any] interface {
 	kit.Component
-	SetItems(items []T)
+	Show(items []T)
 	SetCursor(i int)
 	Rows() int
 }
@@ -179,7 +176,7 @@ func (p *Popup[T]) filter() {
 			shown = append(shown, it)
 		}
 	}
-	p.view().SetItems(shown)
+	p.view().Show(shown)
 	p.view().SetCursor(0)
 }
 
@@ -197,10 +194,7 @@ func (p *Popup[T]) natural(c *kit.Ctx) int {
 		}
 		return width
 	}
-	if p.tableWidth == 0 {
-		p.tableWidth = p.table.NaturalWidth(c.Theme())
-	}
-	return p.tableWidth
+	return p.table.NaturalWidth(c.Theme())
 }
 
 func (p *Popup[T]) Render(c *kit.Ctx, w, h int) string {

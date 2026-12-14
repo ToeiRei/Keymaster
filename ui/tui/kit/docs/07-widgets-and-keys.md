@@ -115,7 +115,9 @@ t.SetItems(users)
 A column's `Size` is a [layout size](06-layout.md#sizes) along the row:
 `Fit` measures the title and every value, `Grow` takes free space, `Shrink`
 gives way when the columns do not fit. An unset size is
-`widget.AutoWidth()`, `Fit().Grow(1).Shrink()`.
+`widget.AutoWidth()`, `Fit().Grow(1).Shrink()`. Columns are measured over
+the items of `SetItems`; `Show(items)` shows a subset, e.g. a search
+result, and keeps the widths.
 
 `List` and `Table` share one engine: items of any type `T` as scrollable
 rows with a cursor, optional checkboxes and optional groups. The list draws
