@@ -110,9 +110,9 @@ the name. An empty --description removes it.`,
 var ruleCmd = &cobra.Command{
 	Use:   "rule",
 	Short: "Give keys to accounts by tag (list, add, set-expiry, delete)",
-	Long: `A rule gives keys to accounts: a key (--key) or all keys with a tag
-(--key-tag) to an account (--account), all accounts with a tag (--account-tag)
-or every account (--all-accounts). Rules are worked out on every deploy and
+	Long: `A rule gives keys to accounts: a key (--key), all keys with a tag
+(--key-tag) or every key (--all-keys) to an account (--account), all accounts
+with a tag (--account-tag) or every account (--all-accounts). Rules are worked out on every deploy and
 audit, so a key or host tagged later is covered too and shows up as pending.`,
 }
 
@@ -133,12 +133,15 @@ var ruleListCmd = &cobra.Command{
 var ruleAddCmd = &cobra.Command{
 	Use:   "add",
 	Short: "Add a rule",
-	Long: `Adds a rule. Give exactly one of --key and --key-tag, and at most one of
---account, --account-tag and --all-accounts (one is required).
+	Long: `Adds a rule. Give exactly one of --key, --key-tag and --all-keys, and
+exactly one of --account, --account-tag and --all-accounts; all keys for all
+accounts is refused.
 
 Examples:
+  keymaster rule add --key 7 --account root@web1
   keymaster rule add --key 7 --account-tag os:debian
   keymaster rule add --key-tag mine --account root@web1
+  keymaster rule add --all-keys --account-tag lab
   keymaster rule add --key-tag admins --all-accounts --expires 2027-01-31`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -146,6 +149,7 @@ Examples:
 		keyTag, _ := flags.GetString("key-tag")
 		accountName, _ := flags.GetString("account")
 		accountTag, _ := flags.GetString("account-tag")
+		allKeys, _ := flags.GetBool("all-keys")
 		all, _ := flags.GetBool("all-accounts")
 		expires, _ := flags.GetString("expires")
 		var rule client.Rule
@@ -158,16 +162,10 @@ Examples:
 			rule.PublicKeyId = id
 		}
 		rule.PublicKeyTag = keyTag
-		if (rule.PublicKeyId == 0) == (keyTag == "") {
-			return fmt.Errorf("give exactly one of --key and --key-tag")
+		if count(flags.Changed("key"), keyTag != "", allKeys) != 1 {
+			return fmt.Errorf("give exactly one of --key, --key-tag and --all-keys")
 		}
-		sides := 0
-		for _, set := range []bool{accountName != "", accountTag != "", all} {
-			if set {
-				sides++
-			}
-		}
-		if sides != 1 {
+		if count(accountName != "", accountTag != "", all) != 1 {
 			return fmt.Errorf("give exactly one of --account, --account-tag and --all-accounts")
 		}
 		rule.AccountTag = accountTag
@@ -501,12 +499,26 @@ func setTag(ctx context.Context, c client.Client, out io.Writer, name string, co
 	return err
 }
 
+// count is how many of set are true.
+func count(set ...bool) int {
+	n := 0
+	for _, s := range set {
+		if s {
+			n++
+		}
+	}
+	return n
+}
+
 // ruleKeys renders the key side of a rule.
 func ruleKeys(r client.Rule) string {
-	if r.PublicKeyTag != "" {
+	switch {
+	case r.PublicKeyTag != "":
 		return "tag " + r.PublicKeyTag
+	case r.PublicKeyId != 0:
+		return fmt.Sprintf("key %d", r.PublicKeyId)
 	}
-	return fmt.Sprintf("key %d", r.PublicKeyId)
+	return "all keys"
 }
 
 // ruleAccounts renders the account side of a rule.
@@ -555,6 +567,7 @@ func registerTagCommands() {
 	if ruleAddCmd.Flags().Lookup("key") == nil {
 		ruleAddCmd.Flags().String("key", "", "Key ID")
 		ruleAddCmd.Flags().String("key-tag", "", "All keys with this tag")
+		ruleAddCmd.Flags().Bool("all-keys", false, "Every key")
 		ruleAddCmd.Flags().String("account", "", "Account (id, host or user@host)")
 		ruleAddCmd.Flags().String("account-tag", "", "All accounts with this tag")
 		ruleAddCmd.Flags().Bool("all-accounts", false, "Every account")

@@ -232,6 +232,9 @@ func parseAccountID(s string) (client.AccountId, error) {
 	if err != nil {
 		return 0, fmt.Errorf("invalid account ID: %w", err)
 	}
+	if id <= 0 {
+		return 0, fmt.Errorf("invalid account ID: %d", id)
+	}
 	return client.AccountId(id), nil
 }
 

@@ -106,9 +106,21 @@ func TestTagAndRuleCommands(t *testing.T) {
 		t.Fatal("a duplicate rule must fail")
 	}
 	r.ok(args("rule add --key 1 --account web1"), "Rule added with ID: 2")
+	if _, err := r.run(args("rule add --all-keys --all-accounts")...); err == nil {
+		t.Fatal("all keys for all accounts must fail")
+	}
+	if _, err := r.run(args("rule add --key 1 --all-keys --account web1")...); err == nil {
+		t.Fatal("two key sides must fail")
+	}
+	if _, err := r.run(args("rule add --key 0 --account web1")...); err == nil {
+		t.Fatal("key 0 must fail, not give all keys")
+	}
 	r.ok(args("rule delete 2"))
 	r.ok(args("rule add --key-tag os:debain --all-accounts"), "Rule added", "Warning: the rule matches no unexpired key yet.")
 	r.ok(args("rule delete 3"))
+	r.ok(args("rule add --all-keys --account web2"), "Rule added with ID: 4")
+	r.ok(args("rule list"), "all keys", "account 2")
+	r.ok(args("rule delete 4"))
 	if _, err := r.run(args("rule add --key-tag mine")...); err == nil {
 		t.Fatal("the account side is required")
 	}

@@ -210,6 +210,9 @@ func parseKeyID(s string) (client.PublicKeyId, error) {
 	if err != nil {
 		return 0, fmt.Errorf("invalid key ID: %w", err)
 	}
+	if id <= 0 {
+		return 0, fmt.Errorf("invalid key ID: %d", id)
+	}
 	return client.PublicKeyId(id), nil
 }
 

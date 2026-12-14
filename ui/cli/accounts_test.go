@@ -167,8 +167,11 @@ func TestAssignAndUnassignKey(t *testing.T) {
 		}
 	}
 
+	if rules, err := c.ListRules(ctx, true); err != nil || len(rules) != 0 {
+		t.Fatalf("unassign must delete the rule: %+v, %v", rules, err)
+	}
 	if err := unassignKey(ctx, c, &bytes.Buffer{}, acc.Id, key.Id); err == nil {
-		t.Fatalf("unassigning a missing link should fail")
+		t.Fatalf("unassigning a missing assignment should fail")
 	}
 	if err := assignKey(ctx, c, &bytes.Buffer{}, acc.Id, client.PublicKeyId(999)); err == nil {
 		t.Fatalf("assigning an unknown key should fail")
