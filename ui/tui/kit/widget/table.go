@@ -24,7 +24,7 @@ type Column[T any] struct {
 	Title fmt.Stringer
 	// Size is the width, resolved like a stack item; Fit measures the title
 	// and all values. The zero Size, which is also Fixed(0), means
-	// [AutoWidth], so a column cannot be hidden by its size.
+	// [AutoWidth]; Fixed(0).Shrink() hides the column.
 	Size  layout.Size
 	Value func(T) string
 	// Compare makes the column sortable; nil leaves it unsortable.
@@ -86,7 +86,7 @@ const (
 type Table[T any] struct {
 	rows[Table[T], T]
 	// Columns are changed by assigning a new slice; a column changed in
-	// place keeps its measured width until SetItems.
+	// place keeps its measured width until SetItems or Measure.
 	Columns []Column[T]
 	sortCol int
 	sortDir SortDir
@@ -228,7 +228,7 @@ func (t *Table[T]) sizes() []layout.Size {
 	return sizes
 }
 
-// NaturalWidth is the width the table takes over the SetItems items without
+// NaturalWidth is the width the table takes over the measured items without
 // growing columns, checkboxes and padding included; Flex columns take none.
 func (t *Table[T]) NaturalWidth(st *theme.Styles) int {
 	sizes := t.sizes()
