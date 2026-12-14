@@ -27,15 +27,9 @@ import (
 // window is how many entries a load adds; the log has no retention.
 const window = 500
 
-// record is an entry with its table summary and the popup's detail line.
 type record struct {
 	entry   client.AuditLog
-	summary auditdisplay.Summary
 	details string
-}
-
-func newRecord(f auditdisplay.Formatter, l client.AuditLog) record {
-	return record{l, f.Summarize(l), f.Details(l)}
 }
 
 // store loads the newest limit entries; complete is set once a load
@@ -94,7 +88,7 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	f := auditdisplay.New(accounts, keys)
 	records := make([]record, len(logs))
 	for i, l := range logs {
-		records[i] = newRecord(f, l)
+		records[i] = record{l, f.Details(l)}
 	}
 	s.mu.Lock()
 	s.complete = len(logs) < limit
@@ -119,7 +113,7 @@ func (s *store) older(ctx context.Context, loaded []record, f auditdisplay.Forma
 		n := len(records)
 		for _, l := range logs {
 			if l.Id < oldest {
-				records = append(records, newRecord(f, l))
+				records = append(records, record{l, f.Details(l)})
 			}
 		}
 		complete := len(logs) < window
@@ -192,7 +186,6 @@ func columns() []widget.Column[record] {
 			func(a, b record) int { return a.entry.Timestamp.Compare(b.entry.Timestamp) }},
 		text("auditlog.col_user", 14, func(r record) string { return r.entry.Metadata.Hostuser }),
 		text("auditlog.col_action", 0, func(r record) string { return i18n.TAuditAction(r.entry.Action) }),
-		text("auditlog.col_target", 0, func(r record) string { return r.summary.Target }),
-		text("auditlog.col_result", 0, func(r record) string { return r.summary.Result() }),
+		text("auditlog.col_details", 0, func(r record) string { return r.details }),
 	}
 }

@@ -197,35 +197,28 @@ func (d *Dashboard) Render(c *kit.Ctx, w, h int) string {
 
 func activity(c *kit.Ctx, logs []client.AuditLog, f auditdisplay.Formatter, w int) []string {
 	st := c.Theme()
-	rows := make([][4]string, 0, len(logs))
+	rows := make([][3]string, 0, len(logs))
 	for _, l := range slices.Backward(logs) {
-		s := f.Summarize(l)
-		rows = append(rows, [4]string{
+		rows = append(rows, [3]string{
 			l.Timestamp.Local().Format("Jan 02 15:04"),
 			i18n.TAuditAction(l.Action),
-			s.Target,
-			s.Result(),
+			f.Details(l),
 		})
 	}
-	header := [4]string{
-		i18n.T("dashboard.log_col_time"), i18n.T("dashboard.log_col_action"),
-		i18n.T("dashboard.log_col_target"), i18n.T("dashboard.log_col_result"),
+	header := [3]string{
+		i18n.T("dashboard.log_col_time"), i18n.T("dashboard.log_col_action"), i18n.T("dashboard.log_col_details"),
 	}
-	// time, action and target take what they need, the target at most half
-	// of the rest; the result gets the remainder
-	var widths [4]int
-	for _, r := range append([][4]string{header}, rows...) {
-		for i := range 3 {
+	var widths [3]int
+	for _, r := range append([][3]string{header}, rows...) {
+		for i := range 2 {
 			widths[i] = max(widths[i], lipgloss.Width(r[i]))
 		}
 	}
-	rest := max(0, w-widths[0]-widths[1]-6)
-	widths[2] = min(widths[2], rest/2)
-	widths[3] = rest - widths[2]
+	widths[2] = max(0, w-widths[0]-widths[1]-4)
 
-	line := func(r [4]string, style lipgloss.Style) string {
-		cells := make([]string, 4)
-		for i := range 4 {
+	line := func(r [3]string, style lipgloss.Style) string {
+		cells := make([]string, 3)
+		for i := range 3 {
 			cells[i] = lipgloss.NewStyle().Width(widths[i]).Render(ansi.Truncate(r[i], widths[i], "…"))
 		}
 		return style.Render(strings.Join(cells, "  "))

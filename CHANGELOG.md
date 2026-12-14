@@ -21,8 +21,6 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Changed
 
-- **Easier-to-read audit log (new TUI):** the audit log and the dashboard's recent activity now show what an entry was about (an account, a key, a link) and how it ended (✓, ✗, ! or → for a started operation) in separate columns, with a short note such as the key count or the error. The full details are still one Enter away.
-
 ## [2.0.1] - 2026-12-12
 
 ### Added - 2.0.1
