@@ -434,11 +434,8 @@ func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 
 // --- Account Management ---
 
-// modelToClientAccount converts a stored account. A secret that does not
-// parse, such as the empty one a legacy database without a system key
-// migrates to, leaves ConnectorSecret nil instead of failing: one such account
-// must not hide every other one from a listing. [Client.accountSecret] reports
-// the reason when the secret is actually needed.
+// modelToClientAccount converts a stored account; a secret that does not
+// parse leaves ConnectorSecret nil.
 func modelToClientAccount(accountModel db.AccountModel) (client.Account, error) {
 	conn, err := connector.Resolve(accountModel.Connector)
 	if err != nil {
@@ -867,8 +864,7 @@ func (c *Client) accountConnectorCache(ctx context.Context, id client.AccountId)
 	return rawCache, err
 }
 
-// accountSecret returns the account's connector secret, or, when the account
-// carries none because the stored one does not parse, the connector's reason.
+// accountSecret returns the account's connector secret, or why it does not parse.
 func (c *Client) accountSecret(ctx context.Context, con connector.Connector, account client.Account) (connector.Secret, error) {
 	if account.ConnectorSecret != nil {
 		return account.ConnectorSecret, nil

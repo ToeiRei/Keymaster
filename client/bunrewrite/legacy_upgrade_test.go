@@ -152,11 +152,8 @@ func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 	}
 }
 
-// TestLegacyUpgrade_WithoutSystemKeyStaysReadable covers #173: a legacy
-// install that never generated a system key migrates to an account without a
-// connector secret. That account must not take every listing (and with it the
-// dashboard) down; only the operations that need the secret fail, and they
-// say why.
+// TestLegacyUpgrade_WithoutSystemKeyStaysReadable covers #173: an account
+// without a secret is listed; only what needs the secret fails, saying why.
 func TestLegacyUpgrade_WithoutSystemKeyStaysReadable(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "keymaster.db")
@@ -199,5 +196,49 @@ func TestLegacyUpgrade_WithoutSystemKeyStaysReadable(t *testing.T) {
 	_, err = c.IsAccountDirty(ctx, acc)
 	if le, ok := errors.AsType[*i18n.LocalizedError](err); !ok || le.MessageID() != "errors.connector.missing_secret" {
 		t.Fatalf("IsAccountDirty: want missing_secret, got %v", err)
+	}
+}
+
+// TestAnUnparsableSecretStaysReadable: a stored secret that is not empty but
+// does not parse is listed like a missing one, and says it does not parse.
+func TestAnUnparsableSecretStaysReadable(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "keymaster.db")
+	seedLegacyDatabase(t, path, true)
+	cfg := config.Config{Database: config.ConfigDatabase{Type: "sqlite", Dsn: path}, Language: "en"}
+	c, err := NewBunClient(cfg, "test.keymaster.legacy_upgrade")
+	if err != nil {
+		t.Fatalf("NewBunClient: %v", err)
+	}
+	if err := c.Close(ctx); err != nil {
+		t.Fatalf("close client: %v", err)
+	}
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`UPDATE accounts SET connector_secret = '{'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	c, err = NewBunClient(cfg, "test.keymaster.legacy_upgrade")
+	if err != nil {
+		t.Fatalf("NewBunClient: %v", err)
+	}
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
+	accounts, err := c.ListAccounts(ctx)
+	if err != nil || len(accounts) != 1 || accounts[0].ConnectorSecret != nil {
+		t.Fatalf("want the account without a secret, got %+v, %v", accounts, err)
+	}
+	_, err = c.IsAccountDirty(ctx, accounts[0])
+	if le, ok := errors.AsType[*i18n.LocalizedError](err); !ok || le.MessageID() != "errors.connector.parse_secret" {
+		t.Fatalf("IsAccountDirty: want parse_secret, got %v", err)
 	}
 }

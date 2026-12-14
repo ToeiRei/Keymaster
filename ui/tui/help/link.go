@@ -37,20 +37,13 @@ type (
 	copied struct{ err error }
 )
 
-// linkTexts are the message ids a [Report] words its link with.
+// linkTexts are the message ids a [Link] words its link with.
 type linkTexts struct{ title, opening, opened, manual string }
 
-var issueTexts = linkTexts{"report.title", "report.opening", "report.opened", "report.manual"}
-
-// pageTexts words a link to a page, titled by the message id title.
-func pageTexts(title string) linkTexts {
-	return linkTexts{title, "help.page_opening", "help.page_opened", "help.page_manual"}
-}
-
-// Report shows a link, such as an issue draft, after trying to open it in the
+// Link shows a link, such as an issue draft, after trying to open it in the
 // browser. The QR code button shows the full link as QR code; it is enabled
 // while the window has room for it.
-type Report struct {
+type Link struct {
 	url     string
 	texts   linkTexts
 	env     Env
@@ -59,58 +52,46 @@ type Report struct {
 	showQR  bool
 	status  fmt.Stringer
 	buttons *widget.Buttons
-	// self addresses async results to the report, also from button presses.
+	// self addresses async results to the link, also from button presses.
 	self *kit.Ctx
 }
 
-// [Report] implements [kit.Component]
-var _ kit.Component = (*Report)(nil)
+// [Link] implements [kit.Component]
+var _ kit.Component = (*Link)(nil)
 
-// [Report] implements [kit.Container]
-var _ kit.Container = (*Report)(nil)
+// [Link] implements [kit.Container]
+var _ kit.Container = (*Link)(nil)
 
-// [Report] implements [kit.Handler]
-var _ kit.Handler = (*Report)(nil)
+// [Link] implements [kit.Handler]
+var _ kit.Handler = (*Link)(nil)
 
-// [Report] implements [kit.Mounter]
-var _ kit.Mounter = (*Report)(nil)
+// [Link] implements [kit.Mounter]
+var _ kit.Mounter = (*Link)(nil)
 
-// [Report] implements [kit.Titled]
-var _ kit.Titled = (*Report)(nil)
+// [Link] implements [kit.Titled]
+var _ kit.Titled = (*Link)(nil)
 
-// [Report] implements [kit.Fullscreener]
-var _ kit.Fullscreener = (*Report)(nil)
+// [Link] implements [kit.Fullscreener]
+var _ kit.Fullscreener = (*Link)(nil)
 
-func OpenReport(c *kit.Ctx, url string, env Env) kit.LayerID { return c.Open(NewReport(url, env)) }
-
-// Fullscreen fills the window when only then the QR code fits; it follows
-// resizes.
-func (r *Report) Fullscreen(c *kit.Ctx) bool {
-	return r.showQR && !r.fits(c.App().PopupSize(false)) && r.fits(c.App().PopupSize(true))
+// openLink opens a [Link] to url.
+func openLink(c *kit.Ctx, url string, texts linkTexts, env Env) {
+	c.Open(newLink(url, texts, env))
 }
 
-// room reports whether the QR code fits, at least fullscreen.
-func (r *Report) room(c *kit.Ctx) bool { return r.fits(c.App().PopupSize(true)) }
-
-// syncQRButton enables the QR code button while there is room.
-func (r *Report) syncQRButton(c *kit.Ctx) { r.buttons.Items[qrButton].Disabled = !r.room(c) }
-
-// NewReport shows the issue draft at url.
-func NewReport(url string, env Env) *Report { return newLink(url, issueTexts, env) }
-
-// newLink shows url, worded by texts.
-func newLink(url string, texts linkTexts, env Env) *Report {
-	r := &Report{url: url, texts: texts, env: env, status: i18n.Text(texts.opening)}
+// newLink is a [Link] to url, worded by texts.
+func newLink(url string, texts linkTexts, env Env) *Link {
+	r := &Link{url: url, texts: texts, env: env, status: i18n.Text(texts.opening)}
 	r.code, r.hasCode = encode(url)
 	r.buttons = widget.NewButtons(
 		widget.Button{
-			Label: i18n.Text("report.btn_copy"),
-			Keys:  []key.Binding{key.NewBinding(key.WithKeys("c"), key.WithHelp("c", i18n.T("report.copy")))},
+			Label: i18n.Text("link.btn_copy"),
+			Keys:  []key.Binding{key.NewBinding(key.WithKeys("c"), key.WithHelp("c", i18n.T("link.copy")))},
 			Press: r.copy,
 		},
 		widget.Button{
-			Label:    i18n.Text("report.btn_qr"),
-			Keys:     []key.Binding{key.NewBinding(key.WithKeys("q"), key.WithHelp("q", i18n.T("report.btn_qr")))},
+			Label:    i18n.Text("link.btn_qr"),
+			Keys:     []key.Binding{key.NewBinding(key.WithKeys("q"), key.WithHelp("q", i18n.T("link.btn_qr")))},
 			Disabled: true,
 			Press:    func(*kit.Ctx) tea.Cmd { r.showQR = !r.showQR; return nil },
 		},
@@ -130,9 +111,9 @@ func encode(url string) (qr.Code, bool) {
 	return code, err == nil
 }
 
-func (r *Report) Title() string { return i18n.T(r.texts.title) }
+func (r *Link) Title() string { return i18n.T(r.texts.title) }
 
-func (r *Report) Mount(c *kit.Ctx) tea.Cmd {
+func (r *Link) Mount(c *kit.Ctx) tea.Cmd {
 	r.self = c
 	r.syncQRButton(c)
 	if r.env.OpenURL == nil {
@@ -141,34 +122,46 @@ func (r *Report) Mount(c *kit.Ctx) tea.Cmd {
 	return c.Go(func(context.Context) tea.Msg { return opened{r.env.OpenURL(r.url)} })
 }
 
-func (r *Report) copy(*kit.Ctx) tea.Cmd {
+func (r *Link) copy(*kit.Ctx) tea.Cmd {
 	if r.env.Copy == nil || r.self == nil {
 		return nil
 	}
 	return r.self.Go(func(context.Context) tea.Msg { return copied{r.env.Copy(r.url)} })
 }
 
-func (r *Report) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
+func (r *Link) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case opened:
 		r.status = i18n.Text(r.texts.opened)
 		if msg.err != nil {
-			r.status = i18n.Text("report.browser_failed", msg.err)
+			r.status = i18n.Text("link.browser_failed", msg.err)
 		}
 	case copied:
-		r.status = i18n.Text("report.copied")
+		r.status = i18n.Text("link.copied")
 		if msg.err != nil {
-			r.status = i18n.Text("report.copy_failed", msg.err)
+			r.status = i18n.Text("link.copy_failed", msg.err)
 		}
 	}
 	return nil
 }
 
-func (r *Report) Children() []kit.Component   { return []kit.Component{r.buttons} }
-func (r *Report) FocusedChild() kit.Component { return r.buttons }
+func (r *Link) Children() []kit.Component   { return []kit.Component{r.buttons} }
+func (r *Link) FocusedChild() kit.Component { return r.buttons }
 
 // text is the status, the manual hint and the wrapped link for width w.
-func (r *Report) text(c *kit.Ctx, w int) string {
+// Fullscreen fills the window when only then the QR code fits; it follows
+// resizes.
+func (r *Link) Fullscreen(c *kit.Ctx) bool {
+	return r.showQR && !r.fits(c.App().PopupSize(false)) && r.fits(c.App().PopupSize(true))
+}
+
+// room reports whether the QR code fits, at least fullscreen.
+func (r *Link) room(c *kit.Ctx) bool { return r.fits(c.App().PopupSize(true)) }
+
+// syncQRButton enables the QR code button while there is room.
+func (r *Link) syncQRButton(c *kit.Ctx) { r.buttons.Items[qrButton].Disabled = !r.room(c) }
+
+func (r *Link) text(c *kit.Ctx, w int) string {
 	st := c.Theme()
 	para := lipgloss.NewStyle().Width(w)
 	return lipgloss.JoinVertical(lipgloss.Left,
@@ -190,7 +183,7 @@ const (
 
 // arrange picks where the QR code would go in w x h, and the text width:
 // beside the text if wide enough, else below it, else not at all.
-func (r *Report) arrange(w, h int) (arrangement, int) {
+func (r *Link) arrange(w, h int) (arrangement, int) {
 	if r.hasCode {
 		qw, qh := r.code.Cells(qrQuiet)
 		if tw := min(textWidth, w-qw-2); tw >= minTextWidth && max(r.textHeight(tw), qh)+2 <= h {
@@ -203,13 +196,13 @@ func (r *Report) arrange(w, h int) (arrangement, int) {
 	return noCode, min(w, textWidth)
 }
 
-func (r *Report) fits(w, h int) bool {
+func (r *Link) fits(w, h int) bool {
 	arr, _ := r.arrange(w, h)
 	return arr != noCode
 }
 
-// textHeight is the height of [Report.text] at width w.
-func (r *Report) textHeight(w int) int {
+// textHeight is the height of [Link.text] at width w.
+func (r *Link) textHeight(w int) int {
 	if w <= 0 {
 		return 0
 	}
@@ -217,7 +210,7 @@ func (r *Report) textHeight(w int) int {
 	return wrap(r.status.String()) + 1 + wrap(i18n.T(r.texts.manual)) + 1 + (ansi.StringWidth(r.url)+w-1)/w
 }
 
-func (r *Report) Render(c *kit.Ctx, w, h int) string {
+func (r *Link) Render(c *kit.Ctx, w, h int) string {
 	// layout cache: the window size decides whether the button can show the code
 	r.syncQRButton(c)
 	arr, tw := r.arrange(w, h)
@@ -234,7 +227,7 @@ func (r *Report) Render(c *kit.Ctx, w, h int) string {
 	default:
 		body = text
 		if !r.room(c) {
-			body = lipgloss.JoinVertical(lipgloss.Left, text, "", c.Theme().Muted.Width(tw).Render(i18n.T("report.qr_too_small")))
+			body = lipgloss.JoinVertical(lipgloss.Left, text, "", c.Theme().Muted.Width(tw).Render(i18n.T("link.qr_too_small")))
 		}
 	}
 	top := body + "\n"
@@ -254,7 +247,7 @@ func (r *Report) Render(c *kit.Ctx, w, h int) string {
 
 // renderCode draws the code dark on light: in a dark terminal the light
 // modules are drawn in the light text color.
-func (r *Report) renderCode(c *kit.Ctx) string {
+func (r *Link) renderCode(c *kit.Ctx) string {
 	dark := c.App().Dark()
 	style := lipgloss.NewStyle().Foreground(c.Theme().Palette.Text)
 	return style.Render(strings.Join(r.code.Text(qrQuiet, dark), "\n"))
