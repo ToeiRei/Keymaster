@@ -211,6 +211,14 @@ func (c *Client) ListAccountAccess(ctx context.Context, accountId client.Account
 	return client.ResolveAccess(c.accessData(), []client.Account{c.account(accountId)}, time.Now(), false)[accountId], nil
 }
 
+// AccountHostInfo knows nothing about hosts: the fake never logs in to one.
+func (c *Client) AccountHostInfo(ctx context.Context, id client.AccountId) ([]client.HostInfo, error) {
+	if _, ok := c.accounts[id]; !ok {
+		return nil, fmt.Errorf("account with id %v not found", id)
+	}
+	return nil, nil
+}
+
 func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
 	if publicKey, ok := c.publicKeys[id]; ok {
 		publicKey.Comment = comment

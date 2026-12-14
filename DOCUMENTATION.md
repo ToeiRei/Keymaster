@@ -415,7 +415,12 @@ connector settings, `--secret key_line=...` on the CLI):
 | `restricted` | `no-port-forwarding,no-x11-forwarding,no-agent-forwarding,no-pty` | servers that take the options but run no SFTP-only command; **the key can run commands** |
 | `plain` | none | TinySSH, wolfSSH and others that reject options; **the key has the account's full access** |
 
-Pick the strongest one the host accepts. You can change it any time: the next
+Pick the strongest one the host accepts. Keymaster remembers which SSH server
+answered at the last login: account lists mark hosts that do not run OpenSSH
+(the `SERVER` column of `keymaster account list`), and the account's edit page
+and `keymaster account show` list the server, the key type it accepted, its
+`server-sig-algs` and, if the account uses another restriction, the strongest
+one known to work on that server. You can change it any time: the next
 deploy writes the new line, and if Keymaster cannot log in with it, the
 previous `authorized_keys` is restored and the deploy fails, so a wrong choice
 does not lock you out. Account transfer needs `sftp`, because only OpenSSH is

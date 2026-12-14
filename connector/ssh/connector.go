@@ -149,7 +149,7 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	}
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
-	return &cache{c.hashAuthorizedKeys(authorizedKeys), knownHost, seen(addr, client, authKeyType)}, nil
+	return &cache{c.hashAuthorizedKeys(authorizedKeys), knownHost, seen(addr, client, authKeyType).remembering(connectorCache.LastSeen)}, nil
 }
 
 // readOriginal reads the target's authorized_keys before a deploy replaces it,
@@ -276,7 +276,7 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 		progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.drift_detected")}
 	}
 
-	return ok, &cache{remoteHash, knownHost, seen(addr, client, client.AuthKeyType())}, nil
+	return ok, &cache{remoteHash, knownHost, seen(addr, client, client.AuthKeyType()).remembering(connectorCache.LastSeen)}, nil
 }
 
 func (c *Connector) VerifyOffline(ctx context.Context, deployData connector.DeployData) (bool, error) {

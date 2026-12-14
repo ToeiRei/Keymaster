@@ -71,6 +71,13 @@ type Client interface {
 	// with its effective expiry and the rules it comes through.
 	ListAccountAccess(ctx context.Context, accountId AccountId) ([]Access, error)
 
+	// AccountHostInfo describes the account's target as the connector recorded
+	// it at the last login (server software, accepted key types, hints about
+	// the account's settings); nil if nothing is known or the connector records
+	// nothing. It reads stored data only: no host is contacted, nothing is
+	// audited.
+	AccountHostInfo(ctx context.Context, id AccountId) ([]HostInfo, error)
+
 	// SetAccountTags is SetPublicKeyTags for an account. Rules for its tags
 	// apply from then on, so the account may become dirty.
 	SetAccountTags(ctx context.Context, id AccountId, tags []string) error
@@ -253,6 +260,10 @@ type Account struct {
 	IsActive        bool
 	// Tags are sorted.
 	Tags []string
+	// UnusualServer names the target's server software when the last login
+	// showed one the connector is not mainly built for (for SSH: not OpenSSH),
+	// such as "dropbear_2025.89"; empty otherwise. Lists flag such accounts.
+	UnusualServer string
 }
 
 func (a Account) String() string {
@@ -325,6 +336,7 @@ type (
 	UserRequester               = connector.UserRequester
 	SecretField                 = connector.SecretField
 	SecretChoice                = connector.SecretChoice
+	HostInfo                    = connector.HostInfo
 	BootstrapCredentials        = connector.BootstrapCredentials
 )
 

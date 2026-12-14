@@ -5,6 +5,7 @@ package account
 
 import (
 	"cmp"
+	"context"
 	"maps"
 	"slices"
 
@@ -59,6 +60,23 @@ func (s *store) rows() []form.Part {
 		}),
 		tags.Field("tags", &s.meta),
 	}
+}
+
+// hostInfo shows read-only what the connector recorded about the account's
+// target at the last login, nothing if it recorded nothing.
+func (s *store) hostInfo(r record) []form.Part {
+	info, err := s.cl.AccountHostInfo(context.Background(), r.account.Id)
+	if err != nil {
+		return []form.Part{form.NewSeparator(), form.NewLabel(i18n.Text("account.form.host_info_error", err))}
+	}
+	if len(info) == 0 {
+		return nil
+	}
+	parts := []form.Part{form.NewSeparator(), form.NewHeading(i18n.Text("account.form.host_info"))}
+	for _, i := range info {
+		parts = append(parts, form.NewLabel(i18n.Text("account.form.host_info_line", i.Label, i.Value)))
+	}
+	return parts
 }
 
 // pickConnector picks the connector, then edits its secret.

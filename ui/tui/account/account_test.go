@@ -43,6 +43,8 @@ type fake struct {
 	copied      string
 	// secret is what the last UpdateAccount stored
 	secret map[string]string
+	// hostInfo is what AccountHostInfo returns
+	hostInfo []client.HostInfo
 }
 
 func TestListRulesError(t *testing.T) {
@@ -88,6 +90,7 @@ func (f *fake) client() client.Client {
 		ListTags:        func(context.Context) ([]client.Tag, error) { return nil, nil },
 		ListRules:       func(context.Context, bool) ([]client.Rule, error) { return f.rules, nil },
 		ListAccountKeys: func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
+		AccountHostInfo: func(context.Context, client.AccountId) ([]client.HostInfo, error) { return f.hostInfo, nil },
 		UpdateAccount: func(_ context.Context, id client.AccountId, user, host string, port int, description, connector string, secret map[string]string) (client.Account, error) {
 			f.record("update %s@%s:%d %s", user, host, port, connector)
 			f.secret = secret
@@ -191,6 +194,27 @@ func TestEditSavesAccountAndTags(t *testing.T) {
 	s := screen(h)
 	if !strings.Contains(s, "ssh") || strings.Contains(s, "linked") {
 		t.Fatalf("edit form misses the connector or still has a keys field:\n%s", s)
+	}
+	h.Press("ctrl+s")
+	h.Settle()
+	if got := f.calls(); !slices.Equal(got, []string{"update root@alpha:22 ssh", "tags "}) {
+		t.Fatalf("calls %v", got)
+	}
+}
+
+// The edit page shows what the connector knows about the host, read-only; the
+// list flags a server that is not the usual one.
+func TestEditShowsHostInfo(t *testing.T) {
+	f := oneAccount()
+	f.accounts[0].UnusualServer = "dropbear_2025.89"
+	f.hostInfo = []client.HostInfo{{Label: i18n.RawText("SSH server"), Value: i18n.RawText("SSH-2.0-dropbear_2025.89")}}
+	h := start(t, f)
+	if s := screen(h); !strings.Contains(s, "dropbear_2025.89") {
+		t.Fatalf("list does not flag the server:\n%s", s)
+	}
+	h.Press("e")
+	if s := screen(h); !strings.Contains(s, "SSH server: SSH-2.0-dropbear_2025.89") {
+		t.Fatalf("edit page misses the host info:\n%s", s)
 	}
 	h.Press("ctrl+s")
 	h.Settle()

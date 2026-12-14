@@ -184,6 +184,9 @@ func TestOnboarding_KeyTypeFollowsTheServer(t *testing.T) {
 	if got := newCache.(*cache).LastSeen.AuthKeyType; got != ssh.KeyAlgoECDSA256 {
 		t.Fatalf("last seen key type = %s", got)
 	}
+	if got := newCache.(*cache).LastSeen.SigAlgs; got != ssh.KeyAlgoECDSA256+","+ssh.KeyAlgoRSASHA512 {
+		t.Fatalf("server-sig-algs recorded as %q", got)
+	}
 }
 
 func TestChooseKeyType(t *testing.T) {

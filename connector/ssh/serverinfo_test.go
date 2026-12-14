@@ -77,16 +77,19 @@ func TestParseCache_LastSeen(t *testing.T) {
 		lastSeen string
 		want     *lastSeen
 	}{
-		"written before the field existed": {``, nil},
-		"null":                             {`,"last_seen":null`, nil},
-		"wrong type":                       {`,"last_seen":"OpenSSH"`, nil},
-		"bad time":                         {`,"last_seen":{"at":"yesterday","addr":"host.example:22"}`, nil},
-		"no time":                          {`,"last_seen":{"addr":"host.example:22","server_version":"SSH-2.0-OpenSSH_10.6"}`, nil},
-		"no address":                       {`,"last_seen":{"at":"2026-12-13T16:02:11Z","server_version":"SSH-2.0-OpenSSH_10.6"}`, nil},
-		"control character in the address": {`,"last_seen":{"at":"2026-12-13T16:02:11Z","addr":"host\u001b[2J:22"}`, nil},
-		"escape sequence in the version":   {`,"last_seen":{"at":"2026-12-13T16:02:11Z","addr":"host.example:22","server_version":"SSH-2.0-x\u001b[2J"}`, &lastSeen{At: at, Addr: "host.example:22"}},
-		"key type that is none":            {`,"last_seen":{"at":"2026-12-13T16:02:11Z","addr":"host.example:22","auth_key_type":"ssh-ed25519 AAAA\n"}`, &lastSeen{At: at, Addr: "host.example:22"}},
-		"other time zone":                  {`,"last_seen":{"at":"2026-12-13T17:02:11+01:00","addr":"host.example:22"}`, &lastSeen{At: at, Addr: "host.example:22"}},
+		"written before the field existed":   {``, nil},
+		"null":                               {`,"last_seen":null`, nil},
+		"wrong type":                         {`,"last_seen":"OpenSSH"`, nil},
+		"bad time":                           {`,"last_seen":{"at":"yesterday","addr":"host.example:22"}`, nil},
+		"no time":                            {`,"last_seen":{"addr":"host.example:22","server_version":"SSH-2.0-OpenSSH_10.6"}`, nil},
+		"no address":                         {`,"last_seen":{"at":"2026-12-13T16:02:11Z","server_version":"SSH-2.0-OpenSSH_10.6"}`, nil},
+		"control character in the address":   {`,"last_seen":{"at":"2026-12-13T16:02:11Z","addr":"host\u001b[2J:22"}`, nil},
+		"escape sequence in the version":     {`,"last_seen":{"at":"2026-12-13T16:02:11Z","addr":"host.example:22","server_version":"SSH-2.0-x\u001b[2J"}`, &lastSeen{At: at, Addr: "host.example:22"}},
+		"key type that is none":              {`,"last_seen":{"at":"2026-12-13T16:02:11Z","addr":"host.example:22","auth_key_type":"ssh-ed25519 AAAA\n"}`, &lastSeen{At: at, Addr: "host.example:22"}},
+		"other time zone":                    {`,"last_seen":{"at":"2026-12-13T17:02:11+01:00","addr":"host.example:22"}`, &lastSeen{At: at, Addr: "host.example:22"}},
+		"server-sig-algs":                    {`,"last_seen":{"at":"2026-12-13T16:02:11Z","addr":"host.example:22","sig_algs":"ssh-ed25519,rsa-sha2-512"}`, &lastSeen{At: at, Addr: "host.example:22", SigAlgs: "ssh-ed25519,rsa-sha2-512"}},
+		"escape sequence in server-sig-algs": {`,"last_seen":{"at":"2026-12-13T16:02:11Z","addr":"host.example:22","sig_algs":"ssh-ed25519,x\u001b[2J"}`, &lastSeen{At: at, Addr: "host.example:22"}},
+		"empty name in server-sig-algs":      {`,"last_seen":{"at":"2026-12-13T16:02:11Z","addr":"host.example:22","sig_algs":"ssh-ed25519,,rsa-sha2-512"}`, &lastSeen{At: at, Addr: "host.example:22"}},
 	} {
 		parsed, err := c.ParseCache(`{"authorized_keys_hash":"` + hash + `"` + tc.lastSeen + `}`)
 		if err != nil {
@@ -134,6 +137,103 @@ func TestDeployVerify_RecordWhatTheTargetReported(t *testing.T) {
 	}
 }
 
+// Deploy and verify do not ask for server-sig-algs; they keep the list a
+// rotation or onboarding recorded while the same server answers at the same
+// address.
+func TestDeployVerify_KeepTheSigAlgsOfTheSameServer(t *testing.T) {
+	const version = "SSH-2.0-OpenSSH_9.6"
+	for _, tc := range []struct {
+		name, addr, version, want string
+	}{
+		{"same server", "host.example:22", version, "ssh-ed25519,rsa-sha2-512"},
+		{"server upgraded", "host.example:22", "SSH-2.0-OpenSSH_10.0", ""},
+		{"host edited", "other.example:22", version, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, _ := rotationFixture(t)
+			withSeen := *data.Cache.(*cache)
+			withSeen.LastSeen = &lastSeen{At: time.Now().UTC(), Addr: tc.addr, ServerVersion: version, SigAlgs: "ssh-ed25519,rsa-sha2-512"}
+			data.Cache = &withSeen
+			old := stubRotation(t, "", nil)
+			old.serverVersion = tc.version
+			old.authKeyType, _, _ = strings.Cut(data.Secret.(*secret).PublicKey, " ")
+			target := connector.ConnectionData{User: "root", Host: "host.example", Port: 22}
+
+			deployed, err := (&Connector{}).Deploy(context.Background(), data, target, nil, make(chan connector.Progress, 32))
+			if err != nil {
+				t.Fatalf("Deploy: %v", err)
+			}
+			if got := deployed.(*cache).LastSeen.SigAlgs; got != tc.want {
+				t.Errorf("after deploy: server-sig-algs %q, want %q", got, tc.want)
+			}
+			_, verified, err := (&Connector{}).Verify(context.Background(), data, target, nil, make(chan connector.Progress, 32))
+			if err != nil {
+				t.Fatalf("Verify: %v", err)
+			}
+			if got := verified.(*cache).LastSeen.SigAlgs; got != tc.want {
+				t.Errorf("after verify: server-sig-algs %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Lists flag servers other than OpenSSH; the details name what the target
+// reported and suggest the key line known to work there when the account uses
+// another one.
+func TestCache_DescribesTheHost(t *testing.T) {
+	at := time.Date(2026, 12, 13, 16, 2, 11, 0, time.UTC)
+	seenRunning := func(version string) *cache {
+		return &cache{LastSeen: &lastSeen{At: at, Addr: "host.example:22", ServerVersion: version, AuthKeyType: ssh.KeyAlgoED25519, SigAlgs: "ssh-ed25519,rsa-sha2-512"}}
+	}
+	dropbearLine := hardening{profileSFTPServer, "/usr/lib/sftp-server"}
+	for _, tc := range []struct {
+		name    string
+		cache   *cache
+		secret  connector.Secret
+		unusual string
+		hint    string
+	}{
+		{"never seen", &cache{}, &secret{}, "", ""},
+		{"OpenSSH with the default line", seenRunning("SSH-2.0-OpenSSH_10.0p2 Debian-5"), &secret{}, "", ""},
+		{"OpenSSH with a weaker line", seenRunning("SSH-2.0-OpenSSH_10.0p2"), &secret{Hardening: hardening{Profile: profilePlain}}, "", "OpenSSH_10.0p2 is sftp;"},
+		{"Dropbear with the default line", seenRunning("SSH-2.0-dropbear_2025.89"), &secret{}, "dropbear_2025.89", "dropbear_2025.89 is sftp-server /usr/lib/sftp-server;"},
+		{"Dropbear with the known line", seenRunning("SSH-2.0-dropbear_2025.89"), &secret{Hardening: dropbearLine}, "dropbear_2025.89", ""},
+		{"Dropbear with another sftp-server", seenRunning("SSH-2.0-dropbear_2025.89"), &secret{Hardening: hardening{profileSFTPServer, "/usr/libexec/sftp-server"}}, "dropbear_2025.89", "sftp-server /usr/lib/sftp-server;"},
+		{"unknown server", seenRunning("SSH-2.0-AsyncSSH_2.14"), &secret{}, "AsyncSSH_2.14", "does not know"},
+		{"unreadable secret", seenRunning("SSH-2.0-dropbear_2025.89"), nil, "dropbear_2025.89", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.cache.UnusualServer(); got != tc.unusual {
+				t.Errorf("UnusualServer() = %q, want %q", got, tc.unusual)
+			}
+			info := tc.cache.HostInfo(tc.secret)
+			if tc.cache.LastSeen == nil {
+				if info != nil {
+					t.Fatalf("HostInfo() = %v for a host never seen", info)
+				}
+				return
+			}
+			text := map[string]string{}
+			for _, i := range info {
+				text[i.Label.String()] = i.Value.String()
+			}
+			if got := text["Last login"]; got != "2026-12-13 16:02 UTC to host.example:22" {
+				t.Errorf("last login %q", got)
+			}
+			if got := text["SSH server"]; got != tc.cache.LastSeen.ServerVersion {
+				t.Errorf("server %q", got)
+			}
+			if got := text["Signature algorithms offered (server-sig-algs)"]; got != "ssh-ed25519, rsa-sha2-512" {
+				t.Errorf("server-sig-algs %q", got)
+			}
+			hint, hinted := text["Suggestion"]
+			if tc.hint == "" && hinted || tc.hint != "" && !strings.Contains(hint, tc.hint) {
+				t.Errorf("suggestion %q (%v), want one containing %q", hint, hinted, tc.hint)
+			}
+		})
+	}
+}
+
 // The host's own list decides whether a key type is accepted, whatever
 // software it runs and whatever release it reports. A host that does not say
 // is only tried if the user decides so.
@@ -177,8 +277,12 @@ func TestRotateKey_StopsBeforeWritingWhenTheServerRefusesTheType(t *testing.T) {
 					t.Fatalf("RotateKey: %v", err)
 				}
 				keyType, _, _ := strings.Cut(newSecret.(*secret).PublicKey, " ")
-				if got := newCache.(*cache).LastSeen; got == nil || got.AuthKeyType != keyType || got.ServerVersion != tc.serverVersion || got.Addr != "host.example:22" {
+				got := newCache.(*cache).LastSeen
+				if got == nil || got.AuthKeyType != keyType || got.ServerVersion != tc.serverVersion || got.Addr != "host.example:22" {
 					t.Fatalf("last seen = %+v, want the new key type %s and the version", got, keyType)
+				}
+				if want := strings.Join(tc.sigAlgs, ","); got.SigAlgs != want {
+					t.Fatalf("server-sig-algs recorded as %q, want %q", got.SigAlgs, want)
 				}
 				return
 			}

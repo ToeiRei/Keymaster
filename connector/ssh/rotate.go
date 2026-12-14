@@ -61,8 +61,9 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 
 	// A login with a key of the new type has just proven the type; otherwise
 	// ask the target before writing.
+	var algs []string
 	if client.AuthKeyType() != newType.algorithm {
-		if err := refusesKeyType(addr, hostKey, config.ConnectionTimeout, client, newType, userRequester); err != nil {
+		if algs, err = refusesKeyType(addr, hostKey, config.ConnectionTimeout, client, newType, userRequester); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -98,22 +99,29 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	// The check above logged in with the new key, so the target accepts its type.
-	return newSecret, &cache{c.hashAuthorizedKeys(content), knownHost, seen(addr, client, newType.algorithm)}, nil
+	last := seen(addr, client, newType.algorithm)
+	if algs != nil {
+		last.listing(algs)
+	} else {
+		last.remembering(connectorCache.LastSeen)
+	}
+	return newSecret, &cache{c.hashAuthorizedKeys(content), knownHost, last}, nil
 }
 
 // refusesKeyType returns an error if a rotation to key type t must not go
 // ahead. The target's own list of accepted algorithms decides, whatever
 // software it runs and whatever release it reports. A target that does not say
 // is the user's call: the login with the new key will tell, and a failed one
-// puts the previous file back. With no one to ask, the rotation stops.
-func refusesKeyType(addr string, hostKey ssh.PublicKey, timeout time.Duration, client deployerClient, t keyType, userRequester connector.UserRequester) error {
+// puts the previous file back. With no one to ask, the rotation stops. It
+// returns the list the target sent, nil if none.
+func refusesKeyType(addr string, hostKey ssh.PublicKey, timeout time.Duration, client deployerClient, t keyType, userRequester connector.UserRequester) ([]string, error) {
 	// A probe that fails says as little about the target as a missing list.
 	algs, _ := sigAlgsProbe(addr, hostKey, timeout)
 	if settled, accepted := listsKeyType(algs, client.AuthKeyType(), t.algorithm); settled {
 		if accepted {
-			return nil
+			return algs, nil
 		}
-		return i18n.NewError("errors.connector.key_type_not_listed", t.name, strings.Join(algs, ", "))
+		return nil, i18n.NewError("errors.connector.key_type_not_listed", t.name, strings.Join(algs, ", "))
 	}
 	if userRequester != nil {
 		target := addr
@@ -122,10 +130,10 @@ func refusesKeyType(addr string, hostKey ssh.PublicKey, timeout time.Duration, c
 		}
 		question := i18n.Text("connector.ssh.keytype.unknown.question", target, t.name)
 		if userRequester.RequestChoice(question, []fmt.Stringer{i18n.Text("connector.ssh.keytype.unknown.try")}) == 0 {
-			return nil
+			return algs, nil
 		}
 	}
-	return i18n.NewError("errors.connector.key_type_unknown", t.name)
+	return nil, i18n.NewError("errors.connector.key_type_unknown", t.name)
 }
 
 // withRetiringKey adds the previous system key right below the new one, inside

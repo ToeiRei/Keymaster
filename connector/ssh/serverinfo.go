@@ -8,9 +8,13 @@ package ssh
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/toeirei/keymaster/v2/connector"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 // maxServerVersionLen is the longest identification string RFC 4253 section
@@ -39,7 +43,16 @@ type lastSeen struct {
 	// AuthKeyType is the type of the system key that logged in, which the
 	// target therefore accepts. Empty if another credential was used.
 	AuthKeyType string `json:"auth_key_type,omitempty"`
+	// SigAlgs is the server-sig-algs list (RFC 8308) the server sent, comma
+	// separated. Empty if it sent none or Keymaster did not ask; only onboarding
+	// and key rotation ask, and later logins keep the list while the server
+	// reports the same version.
+	SigAlgs string `json:"sig_algs,omitempty"`
 }
+
+// maxSigAlgs bounds the stored server-sig-algs list; real servers send a
+// dozen or two.
+const maxSigAlgs = 64
 
 // UnmarshalJSON never fails: a malformed entry becomes the zero value, which
 // [lastSeen.sanitized] drops.
@@ -64,6 +77,7 @@ func (s *lastSeen) sanitized() *lastSeen {
 		Addr:          s.Addr,
 		ServerVersion: cleanServerVersion(s.ServerVersion),
 		AuthKeyType:   cleanKeyType(s.AuthKeyType),
+		SigAlgs:       cleanSigAlgs(strings.Split(s.SigAlgs, ",")),
 	}
 }
 
@@ -76,6 +90,100 @@ func seen(addr string, client deployerClient, authKeyType string) *lastSeen {
 		ServerVersion: cleanServerVersion(client.ServerVersion()),
 		AuthKeyType:   cleanKeyType(authKeyType),
 	}
+}
+
+// listing records algs, the server-sig-algs list the target just sent.
+func (s *lastSeen) listing(algs []string) *lastSeen {
+	s.SigAlgs = cleanSigAlgs(algs)
+	return s
+}
+
+// remembering keeps the server-sig-algs list of prev, the entry s replaces, if
+// s has none and the same server at the same address sent it.
+func (s *lastSeen) remembering(prev *lastSeen) *lastSeen {
+	if s.SigAlgs == "" && prev != nil && prev.Addr == s.Addr && prev.ServerVersion == s.ServerVersion {
+		s.SigAlgs = prev.SigAlgs
+	}
+	return s
+}
+
+// sigAlgs returns the stored server-sig-algs list, nil if there is none.
+func (s *lastSeen) sigAlgs() []string {
+	if s == nil || s.SigAlgs == "" {
+		return nil
+	}
+	return strings.Split(s.SigAlgs, ",")
+}
+
+// cleanSigAlgs joins the algorithm names in algs that are safe to store and to
+// show, at most [maxSigAlgs] of them. A list with a name that is not is
+// dropped as a whole: half a list would settle questions the server did not
+// answer.
+func cleanSigAlgs(algs []string) string {
+	if len(algs) > maxSigAlgs {
+		return ""
+	}
+	for _, alg := range algs {
+		if alg == "" || cleanKeyType(alg) != alg {
+			return ""
+		}
+	}
+	return strings.Join(algs, ",")
+}
+
+// implements [connector.HostDescriber]
+var _ connector.HostDescriber = (*cache)(nil)
+
+// UnusualServer names the server software if the target is known not to run
+// OpenSSH.
+func (c *cache) UnusualServer() string {
+	if c.LastSeen == nil {
+		return ""
+	}
+	software := serverSoftware(c.LastSeen.ServerVersion)
+	if isOpenSSH(software) {
+		return ""
+	}
+	return software
+}
+
+// HostInfo lists what the target reported at the last login and, if the
+// account's key line differs from what is known to work on that server, the
+// suggestion.
+func (c *cache) HostInfo(s connector.Secret) []connector.HostInfo {
+	last := c.LastSeen
+	if last == nil {
+		return nil
+	}
+	info := func(key string, value fmt.Stringer) connector.HostInfo {
+		return connector.HostInfo{i18n.Text("connector.ssh.info." + key), value}
+	}
+	infos := []connector.HostInfo{info("last_login", i18n.Text("connector.ssh.info.last_login_value", last.At.Format("2006-01-02 15:04 UTC"), last.Addr))}
+	if last.ServerVersion != "" {
+		infos = append(infos, info("server", i18n.RawText(last.ServerVersion)))
+	}
+	if last.AuthKeyType != "" {
+		infos = append(infos, info("key_type", i18n.RawText(last.AuthKeyType)))
+	}
+	if algs := last.sigAlgs(); algs != nil {
+		infos = append(infos, info("sig_algs", i18n.RawText(strings.Join(algs, ", "))))
+	}
+	if account, ok := s.(*secret); ok && account != nil && last.ServerVersion != "" {
+		suggested, known := hardeningFor(last.ServerVersion)
+		switch {
+		case !known:
+			infos = append(infos, info("hint", i18n.Text("connector.ssh.info.hint_unknown")))
+		case suggested.profile() != account.Hardening.profile() || suggested.SFTPServerPath != account.Hardening.SFTPServerPath:
+			infos = append(infos, info("hint", i18n.Text("connector.ssh.info.hint_profile", serverSoftware(last.ServerVersion), suggested.describe())))
+		}
+	}
+	return infos
+}
+
+// isOpenSSH tells whether software, as [serverSoftware] returns it, is
+// OpenSSH. An unknown server counts as OpenSSH, the one Keymaster expects.
+func isOpenSSH(software string) bool {
+	return software == "" || strings.HasPrefix(software, "OpenSSH")
 }
 
 // cleanServerVersion returns the identification string a server sent if it is

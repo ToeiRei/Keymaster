@@ -170,6 +170,10 @@ func (c calls) ListConnectorKeys() ([]string, error) {
 	return c.km.c.ListConnectorKeys(c.km.ctx)
 }
 
+func (c calls) AccountHostInfo(id client.AccountId) ([]client.HostInfo, error) {
+	return c.km.c.AccountHostInfo(c.km.ctx, id)
+}
+
 func (c calls) ConnectorSecretFields(connectorKey string) ([]client.SecretField, error) {
 	return c.km.c.ConnectorSecretFields(connectorKey)
 }

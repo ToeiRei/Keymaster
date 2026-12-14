@@ -51,6 +51,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Onboarding gives a new account a key type the host names in its
   `server-sig-algs` list, so hosts that refuse Ed25519 can be onboarded.
   Post-quantum keys are only picked when the host names them.
+- **What runs on the host:** the account's edit page and `account show` list
+  the SSH server, the key type it accepted and its `server-sig-algs` as of the
+  last login, and suggest the key restriction known to work on that server.
+  Account lists mark hosts that do not run OpenSSH (`SERVER` column on the
+  CLI).
 - **Action menu** for accounts and public keys: `m` opens a numbered list
   of what fits the selection; a digit picks an entry. Several accounts can be
   checked to deploy, verify, activate or deactivate them together, or to

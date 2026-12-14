@@ -56,7 +56,7 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 	return crud.New(i18n.Text("account.entity_singular"), i18n.Text("account.entity_plural"),
 		func(r record) client.AccountId { return r.account.Id }, s.list).
 		Columns(columns(&s.meta)...).
-		Update(crud.UpdateForm(s.rows, toUpdate, s.update)).
+		Update(crud.UpdateForm(s.rows, toUpdate, s.update).Info(s.hostInfo)).
 		Search().
 		Filters(
 			crud.FlagFilter(i18n.Text("account.col_dirty"), func(r record) bool { return r.dirty }),
@@ -168,6 +168,8 @@ func columns(meta *tags.Meta) []widget.Column[record] {
 		{i18n.Text("account.col_port"), layout.Fit(), func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port }), nil},
 		widget.TextColumn(i18n.Text("account.col_description"), widget.AutoWidth(), func(r record) string { return r.account.Description }),
 		widget.TextColumn(i18n.Text("account.col_connector"), layout.Fit().Shrink(), func(r record) string { return r.account.Connector }),
+		// only servers other than the usual one: OpenSSH hosts stay blank
+		widget.TextColumn(i18n.Text("account.col_server"), layout.Fit().Shrink(), func(r record) string { return r.account.UnusualServer }),
 		tags.Column(meta, func(r record) []string { return r.account.Tags }),
 		flag("account.col_active", func(r record) bool { return r.account.IsActive }),
 		flag("account.col_dirty", func(r record) bool { return r.dirty }),

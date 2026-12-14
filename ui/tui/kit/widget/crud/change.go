@@ -85,6 +85,7 @@ type Update[R, U any, ID comparable] struct {
 	rows     func() []form.Part
 	toUpdate func(R) U
 	update   func(context.Context, ID, U) (R, error)
+	info     func(R) []form.Part
 }
 
 // [Update] implements [Updater]
@@ -95,11 +96,22 @@ var _ Updater[any, int] = (*Update[any, any, int])(nil)
 func UpdateForm[R, U any, ID comparable](
 	rows func() []form.Part, toUpdate func(R) U, update func(ctx context.Context, id ID, data U) (R, error),
 ) *Update[R, U, ID] {
-	return &Update[R, U, ID]{rows, toUpdate, update}
+	return &Update[R, U, ID]{rows, toUpdate, update, nil}
+}
+
+// Info adds read-only parts about the record below the form rows, built when
+// the page opens, e.g. facts the record does not let the user edit.
+func (up *Update[R, U, ID]) Info(fn func(R) []form.Part) *Update[R, U, ID] {
+	up.info = fn
+	return up
 }
 
 func (up *Update[R, U, ID]) open(c *kit.Ctx, h host[R], r R, id ID) tea.Cmd {
-	f := form.New[U](formParts(up.rows(), i18n.Text("crud.btn_save"), keys.Save())...).SetInitial(up.toUpdate(r))
+	rows := up.rows()
+	if up.info != nil {
+		rows = append(rows, up.info(r)...)
+	}
+	f := form.New[U](formParts(rows, i18n.Text("crud.btn_save"), keys.Save())...).SetInitial(up.toUpdate(r))
 	save := func(ctx context.Context, data U) (R, error) { return up.update(ctx, id, data) }
 	return push(c, h, f, save, nil, "crud.updating", "crud.error_updating")
 }

@@ -456,7 +456,48 @@ func modelToClientAccount(accountModel db.AccountModel) (client.Account, error) 
 		Connector:       accountModel.Connector,
 		ConnectorSecret: secret,
 		IsActive:        accountModel.IsActive,
+		UnusualServer:   unusualServer(conn, accountModel.ConnectorCache),
 	}, nil
+}
+
+// hostDescriber returns the account's parsed cache if its connector describes
+// targets. A cache that does not parse describes nothing: what it says is
+// advice, and deploy reports the cache's problem where it matters.
+func hostDescriber(con connector.Connector, rawCache string) (connector.HostDescriber, bool) {
+	parsed, err := con.ParseCache(rawCache)
+	if err != nil {
+		return nil, false
+	}
+	describer, ok := parsed.(connector.HostDescriber)
+	return describer, ok
+}
+
+// unusualServer is [client.Account.UnusualServer] for a stored cache.
+func unusualServer(con connector.Connector, rawCache string) string {
+	if describer, ok := hostDescriber(con, rawCache); ok {
+		return describer.UnusualServer()
+	}
+	return ""
+}
+
+func (c *Client) AccountHostInfo(ctx context.Context, id client.AccountId) ([]client.HostInfo, error) {
+	account, err := c.GetAccount(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	con, err := connector.Resolve(account.Connector)
+	if err != nil {
+		return nil, err
+	}
+	rawCache, err := c.accountConnectorCache(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	describer, ok := hostDescriber(con, rawCache)
+	if !ok {
+		return nil, nil
+	}
+	return describer.HostInfo(account.ConnectorSecret), nil
 }
 
 // serializeSecret turns the per-field values a UI collected into the JSON the

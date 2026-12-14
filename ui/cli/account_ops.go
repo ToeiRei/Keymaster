@@ -71,10 +71,10 @@ func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFil
 	}
 
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "ID\tUSERNAME\tHOSTNAME\tPORT\tDESCRIPTION\tCONNECTOR\tSTATUS\tTAGS")
+	_, _ = fmt.Fprintln(w, "ID\tUSERNAME\tHOSTNAME\tPORT\tDESCRIPTION\tCONNECTOR\tSTATUS\tTAGS\tSERVER")
 	for _, acc := range shown {
-		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n",
-			acc.Id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, statusName(acc.IsActive), formatTags(acc.Tags))
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n",
+			acc.Id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, statusName(acc.IsActive), formatTags(acc.Tags), acc.UnusualServer)
 	}
 	return w.Flush()
 }
@@ -122,6 +122,10 @@ func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier
 	_, _ = fmt.Fprintf(out, "Serial:       %d\n", acc.Serial)
 	_, _ = fmt.Fprintf(out, "Tags:         %s\n", formatTags(acc.Tags))
 
+	if err := showHostInfo(ctx, c, out, acc.Id); err != nil {
+		return err
+	}
+
 	access, err := c.ListAccountAccess(ctx, acc.Id)
 	if err != nil || len(access) == 0 {
 		return err
@@ -133,6 +137,20 @@ func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier
 		key := a.PublicKey
 		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", key.Id, key.Algorithm, key.Comment, key.Description,
 			yesNo(a.AllAccounts), formatExpiry(a.ExpiresAt, "2006-01-02"), accessVia(a.Via))
+	}
+	return w.Flush()
+}
+
+// showHostInfo prints what the account's connector recorded about the target.
+func showHostInfo(ctx context.Context, c client.Client, out io.Writer, id client.AccountId) error {
+	info, err := c.AccountHostInfo(ctx, id)
+	if err != nil || len(info) == 0 {
+		return err
+	}
+	_, _ = fmt.Fprintln(out, "\nHost:")
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	for _, i := range info {
+		_, _ = fmt.Fprintf(w, "%s:\t%s\n", i.Label, i.Value)
 	}
 	return w.Flush()
 }

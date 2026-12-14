@@ -88,7 +88,7 @@ bigger building blocks.
 - **crud** (`kit/widget/crud`): `crud.New(singular, plural, id, list)` is a
   read-only list page to push on a router; chain methods add the rest:
   `Columns`, `Create(crud.CreateForm(rows, create).Preset(..).Duplicate(..).Confirm(..))`,
-  `Update(crud.UpdateForm(rows, toUpdate, update))`, `Delete`, `DeleteMany`,
+  `Update(crud.UpdateForm(rows, toUpdate, update).Info(..))`, `Delete`, `DeleteMany`,
   `Multi` (checkboxes), `Open` (enter on a record, e.g. details), `Actions`, `Menu`,
   `Search`, `Filters`, `Groupings`, `HideableColumns`, `ReloadAfterChange`.
   Create and edit pages are pushed on the same router, save in a progress

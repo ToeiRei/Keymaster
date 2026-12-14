@@ -75,6 +75,15 @@ func (h hardening) line(publicKey, comment string) string {
 	return publicKey + " " + comment
 }
 
+// describe names the profile as the account form sets it, with the path for
+// [profileSFTPServer].
+func (h hardening) describe() string {
+	if h.profile() == profileSFTPServer {
+		return h.profile() + " " + h.SFTPServerPath
+	}
+	return h.profile()
+}
+
 // canExpire tells whether the profile's servers are known to honour the
 // expiry-time option, which a temporary key relies on.
 func (h hardening) canExpire() bool { return h.profile() == profileSFTP }
