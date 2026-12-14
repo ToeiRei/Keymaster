@@ -58,7 +58,7 @@ An agentless SSH key manager that just does the job.
 ▌Dashboard     System Status
  Public Keys
  Accounts      Managed Accounts: 33/33 (active/total)
- Verify        Public Keys:      15 (4 global)
+ Verify        Public Keys:      15 (4 for all accounts)
  Deploy
  Audit Log     Deployment Status
  Settings

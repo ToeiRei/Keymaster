@@ -184,20 +184,20 @@ has at most 64 characters; Keymaster lowercases what you type. A `:` has no
 special meaning; `os:debian` is a convention you may follow, and the TUI can
 group lists by the part before it.
 
-`sh
+```sh
 keymaster key tag 3 mine nitrokey
 keymaster account tag web1.example.com os:debian site:berlin
 keymaster account untag web1.example.com site:berlin
 keymaster key list --tag mine
 keymaster account list --tag os:debian --tag site:berlin   # both tags
-`
+```
 
 `key add` and `account create` take `--tag` too.
 
 A **rule** gives keys to accounts while it lasts: one key or every key with a
 tag, to one account, every account with a tag, or all accounts.
 
-`sh
+```sh
 # The ansible key on every Debian host
 keymaster rule add --key 7 --account-tag os:debian
 
@@ -208,7 +208,7 @@ keymaster rule add --key-tag mine --account web1.example.com --expires 2027-01-0
 keymaster rule list            # --expired includes expired rules
 keymaster rule set-expiry 2 2027-06-30
 keymaster rule delete 2
-`
+```
 
 Rules are live: a host tagged `os:debian` later gets the ansible key on its
 next deployment, and untagging it takes the key away. Such changes mark the
@@ -221,9 +221,9 @@ A key reaches an account through every link and rule that applies; it stays as
 long as the longest of them, but never past the key's own expiry. To see what
 reaches an account and why:
 
-`sh
+```sh
 keymaster account show web1.example.com
-`
+```
 
 lists each key with its expiry and where it comes from (`link` or `rule N`).
 In the TUI, **Accounts** → `m` → **Effective keys** shows the same.
@@ -231,13 +231,13 @@ In the TUI, **Accounts** → `m` → **Effective keys** shows the same.
 Tags can carry a color and a description, both optional: a hint for whoever
 works with the tag later.
 
-`sh
+```sh
 keymaster tag list
 keymaster tag show os:debian          # its keys, accounts and rules
 keymaster tag set os:debian --color blue --description "bookworm and later"
 keymaster tag set os:debian --color auto   # back to the calculated color
 keymaster tag rename debian os:debian      # merges if os:debian exists
-`
+```
 
 Every tag has a color calculated from its name, the same everywhere. A chosen
 color is one of `gray`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`,

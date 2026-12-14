@@ -34,9 +34,10 @@ methods, or prevent access through other accounts or services.
 
 ## How do keys relate to accounts?
 
-You can assign a public key to specific accounts, or mark it as global. A
-non-expired global key applies to every account. This determines which accounts
-receive the key when changes are deployed; the SSH server still decides whether
+You can assign a public key to specific accounts, or give keys to many accounts
+at once with rules: a key or all keys with a tag, to every account with a tag or
+to all accounts. This determines which accounts receive the key when changes
+are deployed; the SSH server still decides whether
 to allow authentication. A key does not identify a person on its own; your
 organization is responsible for tracking who controls it.
 
