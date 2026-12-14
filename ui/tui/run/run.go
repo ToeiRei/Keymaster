@@ -80,6 +80,8 @@ type Run struct {
 	table     *widget.Table[target]
 	running   *widget.Buttons
 	closing   *widget.Buttons
+	// onButtons has the focus on the buttons instead of the table
+	onButtons bool
 }
 
 // [Run] implements [kit.Component]
@@ -143,7 +145,7 @@ func Open(c *kit.Ctx, title fmt.Stringer, op Operation, accounts []client.Accoun
 		run.group = r.group
 		run.table.Groups(func(t target) []widget.GroupKey { return []widget.GroupKey{t.group} })
 		run.table.SetItems(targets)
-		// on the first target, not its group: enter then closes a finished run
+		// on the first target, not its group: enter then shows its error
 		run.table.SetCursor(0)
 	}
 	return kit.OpenFor(c, run, onDone)
@@ -227,7 +229,7 @@ func newRun(title fmt.Stringer, op Operation, targets []target) *Run {
 	r.table = widget.NewTable(
 		widget.Column[target]{i18n.Text("run.col_account"), min(nameW, runWidth/2) + 1, func(t target) string { return t.name }, nil},
 		widget.Column[target]{i18n.Text("run.col_status"), 0, r.status, nil},
-	).ID(func(t target) string { return fmt.Sprint(t.id) }).OnActivate(r.details)
+	).ID(func(t target) string { return fmt.Sprint(t.id) }).OnActivate(r.details).ActivateKey(keys.Details())
 	r.table.SetItems(targets)
 	r.running = widget.NewButtons(widget.Button{
 		Label: i18n.Text("crud.btn_cancel"),
@@ -334,6 +336,8 @@ func (r *Run) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 	case finished:
 		r.done, r.err = true, msg.err
 		r.cancel()
+		// with nothing to look into, enter closes
+		r.onButtons = r.err == nil && r.failed() == 0
 		if r.single {
 			c.Resolve(r.result())
 		}
@@ -377,29 +381,32 @@ func (r *Run) buttons() *widget.Buttons {
 	return r.running
 }
 
-func (r *Run) Children() []kit.Component   { return []kit.Component{r.table, r.buttons()} }
-func (r *Run) FocusedChild() kit.Component { return r.table }
+func (r *Run) Children() []kit.Component { return []kit.Component{r.table, r.buttons()} }
 
-// Bindings cancel the run, and close the popup once it ended; the table
-// keeps the arrows and enter.
-func (r *Run) Bindings(*kit.Ctx) []kit.Binding {
-	if !r.done {
-		return []kit.Binding{{Key: keys.Cancel(), Do: func(*kit.Ctx) tea.Cmd { r.stop(); return nil }}}
+func (r *Run) FocusedChild() kit.Component {
+	if r.onButtons {
+		return r.buttons()
 	}
-	return []kit.Binding{{Key: keys.Close(), Do: func(c *kit.Ctx) tea.Cmd { c.Resolve(r.result()); return nil }, ClickOutside: true}}
+	return r.table
 }
 
-// details shows the full error of a failed target; enter elsewhere closes
-// a finished run.
+// Bindings switch between table and buttons, cancel the run, and close the
+// popup once it ended; the table keeps the arrows and enter.
+func (r *Run) Bindings(*kit.Ctx) []kit.Binding {
+	toggle := func(*kit.Ctx) tea.Cmd { r.onButtons = !r.onButtons; return nil }
+	bs := []kit.Binding{{Key: keys.Next(), Do: toggle}, {Key: keys.Prev(), Do: toggle}}
+	if !r.done {
+		return append(bs, kit.Binding{Key: keys.Cancel(), Do: func(*kit.Ctx) tea.Cmd { r.stop(); return nil }})
+	}
+	return append(bs, kit.Binding{Key: keys.Close(), Do: func(c *kit.Ctx) tea.Cmd { c.Resolve(r.result()); return nil }, ClickOutside: true})
+}
+
+// details shows the full error of a failed target.
 func (r *Run) details(c *kit.Ctx, ts []target) tea.Cmd {
 	if len(ts) == 1 {
 		if p := r.last.Accounts[ts[0].id]; p != nil && p.Err != nil {
 			message.Open(c, message.Error, i18n.RawText(ts[0].name+": "+p.Err.Error()), nil)
-			return nil
 		}
-	}
-	if r.done {
-		c.Resolve(r.result())
 	}
 	return nil
 }

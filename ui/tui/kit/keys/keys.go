@@ -53,6 +53,7 @@ func GotoBottom() key.Binding   { return bind("G/end", "keys.goto_end", "end", "
 
 func Submit() key.Binding      { return bind("enter", "keys.submit", "enter") }
 func Select() key.Binding      { return bind("enter", "keys.select", "enter") }
+func Details() key.Binding     { return bind("enter", "keys.details", "enter") }
 func Toggle() key.Binding      { return bind("space", "keys.toggle", "space") }
 func ToggleEnter() key.Binding { return bind("space", "keys.toggle", "space", "enter") }
 func SelectAll() key.Binding   { return bind("ctrl+a", "keys.select_all", "ctrl+a") }
