@@ -147,17 +147,23 @@ func sanitizeAuditReferrer(referrer string) string {
 
 // Execute runs the CLI entrypoint. The cmd/keymaster main package should
 // call this function and handle process exit.
-func Execute() (err error) {
+func Execute() error {
 	// slog.SetDefault also redirects the standard log package into the new
 	// handler, and restoring the previous slog logger does not undo that;
 	// restore the standard logger's own output and flags as well.
 	previous, previousOutput, previousFlags := slog.Default(), stdlog.Writer(), stdlog.Flags()
-	session := &loggingSession{}
 	defer func() {
 		slog.SetDefault(previous)
 		stdlog.SetOutput(previousOutput)
 		stdlog.SetFlags(previousFlags)
-		err = errors.Join(err, session.close())
+	}()
+	session := &loggingSession{}
+	closed := false
+	defer func() {
+		if !closed {
+			// the command panicked
+			_ = session.close()
+		}
 	}()
 	// a signal cancels the command, so it returns and closes its client; a
 	// second one kills at once
@@ -165,14 +171,15 @@ func Execute() (err error) {
 	defer stop()
 	context.AfterFunc(ctx, stop)
 	ctx = context.WithValue(ctx, loggingContextKey{}, session)
-	err = NewRootCmd().ExecuteContext(ctx)
+	err := NewRootCmd().ExecuteContext(ctx)
 	// without a log file (or before logging started, on a flag mistake) slog
 	// would print to the terminal, which shows the error already
 	if err != nil && session.file != nil {
 		slog.ErrorContext(logging.FileOnly(ctx), "command failed",
 			"error", errorText(err, appConfig.Database.Dsn), "error_category", errcat.Of(err))
 	}
-	return err
+	closed = true
+	return errors.Join(err, session.close())
 }
 
 func applyDefaultFlags(cmd *cobra.Command) {
@@ -225,16 +232,18 @@ system key per account and uses it as a foothold to rewrite and
 version-control access. A database becomes the source of truth.
 
 Running without a subcommand will launch the interactive TUI.`,
-		RunE: func(cmd *cobra.Command, args []string) (err error) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
 			client, err := newClient(appConfig)
 			if err != nil {
 				return fmt.Errorf("initialize TUI client: %w", err)
 			}
+			closed := false
 			defer func() {
-				if closeErr := closeClient(cmd, client); closeErr != nil {
-					err = errors.Join(err, fmt.Errorf("close TUI client: %w", closeErr))
+				if !closed {
+					// the TUI panicked
+					_ = closeClient(cmd, client)
 				}
 			}()
 			test, _ := cmd.Flags().GetBool("test")
@@ -259,9 +268,14 @@ Running without a subcommand will launch the interactive TUI.`,
 			migrate := func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
 				return migrateTo(ctx, client, dbType, dsn, opts)
 			}
-			return runTUI(cmd.Context(), sessionFromContext(cmd.Context()), func() error {
+			err = runTUI(cmd.Context(), sessionFromContext(cmd.Context()), func() error {
 				return tui.Run(cmd.Context(), tui.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs, migrate})
 			})
+			closed = true
+			if closeErr := closeClient(cmd, client); closeErr != nil {
+				err = errors.Join(err, fmt.Errorf("close TUI client: %w", closeErr))
+			}
+			return err
 		},
 	}
 
