@@ -93,15 +93,19 @@ func (c *Client) inTx(tx bun.Tx) *Client {
 }
 
 // readInTx runs fn on a consistent snapshot of the database: one
-// transaction, repeatable read where read committed is the default (PG). In a
-// transaction already, fn runs in that one.
+// transaction, repeatable read where read committed is the default (PG), and
+// read-only on SQLite, so it does not wait for the write lock; fn must not
+// write, nothing enforces it. In a transaction already, fn runs in that one.
 func (c *Client) readInTx(ctx context.Context, fn func(ctx context.Context, c *Client) error) error {
 	if _, ok := c.bun.(bun.Tx); ok {
 		return fn(ctx, c)
 	}
 	var opts *sql.TxOptions
-	if c.bun.Dialect().Name() == dialect.PG {
+	switch c.bun.Dialect().Name() {
+	case dialect.PG:
 		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead}
+	case dialect.SQLite:
+		opts = &sql.TxOptions{ReadOnly: true}
 	}
 	return db.TxErr(c.lock, c.bun.RunInTx(ctx, opts, func(ctx context.Context, tx bun.Tx) error {
 		return fn(ctx, c.inTx(tx))

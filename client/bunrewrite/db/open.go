@@ -40,21 +40,8 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 	}
 	slog.Info("database initialization started", "backend", driver)
 
-	if driver == "sqlite" && strings.Contains(dsn, ":memory:") {
-		// no-op: in-memory databases don't benefit from busy_timeout/WAL and
-		// are handled by the pool-pinning branch below.
-	} else if driver == "sqlite" && !strings.Contains(dsn, "_pragma=busy_timeout") {
-		// Without a busy_timeout, a writer that finds the database locked by
-		// another connection fails immediately with "database is locked"
-		// instead of waiting, exactly what happens when deploy/verify run
-		// several accounts concurrently (see runAccounts). WAL mode also lets
-		// readers proceed without blocking on a writer. Both are applied by
-		// the modernc.org/sqlite driver per-connection via _pragma params.
-		sep := "?"
-		if strings.Contains(dsn, "?") {
-			sep = "&"
-		}
-		dsn += sep + "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	if driver == "sqlite" {
+		dsn = sqliteDSN(dsn)
 	}
 
 	conn, err := sql.Open(driver, dsn)
@@ -92,6 +79,38 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 
 	slog.Info("database initialized", "backend", driver)
 	return bunDB, hook.lock, closeDB, nil
+}
+
+// sqliteDSN adds what a file database needs to dsn, unless dsn sets it.
+// In-memory databases don't benefit and are pinned to one connection below.
+func sqliteDSN(dsn string) string {
+	if strings.Contains(dsn, ":memory:") {
+		return dsn
+	}
+	var params []string
+	if !strings.Contains(dsn, "_pragma=busy_timeout") {
+		// Without a busy_timeout, a writer that finds the database locked by
+		// another connection fails immediately with "database is locked"
+		// instead of waiting, exactly what happens when deploy/verify run
+		// several accounts concurrently (see runAccounts). WAL mode also lets
+		// readers proceed without blocking on a writer. Both are applied by
+		// the modernc.org/sqlite driver per-connection via _pragma params.
+		params = append(params, "_pragma=busy_timeout(5000)", "_pragma=journal_mode(WAL)")
+	}
+	if !strings.Contains(dsn, "_txlock=") {
+		// a deferred transaction that reads first fails at once when another
+		// connection commits before its first write; an immediate one takes
+		// the write lock up front and waits under busy_timeout
+		params = append(params, "_txlock=immediate")
+	}
+	if len(params) == 0 {
+		return dsn
+	}
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	return dsn + sep + strings.Join(params, "&")
 }
 
 // resolveDriver maps a configured database type to its database/sql driver name
