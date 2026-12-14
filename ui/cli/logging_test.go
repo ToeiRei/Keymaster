@@ -20,7 +20,6 @@ import (
 	"github.com/spf13/viper"
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/internal/logging"
-	"gopkg.in/yaml.v3"
 )
 
 func TestStartupFileLevelAndRedaction(t *testing.T) {
@@ -135,50 +134,78 @@ func TestTUIClientInitializationReturnsError(t *testing.T) {
 	}
 }
 
-func TestStartupPersistsLoggingDefaults(t *testing.T) {
-	for _, existing := range []bool{false, true} {
-		t.Run(fmt.Sprintf("existing=%t", existing), func(t *testing.T) {
-			dir := t.TempDir()
-			t.Setenv("XDG_CONFIG_HOME", dir)
-			if existing {
-				t.Setenv("KEYMASTER_LOGGING_LEVEL", "debug")
-			}
-			viper.Reset()
-			t.Cleanup(viper.Reset)
-			path, err := config.GetConfigPath(false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if existing {
-				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(path, []byte("language: en\nlogging:\n  path: ''\n"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := setupServices(NewRootCmd()); err != nil {
-				t.Fatal(err)
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var saved config.Config
-			if err := yaml.Unmarshal(data, &saved); err != nil {
-				t.Fatal(err)
-			}
-			wantPath := filepath.Join(filepath.Dir(path), "keymaster.log")
-			if existing {
-				wantPath = ""
-				if appConfig.Logging.Level != "debug" {
-					t.Fatalf("environment level = %q, want debug", appConfig.Logging.Level)
-				}
-			}
-			if saved.Logging.Path != wantPath || saved.Logging.Level != "info" || saved.Logging.RetentionDays != 7 {
-				t.Fatalf("saved logging settings = %+v", saved.Logging)
-			}
-		})
+// setupConfig writes content (unless empty) as the user config in a fresh
+// XDG_CONFIG_HOME, runs setupServices and returns the config path.
+func setupConfig(t *testing.T, content string) string {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	path, err := config.GetConfigPath(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if content != "" {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := setupServices(NewRootCmd()); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestFirstRunLeavesTheLogPathOut(t *testing.T) {
+	path := setupConfig(t, "")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "path:") || !strings.Contains(string(data), "level: info") {
+		t.Fatalf("written config:\n%s", data)
+	}
+	if got, want := logPath(appConfig.Logging), filepath.Join(filepath.Dir(path), "keymaster.log"); got != want {
+		t.Fatalf("log path = %q, want the default %q", got, want)
+	}
+}
+
+func TestStartupDoesNotRewriteTheConfig(t *testing.T) {
+	// hand-written: odd indentation, a comment, no level or retention
+	content := "language:   en\n# keep the file off\nlogging:\n    path: ''\n"
+	path := setupConfig(t, content)
+	if data, err := os.ReadFile(path); err != nil || string(data) != content {
+		t.Fatalf("config changed: %q, err = %v", data, err)
+	}
+	if got := logPath(appConfig.Logging); got != "" {
+		t.Fatalf("log path = %q, want none", got)
+	}
+}
+
+func TestSaveKeepsADisabledLogFile(t *testing.T) {
+	path := setupConfig(t, "language: en\nlogging:\n  path: ''\n")
+	if err := config.Save(); err != nil {
+		t.Fatal(err)
+	}
+	viper.Reset()
+	if err := setupServices(NewRootCmd()); err != nil {
+		t.Fatal(err)
+	}
+	if got := logPath(appConfig.Logging); got != "" {
+		data, _ := os.ReadFile(path)
+		t.Fatalf("log path after save = %q, config:\n%s", got, data)
+	}
+}
+
+func TestLogPathFromTheEnvironment(t *testing.T) {
+	want := filepath.Join(t.TempDir(), "env.log")
+	t.Setenv("KEYMASTER_LOGGING_PATH", want)
+	setupConfig(t, "language: en\n")
+	if got := logPath(appConfig.Logging); got != want {
+		t.Fatalf("log path = %q, want %q", got, want)
 	}
 }
 

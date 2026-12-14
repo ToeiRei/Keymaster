@@ -28,11 +28,17 @@ type Config struct {
 	Theme                string         `mapstructure:"theme" yaml:"theme,omitempty"`
 	DashboardAuditFilter string         `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 }
+// ConfigLogging is the logging section of the configuration.
 type ConfigLogging struct {
-	Path          string `mapstructure:"path" yaml:"path"`
-	Level         string `mapstructure:"level" yaml:"level"`
-	RetentionDays int    `mapstructure:"retention_days" yaml:"retention_days"`
+	// Path is the log file: nil for the default location, which the
+	// frontend resolves and which is never written to the file, so it can
+	// change and does not travel with a roaming profile; "" for no file.
+	Path          *string `mapstructure:"path" yaml:"path,omitempty"`
+	Level         string  `mapstructure:"level" yaml:"level"`
+	RetentionDays int     `mapstructure:"retention_days" yaml:"retention_days"`
 }
+
+// ConfigDatabase is the database section of the configuration.
 type ConfigDatabase struct {
 	Type string `mapstructure:"type"`
 	Dsn  string `mapstructure:"dsn"`
@@ -121,7 +127,7 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 			viper.SetConfigFile(p)
 			if rerr := viper.ReadInConfig(); rerr != nil {
 				// If parsing failed, surface diagnostic information
-				slog.Error("failed reading config", "error_category", errcat.Of(rerr))
+				slog.Error("failed reading config", "path", p, "error", rerr.Error(), "error_category", errcat.Of(rerr))
 				// dump candidate info
 				slog.Info("candidate config", "size", fi.Size())
 				return c, rerr

@@ -60,7 +60,6 @@ func setupServices(cmd *cobra.Command) error {
 	defauls := map[string]any{
 		"database.type":          "sqlite",
 		"database.dsn":           "./keymaster.db",
-		"logging.path":           defaultLogPath(),
 		"logging.level":          defaultLogLevel,
 		"logging.retention_days": defaultLogRetentionDays,
 		"language":               "en",
@@ -82,7 +81,8 @@ func setupServices(cmd *cobra.Command) error {
 		// user-friendly message pointing users at the `debug` command, but
 		// continue running on defaults so the app is still usable.
 		if strings.Contains(err.Error(), "control characters are not allowed") {
-			slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it", "error_category", errcat.Of(err))
+			slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it",
+				"path", viper.ConfigFileUsed(), "error", err.Error(), "error_category", errcat.Of(err))
 		} else {
 			return fmt.Errorf("error loading config: %w", err)
 		}
@@ -117,12 +117,11 @@ func setupServices(cmd *cobra.Command) error {
 		return fmt.Errorf("invalid dashboard_audit_filter %q", appConfig.DashboardAuditFilter)
 	}
 
-	if err := config.EnsureUserLoggingDefaults(viper.ConfigFileUsed(), config.ConfigLogging{
-		Path:          defauls["logging.path"].(string),
-		Level:         defauls["logging.level"].(string),
-		RetentionDays: defauls["logging.retention_days"].(int),
-	}); err != nil {
-		slog.Error("could not update user config logging defaults", "error_category", errcat.Of(err))
+	// logging.path has no default, so a saved config leaves it out; the
+	// environment can still set it, which the config struct does not see
+	if viper.IsSet("logging.path") {
+		path := viper.GetString("logging.path")
+		appConfig.Logging.Path = &path
 	}
 
 	// Initialize i18n
@@ -290,7 +289,7 @@ Running without a subcommand will launch the interactive TUI.`,
 			return err
 		}
 		if session != nil {
-			if err := session.configure(verbose, appConfig.Logging.Path, appConfig.Logging.Level, appConfig.Logging.RetentionDays); err != nil {
+			if err := session.configure(verbose, logPath(appConfig.Logging), appConfig.Logging.Level, appConfig.Logging.RetentionDays); err != nil {
 				return fmt.Errorf("configure logging: %w", err)
 			}
 			slog.Info("command started", "command", c.CommandPath())

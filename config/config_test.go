@@ -12,7 +12,6 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	cfg "github.com/toeirei/keymaster/v2/config"
-	"gopkg.in/yaml.v3"
 )
 
 func resetViper() {
@@ -75,105 +74,6 @@ func TestWriteConfigFile_CreatesFile(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("expected config file at %s, stat error: %v", path, err)
-	}
-}
-
-func TestEnsureUserLoggingDefaults(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	path, err := cfg.GetConfigPath(false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		t.Fatal(err)
-	}
-	original := "# keep this comment\nlogging:\n  path: \"\"\n  retention_days: 0\ncustom:\n  value: preserved\n"
-	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
-		t.Fatal(err)
-	}
-	defaults := cfg.ConfigLogging{Path: "./keymaster.log", Level: "info", RetentionDays: 7}
-	if err := cfg.EnsureUserLoggingDefaults(path, defaults); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded struct {
-		Logging cfg.ConfigLogging `yaml:"logging"`
-		Custom  map[string]string `yaml:"custom"`
-	}
-	if err := yaml.Unmarshal(data, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if decoded.Logging.Path != "" || decoded.Logging.Level != "info" || decoded.Logging.RetentionDays != 0 ||
-		decoded.Custom["value"] != "preserved" || !strings.Contains(string(data), "# keep this comment") {
-		t.Fatalf("unexpected updated config: %s", data)
-	}
-	if err := cfg.EnsureUserLoggingDefaults(path, defaults); err != nil {
-		t.Fatal(err)
-	}
-	again, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(again) != string(data) {
-		t.Fatal("complete logging settings were rewritten")
-	}
-}
-
-func TestEnsureUserLoggingDefaultsDoesNotChangeOtherFiles(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	path, err := cfg.GetConfigPath(false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		t.Fatal(err)
-	}
-	original := []byte("language: en\n")
-	if err := os.WriteFile(path, original, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := cfg.EnsureUserLoggingDefaults(filepath.Join(dir, "other.yaml"), cfg.ConfigLogging{}); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(data) != string(original) {
-		t.Fatal("inactive user configuration was changed")
-	}
-}
-
-func TestEnsureUserLoggingDefaultsRejectsUnsafeYAML(t *testing.T) {
-	for _, content := range []string{
-		"base: &base {path: custom.log}\nlogging: {<<: *base, level: warn}\n",
-		"language: en\n---\nother: value\n",
-	} {
-		t.Run(content, func(t *testing.T) {
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			path, err := cfg.GetConfigPath(false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, []byte(content), 0600); err != nil {
-				t.Fatal(err)
-			}
-			if err := cfg.EnsureUserLoggingDefaults(path, cfg.ConfigLogging{}); err == nil {
-				t.Fatal("unsafe YAML update succeeded")
-			}
-			data, err := os.ReadFile(path)
-			if err != nil || string(data) != content {
-				t.Fatalf("config changed: %q, err = %v", data, err)
-			}
-		})
 	}
 }
 

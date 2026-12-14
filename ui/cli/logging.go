@@ -34,6 +34,15 @@ func defaultLogPath() string {
 	return defaultLogPathFor(runtime.GOOS, os.Getenv)
 }
 
+// logPath is the configured log file: the default location unless the
+// configuration names one; "" for none.
+func logPath(cfg config.ConfigLogging) string {
+	if cfg.Path == nil {
+		return defaultLogPath()
+	}
+	return *cfg.Path
+}
+
 // defaultLogPathFor places the log in %LocalAppData%\keymaster on Windows, so
 // it does not travel with a roaming profile, and next to the user
 // configuration file elsewhere (e.g. ~/.config/keymaster). XDG_CONFIG_HOME,

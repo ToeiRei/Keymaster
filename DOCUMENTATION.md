@@ -52,17 +52,11 @@ database:
   type: sqlite
   dsn: ./keymaster.db
 logging:
-  path: <log directory>/keymaster.log
   level: info
   retention_days: 7
 language: en
 dashboard_audit_filter: notable
 ```
-
-For an existing active user configuration, Keymaster adds missing logging
-settings using these defaults without replacing existing values. Explicitly
-selected or system-wide configuration files are not changed unless they are
-the user configuration file. A failure to update the file is logged.
 
 Operational logs are appended as JSON to `logging.path`. By default, the log
 is written next to the user configuration file, e.g.
