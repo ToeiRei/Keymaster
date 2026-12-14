@@ -35,6 +35,13 @@ func (k Kind) title() string {
 	return "menu.deploy"
 }
 
+func (k Kind) scopeLabel() string {
+	if k == Verify {
+		return "deploy.scope_label_verify"
+	}
+	return "deploy.scope_label_deploy"
+}
+
 func (k Kind) runTitle() string {
 	if k == Verify {
 		return "deploy.op_title_verify"
@@ -94,8 +101,8 @@ func New(kind Kind, cl client.Client) *Page {
 	p := &Page{kind: kind, client: cl}
 	label := func(scope string) string { return i18n.T("deploy.scope_" + scope) }
 	p.form = form.New[start](
-		form.NewRadio("scope", i18n.Text("deploy.scope"), []string{ScopeDirty, ScopeAll}, label),
-		form.Row(form.NewButton(i18n.Text("deploy.start"), form.Do(form.Submit))).Center(),
+		form.NewRadio("scope", i18n.Text(kind.scopeLabel()), []string{ScopeDirty, ScopeAll}, label),
+		form.Row(form.NewButton(i18n.Text("deploy.start"), form.Do(form.Submit))).Left(),
 	).
 		SetInitial(start{ScopeDirty}).
 		Compact().
@@ -142,7 +149,7 @@ func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {
 	}
 	accounts := p.selected()
 	if len(accounts) == 0 {
-		message.Open(c, message.Info, i18n.Text("deploy.op_no_accounts", i18n.Text("deploy.scope_"+data.Scope)), nil)
+		message.Open(c, message.Info, i18n.Text("deploy.op_no_accounts_"+data.Scope), nil)
 		return nil
 	}
 	dirty := make(map[client.AccountId]bool, len(p.dirty))
@@ -177,11 +184,8 @@ func (p *Page) info(c *kit.Ctx) string {
 	return st.Muted.Render(i18n.T("deploy.affected", len(p.selected())))
 }
 
-// Render puts the form and the info line top center.
+// Render puts the form at the top, the info line below it.
 func (p *Page) Render(c *kit.Ctx, w, h int) string {
-	fw, fh := lipgloss.Size(c.Render(p.form, w, h))
-	info := p.info(c)
-	bw := max(fw, lipgloss.Width(info))
-	block := lipgloss.JoinVertical(lipgloss.Left, c.RenderAt(p.form, max(0, (w-bw)/2), 0, fw, fh), "", info)
-	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Top, block)
+	fh := lipgloss.Height(c.Render(p.form, w, h))
+	return lipgloss.JoinVertical(lipgloss.Left, c.RenderAt(p.form, 0, 0, w, fh), "", p.info(c))
 }
