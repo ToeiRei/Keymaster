@@ -46,6 +46,7 @@ var appConfig config.Config
 
 // setupServices loads configuration and initializes i18n.
 func setupServices(cmd *cobra.Command) error {
+	configProblem = nil
 	// Load optional config file argument from cli
 	optionalConfigPath, err := getConfigPathFromCli(cmd)
 	if err != nil {
@@ -81,6 +82,12 @@ func setupServices(cmd *cobra.Command) error {
 		// user-friendly message pointing users at the `debug` command, but
 		// continue running on defaults so the app is still usable.
 		if strings.Contains(err.Error(), "control characters are not allowed") {
+			configProblem = err
+			// LoadConfig stopped at the broken file: run on the defaults
+			appConfig = config.Config{}
+			if err := viper.Unmarshal(&appConfig); err != nil {
+				return fmt.Errorf("error loading config defaults: %w", err)
+			}
 			slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it",
 				"path", viper.ConfigFileUsed(), "error", err.Error(), "error_category", errcat.Of(err))
 		} else {
