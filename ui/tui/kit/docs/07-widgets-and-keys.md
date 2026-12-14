@@ -158,8 +158,7 @@ Two independent switches give the modes:
 t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)
 ```
 
-`Column.Width` is fixed; `0` shares the remaining width evenly with other
-`0` columns. Cells are truncated with `…`.
+Cells are truncated with `…`.
 
 `Column.Cell(st, item)`, when set, draws a cell styled, e.g. tags as colored
 chips; search, sorting and `CompareText` keep using the plain `Value`. A

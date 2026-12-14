@@ -225,6 +225,7 @@ func newRun(title fmt.Stringer, op Operation, targets []target) *Run {
 	r.bar.MaxWidth = 0
 	r.table = widget.NewTable(
 		widget.Column[target]{i18n.Text("run.col_account"), layout.Fit().Shrink(), func(t target) string { return t.name }, nil, nil},
+		// the status basis caps long account names at about half the width
 		widget.Column[target]{i18n.Text("run.col_status"), layout.Fixed(runWidth / 2).Grow(1).Shrink(), r.status, nil, nil},
 	).ID(func(t target) string { return fmt.Sprint(t.id) }).OnActivate(r.details).ActivateKey(keys.Details())
 	r.table.SetItems(targets)

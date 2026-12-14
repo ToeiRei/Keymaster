@@ -178,7 +178,7 @@ choose.New(title, options, label).Groups(byKind).Search().Current(i).Open(c, set
 ```
 
 `.Columns(cols...)` shows the items as a table with a header instead of the
-label; columns of width `0` are as wide as their widest value, `Cell`
+label; the popup is as wide as the columns need, `Cell`
 draws styled cells, and search matches the text of every column.
 
 ---

@@ -158,18 +158,18 @@ func check(on bool) string {
 }
 
 func columns(meta *tags.Meta) []widget.Column[record] {
-	flag := func(title string, size layout.Size, on func(r record) bool) widget.Column[record] {
-		return widget.Column[record]{i18n.Text(title), size, func(r record) string { return check(on(r)) }, widget.CompareBool(on), nil}
+	flag := func(title string, on func(r record) bool) widget.Column[record] {
+		return widget.Column[record]{i18n.Text(title), layout.Fit().Shrink(), func(r record) string { return check(on(r)) }, widget.CompareBool(on), nil}
 	}
 	return []widget.Column[record]{
 		widget.TextColumn(i18n.Text("account.col_username"), widget.AutoWidth(), func(r record) string { return r.account.Username }),
 		widget.TextColumn(i18n.Text("account.col_host"), widget.AutoWidth(), func(r record) string { return r.account.Host }),
 		{i18n.Text("account.col_port"), layout.Fit(), func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port }), nil},
 		widget.TextColumn(i18n.Text("account.col_description"), widget.AutoWidth(), func(r record) string { return r.account.Description }),
-		widget.TextColumn(i18n.Text("account.col_connector"), layout.Fit(), func(r record) string { return r.account.Connector }),
+		widget.TextColumn(i18n.Text("account.col_connector"), layout.Fit().Shrink(), func(r record) string { return r.account.Connector }),
 		tags.Column(meta, func(r record) []string { return r.account.Tags }),
-		flag("account.col_active", layout.Fit().Shrink(), func(r record) bool { return r.account.IsActive }),
-		flag("account.col_dirty", layout.Fit().Shrink(), func(r record) bool { return r.dirty }),
+		flag("account.col_active", func(r record) bool { return r.account.IsActive }),
+		flag("account.col_dirty", func(r record) bool { return r.dirty }),
 		{i18n.Text("account.col_rules"), layout.Fit().Shrink(), func(r record) string { return ratio(r.activeRules, r.totalRules) },
 			widget.CompareBy(func(r record) int { return r.activeRules }), nil},
 		{i18n.Text("account.col_public_keys"), layout.Fit().Shrink(), func(r record) string { return ratio(r.activeKeys, r.totalKeys) },
