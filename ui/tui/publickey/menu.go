@@ -34,7 +34,8 @@ func (k *store) setGlobal(global bool) func(c *kit.Ctx, rs []record) tea.Cmd {
 	return func(c *kit.Ctx, rs []record) tea.Cmd {
 		var todo []record
 		for _, r := range rs {
-			if r.key.AllAccounts != global {
+			// on goes to the client anyway: it also lifts an expired rule
+			if global || r.key.AllAccounts {
 				todo = append(todo, r)
 			}
 		}

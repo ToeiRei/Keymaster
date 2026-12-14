@@ -466,7 +466,7 @@ errors.client.tag_color_invalid: "Farbe %q ist weder #rgb, #rrggbb noch eine von
 errors.client.tag_not_found: "Tag nicht gefunden: %s"
 errors.client.rule_key_side: "Eine Regel braucht entweder einen Schlüssel oder ein Schlüssel-Tag"
 errors.client.rule_account_side: "Eine Regel nimmt ein Konto, ein Konto-Tag oder keins von beiden (alle Konten), nicht beides"
-errors.client.rule_is_link: "Ein Schlüssel und ein Konto sind eine Verknüpfung, keine Regel"
+errors.client.rule_is_link: "Ein Schlüssel für ein Konto ist eine Verknüpfung, keine Regel: verknüpfe den Schlüssel stattdessen mit dem Konto"
 errors.client.rule_exists: "Dieselbe Regel gibt es schon: %d"
 errors.client.rule_not_found: "Regel nicht gefunden: %d"
 errors.client.onboarding_bad_selection: "Ungültige Schlüsselauswahl: %d"

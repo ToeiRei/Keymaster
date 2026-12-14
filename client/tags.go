@@ -79,11 +79,17 @@ func HasTags(have, want []string) bool {
 // their theme, so they look right in light and dark ones alike.
 var TagColors = []string{"gray", "red", "orange", "yellow", "green", "cyan", "blue", "magenta"}
 
+// TagColorAuto stands for the calculated color where a word is needed.
+const TagColorAuto = "auto"
+
 // ParseTagColor checks a tag color and returns it normalized: empty (the
-// calculated color), a name from TagColors, or a hex color #rgb or #rrggbb,
-// returned as lowercase #rrggbb.
+// calculated color; TagColorAuto is taken for it too), a name from
+// TagColors, or a hex color #rgb or #rrggbb, returned as lowercase #rrggbb.
 func ParseTagColor(color string) (string, error) {
 	color = strings.ToLower(strings.TrimSpace(color))
+	if color == TagColorAuto {
+		return "", nil
+	}
 	if color == "" || slices.Contains(TagColors, color) {
 		return color, nil
 	}
@@ -95,6 +101,15 @@ func ParseTagColor(color string) (string, error) {
 		return "#" + hex, nil
 	}
 	return "", i18n.NewError("errors.client.tag_color_invalid", color, strings.Join(TagColors, ", "))
+}
+
+// TagColorText is a tag's color as one word: the chosen color, or
+// TagColorAuto, ":" and the calculated one, e.g. "auto:blue".
+func TagColorText(name, color string) string {
+	if color != "" {
+		return color
+	}
+	return TagColorAuto + ":" + TagColor(name, "")
 }
 
 // TagColor is the color a tag is shown in: color if set, otherwise one of
@@ -129,6 +144,18 @@ type Rule struct {
 
 // AllAccounts reports whether r gives its keys to every account.
 func (r Rule) AllAccounts() bool { return r.AccountId == 0 && r.AccountTag == "" }
+
+// MatchesKey reports whether r names k, by id or by one of its tags. It
+// ignores expiry.
+func (r Rule) MatchesKey(k PublicKey) bool {
+	return r.PublicKeyId != 0 && k.Id == r.PublicKeyId || r.PublicKeyTag != "" && slices.Contains(k.Tags, r.PublicKeyTag)
+}
+
+// MatchesAccount reports whether r names the account id with tags. It
+// ignores expiry and whether the account is active.
+func (r Rule) MatchesAccount(id AccountId, tags []string) bool {
+	return r.AllAccounts() || r.AccountId != 0 && id == r.AccountId || r.AccountTag != "" && slices.Contains(tags, r.AccountTag)
+}
 
 // Normalize checks r and returns it with its tags normalized.
 func (r Rule) Normalize() (Rule, error) {

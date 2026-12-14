@@ -178,7 +178,7 @@ errors.client.tag_color_invalid: "color %q is neither #rgb, #rrggbb nor one of: 
 errors.client.tag_not_found: "tag not found: %s"
 errors.client.rule_key_side: "a rule needs either a key or a key tag"
 errors.client.rule_account_side: "a rule takes an account, an account tag or neither (all accounts), not both"
-errors.client.rule_is_link: "a key and an account are a link, not a rule"
+errors.client.rule_is_link: "one key for one account is a link, not a rule: link the key to the account instead"
 errors.client.rule_exists: "the same rule already exists: %d"
 errors.client.rule_not_found: "rule not found: %d"
 errors.client.onboarding_bad_selection: "invalid key selection: %d"

@@ -376,12 +376,10 @@ func setKeyGlobal(ctx context.Context, c client.Client, out io.Writer, id client
 		return err
 	}
 
-	if key.AllAccounts == global {
-		if global {
-			_, _ = fmt.Fprintf(out, "Key %d is already global\n", id)
-		} else {
-			_, _ = fmt.Fprintf(out, "Key %d is already non-global\n", id)
-		}
+	// switching on always goes to the client: an expired rule for all
+	// accounts still counts as AllAccounts but reaches nobody
+	if !global && !key.AllAccounts {
+		_, _ = fmt.Fprintf(out, "Key %d is already non-global\n", id)
 		return nil
 	}
 

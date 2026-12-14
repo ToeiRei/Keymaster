@@ -430,7 +430,7 @@ errors.client.tag_color_invalid: "blēo %q nis #rgb, #rrggbb ne ān of þissum: 
 errors.client.tag_not_found: "tācn ne wearþ ġefunden: %s"
 errors.client.rule_key_side: "ān regol behōfaþ cǣġ oþþe cǣġes tācn"
 errors.client.rule_account_side: "ān regol nimþ ġerecednesse, ġerecednesse tācn oþþe nāwþer (ealle ġerecednessa), nā bēgen"
-errors.client.rule_is_link: "cǣġ and ġerecednes sindon ġebind, nā regol"
+errors.client.rule_is_link: "ān cǣġ for ānre ġerecednesse is ġebind, nā regol: ġebind þone cǣġ tō þǣre ġerecednesse"
 errors.client.rule_exists: "se ilca regol is ǣr: %d"
 errors.client.rule_not_found: "regol ne wearþ ġefunden: %d"
 errors.client.onboarding_bad_selection: "unrihte cǣġa cyre: %d"

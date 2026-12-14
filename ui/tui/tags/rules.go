@@ -115,7 +115,7 @@ func matchedKeys(pks []client.PublicKey, r client.Rule) int {
 		if client.Expired(k.ExpiresAt, now) {
 			continue
 		}
-		if k.Id == r.PublicKeyId || r.PublicKeyTag != "" && slices.Contains(k.Tags, r.PublicKeyTag) {
+		if r.MatchesKey(k) {
 			n++
 		}
 	}
@@ -126,7 +126,7 @@ func matchedKeys(pks []client.PublicKey, r client.Rule) int {
 func matchedAccounts(accounts []client.Account, r client.Rule) int {
 	n := 0
 	for _, a := range accounts {
-		if a.IsActive && (r.AllAccounts() || a.Id == r.AccountId || r.AccountTag != "" && slices.Contains(a.Tags, r.AccountTag)) {
+		if a.IsActive && r.MatchesAccount(a.Id, a.Tags) {
 			n++
 		}
 	}

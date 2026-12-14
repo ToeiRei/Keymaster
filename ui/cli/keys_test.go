@@ -152,7 +152,7 @@ func TestSetKeyGlobal(t *testing.T) {
 		want   string
 	}{
 		{true, "enabled for global deployment"},
-		{true, "already global"},
+		{true, "enabled for global deployment"}, // a no-op, but it would lift an expired rule
 		{false, "disabled from global deployment"},
 		{false, "already non-global"},
 	}
@@ -161,6 +161,25 @@ func TestSetKeyGlobal(t *testing.T) {
 		if err := setKeyGlobal(ctx, c, &out, key.Id, s.global); err != nil || !strings.Contains(out.String(), s.want) {
 			t.Fatalf("global=%v: %q err=%v, want %q", s.global, out.String(), err, s.want)
 		}
+	}
+
+	// an expired rule for all accounts still shows as global but reaches
+	// nobody: enabling again must make it reach everyone
+	if err := setKeyGlobal(ctx, c, io.Discard, key.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := c.ListRules(ctx, true)
+	if err != nil || len(rules) != 1 {
+		t.Fatalf("rules %v, %v", rules, err)
+	}
+	if _, err := c.UpdateRule(ctx, rules[0].Id, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := setKeyGlobal(ctx, c, io.Discard, key.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	if rules, err := c.ListRules(ctx, false); err != nil || len(rules) != 1 || !rules[0].ExpiresAt.IsZero() {
+		t.Fatalf("the expired rule should be live again: %v, %v", rules, err)
 	}
 }
 

@@ -16,10 +16,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 )
 
-// auto is what the color column shows, and the form accepts, for the
-// calculated color.
-const auto = "auto"
-
 type tagData struct {
 	Name        string `form:"name"`
 	Color       string `form:"color"`
@@ -70,14 +66,8 @@ func New(cl client.Client) *crud.List[client.Tag, string] {
 		ReloadAfterChange()
 }
 
-// ColorText is a tag's color for a table cell: the chosen one, or "auto:"
-// and the calculated one.
-func ColorText(t client.Tag) string {
-	if t.Color != "" {
-		return t.Color
-	}
-	return auto + ":" + client.TagColor(t.Name, "")
-}
+// ColorText is a tag's color for a table cell, see [client.TagColorText].
+func ColorText(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }
 
 func tagColumns() []widget.Column[client.Tag] {
 	text := func(title string, width int, value func(client.Tag) string) widget.Column[client.Tag] {
@@ -96,20 +86,11 @@ func tagColumns() []widget.Column[client.Tag] {
 	}
 }
 
-// parseColor is [client.ParseTagColor], also taking "auto" for the
-// calculated color.
-func parseColor(s string) (string, error) {
-	if strings.EqualFold(strings.TrimSpace(s), auto) {
-		return "", nil
-	}
-	return client.ParseTagColor(s)
-}
-
 func tagRows() []form.Part {
 	return []form.Part{
 		form.NewParsed("name", i18n.Text("tags.form.name_label"), client.NormalizeTag, func(s string) string { return s }).
 			Hint(i18n.Text("tags.form.name_hint")).Required(),
-		form.NewParsed("color", i18n.Text("tags.form.color_label"), parseColor, func(s string) string { return s }).
+		form.NewParsed("color", i18n.Text("tags.form.color_label"), client.ParseTagColor, func(s string) string { return s }).
 			Placeholder(i18n.Text("tags.form.color_placeholder")).
 			Hint(i18n.Text("tags.form.color_hint", strings.Join(client.TagColors, ", "))),
 		form.NewText("description", i18n.Text("tags.form.description_label")).

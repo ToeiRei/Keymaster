@@ -65,7 +65,14 @@ already in use, the two merge; the new tag's color and description win.`,
 			if err := c.RenameTag(cmd.Context(), args[0], args[1]); err != nil {
 				return fmt.Errorf("failed to rename tag: %w", err)
 			}
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "Tag %s renamed to %s\n", args[0], args[1])
+			// RenameTag accepted both, so they normalize
+			from, _ := client.NormalizeTag(args[0])
+			to, _ := client.NormalizeTag(args[1])
+			if from == to {
+				_, err := fmt.Fprintf(cmd.OutOrStdout(), "Tag %s unchanged\n", to)
+				return err
+			}
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "Tag %s renamed to %s\n", from, to)
 			return err
 		})
 	},
@@ -84,9 +91,6 @@ the name. An empty --description removes it.`,
 		var color, description *string
 		if cmd.Flags().Changed("color") {
 			v, _ := cmd.Flags().GetString("color")
-			if strings.EqualFold(strings.TrimSpace(v), "auto") {
-				v = ""
-			}
 			color = &v
 		}
 		if cmd.Flags().Changed("description") {
@@ -187,8 +191,10 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("failed to add rule: %w", err)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Rule added with ID: %d\n", created.Id)
-			return err
+			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Rule added with ID: %d\n", created.Id); err != nil {
+				return err
+			}
+			return warnUnmatchedRule(cmd.Context(), c, cmd.ErrOrStderr(), created)
 		})
 	},
 }
@@ -371,13 +377,32 @@ func editAccountTags(cmd *cobra.Command, args []string, add bool) error {
 	})
 }
 
-// tagColorText renders the color of t as one word, marking a calculated one.
-func tagColorText(t client.Tag) string {
-	if t.Color == "" {
-		return "auto:" + client.TagColor(t.Name, "")
+// warnUnmatchedRule warns on w when r gives no key to any active account
+// yet, e.g. because of a typo in a tag; the rule stays, it may be meant for
+// later.
+func warnUnmatchedRule(ctx context.Context, c client.Client, w io.Writer, r client.Rule) error {
+	keys, err := c.ListPublicKeys(ctx)
+	if err != nil {
+		return err
 	}
-	return t.Color
+	accounts, err := c.ListAccounts(ctx)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	key := slices.ContainsFunc(keys, func(k client.PublicKey) bool { return r.MatchesKey(k) && !client.Expired(k.ExpiresAt, now) })
+	account := slices.ContainsFunc(accounts, func(a client.Account) bool { return a.IsActive && r.MatchesAccount(a.Id, a.Tags) })
+	switch {
+	case !key:
+		_, err = fmt.Fprintln(w, "Warning: the rule matches no unexpired key yet.")
+	case !account:
+		_, err = fmt.Fprintln(w, "Warning: the rule matches no active account yet.")
+	}
+	return err
 }
+
+// tagColorText renders the color of t as one word, marking a calculated one.
+func tagColorText(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }
 
 func listTags(ctx context.Context, c client.Client, out io.Writer) error {
 	tags, err := c.ListTags(ctx)

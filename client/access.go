@@ -88,9 +88,7 @@ func ResolveAccess(data AccessData, accounts []AccountId, now time.Time, expired
 			ruleKeys = []PublicKeyId{r.PublicKeyId}
 		}
 		for _, a := range accounts {
-			switch {
-			case r.AccountId != 0 && r.AccountId != a,
-				r.AccountTag != "" && !slices.Contains(data.AccountTags[a], r.AccountTag):
+			if !r.MatchesAccount(a, data.AccountTags[a]) {
 				continue
 			}
 			for _, k := range ruleKeys {

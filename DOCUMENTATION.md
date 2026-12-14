@@ -201,8 +201,9 @@ tag, to one account, every account with a tag, or all accounts.
 # The ansible key on every Debian host
 keymaster rule add --key 7 --account-tag os:debian
 
-# All my keys on one host, until the end of the year
-keymaster rule add --key-tag mine --account web1.example.com --expires 2026-12-31
+# All my keys on one host, until the end of the year (expiry is at the
+# start of the given day, UTC)
+keymaster rule add --key-tag mine --account web1.example.com --expires 2027-01-01
 
 keymaster rule list            # --expired includes expired rules
 keymaster rule set-expiry 2 2027-06-30
@@ -212,7 +213,8 @@ keymaster rule delete 2
 Rules are live: a host tagged `os:debian` later gets the ansible key on its
 next deployment, and untagging it takes the key away. Such changes mark the
 accounts as outdated, so `keymaster deploy` picks them up. A rule may name a
-tag nobody uses yet. One key for one account is still a link
+tag nobody uses yet; `rule add` then warns, and the TUI asks before saving
+(it offers the tags it knows, so create others from the CLI). One key for one account is still a link
 (`account assign-key`), not a rule.
 
 A key reaches an account through every link and rule that applies; it stays as
@@ -271,7 +273,8 @@ keymaster deploy --tag os:debian
 
 An unknown tag is an error; a known tag without active accounts prints
 "No accounts to process." and succeeds. In the TUI, **Deploy** and **Verify**
-have a tags field for the same.
+have a tags field that narrows the chosen accounts (outdated or all) to those
+with all of the tags.
 
 Commands that accept an account selector generally accept its ID, hostname, or
 `user@host`. If a hostname or `user@host` matches multiple accounts, use the

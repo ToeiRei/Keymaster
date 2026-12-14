@@ -32,9 +32,9 @@ func (c *Client) SetPublicKeyTags(ctx context.Context, id client.PublicKeyId, ta
 	if slices.Equal(k.Tags, tags) {
 		return nil
 	}
+	_ = c.writeAuditLog("public_key.tags", tagsAudit(int(id), k.Tags, tags))
 	k.Tags = nilIfEmpty(tags)
 	c.publicKeys[id] = k
-	_ = c.writeAuditLog("public_key.tags", client.AuditLogDetails{{Key: "id", Value: fmt.Sprint(id)}, {Key: "tags", Value: strings.Join(tags, ", ")}})
 	return nil
 }
 
@@ -51,10 +51,31 @@ func (c *Client) SetAccountTags(ctx context.Context, id client.AccountId, tags [
 	if slices.Equal(a.Tags, tags) {
 		return nil
 	}
+	_ = c.writeAuditLog("account.tags", tagsAudit(int(id), a.Tags, tags))
 	a.Tags = nilIfEmpty(tags)
 	c.accounts[id] = a
-	_ = c.writeAuditLog("account.tags", client.AuditLogDetails{{Key: "id", Value: fmt.Sprint(id)}, {Key: "tags", Value: strings.Join(tags, ", ")}})
 	return nil
+}
+
+// tagsAudit details a tag change as bunrewrite does: the added and removed
+// tags.
+func tagsAudit(id int, old, tags []string) client.AuditLogDetails {
+	var added, removed []string
+	for _, t := range tags {
+		if !slices.Contains(old, t) {
+			added = append(added, t)
+		}
+	}
+	for _, t := range old {
+		if !slices.Contains(tags, t) {
+			removed = append(removed, t)
+		}
+	}
+	return client.AuditLogDetails{
+		{Key: "id", Value: fmt.Sprint(id)},
+		{Key: "added", Value: strings.Join(added, ", ")},
+		{Key: "removed", Value: strings.Join(removed, ", ")},
+	}
 }
 
 // nilIfEmpty keeps "no tags" nil, as bunrewrite reads them.

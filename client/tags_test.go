@@ -134,3 +134,38 @@ func TestRuleNormalize(t *testing.T) {
 		t.Error("SameTarget")
 	}
 }
+
+func TestRuleMatches(t *testing.T) {
+	k := PublicKey{Id: 3, Tags: []string{"mine"}}
+	for _, c := range []struct {
+		rule Rule
+		want bool
+	}{
+		{Rule{PublicKeyId: 3}, true},
+		{Rule{PublicKeyId: 4}, false},
+		{Rule{PublicKeyTag: "mine"}, true},
+		{Rule{PublicKeyTag: "other"}, false},
+	} {
+		if got := c.rule.MatchesKey(k); got != c.want {
+			t.Errorf("%+v.MatchesKey = %v", c.rule, got)
+		}
+	}
+	tags := []string{"os:debian"}
+	for _, c := range []struct {
+		rule Rule
+		id   AccountId
+		want bool
+	}{
+		{Rule{}, 7, true},
+		{Rule{AccountId: 7}, 7, true},
+		{Rule{AccountId: 8}, 7, false},
+		{Rule{AccountTag: "os:debian"}, 7, true},
+		{Rule{AccountTag: "os:ubuntu"}, 7, false},
+		// account 0 is a stand-in (onboarding), not "no account"
+		{Rule{AccountTag: "os:ubuntu"}, 0, false},
+	} {
+		if got := c.rule.MatchesAccount(c.id, tags); got != c.want {
+			t.Errorf("%+v.MatchesAccount(%d) = %v", c.rule, c.id, got)
+		}
+	}
+}

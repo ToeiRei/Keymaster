@@ -184,16 +184,17 @@ func (c *Client) CancelOnboarding(id client.OnboardingId) {
 }
 
 func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, tags []string, selectedKeys []int) (client.Account, error) {
+	// before taking the session: bad tags must not cost the inspection
+	tags, err := client.NormalizeTags(tags)
+	if err != nil {
+		return client.Account{}, err
+	}
+
 	entry, ok := c.onboarding.take(id)
 	if !ok {
 		return client.Account{}, i18n.NewError("errors.client.onboarding_not_found")
 	}
 	defer entry.session.Close()
-
-	tags, err := client.NormalizeTags(tags)
-	if err != nil {
-		return client.Account{}, err
-	}
 
 	// pick the imported keys, dropping duplicates
 	type keyIdentity struct{ algorithm, data string }
@@ -220,9 +221,13 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	}
 	now := time.Now()
 	// keys rules already give the account (for all accounts or by its tags)
+	// for as long as the key lives; one a rule gives only until an earlier
+	// date still gets its link, or it would leave with the rule
 	reached := map[keyIdentity]bool{}
 	for _, a := range client.ResolveAccess(data, []client.AccountId{0}, now, false)[0] {
-		reached[keyIdentity{a.PublicKey.Algorithm, a.PublicKey.Data}] = true
+		if a.ExpiresAt.Equal(a.PublicKey.ExpiresAt) {
+			reached[keyIdentity{a.PublicKey.Algorithm, a.PublicKey.Data}] = true
+		}
 	}
 	existing := map[keyIdentity]client.PublicKey{}
 	var pending client.PublicKeyId

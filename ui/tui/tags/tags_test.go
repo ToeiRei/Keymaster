@@ -72,11 +72,11 @@ func TestGroupByPrefix(t *testing.T) {
 
 func TestParseColor(t *testing.T) {
 	for in, want := range map[string]string{"auto": "", " AUTO ": "", "": "", "Blue": "blue", "#ABC": "#aabbcc"} {
-		if got, err := parseColor(in); err != nil || got != want {
-			t.Errorf("parseColor(%q) = %q, %v; want %q", in, got, err, want)
+		if got, err := client.ParseTagColor(in); err != nil || got != want {
+			t.Errorf("ParseTagColor(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	if _, err := parseColor("teal"); err == nil {
+	if _, err := client.ParseTagColor("teal"); err == nil {
 		t.Errorf("teal should be rejected")
 	}
 	if got := ColorText(client.Tag{Name: "debian"}); got != "auto:"+client.TagColor("debian", "") {

@@ -99,13 +99,17 @@ func TestTagAndRuleCommands(t *testing.T) {
 		t.Fatal("an invalid tag must fail")
 	}
 
-	r.ok(args("rule add --key-tag mine --account-tag os:debian"), "Rule added with ID: 1")
+	if out := r.ok(args("rule add --key-tag mine --account-tag os:debian"), "Rule added with ID: 1"); strings.Contains(out, "Warning") {
+		t.Fatalf("a matching rule must not warn: %s", out)
+	}
 	if _, err := r.run(args("rule add --key-tag mine --account-tag os:debian")...); err == nil {
 		t.Fatal("a duplicate rule must fail")
 	}
 	if _, err := r.run(args("rule add --key 1 --account web1")...); err == nil {
 		t.Fatal("key and account is an assignment, not a rule")
 	}
+	r.ok(args("rule add --key-tag os:debain --all-accounts"), "Rule added", "Warning: the rule matches no unexpired key yet.")
+	r.ok(args("rule delete 2"))
 	if _, err := r.run(args("rule add --key-tag mine")...); err == nil {
 		t.Fatal("the account side is required")
 	}
@@ -140,7 +144,8 @@ func TestTagAndRuleCommands(t *testing.T) {
 		t.Fatal("an unknown color must fail")
 	}
 	r.ok(args("tag set os:debian --color auto"), "updated")
-	r.ok(args("tag rename os:debian os:deb"), "renamed")
+	r.ok(args("tag rename OS:Debian os:deb"), "Tag os:debian renamed to os:deb")
+	r.ok(args("tag rename os:deb OS:DEB"), "Tag os:deb unchanged")
 	r.ok(args("rule list"), "tag os:deb")
 	r.ok(args("account list --tag os:deb"), "web1", "web2")
 

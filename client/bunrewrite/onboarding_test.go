@@ -204,3 +204,53 @@ func TestOnboardAccount_WithTags(t *testing.T) {
 		t.Fatalf("onboarded account must be clean: dirty=%v err=%v", dirty, err)
 	}
 }
+
+func TestOnboardAccount_ExpiringRuleKeepsLink(t *testing.T) {
+	ctx := context.Background()
+	base, err := connector.Resolve("mock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const mine = "AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8"
+	connector.Register("tags-test-expiring", &recordsConnector{Connector: base, records: []connector.DeployRecord{
+		{Algorithm: "ssh-ed25519", Data: mine, Comment: "me"},
+	}})
+	c, err := NewDefaultBunClient(log.Default(), "test.keymaster.onboarding.expiring")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close(ctx) }()
+	key, err := c.CreatePublicKey(ctx, "ssh-ed25519 "+mine+" me", "me", "", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetPublicKeyTags(ctx, key.Id, []string{"mine"}); err != nil {
+		t.Fatal(err)
+	}
+	// the rule gives the key only for a while; keeping it on the host must
+	// not depend on the rule
+	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyTag: "mine", AccountTag: "web", ExpiresAt: time.Now().Add(24 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+
+	progress := make(chan client.ProgressAccount, 64)
+	defer close(progress)
+	inspection, err := c.InspectHost(ctx, nil, progress, "tags-test-expiring", "host.example", 22, "deploy", &client.BootstrapCredentials{UseAgent: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.OnboardAccount(ctx, progress, inspection.Id, "", []string{"not a tag!"}, []int{0}); err == nil {
+		t.Fatalf("a bad tag must fail")
+	}
+	account, err := c.OnboardAccount(ctx, progress, inspection.Id, "", []string{"web"}, []int{0})
+	if err != nil {
+		t.Fatalf("a bad tag must not use up the inspection: %v", err)
+	}
+	links, err := c.ListLinksForAccount(ctx, account.Id, true)
+	if err != nil || len(links) != 1 || links[0].PublicKeyId != key.Id {
+		t.Fatalf("the kept key needs its own link: %+v, %v", links, err)
+	}
+	if dirty, err := c.IsAccountDirty(ctx, account); err != nil || dirty {
+		t.Fatalf("onboarded account must be clean: dirty=%v err=%v", dirty, err)
+	}
+}
