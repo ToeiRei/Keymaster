@@ -212,10 +212,11 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		}
 	}
 
-	// The account has no id yet: resolve it as account 0 with its tags and its
-	// links to the imported keys, so it gets the file a later deploy writes
-	// and is not dirty.
-	data, err := c.accessData(ctx, []client.Account{{Tags: tags}})
+	// The account has no id yet: resolve it as account -1 (0 in a rule means
+	// all accounts) with its tags and its links to the imported keys, so it
+	// gets the file a later deploy writes and is not dirty.
+	pendingAccount := client.Account{Id: -1, Tags: tags}
+	data, err := c.accessData(ctx)
 	if err != nil {
 		return client.Account{}, err
 	}
@@ -224,7 +225,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	// for as long as the key lives; one a rule gives only until an earlier
 	// date still gets its link, or it would leave with the rule
 	reached := map[keyIdentity]bool{}
-	for _, a := range client.ResolveAccess(data, []client.AccountId{0}, now, false)[0] {
+	for _, a := range client.ResolveAccess(data, []client.Account{pendingAccount}, now, false)[pendingAccount.Id] {
 		if a.ExpiresAt.Equal(a.PublicKey.ExpiresAt) {
 			reached[keyIdentity{a.PublicKey.Algorithm, a.PublicKey.Data}] = true
 		}
@@ -253,7 +254,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		}
 		if k, ok := existing[identity]; ok {
 			linked = append(linked, linkedKey{db.PublicKeyModel{ID: int(k.Id), Algorithm: k.Algorithm, Data: k.Data, Comment: k.Comment}, false})
-			data.Links = append(data.Links, client.Link{AccountId: 0, PublicKeyId: k.Id})
+			data.Links = append(data.Links, client.Link{AccountId: pendingAccount.Id, PublicKeyId: k.Id})
 			continue
 		}
 		comment := strings.TrimSpace(record.Comment)
@@ -266,9 +267,9 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		// sort the same as on a later deploy.
 		pending++
 		data.Keys = append(data.Keys, client.PublicKey{Id: pending, Algorithm: record.Algorithm, Data: record.Data, Comment: comment})
-		data.Links = append(data.Links, client.Link{AccountId: 0, PublicKeyId: pending})
+		data.Links = append(data.Links, client.Link{AccountId: pendingAccount.Id, PublicKeyId: pending})
 	}
-	records := deployRecords(client.ResolveAccess(data, []client.AccountId{0}, now, false)[0])
+	records := deployRecords(client.ResolveAccess(data, []client.Account{pendingAccount}, now, false)[pendingAccount.Id])
 
 	var secret connector.Secret
 	var cache connector.Cache

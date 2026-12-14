@@ -128,15 +128,10 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	for _, link := range allLinks {
 		linksByAccount[link.AccountId] = append(linksByAccount[link.AccountId], link)
 	}
-	data := client.AccessData{Keys: pks, AccountTags: map[client.AccountId][]string{}, Links: allLinks, Rules: rules}
-	ids := make([]client.AccountId, len(accounts))
-	for i, a := range accounts {
-		ids[i] = a.Id
-		data.AccountTags[a.Id] = a.Tags
-	}
+	data := client.AccessData{pks, allLinks, rules}
 	// the counts ListPublicKeysLinkedToAccount gives without and with expired keys
 	now := time.Now()
-	active, total := client.ResolveAccess(data, ids, now, false), client.ResolveAccess(data, ids, now, true)
+	active, total := client.ResolveAccess(data, accounts, now, false), client.ResolveAccess(data, accounts, now, true)
 	records := make([]record, len(accounts))
 	for i, a := range accounts {
 		records[i] = s.record(a, linksByAccount[a.Id], len(active[a.Id]), len(total[a.Id]))
@@ -147,16 +142,9 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 func (s *store) keyLabel(id client.PublicKeyId) string {
 	pks, _ := s.cached()
 	if i := slices.IndexFunc(pks, func(k client.PublicKey) bool { return k.Id == id }); i >= 0 {
-		return keyLabel(pks[i])
+		return pks[i].String()
 	}
 	return fmt.Sprintf("#%d", id)
-}
-
-func keyLabel(k client.PublicKey) string {
-	if k.Description != "" {
-		return fmt.Sprintf("%s - %s (%s)", k.Comment, k.Description, k.Algorithm)
-	}
-	return fmt.Sprintf("%s (%s)", k.Comment, k.Algorithm)
 }
 
 // record is a with its links ls and the number of keys reaching it.

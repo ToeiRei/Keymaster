@@ -254,6 +254,14 @@ type PublicKey struct {
 	AllAccounts bool
 }
 
+// String is the key's comment, its description if any, and its algorithm.
+func (k PublicKey) String() string {
+	if k.Description != "" {
+		return fmt.Sprintf("%s - %s (%s)", k.Comment, k.Description, k.Algorithm)
+	}
+	return fmt.Sprintf("%s (%s)", k.Comment, k.Algorithm)
+}
+
 // Account represents an account on a target host.
 type AccountId id
 type Account struct {

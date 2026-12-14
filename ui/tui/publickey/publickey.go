@@ -109,7 +109,7 @@ func (k *store) list(ctx context.Context) ([]record, error) {
 	for _, link := range allLinks {
 		linksByKey[link.PublicKeyId] = append(linksByKey[link.PublicKeyId], link)
 	}
-	active, reached := reach(client.AccessData{Keys: pks, Links: allLinks, Rules: rules}, accounts, time.Now())
+	active, reached := reach(client.AccessData{pks, allLinks, rules}, accounts, time.Now())
 	records := make([]record, len(pks))
 	for i, pk := range pks {
 		records[i] = k.record(pk, linksByKey[pk.Id], active[pk.Id], reached[pk.Id])
@@ -130,24 +130,18 @@ func (k *store) record(pk client.PublicKey, ls []client.Link, active int, reache
 // reach resolves which accounts each key gives access to, as
 // ListAccountsLinkedToPublicKey does: active counts them without expired keys,
 // links and rules, reached lists them with.
-func reach(data client.AccessData, accounts []client.Account, now time.Time) (active map[client.PublicKeyId]int, reached map[client.PublicKeyId][]client.AccountId) {
-	data.AccountTags = make(map[client.AccountId][]string, len(accounts))
-	ids := make([]client.AccountId, len(accounts))
-	for i, a := range accounts {
-		ids[i] = a.Id
-		data.AccountTags[a.Id] = a.Tags
-	}
-	active = map[client.PublicKeyId]int{}
-	for _, access := range client.ResolveAccess(data, ids, now, false) {
+func reach(data client.AccessData, accounts []client.Account, now time.Time) (map[client.PublicKeyId]int, map[client.PublicKeyId][]client.AccountId) {
+	active := map[client.PublicKeyId]int{}
+	for _, access := range client.ResolveAccess(data, accounts, now, false) {
 		for _, a := range access {
 			active[a.PublicKey.Id]++
 		}
 	}
-	reached = map[client.PublicKeyId][]client.AccountId{}
-	all := client.ResolveAccess(data, ids, now, true)
-	for _, id := range ids {
-		for _, a := range all[id] {
-			reached[a.PublicKey.Id] = append(reached[a.PublicKey.Id], id)
+	reached := map[client.PublicKeyId][]client.AccountId{}
+	all := client.ResolveAccess(data, accounts, now, true)
+	for _, acc := range accounts {
+		for _, a := range all[acc.Id] {
+			reached[a.PublicKey.Id] = append(reached[a.PublicKey.Id], acc.Id)
 		}
 	}
 	return active, reached

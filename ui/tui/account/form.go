@@ -73,7 +73,7 @@ func (s *store) keyChips() []keyChip {
 	var chips []keyChip
 	for _, k := range pks {
 		if !k.AllAccounts {
-			chips = append(chips, keyChip{k.Id, keyLabel(k), time.Time{}})
+			chips = append(chips, keyChip{k.Id, k.String(), time.Time{}})
 		}
 	}
 	return chips

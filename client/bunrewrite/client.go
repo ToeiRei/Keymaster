@@ -210,16 +210,6 @@ func readAuditOrigin() auditOrigin {
 	return auditOrigin{hostname, username, nil}
 }
 
-// isExpired reports whether an expiry is still active at time now. A NULL/zero
-// expiry never expires.
-//
-// Note: the same rule is in the SQL filters (expires_at > now), in testui
-// and in ui/tui. At expires == now this calls a link active; the SQL and
-// testui (time.Before) call it expired.
-func isExpired(expiresAt sql.NullTime, now time.Time) bool {
-	return expiresAt.Valid && now.After(expiresAt.Time)
-}
-
 // --- PublicKey Management ---
 
 func modelToClientPublicKey(publicKeyModel db.PublicKeyModel) client.PublicKey {
@@ -245,7 +235,7 @@ func (c *Client) publicKeys(ctx context.Context, ids []int) ([]client.PublicKey,
 	}
 	var allAccounts []int
 	allQ := c.bun.NewSelect().Model((*db.RuleModel)(nil)).Column("public_key_id").
-		Where("public_key_id IS NOT NULL").Where("account_id IS NULL").Where("account_tag = ''")
+		Where("public_key_id IS NOT NULL").Apply(whereAllAccounts)
 	if ids != nil {
 		allQ = allQ.Where("public_key_id IN (?)", bun.List(ids))
 	}
@@ -270,7 +260,7 @@ func (c *Client) publicKeysWithTags(ctx context.Context, ids []int) ([]client.Pu
 	if err := q.Scan(ctx); err != nil {
 		return nil, err
 	}
-	tags, err := publicKeyTagsOf(ctx, c.bun, ids)
+	tags, err := tagsOf(ctx, c.bun, publicKeyTagOwner, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -551,14 +541,14 @@ func (c *Client) GetAccount(ctx context.Context, id client.AccountId) (client.Ac
 	if err != nil {
 		return client.Account{}, err
 	}
-	tags, err := accountTagsOf(ctx, c.bun, []int{int(id)})
+	tags, err := tagsOf(ctx, c.bun, accountTagOwner, []int{int(id)})
 	account.Tags = tags[int(id)]
 	return account, err
 }
 
 // withAccountTags fills in the tags of accounts.
 func (c *Client) withAccountTags(ctx context.Context, accounts []client.Account) ([]client.Account, error) {
-	tags, err := accountTagsOf(ctx, c.bun, slices.Map(accounts, func(a client.Account) int { return int(a.Id) }))
+	tags, err := tagsOf(ctx, c.bun, accountTagOwner, slices.Map(accounts, func(a client.Account) int { return int(a.Id) }))
 	if err != nil {
 		return nil, err
 	}
@@ -954,7 +944,7 @@ func filterLinkModels(linkModels []*db.LinkModel, expired bool) []client.Link {
 	now := time.Now()
 	return slices.Map(
 		slices.Filter(linkModels, func(link *db.LinkModel) bool {
-			return expired || !isExpired(link.ExpiresAt, now)
+			return expired || !link.ExpiresAt.Valid || !client.Expired(link.ExpiresAt.Time, now)
 		}),
 		func(linkModel *db.LinkModel) client.Link {
 			return modelToClientLink(*linkModel)
@@ -1051,7 +1041,7 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 	}
 
 	// The caller's account may be stale; its tags decide which rules apply.
-	tags, err := accountTagsOf(ctx, c.bun, []int{int(account.Id)})
+	tags, err := tagsOf(ctx, c.bun, accountTagOwner, []int{int(account.Id)})
 	if err != nil {
 		return connector.DeployData{}, err
 	}

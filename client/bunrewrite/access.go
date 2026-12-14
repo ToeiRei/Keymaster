@@ -17,9 +17,8 @@ import (
 )
 
 // accessData loads what [client.ResolveAccess] works on: every key with its
-// tags, every link and every rule, in a fixed number of queries. The account
-// tags come from accounts, which must have been read with their tags.
-func (c *Client) accessData(ctx context.Context, accounts []client.Account) (client.AccessData, error) {
+// tags, every link and every rule, in a fixed number of queries.
+func (c *Client) accessData(ctx context.Context) (client.AccessData, error) {
 	keys, err := c.publicKeysWithTags(ctx, nil)
 	if err != nil {
 		return client.AccessData{}, err
@@ -43,25 +42,17 @@ func (c *Client) accessData(ctx context.Context, accounts []client.Account) (cli
 		}
 	}
 	markAllAccounts(keys, allAccounts)
-	tags := make(map[client.AccountId][]string, len(accounts))
-	for _, a := range accounts {
-		tags[a.Id] = a.Tags
-	}
-	return client.AccessData{Keys: keys, AccountTags: tags, Links: links, Rules: rules}, nil
+	return client.AccessData{keys, links, rules}, nil
 }
 
 // resolveAccess resolves the keys of accounts at now, see
 // [client.ResolveAccess]. The accounts must have been read with their tags.
 func (c *Client) resolveAccess(ctx context.Context, accounts []client.Account, now time.Time, expired bool) (map[client.AccountId][]client.Access, error) {
-	data, err := c.accessData(ctx, accounts)
+	data, err := c.accessData(ctx)
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]client.AccountId, len(accounts))
-	for i, a := range accounts {
-		ids[i] = a.Id
-	}
-	return client.ResolveAccess(data, ids, now, expired), nil
+	return client.ResolveAccess(data, accounts, now, expired), nil
 }
 
 // ListAccountAccess implements [client.Client].
@@ -103,42 +94,27 @@ func deployRecords(access []client.Access) []connector.DeployRecord {
 	return records
 }
 
-// accountTagsOf reads the tags of the accounts ids (all with nil), sorted.
-func accountTagsOf(ctx context.Context, idb bun.IDB, ids []int) (map[int][]string, error) {
-	var rows []db.AccountTagModel
-	q := idb.NewSelect().Model(&rows).Order("account_id", "tag")
-	if ids != nil {
-		if len(ids) == 0 {
-			return map[int][]string{}, nil
-		}
-		q = q.Where("account_id IN (?)", bun.List(ids))
+// tagsOf reads the tags of the keys or accounts ids (all with nil) of o,
+// sorted.
+func tagsOf(ctx context.Context, idb bun.IDB, o tagOwner, ids []int) (map[int][]string, error) {
+	tags := map[int][]string{}
+	if ids != nil && len(ids) == 0 {
+		return tags, nil
 	}
-	if err := q.Scan(ctx); err != nil {
+	var rows []struct {
+		Owner int    `bun:"owner"`
+		Tag   string `bun:"tag"`
+	}
+	q := idb.NewSelect().Model(o.model).ColumnExpr("? AS owner", bun.Ident(o.column)).Column("tag").
+		OrderExpr("?, tag", bun.Ident(o.column))
+	if ids != nil {
+		q = q.Where("? IN (?)", bun.Ident(o.column), bun.List(ids))
+	}
+	if err := q.Scan(ctx, &rows); err != nil {
 		return nil, err
 	}
-	tags := map[int][]string{}
 	for _, r := range rows {
-		tags[r.AccountId] = append(tags[r.AccountId], r.Tag)
-	}
-	return tags, nil
-}
-
-// publicKeyTagsOf reads the tags of the keys ids (all with nil), sorted.
-func publicKeyTagsOf(ctx context.Context, idb bun.IDB, ids []int) (map[int][]string, error) {
-	var rows []db.PublicKeyTagModel
-	q := idb.NewSelect().Model(&rows).Order("public_key_id", "tag")
-	if ids != nil {
-		if len(ids) == 0 {
-			return map[int][]string{}, nil
-		}
-		q = q.Where("public_key_id IN (?)", bun.List(ids))
-	}
-	if err := q.Scan(ctx); err != nil {
-		return nil, err
-	}
-	tags := map[int][]string{}
-	for _, r := range rows {
-		tags[r.PublicKeyId] = append(tags[r.PublicKeyId], r.Tag)
+		tags[r.Owner] = append(tags[r.Owner], r.Tag)
 	}
 	return tags, nil
 }

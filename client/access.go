@@ -32,10 +32,9 @@ type AccessSource struct {
 
 // AccessData is the state ResolveAccess works on. Keys carry their tags.
 type AccessData struct {
-	Keys        []PublicKey
-	AccountTags map[AccountId][]string
-	Links       []Link
-	Rules       []Rule
+	Keys  []PublicKey
+	Links []Link
+	Rules []Rule
 }
 
 // Expired reports whether an expiry has passed at now. The zero time never
@@ -44,11 +43,11 @@ func Expired(expiresAt, now time.Time) bool {
 	return !expiresAt.IsZero() && !now.Before(expiresAt)
 }
 
-// ResolveAccess works out which keys reach each of accounts through the
-// links and rules of data. Unless expired, links, rules and keys that expired
-// at now are left out. A link or rule to a key not in data counts for
-// nothing. The keys of each account are ordered by id.
-func ResolveAccess(data AccessData, accounts []AccountId, now time.Time, expired bool) map[AccountId][]Access {
+// ResolveAccess works out which keys reach each of accounts (with their
+// tags) through the links and rules of data. Unless expired, links, rules and
+// keys that expired at now are left out. A link or rule to a key not in data
+// counts for nothing. The keys of each account are ordered by id.
+func ResolveAccess(data AccessData, accounts []Account, now time.Time, expired bool) map[AccountId][]Access {
 	live := func(t time.Time) bool { return expired || !Expired(t, now) }
 
 	keys := make(map[PublicKeyId]PublicKey, len(data.Keys))
@@ -71,7 +70,7 @@ func ResolveAccess(data AccessData, accounts []AccountId, now time.Time, expired
 	paths := make(map[AccountId][]path, len(accounts))
 	wanted := make(map[AccountId]bool, len(accounts))
 	for _, a := range accounts {
-		wanted[a] = true
+		wanted[a.Id] = true
 	}
 	for _, l := range data.Links {
 		if wanted[l.AccountId] && live(l.ExpiresAt) {
@@ -88,11 +87,11 @@ func ResolveAccess(data AccessData, accounts []AccountId, now time.Time, expired
 			ruleKeys = []PublicKeyId{r.PublicKeyId}
 		}
 		for _, a := range accounts {
-			if !r.MatchesAccount(a, data.AccountTags[a]) {
+			if !r.MatchesAccount(a.Id, a.Tags) {
 				continue
 			}
 			for _, k := range ruleKeys {
-				paths[a] = append(paths[a], path{k, AccessSource{r.Id, r.ExpiresAt}, r.AllAccounts()})
+				paths[a.Id] = append(paths[a.Id], path{k, AccessSource{r.Id, r.ExpiresAt}, r.AllAccounts()})
 			}
 		}
 	}
@@ -100,7 +99,7 @@ func ResolveAccess(data AccessData, accounts []AccountId, now time.Time, expired
 	out := make(map[AccountId][]Access, len(accounts))
 	for _, a := range accounts {
 		byKey := map[PublicKeyId]*Access{}
-		for _, p := range paths[a] {
+		for _, p := range paths[a.Id] {
 			k, ok := keys[p.key]
 			if !ok {
 				continue
@@ -121,7 +120,7 @@ func ResolveAccess(data AccessData, accounts []AccountId, now time.Time, expired
 			list = append(list, *acc)
 		}
 		slices.SortFunc(list, func(x, y Access) int { return cmp.Compare(x.PublicKey.Id, y.PublicKey.Id) })
-		out[a] = list
+		out[a.Id] = list
 	}
 	return out
 }

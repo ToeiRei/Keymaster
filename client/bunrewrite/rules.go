@@ -56,6 +56,11 @@ func listRules(ctx context.Context, idb bun.IDB) ([]client.Rule, error) {
 	return rules, nil
 }
 
+// whereAllAccounts narrows a rule query to the rules for all accounts.
+func whereAllAccounts(q *bun.SelectQuery) *bun.SelectQuery {
+	return q.Where("account_id IS NULL").Where("account_tag = ''")
+}
+
 // laterExpiry returns the later of two expiries; zero never expires.
 func laterExpiry(a, b time.Time) time.Time {
 	if a.IsZero() || b.IsZero() {
@@ -196,7 +201,7 @@ func (c *Client) SetPublicKeyAllAccounts(ctx context.Context, id client.PublicKe
 		}
 		var models []db.RuleModel
 		if err := tx.NewSelect().Model(&models).Where("public_key_id = ?", int(id)).
-			Where("account_id IS NULL").Where("account_tag = ''").Order("id").Scan(ctx); err != nil {
+			Apply(whereAllAccounts).Order("id").Scan(ctx); err != nil {
 			return err
 		}
 		switch {

@@ -139,7 +139,7 @@ func (s *ruleStore) keyText(r client.Rule) string {
 	}
 	pks, _, _ := s.cached()
 	if i := slices.IndexFunc(pks, func(k client.PublicKey) bool { return k.Id == r.PublicKeyId }); i >= 0 {
-		return keyLabel(pks[i])
+		return pks[i].String()
 	}
 	return fmt.Sprintf("#%d", r.PublicKeyId)
 }
@@ -156,13 +156,6 @@ func (s *ruleStore) accountText(r client.Rule) string {
 		return accounts[i].String()
 	}
 	return fmt.Sprintf("#%d", r.AccountId)
-}
-
-func keyLabel(k client.PublicKey) string {
-	if k.Description != "" {
-		return fmt.Sprintf("%s - %s (%s)", k.Comment, k.Description, k.Algorithm)
-	}
-	return fmt.Sprintf("%s (%s)", k.Comment, k.Algorithm)
 }
 
 func (s *ruleStore) columns() []widget.Column[ruleRecord] {

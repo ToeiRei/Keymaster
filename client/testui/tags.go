@@ -185,6 +185,7 @@ func (c *Client) RenameTag(ctx context.Context, oldName string, newName string) 
 		a.Tags = rename(a.Tags)
 		c.accounts[id] = a
 	}
+	var merged []string
 	for _, id := range slices.Sorted(maps.Keys(c.rules)) {
 		r := c.rules[id]
 		if r.PublicKeyTag == oldName {
@@ -203,6 +204,7 @@ func (c *Client) RenameTag(ctx context.Context, oldName string, newName string) 
 				}
 				c.rules[other] = o
 				delete(c.rules, id)
+				merged = append(merged, fmt.Sprint(id))
 				break
 			}
 		}
@@ -214,7 +216,9 @@ func (c *Client) RenameTag(ctx context.Context, oldName string, newName string) 
 		c.tagMetadata[newName] = merged
 		delete(c.tagMetadata, oldName)
 	}
-	_ = c.writeAuditLog("tag.rename", client.AuditLogDetails{{Key: "from", Value: oldName}, {Key: "to", Value: newName}})
+	_ = c.writeAuditLog("tag.rename", client.AuditLogDetails{
+		{Key: "from", Value: oldName}, {Key: "to", Value: newName}, {Key: "mergedRules", Value: strings.Join(merged, ", ")},
+	})
 	return nil
 }
 
@@ -242,14 +246,37 @@ func (c *Client) CreateRule(ctx context.Context, rule client.Rule) (client.Rule,
 	c.ruleIdCounter++
 	rule.Id = c.ruleIdCounter
 	c.rules[rule.Id] = rule
-	_ = c.writeAuditLog("rule.create", client.AuditLogDetails{{Key: "rule", Value: fmt.Sprintf("%#v", rule)}})
+	_ = c.writeAuditLog("rule.create", ruleAudit(rule))
 	return rule, nil
+}
+
+// ruleAudit details a rule as bunrewrite does.
+func ruleAudit(r client.Rule) client.AuditLogDetails {
+	details := client.AuditLogDetails{{Key: "id", Value: fmt.Sprint(r.Id)}}
+	if r.PublicKeyId != 0 {
+		details = append(details, client.AuditLogDetail{Key: "publicKeyId", Value: fmt.Sprint(r.PublicKeyId)})
+	} else {
+		details = append(details, client.AuditLogDetail{Key: "publicKeyTag", Value: r.PublicKeyTag})
+	}
+	switch {
+	case r.AccountId != 0:
+		details = append(details, client.AuditLogDetail{Key: "accountId", Value: fmt.Sprint(r.AccountId)})
+	case r.AccountTag != "":
+		details = append(details, client.AuditLogDetail{Key: "accountTag", Value: r.AccountTag})
+	default:
+		details = append(details, client.AuditLogDetail{Key: "allAccounts", Value: "true"})
+	}
+	expires := "never"
+	if !r.ExpiresAt.IsZero() {
+		expires = r.ExpiresAt.Format(time.RFC3339)
+	}
+	return append(details, client.AuditLogDetail{Key: "expiresAt", Value: expires})
 }
 
 // ListRules implements [client.Client].
 func (c *Client) ListRules(ctx context.Context, expired bool) ([]client.Rule, error) {
 	now := time.Now()
-	var rules []client.Rule
+	rules := []client.Rule{}
 	for _, id := range slices.Sorted(maps.Keys(c.rules)) {
 		if r := c.rules[id]; expired || !client.Expired(r.ExpiresAt, now) {
 			rules = append(rules, r)
@@ -266,7 +293,7 @@ func (c *Client) UpdateRule(ctx context.Context, id client.RuleId, expiresAt tim
 	}
 	r.ExpiresAt = expiresAt
 	c.rules[id] = r
-	_ = c.writeAuditLog("rule.update", client.AuditLogDetails{{Key: "rule", Value: fmt.Sprintf("%#v", r)}})
+	_ = c.writeAuditLog("rule.update", ruleAudit(r))
 	return r, nil
 }
 
@@ -277,7 +304,7 @@ func (c *Client) DeleteRule(ctx context.Context, id client.RuleId) error {
 		return i18n.NewError("errors.client.rule_not_found", id)
 	}
 	delete(c.rules, id)
-	_ = c.writeAuditLog("rule.delete", client.AuditLogDetails{{Key: "rule", Value: fmt.Sprintf("%#v", r)}})
+	_ = c.writeAuditLog("rule.delete", ruleAudit(r))
 	return nil
 }
 

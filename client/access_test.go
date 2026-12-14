@@ -65,11 +65,6 @@ func TestResolveAccess(t *testing.T) {
 			{Id: 4},
 			{Id: 5, Tags: []string{"ansible"}},
 		},
-		AccountTags: map[AccountId][]string{
-			10: {"os:debian", "site:berlin"},
-			11: {"os:debian"},
-			12: nil,
-		},
 		Links: []Link{
 			{10, 4, day(15)},
 			{10, 2, time.Time{}},
@@ -84,7 +79,12 @@ func TestResolveAccess(t *testing.T) {
 			{Id: 6, PublicKeyTag: "nobody", AccountTag: "os:debian"},
 		},
 	}
-	accounts := []AccountId{10, 11, 12, 13}
+	accounts := []Account{
+		{Id: 10, Tags: []string{"os:debian", "site:berlin"}},
+		{Id: 11, Tags: []string{"os:debian"}},
+		{Id: 12},
+		{Id: 13},
+	}
 
 	got := ResolveAccess(data, accounts, now, false)
 	want := map[AccountId][]string{
@@ -96,8 +96,8 @@ func TestResolveAccess(t *testing.T) {
 		13: {"4@never*<-r3"},
 	}
 	for _, a := range accounts {
-		if d := describe(got[a]); !slices.Equal(d, want[a]) {
-			t.Errorf("account %d: %q, want %q", a, d, want[a])
+		if d := describe(got[a.Id]); !slices.Equal(d, want[a.Id]) {
+			t.Errorf("account %d: %q, want %q", a.Id, d, want[a.Id])
 		}
 	}
 
@@ -109,15 +109,15 @@ func TestResolveAccess(t *testing.T) {
 		13: {"4@never*<-r3"},
 	}
 	for _, a := range accounts {
-		if d := describe(got[a]); !slices.Equal(d, want[a]) {
-			t.Errorf("expired, account %d: %q, want %q", a, d, want[a])
+		if d := describe(got[a.Id]); !slices.Equal(d, want[a.Id]) {
+			t.Errorf("expired, account %d: %q, want %q", a.Id, d, want[a.Id])
 		}
 	}
 
-	if got := ResolveAccess(data, []AccountId{11}, now, false); len(got) != 1 || len(got[10]) != 0 {
+	if got := ResolveAccess(data, accounts[1:2], now, false); len(got) != 1 || len(got[10]) != 0 {
 		t.Errorf("only the asked accounts are resolved: %v", got)
 	}
-	if got := ResolveAccess(AccessData{}, []AccountId{1}, now, false); got[1] == nil || len(got[1]) != 0 {
+	if got := ResolveAccess(AccessData{}, []Account{{Id: 1}}, now, false); got[1] == nil || len(got[1]) != 0 {
 		t.Errorf("an account without keys gets an empty list: %#v", got)
 	}
 }

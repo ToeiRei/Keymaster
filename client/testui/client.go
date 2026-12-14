@@ -191,20 +191,16 @@ func (c *Client) withAllAccounts(publicKey client.PublicKey) client.PublicKey {
 
 // accessData is what client.ResolveAccess works on.
 func (c *Client) accessData() client.AccessData {
-	data := client.AccessData{
-		Keys:        slicest.MapValues(c.publicKeys),
-		AccountTags: map[client.AccountId][]string{},
-		Links:       slicest.MapValues(c.links),
-		Rules:       slicest.MapValues(c.rules),
-	}
-	for id, a := range c.accounts {
-		data.AccountTags[id] = a.Tags
-	}
-	return data
+	return client.AccessData{slicest.MapValues(c.publicKeys), slicest.MapValues(c.links), slicest.MapValues(c.rules)}
 }
 
 func (c *Client) accountIds() []client.AccountId {
 	return slices.Sorted(maps.Keys(c.accounts))
+}
+
+// account is the account id with its tags, as ResolveAccess wants it.
+func (c *Client) account(id client.AccountId) client.Account {
+	return client.Account{Id: id, Tags: c.accounts[id].Tags}
 }
 
 func (c *Client) GetPublicKeys(ctx context.Context, ids ...client.PublicKeyId) ([]client.PublicKey, error) {
@@ -218,7 +214,7 @@ func (c *Client) ListPublicKeys(ctx context.Context) ([]client.PublicKey, error)
 }
 
 func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
-	access := client.ResolveAccess(c.accessData(), []client.AccountId{accountId}, time.Now(), expired)
+	access := client.ResolveAccess(c.accessData(), []client.Account{c.account(accountId)}, time.Now(), expired)
 	return slicest.Map(access[accountId], func(a client.Access) client.PublicKey { return c.withAllAccounts(a.PublicKey) }), nil
 }
 
@@ -226,7 +222,7 @@ func (c *Client) ListAccountAccess(ctx context.Context, accountId client.Account
 	if _, ok := c.accounts[accountId]; !ok {
 		return nil, fmt.Errorf("account with id %v not found", accountId)
 	}
-	return client.ResolveAccess(c.accessData(), []client.AccountId{accountId}, time.Now(), false)[accountId], nil
+	return client.ResolveAccess(c.accessData(), []client.Account{c.account(accountId)}, time.Now(), false)[accountId], nil
 }
 
 func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
@@ -307,7 +303,7 @@ func (c *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId 
 	if _, err := c.GetPublicKey(ctx, publicKeyId); err != nil {
 		return nil, err
 	}
-	access := client.ResolveAccess(c.accessData(), c.accountIds(), time.Now(), expired)
+	access := client.ResolveAccess(c.accessData(), slicest.Map(c.accountIds(), c.account), time.Now(), expired)
 	var accounts []client.Account
 	for _, id := range c.accountIds() {
 		if slices.ContainsFunc(access[id], func(a client.Access) bool { return a.PublicKey.Id == publicKeyId }) {

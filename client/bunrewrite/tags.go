@@ -278,10 +278,11 @@ func (c *Client) RenameTag(ctx context.Context, oldName string, newName string) 
 	})
 }
 
-// renameRuleTags renames a tag in the rules. Rules that now duplicate another
-// merge into the one with the lowest id, which keeps the latest expiry; the
-// others are deleted and returned.
-func renameRuleTags(ctx context.Context, tx bun.Tx, oldName, newName string) (merged []client.RuleId, used bool, err error) {
+// renameRuleTags renames a tag in the rules and merges the rules that now
+// duplicate another (see mergeRules). It returns the deleted rules and whether
+// any rule used the tag.
+func renameRuleTags(ctx context.Context, tx bun.Tx, oldName, newName string) ([]client.RuleId, bool, error) {
+	used := false
 	for _, column := range []string{"public_key_tag", "account_tag"} {
 		res, err := tx.NewUpdate().Model((*db.RuleModel)(nil)).Set("? = ?", bun.Ident(column), newName).
 			Where("? = ?", bun.Ident(column), oldName).Exec(ctx)
@@ -298,23 +299,44 @@ func renameRuleTags(ctx context.Context, tx bun.Tx, oldName, newName string) (me
 	if err != nil {
 		return nil, false, err
 	}
-	for i, keep := range rules {
-		for _, dup := range rules[i+1:] {
-			if !keep.SameTarget(dup) || slices.Contains(merged, keep.Id) || slices.Contains(merged, dup.Id) {
-				continue
-			}
-			if expiry := laterExpiry(keep.ExpiresAt, dup.ExpiresAt); !expiry.Equal(keep.ExpiresAt) {
-				if _, err := tx.NewUpdate().Model((*db.RuleModel)(nil)).Set("expires_at = ?", nullTime(expiry)).
-					Where("id = ?", int(keep.Id)).Exec(ctx); err != nil {
-					return nil, false, err
-				}
-				keep.ExpiresAt = expiry
-			}
-			if _, err := tx.NewDelete().Model((*db.RuleModel)(nil)).Where("id = ?", int(dup.Id)).Exec(ctx); err != nil {
-				return nil, false, err
-			}
-			merged = append(merged, dup.Id)
+	extended, dropped := mergeRules(rules)
+	for _, r := range extended {
+		if _, err := tx.NewUpdate().Model((*db.RuleModel)(nil)).Set("expires_at = ?", nullTime(r.ExpiresAt)).
+			Where("id = ?", int(r.Id)).Exec(ctx); err != nil {
+			return nil, false, err
 		}
 	}
-	return merged, used, nil
+	if len(dropped) > 0 {
+		if _, err := tx.NewDelete().Model((*db.RuleModel)(nil)).Where("id IN (?)", bun.List(dropped)).Exec(ctx); err != nil {
+			return nil, false, err
+		}
+	}
+	return dropped, used, nil
+}
+
+// mergeRules merges rules for the same keys and accounts into the one with
+// the lowest id, which keeps the latest expiry. It returns the kept rules
+// whose expiry changed and the ids of the others, in id order.
+func mergeRules(rules []client.Rule) ([]client.Rule, []client.RuleId) {
+	rules = slices.SortedFunc(slices.Values(rules), func(a, b client.Rule) int { return cmp.Compare(a.Id, b.Id) })
+	var extended []client.Rule
+	var dropped []client.RuleId
+	for i, keep := range rules {
+		if slices.Contains(dropped, keep.Id) {
+			continue
+		}
+		expiry := keep.ExpiresAt
+		for _, dup := range rules[i+1:] {
+			if keep.SameTarget(dup) && !slices.Contains(dropped, dup.Id) {
+				expiry = laterExpiry(expiry, dup.ExpiresAt)
+				dropped = append(dropped, dup.Id)
+			}
+		}
+		if !expiry.Equal(keep.ExpiresAt) {
+			keep.ExpiresAt = expiry
+			extended = append(extended, keep)
+		}
+	}
+	slices.Sort(dropped)
+	return extended, dropped
 }
