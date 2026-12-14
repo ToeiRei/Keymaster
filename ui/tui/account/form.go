@@ -81,6 +81,13 @@ func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func
 	parts := make([]form.Part, 0, len(fields)+1)
 	for _, f := range fields {
 		switch {
+		case len(f.Choices) > 0:
+			values := make([]string, len(f.Choices))
+			labels := make(map[string]string, len(f.Choices))
+			for i, choice := range f.Choices {
+				values[i], labels[choice.Value] = choice.Value, choice.Label.String()
+			}
+			parts = append(parts, form.NewSelect(f.Key, f.Label, values, func(v string) string { return labels[v] }))
 		case f.Multiline:
 			parts = append(parts, form.NewTextArea(f.Key, f.Label).Lines(3, 10))
 		case f.Masked:

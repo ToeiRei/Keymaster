@@ -42,6 +42,12 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   Keymaster asks, and without a terminal it stops. If the host refuses the key,
   the previous `authorized_keys` is restored. `mldsa44-ed25519` needs OpenSSH
   10.6 or later.
+- **Hosts without OpenSSH** (Dropbear, TinySSH, wolfSSH, ...): each SSH
+  account has a setting for how Keymaster's key is restricted on the host:
+  `sftp` (the default, OpenSSH only), `sftp-server` with the path of an
+  external sftp-server (Dropbear), `restricted` or `plain`. Keymaster's own
+  lines are recognised in every form, so changing the setting, rotating and
+  decommissioning keep working.
 - Onboarding gives a new account a key type the host names in its
   `server-sig-algs` list, so hosts that refuse Ed25519 can be onboarded.
   Post-quantum keys are only picked when the host names them.

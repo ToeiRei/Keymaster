@@ -88,7 +88,7 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 		return nil, err
 	}
 
-	authorizedKeys := c.makeAuthorizedKeys(deployData.SystemKeySerial, internalPublicKey, deployData.Records)
+	authorizedKeys := c.makeAuthorizedKeys(deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
 
 	config := transport.DefaultConnectionConfig()
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
@@ -128,7 +128,7 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	}
 
 	authKeyType := client.AuthKeyType()
-	if needsLoginCheck(authKeyType, original, c.systemKeyLine(internalPublicKey)) {
+	if needsLoginCheck(authKeyType, original, connectorSecret.Hardening.line(internalPublicKey, sshInternalKeyComment)) {
 		progress <- connector.Progress{Progress: 0.8, Status: i18n.Text("connector.status.verifying_login")}
 		signer, err := connectorSecret.signer()
 		if err == nil {
@@ -232,7 +232,7 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 		return false, nil, err
 	}
 
-	expected := c.makeAuthorizedKeys(deployData.SystemKeySerial, internalPublicKey, deployData.Records)
+	expected := c.makeAuthorizedKeys(deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
 
 	config := transport.DefaultConnectionConfig()
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
@@ -296,7 +296,7 @@ func (c *Connector) VerifyOffline(ctx context.Context, deployData connector.Depl
 	if err != nil {
 		return false, err
 	}
-	authorizedKeys := c.makeAuthorizedKeys(deployData.SystemKeySerial, internalPublicKey, deployData.Records)
+	authorizedKeys := c.makeAuthorizedKeys(deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
 	localHash := c.hashAuthorizedKeys(authorizedKeys)
 
 	return localHash == connectorCache.AuthorizedKeysHash, nil
@@ -366,21 +366,22 @@ var managedHeaderPrefixes = []string{
 }
 
 // withoutManagedBlock strips Keymaster's header and system key line from
-// authorized_keys content and keeps every other line. removed reports whether
-// the system key was present, so callers can skip a write that would change
-// nothing.
+// authorized_keys content and keeps every other line. The system key line is
+// recognised by its key, so it is found whatever hardening it was written
+// with. removed reports whether the system key was present, so callers can
+// skip a write that would change nothing.
 func (c *Connector) withoutManagedBlock(content, internalPublicKey string) (remaining string, removed bool) {
-	systemKeyPrefix := sshInternalKeyOptions + " " + internalPublicKey
 	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
 	kept := make([]string, 0, len(lines))
 
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, systemKeyPrefix) {
+		if strings.HasPrefix(trimmed, "#") {
+			// a header line, or someone's comment; the prefixes below decide
+		} else if strings.Contains(" "+trimmed+" ", " "+internalPublicKey+" ") {
 			removed = true
 			continue
-		}
-		if strings.HasPrefix(trimmed, sshInternalKeyOptions+" ") && strings.HasSuffix(trimmed, " "+sshRetiringKeyComment) {
+		} else if strings.HasSuffix(trimmed, " "+sshRetiringKeyComment) {
 			continue
 		}
 		if slices.ContainsFunc(managedHeaderPrefixes, func(prefix string) bool { return strings.HasPrefix(trimmed, prefix) }) {
@@ -411,7 +412,7 @@ func canonicalSSHAddress(host string, port int) string {
 // followed by the deduplicated, non-expired user keys sorted deterministically
 // so the resulting content, and therefore its fingerprint, is stable across
 // runs and platforms.
-func (c *Connector) makeAuthorizedKeys(serial int, internalPublicKey string, records []connector.DeployRecord) string {
+func (c *Connector) makeAuthorizedKeys(serial int, keyLine hardening, internalPublicKey string, records []connector.DeployRecord) string {
 	lines := make([]string, 0, 10+len(records))
 	managedKeyFingerprint := c.managedKeyFingerprint(internalPublicKey)
 	keyPayload := c.userKeyPayload(records)
@@ -422,7 +423,7 @@ func (c *Connector) makeAuthorizedKeys(serial int, internalPublicKey string, rec
 		fmt.Sprintf("# Managed Key Fingerprint: %s", managedKeyFingerprint),
 		fmt.Sprintf("# Payload Hash: sha256:%s", payloadHash),
 		`# Verify: h=$(sed '1,/^$/d' ~/.ssh/authorized_keys | sed -z 's/\n*$//' | sha256sum | cut -d' ' -f1); grep -q "^# Payload Hash: sha256:$h$" ~/.ssh/authorized_keys && echo "matches" || echo "MODIFIED"`,
-		c.systemKeyLine(internalPublicKey),
+		keyLine.line(internalPublicKey, sshInternalKeyComment),
 	)
 
 	if keyPayload != "" {
@@ -432,12 +433,6 @@ func (c *Connector) makeAuthorizedKeys(serial int, internalPublicKey string, rec
 	lines = append(lines, "")
 
 	return strings.Join(lines, "\n")
-}
-
-// systemKeyLine is the authorized_keys line that lets Keymaster in with
-// internalPublicKey.
-func (c *Connector) systemKeyLine(internalPublicKey string) string {
-	return sshInternalKeyOptions + " " + internalPublicKey + " " + sshInternalKeyComment
 }
 
 func (c *Connector) userKeyPayload(records []connector.DeployRecord) string {

@@ -145,6 +145,10 @@ func parseExistingKeys(content string) (records []connector.DeployRecord, skippe
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, sshInternalKeyOptions) {
 			continue
 		}
+		// Keymaster's own lines, whatever hardening they carry.
+		if isOwnLine(trimmed) {
+			continue
+		}
 		pub, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(trimmed))
 		if err != nil || len(options) > 0 {
 			skipped = append(skipped, trimmed)
@@ -222,7 +226,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 		return nil, nil, err
 	}
 	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine}
-	content := s.connector.makeAuthorizedKeys(systemKeySerial, newSecret.PublicKey, records)
+	content := s.connector.makeAuthorizedKeys(systemKeySerial, newSecret.Hardening, newSecret.PublicKey, records)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.uploading_keys")}
 	if err := s.client.DeployAuthorizedKeys(content); err != nil {

@@ -197,7 +197,7 @@ func TestRotateKey_LeavesAccountDirtyUntilDeployed(t *testing.T) {
 
 func TestWithoutManagedBlock_DropsRetiringKey(t *testing.T) {
 	c := &Connector{}
-	content := c.withRetiringKey(c.makeAuthorizedKeys(1, "ssh-ed25519 NEW", nil), "ssh-ed25519 NEW", "ssh-ed25519 OLD")
+	content := c.withRetiringKey(c.makeAuthorizedKeys(1, hardening{}, "ssh-ed25519 NEW", nil), hardening{}, "ssh-ed25519 NEW", "ssh-ed25519 OLD")
 	content += "ssh-ed25519 USER bob\n"
 
 	remaining, removed := c.withoutManagedBlock(content, "ssh-ed25519 NEW")

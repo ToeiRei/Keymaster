@@ -77,8 +77,10 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	if err != nil {
 		return nil, nil, err
 	}
-	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine}
-	content := c.withRetiringKey(c.makeAuthorizedKeys(deployData.SystemKeySerial, newSecret.PublicKey, deployData.Records), newSecret.PublicKey, oldSecret.PublicKey)
+	// The new key keeps the account's hardening; the old one stays in until the
+	// next deploy, written the same way so it keeps working.
+	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine, Hardening: oldSecret.Hardening}
+	content := c.withRetiringKey(c.makeAuthorizedKeys(deployData.SystemKeySerial, newSecret.Hardening, newSecret.PublicKey, deployData.Records), newSecret.Hardening, newSecret.PublicKey, oldSecret.PublicKey)
 
 	progress <- connector.Progress{Progress: 0.5, Status: i18n.Text("connector.status.uploading_keys")}
 	if err := client.DeployAuthorizedKeys(content); err != nil {
@@ -128,8 +130,8 @@ func refusesKeyType(addr string, hostKey ssh.PublicKey, timeout time.Duration, c
 
 // withRetiringKey adds the previous system key right below the new one, inside
 // the header block, so the payload hash is unaffected.
-func (c *Connector) withRetiringKey(content, newPublicKey, oldPublicKey string) string {
-	newLine := sshInternalKeyOptions + " " + newPublicKey + " " + sshInternalKeyComment
-	oldLine := sshInternalKeyOptions + " " + oldPublicKey + " " + sshRetiringKeyComment
+func (c *Connector) withRetiringKey(content string, keyLine hardening, newPublicKey, oldPublicKey string) string {
+	newLine := keyLine.line(newPublicKey, sshInternalKeyComment)
+	oldLine := keyLine.line(oldPublicKey, sshRetiringKeyComment)
 	return strings.Replace(content, newLine, newLine+"\n"+oldLine, 1)
 }

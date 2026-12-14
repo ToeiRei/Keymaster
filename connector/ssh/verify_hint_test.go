@@ -20,7 +20,7 @@ func TestVerifyHeaderCommand(t *testing.T) {
 	if err != nil {
 		t.Skip("no sh available")
 	}
-	content := (&Connector{}).makeAuthorizedKeys(0, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDDCbQErAGEAaIcP/qusaYA0lf1iKN8BDqoaiRWdWVy0", []connector.DeployRecord{
+	content := (&Connector{}).makeAuthorizedKeys(0, hardening{}, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDDCbQErAGEAaIcP/qusaYA0lf1iKN8BDqoaiRWdWVy0", []connector.DeployRecord{
 		{Algorithm: "ssh-ed25519", Data: "AAAAC3NzaC1lZDI1NTE5AAAAIHNZuTjW6AbvvMeio0XRGrHNAKEnf5x5iIIYZJ5wni1J", Comment: "a"},
 		{Algorithm: "ssh-ed25519", Data: "AAAAC3NzaC1lZDI1NTE5AAAAIJI8TO82AhJlhSiPbvNt5NqWK94ukqZ44aUmH+ejagRI", Comment: "g", IsGlobal: true},
 	})

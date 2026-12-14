@@ -324,6 +324,7 @@ type (
 	VerifyProgressAccounts      = ProgressAccounts
 	UserRequester               = connector.UserRequester
 	SecretField                 = connector.SecretField
+	SecretChoice                = connector.SecretChoice
 	BootstrapCredentials        = connector.BootstrapCredentials
 )
 

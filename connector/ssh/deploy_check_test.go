@@ -32,7 +32,7 @@ var (
 func TestDeploy_ProvesTheLogin(t *testing.T) {
 	data, publicKey := rotationFixture(t)
 	systemKeyType, _, _ := strings.Cut(publicKey, " ")
-	line := (&Connector{}).systemKeyLine(publicKey)
+	line := hardening{}.line(publicKey, sshInternalKeyComment)
 	const original = "ssh-ed25519 AAAAoriginal someone\n"
 
 	for _, tc := range []struct {

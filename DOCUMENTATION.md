@@ -401,6 +401,32 @@ the listed forwarding methods, and `no-pty` prevents terminal allocation.
 The payload hash is a local consistency check, **not a signature**: someone
 able to change the file can also change the recorded hash.
 
+### Hosts that do not run OpenSSH
+
+`internal-sftp` exists only in OpenSSH. Other SSH servers refuse the line above
+or close the session, so each SSH account has a setting for how its system key
+is restricted (**Restriction of Keymaster's key on the host** in the account's
+connector settings, `--secret key_line=...` on the CLI):
+
+| Restriction | Line options | For |
+| --- | --- | --- |
+| `sftp` (default) | `command="internal-sftp",no-port-forwarding,no-x11-forwarding,no-agent-forwarding,no-pty` | OpenSSH, PKIX-SSH |
+| `sftp-server` | `command="<path>",no-...,no-pty` with `--secret sftp_server_path=/usr/lib/sftp-server` | Dropbear and other servers that run a forced command but have no `internal-sftp` |
+| `restricted` | `no-port-forwarding,no-x11-forwarding,no-agent-forwarding,no-pty` | servers that take the options but run no SFTP-only command; **the key can run commands** |
+| `plain` | none | TinySSH, wolfSSH and others that reject options; **the key has the account's full access** |
+
+Pick the strongest one the host accepts. You can change it any time: the next
+deploy writes the new line, and if Keymaster cannot log in with it, the
+previous `authorized_keys` is restored and the deploy fails, so a wrong choice
+does not lock you out. Account transfer needs `sftp`, because only OpenSSH is
+known to let the temporary key expire on its own (`expiry-time`).
+
+Onboarding writes the `sftp` line. On a host without OpenSSH it fails safely
+(the previous `authorized_keys` is restored); add such a host with
+`keymaster account create` and the restriction it needs, then deploy. The
+bootstrap key shown for manual onboarding carries the `sftp` options too; on a
+host without OpenSSH, paste it without the options (from `ssh-` on).
+
 ### Rotating the system key
 
 ```sh

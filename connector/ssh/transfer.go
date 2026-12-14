@@ -106,6 +106,11 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 	if err != nil {
 		return nil, err
 	}
+	// The temporary key has to stop working on its own, and only OpenSSH is
+	// known to honour expiry-time.
+	if !secret.Hardening.canExpire() {
+		return nil, i18n.NewError("errors.connector.transfer_needs_expiry", secret.Hardening.profile())
+	}
 	config := transport.DefaultConnectionConfig()
 	addr := canonicalSSHAddress(target.Host, target.Port)
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}

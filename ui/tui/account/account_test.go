@@ -41,6 +41,8 @@ type fake struct {
 	holdOnboard chan struct{}
 	log         []string
 	copied      string
+	// secret is what the last UpdateAccount stored
+	secret map[string]string
 }
 
 func TestListRulesError(t *testing.T) {
@@ -74,11 +76,21 @@ func (f *fake) client() client.Client {
 		ListAccountsDirty: func(context.Context) ([]client.Account, error) { return nil, nil },
 		ListPublicKeys:    func(context.Context) ([]client.PublicKey, error) { return f.keys, nil },
 		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
-		ListTags:          func(context.Context) ([]client.Tag, error) { return nil, nil },
-		ListRules:         func(context.Context, bool) ([]client.Rule, error) { return f.rules, nil },
-		ListAccountKeys:   func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
+		ConnectorSecretFields: func(string) ([]client.SecretField, error) {
+			return []client.SecretField{
+				{Key: "private_key", Label: i18n.Text("connector.ssh.secret.private_key"), Value: "", Multiline: true},
+				{Key: "key_line", Label: i18n.Text("connector.ssh.secret.key_line"), Value: "sftp", Choices: []client.SecretChoice{
+					{Value: "sftp", Label: i18n.Text("connector.ssh.hardening.sftp")},
+					{Value: "plain", Label: i18n.Text("connector.ssh.hardening.plain")},
+				}},
+			}, nil
+		},
+		ListTags:        func(context.Context) ([]client.Tag, error) { return nil, nil },
+		ListRules:       func(context.Context, bool) ([]client.Rule, error) { return f.rules, nil },
+		ListAccountKeys: func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
 		UpdateAccount: func(_ context.Context, id client.AccountId, user, host string, port int, description, connector string, secret map[string]string) (client.Account, error) {
 			f.record("update %s@%s:%d %s", user, host, port, connector)
+			f.secret = secret
 			return client.Account{Id: id, Username: user, Host: host, Port: port, Connector: connector, IsActive: true}, nil
 		},
 		SetAccountTags: func(_ context.Context, _ client.AccountId, tags []string) error {
@@ -184,6 +196,33 @@ func TestEditSavesAccountAndTags(t *testing.T) {
 	h.Settle()
 	if got := f.calls(); !slices.Equal(got, []string{"update root@alpha:22 ssh", "tags "}) {
 		t.Fatalf("calls %v", got)
+	}
+}
+
+// A secret field with choices is a select showing their labels; the chosen
+// value is what the client gets.
+func TestSecretChoiceIsASelect(t *testing.T) {
+	f := oneAccount()
+	h := start(t, f)
+	h.Press("e")
+	for range 4 { // username, host, port, description, connector
+		h.Press("tab")
+	}
+	h.Press("enter") // pick the connector
+	h.Press("enter") // ssh, then its secret
+	h.Settle()
+	if s := screen(h); !strings.Contains(s, "SFTP only, built into OpenSSH") {
+		t.Fatalf("the restriction is not offered with its label:\n%s", s)
+	}
+	h.Press("tab")   // private key -> restriction
+	h.Press("enter") // open the choices
+	h.Press("down")
+	h.Press("enter") // plain
+	h.Press("ctrl+s")
+	h.Press("ctrl+s")
+	h.Settle()
+	if f.secret["key_line"] != "plain" {
+		t.Fatalf("stored secret %v, calls %v\n%s", f.secret, f.calls(), screen(h))
 	}
 }
 
