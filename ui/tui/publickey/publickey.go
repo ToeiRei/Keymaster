@@ -18,6 +18,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/tags"
@@ -169,15 +170,15 @@ func columns(meta *tags.Meta) []widget.Column[record] {
 		return ""
 	}
 	return []widget.Column[record]{
-		widget.TextColumn(i18n.Text("public_key.col_comment"), 0, func(r record) string { return r.key.Comment }),
-		widget.TextColumn(i18n.Text("public_key.col_description"), 0, func(r record) string { return r.key.Description }),
-		{i18n.Text("public_key.col_global"), 0, allAccounts, widget.CompareBool(func(r record) bool { return r.allAccounts }), nil},
-		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return widget.FormatTime(r.key.ExpiresAt) }, compareExpiry, nil},
-		widget.TextColumn(i18n.Text("public_key.col_algorithm"), 12, func(r record) string { return r.key.Algorithm }),
+		widget.TextColumn(i18n.Text("public_key.col_comment"), layout.Flex(1), func(r record) string { return r.key.Comment }),
+		widget.TextColumn(i18n.Text("public_key.col_description"), layout.Flex(1), func(r record) string { return r.key.Description }),
+		{i18n.Text("public_key.col_global"), layout.Flex(1), allAccounts, widget.CompareBool(func(r record) bool { return r.allAccounts }), nil},
+		{i18n.Text("public_key.col_expires_at"), layout.Fixed(17), func(r record) string { return widget.FormatTime(r.key.ExpiresAt) }, compareExpiry, nil},
+		widget.TextColumn(i18n.Text("public_key.col_algorithm"), layout.Fixed(12), func(r record) string { return r.key.Algorithm }),
 		tags.Column(meta, func(r record) []string { return r.key.Tags }),
-		{i18n.Text("public_key.col_rules"), 0, func(r record) string { return ratio(r.activeRules, r.totalRules) },
+		{i18n.Text("public_key.col_rules"), layout.Flex(1), func(r record) string { return ratio(r.activeRules, r.totalRules) },
 			widget.CompareBy(func(r record) int { return r.activeRules }), nil},
-		{i18n.Text("public_key.col_accounts"), 0, func(r record) string { return ratio(r.activeAccounts, r.totalAccounts) },
+		{i18n.Text("public_key.col_accounts"), layout.Flex(1), func(r record) string { return ratio(r.activeAccounts, r.totalAccounts) },
 			widget.CompareBy(func(r record) int { return r.activeAccounts }), nil},
 	}
 }

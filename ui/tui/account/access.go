@@ -49,10 +49,10 @@ func via(a client.Access) string {
 
 func accessColumns(meta *tags.Meta) []widget.Column[client.Access] {
 	return []widget.Column[client.Access]{
-		widget.TextColumn(i18n.Text("public_key.col_comment"), 0, func(a client.Access) string { return a.PublicKey.Comment }),
-		widget.TextColumn(i18n.Text("public_key.col_algorithm"), 12, func(a client.Access) string { return a.PublicKey.Algorithm }),
+		widget.TextColumn(i18n.Text("public_key.col_comment"), layout.Flex(1), func(a client.Access) string { return a.PublicKey.Comment }),
+		widget.TextColumn(i18n.Text("public_key.col_algorithm"), layout.Fixed(12), func(a client.Access) string { return a.PublicKey.Algorithm }),
 		tags.Column(meta, func(a client.Access) []string { return a.PublicKey.Tags }),
-		widget.TextColumn(i18n.Text("rules.col_expires_at"), 17, func(a client.Access) string { return widget.FormatTime(a.ExpiresAt) }),
-		widget.TextColumn(i18n.Text("account.col_via"), 0, via),
+		widget.TextColumn(i18n.Text("rules.col_expires_at"), layout.Fixed(17), func(a client.Access) string { return widget.FormatTime(a.ExpiresAt) }),
+		widget.TextColumn(i18n.Text("account.col_via"), layout.Flex(1), via),
 	}
 }

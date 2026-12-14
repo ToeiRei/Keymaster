@@ -13,6 +13,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
@@ -266,7 +267,7 @@ func TestNoBarWithoutContent(t *testing.T) {
 func sortableColumns() []widget.Column[rec] {
 	name := nameColumn()
 	name.Compare = widget.CompareText(func(r rec) string { return r.Name })
-	state := widget.Column[rec]{Title: i18n.RawText("State"), Width: 6, Value: func(r rec) string {
+	state := widget.Column[rec]{Title: i18n.RawText("State"), Size: layout.Fixed(6), Value: func(r rec) string {
 		if r.Active {
 			return "on"
 		}

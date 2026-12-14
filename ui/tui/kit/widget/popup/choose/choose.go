@@ -16,7 +16,6 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
 
@@ -31,6 +30,9 @@ type Popup[T any] struct {
 	current   int
 	search    bool
 	query     string
+	// tableWidth is the natural width of the table over all items, measured
+	// on the first render, before a search filters them
+	tableWidth int
 }
 
 // view is what the popup shows: the list, or the table with Columns.
@@ -185,8 +187,8 @@ func (p *Popup[T]) filter() {
 }
 
 // natural is the width the items need: the widest label, or the columns
-// sized to their widest value, which it sets on the table.
-func (p *Popup[T]) natural(st *theme.Styles) int {
+// sized to their widest value.
+func (p *Popup[T]) natural(c *kit.Ctx) int {
 	lead := 2
 	if len(p.groups) > 0 {
 		lead = 6
@@ -198,28 +200,15 @@ func (p *Popup[T]) natural(st *theme.Styles) int {
 		}
 		return width
 	}
-	width := 2 + len(p.columns) - 1
-	for i, col := range p.columns {
-		w := col.Width
-		if w == 0 {
-			w = lipgloss.Width(col.Title.String())
-			for _, it := range p.all {
-				v := col.Value(it)
-				if col.Cell != nil {
-					v = col.Cell(st, it)
-				}
-				w = max(w, lipgloss.Width(v))
-			}
-		}
-		p.table.Columns[i].Width = w
-		width += w
+	if p.tableWidth == 0 {
+		p.tableWidth = p.table.Natural(c)
 	}
-	return width
+	return p.tableWidth
 }
 
 func (p *Popup[T]) Render(c *kit.Ctx, w, h int) string {
 	title := c.Theme().Title.Render(p.title.String())
-	width := max(lipgloss.Width(title), p.natural(c.Theme()))
+	width := max(lipgloss.Width(title), p.natural(c))
 	head := []string{title, ""}
 	if p.search {
 		line := c.Theme().Dim.Render(i18n.T("crud.search_placeholder"))
