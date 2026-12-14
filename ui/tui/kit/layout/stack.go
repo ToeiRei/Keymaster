@@ -68,8 +68,13 @@ type Item struct {
 }
 
 // hidden items take no space and no gap.
-func (it Item) hidden() bool {
-	return it.Comp == nil || it.Size.kind == fixed && it.Size.n <= 0 && it.Size.grow <= 0
+func (it Item) hidden() bool { return it.Comp == nil || it.Size.hidden() }
+
+func (s Size) hidden() bool { return s.kind == fixed && s.n <= 0 && s.grow <= 0 }
+
+// IsZero reports whether s is the zero Size, i.e. not set.
+func (s Size) IsZero() bool {
+	return s.kind == fixed && s.n == 0 && s.fn == nil && s.grow == 0 && !s.shrink
 }
 
 // Stack lays out items along an axis. Bases are resolved in the order fixed
@@ -164,39 +169,55 @@ func (s *Stack) Sizes(c *kit.Ctx, w, h int) []int {
 // Layout resolves offset and extent of every item along the stack axis.
 func (s *Stack) Layout(c *kit.Ctx, w, h int) (offsets, sizes []int) {
 	total, cross := s.split(w, h)
-	n := len(s.Items)
-	sizes = make([]int, n)
-	shown := 0
-	for _, it := range s.Items {
+	ss := make([]Size, len(s.Items))
+	for i, it := range s.Items {
 		if !it.hidden() {
+			ss[i] = it.Size
+		}
+	}
+	sizes = Resolve(ss, total, s.gap, func(i, remaining int) int {
+		bw, bh := s.box(remaining, cross)
+		measured, _ := s.split(lipgloss.Size(c.Render(s.Items[i].Comp, bw, bh)))
+		return measured
+	})
+	return s.offsets(sizes, total), sizes
+}
+
+// Resolve gives each size its extent in total cells, gap cells apart. Bases
+// are resolved in the order fixed and func, then fit, measured by measure
+// with the cells left; free space then goes to growing sizes by weight.
+func Resolve(sizes []Size, total, gap int, measure func(i, remaining int) int) []int {
+	n := len(sizes)
+	out := make([]int, n)
+	shown := 0
+	for _, s := range sizes {
+		if !s.hidden() {
 			shown++
 		}
 	}
-	avail := max(0, total-s.gap*max(0, shown-1))
+	avail := max(0, total-gap*max(0, shown-1))
 
 	bases := make([]int, n)
 	remaining := avail
-	for i, it := range s.Items {
-		if it.hidden() {
+	for i, s := range sizes {
+		if s.hidden() {
 			continue
 		}
-		switch it.Size.kind {
+		switch s.kind {
 		case fixed:
-			bases[i] = max(0, it.Size.n)
+			bases[i] = max(0, s.n)
 		case fn:
-			bases[i] = clamp(it.Size.fn(remaining, total), remaining)
+			bases[i] = clamp(s.fn(remaining, total), remaining)
 		default:
 			continue
 		}
 		remaining = max(0, remaining-bases[i])
 	}
-	for i, it := range s.Items {
-		if it.hidden() || it.Size.kind != fit {
+	for i, s := range sizes {
+		if s.hidden() || s.kind != fit {
 			continue
 		}
-		bw, bh := s.box(remaining, cross)
-		measured, _ := s.split(lipgloss.Size(c.Render(it.Comp, bw, bh)))
-		bases[i] = clamp(measured, remaining)
+		bases[i] = clamp(measure(i, remaining), remaining)
 		remaining -= bases[i]
 	}
 
@@ -205,65 +226,65 @@ func (s *Stack) Layout(c *kit.Ctx, w, h int) (offsets, sizes []int) {
 		needed += b
 	}
 	if needed <= avail {
-		copy(sizes, bases)
-		s.grow(sizes, avail-needed)
+		copy(out, bases)
+		grow(sizes, out, avail-needed)
 	} else {
-		s.shrink(sizes, bases, avail)
+		shrink(sizes, out, bases, avail)
 	}
-	return s.offsets(sizes, total), sizes
+	return out
 }
 
-// grow shares free among growing items by weight.
-func (s *Stack) grow(sizes []int, free int) {
+// grow shares free among growing sizes by weight.
+func grow(sizes []Size, out []int, free int) {
 	weights := 0
-	for _, it := range s.Items {
-		if !it.hidden() {
-			weights += max(0, it.Size.grow)
+	for _, s := range sizes {
+		if !s.hidden() {
+			weights += max(0, s.grow)
 		}
 	}
-	for i, it := range s.Items {
-		if it.hidden() || it.Size.grow <= 0 || weights <= 0 {
+	for i, s := range sizes {
+		if s.hidden() || s.grow <= 0 || weights <= 0 {
 			continue
 		}
-		share := free * it.Size.grow / weights
-		weights -= it.Size.grow
+		share := free * s.grow / weights
+		weights -= s.grow
 		free -= share
-		sizes[i] += share
+		out[i] += share
 	}
 }
 
-// shrink keeps the bases of rigid items in order and shares the rest evenly
-// among shrinking ones; an item capped below its share leaves it to others.
-func (s *Stack) shrink(sizes, bases []int, avail int) {
+// shrink keeps the bases of rigid sizes in order and shares the rest evenly
+// among shrinking ones; one capped below its share leaves it to others.
+func shrink(sizes []Size, out, bases []int, avail int) {
 	left := avail
 	var flex []int
-	for i, it := range s.Items {
-		if it.hidden() {
+	for i, s := range sizes {
+		if s.hidden() {
 			continue
 		}
-		if it.Size.shrink {
+		if s.shrink {
 			flex = append(flex, i)
 			continue
 		}
-		sizes[i] = clamp(bases[i], left)
-		left -= sizes[i]
+		out[i] = clamp(bases[i], left)
+		left -= out[i]
 	}
 	for {
 		j := slices.IndexFunc(flex, func(i int) bool {
-			return s.Items[i].Size.grow <= 0 && bases[i]*len(flex) < left
+			return sizes[i].grow <= 0 && bases[i]*len(flex) < left
 		})
 		if j < 0 {
 			break
 		}
 		i := flex[j]
-		sizes[i] = bases[i]
+		out[i] = bases[i]
 		left -= bases[i]
 		flex = slices.Delete(flex, j, j+1)
 	}
 	for j, i := range flex {
 		share := left / (len(flex) - j)
 		left -= share
-		sizes[i] = share
+		out[i] = share
 	}
 }
 

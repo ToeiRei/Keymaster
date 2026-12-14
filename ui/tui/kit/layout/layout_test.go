@@ -168,6 +168,22 @@ func TestStackGrowShrink(t *testing.T) {
 	}
 }
 
+func TestResolve(t *testing.T) {
+	sizes := []layout.Size{layout.Fit(), layout.Fixed(0), layout.Fit().Grow(1).Shrink(), layout.Fixed(3)}
+	measure := func(i, remaining int) int { return []int{4, 0, 8, 0}[i] }
+	// 20 cells, 2 gaps between 3 shown: fit 4, fixed 3, the grower gets the rest
+	if got := layout.Resolve(sizes, 20, 1, measure); !slices.Equal(got, []int{4, 0, 11, 3}) {
+		t.Fatalf("roomy: %v", got)
+	}
+	// 10 cells: rigid items keep their bases, the shrinking one gets what is left
+	if got := layout.Resolve(sizes, 10, 1, measure); !slices.Equal(got, []int{4, 0, 1, 3}) {
+		t.Fatalf("narrow: %v", got)
+	}
+	if !(layout.Size{}).IsZero() || layout.Fixed(0).Grow(1).IsZero() || layout.Fit().IsZero() {
+		t.Fatal("IsZero")
+	}
+}
+
 func TestStackJustify(t *testing.T) {
 	for j, want := range map[layout.Justify][]int{
 		layout.Start:        {0, 4},
