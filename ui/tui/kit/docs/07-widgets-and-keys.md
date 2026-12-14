@@ -129,12 +129,14 @@ Two independent switches give the modes:
 | Field / method                    | Meaning                                                          |
 | --------------------------------- | ---------------------------------------------------------------- |
 | `SetItems(items)`, `Items()`      | replace or read the items                                        |
+| `Rows()`                          | lines the items take, group rows included                        |
 | `Multi(on)`, `IsMulti()`          | checkbox column on the left; may be switched at runtime          |
 | `OnActivate(fn)`                  | the action, `fn(c, items)`; same signature in every mode         |
 | `ID(fn)`                          | optional; keeps checks and the cursor item across `SetItems`     |
 | `Groups(levels...)`               | group levels, outermost first (see below)                        |
 | `Disable(on)`                     | like setting `Disabled`                                          |
 | `Scroll(mode)`                    | where the cursor stays when not all rows fit (see below)         |
+| `Typing(on)`                      | leave `j`, `k`, `g`, `space`, ... to a parent that types         |
 | `Current()`, `SetCursor(i)`       | the item under the cursor (`false` on a group row), move to item |
 | `CurrentItems()`                  | items of the cursor row: its item, or a group's items once       |
 | `Checked()`, `CheckedCount()`     | checked items, each once, in tree order                          |
@@ -144,8 +146,8 @@ Two independent switches give the modes:
 | `Label` (List), `Columns` (Table) | what a row shows                                                 |
 | `SortBy(col, dir)`, `Sorted()`    | Table: sort by a column with `Compare`; `-1`/`SortNone` unsorts  |
 
-`Multi`, `OnActivate`, `ID`, `Groups`, `Scroll`, `Disable` and `SortBy` are
-chain methods that return the `*List` or `*Table`:
+`Multi`, `OnActivate`, `ID`, `Groups`, `Scroll`, `Typing`, `Disable` and
+`SortBy` are chain methods that return the `*List` or `*Table`:
 
 ```go
 t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)

@@ -115,7 +115,9 @@ func demoFriendChips() *form.Chips[int] {
 		if len(left) == 0 {
 			return notify(c, message.Info, "Everyone is a friend already.")
 		}
-		choose.New(i18n.RawText("Friend"), left, name).Open(c, add)
+		// grouped by initial; typing filters the list
+		initial := func(i int) []widget.GroupKey { return []widget.GroupKey{{Key: demoFriends[i][:1]}} }
+		choose.New(i18n.RawText("Friend"), left, name).Groups(initial).Search().Open(c, add)
 		return nil
 	}
 	return form.NewChips("friends", i18n.RawText("Friends"), name, add)

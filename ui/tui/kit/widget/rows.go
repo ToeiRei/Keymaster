@@ -4,6 +4,7 @@
 package widget
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -168,7 +169,9 @@ type rows[E any, T any] struct {
 	// flatGroups draws no tree lines: items stay unindented and the highlight
 	// of group rows spans the width (tables)
 	flatGroups bool
-	items      []T
+	// typing leaves the printable keys to a parent that types
+	typing bool
+	items  []T
 	groups     []Group[T]
 	checked    []bool
 	nChecked   int
@@ -246,6 +249,10 @@ func (r *rows[E, T]) userChecked() {
 // [ScrollEdge]).
 func (r *rows[E, T]) Scroll(s Scroll) *E { r.scrolling = s; return r.self }
 
+// Typing leaves the printable keys (j, k, g, space, ...) to a parent that
+// types, e.g. a search; arrows, page keys and enter still work.
+func (r *rows[E, T]) Typing(on bool) *E { r.typing = on; return r.self }
+
 // Disable disables or enables the rows, like setting Disabled.
 func (r *rows[E, T]) Disable(on bool) *E { r.Disabled = on; return r.self }
 
@@ -268,6 +275,9 @@ func (r *rows[E, T]) relayout() {
 }
 
 func (r *rows[E, T]) Items() []T { return r.items }
+
+// Rows is the number of lines the items take, group rows included.
+func (r *rows[E, T]) Rows() int { return len(r.flat) }
 
 // Current returns the item under the cursor; false on a group row or when
 // there are no items.
@@ -686,12 +696,36 @@ func (r *rows[E, T]) bindings(*kit.Ctx) []kit.Binding {
 			bs = append(bs, kit.Binding{Key: keys.Collapse(), Do: act(r.left)})
 		}
 	}
-	return append(bs,
+	bs = append(bs,
 		kit.Binding{Key: keys.PageUp(), Do: act(func() { r.move(r.cursor - r.page()) }), Hidden: true},
 		kit.Binding{Key: keys.PageDown(), Do: act(func() { r.move(r.cursor + r.page()) }), Hidden: true},
 		kit.Binding{Key: keys.GotoTop(), Do: act(func() { r.move(0) }), Hidden: true},
 		kit.Binding{Key: keys.GotoBottom(), Do: act(func() { r.move(len(r.flat) - 1) }), Hidden: true},
 	)
+	if r.typing {
+		for i := range bs {
+			bs[i].Key = withoutText(bs[i].Key)
+		}
+	}
+	return bs
+}
+
+// arrows are the help texts of the arrow keys.
+var arrows = map[string]string{"up": "↑", "down": "↓", "left": "←", "right": "→"}
+
+// withoutText drops the keys of b that type a character.
+func withoutText(b key.Binding) key.Binding {
+	var kept, help []string
+	for _, k := range b.Keys() {
+		if len([]rune(k)) > 1 && k != "space" {
+			kept = append(kept, k)
+			help = append(help, cmp.Or(arrows[k], k))
+		}
+	}
+	if len(kept) == len(b.Keys()) {
+		return b
+	}
+	return key.NewBinding(key.WithKeys(kept...), key.WithHelp(strings.Join(help, "/"), b.Help().Desc))
 }
 
 // act turns f into a binding action without a command.
