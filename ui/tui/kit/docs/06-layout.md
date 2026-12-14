@@ -85,6 +85,10 @@ Result: [2, 3, 10, 3, 6]
 offsets and sizes. Both are useful in tests or when a parent needs to know
 them.
 
+`layout.Resolve(sizes, total, gap, measure)` runs the same steps without a
+Stack; `measure(i, remaining)` gives the basis of each `Fit`. Table columns
+are sized this way.
+
 ### Justify
 
 Space left over after sizing (only when nothing grows) is placed by

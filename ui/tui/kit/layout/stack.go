@@ -38,8 +38,8 @@ const (
 	fn
 )
 
-// Size decides an item's extent along the stack axis: a basis, optionally
-// growing into free space and shrinking on overflow.
+// Size decides an extent along one axis: a basis, optionally growing into
+// free space and shrinking on overflow.
 type Size struct {
 	kind   sizeKind
 	n      int
@@ -62,24 +62,21 @@ func (s Size) Grow(weight int) Size { s.grow = weight; return s }
 // items share what is left evenly, capped at their basis unless they grow.
 func (s Size) Shrink() Size { s.shrink = true; return s }
 
+// hidden sizes, Fixed(0) without Grow, take no space and no gap.
+func (s Size) hidden() bool { return s.kind == fixed && s.n <= 0 && s.grow <= 0 }
+
+// IsZero reports whether s is the zero Size, which is also Fixed(0).
+func (s Size) IsZero() bool {
+	return s.kind == fixed && s.n == 0 && s.grow == 0 && !s.shrink
+}
+
+// Item is a component and its size; items without a component are hidden.
 type Item struct {
 	Comp kit.Component
 	Size Size
 }
 
-// hidden items take no space and no gap.
-func (it Item) hidden() bool { return it.Comp == nil || it.Size.hidden() }
-
-func (s Size) hidden() bool { return s.kind == fixed && s.n <= 0 && s.grow <= 0 }
-
-// IsZero reports whether s is the zero Size, i.e. not set.
-func (s Size) IsZero() bool {
-	return s.kind == fixed && s.n == 0 && s.fn == nil && s.grow == 0 && !s.shrink
-}
-
-// Stack lays out items along an axis. Bases are resolved in the order fixed
-// and func, then fit (measured); free space then goes to growing items by
-// weight.
+// Stack lays out items along an axis, sized by [Resolve].
 type Stack struct {
 	Axis  Axis
 	Items []Item
@@ -171,7 +168,7 @@ func (s *Stack) Layout(c *kit.Ctx, w, h int) (offsets, sizes []int) {
 	total, cross := s.split(w, h)
 	ss := make([]Size, len(s.Items))
 	for i, it := range s.Items {
-		if !it.hidden() {
+		if it.Comp != nil {
 			ss[i] = it.Size
 		}
 	}
@@ -183,48 +180,44 @@ func (s *Stack) Layout(c *kit.Ctx, w, h int) (offsets, sizes []int) {
 	return s.offsets(sizes, total), sizes
 }
 
-// Resolve gives each size its extent in total cells, gap cells apart. Bases
-// are resolved in the order fixed and func, then fit, measured by measure
-// with the cells left; free space then goes to growing sizes by weight.
+// Resolve returns the extent of each size in total cells, with gap cells
+// between visible ones; hidden sizes get 0 and no gap. Bases are resolved
+// fixed and func first, then fit through measure(i, remaining), which must
+// be set when sizes holds a Fit; free space then goes to growing sizes by
+// weight, overflow is taken from shrinking ones.
 func Resolve(sizes []Size, total, gap int, measure func(i, remaining int) int) []int {
-	n := len(sizes)
-	out := make([]int, n)
+	out := make([]int, len(sizes))
 	shown := 0
 	for _, s := range sizes {
 		if !s.hidden() {
 			shown++
 		}
 	}
-	avail := max(0, total-gap*max(0, shown-1))
+	avail := max(0, total-max(0, gap)*max(0, shown-1))
 
-	bases := make([]int, n)
-	remaining := avail
+	bases := make([]int, len(sizes))
+	remaining, needed := avail, 0
 	for i, s := range sizes {
-		if s.hidden() {
-			continue
-		}
 		switch s.kind {
 		case fixed:
-			bases[i] = max(0, s.n)
+			bases[i] = clamp(s.n, avail)
 		case fn:
 			bases[i] = clamp(s.fn(remaining, total), remaining)
 		default:
 			continue
 		}
 		remaining = max(0, remaining-bases[i])
+		needed += bases[i]
 	}
 	for i, s := range sizes {
-		if s.hidden() || s.kind != fit {
+		if s.kind != fit {
 			continue
 		}
 		bases[i] = clamp(measure(i, remaining), remaining)
 		remaining -= bases[i]
+		needed += bases[i]
 	}
 
-	needed := 0
-	for _, b := range bases {
-		needed += b
-	}
 	if needed <= avail {
 		copy(out, bases)
 		grow(sizes, out, avail-needed)
@@ -238,12 +231,10 @@ func Resolve(sizes []Size, total, gap int, measure func(i, remaining int) int) [
 func grow(sizes []Size, out []int, free int) {
 	weights := 0
 	for _, s := range sizes {
-		if !s.hidden() {
-			weights += max(0, s.grow)
-		}
+		weights += max(0, s.grow)
 	}
 	for i, s := range sizes {
-		if s.hidden() || s.grow <= 0 || weights <= 0 {
+		if s.grow <= 0 || weights <= 0 {
 			continue
 		}
 		share := free * s.grow / weights
@@ -335,7 +326,7 @@ func (s *Stack) Render(c *kit.Ctx, w, h int) string {
 	cursor := 0
 	for i, it := range s.Items {
 		size := sizes[i]
-		if size <= 0 || it.Comp == nil {
+		if size <= 0 {
 			continue
 		}
 		if pad := offsets[i] - cursor; pad > 0 {
