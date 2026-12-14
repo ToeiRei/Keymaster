@@ -7,7 +7,8 @@
 // wraps any implementation, so the implementations stay free of it. Records
 // carry ids, counts and flags only, never inputs such as key material,
 // secrets or host names, and never error text; a failure is logged with its
-// category (see [errcat.Of]).
+// category (see [errcat.Of]). Opening the database happens before there is a
+// client to wrap; the implementation logs that itself.
 package logged
 
 import (

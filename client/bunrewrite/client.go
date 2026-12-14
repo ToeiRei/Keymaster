@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/netip"
 	"os"
 	"os/user"
@@ -26,7 +25,6 @@ import (
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/internal/errcat"
 	"github.com/toeirei/keymaster/v2/util/slicest"
 	"github.com/toeirei/keymaster/v2/util/sshkey"
 	"github.com/uptrace/bun"
@@ -1163,11 +1161,8 @@ type accountProgressUpdate struct {
 // entry through c.bun, so this must be called on a pooled *bun.DB client, never
 // on a transaction-bound one (a bun.Tx is not safe for concurrent use).
 func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connector) connectorOperation, action string, userRequester connector.UserRequester, progress chan<- client.ProgressAccounts, concurrent int, accountIds ...client.AccountId) error {
-	logger := slog.With("operation", action, "requested_count", len(accountIds))
-	logger.InfoContext(ctx, "batch started")
 	accounts, err := c.GetAccounts(ctx, accountIds...)
 	if err != nil {
-		logger.ErrorContext(ctx, "batch failed", "stage", "accounts")
 		return err
 	}
 
@@ -1175,7 +1170,6 @@ func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connec
 	if err := c.writeAuditLog(ctx, c.bun, action+".requested", client.AuditLogDetails{
 		{Key: "accountIds", Value: auditIds(accountIds)},
 	}); err != nil {
-		logger.ErrorContext(ctx, "batch failed", "stage", "audit")
 		return i18n.WrapError(err, "errors.client.audit_write_failed")
 	}
 
@@ -1231,14 +1225,6 @@ func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connec
 		}
 		progress <- client.ProgressAccounts{Accounts: snapshot}
 	}
-
-	failed := 0
-	for _, p := range progressMap {
-		if p.Err != nil {
-			failed++
-		}
-	}
-	logger.InfoContext(ctx, "batch processed", "account_count", len(accounts), "failed_count", failed)
 	return nil
 }
 
@@ -1249,8 +1235,6 @@ func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connec
 // side effect has already happened by then, so a failed audit write cannot be
 // rolled back: it is surfaced as an error on this account's progress instead.
 func (c *Client) runAccount(ctx context.Context, account client.Account, selectOp func(connector.Connector) connectorOperation, action string, progressChanAccount chan accountProgressUpdate, userRequester connector.UserRequester) {
-	logger := slog.With("operation", action, "account_id", account.Id)
-	logger.InfoContext(ctx, "account operation started")
 	sendProgress := func(progress client.ProgressAccountWithError) {
 		progressChanAccount <- accountProgressUpdate{
 			account.Id,
@@ -1327,16 +1311,11 @@ func (c *Client) runAccount(ctx context.Context, account client.Account, selectO
 	keyCount, opErr := runOp()
 
 	if auditErr := c.writeAuditLog(ctx, c.bun, action, accountOpAuditDetails(account, keyCount, opErr)); auditErr != nil {
-		logger.ErrorContext(ctx, "account operation audit failed")
 		sendProgress(client.ProgressAccountWithError{
 			Progress: 1,
 			Status:   i18n.Text("client.status.error"),
 			Err:      errors.Join(opErr, i18n.WrapError(auditErr, "errors.client.audit_write_failed")),
 		})
-	} else if opErr != nil {
-		logger.ErrorContext(ctx, "account operation failed", "error_category", errcat.Of(opErr))
-	} else {
-		logger.InfoContext(ctx, "account operation completed", "key_count", keyCount)
 	}
 }
 
