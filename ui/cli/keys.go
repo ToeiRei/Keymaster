@@ -282,8 +282,8 @@ func showKey(ctx context.Context, c client.Client, out io.Writer, id client.Publ
 	_, _ = fmt.Fprintf(out, "Description: %s\n", key.Description)
 	_, _ = fmt.Fprintf(out, "Global:     %s\n", yesNo(key.AllAccounts))
 	_, _ = fmt.Fprintf(out, "Expires:    %s\n", formatExpiry(key.ExpiresAt, "2006-01-02 15:04:05"))
-	_, _ = fmt.Fprintf(out, "Tags:       %s\n", formatTags(key.Tags))
 	_, _ = fmt.Fprintf(out, "Key Data:   %s... (truncated)\n", truncateString(key.Data, 50))
+	_, _ = fmt.Fprintf(out, "Tags:       %s\n", formatTags(key.Tags))
 
 	accounts, err := c.ListAccountsLinkedToPublicKey(ctx, id, false)
 	if err != nil || len(accounts) == 0 {

@@ -159,6 +159,16 @@ func selectAccounts(ctx context.Context, c client.Client, args []string, tags []
 		return nil, fmt.Errorf("give either an account or --tag, not both")
 	}
 	if len(tags) > 0 {
+		// a typo in a cron job must not pass as "nothing to do"
+		known, err := c.ListTags(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, tag := range tags {
+			if !slices.ContainsFunc(known, func(t client.Tag) bool { return t.Name == tag }) {
+				return nil, fmt.Errorf("unknown tag: %s", tag)
+			}
+		}
 		active, err := activeAccounts(c)(ctx)
 		if err != nil {
 			return nil, err

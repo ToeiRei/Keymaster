@@ -121,11 +121,20 @@ func TestTagAndRuleCommands(t *testing.T) {
 	if _, err := r.run(args("deploy web1 --tag os:debian")...); err == nil {
 		t.Fatal("an account and --tag together must fail")
 	}
-	r.ok(args("deploy --tag nobody"), "No accounts to process.")
+	if _, err := r.run(args("audit --tag site:berln")...); err == nil {
+		t.Fatal("an unknown tag must fail, not audit nothing")
+	}
+	r.ok(args("account tag web2 spare"), "spare")
+	r.ok(args("account disable 2"), "")
+	r.ok(args("deploy --tag spare"), "No accounts to process.")
+	r.ok(args("account enable 2"), "")
+	if _, err := r.run(args("tag show nobody")...); err == nil {
+		t.Fatal("tag show of an unknown tag must fail")
+	}
 
 	r.ok([]string{"tag", "set", "os:debian", "--color", "#ABC", "--description", "bookworm and later"}, "updated")
 	r.ok(args("tag set mine --description mykeys"), "updated")
-	r.ok(args("tag list"), "#aabbcc", "bookworm and later", "(auto)")
+	r.ok(args("tag list"), "#aabbcc", "bookworm and later", "auto:")
 	r.ok(args("tag show os:debian"), "Color:        #aabbcc", "Accounts (2)", "Rules (1)")
 	if _, err := r.run(args("tag set mine --color purple")...); err == nil {
 		t.Fatal("an unknown color must fail")

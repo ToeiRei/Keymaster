@@ -371,10 +371,10 @@ func editAccountTags(cmd *cobra.Command, args []string, add bool) error {
 	})
 }
 
-// tagColorText renders the color of t, marking a calculated one.
+// tagColorText renders the color of t as one word, marking a calculated one.
 func tagColorText(t client.Tag) string {
 	if t.Color == "" {
-		return client.TagColor(t.Name, "") + " (auto)"
+		return "auto:" + client.TagColor(t.Name, "")
 	}
 	return t.Color
 }
@@ -422,6 +422,9 @@ func showTag(ctx context.Context, c client.Client, out io.Writer, name string) e
 	tag, err := findTag(ctx, c, name)
 	if err != nil {
 		return err
+	}
+	if tag.PublicKeys+tag.Accounts+tag.Rules == 0 && tag.Color == "" && tag.Description == "" {
+		return fmt.Errorf("unknown tag: %s", tag.Name)
 	}
 	_, _ = fmt.Fprintf(out, "Tag:          %s\n", tag.Name)
 	_, _ = fmt.Fprintf(out, "Color:        %s\n", tagColorText(tag))
