@@ -347,8 +347,9 @@ like the database. The audit log is included only with `--audit`;
 `--audit-days` and `--audit-max` keep the file small by dropping older entries.
 An existing output file is overwritten; without an output path the name is
 `keymaster-backup-YYYY-MM-DD.json.zst`. A full restore is destructive; it
-replaces the audit log if the backup includes one. A merging restore keeps the
-current audit log.
+replaces the audit log if the backup includes one. Backups without the audit
+log keep the previous file format, so older versions can still restore them.
+A merging restore keeps the current audit log.
 
 Backups record the latest migration of the source database. Restore rejects
 backups whose migration is unknown to this Keymaster version; upgrade the
@@ -369,6 +370,9 @@ assignments are replaced. The audit log is copied as well; trim it with
 target, then update `database.type` and `database.dsn` in your configuration.
 The command also supports `sqlite` and `mysql` targets; use a DSN appropriate
 to the chosen backend.
+
+Backup, restore, and migration are also available in the TUI under
+**Help → Database**, with the same audit log options.
 
 For database maintenance:
 

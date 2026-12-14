@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/buildvars"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/ui/tui/database"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
@@ -31,6 +32,8 @@ type Options struct {
 	Prefs             Prefs
 	// SavePrefs persists changed settings; nil keeps them for the session.
 	SavePrefs func(Prefs) error
+	// Migrate copies the database into another; nil hides migration.
+	Migrate database.Migrate
 }
 
 type Root struct {
