@@ -97,4 +97,3 @@ func TestQueries(t *testing.T) {
 		t.Fatalf("created record %+v", created)
 	}
 }
-

@@ -79,4 +79,3 @@ func TestQueries(t *testing.T) {
 		t.Fatalf("saved record %+v", saved)
 	}
 }
-
