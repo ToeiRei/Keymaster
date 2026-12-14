@@ -185,3 +185,44 @@ func TestTagColorText(t *testing.T) {
 		t.Errorf("chosen: %q", got)
 	}
 }
+
+func TestSimilarTags(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"web-server", "webserver", true},
+		{"web.server", "web_server", true},
+		{"web-1", "web1", true},
+		{"debian", "os:debian", true},
+		{"os:debian", "distro:debian", true},
+		{"webserver", "webservers", true},
+		{"webserver", "webserevr", true},
+		{"production", "prodution", true},
+		{"monitoring", "monitorign", true},
+		{"backups", "backup", true},
+		{"web", "db", false},
+		{"web", "webs", false},
+		{"prod", "production", false},
+		{"site", "site-b", false},
+		{"site:a", "site:b", false},
+		{"env:prod", "env:test", false},
+		{"web1", "web2", false},
+		{"dc1", "dc12", false},
+		{"rack:a", "site:a", false},
+		{"a", "x:a", false},
+		{"role:web", "role:webs", false},
+	} {
+		got := SimilarTags(tc.a, []string{tc.b})
+		if (len(got) == 1) != tc.want {
+			t.Errorf("SimilarTags(%q, %q) = %v, want similar %v", tc.a, tc.b, got, tc.want)
+		}
+		if back := SimilarTags(tc.b, []string{tc.a}); len(back) != len(got) {
+			t.Errorf("SimilarTags is not symmetric for %q, %q", tc.a, tc.b)
+		}
+	}
+	got := SimilarTags("webserver", []string{"webserver", "web-server", "db", "web.server", "web-server"})
+	if want := []string{"web-server", "web.server"}; !slices.Equal(got, want) {
+		t.Errorf("SimilarTags = %v, want %v", got, want)
+	}
+}

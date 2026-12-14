@@ -76,6 +76,107 @@ func HasTags(have, want []string) bool {
 	return true
 }
 
+// SimilarTags returns the names that look like variants of name, sorted:
+// the same apart from the separators . - _ : / ("web-server",
+// "webserver"), the same value with or without a prefix ("debian",
+// "os:debian", "distro:debian"), or a typo or plural apart (one edit from
+// 4 characters, two from 8). Names that differ only in digits ("web1",
+// "web2"), by an added separated word ("site", "site-b") or in the value
+// after a shared prefix ("site:a", "site:b") are not variants. name itself
+// is left out.
+func SimilarTags(name string, names []string) []string {
+	var out []string
+	for _, other := range names {
+		if other != name && similarTags(name, other) {
+			out = append(out, other)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// similarTags reports whether a and b look like variants of each other.
+func similarTags(a, b string) bool {
+	sa, sb := squashTag(a), squashTag(b)
+	if sa == sb {
+		return true
+	}
+	pa, va, nsA := strings.Cut(a, ":")
+	pb, vb, nsB := strings.Cut(b, ":")
+	if nsA && nsB && pa == pb {
+		// the same prefix: only the values tell them apart
+		a, b = va, vb
+		sa, sb = squashTag(va), squashTag(vb)
+	} else {
+		va, vb = squashTag(va), squashTag(vb)
+		switch {
+		case nsA && nsB && len(va) >= 3 && va == vb,
+			nsA && len(va) >= 3 && va == sb,
+			nsB && len(vb) >= 3 && vb == sa:
+			return true
+		}
+	}
+	if stripDigits(sa) == stripDigits(sb) || addsWord(a, b) || addsWord(b, a) {
+		return false
+	}
+	shorter := min(len(sa), len(sb))
+	switch d := editDistance(sa, sb); {
+	case shorter >= 8:
+		return d <= 2
+	case shorter >= 4:
+		return d <= 1
+	}
+	return false
+}
+
+// addsWord reports whether long is short with a separated word added, like
+// "site-b" to "site".
+func addsWord(short, long string) bool {
+	rest, ok := strings.CutPrefix(long, short)
+	return ok && rest != "" && strings.ContainsRune("._:/-", rune(rest[0]))
+}
+
+// squashTag is tag without its separators.
+func squashTag(tag string) string {
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune("._:/-", r) {
+			return -1
+		}
+		return r
+	}, tag)
+}
+
+func stripDigits(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// editDistance is the Levenshtein distance of a and b, by byte: tags are
+// ASCII.
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)]
+}
+
 // TagColors are the color names a tag can be given. Frontends map them onto
 // their theme, so they look right in light and dark ones alike.
 var TagColors = []string{"gray", "red", "orange", "yellow", "green", "cyan", "blue", "magenta"}
