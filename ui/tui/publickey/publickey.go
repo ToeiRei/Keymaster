@@ -174,7 +174,7 @@ func columns(meta *tags.Meta) []widget.Column[record] {
 		widget.TextColumn(i18n.Text("public_key.col_description"), widget.AutoWidth(), func(r record) string { return r.key.Description }),
 		{i18n.Text("public_key.col_global"), layout.Fit().Shrink(), allAccounts, widget.CompareBool(func(r record) bool { return r.allAccounts }), nil},
 		{i18n.Text("public_key.col_expires_at"), layout.Fit(), func(r record) string { return widget.FormatTime(r.key.ExpiresAt) }, compareExpiry, nil},
-		widget.TextColumn(i18n.Text("public_key.col_algorithm"), layout.Fit(), func(r record) string { return r.key.Algorithm }),
+		widget.TextColumn(i18n.Text("public_key.col_algorithm"), layout.Fixed(12), func(r record) string { return r.key.Algorithm }),
 		tags.Column(meta, func(r record) []string { return r.key.Tags }),
 		{i18n.Text("public_key.col_rules"), layout.Fit().Shrink(), func(r record) string { return ratio(r.activeRules, r.totalRules) },
 			widget.CompareBy(func(r record) int { return r.activeRules }), nil},
