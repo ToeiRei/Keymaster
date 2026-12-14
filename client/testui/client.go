@@ -30,6 +30,8 @@ type Client struct {
 	publicKeys   map[client.PublicKeyId]client.PublicKey
 	accounts     map[client.AccountId]client.Account
 	links        map[linkKey]client.Link
+	rules        map[client.RuleId]client.Rule
+	tagMetadata  map[string]client.Tag
 	auditLogs    []client.AuditLog
 	remoteStates map[client.AccountId]string
 	deployCaches map[client.AccountId]string
@@ -38,6 +40,7 @@ type Client struct {
 	publicKeyIdCounter client.PublicKeyId
 	accountIdCounter   client.AccountId
 	auditLogIdCounter  client.AuditLogId
+	ruleIdCounter      client.RuleId
 }
 
 // *[Client] implements [client.Client]
@@ -116,6 +119,8 @@ func NewClient() *Client {
 		publicKeys:   make(map[client.PublicKeyId]client.PublicKey),
 		accounts:     make(map[client.AccountId]client.Account),
 		links:        make(map[linkKey]client.Link),
+		rules:        make(map[client.RuleId]client.Rule),
+		tagMetadata:  make(map[string]client.Tag),
 		remoteStates: make(map[client.AccountId]string),
 		deployCaches: make(map[client.AccountId]string),
 	}
@@ -151,7 +156,7 @@ func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Contex
 
 // --- client.PublicKey Management ---
 
-func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
 	c.publicKeyIdCounter++
 	keyParts := strings.Split(key, " ")
 	if len(keyParts) < 2 {
@@ -159,7 +164,7 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 	}
 	// algorithm, data := keyParts[0], strings.Join(slicest.SliceTo(keyParts, 1, len(keyParts)), " ")
 	algorithm, data := keyParts[0], keyParts[1]
-	publicKey := client.PublicKey{Id: c.publicKeyIdCounter, Algorithm: algorithm, Data: data, Comment: comment, Description: description, IsGlobal: isGlobal, ExpiresAt: expiresAt}
+	publicKey := client.PublicKey{Id: c.publicKeyIdCounter, Algorithm: algorithm, Data: data, Comment: comment, Description: description, ExpiresAt: expiresAt}
 	c.publicKeys[publicKey.Id] = publicKey
 
 	_ = c.writeAuditLog("public_key.create", client.AuditLogDetails{{Key: "publicKey", Value: fmt.Sprintf("%#v", publicKey)}})
@@ -168,9 +173,38 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 
 func (c *Client) GetPublicKey(ctx context.Context, id client.PublicKeyId) (client.PublicKey, error) {
 	if publicKey, ok := c.publicKeys[id]; ok {
-		return publicKey, nil
+		return c.withAllAccounts(publicKey), nil
 	}
 	return client.PublicKey{}, fmt.Errorf("public key with id %v not found", id)
+}
+
+// withAllAccounts sets AllAccounts from the rules, as bunrewrite does.
+func (c *Client) withAllAccounts(publicKey client.PublicKey) client.PublicKey {
+	publicKey.AllAccounts = false
+	for _, r := range c.rules {
+		if r.PublicKeyId == publicKey.Id && r.AllAccounts() {
+			publicKey.AllAccounts = true
+		}
+	}
+	return publicKey
+}
+
+// accessData is what client.ResolveAccess works on.
+func (c *Client) accessData() client.AccessData {
+	data := client.AccessData{
+		Keys:        slicest.MapValues(c.publicKeys),
+		AccountTags: map[client.AccountId][]string{},
+		Links:       slicest.MapValues(c.links),
+		Rules:       slicest.MapValues(c.rules),
+	}
+	for id, a := range c.accounts {
+		data.AccountTags[id] = a.Tags
+	}
+	return data
+}
+
+func (c *Client) accountIds() []client.AccountId {
+	return slices.Sorted(maps.Keys(c.accounts))
 }
 
 func (c *Client) GetPublicKeys(ctx context.Context, ids ...client.PublicKeyId) ([]client.PublicKey, error) {
@@ -180,58 +214,19 @@ func (c *Client) GetPublicKeys(ctx context.Context, ids ...client.PublicKeyId) (
 }
 
 func (c *Client) ListPublicKeys(ctx context.Context) ([]client.PublicKey, error) {
-	return slicest.MapValues(c.publicKeys), nil
+	return slicest.Map(slicest.MapValues(c.publicKeys), c.withAllAccounts), nil
 }
 
 func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
-	links, err := c.ListLinksForAccount(ctx, accountId, expired)
-	if err != nil {
-		return nil, err
-	}
-
-	seen := make(map[client.PublicKeyId]struct{})
-	var result []client.PublicKey
-
-	// keys directly linked to the account
-	for _, link := range links {
-		if _, ok := seen[link.PublicKeyId]; ok {
-			continue
-		}
-		// a link to a missing key does not count, as in bunrewrite
-		publicKey, ok := c.publicKeys[link.PublicKeyId]
-		if !ok {
-			continue
-		}
-		seen[publicKey.Id] = struct{}{}
-		result = append(result, publicKey)
-	}
-
-	// global keys apply to every account, as long as the key has not expired
-	for _, publicKey := range c.publicKeys {
-		if !publicKey.IsGlobal {
-			continue
-		}
-		if _, ok := seen[publicKey.Id]; ok {
-			continue
-		}
-		if !publicKeyActive(publicKey, expired) {
-			continue
-		}
-		seen[publicKey.Id] = struct{}{}
-		result = append(result, publicKey)
-	}
-
-	return result, nil
+	access := client.ResolveAccess(c.accessData(), []client.AccountId{accountId}, time.Now(), expired)
+	return slicest.Map(access[accountId], func(a client.Access) client.PublicKey { return c.withAllAccounts(a.PublicKey) }), nil
 }
 
-// Note: the expiry rule is also in bunrewrite (isExpired and the SQL
-// filters) and in ui/tui. time.Before calls a key expired at expires == now,
-// like the SQL and unlike bunrewrite.isExpired.
-//
-// publicKeyActive reports whether a public key is currently valid: a zero
-// ExpiresAt never expires, and the expired flag bypasses the check entirely.
-func publicKeyActive(publicKey client.PublicKey, expired bool) bool {
-	return expired || publicKey.ExpiresAt.IsZero() || time.Now().Before(publicKey.ExpiresAt)
+func (c *Client) ListAccountAccess(ctx context.Context, accountId client.AccountId) ([]client.Access, error) {
+	if _, ok := c.accounts[accountId]; !ok {
+		return nil, fmt.Errorf("account with id %v not found", accountId)
+	}
+	return client.ResolveAccess(c.accessData(), []client.AccountId{accountId}, time.Now(), false)[accountId], nil
 }
 
 func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, publicKeyId client.PublicKeyId, expiresAt time.Time) (client.Link, error) {
@@ -246,16 +241,15 @@ func (c *Client) UpdateLink(ctx context.Context, accountId client.AccountId, pub
 	return client.Link{}, fmt.Errorf("link not found: account %v, public key %v", accountId, publicKeyId)
 }
 
-func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
 	if publicKey, ok := c.publicKeys[id]; ok {
 		publicKey.Comment = comment
 		publicKey.Description = description
-		publicKey.IsGlobal = isGlobal
 		publicKey.ExpiresAt = expiresAt
 		c.publicKeys[id] = publicKey
 
 		_ = c.writeAuditLog("public_key.update", client.AuditLogDetails{{Key: "publicKey", Value: fmt.Sprintf("%#v", publicKey)}})
-		return publicKey, nil
+		return c.withAllAccounts(publicKey), nil
 	}
 	return client.PublicKey{}, fmt.Errorf("public key with id %v not found", id)
 }
@@ -268,6 +262,7 @@ func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 	}
 
 	for _, id := range ids {
+		maps.DeleteFunc(c.rules, func(_ client.RuleId, r client.Rule) bool { return r.PublicKeyId == id })
 		delete(c.publicKeys, id)
 		_ = c.writeAuditLog("public_key.delete", client.AuditLogDetails{{Key: "id", Value: fmt.Sprintf("%#v", id)}})
 	}
@@ -309,26 +304,17 @@ func (c *Client) ListAccounts(ctx context.Context) ([]client.Account, error) {
 }
 
 func (c *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error) {
-	// A global key reaches every account, as long as the key has not expired.
-	publicKey, err := c.GetPublicKey(ctx, publicKeyId)
-	if err != nil {
+	if _, err := c.GetPublicKey(ctx, publicKeyId); err != nil {
 		return nil, err
 	}
-	if publicKey.IsGlobal {
-		if !publicKeyActive(publicKey, expired) {
-			return []client.Account{}, nil
+	access := client.ResolveAccess(c.accessData(), c.accountIds(), time.Now(), expired)
+	var accounts []client.Account
+	for _, id := range c.accountIds() {
+		if slices.ContainsFunc(access[id], func(a client.Access) bool { return a.PublicKey.Id == publicKeyId }) {
+			accounts = append(accounts, c.accounts[id])
 		}
-		return c.ListAccounts(ctx)
 	}
-
-	links, err := c.ListLinksForPublicKey(ctx, publicKeyId, expired)
-	if err != nil {
-		return nil, err
-	}
-
-	accountIds := slicest.Map(links, func(link client.Link) client.AccountId { return link.AccountId })
-
-	return c.GetAccounts(ctx, accountIds...)
+	return accounts, nil
 }
 
 func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error) {
@@ -380,6 +366,7 @@ func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) er
 	}
 
 	for _, id := range ids {
+		maps.DeleteFunc(c.rules, func(_ client.RuleId, r client.Rule) bool { return r.AccountId == id })
 		delete(c.accounts, id)
 		_ = c.writeAuditLog("account.delete", client.AuditLogDetails{{Key: "id", Value: fmt.Sprintf("%#v", id)}})
 	}
@@ -768,7 +755,7 @@ func (c *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 	return client.HostInspection{}, errors.New("client.InspectHost not implemented")
 }
 
-func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
+func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, tags []string, selectedKeys []int) (client.Account, error) {
 	return client.Account{}, errors.New("client.OnboardAccount not implemented")
 }
 

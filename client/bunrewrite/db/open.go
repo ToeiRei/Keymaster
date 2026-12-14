@@ -78,6 +78,7 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 
 	// register the links junction so account<->public_key m2m relations resolve
 	bunDB.RegisterModel((*LinkModel)(nil))
+	bunDB.RegisterModel((*PublicKeyTagModel)(nil), (*AccountTagModel)(nil), (*RuleModel)(nil), (*TagModel)(nil))
 
 	if err := runMigrations(ctx, conn, bunDB, dbType); err != nil {
 		return nil, nil, nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, closeDB(ctx)))

@@ -63,13 +63,13 @@ func (s *store) rows() []form.Part {
 	}
 }
 
-// keyChips are the keys an account can be linked to; global keys reach it
-// anyway.
+// keyChips are the keys an account can be linked to; keys for all accounts
+// reach it anyway.
 func (s *store) keyChips() []keyChip {
 	pks, _ := s.cached()
 	var chips []keyChip
 	for _, k := range pks {
-		if !k.IsGlobal {
+		if !k.AllAccounts {
 			chips = append(chips, keyChip{k.Id, keyLabel(k), time.Time{}})
 		}
 	}

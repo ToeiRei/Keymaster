@@ -17,7 +17,7 @@ func TestMenuMakesCheckedKeysGlobal(t *testing.T) {
 		accounts: someAccounts(),
 		keys: []client.PublicKey{
 			{Id: 1, Algorithm: "ssh-ed25519", Comment: "a@host"},
-			{Id: 2, Algorithm: "ssh-ed25519", Comment: "b@host", IsGlobal: true},
+			{Id: 2, Algorithm: "ssh-ed25519", Comment: "b@host", AllAccounts: true},
 			{Id: 3, Algorithm: "ssh-ed25519", Comment: "c@host"},
 		},
 	}
@@ -27,7 +27,7 @@ func TestMenuMakesCheckedKeysGlobal(t *testing.T) {
 	h.Press("1") // make global
 	h.Settle()
 	for _, k := range f.keys {
-		if !k.IsGlobal || k.Comment == "" {
+		if !k.AllAccounts || k.Comment == "" {
 			t.Fatalf("keys %+v", f.keys)
 		}
 	}

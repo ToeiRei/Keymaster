@@ -116,7 +116,7 @@ func TestOnboardAccount_PreservesDuplicateComments(t *testing.T) {
 			t.Errorf("Close: %v", err)
 		}
 	}()
-	if _, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDR5B2Qwjgt7X3zJ1c3SmEX9gqA99T0s/+88AihUdIfF dup", "dup", "", false, time.Time{}); err != nil {
+	if _, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDR5B2Qwjgt7X3zJ1c3SmEX9gqA99T0s/+88AihUdIfF dup", "dup", "", time.Time{}); err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
 
@@ -126,7 +126,7 @@ func TestOnboardAccount_PreservesDuplicateComments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InspectHost: %v", err)
 	}
-	account, err := c.OnboardAccount(ctx, progress, inspection.Id, "", []int{0, 1, 2, 3})
+	account, err := c.OnboardAccount(ctx, progress, inspection.Id, "", nil, []int{0, 1, 2, 3})
 	if err != nil {
 		t.Fatalf("OnboardAccount: %v", err)
 	}

@@ -34,7 +34,7 @@ func (k *store) setGlobal(global bool) func(c *kit.Ctx, rs []record) tea.Cmd {
 	return func(c *kit.Ctx, rs []record) tea.Cmd {
 		var todo []record
 		for _, r := range rs {
-			if r.key.IsGlobal != global {
+			if r.key.AllAccounts != global {
 				todo = append(todo, r)
 			}
 		}
@@ -45,8 +45,7 @@ func (k *store) setGlobal(global bool) func(c *kit.Ctx, rs []record) tea.Cmd {
 		work := func(ctx context.Context, _ progress.Report) error {
 			return k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
 				for _, r := range todo {
-					pk := r.key
-					if _, err := cl.UpdatePublicKey(ctx, pk.Id, pk.Comment, pk.Description, global, pk.ExpiresAt); err != nil {
+					if err := cl.SetPublicKeyAllAccounts(ctx, r.key.Id, global); err != nil {
 						return err
 					}
 				}
@@ -63,24 +62,19 @@ func (k *store) setGlobal(global bool) func(c *kit.Ctx, rs []record) tea.Cmd {
 	}
 }
 
-// reached are the active accounts the records give access to: all for a
-// global key, else those of its links, expired ones included, so a run also
-// removes keys that expired.
+// reached are the active accounts the records give access to through links
+// and rules, expired ones included, so a run also removes keys that expired.
 func (k *store) reached(rs []record) []client.Account {
 	all := k.knownAccounts()
 	in := map[client.AccountId]bool{}
 	for _, r := range rs {
-		if r.key.IsGlobal {
-			in = nil
-			break
-		}
-		for _, l := range r.links {
-			in[l.ID] = true
+		for _, id := range r.reached {
+			in[id] = true
 		}
 	}
 	var out []client.Account
 	for _, a := range all {
-		if a.IsActive && (in == nil || in[a.Id]) {
+		if a.IsActive && in[a.Id] {
 			out = append(out, a)
 		}
 	}

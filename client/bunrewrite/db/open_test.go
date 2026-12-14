@@ -85,6 +85,7 @@ func applyLegacyMigrations(t *testing.T, conn *sql.DB, excludePrefix string) {
 func newBunDB(conn *sql.DB) *bun.DB {
 	bunDB := bun.NewDB(conn, sqlitedialect.New())
 	bunDB.RegisterModel((*LinkModel)(nil))
+	bunDB.RegisterModel((*PublicKeyTagModel)(nil), (*AccountTagModel)(nil), (*RuleModel)(nil), (*TagModel)(nil))
 	return bunDB
 }
 

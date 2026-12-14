@@ -73,22 +73,43 @@ func (f *fake) client() client.Client {
 			defer f.mu.Unlock()
 			return slices.Clone(f.links), nil
 		},
-		CreatePublicKey: func(_ context.Context, key, comment, description string, global bool, expires time.Time) (client.PublicKey, error) {
+		CreatePublicKey: func(_ context.Context, key, comment, description string, expires time.Time) (client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.record("create %s | %s", key, comment)
 			alg, data, _ := strings.Cut(key, " ")
-			k := client.PublicKey{client.PublicKeyId(len(f.keys) + 1), alg, data, comment, description, global, expires}
+			k := client.PublicKey{client.PublicKeyId(len(f.keys) + 1), alg, data, comment, description, expires, nil, false}
 			f.keys = append(f.keys, k)
 			return k, nil
 		},
-		UpdatePublicKey: func(_ context.Context, id client.PublicKeyId, comment, description string, global bool, expires time.Time) (client.PublicKey, error) {
+		UpdatePublicKey: func(_ context.Context, id client.PublicKeyId, comment, description string, expires time.Time) (client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			i := slices.IndexFunc(f.keys, func(k client.PublicKey) bool { return k.Id == id })
 			k := &f.keys[i]
-			k.Comment, k.Description, k.IsGlobal, k.ExpiresAt = comment, description, global, expires
+			k.Comment, k.Description, k.ExpiresAt = comment, description, expires
 			return *k, nil
+		},
+		SetPublicKeyAllAccounts: func(_ context.Context, id client.PublicKeyId, on bool) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			i := slices.IndexFunc(f.keys, func(k client.PublicKey) bool { return k.Id == id })
+			if on != f.keys[i].AllAccounts {
+				f.record("all accounts %d %v", id, on)
+			}
+			f.keys[i].AllAccounts = on
+			return nil
+		},
+		ListRules: func(context.Context, bool) ([]client.Rule, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			var rules []client.Rule
+			for _, k := range f.keys {
+				if k.AllAccounts {
+					rules = append(rules, client.Rule{Id: client.RuleId(len(rules) + 1), PublicKeyId: k.Id})
+				}
+			}
+			return rules, nil
 		},
 		ListLinksForPublicKey: func(_ context.Context, id client.PublicKeyId, _ bool) ([]client.Link, error) {
 			f.mu.Lock()

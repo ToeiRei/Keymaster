@@ -1,0 +1,123 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+package client
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+)
+
+func TestExpired(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		at   time.Time
+		want bool
+	}{
+		{time.Time{}, false},
+		{now.Add(time.Second), false},
+		{now, true},
+		{now.Add(-time.Second), true},
+	} {
+		if got := Expired(tc.at, now); got != tc.want {
+			t.Errorf("Expired(%v) = %v", tc.at, got)
+		}
+	}
+}
+
+// describe renders the access of one account compactly:
+// "key@expiry[*]<-sources", * marking an all-accounts rule.
+func describe(access []Access) []string {
+	out := make([]string, len(access))
+	for i, a := range access {
+		until := "never"
+		if !a.ExpiresAt.IsZero() {
+			until = a.ExpiresAt.Format("02")
+		}
+		all := ""
+		if a.AllAccounts {
+			all = "*"
+		}
+		via := ""
+		for _, v := range a.Via {
+			if v.Rule == 0 {
+				via += " link"
+			} else {
+				via += fmt.Sprintf(" r%d", v.Rule)
+			}
+		}
+		out[i] = fmt.Sprintf("%d@%s%s<-%s", a.PublicKey.Id, until, all, via[1:])
+	}
+	return out
+}
+
+func TestResolveAccess(t *testing.T) {
+	now := time.Date(2026, 6, 10, 0, 0, 0, 0, time.UTC)
+	day := func(d int) time.Time { return time.Date(2026, 6, d, 0, 0, 0, 0, time.UTC) }
+	data := AccessData{
+		Keys: []PublicKey{
+			{Id: 1, Tags: []string{"mine", "nitrokey"}},
+			{Id: 2, Tags: []string{"mine"}, ExpiresAt: day(20)},
+			{Id: 3, Tags: []string{"mine"}, ExpiresAt: day(5)}, // expired
+			{Id: 4},
+			{Id: 5, Tags: []string{"ansible"}},
+		},
+		AccountTags: map[AccountId][]string{
+			10: {"os:debian", "site:berlin"},
+			11: {"os:debian"},
+			12: nil,
+		},
+		Links: []Link{
+			{10, 4, day(15)},
+			{10, 2, time.Time{}},
+			{11, 4, day(1)},       // expired
+			{12, 99, time.Time{}}, // unknown key
+		},
+		Rules: []Rule{
+			{Id: 7, PublicKeyTag: "mine", AccountTag: "os:debian", ExpiresAt: day(25)},
+			{Id: 3, PublicKeyId: 4}, // all accounts
+			{Id: 9, PublicKeyId: 5, AccountTag: "site:berlin", ExpiresAt: day(2)}, // expired
+			{Id: 8, PublicKeyTag: "nitrokey", AccountId: 12},
+			{Id: 6, PublicKeyTag: "nobody", AccountTag: "os:debian"},
+		},
+	}
+	accounts := []AccountId{10, 11, 12, 13}
+
+	got := ResolveAccess(data, accounts, now, false)
+	want := map[AccountId][]string{
+		// key 4: the link ends on the 15th, the all-accounts rule never: never wins
+		// key 2: link never, rule until the 25th, but the key itself ends on the 20th
+		10: {"1@25<-r7", "2@20<-link r7", "4@never*<-link r3"},
+		11: {"1@25<-r7", "2@20<-r7", "4@never*<-r3"},
+		12: {"1@never<-r8", "4@never*<-r3"},
+		13: {"4@never*<-r3"},
+	}
+	for _, a := range accounts {
+		if d := describe(got[a]); !slices.Equal(d, want[a]) {
+			t.Errorf("account %d: %q, want %q", a, d, want[a])
+		}
+	}
+
+	got = ResolveAccess(data, accounts, now, true)
+	want = map[AccountId][]string{
+		10: {"1@25<-r7", "2@20<-link r7", "3@05<-r7", "4@never*<-link r3", "5@02<-r9"},
+		11: {"1@25<-r7", "2@20<-r7", "3@05<-r7", "4@never*<-link r3"},
+		12: {"1@never<-r8", "4@never*<-r3"},
+		13: {"4@never*<-r3"},
+	}
+	for _, a := range accounts {
+		if d := describe(got[a]); !slices.Equal(d, want[a]) {
+			t.Errorf("expired, account %d: %q, want %q", a, d, want[a])
+		}
+	}
+
+	if got := ResolveAccess(data, []AccountId{11}, now, false); len(got) != 1 || len(got[10]) != 0 {
+		t.Errorf("only the asked accounts are resolved: %v", got)
+	}
+	if got := ResolveAccess(AccessData{}, []AccountId{1}, now, false); got[1] == nil || len(got[1]) != 0 {
+		t.Errorf("an account without keys gets an empty list: %#v", got)
+	}
+}

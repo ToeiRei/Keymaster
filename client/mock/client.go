@@ -23,12 +23,12 @@ type ClientOverwrites struct {
 	WithTransaction func(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error
 
 	// --- PublicKey Management ---
-	CreatePublicKey               func(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error)
+	CreatePublicKey               func(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (client.PublicKey, error)
 	GetPublicKey                  func(ctx context.Context, id client.PublicKeyId) (client.PublicKey, error)
 	GetPublicKeys                 func(ctx context.Context, ids ...client.PublicKeyId) ([]client.PublicKey, error)
 	ListPublicKeys                func(ctx context.Context) ([]client.PublicKey, error)
 	ListPublicKeysLinkedToAccount func(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error)
-	UpdatePublicKey               func(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error)
+	UpdatePublicKey               func(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error)
 	DeletePublicKeys              func(ctx context.Context, ids ...client.PublicKeyId) error
 
 	// --- Account Management ---
@@ -54,6 +54,19 @@ type ClientOverwrites struct {
 	SetLinksForAccount    func(ctx context.Context, accountId client.AccountId, keys map[client.PublicKeyId]time.Time) error
 	SetLinksForPublicKey  func(ctx context.Context, publicKeyId client.PublicKeyId, accounts map[client.AccountId]time.Time) error
 
+	// --- Tags & Rules ---
+	SetPublicKeyAllAccounts func(ctx context.Context, id client.PublicKeyId, on bool) error
+	SetPublicKeyTags        func(ctx context.Context, id client.PublicKeyId, tags []string) error
+	SetAccountTags          func(ctx context.Context, id client.AccountId, tags []string) error
+	ListAccountAccess       func(ctx context.Context, accountId client.AccountId) ([]client.Access, error)
+	ListTags                func(ctx context.Context) ([]client.Tag, error)
+	UpdateTag               func(ctx context.Context, name string, color string, description string) error
+	RenameTag               func(ctx context.Context, oldName string, newName string) error
+	CreateRule              func(ctx context.Context, rule client.Rule) (client.Rule, error)
+	ListRules               func(ctx context.Context, expired bool) ([]client.Rule, error)
+	UpdateRule              func(ctx context.Context, id client.RuleId, expiresAt time.Time) (client.Rule, error)
+	DeleteRule              func(ctx context.Context, id client.RuleId) error
+
 	// --- Deploy & Verify ---
 	DeployAccount  func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DeployProgressAccount, accountId client.AccountId) error
 	DeployAccounts func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DeployProgressAccounts, accountIds ...client.AccountId) error
@@ -66,7 +79,7 @@ type ClientOverwrites struct {
 	ConnectorSecretFields func(connectorKey string) ([]client.SecretField, error)
 	NewBootstrapKey       func(ctx context.Context, connectorKey string) (client.BootstrapKey, error)
 	InspectHost           func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (client.HostInspection, error)
-	OnboardAccount        func(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error)
+	OnboardAccount        func(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, tags []string, selectedKeys []int) (client.Account, error)
 	CancelOnboarding      func(id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error
@@ -169,17 +182,17 @@ func (m *Client) WithTransaction(ctx context.Context, fn func(ctx context.Contex
 
 // --- PublicKey Management ---
 
-func (m *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (m *Client) CreatePublicKey(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
 	if m.Pre != nil {
-		err := m.Pre("CreatePublicKey", map[string]any{"ctx": ctx, "key": key, "comment": comment, "description": description, "isGlobal": isGlobal, "expiresAt": expiresAt})
+		err := m.Pre("CreatePublicKey", map[string]any{"ctx": ctx, "key": key, "comment": comment, "description": description, "expiresAt": expiresAt})
 		if err != nil {
 			return client.PublicKey{}, err
 		}
 	}
 	if m.Overwrites.CreatePublicKey != nil {
-		return m.Overwrites.CreatePublicKey(ctx, key, comment, description, isGlobal, expiresAt)
+		return m.Overwrites.CreatePublicKey(ctx, key, comment, description, expiresAt)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.CreatePublicKey(ctx, key, comment, description, isGlobal, expiresAt)
+		return m.BaseClient.CreatePublicKey(ctx, key, comment, description, expiresAt)
 	}
 	panic("Client.CreatePublicKey not implemented")
 }
@@ -244,17 +257,17 @@ func (m *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId cl
 	panic("Client.ListPublicKeysLinkedToAccount not implemented")
 }
 
-func (m *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, isGlobal bool, expiresAt time.Time) (client.PublicKey, error) {
+func (m *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
 	if m.Pre != nil {
-		err := m.Pre("UpdatePublicKey", map[string]any{"ctx": ctx, "id": id, "comment": comment, "description": description, "isGlobal": isGlobal, "expiresAt": expiresAt})
+		err := m.Pre("UpdatePublicKey", map[string]any{"ctx": ctx, "id": id, "comment": comment, "description": description, "expiresAt": expiresAt})
 		if err != nil {
 			return client.PublicKey{}, err
 		}
 	}
 	if m.Overwrites.UpdatePublicKey != nil {
-		return m.Overwrites.UpdatePublicKey(ctx, id, comment, description, isGlobal, expiresAt)
+		return m.Overwrites.UpdatePublicKey(ctx, id, comment, description, expiresAt)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.UpdatePublicKey(ctx, id, comment, description, isGlobal, expiresAt)
+		return m.BaseClient.UpdatePublicKey(ctx, id, comment, description, expiresAt)
 	}
 	panic("Client.UpdatePublicKey not implemented")
 }
@@ -707,17 +720,17 @@ func (m *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 	panic("Client.InspectHost not implemented")
 }
 
-func (m *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
+func (m *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, tags []string, selectedKeys []int) (client.Account, error) {
 	if m.Pre != nil {
-		err := m.Pre("OnboardAccount", map[string]any{"ctx": ctx, "progress": progress, "id": id, "description": description, "selectedKeys": selectedKeys})
+		err := m.Pre("OnboardAccount", map[string]any{"ctx": ctx, "progress": progress, "id": id, "description": description, "tags": tags, "selectedKeys": selectedKeys})
 		if err != nil {
 			return client.Account{}, err
 		}
 	}
 	if m.Overwrites.OnboardAccount != nil {
-		return m.Overwrites.OnboardAccount(ctx, progress, id, description, selectedKeys)
+		return m.Overwrites.OnboardAccount(ctx, progress, id, description, tags, selectedKeys)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.OnboardAccount(ctx, progress, id, description, selectedKeys)
+		return m.BaseClient.OnboardAccount(ctx, progress, id, description, tags, selectedKeys)
 	}
 	panic("Client.OnboardAccount not implemented")
 }

@@ -111,64 +111,30 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
+	rules, err := s.cl.ListRules(ctx, true)
+	if err != nil {
+		return nil, err
+	}
 	linksByAccount := make(map[client.AccountId][]client.Link)
 	for _, link := range allLinks {
 		linksByAccount[link.AccountId] = append(linksByAccount[link.AccountId], link)
 	}
-	ks := newKeySet(pks, time.Now())
+	data := client.AccessData{Keys: pks, AccountTags: map[client.AccountId][]string{}, Links: allLinks, Rules: rules}
+	ids := make([]client.AccountId, len(accounts))
+	for i, a := range accounts {
+		ids[i] = a.Id
+		data.AccountTags[a.Id] = a.Tags
+	}
+	// the counts ListPublicKeysLinkedToAccount gives without and with expired keys
+	now := time.Now()
+	active, total := client.ResolveAccess(data, ids, now, false), client.ResolveAccess(data, ids, now, true)
 	records := make([]record, len(accounts))
 	for i, a := range accounts {
-		records[i] = s.record(a, linksByAccount[a.Id], ks)
+		records[i] = s.record(a, linksByAccount[a.Id], len(active[a.Id]), len(total[a.Id]))
 		records[i].dirty = slices.ContainsFunc(dirty, func(d client.Account) bool { return d.Id == a.Id })
 	}
 	return records, nil
 }
-
-// keySet counts the keys that reach an account, as ListPublicKeysLinkedToAccount
-// does without (active) and with (total) expired ones: every global key
-// unless it expired, plus the keys of the account's links unless the link
-// expired; a linked key's own expiry does not count. A key counts once.
-type keySet struct {
-	now          time.Time
-	byID         map[client.PublicKeyId]client.PublicKey
-	global, live int // global keys, of these not expired
-}
-
-func newKeySet(pks []client.PublicKey, now time.Time) keySet {
-	ks := keySet{now: now, byID: make(map[client.PublicKeyId]client.PublicKey, len(pks))}
-	for _, k := range pks {
-		ks.byID[k.Id] = k
-		if k.IsGlobal {
-			ks.global++
-			if !links.Expired(k.ExpiresAt, now) {
-				ks.live++
-			}
-		}
-	}
-	return ks
-}
-
-// count counts the keys reaching an account with the links ls. A link to a
-// key that is not in the set does not count.
-func (ks keySet) count(ls []client.Link) (active, total int) {
-	all := map[client.PublicKeyId]bool{}
-	live := map[client.PublicKeyId]bool{}
-	for _, l := range ls {
-		k, ok := ks.byID[l.PublicKeyId]
-		if !ok {
-			continue
-		}
-		if !k.IsGlobal {
-			all[k.Id] = true
-		}
-		liveGlobal := k.IsGlobal && !links.Expired(k.ExpiresAt, ks.now)
-		if !liveGlobal && !links.Expired(l.ExpiresAt, ks.now) {
-			live[k.Id] = true
-		}
-	}
-	return ks.live + len(live), ks.global + len(all)
-}
-
 func (s *store) keyLabel(id client.PublicKeyId) string {
 	pks, _ := s.cached()
 	if i := slices.IndexFunc(pks, func(k client.PublicKey) bool { return k.Id == id }); i >= 0 {
@@ -184,13 +150,12 @@ func keyLabel(k client.PublicKey) string {
 	return fmt.Sprintf("%s (%s)", k.Comment, k.Algorithm)
 }
 
-// record is a with its links ls; ks are the keys of the same load.
-func (s *store) record(a client.Account, ls []client.Link, ks keySet) record {
+// record is a with its links ls and the number of keys reaching it.
+func (s *store) record(a client.Account, ls []client.Link, active, total int) record {
 	chips := make([]keyChip, len(ls))
 	for i, l := range ls {
 		chips[i] = keyChip{l.PublicKeyId, s.keyLabel(l.PublicKeyId), l.ExpiresAt}
 	}
-	active, total := ks.count(ls)
 	return record{a, false, chips, active, total}
 }
 

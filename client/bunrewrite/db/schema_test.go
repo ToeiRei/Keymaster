@@ -22,6 +22,10 @@ var modelTables = []any{
 	(*PublicKeyModel)(nil),
 	(*LinkModel)(nil),
 	(*AuditLogModel)(nil),
+	(*PublicKeyTagModel)(nil),
+	(*AccountTagModel)(nil),
+	(*RuleModel)(nil),
+	(*TagModel)(nil),
 }
 
 // bookkeepingPrefixes match the tables that legitimately exist alongside the

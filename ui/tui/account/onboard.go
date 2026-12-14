@@ -319,7 +319,7 @@ func (p *onboarding) finish(target string, selected []int) {
 	id := p.inspection.Id
 	var account client.Account
 	op := func(ctx context.Context, _ client.UserRequester, pc chan<- client.ProgressAccount) (err error) {
-		account, err = p.s.cl.OnboardAccount(ctx, pc, id, p.description, selected)
+		account, err = p.s.cl.OnboardAccount(ctx, pc, id, p.description, nil, selected)
 		return err
 	}
 	run.OpenSingle(c, i18n.Text("onboarding.finishing"), target, op, func(res run.Result) tea.Cmd {

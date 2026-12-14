@@ -48,16 +48,16 @@ func TestPublicKeyDescriptionsAndDuplicateComments(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close(ctx) })
-	first, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8", "root@PVE", "rack one", false, time.Time{})
+	first, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8", "root@PVE", "rack one", time.Time{})
 	if err != nil || first.Description != "rack one" {
 		t.Fatalf("create first: %+v, %v", first, err)
 	}
-	second, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGt5xX5qCVI5KCwEgY6WES8/A6QAG6l6VkwjhSo/HqX8", "root@PVE", "rack two", false, time.Time{})
+	second, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGt5xX5qCVI5KCwEgY6WES8/A6QAG6l6VkwjhSo/HqX8", "root@PVE", "rack two", time.Time{})
 	if err != nil {
 		t.Fatalf("create second with same comment: %v", err)
 	}
-	updated, err := c.UpdatePublicKey(ctx, second.Id, second.Comment, "updated", true, time.Time{})
-	if err != nil || updated.Description != "updated" || !updated.IsGlobal {
+	updated, err := c.UpdatePublicKey(ctx, second.Id, second.Comment, "updated", time.Time{})
+	if err != nil || updated.Description != "updated" {
 		t.Fatalf("update: %+v, %v", updated, err)
 	}
 	keys, err := c.ListPublicKeys(ctx)
@@ -97,20 +97,23 @@ func TestSmokeCRUD(t *testing.T) {
 
 	// non-global key with an expiry
 	future := time.Now().Add(24 * time.Hour)
-	key1, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8 alice", "alice", "", false, future)
+	key1, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8 alice", "alice", "", future)
 	if err != nil {
 		t.Fatalf("CreatePublicKey key1: %v", err)
 	}
-	if key1.IsGlobal || key1.ExpiresAt.IsZero() || key1.Data == "" {
+	if key1.AllAccounts || key1.ExpiresAt.IsZero() || key1.Data == "" {
 		t.Fatalf("key1 not persisted correctly: %+v", key1)
 	}
 
-	// global key with no expiry
-	key2, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGt5xX5qCVI5KCwEgY6WES8/A6QAG6l6VkwjhSo/HqX8 bob", "bob", "", true, time.Time{})
+	// key for all accounts with no expiry
+	key2, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGt5xX5qCVI5KCwEgY6WES8/A6QAG6l6VkwjhSo/HqX8 bob", "bob", "", time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey key2: %v", err)
 	}
-	if !key2.IsGlobal {
+	if err := c.SetPublicKeyAllAccounts(ctx, key2.Id, true); err != nil {
+		t.Fatalf("SetPublicKeyAllAccounts key2: %v", err)
+	}
+	if key2, err = c.GetPublicKey(ctx, key2.Id); err != nil || !key2.AllAccounts {
 		t.Fatalf("key2 should be global: %+v", key2)
 	}
 
@@ -165,9 +168,12 @@ func TestSmokeCRUD(t *testing.T) {
 
 	// an expired global key must NOT count as linked/reaching accounts unless expired=true
 	pastGlobal := time.Now().Add(-1 * time.Hour)
-	expiredGlobal, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINrb0YSi1Sbx691cBv2tk1myKHWbTX951maJ+iVKrYVG carol", "carol", "", true, pastGlobal)
+	expiredGlobal, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINrb0YSi1Sbx691cBv2tk1myKHWbTX951maJ+iVKrYVG carol", "carol", "", pastGlobal)
 	if err != nil {
 		t.Fatalf("CreatePublicKey expiredGlobal: %v", err)
+	}
+	if err := c.SetPublicKeyAllAccounts(ctx, expiredGlobal.Id, true); err != nil {
+		t.Fatalf("SetPublicKeyAllAccounts expiredGlobal: %v", err)
 	}
 	// account now sees: linked key1 + active global key2 (expired global key3 excluded)
 	if linked, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false); err != nil || len(linked) != 2 {
@@ -208,12 +214,12 @@ func TestSmokeCRUD(t *testing.T) {
 		t.Fatalf("expected GetLink to fail after delete")
 	}
 
-	// update a public key (comment + flags)
-	updated, err := c.UpdatePublicKey(ctx, key1.Id, "alice2", "", true, time.Time{})
+	// update a public key (comment + expiry); the all-accounts rule stays
+	updated, err := c.UpdatePublicKey(ctx, key2.Id, "bob2", "", time.Time{})
 	if err != nil {
 		t.Fatalf("UpdatePublicKey: %v", err)
 	}
-	if updated.Comment != "alice2" || !updated.IsGlobal || !updated.ExpiresAt.IsZero() {
+	if updated.Comment != "bob2" || !updated.AllAccounts || !updated.ExpiresAt.IsZero() {
 		t.Fatalf("UpdatePublicKey not applied: %+v", updated)
 	}
 }
@@ -339,11 +345,11 @@ func TestDeleteRemovesLinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
-	key1, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8 alice", "alice", "", false, time.Time{})
+	key1, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8 alice", "alice", "", time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
-	key2, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGt5xX5qCVI5KCwEgY6WES8/A6QAG6l6VkwjhSo/HqX8 bob", "bob", "", false, time.Time{})
+	key2, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGt5xX5qCVI5KCwEgY6WES8/A6QAG6l6VkwjhSo/HqX8 bob", "bob", "", time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -400,7 +406,7 @@ func TestOnboarding(t *testing.T) {
 			for range progress {
 			}
 		}()
-		return c.OnboardAccount(ctx, progress, id, "", selected)
+		return c.OnboardAccount(ctx, progress, id, "", nil, selected)
 	}
 
 	// no credentials: nothing is opened
@@ -522,7 +528,7 @@ func TestListAccountsDirtyBatchesQueries(t *testing.T) {
 		{`UPDATE accounts SET connector_secret = ?`, []any{`{"succeed":true}`}},
 		{`UPDATE accounts SET is_active = ? WHERE id = ?`, []any{false, 4}},
 		{`UPDATE accounts SET connector_cache = ? WHERE id = ?`, []any{"invalid", 3}},
-		{`UPDATE public_keys SET is_global = ? WHERE id IN (1, 3)`, []any{true}},
+		{`INSERT INTO rules (public_key_id, public_key_tag, account_tag) VALUES (1, '', ''), (3, '', '')`, nil},
 		{`UPDATE public_keys SET expires_at = ? WHERE id IN (3, 4)`, []any{past}},
 	} {
 		if _, err := c.bun.ExecContext(ctx, query.sql, query.args...); err != nil {
@@ -597,8 +603,8 @@ func TestListAccountsDirtyBatchesQueries(t *testing.T) {
 	if !slices.Equal(got, expected) {
 		t.Fatalf("batched dirty accounts = %v, individual checks = %v", got, expected)
 	}
-	if len(queries) != 4 {
-		t.Fatalf("33 accounts required %d queries, want 4:\n%v", len(queries), queries)
+	if len(queries) != 7 {
+		t.Fatalf("33 accounts required %d queries, want 7:\n%v", len(queries), queries)
 	}
 	t.Logf("individual checks: %d queries; batched: %d", len(individualQueries), len(queries))
 }
@@ -624,7 +630,7 @@ func TestListAccountsDirtySkipsInactiveAccounts(t *testing.T) {
 	if err != nil || len(dirty) != 0 {
 		t.Fatalf("inactive accounts: %v, %v", dirty, err)
 	}
-	if queries := rec.take(); len(queries) != 1 {
-		t.Fatalf("inactive accounts required %d queries, want 1", len(queries))
+	if queries := rec.take(); len(queries) != 2 {
+		t.Fatalf("inactive accounts required %d queries, want 2", len(queries))
 	}
 }

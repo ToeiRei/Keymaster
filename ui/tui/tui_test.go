@@ -27,8 +27,9 @@ func mockClient() client.Client {
 			return []client.Account{{Username: "deploy", Host: "b"}}, nil
 		},
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) {
-			return []client.PublicKey{{Algorithm: "ssh-ed25519", IsGlobal: true}}, nil
+			return []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519", AllAccounts: true}}, nil
 		},
+		ListRules:                     func(context.Context, bool) ([]client.Rule, error) { return []client.Rule{{Id: 1, PublicKeyId: 1}}, nil },
 		ListLinks:                     func(context.Context, bool) ([]client.Link, error) { return nil, nil },
 		ListLinksForPublicKey:         func(context.Context, client.PublicKeyId, bool) ([]client.Link, error) { return nil, nil },
 		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },

@@ -32,6 +32,7 @@ type fake struct {
 	accounts   []client.Account
 	keys       []client.PublicKey
 	links      []client.Link
+	rules      []client.Rule
 	inspection client.HostInspection
 	failOp     error
 	// failFor fails decommissioning these accounts
@@ -76,6 +77,7 @@ func (f *fake) client() client.Client {
 		ListPublicKeys:    func(context.Context) ([]client.PublicKey, error) { return f.keys, nil },
 		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
 		ListLinks:         func(context.Context, bool) ([]client.Link, error) { return slices.Clone(f.links), nil },
+		ListRules:         func(context.Context, bool) ([]client.Rule, error) { return f.rules, nil },
 		ListLinksForAccount: func(_ context.Context, id client.AccountId, _ bool) ([]client.Link, error) {
 			var out []client.Link
 			for _, l := range f.links {
@@ -153,7 +155,7 @@ func (f *fake) client() client.Client {
 			f.record("bootstrap")
 			return client.BootstrapKey{[]byte("THROWAWAY"), "ssh-ed25519 AAAAboot keymaster"}, nil
 		},
-		OnboardAccount: func(_ context.Context, _ chan<- client.ProgressAccount, _ client.OnboardingId, description string, selected []int) (client.Account, error) {
+		OnboardAccount: func(_ context.Context, _ chan<- client.ProgressAccount, _ client.OnboardingId, description string, _ []string, selected []int) (client.Account, error) {
 			f.record("onboard %v", selected)
 			if f.holdOnboard != nil {
 				<-f.holdOnboard
@@ -192,7 +194,8 @@ func start(t *testing.T, f *fake) *kittest.Harness {
 func oneAccount() *fake {
 	return &fake{
 		accounts: []client.Account{{Id: 1, Username: "root", Host: "alpha", Port: 22, Connector: "ssh", IsActive: true}},
-		keys:     []client.PublicKey{{Id: 7, Algorithm: "ssh-ed25519", Comment: "me@host"}, {Id: 8, Comment: "ci", IsGlobal: true}},
+		keys:     []client.PublicKey{{Id: 7, Algorithm: "ssh-ed25519", Comment: "me@host"}, {Id: 8, Comment: "ci", AllAccounts: true}},
+		rules:    []client.Rule{{Id: 1, PublicKeyId: 8}},
 		links:    []client.Link{{1, 7, time.Time{}}},
 	}
 }

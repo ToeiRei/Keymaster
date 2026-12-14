@@ -226,7 +226,7 @@ func listKeys(ctx context.Context, c client.Client, out io.Writer, globalFilter,
 	wantGlobal := globalFilter == "yes" || globalFilter == "true"
 	var shown []client.PublicKey
 	for _, key := range keys {
-		if globalFilter != "" && key.IsGlobal != wantGlobal {
+		if globalFilter != "" && key.AllAccounts != wantGlobal {
 			continue
 		}
 		if search != "" &&
@@ -247,7 +247,7 @@ func listKeys(ctx context.Context, c client.Client, out io.Writer, globalFilter,
 	_, _ = fmt.Fprintln(w, "ID\tALGORITHM\tCOMMENT\tDESCRIPTION\tGLOBAL\tEXPIRES")
 	for _, key := range shown {
 		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\n",
-			key.Id, key.Algorithm, key.Comment, key.Description, yesNo(key.IsGlobal), formatExpiry(key.ExpiresAt, "2006-01-02"))
+			key.Id, key.Algorithm, key.Comment, key.Description, yesNo(key.AllAccounts), formatExpiry(key.ExpiresAt, "2006-01-02"))
 	}
 	return w.Flush()
 }
@@ -263,7 +263,7 @@ func showKey(ctx context.Context, c client.Client, out io.Writer, id client.Publ
 	_, _ = fmt.Fprintf(out, "Algorithm:  %s\n", key.Algorithm)
 	_, _ = fmt.Fprintf(out, "Comment:    %s\n", key.Comment)
 	_, _ = fmt.Fprintf(out, "Description: %s\n", key.Description)
-	_, _ = fmt.Fprintf(out, "Global:     %s\n", yesNo(key.IsGlobal))
+	_, _ = fmt.Fprintf(out, "Global:     %s\n", yesNo(key.AllAccounts))
 	_, _ = fmt.Fprintf(out, "Expires:    %s\n", formatExpiry(key.ExpiresAt, "2006-01-02 15:04:05"))
 	_, _ = fmt.Fprintf(out, "Key Data:   %s... (truncated)\n", truncateString(key.Data, 50))
 
@@ -280,9 +280,20 @@ func showKey(ctx context.Context, c client.Client, out io.Writer, id client.Publ
 	return w.Flush()
 }
 
-// addKey stores a new public key.
+// addKey stores a new public key, with isGlobal for all accounts; either
+// all of it is stored or nothing.
 func addKey(ctx context.Context, c client.Client, out io.Writer, algorithm, keyData, comment, description string, isGlobal bool, expiresAt time.Time) error {
-	key, err := c.CreatePublicKey(ctx, algorithm+" "+keyData, comment, description, isGlobal, expiresAt)
+	var key client.PublicKey
+	err := c.WithTransaction(ctx, func(ctx context.Context, c client.Client) error {
+		var err error
+		if key, err = c.CreatePublicKey(ctx, algorithm+" "+keyData, comment, description, expiresAt); err != nil {
+			return err
+		}
+		if isGlobal {
+			return c.SetPublicKeyAllAccounts(ctx, key.Id, true)
+		}
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("failed to add key: %w", err)
 	}
@@ -322,7 +333,7 @@ func setKeyExpiry(ctx context.Context, c client.Client, out io.Writer, id client
 	if err != nil {
 		return err
 	}
-	if _, err := c.UpdatePublicKey(ctx, id, key.Comment, key.Description, key.IsGlobal, expiresAt); err != nil {
+	if _, err := c.UpdatePublicKey(ctx, id, key.Comment, key.Description, expiresAt); err != nil {
 		return fmt.Errorf("failed to set expiry: %w", err)
 	}
 
@@ -342,7 +353,7 @@ func setKeyGlobal(ctx context.Context, c client.Client, out io.Writer, id client
 		return err
 	}
 
-	if key.IsGlobal == global {
+	if key.AllAccounts == global {
 		if global {
 			_, _ = fmt.Fprintf(out, "Key %d is already global\n", id)
 		} else {
@@ -351,7 +362,7 @@ func setKeyGlobal(ctx context.Context, c client.Client, out io.Writer, id client
 		return nil
 	}
 
-	if _, err := c.UpdatePublicKey(ctx, id, key.Comment, key.Description, global, key.ExpiresAt); err != nil {
+	if err := c.SetPublicKeyAllAccounts(ctx, id, global); err != nil {
 		return fmt.Errorf("failed to change global status: %w", err)
 	}
 	if global {
@@ -367,7 +378,7 @@ func setKeyDescription(ctx context.Context, c client.Client, out io.Writer, id c
 	if err != nil {
 		return err
 	}
-	if _, err := c.UpdatePublicKey(ctx, id, key.Comment, description, key.IsGlobal, key.ExpiresAt); err != nil {
+	if _, err := c.UpdatePublicKey(ctx, id, key.Comment, description, key.ExpiresAt); err != nil {
 		return fmt.Errorf("failed to set description: %w", err)
 	}
 	_, err = fmt.Fprintf(out, "Key %d description updated\n", id)

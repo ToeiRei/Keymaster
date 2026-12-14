@@ -78,7 +78,7 @@ func TestExportImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
-	key, err := src.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8 alice", "alice", "rack 1", false, time.Time{})
+	key, err := src.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8 alice", "alice", "rack 1", time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -446,7 +446,7 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}
-	key, err := src.CreatePublicKey(ctx, snapshotKey+" alice", "alice", "remote server", false, time.Time{})
+	key, err := src.CreatePublicKey(ctx, snapshotKey+" alice", "alice", "remote server", time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -480,7 +480,7 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 					t.Errorf("Close: %v", err)
 				}
 			}()
-			if _, err := dst.CreatePublicKey(ctx, tc.localKey+" "+tc.localComment, tc.localComment, "", false, time.Time{}); err != nil {
+			if _, err := dst.CreatePublicKey(ctx, tc.localKey+" "+tc.localComment, tc.localComment, "", time.Time{}); err != nil {
 				t.Fatalf("CreatePublicKey: %v", err)
 			}
 

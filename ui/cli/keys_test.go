@@ -9,6 +9,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"io"
 	"log"
 	"strings"
 	"testing"
@@ -141,7 +142,7 @@ func TestSetKeyGlobal(t *testing.T) {
 	ctx := context.Background()
 	c := newTestClient(t)
 	alg, data := testKeyParts(t)
-	key, err := c.CreatePublicKey(ctx, alg+" "+data, "g@example.com", "", false, time.Time{})
+	key, err := c.CreatePublicKey(ctx, alg+" "+data, "g@example.com", "", time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}
@@ -171,8 +172,8 @@ func TestListKeys_Filtering(t *testing.T) {
 		global  bool
 	}{{"global-key", true}, {"local-key", false}} {
 		alg, data := testKeyParts(t)
-		if _, err := c.CreatePublicKey(ctx, alg+" "+data, k.comment, "", k.global, time.Time{}); err != nil {
-			t.Fatalf("CreatePublicKey: %v", err)
+		if err := addKey(ctx, c, io.Discard, alg, data, k.comment, "", k.global, time.Time{}); err != nil {
+			t.Fatalf("addKey: %v", err)
 		}
 	}
 

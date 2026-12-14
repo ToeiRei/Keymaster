@@ -1,0 +1,162 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+package client
+
+import (
+	"hash/fnv"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/toeirei/keymaster/v2/i18n"
+)
+
+// MaxTagLength is the longest tag NormalizeTag accepts.
+const MaxTagLength = 64
+
+// Tag is a tag in use by a key, an account or a rule, or one that has
+// metadata. Tags need no record of their own; Color and Description are
+// optional.
+type Tag struct {
+	Name string
+	// Color is the color chosen for the tag: a name from TagColors or
+	// #rrggbb. Empty means the calculated one, see TagColor.
+	Color       string
+	Description string
+	PublicKeys  int
+	Accounts    int
+	Rules       int
+}
+
+// NormalizeTag trims and lowercases tag and checks it: it starts with a
+// letter or digit, then holds letters, digits and . _ : / - only, and is at
+// most MaxTagLength long. "os:debian" is a convention, not syntax.
+func NormalizeTag(tag string) (string, error) {
+	tag = strings.ToLower(strings.TrimSpace(tag))
+	if tag == "" {
+		return "", i18n.NewError("errors.client.tag_empty")
+	}
+	if len(tag) > MaxTagLength {
+		return "", i18n.NewError("errors.client.tag_too_long", tag, MaxTagLength)
+	}
+	for i, r := range tag {
+		alnum := r >= 'a' && r <= 'z' || r >= '0' && r <= '9'
+		if !alnum && (i == 0 || !strings.ContainsRune("._:/-", r)) {
+			return "", i18n.NewError("errors.client.tag_invalid", tag)
+		}
+	}
+	return tag, nil
+}
+
+// NormalizeTags normalizes every tag and returns them sorted, without
+// duplicates. The first invalid tag is the error.
+func NormalizeTags(tags []string) ([]string, error) {
+	out := make([]string, 0, len(tags))
+	for _, tag := range tags {
+		normalized, err := NormalizeTag(tag)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, normalized)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// HasTags reports whether have holds every tag of want.
+func HasTags(have, want []string) bool {
+	for _, tag := range want {
+		if !slices.Contains(have, tag) {
+			return false
+		}
+	}
+	return true
+}
+
+// TagColors are the color names a tag can be given. Frontends map them onto
+// their theme, so they look right in light and dark ones alike.
+var TagColors = []string{"gray", "red", "orange", "yellow", "green", "cyan", "blue", "magenta"}
+
+// ParseTagColor checks a tag color and returns it normalized: empty (the
+// calculated color), a name from TagColors, or a hex color #rgb or #rrggbb,
+// returned as lowercase #rrggbb.
+func ParseTagColor(color string) (string, error) {
+	color = strings.ToLower(strings.TrimSpace(color))
+	if color == "" || slices.Contains(TagColors, color) {
+		return color, nil
+	}
+	hex, ok := strings.CutPrefix(color, "#")
+	if ok && (len(hex) == 3 || len(hex) == 6) && strings.Trim(hex, "0123456789abcdef") == "" {
+		if len(hex) == 3 {
+			hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
+		}
+		return "#" + hex, nil
+	}
+	return "", i18n.NewError("errors.client.tag_color_invalid", color, strings.Join(TagColors, ", "))
+}
+
+// TagColor is the color a tag is shown in: color if set, otherwise one of
+// TagColors (never gray) derived from the name, the same everywhere and on
+// every run.
+func TagColor(name, color string) string {
+	if color != "" {
+		return color
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(name))
+	hues := TagColors[1:]
+	return hues[h.Sum32()%uint32(len(hues))]
+}
+
+// RuleId identifies a rule.
+type RuleId id
+
+// Rule gives keys to accounts, worked out whenever keys are deployed or
+// checked, so keys and accounts tagged later are covered too. The key side
+// is PublicKeyId or PublicKeyTag (exactly one); the account side is
+// AccountId, AccountTag, or neither for all accounts. A key and an account
+// make a Link, not a rule. The zero ExpiresAt never expires.
+type Rule struct {
+	Id           RuleId
+	PublicKeyId  PublicKeyId
+	PublicKeyTag string
+	AccountId    AccountId
+	AccountTag   string
+	ExpiresAt    time.Time
+}
+
+// AllAccounts reports whether r gives its keys to every account.
+func (r Rule) AllAccounts() bool { return r.AccountId == 0 && r.AccountTag == "" }
+
+// Normalize checks r and returns it with its tags normalized.
+func (r Rule) Normalize() (Rule, error) {
+	if (r.PublicKeyId == 0) == (r.PublicKeyTag == "") {
+		return Rule{}, i18n.NewError("errors.client.rule_key_side")
+	}
+	if r.AccountId != 0 && r.AccountTag != "" {
+		return Rule{}, i18n.NewError("errors.client.rule_account_side")
+	}
+	if r.PublicKeyId != 0 && r.AccountId != 0 {
+		return Rule{}, i18n.NewError("errors.client.rule_is_link")
+	}
+	var err error
+	if r.PublicKeyTag != "" {
+		if r.PublicKeyTag, err = NormalizeTag(r.PublicKeyTag); err != nil {
+			return Rule{}, err
+		}
+	}
+	if r.AccountTag != "" {
+		if r.AccountTag, err = NormalizeTag(r.AccountTag); err != nil {
+			return Rule{}, err
+		}
+	}
+	return r, nil
+}
+
+// SameTarget reports whether r and o name the same keys and accounts.
+func (r Rule) SameTarget(o Rule) bool {
+	return r.PublicKeyId == o.PublicKeyId && r.PublicKeyTag == o.PublicKeyTag &&
+		r.AccountId == o.AccountId && r.AccountTag == o.AccountTag
+}

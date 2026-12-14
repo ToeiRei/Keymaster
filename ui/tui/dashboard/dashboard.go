@@ -145,7 +145,7 @@ func Load(ctx context.Context, c client.Client, filter client.AuditFilter) (Data
 		}
 	}
 	for _, k := range publicKeys {
-		if k.IsGlobal {
+		if k.AllAccounts {
 			d.GlobalKeyCount++
 		}
 		d.AlgoCounts[k.Algorithm]++

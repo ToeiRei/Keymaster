@@ -54,22 +54,31 @@ type Fixture struct {
 var fixtureNow = time.Now().Truncate(time.Second)
 
 // LinkFixture creates every case the link counts tell apart, through the
-// client interface, in the same order on any client: global keys alive,
-// expiring and expired, keys without links, with live and with expired
-// links, an expired key that is linked, global keys that are linked too, a
-// deactivated account (off), an account without links (bare) and a link of
-// a2 to MissingKey. The last one only exists where the client does not
-// check the key.
+// client interface, in the same order on any client: keys for all accounts
+// alive, expiring and expired, keys without links, with live and with
+// expired links, an expired key that is linked, keys for all accounts that
+// are linked too, a deactivated account (off), an account without links
+// (bare) and a link of a2 to MissingKey. The last one only exists where the
+// client does not check the key. Tags and rules add: tagged keys reaching
+// tagged accounts, a key for a tag, a key tag for one account, an expired
+// rule and an expired tagged key.
 func LinkFixture(t testing.TB, cl client.Client) Fixture {
 	t.Helper()
 	ctx := context.Background()
 	past, future := fixtureNow.Add(-48*time.Hour), fixtureNow.Add(48*time.Hour)
 	f := Fixture{map[string]client.Account{}, map[string]client.PublicKey{}}
+	accountTags := map[string][]string{"a1": {"os:debian", "site:berlin"}, "a2": {"os:debian"}, "off": {"os:debian", "site:berlin"}}
 	for _, name := range []string{"a1", "a2", "off", "bare"} {
 		_, private := NewKey(t)
 		a, err := cl.CreateAccount(ctx, "root", name+".example", 22, "", "ssh", map[string]string{"private_key": private})
 		if err != nil {
 			t.Fatal(err)
+		}
+		if tags := accountTags[name]; tags != nil {
+			if err := cl.SetAccountTags(ctx, a.Id, tags); err != nil {
+				t.Fatal(err)
+			}
+			a.Tags = tags
 		}
 		f.Accounts[name] = a
 	}
@@ -88,28 +97,56 @@ func LinkFixture(t testing.TB, cl client.Client) Fixture {
 		global  bool
 		expires time.Time
 		links   []link
+		tags    []string
 	}{
-		{"global live", true, time.Time{}, nil},
-		{"global expiring", true, future, nil},
-		{"global expired", true, past, nil},
-		{"no links", false, time.Time{}, nil},
-		{"live links", false, time.Time{}, []link{{"a1", time.Time{}}, {"a2", future}}},
-		{"expired link", false, time.Time{}, []link{{"a1", past}}},
-		{"mixed links", false, future, []link{{"a1", time.Time{}}, {"a2", past}, {"off", past}}},
-		{"expired key linked", false, past, []link{{"a2", time.Time{}}, {"off", future}}},
-		{"global linked", true, time.Time{}, []link{{"a1", time.Time{}}, {"a2", past}}},
-		{"global expired linked", true, past, []link{{"a1", past}, {"a2", future}, {"off", time.Time{}}}},
+		{"global live", true, time.Time{}, nil, nil},
+		{"global expiring", true, future, nil, nil},
+		{"global expired", true, past, nil, nil},
+		{"no links", false, time.Time{}, nil, nil},
+		{"live links", false, time.Time{}, []link{{"a1", time.Time{}}, {"a2", future}}, nil},
+		{"expired link", false, time.Time{}, []link{{"a1", past}}, nil},
+		{"mixed links", false, future, []link{{"a1", time.Time{}}, {"a2", past}, {"off", past}}, nil},
+		{"expired key linked", false, past, []link{{"a2", time.Time{}}, {"off", future}}, nil},
+		{"global linked", true, time.Time{}, []link{{"a1", time.Time{}}, {"a2", past}}, nil},
+		{"global expired linked", true, past, []link{{"a1", past}, {"a2", future}, {"off", time.Time{}}}, nil},
+		{"mine", false, time.Time{}, nil, []string{"mine", "nitrokey"}},
+		{"mine linked", false, future, []link{{"bare", past}}, []string{"mine"}},
+		{"mine expired", false, past, nil, []string{"mine"}},
+		{"ansible", false, time.Time{}, nil, []string{"ansible"}},
 	} {
 		authorized, _ := NewKey(t)
-		k, err := cl.CreatePublicKey(ctx, authorized, s.name, "", s.global, s.expires)
+		k, err := cl.CreatePublicKey(ctx, authorized, s.name, "", s.expires)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if s.global {
+			if err := cl.SetPublicKeyAllAccounts(ctx, k.Id, true); err != nil {
+				t.Fatal(err)
+			}
+			k.AllAccounts = true
+		}
+		if s.tags != nil {
+			if err := cl.SetPublicKeyTags(ctx, k.Id, s.tags); err != nil {
+				t.Fatal(err)
+			}
+			k.Tags = s.tags
 		}
 		f.Keys[s.name] = k
 		for _, l := range s.links {
 			if _, err := cl.CreateLink(ctx, f.Accounts[l.account].Id, k.Id, l.expires); err != nil {
 				t.Fatal(err)
 			}
+		}
+	}
+	for _, r := range []client.Rule{
+		{PublicKeyTag: "mine", AccountTag: "os:debian"},
+		{PublicKeyTag: "mine", AccountId: f.Accounts["bare"].Id, ExpiresAt: future},
+		{PublicKeyId: f.Keys["ansible"].Id, AccountTag: "site:berlin"},
+		{PublicKeyId: f.Keys["no links"].Id, AccountTag: "os:debian", ExpiresAt: past},
+		{PublicKeyTag: "nitrokey"},
+	} {
+		if _, err := cl.CreateRule(ctx, r); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if _, err := cl.CreateLink(ctx, f.Accounts["a2"].Id, MissingKey, time.Time{}); err != nil {

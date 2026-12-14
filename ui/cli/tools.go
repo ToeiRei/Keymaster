@@ -110,7 +110,7 @@ func importAuthorizedKeys(ctx context.Context, c client.Client, r io.Reader, out
 			_, _ = fmt.Fprintf(out, "Skipping %s: key already exists\n", comment)
 			continue
 		}
-		if _, err := c.CreatePublicKey(ctx, alg+" "+data, comment, "", false, time.Time{}); err != nil {
+		if _, err := c.CreatePublicKey(ctx, alg+" "+data, comment, "", time.Time{}); err != nil {
 			skipped++
 			_, _ = fmt.Fprintf(out, "Skipping %s: %v\n", comment, err)
 			continue

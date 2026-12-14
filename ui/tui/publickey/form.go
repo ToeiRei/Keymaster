@@ -68,13 +68,13 @@ type updateData struct {
 
 func toUpdate(r record) updateData {
 	k := r.key
-	return updateData{k.Comment, k.Description, k.IsGlobal, k.ExpiresAt, r.links}
+	return updateData{k.Comment, k.Description, k.AllAccounts, k.ExpiresAt, r.links}
 }
 
 // duplicate starts a new key from r; the comment stays a field of its own.
 func duplicate(r record) createData {
 	k := r.key
-	return createData{authorizedKey{k.Algorithm, k.Data, ""}, k.Comment, k.Description, k.IsGlobal, k.ExpiresAt, r.links}
+	return createData{authorizedKey{k.Algorithm, k.Data, ""}, k.Comment, k.Description, k.AllAccounts, k.ExpiresAt, r.links}
 }
 
 func (k *store) createRows() []form.Part {

@@ -51,7 +51,7 @@ func TestOpenClientAuditReferrer(t *testing.T) {
 				}
 			}()
 			alg, data := testKeyParts(t)
-			if _, err := c.CreatePublicKey(ctx, alg+" "+data, "test", "", false, time.Time{}); err != nil {
+			if _, err := c.CreatePublicKey(ctx, alg+" "+data, "test", "", time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 			logs, err := c.ListAuditLogs(ctx, 0, 0)
@@ -142,7 +142,7 @@ func TestAssignAndUnassignKey(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	alg, data := testKeyParts(t)
-	key, err := c.CreatePublicKey(ctx, alg+" "+data, "k@example.com", "", false, time.Time{})
+	key, err := c.CreatePublicKey(ctx, alg+" "+data, "k@example.com", "", time.Time{})
 	if err != nil {
 		t.Fatalf("CreatePublicKey: %v", err)
 	}

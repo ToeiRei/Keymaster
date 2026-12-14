@@ -6,8 +6,6 @@ package bunrewrite
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -185,12 +183,17 @@ func (c *Client) CancelOnboarding(id client.OnboardingId) {
 	c.onboarding.cancel(id)
 }
 
-func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, selectedKeys []int) (client.Account, error) {
+func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, tags []string, selectedKeys []int) (client.Account, error) {
 	entry, ok := c.onboarding.take(id)
 	if !ok {
 		return client.Account{}, i18n.NewError("errors.client.onboarding_not_found")
 	}
 	defer entry.session.Close()
+
+	tags, err := client.NormalizeTags(tags)
+	if err != nil {
+		return client.Account{}, err
+	}
 
 	// pick the imported keys, dropping duplicates
 	type keyIdentity struct{ algorithm, data string }
@@ -208,63 +211,62 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		}
 	}
 
-	// the same key set a later deploy would write, so the account is not dirty
-	var globalModels []db.PublicKeyModel
-	now := time.Now()
-	if err := c.bun.NewSelect().
-		Model(&globalModels).
-		Where("(expires_at IS NULL OR expires_at > ?)", now).
-		Where("is_global = ?", true).
-		Scan(ctx); err != nil {
+	// The account has no id yet: resolve it as account 0 with its tags and its
+	// links to the imported keys, so it gets the file a later deploy writes
+	// and is not dirty.
+	data, err := c.accessData(ctx, []client.Account{{Tags: tags}})
+	if err != nil {
 		return client.Account{}, err
 	}
-	var records []connector.DeployRecord
-	global := map[keyIdentity]bool{}
-	for _, m := range globalModels {
-		global[keyIdentity{m.Algorithm, m.Data}] = true
-		records = append(records, connector.DeployRecord{
-			Algorithm: m.Algorithm, Data: m.Data, Comment: m.Comment, IsGlobal: true, ExpiresAt: m.ExpiresAt.Time,
-		})
+	now := time.Now()
+	everywhere := map[keyIdentity]bool{}
+	for _, a := range client.ResolveAccess(data, []client.AccountId{0}, now, false)[0] {
+		if a.AllAccounts {
+			everywhere[keyIdentity{a.PublicKey.Algorithm, a.PublicKey.Data}] = true
+		}
+	}
+	existing := map[keyIdentity]client.PublicKey{}
+	var pending client.PublicKeyId
+	for _, k := range data.Keys {
+		pending = max(pending, k.Id)
+		identity := keyIdentity{k.Algorithm, k.Data}
+		if old, ok := existing[identity]; !ok || k.Id < old.Id {
+			existing[identity] = k
+		}
 	}
 
-	// existing non-global keys are reused; keys that are already global need no link
+	// existing keys are reused; keys every account gets already need no link
 	type linkedKey struct {
 		model db.PublicKeyModel
 		isNew bool
 	}
 	var linked []linkedKey
 	for _, record := range imported {
-		if global[keyIdentity{record.Algorithm, record.Data}] {
+		identity := keyIdentity{record.Algorithm, record.Data}
+		if everywhere[identity] {
 			continue
 		}
-		model := db.PublicKeyModel{Algorithm: record.Algorithm, Data: record.Data}
-		err := c.bun.NewSelect().
-			Model(&model).
-			Where("algorithm = ?", record.Algorithm).
-			Where("data = ?", record.Data).
-			Limit(1).
-			Scan(ctx)
-		switch {
-		case err == nil:
-			linked = append(linked, linkedKey{model, false})
-			record.Comment = model.Comment
-			record.ExpiresAt = model.ExpiresAt.Time
-		case errors.Is(err, sql.ErrNoRows):
-			record.Comment = strings.TrimSpace(record.Comment)
-			if record.Comment == "" {
-				record.Comment = entry.username + "@" + entry.host
-			}
-			model.Comment = record.Comment
-			linked = append(linked, linkedKey{model, true})
-		default:
-			return client.Account{}, err
+		if k, ok := existing[identity]; ok {
+			linked = append(linked, linkedKey{db.PublicKeyModel{ID: int(k.Id), Algorithm: k.Algorithm, Data: k.Data, Comment: k.Comment}, false})
+			data.Links = append(data.Links, client.Link{AccountId: 0, PublicKeyId: k.Id})
+			continue
 		}
-		records = append(records, record)
+		comment := strings.TrimSpace(record.Comment)
+		if comment == "" {
+			comment = entry.username + "@" + entry.host
+		}
+		linked = append(linked, linkedKey{db.PublicKeyModel{Algorithm: record.Algorithm, Data: record.Data, Comment: comment}, true})
+		// Stand-in ids for the keys stored below: the database hands out
+		// larger ids than any existing key, in insert order, so the records
+		// sort the same as on a later deploy.
+		pending++
+		data.Keys = append(data.Keys, client.PublicKey{Id: pending, Algorithm: record.Algorithm, Data: record.Data, Comment: comment})
+		data.Links = append(data.Links, client.Link{AccountId: 0, PublicKeyId: pending})
 	}
+	records := deployRecords(client.ResolveAccess(data, []client.AccountId{0}, now, false)[0])
 
 	var secret connector.Secret
 	var cache connector.Cache
-	var err error
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
 		secret, cache, err = entry.session.Complete(ctx, records, 0, connectorProgress)
 	})
@@ -299,6 +301,15 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		if _, err := tx.NewInsert().Model(&accountModel).Exec(ctx); err != nil {
 			return err
 		}
+		if len(tags) > 0 {
+			rows := make([]db.AccountTagModel, len(tags))
+			for i, tag := range tags {
+				rows[i] = db.AccountTagModel{AccountId: accountModel.ID, Tag: tag}
+			}
+			if _, err := tx.NewInsert().Model(&rows).Exec(ctx); err != nil {
+				return err
+			}
+		}
 		keyIds := make([]client.PublicKeyId, 0, len(linked))
 		for i := range linked {
 			if linked[i].isNew {
@@ -310,7 +321,6 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 					{Key: "algorithm", Value: linked[i].model.Algorithm},
 					{Key: "data", Value: linked[i].model.Data},
 					{Key: "comment", Value: linked[i].model.Comment},
-					{Key: "isGlobal", Value: "false"},
 					{Key: "expiresAt", Value: auditTime(time.Time{})},
 				}); err != nil {
 					return err
@@ -329,6 +339,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 			{Key: "port", Value: strconv.Itoa(entry.port)},
 			{Key: "description", Value: description},
 			{Key: "connector", Value: entry.connectorKey},
+			{Key: "tags", Value: strings.Join(tags, ", ")},
 			{Key: "importedKeys", Value: auditIds(keyIds)},
 			{Key: "skippedLines", Value: strconv.Itoa(len(entry.session.Skipped()))},
 		})
@@ -337,5 +348,9 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		return client.Account{}, i18n.WrapError(err, "errors.client.onboarding_commit")
 	}
 
-	return modelToClientAccount(accountModel)
+	account, err := modelToClientAccount(accountModel)
+	if len(tags) > 0 {
+		account.Tags = tags
+	}
+	return account, err
 }
