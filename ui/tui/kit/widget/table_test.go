@@ -268,7 +268,7 @@ func TestTableColumnsFitTheirContent(t *testing.T) {
 	h.Send(tea.WindowSizeMsg{Width: 30, Height: 3})
 	// Name fits "abcdef", Len its title and arrow room, Note grows into the rest
 	wantRows(t, h, "roomy", " Name   Len   Note", " a      1     xxx", " abcdef 6     xxxxxxxxxxxxxx…")
-	if got := tb.Natural(nil); got != 2+6+1+5+1+18 {
+	if got := tb.NaturalWidth(theme.NewStyles(theme.Default.Palette(true))); got != 2+6+1+5+1+18 {
 		t.Fatalf("natural: %d", got)
 	}
 	h.Click(8, 0)
@@ -281,5 +281,6 @@ func TestTableColumnsFitTheirContent(t *testing.T) {
 	wantRows(t, h, "narrow", " Name   Len ▲ Note", " a      1     xxx", " abcdef 6     xxxx…")
 
 	tb.SetItems([]string{"abcdefghij"})
-	wantRows(t, h, "refit after SetItems", " Name       Len ▲ …", " abcdefghij 10    …")
+	// Name is rigid; Len and Note shrink and share the rest
+	wantRows(t, h, "refit after SetItems", " Name       … ▲ No…", " abcdefghij 10  xx…")
 }

@@ -23,7 +23,8 @@ import (
 type Column[T any] struct {
 	Title fmt.Stringer
 	// Size is the width, resolved like a stack item; Fit measures the title
-	// and all values. Unset, the same as Fixed(0), is [FitText].
+	// and all values. The zero Size, which is also Fixed(0), means
+	// [AutoWidth], so a column cannot be hidden by its size.
 	Size  layout.Size
 	Value func(T) string
 	// Compare makes the column sortable; nil leaves it unsortable.
@@ -33,17 +34,19 @@ type Column[T any] struct {
 	Cell func(st *theme.Styles, t T) string
 }
 
-// FitText fits the content, grows into free space and shrinks on overflow.
-func FitText() layout.Size { return layout.Fit().Grow(1).Shrink() }
+// AutoWidth fits the content, grows into free space and shrinks on overflow;
+// it is the default of [Column.Size].
+func AutoWidth() layout.Size { return layout.Fit().Grow(1).Shrink() }
 
 // TextColumn is a column of text, sorted ignoring case.
 func TextColumn[T any](title fmt.Stringer, size layout.Size, value func(T) string) Column[T] {
 	return Column[T]{title, size, value, CompareText(value), nil}
 }
 
-// CountColumn is a column of numbers, sorted by value; it fits them.
+// CountColumn is a column of numbers, sorted by value; it fits them and
+// shrinks only below a fair share.
 func CountColumn[T any](title fmt.Stringer, n func(T) int) Column[T] {
-	return Column[T]{title, layout.Fit(), func(t T) string { return strconv.Itoa(n(t)) }, CompareBy(n), nil}
+	return Column[T]{title, layout.Fit().Shrink(), func(t T) string { return strconv.Itoa(n(t)) }, CompareBy(n), nil}
 }
 
 // CompareBy compares items by a key, for [Column.Compare].
@@ -82,16 +85,17 @@ const (
 // width instead of a tree.
 type Table[T any] struct {
 	rows[Table[T], T]
+	// Columns are replaced as a whole; one changed in place keeps its
+	// measured width until SetItems.
 	Columns []Column[T]
 	sortCol int
 	sortDir SortDir
 	// ws are the column widths of the last render, for header clicks
 	ws []int
-	// fits caches the measured widths of Columns (-1: not yet) for the items
-	// of generation fitGen
-	fits    []int
-	fitGen  int
-	fitCols *Column[T]
+	// fits caches the measured widths (-1: not yet) of the Columns starting
+	// at fitFor, for the items since the last SetItems
+	fits   []int
+	fitFor *Column[T]
 }
 
 // [Table] implements [kit.Component]
@@ -105,6 +109,13 @@ var _ kit.MouseHandler = (*Table[any])(nil)
 
 // [Table] implements [kit.Disabler]
 var _ kit.Disabler = (*Table[any])(nil)
+
+// SetItems replaces the items, see [List.SetItems], and measures the
+// columns anew.
+func (t *Table[T]) SetItems(items []T) {
+	t.fits = nil
+	t.rows.SetItems(items)
+}
 
 func NewTable[T any](columns ...Column[T]) *Table[T] {
 	t := &Table[T]{Columns: columns, sortCol: -1}
@@ -195,30 +206,31 @@ func (t *Table[T]) columnAt(x int) int {
 }
 
 // widths resolves the column sizes in w cells, a space apart.
-func (t *Table[T]) widths(c *kit.Ctx, w int) []int {
-	return layout.Resolve(t.sizes(), w, 1, func(i, _ int) int { return t.fit(c, i) })
+func (t *Table[T]) widths(st *theme.Styles, sizes []layout.Size, w int) []int {
+	return layout.Resolve(sizes, w, 1, func(i, _ int) int { return t.fit(st, i) })
 }
 
+// sizes is the size of each column, unset as [AutoWidth].
 func (t *Table[T]) sizes() []layout.Size {
 	sizes := make([]layout.Size, len(t.Columns))
 	for i, col := range t.Columns {
 		sizes[i] = col.Size
 		if sizes[i].IsZero() {
-			sizes[i] = FitText()
+			sizes[i] = AutoWidth()
 		}
 	}
 	return sizes
 }
 
-// Natural is the width the table takes without growing columns.
-func (t *Table[T]) Natural(c *kit.Ctx) int {
+// NaturalWidth is the width the table takes over its current items without
+// growing columns, checkboxes and padding included; Flex columns take none.
+func (t *Table[T]) NaturalWidth(st *theme.Styles) int {
 	sizes := t.sizes()
 	for i := range sizes {
 		sizes[i] = sizes[i].Grow(0)
 	}
-	ws := layout.Resolve(sizes, math.MaxInt32, 1, func(i, _ int) int { return t.fit(c, i) })
 	w, shown := 0, 0
-	for _, cw := range ws {
+	for _, cw := range t.widths(st, sizes, math.MaxInt32) {
 		if cw > 0 {
 			w += cw
 			shown++
@@ -228,13 +240,10 @@ func (t *Table[T]) Natural(c *kit.Ctx) int {
 }
 
 // fit is the width of the title and the widest value of column i.
-func (t *Table[T]) fit(c *kit.Ctx, i int) int {
-	if len(t.Columns) == 0 {
-		return 0
-	}
-	if t.fitGen != t.gen || t.fitCols != &t.Columns[0] || len(t.fits) != len(t.Columns) {
+func (t *Table[T]) fit(st *theme.Styles, i int) int {
+	if t.fitFor != &t.Columns[0] || len(t.fits) != len(t.Columns) {
 		t.fits = slices.Repeat([]int{-1}, len(t.Columns))
-		t.fitGen, t.fitCols = t.gen, &t.Columns[0]
+		t.fitFor = &t.Columns[0]
 	}
 	if t.fits[i] >= 0 {
 		return t.fits[i]
@@ -245,15 +254,15 @@ func (t *Table[T]) fit(c *kit.Ctx, i int) int {
 		w += 2
 	}
 	for _, it := range t.items {
-		w = max(w, ansi.StringWidth(cell(c, col, it)))
+		w = max(w, ansi.StringWidth(cell(st, col, it)))
 	}
 	t.fits[i] = w
 	return w
 }
 
-func cell[T any](c *kit.Ctx, col Column[T], t T) string {
+func cell[T any](st *theme.Styles, col Column[T], t T) string {
 	if col.Cell != nil {
-		return col.Cell(c.Theme(), t)
+		return col.Cell(st, t)
 	}
 	return col.Value(t)
 }
@@ -272,7 +281,7 @@ func cells(values []string, ws []int) string {
 }
 
 func (t *Table[T]) Render(c *kit.Ctx, w, h int) string {
-	ws := t.widths(c, max(0, w-t.lead(0)-2))
+	ws := t.widths(c.Theme(), t.sizes(), max(0, w-t.lead(0)-2))
 	t.ws = ws
 	titles := make([]string, len(t.Columns))
 	for i, col := range t.Columns {
@@ -289,7 +298,7 @@ func (t *Table[T]) Render(c *kit.Ctx, w, h int) string {
 	values := make([]string, len(t.Columns))
 	lines = append(lines, t.lines(c, w, h-1, func(i, _ int) string {
 		for j, col := range t.Columns {
-			values[j] = cell(c, col, t.items[i])
+			values[j] = cell(c.Theme(), col, t.items[i])
 		}
 		return cells(values, ws)
 	})...)

@@ -107,10 +107,15 @@ l := widget.NewList(items, func(it Item) string { return it.Name },
 
 t := widget.NewTable(
     widget.Column[User]{Title: i18n.Text("col.name"), Value: func(u User) string { return u.Name }},
-    widget.Column[User]{Title: i18n.Text("col.id"), Width: 6, Value: func(u User) string { return u.ID }},
+    widget.Column[User]{Title: i18n.Text("col.id"), Size: layout.Fit().Shrink(), Value: func(u User) string { return u.ID }},
 )
 t.SetItems(users)
 ```
+
+A column's `Size` is a [layout size](06-layout.md#sizes) along the row:
+`Fit` measures the title and every value, `Grow` takes free space, `Shrink`
+gives way when the columns do not fit. An unset size is
+`widget.AutoWidth()`, `Fit().Grow(1).Shrink()`.
 
 `List` and `Table` share one engine: items of any type `T` as scrollable
 rows with a cursor, optional checkboxes and optional groups. The list draws
