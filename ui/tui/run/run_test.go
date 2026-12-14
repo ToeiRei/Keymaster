@@ -86,3 +86,31 @@ func TestFailedLeavesOutCancelled(t *testing.T) {
 		t.Fatalf("failed %v", got)
 	}
 }
+
+// After a failure enter shows the error; tab reaches the Ok button.
+func TestFailureDetailsThenTabToOk(t *testing.T) {
+	i18n.SetLang("en")
+	closed := false
+	btn := widget.NewButtons(widget.Button{Label: i18n.RawText("go"), Press: func(c *kit.Ctx) tea.Cmd {
+		op := Each(func(context.Context, client.UserRequester, chan<- client.ProgressAccount, client.AccountId) error {
+			return errors.New("no route to host")
+		})
+		Open(c, i18n.RawText("Working"), op, []client.Account{{Id: 1, Username: "root", Host: "alpha"}}, func(Result) tea.Cmd { closed = true; return nil })
+		return nil
+	}})
+	h := kittest.New(t, btn)
+	h.Send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	h.Press("enter")
+	h.Settle()
+	h.Press("enter")
+	if s := ansi.Strip(h.View()); h.App.Layers() != 2 || !strings.Contains(s, "no route to host") {
+		t.Fatalf("details not shown:\n%s", s)
+	}
+	h.Press("enter")
+	h.Press("tab")
+	h.Press("enter")
+	h.Settle()
+	if !closed || h.App.Layers() != 0 {
+		t.Fatalf("Ok should close: closed %v layers %d", closed, h.App.Layers())
+	}
+}

@@ -154,6 +154,7 @@ type rows[E any, T any] struct {
 	multi      bool
 	id         func(T) string
 	onActivate func(c *kit.Ctx, items []T) tea.Cmd
+	activate   *key.Binding
 	onCheck    func()
 	scrolling  Scroll
 	// sorter orders the items within each group; nil keeps their order
@@ -221,6 +222,9 @@ func (r *rows[E, T]) OnActivate(fn func(c *kit.Ctx, items []T) tea.Cmd) *E {
 	r.onActivate = fn
 	return r.self
 }
+
+// ActivateKey names what enter does in the help; the default is select.
+func (r *rows[E, T]) ActivateKey(k key.Binding) *E { r.activate = &k; return r.self }
 
 // OnCheck runs after the user changed checks: space, ctrl+a, a click or a
 // drag. Checks set by the program do not call it.
@@ -657,7 +661,11 @@ func (r *rows[E, T]) bindings(*kit.Ctx) []kit.Binding {
 		enter := key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", desc))
 		bs = append(bs, kit.Binding{Key: enter, Do: r.pickCursor})
 	case ok && r.onActivate != nil:
-		bs = append(bs, kit.Binding{Key: keys.Select(), Do: r.pickCursor})
+		k := keys.Select()
+		if r.activate != nil {
+			k = *r.activate
+		}
+		bs = append(bs, kit.Binding{Key: k, Do: r.pickCursor})
 	}
 	if ok && len(r.groups) > 0 {
 		if collapsed {
