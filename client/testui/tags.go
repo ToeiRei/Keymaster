@@ -212,10 +212,10 @@ func (c *Client) RenameTag(ctx context.Context, oldName string, newName string) 
 		}
 	}
 	if old, ok := c.tagMetadata[oldName]; ok {
-		merged := c.tagMetadata[newName]
-		merged.Name = newName
-		merged.Color, merged.Description = cmp.Or(merged.Color, old.Color), cmp.Or(merged.Description, old.Description)
-		c.tagMetadata[newName] = merged
+		meta := c.tagMetadata[newName]
+		meta.Name = newName
+		meta.Color, meta.Description = cmp.Or(meta.Color, old.Color), cmp.Or(meta.Description, old.Description)
+		c.tagMetadata[newName] = meta
 		delete(c.tagMetadata, oldName)
 	}
 	_ = c.writeAuditLog("tag.rename", client.AuditLogDetails{

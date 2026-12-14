@@ -95,7 +95,7 @@ func TestSmokeCRUD(t *testing.T) {
 		t.Fatalf("account host/port not persisted: %+v", acc)
 	}
 
-	// non-global key with an expiry
+	// key with an expiry
 	future := time.Now().Add(24 * time.Hour)
 	key1, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7MFQfcHd1ylZUcKQiI8JWtuQRNG3PWlubfBl1oO9T8 alice", "alice", "", future)
 	if err != nil {
@@ -115,33 +115,33 @@ func TestSmokeCRUD(t *testing.T) {
 	}
 
 	// key1 for the account (direct 1:1)
-	link := giveKey(t, c, acc.Id, key1.Id, future)
+	given := giveKey(t, c, acc.Id, key1.Id, future)
 
-	// keys for account = key1 + global key2
-	linked, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false)
+	// keys for account = key1 + all-accounts key2
+	keys, err := c.ListAccountKeys(ctx, acc.Id, false)
 	if err != nil {
-		t.Fatalf("ListPublicKeysLinkedToAccount: %v", err)
+		t.Fatalf("ListAccountKeys: %v", err)
 	}
-	if len(linked) != 2 {
-		t.Fatalf("expected 2 linked keys (linked + global), got %d: %+v", len(linked), linked)
+	if len(keys) != 2 {
+		t.Fatalf("expected 2 keys (key1 + the all-accounts key), got %d: %+v", len(keys), keys)
 	}
 
-	// accounts linked to the global key = all accounts
-	accsForGlobal, err := c.ListAccountsLinkedToPublicKey(ctx, key2.Id, false)
+	// accounts the all-accounts key reaches = all accounts
+	accsForGlobal, err := c.ListKeyAccounts(ctx, key2.Id, false)
 	if err != nil {
-		t.Fatalf("ListAccountsLinkedToPublicKey(global): %v", err)
+		t.Fatalf("ListKeyAccounts(all-accounts key): %v", err)
 	}
 	if len(accsForGlobal) != 1 {
-		t.Fatalf("expected global key to reach 1 account, got %d", len(accsForGlobal))
+		t.Fatalf("expected all-accounts key to reach 1 account, got %d", len(accsForGlobal))
 	}
 
-	// accounts linked to key1 = the one account
-	accsForKey1, err := c.ListAccountsLinkedToPublicKey(ctx, key1.Id, false)
+	// accounts key1 reaches = the one account
+	accsForKey1, err := c.ListKeyAccounts(ctx, key1.Id, false)
 	if err != nil {
-		t.Fatalf("ListAccountsLinkedToPublicKey(key1): %v", err)
+		t.Fatalf("ListKeyAccounts(key1): %v", err)
 	}
 	if len(accsForKey1) != 1 || accsForKey1[0].Id != acc.Id {
-		t.Fatalf("expected key1 linked to acc, got %+v", accsForKey1)
+		t.Fatalf("expected key1 to reach acc, got %+v", accsForKey1)
 	}
 
 	if rs := keyRules(t, c, acc.Id, false); len(rs) != 1 || rs[0].PublicKeyId != key1.Id {
@@ -153,7 +153,7 @@ func TestSmokeCRUD(t *testing.T) {
 		t.Fatalf("ListPublicKeys: len=%d err=%v", len(all), err)
 	}
 
-	// an expired global key must NOT count as linked/reaching accounts unless expired=true
+	// an expired all-accounts key must NOT reach accounts unless expired=true
 	pastGlobal := time.Now().Add(-1 * time.Hour)
 	expiredGlobal, err := c.CreatePublicKey(ctx, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINrb0YSi1Sbx691cBv2tk1myKHWbTX951maJ+iVKrYVG carol", "carol", "", pastGlobal)
 	if err != nil {
@@ -162,20 +162,20 @@ func TestSmokeCRUD(t *testing.T) {
 	if _, err := c.CreateRule(ctx, client.Rule{PublicKeyId: expiredGlobal.Id}); err != nil {
 		t.Fatalf("CreateRule expiredGlobal: %v", err)
 	}
-	// account now sees: linked key1 + active global key2 (expired global key3 excluded)
-	if linked, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false); err != nil || len(linked) != 2 {
-		t.Fatalf("expired global key must be excluded (expired=false): len=%d err=%v", len(linked), err)
+	// account now sees: key1 + the all-accounts key2 (the expired key3 excluded)
+	if keys, err := c.ListAccountKeys(ctx, acc.Id, false); err != nil || len(keys) != 2 {
+		t.Fatalf("expired all-accounts key must be excluded (expired=false): len=%d err=%v", len(keys), err)
 	}
-	// with expired=true the expired global key is included
-	if linked, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, true); err != nil || len(linked) != 3 {
-		t.Fatalf("expired global key must be included (expired=true): len=%d err=%v", len(linked), err)
+	// with expired=true the expired all-accounts key is included
+	if keys, err := c.ListAccountKeys(ctx, acc.Id, true); err != nil || len(keys) != 3 {
+		t.Fatalf("expired all-accounts key must be included (expired=true): len=%d err=%v", len(keys), err)
 	}
-	// an expired global key reaches no accounts when expired=false, all when expired=true
-	if accs, err := c.ListAccountsLinkedToPublicKey(ctx, expiredGlobal.Id, false); err != nil || len(accs) != 0 {
-		t.Fatalf("expired global key should reach 0 accounts (expired=false): len=%d err=%v", len(accs), err)
+	// an expired all-accounts key reaches no accounts when expired=false, all when expired=true
+	if accs, err := c.ListKeyAccounts(ctx, expiredGlobal.Id, false); err != nil || len(accs) != 0 {
+		t.Fatalf("expired all-accounts key should reach 0 accounts (expired=false): len=%d err=%v", len(accs), err)
 	}
-	if accs, err := c.ListAccountsLinkedToPublicKey(ctx, expiredGlobal.Id, true); err != nil || len(accs) != 1 {
-		t.Fatalf("expired global key should reach all accounts (expired=true): len=%d err=%v", len(accs), err)
+	if accs, err := c.ListKeyAccounts(ctx, expiredGlobal.Id, true); err != nil || len(accs) != 1 {
+		t.Fatalf("expired all-accounts key should reach all accounts (expired=true): len=%d err=%v", len(accs), err)
 	}
 	if err := c.DeletePublicKeys(ctx, expiredGlobal.Id); err != nil {
 		t.Fatalf("cleanup expiredGlobal: %v", err)
@@ -183,7 +183,7 @@ func TestSmokeCRUD(t *testing.T) {
 
 	// expiry filter: an expired rule is excluded unless expired=true
 	past := time.Now().Add(-1 * time.Hour)
-	if _, err := c.UpdateRule(ctx, link.Id, past); err != nil {
+	if _, err := c.UpdateRule(ctx, given.Id, past); err != nil {
 		t.Fatalf("UpdateRule: %v", err)
 	}
 	if rs := keyRules(t, c, acc.Id, false); len(rs) != 0 {
@@ -192,11 +192,11 @@ func TestSmokeCRUD(t *testing.T) {
 	if rs := keyRules(t, c, acc.Id, true); len(rs) != 1 {
 		t.Fatalf("expired rule should be included when expired=true: %+v", rs)
 	}
-	if linked, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false); err != nil || len(linked) != 1 {
-		t.Fatalf("a key whose rule expired must not reach the account: len=%d err=%v", len(linked), err)
+	if keys, err := c.ListAccountKeys(ctx, acc.Id, false); err != nil || len(keys) != 1 {
+		t.Fatalf("a key whose rule expired must not reach the account: len=%d err=%v", len(keys), err)
 	}
 
-	if err := c.DeleteRule(ctx, link.Id); err != nil {
+	if err := c.DeleteRule(ctx, given.Id); err != nil {
 		t.Fatalf("DeleteRule: %v", err)
 	}
 	if rs := keyRules(t, c, acc.Id, true); len(rs) != 0 {
@@ -420,9 +420,9 @@ func TestOnboarding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OnboardAccount: %v", err)
 	}
-	keys, err := c.ListPublicKeysLinkedToAccount(ctx, acc.Id, false)
+	keys, err := c.ListAccountKeys(ctx, acc.Id, false)
 	if err != nil || len(keys) != 1 || keys[0].Comment != "bob@mock" {
-		t.Fatalf("expected only bob linked: %v %+v", err, keys)
+		t.Fatalf("expected only bob: %v %+v", err, keys)
 	}
 	if dirty, err := c.IsAccountDirty(ctx, acc); err != nil || dirty {
 		t.Fatalf("onboarded account should be clean: dirty=%v err=%v", dirty, err)
@@ -450,8 +450,8 @@ func TestOnboarding(t *testing.T) {
 	if all, _ := c.ListPublicKeys(ctx); len(all) != 2 {
 		t.Fatalf("keys should be reused, got %d", len(all))
 	}
-	if linked, _ := c.ListPublicKeysLinkedToAccount(ctx, acc2.Id, false); len(linked) != 2 {
-		t.Fatalf("expected two linked keys, got %d", len(linked))
+	if keys, _ := c.ListAccountKeys(ctx, acc2.Id, false); len(keys) != 2 {
+		t.Fatalf("expected two keys, got %d", len(keys))
 	}
 
 	third, err := inspect("c.example.com", &client.BootstrapCredentials{UseAgent: true})

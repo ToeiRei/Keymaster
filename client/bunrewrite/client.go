@@ -343,7 +343,7 @@ func (c *Client) ListPublicKeys(ctx context.Context) ([]client.PublicKey, error)
 	return c.publicKeys(ctx, nil)
 }
 
-func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
+func (c *Client) ListAccountKeys(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
 	account, err := c.GetAccount(ctx, accountId)
 	if err != nil {
 		return nil, err
@@ -681,7 +681,7 @@ func (c *Client) listAccountsDirty(ctx context.Context) ([]client.Account, error
 	return dirty, nil
 }
 
-func (c *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error) {
+func (c *Client) ListKeyAccounts(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error) {
 	if _, err := c.GetPublicKey(ctx, publicKeyId); err != nil {
 		return nil, err
 	}

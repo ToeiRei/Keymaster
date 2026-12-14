@@ -29,11 +29,11 @@ func mockClient() client.Client {
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) {
 			return []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519"}}, nil
 		},
-		ListTags:                      func(context.Context) ([]client.Tag, error) { return nil, nil },
-		ListRules:                     func(context.Context, bool) ([]client.Rule, error) { return []client.Rule{{Id: 1, PublicKeyId: 1}}, nil },
-		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
-		ListConnectorKeys:             func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
-		ListPublicKeysLinkedToAccount: func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
+		ListTags:          func(context.Context) ([]client.Tag, error) { return nil, nil },
+		ListRules:         func(context.Context, bool) ([]client.Rule, error) { return []client.Rule{{Id: 1, PublicKeyId: 1}}, nil },
+		ListKeyAccounts:   func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
+		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
+		ListAccountKeys:   func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
 		ListAuditLogs: func(context.Context, int, int) ([]client.AuditLog, error) {
 			return []client.AuditLog{
 				{Timestamp: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Action: "ACCOUNT_CREATE"},

@@ -491,7 +491,7 @@ func TestImportMerge_MatchesKeysByData(t *testing.T) {
 			if err != nil || len(accounts) != 1 {
 				t.Fatalf("accounts = %+v err=%v", accounts, err)
 			}
-			linked, err := dst.ListPublicKeysLinkedToAccount(ctx, accounts[0].Id, false)
+			linked, err := dst.ListAccountKeys(ctx, accounts[0].Id, false)
 			if err != nil || len(linked) != 1 {
 				t.Fatalf("linked = %+v err=%v", linked, err)
 			}

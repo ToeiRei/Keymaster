@@ -18,13 +18,12 @@ var accountCmd = &cobra.Command{
 	Use:   "account",
 	Short: "Manage SSH accounts (list, create, update, delete, tag)",
 	Long: `The 'account' command group provides full account management capabilities:
-  - List all accounts with status and assignment info
+  - List all accounts with status and tags
   - View detailed account information
   - Create new accounts
   - Update account properties (username, hostname, port, description, secret)
   - Enable/disable accounts (active/inactive status)
   - Delete accounts
-  - Assign and unassign SSH keys to/from accounts
   - Tag accounts (see also the 'tag' and 'rule' commands)`,
 }
 
@@ -198,7 +197,7 @@ var accountAssignKeyCmd = &cobra.Command{
 deployed to this account's authorized_keys file on next deploy.`,
 	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		accountID, keyID, err := parseLinkIDs(args)
+		accountID, keyID, err := parseAccountKeyIDs(args)
 		if err != nil {
 			return err
 		}
@@ -217,7 +216,7 @@ var accountUnassignKeyCmd = &cobra.Command{
 or all accounts stay. The key will no longer be deployed through that rule.`,
 	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		accountID, keyID, err := parseLinkIDs(args)
+		accountID, keyID, err := parseAccountKeyIDs(args)
 		if err != nil {
 			return err
 		}
@@ -238,7 +237,7 @@ func parseAccountID(s string) (client.AccountId, error) {
 	return client.AccountId(id), nil
 }
 
-func parseLinkIDs(args []string) (client.AccountId, client.PublicKeyId, error) {
+func parseAccountKeyIDs(args []string) (client.AccountId, client.PublicKeyId, error) {
 	accountID, err := parseAccountID(args[0])
 	if err != nil {
 		return 0, 0, err

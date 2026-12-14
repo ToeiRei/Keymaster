@@ -69,14 +69,14 @@ func (f *fake) calls() []string {
 func (f *fake) client() client.Client {
 	var cl client.Client
 	cl = mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
-		WithTransaction:               func(ctx context.Context, fn func(context.Context, client.Client) error) error { return fn(ctx, cl) },
-		ListAccounts:                  func(context.Context) ([]client.Account, error) { return f.accounts, nil },
-		ListAccountsDirty:             func(context.Context) ([]client.Account, error) { return nil, nil },
-		ListPublicKeys:                func(context.Context) ([]client.PublicKey, error) { return f.keys, nil },
-		ListConnectorKeys:             func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
-		ListTags:                      func(context.Context) ([]client.Tag, error) { return nil, nil },
-		ListRules:                     func(context.Context, bool) ([]client.Rule, error) { return f.rules, nil },
-		ListPublicKeysLinkedToAccount: func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
+		WithTransaction:   func(ctx context.Context, fn func(context.Context, client.Client) error) error { return fn(ctx, cl) },
+		ListAccounts:      func(context.Context) ([]client.Account, error) { return f.accounts, nil },
+		ListAccountsDirty: func(context.Context) ([]client.Account, error) { return nil, nil },
+		ListPublicKeys:    func(context.Context) ([]client.PublicKey, error) { return f.keys, nil },
+		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
+		ListTags:          func(context.Context) ([]client.Tag, error) { return nil, nil },
+		ListRules:         func(context.Context, bool) ([]client.Rule, error) { return f.rules, nil },
+		ListAccountKeys:   func(context.Context, client.AccountId, bool) ([]client.PublicKey, error) { return nil, nil },
 		UpdateAccount: func(_ context.Context, id client.AccountId, user, host string, port int, description, connector string, secret map[string]string) (client.Account, error) {
 			f.record("update %s@%s:%d %s", user, host, port, connector)
 			return client.Account{Id: id, Username: user, Host: host, Port: port, Connector: connector, IsActive: true}, nil
@@ -178,7 +178,7 @@ func TestEditSavesAccountAndTags(t *testing.T) {
 	h.Press("e")
 	s := screen(h)
 	if !strings.Contains(s, "ssh") || strings.Contains(s, "linked") {
-		t.Fatalf("edit form misses the connector or still has key links:\n%s", s)
+		t.Fatalf("edit form misses the connector or still has a keys field:\n%s", s)
 	}
 	h.Press("ctrl+s")
 	h.Settle()

@@ -103,7 +103,7 @@ func (k *store) list(ctx context.Context) ([]record, error) {
 }
 
 // reach resolves which accounts each key gives access to, as
-// ListAccountsLinkedToPublicKey does: active counts them without expired keys
+// ListKeyAccounts does: active counts them without expired keys
 // and rules, reached lists them with.
 func reach(data client.AccessData, accounts []client.Account, now time.Time) (map[client.PublicKeyId]int, map[client.PublicKeyId][]client.AccountId) {
 	active := map[client.PublicKeyId]int{}
@@ -162,7 +162,7 @@ func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData)
 func ratio(active, total int) string { return fmt.Sprintf("%d/%d", active, total) }
 
 func columns(meta *tags.Meta) []widget.Column[record] {
-	global := func(r record) string {
+	allAccounts := func(r record) string {
 		if r.allAccounts {
 			return "✓"
 		}
@@ -171,7 +171,7 @@ func columns(meta *tags.Meta) []widget.Column[record] {
 	return []widget.Column[record]{
 		widget.TextColumn(i18n.Text("public_key.col_comment"), 0, func(r record) string { return r.key.Comment }),
 		widget.TextColumn(i18n.Text("public_key.col_description"), 0, func(r record) string { return r.key.Description }),
-		{i18n.Text("public_key.col_global"), 7, global, widget.CompareBool(func(r record) bool { return r.allAccounts }), nil},
+		{i18n.Text("public_key.col_global"), 0, allAccounts, widget.CompareBool(func(r record) bool { return r.allAccounts }), nil},
 		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return widget.FormatTime(r.key.ExpiresAt) }, compareExpiry, nil},
 		widget.TextColumn(i18n.Text("public_key.col_algorithm"), 12, func(r record) string { return r.key.Algorithm }),
 		tags.Column(meta, func(r record) []string { return r.key.Tags }),

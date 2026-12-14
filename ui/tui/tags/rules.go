@@ -276,27 +276,23 @@ func (s *ruleStore) accountDescription(a accountSide) string {
 	return ""
 }
 
-// keyCount is how many keys all keys or a tag names; nothing for one key.
+// keyCount is how many unexpired keys all keys or a tag names, as the
+// list counts them; nothing for one key.
 func (s *ruleStore) keyCount(k keySide) string {
-	pks, _, _ := s.cached()
-	switch {
-	case k.all:
-		return fmt.Sprint(len(pks))
-	case k.tag != "":
-		return fmt.Sprint(s.meta.Get(k.tag).PublicKeys)
+	if !k.all && k.tag == "" {
+		return ""
 	}
-	return ""
+	pks, _, _ := s.cached()
+	return fmt.Sprint(matchedKeys(pks, k.rule()))
 }
 
+// accountCount is how many active accounts all accounts or a tag names.
 func (s *ruleStore) accountCount(a accountSide) string {
-	_, accounts, _ := s.cached()
-	switch {
-	case a.all:
-		return fmt.Sprint(len(accounts))
-	case a.tag != "":
-		return fmt.Sprint(s.meta.Get(a.tag).Accounts)
+	if !a.all && a.tag == "" {
+		return ""
 	}
-	return ""
+	_, accounts, _ := s.cached()
+	return fmt.Sprint(matchedAccounts(accounts, a.rule()))
 }
 
 // side is how the picker of one rule side shows its options.

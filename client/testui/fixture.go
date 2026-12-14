@@ -80,29 +80,29 @@ func AccessFixture(t testing.TB, cl client.Client) Fixture {
 	}
 	f.Accounts["off"] = off
 
-	type link struct {
+	type grant struct {
 		account string
 		expires time.Time
 	}
 	for _, s := range []struct {
 		name    string
-		global  bool
+		all     bool
 		expires time.Time
-		links   []link
+		grants  []grant
 		tags    []string
 	}{
-		{"global live", true, time.Time{}, nil, nil},
-		{"global expiring", true, future, nil, nil},
-		{"global expired", true, past, nil, nil},
-		{"no links", false, time.Time{}, nil, nil},
-		{"live links", false, time.Time{}, []link{{"a1", time.Time{}}, {"a2", future}}, nil},
-		{"expired link", false, time.Time{}, []link{{"a1", past}}, nil},
-		{"mixed links", false, future, []link{{"a1", time.Time{}}, {"a2", past}, {"off", past}}, nil},
-		{"expired key linked", false, past, []link{{"a2", time.Time{}}, {"off", future}}, nil},
-		{"global linked", true, time.Time{}, []link{{"a1", time.Time{}}, {"a2", past}}, nil},
-		{"global expired linked", true, past, []link{{"a1", past}, {"a2", future}, {"off", time.Time{}}}, nil},
+		{"all live", true, time.Time{}, nil, nil},
+		{"all expiring", true, future, nil, nil},
+		{"all expired", true, past, nil, nil},
+		{"no rules", false, time.Time{}, nil, nil},
+		{"live grants", false, time.Time{}, []grant{{"a1", time.Time{}}, {"a2", future}}, nil},
+		{"expired grant", false, time.Time{}, []grant{{"a1", past}}, nil},
+		{"mixed grants", false, future, []grant{{"a1", time.Time{}}, {"a2", past}, {"off", past}}, nil},
+		{"expired key granted", false, past, []grant{{"a2", time.Time{}}, {"off", future}}, nil},
+		{"all granted", true, time.Time{}, []grant{{"a1", time.Time{}}, {"a2", past}}, nil},
+		{"all expired granted", true, past, []grant{{"a1", past}, {"a2", future}, {"off", time.Time{}}}, nil},
 		{"mine", false, time.Time{}, nil, []string{"mine", "nitrokey"}},
-		{"mine linked", false, future, []link{{"bare", past}}, []string{"mine"}},
+		{"mine granted", false, future, []grant{{"bare", past}}, []string{"mine"}},
 		{"mine expired", false, past, nil, []string{"mine"}},
 		{"ansible", false, time.Time{}, nil, []string{"ansible"}},
 	} {
@@ -111,7 +111,7 @@ func AccessFixture(t testing.TB, cl client.Client) Fixture {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s.global {
+		if s.all {
 			if _, err := cl.CreateRule(ctx, client.Rule{PublicKeyId: k.Id}); err != nil {
 				t.Fatal(err)
 			}
@@ -123,8 +123,8 @@ func AccessFixture(t testing.TB, cl client.Client) Fixture {
 			k.Tags = s.tags
 		}
 		f.Keys[s.name] = k
-		for _, l := range s.links {
-			if _, err := cl.CreateRule(ctx, client.Rule{PublicKeyId: k.Id, AccountId: f.Accounts[l.account].Id, ExpiresAt: l.expires}); err != nil {
+		for _, g := range s.grants {
+			if _, err := cl.CreateRule(ctx, client.Rule{PublicKeyId: k.Id, AccountId: f.Accounts[g.account].Id, ExpiresAt: g.expires}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -133,7 +133,7 @@ func AccessFixture(t testing.TB, cl client.Client) Fixture {
 		{PublicKeyTag: "mine", AccountTag: "os:debian"},
 		{PublicKeyTag: "mine", AccountId: f.Accounts["bare"].Id, ExpiresAt: future},
 		{PublicKeyId: f.Keys["ansible"].Id, AccountTag: "site:berlin"},
-		{PublicKeyId: f.Keys["no links"].Id, AccountTag: "os:debian", ExpiresAt: past},
+		{PublicKeyId: f.Keys["no rules"].Id, AccountTag: "os:debian", ExpiresAt: past},
 		{PublicKeyTag: "nitrokey"},
 		{AccountId: f.Accounts["bare"].Id, ExpiresAt: past},
 		{AccountTag: "site:berlin", ExpiresAt: future},

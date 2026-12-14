@@ -181,7 +181,7 @@ var keyEnableGlobalCmd = &cobra.Command{
 	Short: "Give a key to all accounts",
 	Long: `Give a key to all accounts with a rule, so it is deployed to all active accounts
 automatically.`,
-	Deprecated: "use 'rule add --key <id> --all-accounts'",
+	Deprecated: "use 'rule add --key <id> --all-accounts' instead",
 	Args:       cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		id, err := parseKeyID(args[0])
@@ -200,7 +200,7 @@ var keyDisableGlobalCmd = &cobra.Command{
 	Short: "Stop giving a key to all accounts",
 	Long: `Remove the rule giving a key to all accounts, so it is only deployed where
 other rules put it.`,
-	Deprecated: "use 'rule delete <id>' (see 'rule list')",
+	Deprecated: "use 'rule delete <id>' instead (see 'rule list')",
 	Args:       cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		id, err := parseKeyID(args[0])
@@ -306,7 +306,7 @@ func showKey(ctx context.Context, c client.Client, out io.Writer, id client.Publ
 	_, _ = fmt.Fprintf(out, "Key Data:      %s... (truncated)\n", truncateString(key.Data, 50))
 	_, _ = fmt.Fprintf(out, "Tags:          %s\n", formatTags(key.Tags))
 
-	accounts, err := c.ListAccountsLinkedToPublicKey(ctx, id, false)
+	accounts, err := c.ListKeyAccounts(ctx, id, false)
 	if err != nil || len(accounts) == 0 {
 		return nil
 	}

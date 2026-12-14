@@ -350,3 +350,21 @@ func TestColumnDrawsChips(t *testing.T) {
 		t.Fatalf("cell %q", cell)
 	}
 }
+
+func TestPickerCountsLikeTheList(t *testing.T) {
+	ctx := context.Background()
+	cl, _, accounts := fixture(t)
+	if _, err := cl.SetAccountActive(ctx, accounts[1].Id, false); err != nil {
+		t.Fatal(err)
+	}
+	s := &ruleStore{cl: cl}
+	if _, err := s.list(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.accountCount(accountSide{true, 0, ""}); got != "1" {
+		t.Fatalf("all accounts counts %s, want only the active one", got)
+	}
+	if got := s.accountCount(accountSide{false, accounts[0].Id, ""}); got != "" {
+		t.Fatalf("one account has no count: %q", got)
+	}
+}

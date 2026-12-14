@@ -4,6 +4,7 @@
 package crud_test
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -19,19 +20,22 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 )
 
+type item struct{ ID int }
+
 func TestMenuListsWhatTheSelectionAllows(t *testing.T) {
 	i18n.SetLang("en")
 	var ran []string
-	name := func(f flag) string { return "item" + string(rune('0'+f.ID)) }
-	l := crud.NewLocal(i18n.RawText("item"), i18n.RawText("items"), func(f flag) int { return f.ID }, []flag{{1, false}, {2, false}}).
-		Columns(widget.Column[flag]{i18n.RawText("Name"), 0, name, nil, nil}).
+	name := func(f item) string { return "item" + string(rune('0'+f.ID)) }
+	load := func(context.Context) ([]item, error) { return []item{{1}, {2}}, nil }
+	l := crud.New(i18n.RawText("item"), i18n.RawText("items"), func(f item) int { return f.ID }, load).
+		Columns(widget.Column[item]{i18n.RawText("Name"), 0, name, nil, nil}).
 		Multi().
 		Menu(
-			crud.One(i18n.RawText("Rename"), key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "rename")), func(_ *kit.Ctx, f flag) tea.Cmd {
+			crud.One(i18n.RawText("Rename"), key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "rename")), func(_ *kit.Ctx, f item) tea.Cmd {
 				ran = append(ran, "rename "+name(f))
 				return nil
 			}),
-			crud.Many(i18n.RawText("Pack"), key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "pack")), func(_ *kit.Ctx, fs []flag) tea.Cmd {
+			crud.Many(i18n.RawText("Pack"), key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "pack")), func(_ *kit.Ctx, fs []item) tea.Cmd {
 				for _, f := range fs {
 					ran = append(ran, "pack "+name(f))
 				}

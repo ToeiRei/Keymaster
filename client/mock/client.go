@@ -23,25 +23,25 @@ type ClientOverwrites struct {
 	WithTransaction func(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error
 
 	// --- PublicKey Management ---
-	CreatePublicKey               func(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (client.PublicKey, error)
-	GetPublicKey                  func(ctx context.Context, id client.PublicKeyId) (client.PublicKey, error)
-	GetPublicKeys                 func(ctx context.Context, ids ...client.PublicKeyId) ([]client.PublicKey, error)
-	ListPublicKeys                func(ctx context.Context) ([]client.PublicKey, error)
-	ListPublicKeysLinkedToAccount func(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error)
-	UpdatePublicKey               func(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error)
-	DeletePublicKeys              func(ctx context.Context, ids ...client.PublicKeyId) error
+	CreatePublicKey  func(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (client.PublicKey, error)
+	GetPublicKey     func(ctx context.Context, id client.PublicKeyId) (client.PublicKey, error)
+	GetPublicKeys    func(ctx context.Context, ids ...client.PublicKeyId) ([]client.PublicKey, error)
+	ListPublicKeys   func(ctx context.Context) ([]client.PublicKey, error)
+	ListAccountKeys  func(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error)
+	UpdatePublicKey  func(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error)
+	DeletePublicKeys func(ctx context.Context, ids ...client.PublicKeyId) error
 
 	// --- Account Management ---
-	CreateAccount                 func(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error)
-	GetAccount                    func(ctx context.Context, id client.AccountId) (client.Account, error)
-	GetAccounts                   func(ctx context.Context, ids ...client.AccountId) ([]client.Account, error)
-	ListAccounts                  func(ctx context.Context) ([]client.Account, error)
-	ListAccountsDirty             func(ctx context.Context) ([]client.Account, error)
-	ListAccountsLinkedToPublicKey func(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error)
-	UpdateAccount                 func(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error)
-	DeleteAccounts                func(ctx context.Context, ids ...client.AccountId) error
-	SetAccountActive              func(ctx context.Context, id client.AccountId, active bool) (client.Account, error)
-	IsAccountDirty                func(ctx context.Context, account client.Account) (bool, error)
+	CreateAccount     func(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error)
+	GetAccount        func(ctx context.Context, id client.AccountId) (client.Account, error)
+	GetAccounts       func(ctx context.Context, ids ...client.AccountId) ([]client.Account, error)
+	ListAccounts      func(ctx context.Context) ([]client.Account, error)
+	ListAccountsDirty func(ctx context.Context) ([]client.Account, error)
+	ListKeyAccounts   func(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error)
+	UpdateAccount     func(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error)
+	DeleteAccounts    func(ctx context.Context, ids ...client.AccountId) error
+	SetAccountActive  func(ctx context.Context, id client.AccountId, active bool) (client.Account, error)
+	IsAccountDirty    func(ctx context.Context, account client.Account) (bool, error)
 
 	// --- Tags & Rules ---
 	SetPublicKeyTags  func(ctx context.Context, id client.PublicKeyId, tags []string) error
@@ -230,19 +230,19 @@ func (m *Client) ListPublicKeys(ctx context.Context) ([]client.PublicKey, error)
 	panic("Client.ListPublicKeys not implemented")
 }
 
-func (m *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
+func (m *Client) ListAccountKeys(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
 	if m.Pre != nil {
-		err := m.Pre("ListPublicKeysLinkedToAccount", map[string]any{"ctx": ctx, "accountId": accountId, "expired": expired})
+		err := m.Pre("ListAccountKeys", map[string]any{"ctx": ctx, "accountId": accountId, "expired": expired})
 		if err != nil {
 			return nil, err
 		}
 	}
-	if m.Overwrites.ListPublicKeysLinkedToAccount != nil {
-		return m.Overwrites.ListPublicKeysLinkedToAccount(ctx, accountId, expired)
+	if m.Overwrites.ListAccountKeys != nil {
+		return m.Overwrites.ListAccountKeys(ctx, accountId, expired)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.ListPublicKeysLinkedToAccount(ctx, accountId, expired)
+		return m.BaseClient.ListAccountKeys(ctx, accountId, expired)
 	}
-	panic("Client.ListPublicKeysLinkedToAccount not implemented")
+	panic("Client.ListAccountKeys not implemented")
 }
 
 func (m *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
@@ -355,19 +355,19 @@ func (m *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error
 	panic("Client.ListAccountsDirty not implemented")
 }
 
-func (m *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error) {
+func (m *Client) ListKeyAccounts(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error) {
 	if m.Pre != nil {
-		err := m.Pre("ListAccountsLinkedToPublicKey", map[string]any{"ctx": ctx, "publicKeyId": publicKeyId, "expired": expired})
+		err := m.Pre("ListKeyAccounts", map[string]any{"ctx": ctx, "publicKeyId": publicKeyId, "expired": expired})
 		if err != nil {
 			return nil, err
 		}
 	}
-	if m.Overwrites.ListAccountsLinkedToPublicKey != nil {
-		return m.Overwrites.ListAccountsLinkedToPublicKey(ctx, publicKeyId, expired)
+	if m.Overwrites.ListKeyAccounts != nil {
+		return m.Overwrites.ListKeyAccounts(ctx, publicKeyId, expired)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.ListAccountsLinkedToPublicKey(ctx, publicKeyId, expired)
+		return m.BaseClient.ListKeyAccounts(ctx, publicKeyId, expired)
 	}
-	panic("Client.ListAccountsLinkedToPublicKey not implemented")
+	panic("Client.ListKeyAccounts not implemented")
 }
 
 func (m *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {

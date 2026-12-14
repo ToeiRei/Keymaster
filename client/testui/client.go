@@ -74,7 +74,7 @@ func (c *Client) writeAuditLog(action string, details client.AuditLogDetails) er
 }
 
 func (c *Client) accountDeployData(ctx context.Context, account client.Account) (string, error) {
-	publicKeys, err := c.ListPublicKeysLinkedToAccount(ctx, account.Id, false)
+	publicKeys, err := c.ListAccountKeys(ctx, account.Id, false)
 	if err != nil {
 		return "", err
 	}
@@ -199,7 +199,7 @@ func (c *Client) ListPublicKeys(ctx context.Context) ([]client.PublicKey, error)
 	return slicest.MapValues(c.publicKeys), nil
 }
 
-func (c *Client) ListPublicKeysLinkedToAccount(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
+func (c *Client) ListAccountKeys(ctx context.Context, accountId client.AccountId, expired bool) ([]client.PublicKey, error) {
 	access := client.ResolveAccess(c.accessData(), []client.Account{c.account(accountId)}, time.Now(), expired)
 	return slicest.Map(access[accountId], func(a client.Access) client.PublicKey { return a.PublicKey }), nil
 }
@@ -273,7 +273,7 @@ func (c *Client) ListAccounts(ctx context.Context) ([]client.Account, error) {
 	return slicest.MapValues(c.accounts), nil
 }
 
-func (c *Client) ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error) {
+func (c *Client) ListKeyAccounts(ctx context.Context, publicKeyId client.PublicKeyId, expired bool) ([]client.Account, error) {
 	if _, err := c.GetPublicKey(ctx, publicKeyId); err != nil {
 		return nil, err
 	}

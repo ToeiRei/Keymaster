@@ -38,7 +38,7 @@ Connector-specific content such as the Keymaster header is not included.`,
 
 // showAccountKeys prints the account's non-expired keys, one per line.
 func showAccountKeys(ctx context.Context, c client.Client, out io.Writer, id client.AccountId) error {
-	keys, err := c.ListPublicKeysLinkedToAccount(ctx, id, false)
+	keys, err := c.ListAccountKeys(ctx, id, false)
 	if err != nil {
 		return err
 	}

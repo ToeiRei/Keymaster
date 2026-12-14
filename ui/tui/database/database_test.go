@@ -122,7 +122,7 @@ func TestRestoreFullAsksFirst(t *testing.T) {
 		t.Fatalf("restore has no audit options:\n%s", s)
 	}
 	h.Press("ctrl+s")
-	if s := screen(h); !strings.Contains(s, "Wipe all keys, accounts and links") {
+	if s := screen(h); !strings.Contains(s, "Wipe all keys, accounts, tags and rules") {
 		t.Fatalf("a full restore should ask:\n%s", s)
 	}
 	h.Press("right")

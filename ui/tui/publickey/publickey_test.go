@@ -95,7 +95,7 @@ func (f *fake) client() client.Client {
 			defer f.mu.Unlock()
 			return slices.Clone(f.rules), nil
 		},
-		ListAccountsLinkedToPublicKey: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
+		ListKeyAccounts: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
 	}))
 	return cl
 }
@@ -182,11 +182,5 @@ func TestEditHasNoAccountsField(t *testing.T) {
 	h.Press("e")
 	if s := screen(h); strings.Contains(s, "linked") || strings.Contains(s, "All accounts") {
 		t.Fatalf("the form edits only the key and its tags:\n%s", s)
-	}
-}
-
-func press(h *kittest.Harness, k string, n int) {
-	for range n {
-		h.Press(k)
 	}
 }

@@ -36,11 +36,11 @@ func TestCountsMatchClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range rs {
-		active, err := cl.ListPublicKeysLinkedToAccount(ctx, r.account.Id, false)
+		active, err := cl.ListAccountKeys(ctx, r.account.Id, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		total, err := cl.ListPublicKeysLinkedToAccount(ctx, r.account.Id, true)
+		total, err := cl.ListAccountKeys(ctx, r.account.Id, true)
 		if err != nil {
 			t.Fatal(err)
 		}

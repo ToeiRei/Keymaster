@@ -81,9 +81,8 @@ func (m *Meta) Chips(st *theme.Styles, tags []string) string {
 // Column is a table column of tags as chips, searched and sorted by their
 // text.
 func Column[R any](meta *Meta, tags func(R) []string) widget.Column[R] {
-	text := func(r R) string { return Text(tags(r)) }
-	return widget.Column[R]{i18n.Text("tags.col"), 0, text, widget.CompareText(text),
-		func(st *theme.Styles, r R) string { return meta.Chips(st, tags(r)) }}
+	return cellColumn(widget.TextColumn(i18n.Text("tags.col"), 0, func(r R) string { return Text(tags(r)) }),
+		func(st *theme.Styles, r R) string { return meta.Chips(st, tags(r)) })
 }
 
 // title is a group title: text as a chip in the color of tag, and the tag's
@@ -179,7 +178,7 @@ func byValue[R any](meta *Meta, tags func(R) []string) widget.Group[R] {
 	return func(r R) []widget.GroupKey {
 		ts := tags(r)
 		if len(ts) == 0 {
-			return []widget.GroupKey{{Key: untagged.Key, Title: untagged.Title, Under: untagged.Key}}
+			return []widget.GroupKey{{untagged.Key, untagged.Title, untagged.Key}}
 		}
 		gks := make([]widget.GroupKey, len(ts))
 		for i, t := range ts {

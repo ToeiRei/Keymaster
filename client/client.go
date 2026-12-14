@@ -36,10 +36,10 @@ type Client interface {
 	GetPublicKeys(ctx context.Context, ids ...PublicKeyId) ([]PublicKey, error)
 
 	ListPublicKeys(ctx context.Context) ([]PublicKey, error)
-	// ListPublicKeysLinkedToAccount returns the keys that reach the account
+	// ListAccountKeys returns the keys that reach the account
 	// through rules (see ListAccountAccess); with expired, also through
 	// expired ones and expired keys.
-	ListPublicKeysLinkedToAccount(ctx context.Context, accountId AccountId, expired bool) ([]PublicKey, error)
+	ListAccountKeys(ctx context.Context, accountId AccountId, expired bool) ([]PublicKey, error)
 
 	UpdatePublicKey(ctx context.Context, id PublicKeyId, comment string, description string, expiresAt time.Time) (PublicKey, error)
 
@@ -62,10 +62,10 @@ type Client interface {
 
 	ListAccounts(ctx context.Context) ([]Account, error)
 	ListAccountsDirty(ctx context.Context) ([]Account, error)
-	// ListAccountsLinkedToPublicKey returns the accounts the key reaches
+	// ListKeyAccounts returns the accounts the key reaches
 	// through rules; with expired, also through expired ones and while the
 	// key itself is expired.
-	ListAccountsLinkedToPublicKey(ctx context.Context, publicKeyId PublicKeyId, expired bool) ([]Account, error)
+	ListKeyAccounts(ctx context.Context, publicKeyId PublicKeyId, expired bool) ([]Account, error)
 
 	// ListAccountAccess returns the keys that reach the account now, each
 	// with its effective expiry and the rules it comes through.

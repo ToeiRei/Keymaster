@@ -24,7 +24,7 @@ import (
 // count on testui; this keeps their counts those of the real client.
 func TestAccessMatchesTestui(t *testing.T) {
 	ctx := context.Background()
-	bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.linked")
+	bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.parity")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,8 +97,8 @@ func TestAccessMatchesTestui(t *testing.T) {
 			t.Errorf("ListAccountAccess(%s): bunrewrite %s, testui %s", name, b, u)
 		}
 		for _, expired := range []bool{false, true} {
-			if b, u := keys(bun.ListPublicKeysLinkedToAccount(ctx, a.Id, expired)), keys(ui.ListPublicKeysLinkedToAccount(ctx, a.Id, expired)); b != u {
-				t.Errorf("ListPublicKeysLinkedToAccount(%s, %v): bunrewrite %s, testui %s", name, expired, b, u)
+			if b, u := keys(bun.ListAccountKeys(ctx, a.Id, expired)), keys(ui.ListAccountKeys(ctx, a.Id, expired)); b != u {
+				t.Errorf("ListAccountKeys(%s, %v): bunrewrite %s, testui %s", name, expired, b, u)
 			}
 		}
 	}
@@ -107,8 +107,8 @@ func TestAccessMatchesTestui(t *testing.T) {
 			t.Fatalf("key %s has id %d and %d", name, k.Id, fu.Keys[name].Id)
 		}
 		for _, expired := range []bool{false, true} {
-			if b, u := accounts(bun.ListAccountsLinkedToPublicKey(ctx, k.Id, expired)), accounts(ui.ListAccountsLinkedToPublicKey(ctx, k.Id, expired)); b != u {
-				t.Errorf("ListAccountsLinkedToPublicKey(%s, %v): bunrewrite %s, testui %s", name, expired, b, u)
+			if b, u := accounts(bun.ListKeyAccounts(ctx, k.Id, expired)), accounts(ui.ListKeyAccounts(ctx, k.Id, expired)); b != u {
+				t.Errorf("ListKeyAccounts(%s, %v): bunrewrite %s, testui %s", name, expired, b, u)
 			}
 		}
 	}
@@ -118,14 +118,14 @@ func TestAccessMatchesTestui(t *testing.T) {
 // for the same keys and accounts.
 func TestCreateExistingRuleFails(t *testing.T) {
 	ctx := context.Background()
-	bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.linked")
+	bun, err := bunrewrite.NewDefaultBunClient(log.New(io.Discard, "", 0), "test.keymaster.parity")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = bun.Close(ctx) })
 	for _, cl := range []client.Client{bun, testui.NewClient()} {
 		f := testui.AccessFixture(t, cl)
-		rule := client.Rule{PublicKeyId: f.Keys["live links"].Id, AccountId: f.Accounts["a1"].Id, ExpiresAt: time.Now().Add(time.Hour)}
+		rule := client.Rule{PublicKeyId: f.Keys["live grants"].Id, AccountId: f.Accounts["a1"].Id, ExpiresAt: time.Now().Add(time.Hour)}
 		if _, err := cl.CreateRule(ctx, rule); err == nil {
 			t.Errorf("%T: created a second rule for one key and one account", cl)
 		}

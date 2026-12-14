@@ -131,7 +131,7 @@ func TestOnboardAccount_PreservesDuplicateComments(t *testing.T) {
 		t.Fatalf("OnboardAccount: %v", err)
 	}
 
-	keys, err := c.ListPublicKeysLinkedToAccount(ctx, account.Id, false)
+	keys, err := c.ListAccountKeys(ctx, account.Id, false)
 	if err != nil {
 		t.Fatal(err)
 	}

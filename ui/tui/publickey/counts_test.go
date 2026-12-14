@@ -41,11 +41,11 @@ func TestCountsMatchClient(t *testing.T) {
 		if n, m := countMatching(live, match), countMatching(every, match); r.activeRules != n || r.totalRules != m {
 			t.Errorf("%q rules: %d/%d, client %d/%d", r.key.Comment, r.activeRules, r.totalRules, n, m)
 		}
-		active, err := cl.ListAccountsLinkedToPublicKey(ctx, r.key.Id, false)
+		active, err := cl.ListKeyAccounts(ctx, r.key.Id, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		all, err := cl.ListAccountsLinkedToPublicKey(ctx, r.key.Id, true)
+		all, err := cl.ListKeyAccounts(ctx, r.key.Id, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +81,7 @@ func TestQueries(t *testing.T) {
 	if calls := c.Take(); !testui.SameCounts(calls, want) {
 		t.Fatalf("list calls %v, want %v", testui.Counts(calls), want)
 	}
-	i := slices.IndexFunc(rs, func(r record) bool { return r.key.Id == f.Keys["live links"].Id })
+	i := slices.IndexFunc(rs, func(r record) bool { return r.key.Id == f.Keys["live grants"].Id })
 	r := rs[i]
 	if _, err := k.update(ctx, r.key.Id, toUpdate(r)); err != nil {
 		t.Fatal(err)

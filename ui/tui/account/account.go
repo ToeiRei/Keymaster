@@ -119,7 +119,7 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	}
 	s.meta.Set(tagList)
 	data := client.AccessData{pks, rules}
-	// the counts ListPublicKeysLinkedToAccount gives without and with expired keys
+	// the counts ListAccountKeys gives without and with expired keys
 	now := time.Now()
 	active, total := client.ResolveAccess(data, accounts, now, false), client.ResolveAccess(data, accounts, now, true)
 	records := make([]record, len(accounts))
