@@ -8,6 +8,9 @@ import (
 	"net/url"
 )
 
+// RepoURL is Keymaster's GitHub repository.
+const RepoURL = "https://github.com/ToeiRei/Keymaster"
+
 // URL builds a GitHub issue draft containing only the supplied
 // version, platform and database type. It does not submit the issue.
 func URL(kind, version, platform, database string) (string, error) {
@@ -24,5 +27,5 @@ func URL(kind, version, platform, database string) (string, error) {
 	}
 	body += fmt.Sprintf("\n- Keymaster version: %s\n- OS/architecture: %s\n- Database: %s\n\n## Additional context\n", version, platform, database)
 	params := url.Values{"template": {template}, "body": {body}}
-	return "https://github.com/ToeiRei/Keymaster/issues/new?" + params.Encode(), nil
+	return RepoURL + "/issues/new?" + params.Encode(), nil
 }
