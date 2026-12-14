@@ -20,6 +20,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Deploy and audit can target tags, also from cron:
   `keymaster audit --tag os:debian`. The TUI's deploy and verify pages have
   a tags field.
+- Tag fields suggest the tags you already have and warn before you create
+  a look-alike (`web-server` next to `webserver`). The **Tags** page shows
+  look-alike tags and merges them into one in a single step.
 - The TUI header shows the version: the release tag, or the short commit
   for other builds (with `*` if the working tree was modified).
 - **Action menu** for accounts and public keys: `m` opens a numbered list

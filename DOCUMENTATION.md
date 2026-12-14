@@ -254,6 +254,16 @@ creates, edits and deletes rules and warns about a rule that matches nothing
 yet. It picks each side from a grouped list (all, tags, then the keys or
 accounts); type to search it.
 
+To keep one tag from turning up in many spellings, tags fields suggest the
+tags that exist while you type: `↓`/`↑` pick one and `enter` adds it, `tab`
+completes the input. `enter` without a pick adds what you typed. A tag that
+does not exist yet is marked **new tag**, and when it looks like existing
+ones (`web-server` and `webserver`, `debian` and `os:debian`, a typo or a
+plural) they are named. To clean up variants that exist already, the
+**Tags** page has a **Look-alikes** column and a filter for it: check the
+variants, choose **Merge** and pick the name to keep. Their keys, accounts
+and rules get that tag, all in one step.
+
 Links from older versions became rules for one key and one account, with the
 same expiry, and global keys became rules for all accounts; their hosts do not
 change. `key add --all-accounts` gives a new key to all accounts, and
