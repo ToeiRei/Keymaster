@@ -5,6 +5,7 @@ package layout_test
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -175,12 +176,35 @@ func TestResolve(t *testing.T) {
 	if got := layout.Resolve(sizes, 20, 1, measure); !slices.Equal(got, []int{4, 0, 11, 3}) {
 		t.Fatalf("roomy: %v", got)
 	}
-	// 10 cells: rigid items keep their bases, the shrinking one gets what is left
+	// 10 cells: fit sizes measure with what is left after the fixed one
 	if got := layout.Resolve(sizes, 10, 1, measure); !slices.Equal(got, []int{4, 0, 1, 3}) {
 		t.Fatalf("narrow: %v", got)
 	}
-	if !(layout.Size{}).IsZero() || layout.Fixed(0).Grow(1).IsZero() || layout.Fit().IsZero() {
-		t.Fatal("IsZero")
+	// overflow: the rigid size keeps its basis, shrinking ones share the rest
+	over := []layout.Size{layout.Fixed(6), layout.Fixed(10).Shrink(), layout.Fixed(10).Shrink()}
+	if got := layout.Resolve(over, 12, 0, nil); !slices.Equal(got, []int{6, 3, 3}) {
+		t.Fatalf("overflow: %v", got)
+	}
+	if got := layout.Resolve([]layout.Size{layout.Fixed(math.MaxInt), layout.Fixed(math.MaxInt)}, 10, -5, nil); !slices.Equal(got, []int{10, 0}) {
+		t.Fatalf("huge: %v", got)
+	}
+}
+
+func TestSizeIsZero(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		s    layout.Size
+		zero bool
+	}{
+		{"zero", layout.Size{}, true},
+		{"fixed 0", layout.Fixed(0), true},
+		{"flex", layout.Flex(1), false},
+		{"fixed 0 shrink", layout.Fixed(0).Shrink(), false},
+		{"fit", layout.Fit(), false},
+	} {
+		if tc.s.IsZero() != tc.zero {
+			t.Errorf("%s: IsZero %v", tc.name, !tc.zero)
+		}
 	}
 }
 
