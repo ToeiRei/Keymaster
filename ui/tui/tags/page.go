@@ -5,7 +5,6 @@ package tags
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -25,28 +24,34 @@ type tagData struct {
 // New is the tag list: rename a tag, set its color and description.
 func New(cl client.Client) *crud.List[client.Tag, string] {
 	list := func(ctx context.Context) ([]client.Tag, error) { return cl.ListTags(ctx) }
-	update := func(ctx context.Context, name string, d tagData) (t client.Tag, err error) {
-		err = cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-			// the metadata as the form showed it: unchanged, it must not
-			// overwrite what a merge keeps of the other tag
-			all, err := cl.ListTags(ctx)
+	update := func(ctx context.Context, name string, d tagData) (client.Tag, error) {
+		err := cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+			// what the form showed: an unchanged field keeps what a merge
+			// kept of the other tag
+			old, err := findTag(ctx, cl, name)
 			if err != nil {
 				return err
-			}
-			old := client.Tag{Name: name}
-			if i := slices.IndexFunc(all, func(t client.Tag) bool { return t.Name == name }); i >= 0 {
-				old = all[i]
 			}
 			if d.Name != name {
 				if err := cl.RenameTag(ctx, name, d.Name); err != nil {
 					return err
 				}
 			}
-			description := strings.TrimSpace(d.Description)
-			if d.Color == old.Color && description == old.Description {
+			merged, err := findTag(ctx, cl, d.Name)
+			if err != nil {
+				return err
+			}
+			color, description := merged.Color, merged.Description
+			if d.Color != old.Color {
+				color = d.Color
+			}
+			if desc := strings.TrimSpace(d.Description); desc != old.Description {
+				description = desc
+			}
+			if color == merged.Color && description == merged.Description {
 				return nil
 			}
-			return cl.UpdateTag(ctx, d.Name, d.Color, description)
+			return cl.UpdateTag(ctx, d.Name, color, description)
 		})
 		return client.Tag{Name: d.Name}, err
 	}
@@ -66,23 +71,26 @@ func New(cl client.Client) *crud.List[client.Tag, string] {
 		ReloadAfterChange()
 }
 
-// ColorText is a tag's color for a table cell, see [client.TagColorText].
-func ColorText(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }
+// findTag returns the tag called name; an unknown one has no metadata.
+func findTag(ctx context.Context, cl client.Client, name string) (client.Tag, error) {
+	all, err := cl.ListTags(ctx)
+	if err != nil {
+		return client.Tag{}, err
+	}
+	if i := slices.IndexFunc(all, func(t client.Tag) bool { return t.Name == name }); i >= 0 {
+		return all[i], nil
+	}
+	return client.Tag{Name: name}, nil
+}
 
 func tagColumns() []widget.Column[client.Tag] {
-	text := func(title string, width int, value func(client.Tag) string) widget.Column[client.Tag] {
-		return widget.Column[client.Tag]{i18n.Text(title), width, value, widget.CompareText(value)}
-	}
-	count := func(title string, n func(client.Tag) int) widget.Column[client.Tag] {
-		return widget.Column[client.Tag]{i18n.Text(title), 0, func(t client.Tag) string { return fmt.Sprint(n(t)) }, widget.CompareBy(n)}
-	}
 	return []widget.Column[client.Tag]{
-		text("tags.col_name", 0, func(t client.Tag) string { return t.Name }),
-		text("tags.col_color", 14, ColorText),
-		count("tags.col_keys", func(t client.Tag) int { return t.PublicKeys }),
-		count("tags.col_accounts", func(t client.Tag) int { return t.Accounts }),
-		count("tags.col_rules", func(t client.Tag) int { return t.Rules }),
-		text("tags.col_description", 0, func(t client.Tag) string { return t.Description }),
+		widget.TextColumn(i18n.Text("tags.col_name"), 0, func(t client.Tag) string { return t.Name }),
+		widget.TextColumn(i18n.Text("tags.col_color"), 14, func(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }),
+		widget.CountColumn(i18n.Text("tags.col_keys"), func(t client.Tag) int { return t.PublicKeys }),
+		widget.CountColumn(i18n.Text("tags.col_accounts"), func(t client.Tag) int { return t.Accounts }),
+		widget.CountColumn(i18n.Text("tags.col_rules"), func(t client.Tag) int { return t.Rules }),
+		widget.TextColumn(i18n.Text("tags.col_description"), 0, func(t client.Tag) string { return t.Description }),
 	}
 }
 

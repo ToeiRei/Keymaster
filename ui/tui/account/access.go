@@ -52,14 +52,11 @@ func via(a client.Access) string {
 }
 
 func accessColumns() []widget.Column[client.Access] {
-	text := func(title string, width int, value func(client.Access) string) widget.Column[client.Access] {
-		return widget.Column[client.Access]{i18n.Text(title), width, value, widget.CompareText(value)}
-	}
 	return []widget.Column[client.Access]{
-		text("public_key.col_comment", 0, func(a client.Access) string { return a.PublicKey.Comment }),
-		text("public_key.col_algorithm", 12, func(a client.Access) string { return a.PublicKey.Algorithm }),
-		text("tags.col", 0, func(a client.Access) string { return tags.Text(a.PublicKey.Tags) }),
-		text("links.col_expires", 17, func(a client.Access) string { return links.FormatTime(a.ExpiresAt) }),
-		text("account.col_via", 0, via),
+		widget.TextColumn(i18n.Text("public_key.col_comment"), 0, func(a client.Access) string { return a.PublicKey.Comment }),
+		widget.TextColumn(i18n.Text("public_key.col_algorithm"), 12, func(a client.Access) string { return a.PublicKey.Algorithm }),
+		widget.TextColumn(i18n.Text("tags.col"), 0, func(a client.Access) string { return tags.Text(a.PublicKey.Tags) }),
+		widget.TextColumn(i18n.Text("links.col_expires"), 17, func(a client.Access) string { return links.FormatTime(a.ExpiresAt) }),
+		widget.TextColumn(i18n.Text("account.col_via"), 0, via),
 	}
 }

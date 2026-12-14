@@ -325,6 +325,19 @@ func TestListGroupsUnder(t *testing.T) {
 	)
 }
 
+func TestListGroupWithoutPlacePanics(t *testing.T) {
+	// a nested key whose parent the item is not in would hide the item
+	ms := []member{{"x", nil}}
+	top := func(member) []widget.GroupKey { return []widget.GroupKey{{Key: "os"}} }
+	nested := func(member) []widget.GroupKey { return []widget.GroupKey{{Key: "site:berlin", Under: "site"}} }
+	defer func() {
+		if recover() == nil {
+			t.Fatal("an item without a group must panic, not vanish")
+		}
+	}()
+	widget.NewList(ms, func(m member) string { return m.name }, nil).Groups(top, nested)
+}
+
 func TestListCurrentItems(t *testing.T) {
 	var picked []string
 	l := newGrouped(&picked, member{"x", []string{"A", "B"}}, member{"y", []string{"A"}})

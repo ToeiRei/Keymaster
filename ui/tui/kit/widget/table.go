@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -23,6 +24,17 @@ type Column[T any] struct {
 	Value func(T) string
 	// Compare makes the column sortable; nil leaves it unsortable.
 	Compare func(a, b T) int
+}
+
+// TextColumn is a column of text, sorted ignoring case.
+func TextColumn[T any](title fmt.Stringer, width int, value func(T) string) Column[T] {
+	return Column[T]{title, width, value, CompareText(value)}
+}
+
+// CountColumn is a column of numbers, sorted by value; it shares the
+// remaining width.
+func CountColumn[T any](title fmt.Stringer, n func(T) int) Column[T] {
+	return Column[T]{title, 0, func(t T) string { return strconv.Itoa(n(t)) }, CompareBy(n)}
 }
 
 // CompareBy compares items by a key, for [Column.Compare].

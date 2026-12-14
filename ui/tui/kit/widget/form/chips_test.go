@@ -187,3 +187,25 @@ func TestTagsEnterOnChipRemoves(t *testing.T) {
 		t.Fatalf("enter on a chip should remove it: %q", got.Labels)
 	}
 }
+
+func TestTagsNormalizedStaySorted(t *testing.T) {
+	var got tagged
+	f := form.New[tagged](
+		form.NewTags("labels", i18n.RawText("Labels")).Normalize(func(s string) (string, error) { return strings.ToLower(s), nil }),
+		form.NewButton(i18n.RawText("Save"), form.Do(form.Submit), keys.Save()),
+	).SetInitial(tagged{Labels: []string{"a", "b"}}).
+		OnSubmit(func(c *kit.Ctx, d tagged, err error) tea.Cmd { got = d; return nil })
+	h := kittest.New(t, f)
+	h.Press("left") // into the chips, on b
+	h.Press("left") // a
+	h.Press("backspace")
+	h.Type("A")
+	h.Press("enter")
+	if f.Changed() {
+		t.Errorf("removing and re-adding a tag changed the form")
+	}
+	h.Press("ctrl+s")
+	if !slices.Equal(got.Labels, []string{"a", "b"}) {
+		t.Fatalf("labels = %q", got.Labels)
+	}
+}

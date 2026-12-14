@@ -401,8 +401,6 @@ func warnUnmatchedRule(ctx context.Context, c client.Client, w io.Writer, r clie
 	return err
 }
 
-// tagColorText renders the color of t as one word, marking a calculated one.
-func tagColorText(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }
 
 func listTags(ctx context.Context, c client.Client, out io.Writer) error {
 	tags, err := c.ListTags(ctx)
@@ -416,7 +414,7 @@ func listTags(ctx context.Context, c client.Client, out io.Writer) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "TAG\tKEYS\tACCOUNTS\tRULES\tCOLOR\tDESCRIPTION")
 	for _, t := range tags {
-		_, _ = fmt.Fprintf(w, "%s\t%d\t%d\t%d\t%s\t%s\n", t.Name, t.PublicKeys, t.Accounts, t.Rules, tagColorText(t), oneLine(t.Description))
+		_, _ = fmt.Fprintf(w, "%s\t%d\t%d\t%d\t%s\t%s\n", t.Name, t.PublicKeys, t.Accounts, t.Rules, client.TagColorText(t.Name, t.Color), oneLine(t.Description))
 	}
 	return w.Flush()
 }
@@ -452,7 +450,7 @@ func showTag(ctx context.Context, c client.Client, out io.Writer, name string) e
 		return fmt.Errorf("unknown tag: %s", tag.Name)
 	}
 	_, _ = fmt.Fprintf(out, "Tag:          %s\n", tag.Name)
-	_, _ = fmt.Fprintf(out, "Color:        %s\n", tagColorText(tag))
+	_, _ = fmt.Fprintf(out, "Color:        %s\n", client.TagColorText(tag.Name, tag.Color))
 	_, _ = fmt.Fprintf(out, "Description:  %s\n", tag.Description)
 
 	keys, err := c.ListPublicKeys(ctx)

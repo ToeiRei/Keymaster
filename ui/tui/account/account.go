@@ -156,8 +156,9 @@ func (s *store) record(a client.Account, ls []client.Link, active, total int) re
 	return record{a, false, chips, active, total}
 }
 
-func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (r record, err error) {
-	err = s.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (record, error) {
+	var r record
+	err := s.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
 		a, err := cl.UpdateAccount(ctx, id, d.Username, d.Host, d.Port, d.Description, d.Connector.Key, d.Connector.Secret)
 		if err != nil {
 			return err
@@ -195,19 +196,16 @@ func activeLinks(r record) int {
 }
 
 func columns() []widget.Column[record] {
-	text := func(title string, width int, value func(r record) string) widget.Column[record] {
-		return widget.Column[record]{i18n.Text(title), width, value, widget.CompareText(value)}
-	}
 	flag := func(title string, width int, on func(r record) bool) widget.Column[record] {
 		return widget.Column[record]{i18n.Text(title), width, func(r record) string { return check(on(r)) }, widget.CompareBool(on)}
 	}
 	return []widget.Column[record]{
-		text("account.col_username", 0, func(r record) string { return r.account.Username }),
-		text("account.col_host", 0, func(r record) string { return r.account.Host }),
+		widget.TextColumn(i18n.Text("account.col_username"), 0, func(r record) string { return r.account.Username }),
+		widget.TextColumn(i18n.Text("account.col_host"), 0, func(r record) string { return r.account.Host }),
 		{i18n.Text("account.col_port"), 6, func(r record) string { return fmt.Sprint(r.account.Port) }, widget.CompareBy(func(r record) int { return r.account.Port })},
-		text("account.col_description", 0, func(r record) string { return r.account.Description }),
-		text("account.col_connector", 10, func(r record) string { return r.account.Connector }),
-		text("tags.col", 0, func(r record) string { return tags.Text(r.account.Tags) }),
+		widget.TextColumn(i18n.Text("account.col_description"), 0, func(r record) string { return r.account.Description }),
+		widget.TextColumn(i18n.Text("account.col_connector"), 10, func(r record) string { return r.account.Connector }),
+		widget.TextColumn(i18n.Text("tags.col"), 0, func(r record) string { return tags.Text(r.account.Tags) }),
 		flag("account.col_active", 7, func(r record) bool { return r.account.IsActive }),
 		flag("account.col_dirty", 7, func(r record) bool { return r.dirty }),
 		{i18n.Text("account.col_links"), 0, func(r record) string { return ratio(activeLinks(r), len(r.links)) }, widget.CompareBy(activeLinks)},

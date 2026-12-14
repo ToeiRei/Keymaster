@@ -354,11 +354,15 @@ and `Disable` are listed below the table.
 | `Parsed[T]`, `Number`       | as `Text`, plus `Allow`; `Number`: `Range`, `Step` |
 | `TextArea`                  | `Placeholder`, `Lines(min, max)`                   |
 | `Chips[T]`                  | `Placeholder`, `AddLabel`, `Edit`                  |
-| `Tags`                      | `Placeholder`                                      |
+| `Tags`                      | `Placeholder`, `Normalize`, `ChipStyle`            |
 | `Template[T]`               | `Placeholder`, `Pad`, `PadBlank`                   |
 | `Radio[T]`, `CheckGroup[T]` | `Vertical`                                         |
 | `Choice[T]`, `Select[T]`    | `Placeholder`                                      |
 | `Button`                    | `Disable`                                          |
+
+`Tags.Normalize` rewrites each entered tag or rejects it (the error shows and
+the text stays in the input); normalized chips stay sorted. `ChipStyle`
+styles each chip, e.g. in the tag's color.
 
 All labels and texts are `fmt.Stringer`, resolved at render time. Labels of
 inputs are drawn above them in bold, and in the accent color while focused.

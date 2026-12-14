@@ -76,7 +76,8 @@ func (t *Tags) ChipStyle(f func(st *theme.Styles, tag string) lipgloss.Style) *T
 }
 
 // Normalize rewrites each entered text, e.g. to lower case; an error keeps
-// the text in the input and shows it.
+// the text in the input and shows it. Normalized chips stay sorted, so
+// removing and re-adding one leaves the value as it was.
 func (t *Tags) Normalize(f func(string) (string, error)) *Tags { t.normalize = f; return t }
 
 func (t *Tags) Value() any     { return chipsValue(&t.chips) }
@@ -141,6 +142,9 @@ func (t *Tags) enter(c *kit.Ctx) tea.Cmd {
 		return nil
 	}
 	t.chips.Items = append(t.chips.Items, text)
+	if t.normalize != nil {
+		slices.Sort(t.chips.Items)
+	}
 	return Changed(c)
 }
 

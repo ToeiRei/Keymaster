@@ -364,14 +364,12 @@ func (p *onboarding) addLater(d hostData) {
 	}
 	work := func(ctx context.Context, _ progress.Report) added {
 		var a client.Account
-		err := p.s.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) (err error) {
-			if a, err = cl.CreateAccount(ctx, d.User, d.Host, d.Port, d.Description, connectorKey, secret); err != nil {
+		err := p.s.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+			var err error
+			if a, err = cl.CreateAccount(ctx, d.User, d.Host, d.Port, d.Description, connectorKey, secret); err != nil || len(d.Tags) == 0 {
 				return err
 			}
-			if len(d.Tags) > 0 {
-				err = cl.SetAccountTags(ctx, a.Id, d.Tags)
-			}
-			return err
+			return cl.SetAccountTags(ctx, a.Id, d.Tags)
 		})
 		return added{a, err}
 	}

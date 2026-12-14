@@ -79,9 +79,6 @@ func TestParseColor(t *testing.T) {
 	if _, err := client.ParseTagColor("teal"); err == nil {
 		t.Errorf("teal should be rejected")
 	}
-	if got := ColorText(client.Tag{Name: "debian"}); got != "auto:"+client.TagColor("debian", "") {
-		t.Errorf("ColorText = %q", got)
-	}
 }
 
 // fixture is a key tagged mine and two accounts, one tagged os:debian.
@@ -203,5 +200,34 @@ func TestTagPageMergeKeepsMetadata(t *testing.T) {
 	}
 	if len(tags) != 1 || tags[0] != (client.Tag{"os:debian", "blue", "DC1", 1, 1, 0}) {
 		t.Fatalf("merge lost the metadata: %+v\n%s", tags, ansi.Strip(h.View()))
+	}
+}
+
+func TestTagPageMergeKeepsUnchangedColor(t *testing.T) {
+	i18n.SetLang("en")
+	cl, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := cl.UpdateTag(ctx, "os:debian", "blue", "DC1"); err != nil {
+		t.Fatal(err)
+	}
+	h := kittest.New(t, layout.NewRouter(New(cl)))
+	h.Send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	h.Settle()
+	h.Press("e") // mine, without metadata
+	for range len("mine") {
+		h.Press("backspace")
+	}
+	h.Type("os:debian")
+	h.Press("tab") // past the color, to the description
+	h.Press("tab")
+	h.Type("hosts")
+	h.Press("ctrl+s")
+	h.Settle()
+	tags, err := cl.ListTags(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tags) != 1 || tags[0] != (client.Tag{"os:debian", "blue", "hosts", 1, 1, 0}) {
+		t.Fatalf("an edited description must keep the merged color: %+v\n%s", tags, ansi.Strip(h.View()))
 	}
 }

@@ -146,12 +146,13 @@ func reach(data client.AccessData, accounts []client.Account, now time.Time) (ma
 	}
 	return active, reached
 }
-func (k *store) create(ctx context.Context, d createData) (r record, err error) {
+func (k *store) create(ctx context.Context, d createData) (record, error) {
 	comment := d.Comment
 	if comment == "" {
 		comment = d.Key.Comment
 	}
-	err = k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+	var r record
+	err := k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
 		pk, err := cl.CreatePublicKey(ctx, d.Key.Algorithm+" "+d.Key.Data, comment, d.Description, d.ExpiresAt)
 		if err != nil {
 			return err
@@ -177,8 +178,9 @@ func (k *store) create(ctx context.Context, d createData) (r record, err error) 
 	return r, err
 }
 
-func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData) (r record, err error) {
-	err = k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
+func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData) (record, error) {
+	var r record
+	err := k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
 		pk, err := cl.UpdatePublicKey(ctx, id, d.Comment, d.Description, d.ExpiresAt)
 		if err != nil {
 			return err
@@ -215,9 +217,6 @@ func activeLinks(r record) int {
 }
 
 func columns() []widget.Column[record] {
-	text := func(title string, width int, value func(r record) string) widget.Column[record] {
-		return widget.Column[record]{i18n.Text(title), width, value, widget.CompareText(value)}
-	}
 	global := func(r record) string {
 		if r.key.AllAccounts {
 			return "✓"
@@ -225,12 +224,12 @@ func columns() []widget.Column[record] {
 		return ""
 	}
 	return []widget.Column[record]{
-		text("public_key.col_comment", 0, func(r record) string { return r.key.Comment }),
-		text("public_key.col_description", 0, func(r record) string { return r.key.Description }),
+		widget.TextColumn(i18n.Text("public_key.col_comment"), 0, func(r record) string { return r.key.Comment }),
+		widget.TextColumn(i18n.Text("public_key.col_description"), 0, func(r record) string { return r.key.Description }),
 		{i18n.Text("public_key.col_global"), 7, global, widget.CompareBool(func(r record) bool { return r.key.AllAccounts })},
 		{i18n.Text("public_key.col_expires_at"), 17, func(r record) string { return links.FormatTime(r.key.ExpiresAt) }, compareExpiry},
-		text("public_key.col_algorithm", 12, func(r record) string { return r.key.Algorithm }),
-		text("tags.col", 0, func(r record) string { return tags.Text(r.key.Tags) }),
+		widget.TextColumn(i18n.Text("public_key.col_algorithm"), 12, func(r record) string { return r.key.Algorithm }),
+		widget.TextColumn(i18n.Text("tags.col"), 0, func(r record) string { return tags.Text(r.key.Tags) }),
 		{i18n.Text("public_key.col_links"), 0, func(r record) string { return ratio(activeLinks(r), len(r.links)) }, widget.CompareBy(activeLinks)},
 		{i18n.Text("public_key.col_accounts"), 0, func(r record) string { return ratio(r.activeAccounts, r.totalAccounts) },
 			widget.CompareBy(func(r record) int { return r.activeAccounts })},

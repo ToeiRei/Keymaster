@@ -89,6 +89,7 @@ ch.Edit = func(c *kit.Ctx, i int) tea.Cmd { /* edit ch.Items[i] */ return nil }
 | `Removable` | `del`/`backspace` and a click on `×` remove (default from `NewChips`) |
 | `Edit`      | runs on `enter` or a click on the highlighted chip                    |
 | `OnChange`  | runs after a chip was removed                                         |
+| `Style`     | optional style per chip, e.g. a color per tag; the cursor still shows |
 
 The chip under the cursor uses `Styles.ChipFocused` and shows a `×` while
 focused; the others use `Styles.Chip`. Keys: `←`/`→` move, `del` removes,
@@ -155,7 +156,8 @@ t := widget.NewTable(columns...).Multi(true).OnActivate(deploy).Groups(byEnv)
 
 A column with `Compare` is sortable; `widget.CompareBy(key)`,
 `widget.CompareText(text)` (case-insensitive) and `widget.CompareBool(flag)`
-(false first) build one. A sortable column is
+(false first) build one. `widget.TextColumn(title, width, text)` and
+`widget.CountColumn(title, n)` build a sortable text or number column. A sortable column is
 unsorted, ascending (`▲`) or descending (`▼`); at most one is sorted. A click
 on its header goes unsorted → ascending → descending → unsorted. `s` sorts
 ascending by the next sortable column and, after the last, unsorts; `S` does
@@ -227,6 +229,12 @@ your own, such as "untagged". Several groups put the item in each of them
 (the paths multiply over levels). The first title seen for a key wins.
 Groups appear in the order of their first item; items keep their order, so
 sort them first for another order.
+
+A key with `Under` set belongs only below the group of that key on the level
+above: grouping tags by the part before `:`, then by the whole tag, gives
+`os:debian` `Under: "os"`, so it does not also appear under `site`. An item
+that gets no group on a level, because none of its keys fits under its
+parent, panics.
 
 - Checked state belongs to the item: all its rows show the same box, and
   everything that collects items (activation, `Checked()`, groups, drags)

@@ -169,3 +169,12 @@ func TestRuleMatches(t *testing.T) {
 		}
 	}
 }
+
+func TestTagColorText(t *testing.T) {
+	if got := TagColorText("debian", ""); got != "auto:"+TagColor("debian", "") {
+		t.Errorf("calculated: %q", got)
+	}
+	if got := TagColorText("debian", "#3b82f6"); got != "#3b82f6" {
+		t.Errorf("chosen: %q", got)
+	}
+}
