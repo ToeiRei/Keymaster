@@ -53,9 +53,7 @@ func setupServices(cmd *cobra.Command) error {
 		return err
 	}
 
-	if verbose > 0 {
-		slog.Info("startup")
-	}
+	slog.Info("startup")
 
 	// Load config
 	defauls := map[string]any{
@@ -100,7 +98,7 @@ func setupServices(cmd *cobra.Command) error {
 	if viper.ConfigFileUsed() == "" {
 		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
 			slog.Warn("could not write default config file", "error_category", errcat.Of(writeErr))
-		} else if verbose > 0 {
+		} else {
 			slog.Info("wrote default config to user config path")
 		}
 	}
