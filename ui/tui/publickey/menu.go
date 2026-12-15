@@ -7,12 +7,15 @@ import (
 	"context"
 	"fmt"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
 )
@@ -45,6 +48,24 @@ func (k *store) reached(rs []record) []client.Account {
 		}
 	}
 	return out
+}
+
+// showKey shows the key's authorized_keys line; copying it is the default.
+func (k *store) showKey(c *kit.Ctx, r record) tea.Cmd {
+	line := authorizedKey{r.key.Algorithm, r.key.Data, r.key.Comment}.String()
+	copyLine := func() tea.Cmd {
+		if err := k.copy(line); err != nil {
+			message.Open(c, message.Error, i18n.Text("public_key.copy_failed", err), nil)
+		} else {
+			message.Open(c, message.Info, i18n.Text("public_key.copied"), nil)
+		}
+		return nil
+	}
+	choice.Open(c, i18n.Text("public_key.show", subject([]record{r}), line),
+		choice.Choice{Label: i18n.Text("public_key.btn_copy"), Do: copyLine},
+		choice.Choice{Label: i18n.Text("popup.ok"), Keys: []key.Binding{keys.Close()}, ClickOutside: true},
+	)
+	return nil
 }
 
 // runOn deploys to or verifies the accounts the records reach.

@@ -4,7 +4,8 @@
 
 // Package publickey is the public key list: create from an authorized_keys
 // line, edit with its tags, duplicate and delete, and an action menu to
-// deploy to or verify the accounts the keys reach and to change tags.
+// deploy to or verify the accounts the keys reach, to change tags and to
+// show and copy a key.
 package publickey
 
 import (
@@ -40,14 +41,15 @@ type record struct {
 // for the deploy menu.
 type store struct {
 	cl       client.Client
+	copy     func(string) error
 	meta     tags.Meta
 	mu       sync.Mutex
 	accounts []client.Account
 }
 
-// New is the public key list.
-func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
-	k := &store{cl: cl}
+// New is the public key list; copy puts a key on the clipboard.
+func New(cl client.Client, copy func(string) error) *crud.List[record, client.PublicKeyId] {
+	k := &store{cl: cl, copy: copy}
 	return crud.New(i18n.Text("public_key.entity_singular"), i18n.Text("public_key.entity_plural"),
 		func(r record) client.PublicKeyId { return r.key.Id }, k.list).
 		Columns(columns(&k.meta)...).
@@ -77,6 +79,7 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 					return cl.SetPublicKeyTags(ctx, id, tags)
 				},
 			}, crud.Reload),
+			crud.One(i18n.Text("public_key.btn_show"), key.Binding{}, k.showKey),
 		).
 		ReloadAfterChange()
 }
