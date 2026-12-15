@@ -295,6 +295,9 @@ func TestSnapshotsWithBadTagsOrRulesAreRefusedAndChangeNothing(t *testing.T) {
 			{"a link without a key", func(d map[string]any) {
 				d["links"] = []any{map[string]any{"AccountId": webId, "PublicKeyId": 0}}
 			}, "errors.client.backup_invalid"},
+			{"an account on a port above 65535", func(d map[string]any) {
+				records(d, "accounts")[0]["Port"] = 65536
+			}, "errors.client.port_invalid"},
 		} {
 			t.Log(refused.what)
 			km.Try().Import(snapshot.Edited(refused.edit)).ShouldFailWith(refused.reason)
@@ -305,6 +308,21 @@ func TestSnapshotsWithBadTagsOrRulesAreRefusedAndChangeNothing(t *testing.T) {
 		km.Rules().ShouldBeEmpty()
 		km.Tags().ShouldBeEmpty()
 		km.Audit().ShouldBeEmpty()
+	})
+}
+
+// Older versions stored port 0, which connected on 22.
+func TestAnAccountOnPortZeroIsRestoredOn22(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		web := Account("web")
+		km.Given(web)
+		snapshot := km.Export().Edited(func(d map[string]any) {
+			records(d, "accounts")[0]["Port"] = 0
+		})
+
+		km.Import(snapshot)
+
+		km.Accounts().ShouldBe(web)
 	})
 }
 

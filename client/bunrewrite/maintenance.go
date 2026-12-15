@@ -460,7 +460,14 @@ func checkSnapshot(snap *snapshot) error {
 		keys[k.ID] = true
 	}
 	accounts := make(map[int]bool, len(snap.Accounts))
-	for _, a := range snap.Accounts {
+	for i, a := range snap.Accounts {
+		// port 0 of older versions connected on 22, as migration 14 records
+		if a.Port <= 0 {
+			snap.Accounts[i].Port = 22
+		}
+		if err := checkPort(snap.Accounts[i].Port); err != nil {
+			return err
+		}
 		accounts[a.ID] = true
 	}
 	for _, t := range snap.PublicKeyTags {
