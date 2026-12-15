@@ -109,13 +109,19 @@ func TestParse_Warnings(t *testing.T) {
 		{"rsa 1024", &weak.PublicKey, ErrWeakRSA},
 		{"certificate", cert, ErrCertificate},
 	} {
-		_, _, _, warning, err := Parse(authorizedLine(t, tc.key))
+		algorithm, data, _, warning, err := Parse(authorizedLine(t, tc.key))
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		if tc.want == nil && warning != nil || !errors.Is(warning, tc.want) {
 			t.Fatalf("%s: warning = %v, want %v", tc.name, warning, tc.want)
 		}
+		if got, want := Weak(algorithm, data), errors.Is(tc.want, ErrWeakRSA); got != want {
+			t.Errorf("%s: Weak() = %v, want %v", tc.name, got, want)
+		}
+	}
+	if !Weak("ssh-dss", "") || Weak(ssh.KeyAlgoRSA, "not base64") {
+		t.Error("Weak: DSA must be weak, undecodable RSA data not judged")
 	}
 }
 
