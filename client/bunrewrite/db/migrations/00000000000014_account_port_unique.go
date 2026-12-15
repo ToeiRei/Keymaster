@@ -161,8 +161,12 @@ func rebuildSQLiteAccounts(ctx context.Context, tx bun.Tx) error {
 	if err != nil {
 		return err
 	}
-	if n, err := res.RowsAffected(); err != nil || n > 0 {
+	n, err := res.RowsAffected()
+	if err != nil {
 		return err
+	}
+	if n > 0 {
+		return nil
 	}
 	_, err = tx.NewInsert().Model(&map[string]any{"name": "accounts", "seq": seq[0]}).TableExpr("sqlite_sequence").Exec(ctx)
 	return err
