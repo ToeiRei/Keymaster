@@ -52,7 +52,7 @@ func defaultLogPathFor(goos string, getenv func(string) string) string {
 	if local := getenv("LOCALAPPDATA"); goos == "windows" && local != "" && getenv("XDG_CONFIG_HOME") == "" {
 		return filepath.Join(local, "keymaster", "keymaster.log")
 	}
-	configPath, err := config.GetConfigPath(false)
+	configPath, err := config.GetConfigPath()
 	if err != nil {
 		return "keymaster.log"
 	}

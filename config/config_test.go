@@ -64,11 +64,11 @@ func TestWriteConfigFile_CreatesFile(t *testing.T) {
 	c.Database.Dsn = "./keymaster.db"
 	c.Language = "en"
 
-	if err := cfg.WriteConfigFile(&c, false); err != nil {
+	if err := cfg.WriteConfigFile(&c); err != nil {
 		t.Fatalf("WriteConfigFile failed: %v", err)
 	}
 
-	path, err := cfg.GetConfigPath(false)
+	path, err := cfg.GetConfigPath()
 	if err != nil {
 		t.Fatalf("GetConfigPath failed: %v", err)
 	}
@@ -159,24 +159,21 @@ func TestGetConfigPath(t *testing.T) {
 	mockUserHome := t.TempDir()
 
 	cases := []struct {
-		name   string
-		system bool
-		setup  func() (string, error) // Returns expected path
-		goos   string
+		name  string
+		setup func() (string, error) // Returns expected path
+		goos  string
 	}{
 		{
-			name:   "user-linux-xdg",
-			system: false,
-			goos:   "linux",
+			name: "user-linux-xdg",
+			goos: "linux",
 			setup: func() (string, error) {
 				_ = os.Setenv("XDG_CONFIG_HOME", "/tmp/xdg")
 				return "/tmp/xdg/keymaster/keymaster.yaml", nil
 			},
 		},
 		{
-			name:   "user-linux-no-xdg",
-			system: false,
-			goos:   "linux",
+			name: "user-linux-no-xdg",
+			goos: "linux",
 			setup: func() (string, error) {
 				_ = os.Setenv("XDG_CONFIG_HOME", "")
 				_ = os.Setenv("HOME", mockUserHome)
@@ -185,26 +182,16 @@ func TestGetConfigPath(t *testing.T) {
 			},
 		},
 		{
-			name:   "system-linux",
-			system: true,
-			goos:   "linux",
-			setup: func() (string, error) {
-				return "/etc/keymaster/keymaster.yaml", nil
-			},
-		},
-		{
-			name:   "user-windows-xdg",
-			system: false,
-			goos:   "windows",
+			name: "user-windows-xdg",
+			goos: "windows",
 			setup: func() (string, error) {
 				_ = os.Setenv("XDG_CONFIG_HOME", "C:\\tmp\\xdg")
 				return "C:\\tmp\\xdg\\keymaster\\keymaster.yaml", nil
 			},
 		},
 		{
-			name:   "user-windows-no-xdg",
-			system: false,
-			goos:   "windows",
+			name: "user-windows-no-xdg",
+			goos: "windows",
 			setup: func() (string, error) {
 				_ = os.Setenv("XDG_CONFIG_HOME", "")
 				// On Windows, os.UserConfigDir() often relies on APPDATA.
@@ -212,15 +199,6 @@ func TestGetConfigPath(t *testing.T) {
 				mockAppData := t.TempDir()
 				_ = os.Setenv("APPDATA", mockAppData)
 				return filepath.Join(mockAppData, "keymaster", "keymaster.yaml"), nil
-			},
-		},
-		{
-			name:   "system-windows",
-			system: true,
-			goos:   "windows",
-			setup: func() (string, error) {
-				_ = os.Setenv("ProgramData", "C:\\ProgramData")
-				return "C:\\ProgramData\\Keymaster\\keymaster.yaml", nil
 			},
 		},
 	}
@@ -243,7 +221,7 @@ func TestGetConfigPath(t *testing.T) {
 				t.Fatalf("setup failed: %v", err)
 			}
 
-			path, err := cfg.GetConfigPath(tt.system)
+			path, err := cfg.GetConfigPath()
 			if err != nil {
 				t.Fatalf("GetConfigPath() error = %v", err)
 			}

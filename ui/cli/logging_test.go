@@ -143,7 +143,7 @@ func setupConfig(t *testing.T, content string) string {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	viper.Reset()
 	t.Cleanup(viper.Reset)
-	path, err := config.GetConfigPath(false)
+	path, err := config.GetConfigPath()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +392,7 @@ func TestStartupLeavesInactiveConfigFilesUnchanged(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	viper.Reset()
 	t.Cleanup(viper.Reset)
-	userPath, err := config.GetConfigPath(false)
+	userPath, err := config.GetConfigPath()
 	if err != nil {
 		t.Fatal(err)
 	}

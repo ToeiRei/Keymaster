@@ -79,11 +79,16 @@ a second Ctrl+C quits at once. Versions without this lock do not honor it, so st
 them before starting a newer version against the same database.
 
 Use `--config <file>` to select a configuration file. Without it, Keymaster
-looks for the user configuration, then the system configuration, then
-`keymaster.yaml` in the working directory. For backward compatibility, an
-existing `.keymaster.yaml` in the working directory is also merged.
+looks for the user configuration, then `keymaster.yaml` in the working
+directory. For backward compatibility, an existing `.keymaster.yaml` in the
+working directory is also merged.
 
-The configuration can contain database credentials; protect it accordingly.
+The configuration holds the database credentials, and whoever can open the
+database can read the keys Keymaster logs in to your hosts with. Keep it
+readable only by you, like a password safe. There is no shared configuration
+for all users: Keymaster refuses to start if it finds one from an earlier
+version (`/etc/keymaster/keymaster.yaml`, on Windows
+`%ProgramData%\Keymaster\keymaster.yaml`) and you have none of your own.
 
 ### Logging
 
