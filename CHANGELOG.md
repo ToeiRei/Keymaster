@@ -17,6 +17,12 @@ attention.
 - **Stop every older Keymaster first.** Only one Keymaster can use a database
   at a time, and 2.0.x does not know about that. The database user needs the
   right to create a table (for the lock).
+- **Move a shared configuration to your own.** Keymaster no longer reads
+  `/etc/keymaster/keymaster.yaml` (on Windows
+  `%ProgramData%\Keymaster\keymaster.yaml`): it holds the database
+  credentials, and with them anyone who can read it can read the keys that
+  reach your hosts. If you have no configuration of your own, Keymaster now
+  stops and tells you where to copy it.
 - **Make a new backup after upgrading.** 2.1 cannot restore backups made by
   2.0.x.
 - **Links and global keys become rules** on first start, with the same expiry.
@@ -179,6 +185,7 @@ attention.
 
 ### Removed
 
+- The shared configuration for all users (see Before you upgrade).
 - `restore --full`, as restore always replaces now: drop the flag from
   scripts. Restoring only what is missing is gone with it.
 

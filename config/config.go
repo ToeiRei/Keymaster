@@ -45,36 +45,47 @@ type ConfigDatabase struct {
 	Dsn  string `mapstructure:"dsn"`
 }
 
-// GetConfigPath returns the full path for the configuration file.
-func GetConfigPath(system bool) (string, error) {
-	var configDir string
-	var err error
-
-	if system {
-		// System-wide configuration paths
-		switch runtime.GOOS {
-		case "windows":
-			configDir = filepath.Join(os.Getenv("ProgramData"), "Keymaster")
-		default: // Linux, macOS, etc.
-			configDir = "/etc/keymaster"
-		}
-	} else {
-		// User-specific configuration paths
-		// Respect XDG_CONFIG_HOME when set (helps tests and users who set XDG paths on Windows)
-		if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-			configDir = filepath.Join(xdg, "keymaster")
-		} else {
-			configDir, err = os.UserConfigDir()
-			if err != nil {
-				return "", err
-			}
-			configDir = filepath.Join(configDir, "keymaster")
+// GetConfigPath returns the path of the user's configuration file.
+func GetConfigPath() (string, error) {
+	// XDG_CONFIG_HOME is honored on every OS (helps tests and XDG users on Windows).
+	configDir := os.Getenv("XDG_CONFIG_HOME")
+	if configDir == "" {
+		var err error
+		if configDir, err = os.UserConfigDir(); err != nil {
+			return "", err
 		}
 	}
-
-	return filepath.Join(configDir, "keymaster.yaml"), nil
+	return filepath.Join(configDir, "keymaster", "keymaster.yaml"), nil
 }
 
+// systemConfigPath is where earlier versions read a configuration shared by
+// all users, which is no longer read; "" if there is none on this OS.
+var systemConfigPath = func() string {
+	if runtime.GOOS != "windows" {
+		return "/etc/keymaster/keymaster.yaml"
+	}
+	if programData := os.Getenv("ProgramData"); programData != "" {
+		return filepath.Join(programData, "Keymaster", "keymaster.yaml")
+	}
+	return ""
+}
+
+// checkNoSystemConfig refuses to start on a shared configuration that
+// earlier versions would have used: it can hold the database credentials,
+// and anyone able to read them can read every system key.
+func checkNoSystemConfig(userConfigPath string) error {
+	system := systemConfigPath()
+	if system == "" {
+		return nil
+	}
+	if _, err := os.Stat(userConfigPath); err == nil {
+		return nil
+	}
+	if fi, err := os.Stat(system); err != nil || fi.Size() == 0 {
+		return nil
+	}
+	return fmt.Errorf("keymaster no longer reads the shared configuration %s, as everyone who can read it can open the database: copy it to %s, make it readable only by you, and remove the shared one", system, userConfigPath)
+}
 func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additionalConfigFilePath *string) (T, error) {
 	var c T
 
@@ -100,11 +111,11 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 	if additionalConfigFilePath != nil {
 		candidateFiles = append(candidateFiles, *additionalConfigFilePath)
 	} else {
-		if userConfigPath, err := GetConfigPath(false); err == nil {
+		if userConfigPath, err := GetConfigPath(); err == nil {
+			if err := checkNoSystemConfig(userConfigPath); err != nil {
+				return c, err
+			}
 			candidateFiles = append(candidateFiles, userConfigPath)
-		}
-		if systemConfigPath, err := GetConfigPath(true); err == nil {
-			candidateFiles = append(candidateFiles, systemConfigPath)
 		}
 		candidateFiles = append(candidateFiles, "./keymaster.yaml")
 	}
@@ -213,8 +224,9 @@ func mergeLegacyConfig(v *viper.Viper) {
 	}
 }
 
-func WriteConfigFile[T any](c *T, system bool) error {
-	path, err := GetConfigPath(system)
+// WriteConfigFile writes c to the user's configuration file.
+func WriteConfigFile[T any](c *T) error {
+	path, err := GetConfigPath()
 	if err != nil {
 		return err
 	}
@@ -248,5 +260,5 @@ func Save() error {
 	}
 
 	// Write the structured config to the user-specific file.
-	return WriteConfigFile(&currentConfig, false)
+	return WriteConfigFile(&currentConfig)
 }

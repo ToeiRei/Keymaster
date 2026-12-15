@@ -109,7 +109,7 @@ func TestSave_PersistsViperState(t *testing.T) {
 	}
 
 	// Verify file was created
-	path, err := cfg.GetConfigPath(false)
+	path, err := cfg.GetConfigPath()
 	if err != nil {
 		t.Fatalf("GetConfigPath failed: %v", err)
 	}
@@ -131,47 +131,6 @@ func TestSave_PersistsViperState(t *testing.T) {
 	}
 }
 
-// TestWriteConfigFile_SystemPath tests writing to system-wide config location
-func TestWriteConfigFile_SystemPath(t *testing.T) {
-	// Only Windows can point the system path at a temp dir; elsewhere it would
-	// overwrite the real /etc/keymaster/keymaster.yaml.
-	if cfg.RuntimeOS != "windows" || os.Getenv("CI") != "" || !isAdmin() {
-		t.Skip("skipping system path test (Windows only, requires elevated privileges, not safe in CI)")
-	}
-
-	// Use temp dir to simulate system path
-	tmpSystem := t.TempDir()
-	origProgramData := os.Getenv("ProgramData")
-	_ = os.Setenv("ProgramData", tmpSystem)
-	defer func() { _ = os.Setenv("ProgramData", origProgramData) }()
-
-	resetViper()
-	defer resetViper()
-
-	c := cfg.Config{}
-	c.Database.Type = "postgres"
-	c.Database.Dsn = "postgresql://system@/sysdb"
-	c.Language = "en"
-
-	// Write to system path
-	if err := cfg.WriteConfigFile(&c, true); err != nil {
-		t.Fatalf("WriteConfigFile(system=true) failed: %v", err)
-	}
-
-	// Verify file exists at expected path
-	expectedPath := filepath.Join(tmpSystem, "Keymaster", "keymaster.yaml")
-	if cfg.RuntimeOS != "windows" {
-		expectedPath = "/etc/keymaster/keymaster.yaml"
-	}
-
-	// On Windows with temp dir, check the temp path
-	if cfg.RuntimeOS == "windows" {
-		if _, err := os.Stat(expectedPath); err != nil {
-			t.Fatalf("expected system config at %s, stat error: %v", expectedPath, err)
-		}
-	}
-}
-
 // TestWriteConfigFile_DirectoryCreation tests that directories are created if they don't exist
 func TestWriteConfigFile_DirectoryCreation(t *testing.T) {
 	tmp := t.TempDir()
@@ -189,7 +148,7 @@ func TestWriteConfigFile_DirectoryCreation(t *testing.T) {
 	c.Language = "en"
 
 	// This should create all intermediate directories
-	if err := cfg.WriteConfigFile(&c, false); err != nil {
+	if err := cfg.WriteConfigFile(&c); err != nil {
 		t.Fatalf("WriteConfigFile failed to create directories: %v", err)
 	}
 
@@ -432,7 +391,7 @@ func TestWriteConfigFile_ReadonlyDirectory(t *testing.T) {
 	c.Language = "en"
 
 	// This should fail to create subdirectory in readonly parent
-	err := cfg.WriteConfigFile(&c, false)
+	err := cfg.WriteConfigFile(&c)
 	// On Windows, readonly doesn't always prevent subdirectory creation, so we may get nil
 	if err == nil && cfg.RuntimeOS != "windows" {
 		t.Logf("expected permission error, got nil (system may allow creation)")
@@ -482,7 +441,7 @@ func TestGetConfigPath_UserConfigDirError(t *testing.T) {
 	}()
 
 	// On Linux/Mac, if HOME is unset, UserConfigDir() may fail
-	_, err := cfg.GetConfigPath(false)
+	_, err := cfg.GetConfigPath()
 
 	// We expect an error or successful path depending on OS behavior
 	// This test documents the behavior rather than asserting specific outcomes
@@ -491,25 +450,4 @@ func TestGetConfigPath_UserConfigDirError(t *testing.T) {
 			t.Logf("GetConfigPath error (expected on some systems): %v", err)
 		}
 	}
-}
-
-// isAdmin checks if the process has elevated privileges (Windows admin or Unix root)
-func isAdmin() bool {
-	if cfg.RuntimeOS == "windows" {
-		// On Windows, check if we can write to ProgramData
-		pd := os.Getenv("ProgramData")
-		if pd == "" {
-			return false
-		}
-		testFile := filepath.Join(pd, ".keymaster_test_admin")
-		f, err := os.Create(testFile)
-		if err != nil {
-			return false
-		}
-		_ = f.Close()
-		_ = os.Remove(testFile)
-		return true
-	}
-	// On Unix, check if we're root
-	return os.Geteuid() == 0
 }

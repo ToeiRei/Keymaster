@@ -71,7 +71,7 @@ func setupServices(cmd *cobra.Command) error {
 	// error is due to control characters in YAML (so `keymaster debug` can run).
 	if errors.As(err, &viper.ConfigFileNotFoundError{}) {
 		// This is the first run, or the config file was deleted. Create a default one.
-		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
+		if writeErr := config.WriteConfigFile(&appConfig); writeErr != nil {
 			// Log a warning but don't fail, as the app can run on defaults.
 			slog.Warn("could not write default config file", "error_category", errcat.Of(writeErr))
 		}
@@ -88,15 +88,17 @@ func setupServices(cmd *cobra.Command) error {
 			}
 			slog.Error("The config appears to be invalid. Run 'keymaster debug' to inspect and fix it",
 				"path", viper.ConfigFileUsed(), "error", err.Error(), "error_category", errcat.Of(err))
+		} else if used := viper.ConfigFileUsed(); used != "" {
+			return fmt.Errorf("error loading config %s: %w", used, err)
 		} else {
-			return fmt.Errorf("error loading config %s: %w", viper.ConfigFileUsed(), err)
+			return fmt.Errorf("error loading config: %w", err)
 		}
 	}
 
 	// If no config file was used (viper didn't load one), always write a default
 	// config for the user so subsequent runs have a persisted file to inspect.
 	if viper.ConfigFileUsed() == "" {
-		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
+		if writeErr := config.WriteConfigFile(&appConfig); writeErr != nil {
 			slog.Warn("could not write default config file", "error_category", errcat.Of(writeErr))
 		} else {
 			slog.Info("wrote default config to user config path")

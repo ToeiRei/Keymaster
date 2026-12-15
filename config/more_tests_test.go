@@ -71,7 +71,7 @@ func TestSavePersistsViperState(t *testing.T) {
 		t.Fatalf("Save failed: %v", err)
 	}
 
-	path, err := cfg.GetConfigPath(false)
+	path, err := cfg.GetConfigPath()
 	if err != nil {
 		t.Fatalf("GetConfigPath failed: %v", err)
 	}
