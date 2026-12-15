@@ -168,7 +168,7 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "dashboard":
 		return ct.show(c, dashboard.New(ct.opts.Client, ct.activity))
 	case "publickeys":
-		return ct.show(c, publickey.New(ct.opts.Client))
+		return ct.show(c, publickey.New(ct.opts.Client, clipboard.WriteAll))
 	case "accounts":
 		return ct.show(c, account.New(ct.opts.Client, clipboard.WriteAll))
 	case "analytics":

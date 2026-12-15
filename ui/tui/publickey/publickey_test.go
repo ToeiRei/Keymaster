@@ -32,6 +32,9 @@ type fake struct {
 	rules    []client.Rule
 	accounts []client.Account
 	log      []string
+	// copyErr fails the clipboard; copied holds what reached it
+	copyErr error
+	copied  []string
 }
 
 func TestListRulesError(t *testing.T) {
@@ -47,6 +50,14 @@ func TestListRulesError(t *testing.T) {
 
 func (f *fake) record(format string, args ...any) {
 	f.log = append(f.log, fmt.Sprintf(format, args...))
+}
+
+func (f *fake) copy(s string) error {
+	if f.copyErr != nil {
+		return f.copyErr
+	}
+	f.copied = append(f.copied, s)
+	return nil
 }
 
 func (f *fake) client() client.Client {
@@ -105,7 +116,7 @@ func screen(h *kittest.Harness) string { return ansi.Strip(h.View()) }
 func startList(t *testing.T, f *fake) *kittest.Harness {
 	t.Helper()
 	i18n.SetLang("en")
-	h := kittest.New(t, layout.NewRouter(New(f.client())))
+	h := kittest.New(t, layout.NewRouter(New(f.client(), f.copy)))
 	h.Send(tea.WindowSizeMsg{Width: 140, Height: 40})
 	h.Settle()
 	return h
