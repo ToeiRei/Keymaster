@@ -93,14 +93,14 @@ func (c *Client) inTx(tx bun.Tx) *Client {
 }
 
 // readInTx runs fn on a consistent snapshot of the database: one
-// transaction, repeatable read where read committed is the default (PG). In a
-// transaction already, fn runs in that one.
+// transaction, repeatable read on the servers whose level is configurable. In
+// a transaction already, fn runs in that one.
 func (c *Client) readInTx(ctx context.Context, fn func(ctx context.Context, c *Client) error) error {
 	if _, ok := c.bun.(bun.Tx); ok {
 		return fn(ctx, c)
 	}
 	var opts *sql.TxOptions
-	if c.bun.Dialect().Name() == dialect.PG {
+	if name := c.bun.Dialect().Name(); name == dialect.PG || name == dialect.MySQL {
 		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead}
 	}
 	return db.TxErr(c.lock, c.bun.RunInTx(ctx, opts, func(ctx context.Context, tx bun.Tx) error {

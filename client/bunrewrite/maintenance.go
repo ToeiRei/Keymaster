@@ -228,14 +228,28 @@ func (c *Client) storeConnectorState(ctx context.Context, id client.AccountId, s
 	return nil
 }
 
-// ExportData implements [client.Client].
+// ExportData implements [client.Client]. It reads one snapshot of the
+// database, so tags and rules name only keys and accounts it contains.
 func (c *Client) ExportData(ctx context.Context, w io.Writer, opts client.ExportOptions) error {
+	registered := registeredBackupMigrations()
+	snap := snapshot{Version: 2, ExportedAt: time.Now().UTC(), Migration: registered[len(registered)-1]}
+	err := c.readInTx(ctx, func(ctx context.Context, c *Client) error {
+		return c.readSnapshot(ctx, &snap, opts)
+	})
+	if err != nil {
+		return err
+	}
+
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(snap)
+}
+
+// readSnapshot reads the tables of snap, and the audit log if opts asks.
+func (c *Client) readSnapshot(ctx context.Context, snap *snapshot, opts client.ExportOptions) error {
 	if err := backupDatabaseMigrations(ctx, c.bun); err != nil {
 		return err
 	}
-	registered := registeredBackupMigrations()
-	snap := snapshot{Version: 2, ExportedAt: time.Now().UTC(), Migration: registered[len(registered)-1]}
-
 	if err := c.bun.NewSelect().Model(&snap.PublicKeys).Order("id").Scan(ctx); err != nil {
 		return err
 	}
@@ -261,10 +275,7 @@ func (c *Client) ExportData(ctx context.Context, w io.Writer, opts client.Export
 		}
 		snap.Version, snap.Audit, snap.AuditLogs = snapshotVersion, true, logs
 	}
-
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(snap)
+	return nil
 }
 
 // ImportData implements [client.Client].
