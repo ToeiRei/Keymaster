@@ -16,7 +16,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/mock"
-	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
@@ -56,7 +55,7 @@ func (f *fake) client() client.Client {
 			return []client.AccountHealth{
 				{Account: 1, Server: "OpenSSH", Version: "10.0p2", SystemKeyType: "ed25519", LastContact: recent},
 				{Account: 2, Server: "Dropbear", Version: "2025.89", Unusual: true, SystemKeyType: "rsa", LastContact: recent,
-					Findings: []client.Finding{{connector.FindingUntested, "dropbear_2025.89"}, {connector.FindingUnusualServer, "dropbear_2025.89"}}},
+					Findings: []client.Finding{{"untested", "dropbear_2025.89"}, {"unusual_server", "dropbear_2025.89"}}},
 				{Account: 3, SystemKeyType: "rsa", Failures: 4, FailureCategory: "timeout",
 					Findings: []client.Finding{{client.FindingFailing, "timeout"}}},
 			}, nil

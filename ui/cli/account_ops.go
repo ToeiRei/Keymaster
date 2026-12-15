@@ -135,7 +135,12 @@ func listHealth(ctx context.Context, c client.Client, out io.Writer) error {
 		_, _ = fmt.Fprintln(out, "No findings.")
 		return nil
 	}
-	rank := func(code string) int { return slices.Index(client.FindingCodes, code) }
+	rank := func(code string) int {
+		if i := slices.Index(client.FindingCodes, code); i >= 0 {
+			return i
+		}
+		return len(client.FindingCodes)
+	}
 	slices.SortStableFunc(rows, func(a, b row) int { return rank(a.finding.Code) - rank(b.finding.Code) })
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "ID\tACCOUNT\tFINDING\tDETAIL")

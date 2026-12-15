@@ -2,7 +2,7 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// Package analytics is the statistics section: each page groups accounts or
+// Package analytics is the statistics page: each tile groups accounts or
 // keys by one property, and opening a row lists them with actions.
 package analytics
 
