@@ -368,10 +368,9 @@ common releases). Recent activity fills the space left. On small terminals,
 down to 80x24, the tiles lose their frames and the least important parts are
 left out.
 
-**Analytics** in the menu has a page for each of these:
+**Analytics** in the menu is one page of tiles:
 
-- **Attention**: what to look at, most serious first. Opening a row lists
-  the accounts it applies to.
+- **Attention**: what to look at, most serious first.
 - **SSH servers**: server software and version, with how many accounts run
   each.
 - **System keys**: the types of Keymaster's own keys, for example to find the
@@ -380,7 +379,10 @@ left out.
   counted apart.
 - **Key expiry**: keys that expired, expire within 30 days, later or never.
 
-Opening a row lists its accounts or keys. In an account list, `m` deploys to
+The arrow keys move through the rows, `tab` jumps to the next tile. A box
+below the tiles explains the selected row; on tall terminals it also says
+what the colors mean (red needs action soon, yellow is worth a look). `enter`
+lists the accounts or keys behind a row. In an account list, `m` deploys to
 the checked accounts or rotates their system key, and `enter` shows what
 Keymaster knows about the host.
 
@@ -481,7 +483,7 @@ unticked. The bootstrap key shown for manual onboarding carries the `sftp`
 options; on a host without OpenSSH, paste it without the options (from `ssh-`
 on).
 
-To see which SSH servers your hosts run, open **Analytics → SSH servers** in
+To see which SSH servers your hosts run, open **Analytics** in
 the TUI menu or run `keymaster account servers`: one line per software and
 version with how many accounts run it, most accounts first; hosts Keymaster
 has not logged in to yet are listed as unknown. The dashboard shows the most

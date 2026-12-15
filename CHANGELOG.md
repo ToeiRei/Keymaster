@@ -61,10 +61,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   last login, and suggest the key restriction known to work on that server.
   Account lists mark hosts that do not run OpenSSH (`SERVER` column on the
   CLI).
-- **Analytics:** a new menu section with pages for what needs attention,
-  the SSH server software and versions your hosts run, the types of
-  Keymaster's own keys, your key algorithms and key expiry. Opening a row
-  lists its accounts or keys; accounts can be deployed to or get a new
+- **Analytics:** a new page with tiles for what needs attention, the SSH
+  server software and versions your hosts run, the types of Keymaster's own
+  keys, your key algorithms and key expiry, each row explained. Opening a
+  row lists its accounts or keys; accounts can be deployed to or get a new
   system key right there. `keymaster account servers` lists the servers.
 - **Attention:** Keymaster now counts failed contacts per host and points
   out hosts that keep failing or were not reached for 30 days, unfinished key
