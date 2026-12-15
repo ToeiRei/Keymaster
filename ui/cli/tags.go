@@ -267,7 +267,7 @@ var keyUntagCmd = &cobra.Command{
 var accountTagCmd = &cobra.Command{
 	Use:   "tag <account> <tag>...",
 	Short: "Add tags to an account",
-	Long:  `Adds tags to an account, given by id, host or user@host.`,
+	Long:  `Adds tags to an account, given by id, host, user@host or user@host:port.`,
 	Args:  cobra.MinimumNArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return editAccountTags(cmd, args, true)
@@ -278,7 +278,7 @@ var accountTagCmd = &cobra.Command{
 var accountUntagCmd = &cobra.Command{
 	Use:   "untag <account> <tag>...",
 	Short: "Remove tags from an account",
-	Long:  `Removes tags from an account, given by id, host or user@host.`,
+	Long:  `Removes tags from an account, given by id, host, user@host or user@host:port.`,
 	Args:  cobra.MinimumNArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return editAccountTags(cmd, args, false)
@@ -568,7 +568,7 @@ func registerTagCommands() {
 		ruleAddCmd.Flags().String("key", "", "Key ID")
 		ruleAddCmd.Flags().String("key-tag", "", "All keys with this tag")
 		ruleAddCmd.Flags().Bool("all-keys", false, "Every key")
-		ruleAddCmd.Flags().String("account", "", "Account (id, host or user@host)")
+		ruleAddCmd.Flags().String("account", "", "Account (id, host, user@host or user@host:port)")
 		ruleAddCmd.Flags().String("account-tag", "", "All accounts with this tag")
 		ruleAddCmd.Flags().Bool("all-accounts", false, "Every account")
 		ruleAddCmd.Flags().String("expires", "", "Expiration date (YYYY-MM-DD)")

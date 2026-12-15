@@ -54,7 +54,7 @@ func rotateAccountKey(ctx context.Context, c client.Client, in io.Reader, out io
 var rotateKeyCmd = &cobra.Command{
 	Use:   "rotate-key <account>",
 	Short: "Rotate the key Keymaster uses to reach an account",
-	Long: `Generates a new key pair for the account (id, host or user@host), installs it
+	Long: `Generates a new key pair for the account (id, host, user@host or user@host:port), installs it
 on the host, verifies that it can log in and only then replaces the stored key.
 If anything fails the host and the stored key stay as they were.
 
@@ -116,7 +116,7 @@ func probeAccount(ctx context.Context, c client.Client, in io.Reader, out io.Wri
 var probeCmd = &cobra.Command{
 	Use:   "probe <account>",
 	Short: "Test which key types and restrictions an account's host accepts",
-	Long: `Tests the host of an account (id, host or user@host) with temporary keys: it
+	Long: `Tests the host of an account (id, host, user@host or user@host:port) with temporary keys: it
 adds them to authorized_keys, logs in with each, and puts the file back exactly
 as it was. It finds which key types the host accepts and the strongest
 restriction of Keymaster's key that still works there; the result shows up in

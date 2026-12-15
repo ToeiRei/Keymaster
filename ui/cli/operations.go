@@ -68,7 +68,7 @@ var deployCmd = &cobra.Command{
 	Use:   "deploy [user@host]",
 	Short: "Deploy authorized_keys to one or all hosts",
 	Long: `Renders the authorized_keys file from the database state and deploys it.
-If an account (id, host or user@host) is specified, deploys only to that account.
+If an account (id, host, user@host or user@host:port) is specified, deploys only to that account.
 With --tag (repeatable), deploys to all active accounts that have all of the tags.
 Otherwise deploys to all active accounts that have pending changes.`,
 	Args: cobra.MaximumNArgs(1),
@@ -93,7 +93,7 @@ var auditCmd = &cobra.Command{
 	Short: "Audit hosts for configuration drift",
 	Long: `Connects to the active hosts and verifies that their deployed authorized_keys
 content matches the configuration stored in the database, detecting any drift.
-If an account (id, host or user@host) is specified, only that account is audited.
+If an account (id, host, user@host or user@host:port) is specified, only that account is audited.
 With --tag (repeatable), only the active accounts that have all of the tags are
 audited, e.g. 'keymaster audit --tag site:berlin' from cron.`,
 	Args: cobra.MaximumNArgs(1),
@@ -117,7 +117,7 @@ var decommissionCmd = &cobra.Command{
 	Use:   "decommission <account>",
 	Short: "Remove Keymaster from a host and delete its account",
 	Long: `Removes Keymaster's SSH access from the host (its key and header in
-authorized_keys; other keys stay) and then deletes the account. The account is an id, host or user@host.
+authorized_keys; other keys stay) and then deletes the account. The account is an id, host, user@host or user@host:port.
 This is the same as 'account delete'.
 
 If the host cannot be cleaned up the account is kept; use --force to delete it

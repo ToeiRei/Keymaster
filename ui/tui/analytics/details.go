@@ -158,7 +158,7 @@ func showInfo(c *kit.Ctx, cl client.Client, a client.Account) tea.Cmd {
 func accountColumns(withDetail bool) []widget.Column[accountRow] {
 	cols := []widget.Column[accountRow]{
 		widget.TextColumn(i18n.Text("analytics.col_account"), layout.Fit().Shrink(), func(r accountRow) string {
-			return r.account.Username + "@" + r.account.Host
+			return r.account.Address()
 		}),
 	}
 	if withDetail {

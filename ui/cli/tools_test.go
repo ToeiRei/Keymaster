@@ -85,12 +85,25 @@ func TestRenderSSHConfig(t *testing.T) {
 		{Username: "root", Host: "a.example.com", Port: 22, Description: "web"},
 		{Username: "bob", Host: "10.0.0.1", Port: 2222},
 	}, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
-	for _, want := range []string{"# web\n", "Host root-a-example-com\n", "HostName 10.0.0.1", "    Port 2222\n"} {
+	for _, want := range []string{"# web\n", "Host root-a-example-com\n", "Host bob-10-0-0-1\n", "HostName 10.0.0.1", "    Port 2222\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
 	if strings.Contains(got, "Port 22\n") {
 		t.Error("default port should be omitted")
+	}
+}
+
+// A user on two ports of one host gets two aliases; the one on 22 keeps its.
+func TestRenderSSHConfigTwoPorts(t *testing.T) {
+	got := renderSSHConfig([]client.Account{
+		{Username: "git", Host: "forge.example", Port: 22},
+		{Username: "git", Host: "forge.example", Port: 2222},
+	}, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
+	for _, want := range []string{"Host git-forge-example\n", "Host git-forge-example-2222\n"} {
+		if strings.Count(got, want) != 1 {
+			t.Errorf("want %q once in:\n%s", want, got)
+		}
 	}
 }
