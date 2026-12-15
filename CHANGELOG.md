@@ -134,6 +134,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Public keys are decoded: invalid key data is rejected, FIDO keys (`sk-…`) are
   accepted, and DSA keys are rejected.
 - MySQL: expiry and audit times are stored in UTC.
+- A backup taken while keys or accounts change is consistent. Before, it
+  could refer to a key or account it did not contain, and restoring it then
+  failed.
 - Ctrl+C, SIGTERM, or a closed terminal waits up to 10 seconds for open
   transactions and releases the lock. A second Ctrl+C quits at once.
 - A command that fails now shows just the error, without the full help text.
