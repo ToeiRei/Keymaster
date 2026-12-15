@@ -188,11 +188,20 @@ func TestProbeHost(t *testing.T) {
 			want: probeResult{Accepted: "ed25519,rsa", NotListed: "ecdsa-p384,ecdsa-p256,mldsa44-ed25519", Restriction: profileSFTPServer, SFTPServerPath: "/usr/lib/sftp-server"},
 		},
 		{
-			// Logged in through the agent and no list: everything is tried,
-			// and only a line without options works.
-			name: "TinySSH through the agent", version: "SSH-2.0-tinyssh_noversion", rejectsOptions: true,
+			// Logged in through the agent, no list and a server name it does
+			// not know: everything is tried, and only a line without options
+			// works.
+			name: "unknown server through the agent", version: "SSH-2.0-tinyssh_noversion", rejectsOptions: true,
 			refuses: []string{ssh.KeyAlgoMLDSA44Ed25519},
 			asked:   5 + 6, logins: 5 + 6,
+			want: probeResult{Accepted: "ed25519,ecdsa-p384,ecdsa-p256,rsa", Refused: "mldsa44-ed25519", Restriction: profilePlain},
+		},
+		{
+			// A family known to refuse options gets only the plain line, so
+			// the test costs no failed logins for restrictions.
+			name: "wolfSSH through the agent", version: "SSH-2.0-wolfSSHv1.4.12", rejectsOptions: true,
+			refuses: []string{ssh.KeyAlgoMLDSA44Ed25519},
+			asked:   5 + 1, logins: 5 + 1,
 			want: probeResult{Accepted: "ed25519,ecdsa-p384,ecdsa-p256,rsa", Refused: "mldsa44-ed25519", Restriction: profilePlain},
 		},
 		{

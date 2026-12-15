@@ -93,11 +93,16 @@ func planProbe(algs []string, authKeyType, serverVersion string, current hardeni
 	return p
 }
 
-// restrictionCandidates are the lines a test tries, strongest first; the
-// sftp-server path the server's family is known to use comes first.
+// restrictionCandidates are the lines a test tries, strongest first; only
+// plain on families that refuse options.
 func restrictionCandidates(serverVersion string) []hardening {
+	suggested, known := hardeningFor(serverVersion)
+	if known && suggested.profile() == profilePlain {
+
+		return []hardening{suggested}
+	}
 	paths := slices.Clone(sftpServerPaths)
-	if suggested, ok := hardeningFor(serverVersion); ok && suggested.profile() == profileSFTPServer {
+	if known && suggested.profile() == profileSFTPServer {
 		paths = slices.DeleteFunc(paths, func(p string) bool { return p == suggested.SFTPServerPath })
 		paths = append([]string{suggested.SFTPServerPath}, paths...)
 	}
@@ -224,14 +229,17 @@ type probeKey struct {
 }
 
 // test runs the plan and records what it finds in result. The original file
-// is put back whatever happens once something was written.
-func (r *probeRun) test(plan probePlan, result *probeResult) (err error) {
-	defer func() {
-		if restoreErr := r.restore(); restoreErr != nil {
-			err = restoreErr
-		}
-	}()
+// is put back whatever happens; a failed restore is the error that counts.
+func (r *probeRun) test(plan probePlan, result *probeResult) error {
+	err := r.try(plan, result)
+	if restoreErr := r.restore(); restoreErr != nil {
+		return restoreErr
+	}
+	return err
+}
 
+// try writes the test keys and logs in with them, see [probeRun.test].
+func (r *probeRun) try(plan probePlan, result *probeResult) error {
 	// Key types, each on a plain line: options some servers reject must not
 	// decide whether a type is accepted.
 	working := plan.known
@@ -310,12 +318,12 @@ func (r *probeRun) write(types []keyType, keyLine func(i int) hardening) ([]prob
 }
 
 // login logs in with key alone on a connection of its own and reads the file
-// over SFTP, which is what Keymaster needs from a line. works is false if the
+// over SFTP, which is what Keymaster needs from a line. It returns false if the
 // target refused the key or the line did not allow SFTP. A login that failed
 // otherwise counts only while the target still answers: one that stopped
 // answering (fail2ban, sshd's penalties, the network) cannot tell what it
 // would have accepted, so the test stops with an error.
-func (r *probeRun) login(key probeKey, status fmt.Stringer) (works bool, err error) {
+func (r *probeRun) login(key probeKey, status fmt.Stringer) (bool, error) {
 	r.done++
 	r.progress <- connector.Progress{Progress: r.share(), Status: status}
 	select {

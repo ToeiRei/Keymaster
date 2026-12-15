@@ -214,30 +214,30 @@ func (c *cache) Server() (string, string) {
 	return splitSoftware(serverSoftware(c.LastSeen.ServerVersion))
 }
 
-// softwareNames spells known server software the way its authors do.
+// softwareNames spells known server software, keyed by lower-case-dashed name.
 var softwareNames = map[string]string{
 	"openssh":  "OpenSSH",
 	"pkix-ssh": "PKIX-SSH",
+	"pkix":     "PKIX-SSH",
 	"dropbear": "Dropbear",
 	"tinyssh":  "TinySSH",
 	"wolfssh":  "wolfSSH",
 }
 
-// splitSoftware splits "OpenSSH_10.0p2" into "OpenSSH" and "10.0p2",
-// "wolfSSHv1.4.12" into "wolfSSH" and "1.4.12": the version starts at the
-// first digit. Underscores in the name become spaces ("OpenSSH for
-// Windows").
+// splitSoftware splits "OpenSSH_10.0p2", "wolfSSHv1.4.12" or "PKIX_SSH[20.1]"
+// into name and version.
 func splitSoftware(software string) (string, string) {
 	name, version := software, ""
-	if i := strings.IndexAny(software, "0123456789"); i > 0 {
+	if i := strings.IndexByte(software, '['); i > 0 && strings.HasSuffix(software, "]") {
+		name, version = software[:i], software[i+1:len(software)-1]
+	} else if i := strings.IndexAny(software, "0123456789"); i > 0 {
 		name, version = software[:i], software[i:]
 		if n := len(name); n > 1 && name[n-1] == 'v' && name[n-2] != '_' && name[n-2] != '-' {
 			name = name[:n-1]
 		}
-		name = strings.TrimRight(name, "_-")
 	}
-	name = strings.TrimSpace(strings.ReplaceAll(name, "_", " "))
-	if known, ok := softwareNames[strings.ToLower(name)]; ok {
+	name = strings.TrimSpace(strings.ReplaceAll(strings.TrimRight(name, "_-"), "_", " "))
+	if known, ok := softwareNames[strings.ToLower(strings.ReplaceAll(name, " ", "-"))]; ok {
 		name = known
 	}
 	if name == "" {
@@ -314,10 +314,13 @@ func hardeningHint(last *lastSeen, current hardening) fmt.Stringer {
 	return nil
 }
 
-// isOpenSSH tells whether software, as [serverSoftware] returns it, is
-// OpenSSH. An unknown server counts as OpenSSH, the one Keymaster expects.
+// isOpenSSH tells whether software is OpenSSH or PKIX-SSH; unknown counts.
 func isOpenSSH(software string) bool {
-	return software == "" || strings.HasPrefix(software, "OpenSSH")
+	if software == "" {
+		return true
+	}
+	name, _ := splitSoftware(software)
+	return strings.HasPrefix(name, "OpenSSH") || name == "PKIX-SSH"
 }
 
 // cleanServerVersion returns the identification string a server sent if it is

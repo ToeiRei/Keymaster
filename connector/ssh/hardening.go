@@ -114,12 +114,15 @@ func (h hardening) validate() error {
 // account.
 func hardeningFor(serverVersion string) (hardening, bool) {
 	software := serverSoftware(serverVersion)
-	switch {
-	case strings.HasPrefix(software, "OpenSSH"), strings.HasPrefix(software, "PKIX"):
+	if software == "" {
+		return hardening{}, false
+	}
+	switch name, _ := splitSoftware(software); {
+	case isOpenSSH(software):
 		return hardening{}, true
-	case strings.HasPrefix(software, "dropbear"):
+	case name == "Dropbear":
 		return hardening{profileSFTPServer, sftpServerPaths[2]}, true
-	case strings.HasPrefix(software, "TinySSH"), strings.HasPrefix(software, "wolfSSH"):
+	case name == "TinySSH", name == "wolfSSH":
 		return hardening{Profile: profilePlain}, true
 	}
 	return hardening{}, false

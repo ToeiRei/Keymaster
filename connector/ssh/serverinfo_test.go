@@ -200,6 +200,8 @@ func TestCache_DescribesTheHost(t *testing.T) {
 		{"Dropbear with the known line", seenRunning("SSH-2.0-dropbear_2025.89"), &secret{Hardening: dropbearLine}, "dropbear_2025.89", ""},
 		{"Dropbear with another sftp-server", seenRunning("SSH-2.0-dropbear_2025.89"), &secret{Hardening: hardening{profileSFTPServer, "/usr/libexec/sftp-server"}}, "dropbear_2025.89", "sftp-server /usr/lib/sftp-server;"},
 		{"unknown server", seenRunning("SSH-2.0-AsyncSSH_2.14"), &secret{}, "AsyncSSH_2.14", "does not know"},
+		// PKIX-SSH derives from OpenSSH: not flagged, same line
+		{"PKIX-SSH with the default line", seenRunning("SSH-2.0-PKIX_SSH[20.1] OpenSSH_10.6p2"), &secret{}, "", ""},
 		{"unreadable secret", seenRunning("SSH-2.0-dropbear_2025.89"), nil, "dropbear_2025.89", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -245,6 +247,8 @@ func TestCache_NamesTheServer(t *testing.T) {
 		{"SSH-2.0-wolfSSHv1.4.12", "wolfSSH", "1.4.12"},
 		{"SSH-2.0-Cisco-1.25", "Cisco", "1.25"},
 		{"SSH-2.0-tinyssh", "TinySSH", ""},
+		{"SSH-2.0-PKIX_SSH[20.1] OpenSSH_10.6p2", "PKIX-SSH", "20.1"},
+		{"SSH-2.0-PKIX[14.5]", "PKIX-SSH", "14.5"},
 		{"SSH-2.0-Go", "Go", ""},
 		{"SSH-2.0-1.82_sshlib", "1.82 sshlib", ""},
 	} {
