@@ -21,8 +21,8 @@ table accounts
   column last_contact_at datetime(6)
   column last_failure_at datetime(6)
   column last_failure_category varchar(64) not null default 
+  index accounts_username_host_port unique=true (username, host, port)
   index PRIMARY unique=true (id)
-  index username unique=true (username, host)
 table audit_log
   column id int not null pk auto_increment
   column timestamp datetime not null default CURRENT_TIMESTAMP DEFAULT_GENERATED

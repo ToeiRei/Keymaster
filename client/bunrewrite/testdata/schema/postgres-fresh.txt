@@ -23,9 +23,8 @@ table accounts
   column last_failure_at timestamp with time zone
   column last_failure_category character varying(64) not null default ''::character varying
   index CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
-  index CREATE UNIQUE INDEX accounts_username_host ON public.accounts USING btree (username, host)
+  index CREATE UNIQUE INDEX accounts_username_host_port ON public.accounts USING btree (username, host, port)
   constraint accounts_pkey PRIMARY KEY (id)
-  constraint accounts_username_host UNIQUE (username, host)
 table audit_log
   column id bigint not null default nextval('audit_log_id_seq'::regclass)
   column timestamp timestamp with time zone not null default CURRENT_TIMESTAMP
