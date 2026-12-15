@@ -36,6 +36,12 @@ func mockClient() client.Client {
 				{"Dropbear", "2025.89", true, []client.AccountId{2}},
 			}, nil
 		},
+		ListAccountHealth: func(context.Context) ([]client.AccountHealth, error) {
+			return []client.AccountHealth{
+				{Account: 1, Server: "OpenSSH", Version: "10.0p2", SystemKeyType: "ed25519"},
+				{Account: 2, Server: "Dropbear", Version: "2025.89", Unusual: true, Findings: []client.Finding{{"unusual_server", "dropbear_2025.89"}}},
+			}, nil
+		},
 		ListRules:         func(context.Context, bool) ([]client.Rule, error) { return []client.Rule{{Id: 1, PublicKeyId: 1}}, nil },
 		ListKeyAccounts:   func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
 		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
@@ -106,18 +112,20 @@ func TestDashboardKeepsMenuFocused(t *testing.T) {
 	}
 }
 
-// The dashboard names the most common SSH servers; their page lists each
-// release with the hosts that run it.
+// The dashboard names the most common SSH servers; the analytics page lists
+// each release.
 func TestServersOnDashboardAndPage(t *testing.T) {
 	h := start(t, 100, 30)
 	if s := screen(h); !strings.Contains(s, "SSH servers: OpenSSH: 1, Dropbear: 1") {
 		t.Fatalf("dashboard misses the servers:\n%s", s)
 	}
 	press(h, "down", 3)
-	h.Press("enter")
+	h.Press("enter") // analytics, onto attention
+	h.Press("down")
+	h.Press("enter") // SSH servers
 	h.Settle()
 	s := screen(h)
-	if h.App.Title() != i18n.T("menu.servers") || !strings.Contains(s, "2025.89") || !strings.Contains(s, "deploy@b") {
+	if h.App.Title() != i18n.T("analytics.servers.plural") || !strings.Contains(s, "2025.89") {
 		t.Fatalf("servers page: %q\n%s", h.App.Title(), s)
 	}
 }
