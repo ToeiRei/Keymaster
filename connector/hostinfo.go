@@ -6,6 +6,7 @@ package connector
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // HostProber tests what a target accepts, only after userRequester confirms;
@@ -24,7 +25,40 @@ type HostDescriber interface {
 	// HostInfo describes the target, nil if unknown; secret (may be nil)
 	// allows hints about the account's settings.
 	HostInfo(secret Secret) []HostInfo
+	// SeenAt is when the last login happened, zero if unknown.
+	SeenAt() time.Time
+	// Findings lists what a user should look at; secret may be nil.
+	Findings(secret Secret) []Finding
 }
+
+// KeyTyped is implemented by secrets that tell the type of their key.
+type KeyTyped interface {
+	// KeyType names the key type ("ed25519", "rsa"), empty if unknown.
+	KeyType() string
+}
+
+// Finding is something about a target a user should look at.
+type Finding struct {
+	// Code is one of the Finding* constants.
+	Code string
+	// Detail adds a sanitized value, such as the server software.
+	Detail string
+}
+
+// Codes of the findings connectors report.
+const (
+	// FindingUnusualServer: the target runs software the connector is not
+	// mainly built for; support is best effort.
+	FindingUnusualServer = "unusual_server"
+	// FindingUntested: an unusual server that the host test never checked.
+	FindingUntested = "untested"
+	// FindingNothingWorks: the host test found no key line that works.
+	FindingNothingWorks = "nothing_works"
+	// FindingWeakKeyLine: the system key is not confined to file transfer.
+	FindingWeakKeyLine = "weak_key_line"
+	// FindingForeignLogin: the last login did not use the system key.
+	FindingForeignLogin = "foreign_login"
+)
 
 // ProbingSession is [HostProber] for an onboarding session; Complete uses the result.
 type ProbingSession interface {

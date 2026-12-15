@@ -178,6 +178,10 @@ func (c calls) ListServers() ([]client.Server, error) {
 	return c.km.c.ListServers(c.km.ctx)
 }
 
+func (c calls) ListAccountHealth() ([]client.AccountHealth, error) {
+	return c.km.c.ListAccountHealth(c.km.ctx)
+}
+
 func (c calls) ConnectorSecretFields(connectorKey string) ([]client.SecretField, error) {
 	return c.km.c.ConnectorSecretFields(connectorKey)
 }

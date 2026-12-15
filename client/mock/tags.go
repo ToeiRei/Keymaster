@@ -83,6 +83,20 @@ func (m *Client) ListServers(ctx context.Context) ([]client.Server, error) {
 	panic("Client.ListServers not implemented")
 }
 
+func (m *Client) ListAccountHealth(ctx context.Context) ([]client.AccountHealth, error) {
+	if m.Pre != nil {
+		if err := m.Pre("ListAccountHealth", map[string]any{"ctx": ctx}); err != nil {
+			return nil, err
+		}
+	}
+	if m.Overwrites.ListAccountHealth != nil {
+		return m.Overwrites.ListAccountHealth(ctx)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ListAccountHealth(ctx)
+	}
+	panic("Client.ListAccountHealth not implemented")
+}
+
 func (m *Client) ListTags(ctx context.Context) ([]client.Tag, error) {
 	if m.Pre != nil {
 		if err := m.Pre("ListTags", map[string]any{"ctx": ctx}); err != nil {

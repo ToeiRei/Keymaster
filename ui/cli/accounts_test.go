@@ -195,6 +195,38 @@ func TestAccountServers(t *testing.T) {
 	}
 }
 
+func TestListHealth(t *testing.T) {
+	ctx := context.Background()
+	health := []client.AccountHealth{
+		{Account: 2, Findings: []client.Finding{{"weak_key_line", "plain"}}},
+		{Account: 5},
+		{Account: 7, Findings: []client.Finding{{"failing", "timeout"}, {"unusual_server", "dropbear_2025.89"}}},
+	}
+	c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
+		ListAccountHealth: func(context.Context) ([]client.AccountHealth, error) { return health, nil },
+		ListAccounts: func(context.Context) ([]client.Account, error) {
+			return []client.Account{{Id: 2, Username: "root", Host: "web"}, {Id: 7, Username: "admin", Host: "router"}}, nil
+		},
+	}))
+	var out bytes.Buffer
+	if err := listHealth(ctx, c, &out); err != nil {
+		t.Fatal(err)
+	}
+	want := "ID  ACCOUNT       FINDING         DETAIL\n" +
+		"7   admin@router  failing         timeout\n" +
+		"2   root@web      weak_key_line   plain\n" +
+		"7   admin@router  unusual_server  dropbear_2025.89\n"
+	if out.String() != want {
+		t.Fatalf("health:\n%s\nwant\n%s", out.String(), want)
+	}
+
+	health = health[1:2]
+	out.Reset()
+	if err := listHealth(ctx, c, &out); err != nil || out.String() != "No findings.\n" {
+		t.Fatalf("no findings: %q (%v)", out.String(), err)
+	}
+}
+
 func TestAssignAndUnassignKey(t *testing.T) {
 	ctx := context.Background()
 	c := newTestClient(t)

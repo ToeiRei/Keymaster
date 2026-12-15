@@ -228,6 +228,21 @@ func (c *Client) ListServers(ctx context.Context) ([]client.Server, error) {
 	return []client.Server{{"", "", false, ids}}, nil
 }
 
+// ListAccountHealth knows no hosts, so every active account is never reached.
+func (c *Client) ListAccountHealth(ctx context.Context) ([]client.AccountHealth, error) {
+	ids := slices.Sorted(maps.Keys(c.accounts))
+	health := make([]client.AccountHealth, len(ids))
+	for i, id := range ids {
+		a := c.accounts[id]
+		health[i] = client.AccountHealth{Account: id}
+		if typed, ok := a.ConnectorSecret.(connector.KeyTyped); ok {
+			health[i].SystemKeyType = typed.KeyType()
+		}
+		health[i].Findings = client.Findings(health[i], a.IsActive, false, nil, time.Now())
+	}
+	return health, nil
+}
+
 func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
 	if publicKey, ok := c.publicKeys[id]; ok {
 		publicKey.Comment = comment

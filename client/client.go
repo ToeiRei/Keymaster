@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -78,6 +79,10 @@ type Client interface {
 	// ListServers groups accounts by server software, most accounts first,
 	// unknown last. Reads stored data only; not audited.
 	ListServers(ctx context.Context) ([]Server, error)
+
+	// ListAccountHealth describes every account's host and what to look at,
+	// sorted by account id. Reads stored data only; not audited.
+	ListAccountHealth(ctx context.Context) ([]AccountHealth, error)
 
 	// SetAccountTags is SetPublicKeyTags for an account. Rules for its tags
 	// apply from then on, so the account may become dirty.
@@ -296,6 +301,91 @@ type Server struct {
 	Accounts []AccountId
 }
 
+// AccountHealth is what Keymaster knows about an account's host; see
+// ListAccountHealth.
+type AccountHealth struct {
+	Account AccountId
+	// Server, Version and Unusual are as in [Server].
+	Server  string
+	Version string
+	Unusual bool
+	// SystemKeyType names the type of Keymaster's key ("ed25519"), empty if
+	// unknown.
+	SystemKeyType string
+	// LastContact is the last time Keymaster reached the host, zero if never.
+	LastContact time.Time
+	// Failures counts failed contacts since LastContact; LastFailure and
+	// FailureCategory (an errcat category) describe the latest one.
+	Failures        int
+	LastFailure     time.Time
+	FailureCategory string
+	// Findings are ordered as FindingCodes.
+	Findings []Finding
+}
+
+// Codes of the findings the client adds to the connector's ones.
+const (
+	// FindingFailing: the last FailingAfter contacts or more failed.
+	FindingFailing = "failing"
+	// FindingStale: no contact for StaleAfter.
+	FindingStale = "stale"
+	// FindingNeverReached: Keymaster never reached the host.
+	FindingNeverReached = "never_reached"
+	// FindingRotationPending: a key rotation did not finish; the old key may
+	// still work on the host.
+	FindingRotationPending = "rotation_pending"
+)
+
+// FailingAfter is how many failed contacts in a row make an account failing.
+const FailingAfter = 3
+
+// StaleAfter is how long without contact makes an account stale.
+const StaleAfter = 30 * 24 * time.Hour
+
+// FindingCodes lists every finding code, most serious first.
+var FindingCodes = []string{
+	FindingFailing,
+	connector.FindingNothingWorks,
+	FindingRotationPending,
+	FindingStale,
+	FindingNeverReached,
+	connector.FindingForeignLogin,
+	connector.FindingWeakKeyLine,
+	connector.FindingUntested,
+	connector.FindingUnusualServer,
+}
+
+// Findings returns the findings of an active account: the connector's plus
+// the client's for its contacts and rotation, ordered as FindingCodes.
+// Inactive accounts are not contacted, so they have none.
+func Findings(h AccountHealth, active, rotationPending bool, connectorFindings []Finding, now time.Time) []Finding {
+	if !active {
+		return nil
+	}
+	found := slices.Clone(connectorFindings)
+	add := func(code, detail string) { found = append(found, Finding{code, detail}) }
+	switch {
+	case h.Failures >= FailingAfter:
+		add(FindingFailing, h.FailureCategory)
+	case h.LastContact.IsZero():
+		add(FindingNeverReached, "")
+	}
+	if !h.LastContact.IsZero() && now.Sub(h.LastContact) >= StaleAfter {
+		add(FindingStale, h.LastContact.UTC().Format(time.DateOnly))
+	}
+	if rotationPending {
+		add(FindingRotationPending, "")
+	}
+	rank := func(f Finding) int {
+		if i := slices.Index(FindingCodes, f.Code); i >= 0 {
+			return i
+		}
+		return len(FindingCodes)
+	}
+	slices.SortStableFunc(found, func(a, b Finding) int { return rank(a) - rank(b) })
+	return found
+}
+
 type AuditLogId id
 
 // ExportOptions chooses what ExportData writes besides keys, accounts, tags
@@ -363,6 +453,7 @@ type (
 	SecretField                 = connector.SecretField
 	SecretChoice                = connector.SecretChoice
 	HostInfo                    = connector.HostInfo
+	Finding                     = connector.Finding
 	BootstrapCredentials        = connector.BootstrapCredentials
 )
 

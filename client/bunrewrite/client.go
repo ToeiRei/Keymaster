@@ -554,6 +554,48 @@ func (c *Client) ListServers(ctx context.Context) ([]client.Server, error) {
 	return servers, nil
 }
 
+// ListAccountHealth implements [client.Client]. The last contact is the later
+// of the recorded one and the connector's last login, which older databases
+// only have.
+func (c *Client) ListAccountHealth(ctx context.Context) ([]client.AccountHealth, error) {
+	var accounts []db.AccountModel
+	if err := c.bun.NewSelect().Model(&accounts).OrderExpr("id").Scan(ctx); err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	health := make([]client.AccountHealth, len(accounts))
+	for i, a := range accounts {
+		h := client.AccountHealth{
+			Account:         client.AccountId(a.ID),
+			Failures:        a.ContactFailures,
+			LastContact:     a.LastContactAt.Time,
+			LastFailure:     a.LastFailureAt.Time,
+			FailureCategory: a.LastFailureCategory,
+		}
+		var found []client.Finding
+		if con, err := connector.Resolve(a.Connector); err == nil {
+			secret, err := con.ParseSecret(a.ConnectorSecret)
+			if err != nil {
+				secret = nil
+			}
+			if typed, ok := secret.(connector.KeyTyped); ok {
+				h.SystemKeyType = typed.KeyType()
+			}
+			if describer, ok := hostDescriber(con, a.ConnectorCache); ok {
+				h.Server, h.Version = describer.Server()
+				h.Unusual = h.Server != "" && describer.UnusualServer() != ""
+				if seen := describer.SeenAt(); seen.After(h.LastContact) {
+					h.LastContact = seen
+				}
+				found = describer.Findings(secret)
+			}
+		}
+		h.Findings = client.Findings(h, a.IsActive, a.ConnectorSecretRollback.Valid, found, now)
+		health[i] = h
+	}
+	return health, nil
+}
+
 // serializeSecret turns the per-field values a UI collected into the JSON the
 // connector_secret column stores, using the connector that owns its shape.
 func serializeSecret(connectorKey string, values map[string]string) (string, error) {

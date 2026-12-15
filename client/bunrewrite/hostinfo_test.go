@@ -7,7 +7,9 @@ package bunrewrite
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
 )
@@ -134,5 +136,72 @@ func TestListServers(t *testing.T) {
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("ListServers() =\n%v\nwant\n%v", got, want)
+	}
+}
+
+// Health joins the stored contacts, the cache and the secret; inactive
+// accounts have no findings.
+func TestListAccountHealth(t *testing.T) {
+	ctx := context.Background()
+	c, _ := newSeededClient(t, 1, 0) // account 1 uses the mock connector
+	add := func(host, set string, args ...any) client.AccountId {
+		t.Helper()
+		a, err := c.CreateAccount(ctx, "root", host, 22, "", "ssh", map[string]string{"private_key": testPrivateKeyPEM(t)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if set != "" {
+			if _, err := c.bun.ExecContext(ctx, "UPDATE accounts SET "+set+" WHERE id = ?", append(args, int(a.Id))...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return a.Id
+	}
+	recent := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	cache := func(at time.Time, version, authKeyType string) string {
+		return `{"authorized_keys_hash":"","last_seen":{"at":"` + at.Format(time.RFC3339) + `","addr":"h:22","server_version":"` + version + `","auth_key_type":"` + authKeyType + `"}}`
+	}
+	web := add("web.example", "connector_cache = ?", cache(recent, "SSH-2.0-OpenSSH_10.0p2", "ed25519"))
+	router := add("router.example", "connector_cache = ?", cache(recent, "SSH-2.0-dropbear_2025.89", ""))
+	old := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
+	gone := add("gone.example", "connector_cache = ?, contact_failures = 4, last_failure_category = 'timeout'", cache(old, "SSH-2.0-OpenSSH_9.2p1", "ed25519"))
+	rotating := add("rotating.example", "last_contact_at = ?, connector_secret_rollback = 'x'", recent)
+	off := add("off.example", "is_active = ?", false)
+
+	health, err := c.ListAccountHealth(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byId := map[client.AccountId]client.AccountHealth{}
+	for _, h := range health {
+		byId[h.Account] = h
+	}
+	codes := func(id client.AccountId) []string {
+		var out []string
+		for _, f := range byId[id].Findings {
+			out = append(out, f.Code+":"+f.Detail)
+		}
+		return out
+	}
+	if len(health) != 6 || health[0].Account != 1 {
+		t.Fatalf("ListAccountHealth() = %v, want 6 accounts sorted by id", health)
+	}
+	if h := byId[web]; h.Server != "OpenSSH" || h.Version != "10.0p2" || h.SystemKeyType != "ed25519" || !h.LastContact.Equal(recent) || h.Findings != nil {
+		t.Errorf("web: %+v", h)
+	}
+	if got, want := codes(router), []string{"foreign_login:", "untested:dropbear_2025.89", "unusual_server:dropbear_2025.89"}; !slices.Equal(got, want) {
+		t.Errorf("router: %v, want %v", got, want)
+	}
+	if got, want := codes(gone), []string{"failing:timeout", "stale:2025-01-02"}; !slices.Equal(got, want) {
+		t.Errorf("gone: %v, want %v", got, want)
+	}
+	if got, want := codes(rotating), []string{"rotation_pending:"}; !slices.Equal(got, want) {
+		t.Errorf("rotating: %v, want %v", got, want)
+	}
+	if got := codes(off); got != nil {
+		t.Errorf("inactive: %v", got)
+	}
+	if got, want := codes(1), []string{"never_reached:"}; !slices.Equal(got, want) {
+		t.Errorf("mock account: %v, want %v", got, want)
 	}
 }
