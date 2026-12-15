@@ -42,9 +42,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   look-alike tags and merges them into one in a single step.
 - **Change tags** in the TUI's action menu of keys and accounts adds and
   removes tags on all checked ones at once, in one transaction.
-- **Show a public key** from the key list's action menu: the whole
-  authorized_keys line, ready to copy to the clipboard. The edit form shows
-  the key too.
+- **Show public keys** from the key list's action menu: the authorized_keys
+  lines of the checked keys, wrapped and scrollable, ready to copy. The edit
+  form shows the key too.
 - **One user on several ports of a host**, such as the system sshd and a
   Gitea sshd next to it: accounts are unique by user, host and port. The CLI
   takes `user@host:port` where `user@host` is ambiguous, and

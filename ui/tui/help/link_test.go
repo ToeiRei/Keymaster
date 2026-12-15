@@ -35,19 +35,14 @@ func bugReportAt(t *testing.T, w, h int, openErr error) (*kittest.Harness, *reco
 	return hn, rec
 }
 
-func TestLinkOpensBrowserAndCopies(t *testing.T) {
+func TestLinkOpensBrowser(t *testing.T) {
 	h, rec := bugReportAt(t, 80, 24, nil)
 	if len(rec.opened) != 1 || !strings.Contains(rec.opened[0], "template=bug_report.md") || !strings.Contains(rec.opened[0], "v9") {
 		t.Fatalf("opened: %q", rec.opened)
 	}
 	s := ansi.Strip(h.View())
-	if !strings.Contains(s, "opened in your browser") || !strings.Contains(s, "Enlarge the window") {
-		t.Fatalf("status or hint missing:\n%s", s)
-	}
-	h.Press("c")
-	h.Settle()
-	if len(rec.copied) != 1 || rec.copied[0] != rec.opened[0] || !strings.Contains(ansi.Strip(h.View()), "copied") {
-		t.Fatalf("copied: %q\n%s", rec.copied, ansi.Strip(h.View()))
+	if !strings.Contains(s, "opened in your browser") || !strings.Contains(s, "Enlarge the window") || strings.Contains(s, "Copy link") {
+		t.Fatalf("status or hint missing, or copy offered:\n%s", s)
 	}
 	h.Press("esc")
 	if h.App.Layers() != 0 {

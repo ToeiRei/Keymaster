@@ -44,16 +44,15 @@ type record struct {
 // for the form.
 type store struct {
 	cl   client.Client
-	copy func(string) error
 	meta tags.Meta
 
 	mu         sync.Mutex
 	connectors []string
 }
 
-// New is the account list; copy puts a transfer key on the clipboard.
-func New(cl client.Client, copy func(string) error) *crud.List[record, client.AccountId] {
-	s := &store{cl: cl, copy: copy}
+// New is the account list.
+func New(cl client.Client) *crud.List[record, client.AccountId] {
+	s := &store{cl: cl}
 	return crud.New(i18n.Text("account.entity_singular"), i18n.Text("account.entity_plural"),
 		func(r record) client.AccountId { return r.account.Id }, s.list).
 		Columns(columns(&s.meta)...).

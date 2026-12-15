@@ -4,11 +4,11 @@
 package publickey
 
 import (
-	"errors"
 	"slices"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
 )
 
@@ -73,33 +73,37 @@ func keyToShow() *fake {
 	}
 }
 
-func TestShowKeyCopiesTheLine(t *testing.T) {
-	f := keyToShow()
-	h := startList(t, f)
+func TestShowKeyWithoutClipboard(t *testing.T) {
+	h := startList(t, keyToShow())
 	h.Press("m")
 	h.Press("4") // deploy, verify, change tags, show
-	if s := screen(h); !strings.Contains(s, shownKey) || !strings.Contains(s, "Copy key") {
-		t.Fatalf("key not shown:\n%s", s)
+	if s := screen(h); !strings.Contains(s, shownKey) || strings.Contains(s, "Copy") {
+		t.Fatalf("key not shown or copy offered:\n%s", s)
 	}
-	h.Press("enter") // copy has the focus
-	h.Settle()
-	if !slices.Equal(f.copied, []string{shownKey}) {
-		t.Fatalf("copied %q", f.copied)
-	}
-	if s := screen(h); !strings.Contains(s, "Key copied to clipboard.") {
-		t.Fatalf("no confirmation:\n%s", s)
+	h.Press("enter")
+	if h.App.Layers() != 0 {
+		t.Fatal("ok did not close")
 	}
 }
 
-func TestShowKeyReportsCopyError(t *testing.T) {
+func TestShowCheckedKeysWrapsAndScrolls(t *testing.T) {
 	f := keyToShow()
-	f.copyErr = errors.New("no clipboard")
+	long := strings.Repeat("A", 300)
+	f.keys = append(f.keys, client.PublicKey{Id: 2, Algorithm: "ssh-rsa", Data: long, Comment: "b@host"})
 	h := startList(t, f)
+	h.Send(tea.WindowSizeMsg{Width: 80, Height: 12})
+	h.Settle()
+	h.Press("ctrl+a")
 	h.Press("m")
 	h.Press("4")
-	h.Press("enter")
-	h.Settle()
-	if s := screen(h); !strings.Contains(s, "Could not copy the key: no clipboard") {
-		t.Fatalf("no error:\n%s", s)
+	s := screen(h)
+	if !strings.Contains(s, "a@host") || strings.Contains(s, "b@host") {
+		t.Fatalf("expected the first key, the second cut off:\n%s", s)
+	}
+	for range 10 {
+		h.Press("down")
+	}
+	if s := screen(h); !strings.Contains(s, "b@host") || strings.Contains(s, "a@host") {
+		t.Fatalf("scrolling did not reach the second key:\n%s", s)
 	}
 }

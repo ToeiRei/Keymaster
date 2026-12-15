@@ -11,19 +11,13 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/util/qr"
-)
-
-// button positions
-const (
-	copyButton = iota
-	qrButton
-	okButton
 )
 
 const (
@@ -42,7 +36,8 @@ type linkTexts struct{ title, opening, opened, manual string }
 
 // Link shows a link, such as an issue draft, after trying to open it in the
 // browser. The QR code button shows the full link as QR code; it is enabled
-// while the window has room for it.
+// while the window has room for it. Copying is offered where there is a
+// clipboard.
 type Link struct {
 	url     string
 	texts   linkTexts
@@ -52,6 +47,8 @@ type Link struct {
 	showQR  bool
 	status  fmt.Stringer
 	buttons *widget.Buttons
+	// qr is the position of the QR code button
+	qr int
 	// self addresses async results to the link, also from button presses.
 	self *kit.Ctx
 }
@@ -83,12 +80,16 @@ func openLink(c *kit.Ctx, url string, texts linkTexts, env Env) {
 func newLink(url string, texts linkTexts, env Env) *Link {
 	r := &Link{url: url, texts: texts, env: env, status: i18n.Text(texts.opening)}
 	r.code, r.hasCode = encode(url)
-	r.buttons = widget.NewButtons(
-		widget.Button{
+	var bs []widget.Button
+	if !clipboard.Unsupported {
+		bs = append(bs, widget.Button{
 			Label: i18n.Text("link.btn_copy"),
 			Keys:  []key.Binding{key.NewBinding(key.WithKeys("c"), key.WithHelp("c", i18n.T("link.copy")))},
 			Press: r.copy,
-		},
+		})
+	}
+	r.qr = len(bs)
+	bs = append(bs,
 		widget.Button{
 			Label:    i18n.Text("link.btn_qr"),
 			Keys:     []key.Binding{key.NewBinding(key.WithKeys("q"), key.WithHelp("q", i18n.T("link.btn_qr")))},
@@ -102,7 +103,8 @@ func newLink(url string, texts linkTexts, env Env) *Link {
 			Press:        func(c *kit.Ctx) tea.Cmd { c.Close(); return nil },
 		},
 	)
-	r.buttons.Focus = okButton
+	r.buttons = widget.NewButtons(bs...)
+	r.buttons.Focus = len(bs) - 1
 	return r
 }
 
@@ -123,10 +125,10 @@ func (r *Link) Mount(c *kit.Ctx) tea.Cmd {
 }
 
 func (r *Link) copy(*kit.Ctx) tea.Cmd {
-	if r.env.Copy == nil || r.self == nil {
+	if r.self == nil {
 		return nil
 	}
-	return r.self.Go(func(context.Context) tea.Msg { return copied{r.env.Copy(r.url)} })
+	return r.self.Go(func(context.Context) tea.Msg { return copied{clipboard.WriteAll(r.url)} })
 }
 
 func (r *Link) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
@@ -159,7 +161,7 @@ func (r *Link) Fullscreen(c *kit.Ctx) bool {
 func (r *Link) room(c *kit.Ctx) bool { return r.fits(c.App().PopupSize(true)) }
 
 // syncQRButton enables the QR code button while there is room.
-func (r *Link) syncQRButton(c *kit.Ctx) { r.buttons.Items[qrButton].Disabled = !r.room(c) }
+func (r *Link) syncQRButton(c *kit.Ctx) { r.buttons.Items[r.qr].Disabled = !r.room(c) }
 
 func (r *Link) text(c *kit.Ctx, w int) string {
 	st := c.Theme()

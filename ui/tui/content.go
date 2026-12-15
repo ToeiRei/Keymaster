@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/atotto/clipboard"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/account"
@@ -168,9 +167,9 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "dashboard":
 		return ct.show(c, dashboard.New(ct.opts.Client, ct.activity))
 	case "publickeys":
-		return ct.show(c, publickey.New(ct.opts.Client, clipboard.WriteAll))
+		return ct.show(c, publickey.New(ct.opts.Client))
 	case "accounts":
-		return ct.show(c, account.New(ct.opts.Client, clipboard.WriteAll))
+		return ct.show(c, account.New(ct.opts.Client))
 	case "analytics":
 		return ct.show(c, analytics.New(ct.opts.Client))
 	case "tags":
@@ -184,7 +183,7 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "settings":
 		return ct.show(c, settings.New(c.App().Theme(), ct.activity(), ct.savePrefs))
 	case "help":
-		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser, clipboard.WriteAll})
+		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser})
 		return nil
 	case "verify":
 		return ct.show(c, deploy.New(deploy.Verify, ct.opts.Client))

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/mock"
@@ -40,7 +41,6 @@ type fake struct {
 	// holdOnboard blocks onboarding until it is closed
 	holdOnboard chan struct{}
 	log         []string
-	copied      string
 	// secret is what the last UpdateAccount stored
 	secret map[string]string
 	// hostInfo is what AccountHostInfo returns
@@ -178,13 +178,18 @@ func (f *fake) client() client.Client {
 	return cl
 }
 
+// TestMain keeps the tests off the real clipboard.
+func TestMain(m *testing.M) {
+	clipboard.Unsupported = true
+	os.Exit(m.Run())
+}
+
 func screen(h *kittest.Harness) string { return ansi.Strip(h.View()) }
 
 func start(t *testing.T, f *fake) *kittest.Harness {
 	t.Helper()
 	i18n.SetLang("en")
-	copy := func(s string) error { f.copied = s; return nil }
-	h := kittest.New(t, layout.NewRouter(New(f.client(), copy)))
+	h := kittest.New(t, layout.NewRouter(New(f.client())))
 	h.Send(tea.WindowSizeMsg{Width: 140, Height: 45})
 	h.Settle()
 	return h
@@ -418,27 +423,10 @@ func startTransfer(t *testing.T, f *fake) *kittest.Harness {
 	return h
 }
 
-func TestTransferDeactivatesOnlyAfterKeyTaken(t *testing.T) {
-	f := oneAccount()
-	h := startTransfer(t, f)
-	h.Press("enter") // copy key
-	await(h, "Private key copied")
-	if f.copied != "PRIVATE-KEY" || len(f.calls()) != 0 {
-		t.Fatalf("copied %q, calls %v", f.copied, f.calls())
-	}
-	press(h, "right", 2)
-	h.Press("enter") // done
-	await(h, "is deactivated")
-	if got := f.calls(); !slices.Equal(got, []string{"deactivate"}) {
-		t.Fatalf("calls %v", got)
-	}
-}
-
 func TestTransferSavesKeyToFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "transfer.key")
 	f := oneAccount()
 	h := startTransfer(t, f)
-	h.Press("right")
 	h.Press("enter") // save
 	await(h, "New key file path")
 	h.Type(path)
@@ -447,7 +435,7 @@ func TestTransferSavesKeyToFile(t *testing.T) {
 	if data, err := os.ReadFile(path); err != nil || string(data) != "PRIVATE-KEY" {
 		t.Fatalf("saved %q, %v", data, err)
 	}
-	press(h, "right", 2)
+	h.Press("right")
 	h.Press("enter") // done: saved, so no question
 	await(h, "is deactivated")
 	if got := f.calls(); !slices.Equal(got, []string{"deactivate"}) {
@@ -458,7 +446,7 @@ func TestTransferSavesKeyToFile(t *testing.T) {
 func TestTransferCancelKeepsAccountActive(t *testing.T) {
 	f := oneAccount()
 	h := startTransfer(t, f)
-	press(h, "right", 2)
+	h.Press("right")
 	h.Press("enter") // done without the key
 	await(h, "neither copied nor saved")
 	h.Press("enter") // back
@@ -518,11 +506,6 @@ func TestAddLaterGeneratesLoginKey(t *testing.T) {
 	}
 	if s := screen(h); !strings.Contains(s, "ssh-ed25519 AAAAboot keymaster") || !strings.Contains(s, "dirty") {
 		t.Fatalf("login line not shown:\n%s", s)
-	}
-	h.Press("right")
-	h.Press("enter") // copy line
-	if f.copied != "ssh-ed25519 AAAAboot keymaster" {
-		t.Fatalf("copied %q", f.copied)
 	}
 }
 

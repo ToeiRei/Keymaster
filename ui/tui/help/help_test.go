@@ -4,11 +4,13 @@
 package help
 
 import (
+	"os"
 	"strings"
 	"testing"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
@@ -23,15 +25,16 @@ func (o *opener) Bindings(*kit.Ctx) []kit.Binding {
 	return []kit.Binding{{Key: key.NewBinding(key.WithKeys("h")), Do: func(c *kit.Ctx) tea.Cmd { Open(c, o.env); return nil }}}
 }
 
-type recorder struct{ opened, copied []string }
+type recorder struct{ opened []string }
 
 func (r *recorder) env(openErr error) Env {
-	return Env{
-		Version:  "v9",
-		Database: "sqlite",
-		OpenURL:  func(url string) error { r.opened = append(r.opened, url); return openErr },
-		Copy:     func(text string) error { r.copied = append(r.copied, text); return nil },
-	}
+	return Env{"v9", "sqlite", func(url string) error { r.opened = append(r.opened, url); return openErr }}
+}
+
+// TestMain keeps the tests off the real clipboard.
+func TestMain(m *testing.M) {
+	clipboard.Unsupported = true
+	os.Exit(m.Run())
 }
 
 // TestHelpLinks opens every other entry of the menu: each opens its link and
