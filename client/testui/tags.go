@@ -296,6 +296,9 @@ func (c *Client) UpdateRule(ctx context.Context, id client.RuleId, expiresAt tim
 	if !ok {
 		return client.Rule{}, i18n.NewError("errors.client.rule_not_found", id)
 	}
+	if r.ExpiresAt.Equal(expiresAt) {
+		return r, nil
+	}
 	r.ExpiresAt = expiresAt
 	c.rules[id] = r
 	_ = c.writeAuditLog("rule.update", ruleAudit(r))
