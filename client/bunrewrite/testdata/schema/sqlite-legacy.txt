@@ -1,0 +1,75 @@
+table account_tags
+  column account_id INTEGER not null pk
+  column tag VARCHAR(64) not null pk
+  index idx_account_tags_tag unique=false (tag)
+  index (constraint) unique=true (account_id, tag)
+  fk (account_id) -> accounts(id) on delete CASCADE
+table accounts
+  column id INTEGER not null pk
+  column username TEXT not null
+  column host TEXT not null default ''
+  column port INTEGER not null default 22
+  column serial INTEGER not null default 0
+  column is_active BOOLEAN not null default 1
+  column is_dirty BOOLEAN not null default 1
+  column connector TEXT not null default ''
+  column connector_secret TEXT not null default ''
+  column connector_secret_rollback TEXT
+  column connector_cache TEXT not null default ''
+  column description TEXT not null default ''
+  column contact_failures INTEGER not null default 0
+  column last_contact_at TIMESTAMP
+  column last_failure_at TIMESTAMP
+  column last_failure_category VARCHAR(64) not null default ''
+  index (constraint) unique=true (username, host)
+table audit_log
+  column id INTEGER not null pk
+  column timestamp DATETIME not null default CURRENT_TIMESTAMP
+  column username TEXT not null
+  column action TEXT not null
+  column details TEXT
+  column hostname TEXT
+  column client_impl TEXT
+  column referrer TEXT
+table bun_migration_locks
+  column id INTEGER not null pk
+  column table_name VARCHAR
+  index (constraint) unique=true (table_name)
+table bun_migrations
+  column id INTEGER not null pk
+  column name VARCHAR
+  column group_id INTEGER
+  column migrated_at TIMESTAMP not null default current_timestamp
+table keymaster_lock
+  column id INTEGER not null pk
+  column owner VARCHAR not null
+  column expires_at INTEGER not null
+table public_key_tags
+  column public_key_id INTEGER not null pk
+  column tag VARCHAR(64) not null pk
+  index idx_public_key_tags_tag unique=false (tag)
+  index (constraint) unique=true (public_key_id, tag)
+  fk (public_key_id) -> public_keys(id) on delete CASCADE
+table public_keys
+  column id INTEGER not null pk
+  column algorithm TEXT not null
+  column data TEXT not null
+  column comment TEXT not null
+  column expires_at TIMESTAMP
+  column description TEXT not null default ''
+table rules
+  column id INTEGER not null pk
+  column public_key_id INTEGER
+  column public_key_tag VARCHAR(64) not null default ''
+  column account_id INTEGER
+  column account_tag VARCHAR(64) not null default ''
+  column expires_at TIMESTAMP
+  index idx_rules_account_id unique=false (account_id)
+  index idx_rules_public_key_id unique=false (public_key_id)
+  fk (account_id) -> accounts(id) on delete CASCADE
+  fk (public_key_id) -> public_keys(id) on delete CASCADE
+table tags
+  column name VARCHAR(64) not null pk
+  column color VARCHAR(16) not null default ''
+  column description TEXT not null default ''
+  index (constraint) unique=true (name)

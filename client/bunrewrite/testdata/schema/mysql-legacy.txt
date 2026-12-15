@@ -1,0 +1,82 @@
+table account_tags
+  column account_id int not null pk
+  column tag varchar(64) not null pk
+  index idx_account_tags_tag unique=false (tag)
+  index PRIMARY unique=true (account_id, tag)
+  fk fk_account_tags_account (account_id) -> accounts(id) on delete CASCADE
+table accounts
+  column id int not null pk auto_increment
+  column username varchar(255) not null
+  column host varchar(255) not null
+  column serial int not null default 0
+  column is_active tinyint(1) not null default 1
+  column is_dirty tinyint(1) not null default 0
+  column port int not null default 22
+  column connector varchar(255) not null default 
+  column connector_secret text
+  column connector_secret_rollback text
+  column connector_cache text
+  column description text not null default _utf8mb4\'\' DEFAULT_GENERATED
+  column contact_failures int not null default 0
+  column last_contact_at datetime(6)
+  column last_failure_at datetime(6)
+  column last_failure_category varchar(64) not null default 
+  index PRIMARY unique=true (id)
+  index username unique=true (username, host)
+table audit_log
+  column id int not null pk auto_increment
+  column timestamp datetime not null default CURRENT_TIMESTAMP DEFAULT_GENERATED
+  column username varchar(255) not null
+  column action varchar(255) not null
+  column details text
+  column hostname varchar(255)
+  column client_impl varchar(64)
+  column referrer varchar(255)
+  index PRIMARY unique=true (id)
+table bun_migration_locks
+  column id bigint not null pk auto_increment
+  column table_name varchar(255)
+  index PRIMARY unique=true (id)
+  index table_name unique=true (table_name)
+table bun_migrations
+  column id bigint not null pk auto_increment
+  column name varchar(255)
+  column group_id bigint
+  column migrated_at datetime not null default CURRENT_TIMESTAMP DEFAULT_GENERATED
+  index PRIMARY unique=true (id)
+table keymaster_lock
+  column id bigint not null pk
+  column owner varchar(255) not null
+  column expires_at bigint not null
+  index PRIMARY unique=true (id)
+table public_key_tags
+  column public_key_id int not null pk
+  column tag varchar(64) not null pk
+  index idx_public_key_tags_tag unique=false (tag)
+  index PRIMARY unique=true (public_key_id, tag)
+  fk fk_public_key_tags_public_key (public_key_id) -> public_keys(id) on delete CASCADE
+table public_keys
+  column id int not null pk auto_increment
+  column algorithm varchar(255) not null
+  column data text not null
+  column comment varchar(255) not null
+  column expires_at datetime
+  column description text not null default _utf8mb4\'\' DEFAULT_GENERATED
+  index PRIMARY unique=true (id)
+table rules
+  column id bigint not null pk auto_increment
+  column public_key_id int
+  column public_key_tag varchar(64) not null default 
+  column account_id int
+  column account_tag varchar(64) not null default 
+  column expires_at datetime
+  index idx_rules_account_id unique=false (account_id)
+  index idx_rules_public_key_id unique=false (public_key_id)
+  index PRIMARY unique=true (id)
+  fk fk_rules_account (account_id) -> accounts(id) on delete CASCADE
+  fk fk_rules_public_key (public_key_id) -> public_keys(id) on delete CASCADE
+table tags
+  column name varchar(64) not null pk
+  column color varchar(16) not null default 
+  column description text not null default _utf8mb4\'\' DEFAULT_GENERATED
+  index PRIMARY unique=true (name)
