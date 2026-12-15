@@ -30,8 +30,10 @@ func init() {
 // transaction writes first (see tagsAndRulesUp).
 func linksToRulesUp(ctx context.Context, db *bun.DB) error {
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO rules (public_key_id, public_key_tag, account_id, account_tag, expires_at)
-			SELECT public_key_id, '', account_id, '', expires_at FROM links ORDER BY account_id, public_key_id`); err != nil {
+		links := tx.NewSelect().Table("links").
+			Column("public_key_id").ColumnExpr("?", "").Column("account_id").ColumnExpr("?", "").Column("expires_at").
+			Order("account_id", "public_key_id")
+		if _, err := tx.ExecContext(ctx, "INSERT INTO rules (public_key_id, public_key_tag, account_id, account_tag, expires_at) ?", links); err != nil {
 			return err
 		}
 		_, err := tx.NewDropTable().Model((*linksLink)(nil)).IfExists().Exec(ctx)
