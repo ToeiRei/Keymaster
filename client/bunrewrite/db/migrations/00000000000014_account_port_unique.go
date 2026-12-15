@@ -49,9 +49,14 @@ func init() {
 // accountPortUniqueUp makes accounts unique by user, host and port, so one
 // host can carry the same user on two SSH servers (e.g. Gitea's own sshd).
 // The old key's name depends on how the database was created, so it is
-// looked up.
+// looked up. Port 0, which connected on 22, becomes 22.
 func accountPortUniqueUp(ctx context.Context, db *bun.DB) error {
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// writes first (see tagsAndRulesUp); the old key allows one port per
+		// user and host, so this collides with nothing
+		if _, err := tx.NewUpdate().Model((*portUniqueAccount)(nil)).Set("port = 22").Where("port <= 0").Exec(ctx); err != nil {
+			return err
+		}
 		switch tx.Dialect().Name() {
 		case dialect.SQLite:
 			// SQLite cannot drop a table constraint

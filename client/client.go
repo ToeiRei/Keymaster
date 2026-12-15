@@ -290,7 +290,7 @@ func (a Account) Address() string { return Address(a.Username, a.Host, a.Port) }
 // Address renders user@host, with the port where it is not 22: accounts are
 // unique by user, host and port.
 func Address(username, host string, port int) string {
-	if port == 0 || port == 22 {
+	if port == 22 {
 		return username + "@" + host
 	}
 	return username + "@" + net.JoinHostPort(host, strconv.Itoa(port))

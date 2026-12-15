@@ -97,6 +97,24 @@ func TestAccountPortUnique_AllowsAUserOnTwoPorts(t *testing.T) {
 	}
 }
 
+// Port 0 connected on 22; it becomes 22, so it cannot sit next to a real 22.
+func TestAccountPortUnique_PortZeroBecomes22(t *testing.T) {
+	ctx := context.Background()
+	db := openMemBunDB(t)
+	migrateBefore(t, db, "00000000000014")
+	exec(t, db, `INSERT INTO accounts (id, username, host, port) VALUES (1, 'root', 'web', 0), (2, 'root', 'mail', 2222)`)
+
+	if err := accountPortUniqueUp(ctx, db); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	if got := ints(t, db, `SELECT port FROM accounts ORDER BY id`); !slices.Equal(got, []int{22, 2222}) {
+		t.Errorf("ports = %v, want [22 2222]", got)
+	}
+	if _, err := db.Exec(`INSERT INTO accounts (username, host, port) VALUES ('root', 'web', 22)`); err == nil {
+		t.Error("a second root@web:22 was accepted")
+	}
+}
+
 // With every account deleted, the rebuild copies no row; deleted ids must
 // still not come back.
 func TestAccountPortUnique_KeepsTheSequenceOfAnEmptyTable(t *testing.T) {
