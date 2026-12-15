@@ -6,6 +6,7 @@ package account
 import (
 	"context"
 	"fmt"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -237,7 +238,12 @@ func (p *onboarding) connect(d hostData, err error) tea.Cmd {
 		}
 		p.bootstrap = &bootstrap
 	}
-	choice.Open(c, i18n.Text("onboarding.manual_instructions", d.User, d.Host, p.bootstrap.AuthorizedKey),
+	// a second sshd (e.g. Gitea's) has an authorized_keys of its own
+	server := d.Host
+	if d.Port != 22 {
+		server = net.JoinHostPort(d.Host, strconv.Itoa(d.Port))
+	}
+	choice.Open(c, i18n.Text("onboarding.manual_instructions", d.User, server, p.bootstrap.AuthorizedKey),
 		keep(),
 		choice.Choice{Label: i18n.Text("onboarding.btn_connect"), Do: func() tea.Cmd {
 			// InspectHost wipes the credentials it gets
