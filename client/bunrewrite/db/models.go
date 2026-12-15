@@ -29,6 +29,12 @@ type AccountModel struct {
 	ConnectorSecret         string         `bun:"connector_secret"`
 	ConnectorSecretRollback sql.NullString `bun:"connector_secret_rollback"`
 	ConnectorCache          string         `bun:"connector_cache"`
+	// ContactFailures counts failed contacts with the host since the last
+	// successful one, LastContactAt.
+	ContactFailures     int          `bun:"contact_failures"`
+	LastContactAt       sql.NullTime `bun:"last_contact_at"`
+	LastFailureAt       sql.NullTime `bun:"last_failure_at"`
+	LastFailureCategory string       `bun:"last_failure_category"`
 }
 
 type PublicKeyModel struct {

@@ -1161,6 +1161,7 @@ func (c *Client) runAccount(ctx context.Context, account client.Account, selectO
 		for cp := range connectorProgress {
 			sendProgress(client.ProgressAccountWithError{ProgressAccount: cp})
 		}
+		c.recordContact(ctx, account.Id, err)
 		if err != nil {
 			fail(err)
 			return 0, err

@@ -21,6 +21,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client/bunrewrite/db/migrations"
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect"
 )
@@ -171,6 +172,8 @@ func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, ac
 	if err != nil {
 		return err
 	}
+	// a refused key type is not a failed contact, so only success is recorded
+	c.recordContact(ctx, account.Id, nil)
 
 	// Both keys work on the target now. Cancelling must not keep the new
 	// secret from being stored, or the cleanup below from running.
@@ -254,8 +257,30 @@ func (c *Client) probeAndStore(ctx context.Context, con connector.Connector, pro
 	if err != nil {
 		return err
 	}
+	// a refused test is not a failed contact, so only success is recorded
+	c.recordContact(ctx, account.Id, nil)
 	// The target is back as it was; keep what the test found.
 	return c.storeConnectorState(context.WithoutCancel(ctx), account.Id, nil, cache)
+}
+
+// recordContact notes a contact with the account's host: success resets the
+// failure count, a failure (not a cancellation) adds one. Only advice, so a
+// failed write is dropped rather than failing an operation that worked.
+func (c *Client) recordContact(ctx context.Context, id client.AccountId, opErr error) {
+	ctx = context.WithoutCancel(ctx)
+	now := time.Now().UTC()
+	q := c.bun.NewUpdate().Model((*db.AccountModel)(nil)).Where("id = ?", id)
+	switch {
+	case opErr == nil:
+		q = q.Set("contact_failures = 0").Set("last_contact_at = ?", now)
+	case errors.Is(opErr, context.Canceled):
+		return
+	default:
+		q = q.Set("contact_failures = contact_failures + 1").
+			Set("last_failure_at = ?", now).
+			Set("last_failure_category = ?", errcat.Of(opErr))
+	}
+	_, _ = q.Exec(ctx)
 }
 
 // storeConnectorState writes the account's connector cache and, if given, its
