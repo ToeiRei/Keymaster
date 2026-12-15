@@ -6,6 +6,7 @@ package ssh
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -121,6 +122,8 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 	}
 
 	records, skipped := parseExistingKeys(string(remote))
+	// A probe that fails says as little about the target as a missing list.
+	algs, _ := sigAlgsProbe(addr, hostKey, config.ConnectionTimeout)
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	return &onboardingSession{
 		connector: c,
@@ -132,6 +135,7 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 		original:  string(remote),
 		records:   records,
 		skipped:   skipped,
+		algs:      algs,
 	}, nil
 }
 
@@ -183,9 +187,10 @@ type onboardingSession struct {
 	records   []connector.DeployRecord
 	skipped   []string
 	closed    bool
-	// probe and algs are what a host test found, nil without one.
+	// algs is the server-sig-algs list, nil if the host sent none.
+	algs []string
+	// probe is what a host test found, nil without one.
 	probe *probeResult
-	algs  []string
 }
 
 // implements [connector.OnboardingSession]
@@ -194,9 +199,51 @@ var _ connector.OnboardingSession = (*onboardingSession)(nil)
 // *[onboardingSession] implements [connector.ProbingSession]
 var _ connector.ProbingSession = (*onboardingSession)(nil)
 
+// *[onboardingSession] implements [connector.OnboardingAdvisor]
+var _ connector.OnboardingAdvisor = (*onboardingSession)(nil)
+
+// Doubtful are plain keys commented "do not remove": maybe an old system key.
+func (s *onboardingSession) Doubtful() []int {
+	var doubtful []int
+	for i, r := range s.records {
+		if r.Comment == sshInternalKeyComment {
+			doubtful = append(doubtful, i)
+		}
+	}
+	return doubtful
+}
+
+// NewKey describes the key Complete would write now.
+func (s *onboardingSession) NewKey() []connector.HostInfo {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.newKeyLocked()
+}
+
+func (s *onboardingSession) newKeyLocked() []connector.HostInfo {
+	info := func(key string, value fmt.Stringer) connector.HostInfo {
+		return connector.HostInfo{i18n.Text("connector.ssh.newkey." + key), value}
+	}
+	if s.probe != nil && s.probe.Restriction == "" {
+		return []connector.HostInfo{info("restriction", i18n.Text("connector.ssh.newkey.nothing_works"))}
+	}
+	line := s.newKeyLine()
+	infos := []connector.HostInfo{
+		info("type", i18n.RawText(s.newKeyType(s.algs).name)),
+		info("restriction", i18n.RawText(line.describe())),
+	}
+	switch line.profile() {
+	case profileRestricted:
+		infos = append(infos, info("warning", i18n.Text("connector.ssh.newkey.warning_restricted")))
+	case profilePlain:
+		infos = append(infos, info("warning", i18n.Text("connector.ssh.newkey.warning_plain")))
+	}
+	return infos
+}
+
 // Probe tests the host over the bootstrap connection, see
-// [Connector.ProbeHost]. No account line exists yet, so every restriction is
-// a candidate; the bootstrap key's type needs no test.
+// [Connector.ProbeHost]. The bootstrap key's type is unknown, so it is tested
+// too.
 func (s *onboardingSession) Probe(ctx context.Context, userRequester connector.UserRequester, progress chan<- connector.Progress) ([]connector.HostInfo, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -288,12 +335,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	}
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.generating_key")}
-	algs := s.algs
-	if s.probe == nil {
-		// A probe that fails says as little about the target as a missing list.
-		algs, _ = sigAlgsProbe(s.addr, s.hostKey, transport.DefaultConnectionConfig().ConnectionTimeout)
-	}
-	newType := s.newKeyType(algs)
+	newType := s.newKeyType(s.algs)
 	privatePEM, publicLine, signer, err := newKeyPair(newType)
 	if err != nil {
 		return nil, nil, err
@@ -317,7 +359,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	// The check above logged in with the new key, so the target accepts its type.
-	last := seen(s.addr, s.client, newType.algorithm).listing(algs)
+	last := seen(s.addr, s.client, newType.algorithm).listing(s.algs)
 	last.Probe = s.probe
 	return newSecret, &cache{s.connector.hashAuthorizedKeys(content), s.knownHost, last}, nil
 }

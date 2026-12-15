@@ -431,7 +431,10 @@ Onboarding picks the restriction known to work on the server it talks to:
 `/usr/lib/sftp-server` for Dropbear, `plain` for TinySSH and wolfSSH. If you
 tested the host during onboarding, the test result wins. Should the line not
 work after all, onboarding fails safely (the previous `authorized_keys` is
-restored). The bootstrap key shown for manual onboarding carries the `sftp`
+restored). The review page shows the key type and restriction before you
+finish, with a warning for `restricted` and `plain`. A key without options
+commented just `do not remove` may be an old Keymaster key; it is listed
+unticked. The bootstrap key shown for manual onboarding carries the `sftp`
 options; on a host without OpenSSH, paste it without the options (from `ssh-`
 on).
 

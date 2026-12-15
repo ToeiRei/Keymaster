@@ -280,6 +280,17 @@ func inspectedLabel(k client.PublicKey) string {
 	return strings.TrimSpace(fmt.Sprintf("%s …%s %s", k.Algorithm, tail, k.Comment))
 }
 
+// newKeyText lists the key onboarding would write, kept current after a test.
+type newKeyText struct{ in *client.HostInspection }
+
+func (t newKeyText) String() string {
+	lines := []string{i18n.T("onboarding.new_key")}
+	for _, i := range t.in.NewKey {
+		lines = append(lines, i18n.T("account.form.host_info_line", i.Label, i.Value))
+	}
+	return strings.Join(lines, "\n")
+}
+
 // newReview lets the user choose which keys found on the host stay: it is a
 // takeover, so nobody should be locked out unintentionally.
 func (p *onboarding) newReview(target string) *form.Form[map[string]any] {
@@ -292,10 +303,13 @@ func (p *onboarding) newReview(target string) *form.Form[map[string]any] {
 	initial := map[string]any{}
 	for i, k := range in.Keys {
 		parts = append(parts, form.NewCheckbox(reviewID(i), i18n.RawText(inspectedLabel(k))))
-		initial[reviewID(i)] = true
+		initial[reviewID(i)] = !slices.Contains(in.Doubtful, i)
 	}
 	if len(in.Skipped) > 0 {
 		parts = append(parts, form.NewLabel(i18n.Text("onboarding.review_skipped", len(in.Skipped), strings.Join(in.Skipped, "\n"))))
+	}
+	if len(in.NewKey) > 0 {
+		parts = append(parts, form.NewLabel(newKeyText{in}))
 	}
 	buttons := []form.Element{form.NewButton(i18n.Text("onboarding.btn_back"), form.Do(form.Cancel), keys.Cancel())}
 	if in.CanProbe {
@@ -325,9 +339,10 @@ func (p *onboarding) newReview(target string) *form.Form[map[string]any] {
 func (p *onboarding) probe(target string) {
 	c := p.self
 	id := p.inspection.Id
-	var info []client.HostInfo
-	op := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) (err error) {
-		info, err = p.s.cl.ProbeOnboarding(ctx, ur, pc, id)
+	var result client.OnboardingProbe
+	op := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) error {
+		var err error
+		result, err = p.s.cl.ProbeOnboarding(ctx, ur, pc, id)
 		return err
 	}
 	run.OpenSingle(c, i18n.Text("account.probe.running", target), target, op, func(res run.Result) tea.Cmd {
@@ -336,8 +351,11 @@ func (p *onboarding) probe(target string) {
 		case res.Err != nil:
 			message.Open(c, message.Error, i18n.Text("onboarding.probe_failed", res.Err), nil)
 		default:
+			if p.inspection != nil && result.NewKey != nil {
+				p.inspection.NewKey = result.NewKey
+			}
 			lines := []string{i18n.T("onboarding.probe_done"), ""}
-			for _, i := range info {
+			for _, i := range result.Found {
 				lines = append(lines, i18n.T("account.form.host_info_line", i.Label, i.Value))
 			}
 			message.Open(c, message.Info, i18n.RawText(strings.Join(lines, "\n")), nil)

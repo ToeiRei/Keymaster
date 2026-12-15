@@ -46,6 +46,15 @@ type ProbingSession interface {
 	Probe(ctx context.Context, userRequester UserRequester, progress chan<- Progress) ([]HostInfo, error)
 }
 
+// OnboardingAdvisor is implemented by onboarding sessions that tell a UI
+// more before Complete.
+type OnboardingAdvisor interface {
+	// Doubtful indexes ExistingKeys a UI should not keep by default.
+	Doubtful() []int
+	// NewKey describes the key Complete would write now.
+	NewKey() []HostInfo
+}
+
 // HostInfo is one fact about a target.
 type HostInfo struct {
 	Label fmt.Stringer

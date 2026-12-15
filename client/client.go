@@ -170,14 +170,13 @@ type Client interface {
 	InspectHost(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, connectorKey string, host string, port int, username string, credentials *BootstrapCredentials) (HostInspection, error)
 
 	// ProbeOnboarding tests the host of an inspected onboarding over its open
-	// connection, as ProbeAccount does for an account, and returns what it
-	// found; OnboardAccount then uses it for the account's key type and
-	// restriction. It needs HostInspection.CanProbe, otherwise it fails with
+	// connection, as ProbeAccount does for an account; OnboardAccount then
+	// uses the result for the account's key type and restriction. It needs HostInspection.CanProbe, otherwise it fails with
 	// errors.client.probe_unsupported. The session stays open whatever the
 	// outcome, and its idle timeout starts again. It writes the audit entries
 	// account.probe.requested and account.probe. The caller owns progress and
 	// must close it.
-	ProbeOnboarding(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id OnboardingId) ([]HostInfo, error)
+	ProbeOnboarding(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id OnboardingId) (OnboardingProbe, error)
 
 	// OnboardAccount finishes an inspected onboarding: it imports the selected
 	// keys (indexes into HostInspection.Keys) as public keys, each given to the
@@ -421,6 +420,17 @@ type HostInspection struct {
 	Skipped []string
 	// CanProbe tells whether ProbeOnboarding can test the host first.
 	CanProbe bool
+	// Doubtful indexes Keys a UI should not keep by default.
+	Doubtful []int
+	// NewKey describes the key OnboardAccount would write.
+	NewKey []HostInfo
+}
+
+// OnboardingProbe is what ProbeOnboarding found.
+type OnboardingProbe struct {
+	Found []HostInfo
+	// NewKey replaces HostInspection.NewKey.
+	NewKey []HostInfo
 }
 
 // DecommisionTargetProgress reports progress for target decommissioning.

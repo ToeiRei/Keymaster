@@ -35,7 +35,7 @@ func TestProbeOnboarding(t *testing.T) {
 		}
 		return inspection
 	}
-	probe := func(id client.OnboardingId, requester client.UserRequester) ([]client.HostInfo, error) {
+	probe := func(id client.OnboardingId, requester client.UserRequester) (client.OnboardingProbe, error) {
 		progress := make(chan client.ProgressAccount, 16)
 		defer close(progress)
 		return c.ProbeOnboarding(ctx, requester, progress, id)
@@ -45,12 +45,15 @@ func TestProbeOnboarding(t *testing.T) {
 	if !inspection.CanProbe {
 		t.Fatal("the mock session can be tested")
 	}
+	if !slices.Equal(inspection.Doubtful, []int{1}) || len(inspection.NewKey) != 1 || inspection.NewKey[0].Value.String() != "default" {
+		t.Fatalf("advice: doubtful %v, new key %v", inspection.Doubtful, inspection.NewKey)
+	}
 	if _, err := probe(inspection.Id, answer(-1)); err == nil {
 		t.Fatal("a refused test must fail")
 	}
-	info, err := probe(inspection.Id, answer(0))
-	if err != nil || len(info) != 1 || info[0].Value.String() != "tested" {
-		t.Fatalf("ProbeOnboarding: %v %v", info, err)
+	result, err := probe(inspection.Id, answer(0))
+	if err != nil || len(result.Found) != 1 || result.Found[0].Value.String() != "tested" || len(result.NewKey) != 1 || result.NewKey[0].Value.String() != "tested" {
+		t.Fatalf("ProbeOnboarding: %+v %v", result, err)
 	}
 	progress := make(chan client.ProgressAccount, 16)
 	if _, err := c.OnboardAccount(ctx, progress, inspection.Id, "", nil, nil); err != nil {

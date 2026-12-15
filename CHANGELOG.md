@@ -17,6 +17,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   without changing any host (see Changed).
 - MySQL: times written by earlier versions stay shifted by the local time zone
   offset.
+- **Hosts Keymaster only reached through your SSH agent now fail to deploy.**
+  Deploys check that Keymaster's own key logs in, and put the old file back if
+  it does not. Hosts whose sshd ignores `~/.ssh/authorized_keys`
+  (`AuthorizedKeysFile` elsewhere, `AuthorizedKeysCommand`) never let that key
+  in, so their deploys now fail where they used to report success.
 
 ### Added
 
@@ -66,7 +71,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   logins may fail, since fail2ban and similar tools count them. Onboarding
   offers the same test before the account is added, and uses its result.
 - Onboarding restricts Keymaster's key as the server allows: `sftp-server`
-  on Dropbear, `plain` on TinySSH and wolfSSH, `sftp` elsewhere.
+  on Dropbear, `plain` on TinySSH and wolfSSH, `sftp` elsewhere. The review
+  page shows the key type and restriction before you finish, and warns when
+  the key gets more than SFTP.
 - **Action menu** for accounts and public keys: `m` opens a numbered list
   of what fits the selection; a digit picks an entry. Several accounts can be
   checked to deploy, verify, activate or deactivate them together, or to
