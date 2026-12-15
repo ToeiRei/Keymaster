@@ -589,7 +589,9 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 	err = c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().
 			Model(&accountModel).
-			Exec(ctx); err != nil {
+			Exec(ctx); db.IsUniqueViolation(err) {
+			return i18n.NewError("errors.client.account_exists", username, host)
+		} else if err != nil {
 			return err
 		}
 		return c.writeAuditLog(ctx, tx, "account.create", client.AuditLogDetails{
@@ -817,20 +819,20 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 
 	err = c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		// update account
-		_, err := tx.NewUpdate().
+		if _, err := tx.NewUpdate().
 			Model(&accountModel).
 			Column("username", "host", "port", "description", "connector", "connector_secret").
 			WherePK().
-			Exec(ctx)
-		if err != nil {
+			Exec(ctx); db.IsUniqueViolation(err) {
+			return i18n.NewError("errors.client.account_exists", username, host)
+		} else if err != nil {
 			return err
 		}
 
-		err = tx.NewSelect().
+		if err := tx.NewSelect().
 			Model(&accountModel).
 			WherePK().
-			Scan(ctx)
-		if err != nil {
+			Scan(ctx); err != nil {
 			return err
 		}
 
