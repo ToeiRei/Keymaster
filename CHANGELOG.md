@@ -42,6 +42,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   look-alike tags and merges them into one in a single step.
 - **Change tags** in the TUI's action menu of keys and accounts adds and
   removes tags on all checked ones at once, in one transaction.
+- **One user on several ports of a host**, such as the system sshd and a
+  Gitea sshd next to it: accounts are unique by user, host and port. The CLI
+  takes `user@host:port` where `user@host` is ambiguous, and
+  `export-ssh-client-config` gives the extra ports their own alias.
 - **Choose the system key type:** `rotate-key --type ed25519|ecdsa-p384|ecdsa-p256|rsa|mldsa44-ed25519`.
   `ecdsa-p256` and 3072-bit `rsa` are for older and embedded SSH servers; an
   RSA system key now stays RSA when it is rotated. On a type change, Keymaster

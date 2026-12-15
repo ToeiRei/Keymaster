@@ -127,7 +127,9 @@ aside.
 
 An account represents an existing remote login, such as
 `deploy@server.example.com`, together with its SSH port and an optional
-description. Keymaster does not create that login on the host.
+description. Keymaster does not create that login on the host. A user can have
+one account per port of a host, for example for the system sshd and a Gitea
+sshd next to it.
 
 To onboard an SSH account in the TUI:
 
@@ -165,7 +167,7 @@ keymaster key set-description 1 "Proxmox host 1"
 
 Replace example IDs with the IDs shown by the list commands. To give a key to
 an account, add a [rule](#tags-and-rules) for the two (the account is an ID,
-host or `user@host`); `rule delete` takes it away again:
+host, `user@host` or `user@host:port`); `rule delete` takes it away again:
 
 ```sh
 keymaster rule add --key 2 --account user@host
@@ -336,9 +338,9 @@ An unknown tag is an error; a known tag without active accounts prints
 have a tags field that narrows the chosen accounts (outdated or all) to those
 with all of the tags.
 
-Commands that accept an account selector generally accept its ID, hostname, or
-`user@host`. If a hostname or `user@host` matches multiple accounts, use the
-numeric ID from `keymaster account list`.
+Commands that accept an account selector generally accept its ID, hostname,
+`user@host` or `user@host:port`. If a hostname or `user@host` matches multiple
+accounts, add the port or use the numeric ID from `keymaster account list`.
 
 Deployment renders the managed `authorized_keys` from the database. A
 successful deployment is necessary for access changes to take effect on
