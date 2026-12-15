@@ -56,25 +56,25 @@ func Write(ctx context.Context, c client.Client, w io.Writer, opts client.Export
 	return zw.Close()
 }
 
-// Read imports a compressed snapshot from r into c, see
-// [client.Client.ImportData] for full.
-func Read(ctx context.Context, c client.Client, r io.Reader, full bool) error {
+// Read restores a compressed snapshot from r into c, replacing its data, see
+// [client.Client.ImportData].
+func Read(ctx context.Context, c client.Client, r io.Reader) error {
 	zr, err := zstd.NewReader(r)
 	if err != nil {
 		return err
 	}
 	defer zr.Close()
-	return c.ImportData(ctx, zr, full)
+	return c.ImportData(ctx, zr)
 }
 
-// Copy exports src and restores it into dst as a full restore: dst's keys,
-// accounts, tags and rules are replaced, and its audit log if opts include it.
+// Copy exports src and restores it into dst: dst's keys, accounts, tags and
+// rules are replaced, and its audit log if opts include it.
 func Copy(ctx context.Context, src, dst client.Client, opts client.ExportOptions) error {
 	var buf bytes.Buffer
 	if err := src.ExportData(ctx, &buf, opts); err != nil {
 		return fmt.Errorf("could not export the current database: %w", err)
 	}
-	if err := dst.ImportData(ctx, &buf, true); err != nil {
+	if err := dst.ImportData(ctx, &buf); err != nil {
 		return fmt.Errorf("could not import into the target database: %w", err)
 	}
 	return nil

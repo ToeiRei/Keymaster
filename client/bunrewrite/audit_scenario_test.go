@@ -73,12 +73,12 @@ func TestEveryImportIsAudited(t *testing.T) {
 		snapshot := km.Export()
 
 		other := km.Another()
-		other.Import(snapshot, Merge)
-		other.Import(snapshot, Full)
+		other.Import(snapshot)
+		other.Import(snapshot)
 
 		other.Audit().ShouldBe(
-			Entry("data.import").Exactly("mode", "merge", "publicKeys", 1, "accounts", 1, "rules", 1),
-			Entry("data.import").Exactly("mode", "full", "publicKeys", 1, "accounts", 1, "rules", 1),
+			Entry("data.import").Exactly("publicKeys", 1, "accounts", 1, "rules", 1),
+			Entry("data.import").Exactly("publicKeys", 1, "accounts", 1, "rules", 1),
 		)
 	})
 }

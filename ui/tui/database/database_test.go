@@ -26,7 +26,6 @@ import (
 type fake struct {
 	exported client.ExportOptions
 	imported string
-	full     bool
 	migrated []string
 	opts     client.ExportOptions
 }
@@ -38,9 +37,9 @@ func (f *fake) client() client.Client {
 			_, err := io.WriteString(w, `{"version":3}`)
 			return err
 		},
-		ImportData: func(_ context.Context, r io.Reader, full bool) error {
+		ImportData: func(_ context.Context, r io.Reader) error {
 			data, err := io.ReadAll(r)
-			f.imported, f.full = string(data), full
+			f.imported = string(data)
 			return err
 		},
 	}))
@@ -91,7 +90,7 @@ func TestBackupWritesCompressedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var f2 fake
-	if err := backup.Read(context.Background(), f2.client(), bytes.NewReader(data), false); err != nil || f2.imported != `{"version":3}` {
+	if err := backup.Read(context.Background(), f2.client(), bytes.NewReader(data)); err != nil || f2.imported != `{"version":3}` {
 		t.Fatalf("backup does not read back: %q %v", f2.imported, err)
 	}
 
@@ -102,7 +101,7 @@ func TestBackupWritesCompressedFile(t *testing.T) {
 	}
 }
 
-func TestRestoreFullAsksFirst(t *testing.T) {
+func TestRestoreAsksFirst(t *testing.T) {
 	f := &fake{}
 	path := filepath.Join(t.TempDir(), "b.json.zst")
 	var buf bytes.Buffer
@@ -116,20 +115,18 @@ func TestRestoreFullAsksFirst(t *testing.T) {
 	h.Press("right") // restore
 	h.Press("tab")
 	h.Type(path)
-	h.Press("tab")
-	h.Press("space") // full
 	if s := screen(h); strings.Contains(s, "Include the audit log") {
 		t.Fatalf("restore has no audit options:\n%s", s)
 	}
 	h.Press("ctrl+s")
 	if s := screen(h); !strings.Contains(s, "Wipe all keys, accounts, tags and rules") {
-		t.Fatalf("a full restore should ask:\n%s", s)
+		t.Fatalf("a restore should ask:\n%s", s)
 	}
 	h.Press("right")
 	h.Press("enter")
 	h.Settle()
-	if f.imported != `{"version":3}` || !f.full {
-		t.Fatalf("imported %q full %v", f.imported, f.full)
+	if f.imported != `{"version":3}` {
+		t.Fatalf("imported %q", f.imported)
 	}
 }
 

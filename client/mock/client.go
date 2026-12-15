@@ -73,7 +73,7 @@ type ClientOverwrites struct {
 	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error
 	CreateAccountTransfer func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error
 	ExportData            func(ctx context.Context, w io.Writer, opts client.ExportOptions) error
-	ImportData            func(ctx context.Context, r io.Reader, full bool) error
+	ImportData            func(ctx context.Context, r io.Reader) error
 	MaintainDatabase      func(ctx context.Context) error
 }
 
@@ -647,17 +647,17 @@ func (m *Client) ExportData(ctx context.Context, w io.Writer, opts client.Export
 	panic("Client.ExportData not implemented")
 }
 
-func (m *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
+func (m *Client) ImportData(ctx context.Context, r io.Reader) error {
 	if m.Pre != nil {
-		err := m.Pre("ImportData", map[string]any{"ctx": ctx, "r": r, "full": full})
+		err := m.Pre("ImportData", map[string]any{"ctx": ctx, "r": r})
 		if err != nil {
 			return err
 		}
 	}
 	if m.Overwrites.ImportData != nil {
-		return m.Overwrites.ImportData(ctx, r, full)
+		return m.Overwrites.ImportData(ctx, r)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.ImportData(ctx, r, full)
+		return m.BaseClient.ImportData(ctx, r)
 	}
 	panic("Client.ImportData not implemented")
 }

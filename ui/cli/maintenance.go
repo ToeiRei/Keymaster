@@ -163,16 +163,13 @@ is appended to a given name if missing.`,
 // restoreCmd represents the 'restore' command.
 var restoreCmd = &cobra.Command{
 	Use:   "restore <backup-file.zst>",
-	Short: "Restore the database from a compressed JSON backup",
+	Short: "Replace the database with a compressed JSON backup",
 	Long: `Restores the database from a backup written by 'keymaster backup' (restore).
 
-By default only data that does not exist yet is added (keys by algorithm and
-data, accounts by user and host); existing data and the audit log are kept. With
---full all existing keys, accounts, tags and rules are wiped first, and the audit log
+All existing keys, accounts, tags and rules are wiped first, and the audit log
 is replaced if the backup includes one. This cannot be undone.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		full, _ := cmd.Flags().GetBool("full")
 		yes, _ := cmd.Flags().GetBool("yes")
 		out := cmd.OutOrStdout()
 
@@ -182,7 +179,7 @@ is replaced if the backup includes one. This cannot be undone.`,
 		}
 		defer func() { _ = f.Close() }()
 
-		if full && !yes {
+		if !yes {
 			_, _ = fmt.Fprint(out, "This wipes all existing keys, accounts, tags and rules. Continue? (yes/no): ")
 			if !strings.EqualFold(newTerminalRequester(cmd.Context(), cmd.InOrStdin(), out).readLine(), "yes") {
 				_, _ = fmt.Fprintln(out, "Restore cancelled.")
@@ -191,7 +188,7 @@ is replaced if the backup includes one. This cannot be undone.`,
 		}
 
 		return withClient(cmd, func(c client.Client) error {
-			if err := backup.Read(cmd.Context(), c, f, full); err != nil {
+			if err := backup.Read(cmd.Context(), c, f); err != nil {
 				return fmt.Errorf("restore failed: %w", err)
 			}
 			_, _ = fmt.Fprintln(out, "Restore completed.")
@@ -206,7 +203,7 @@ var migrateCmd = &cobra.Command{
 	Short: "Copy the current database into a new one",
 	Long: `Migrates the database (migrate): exports everything from the configured database and restores it into the target
 database given by --type and --dsn. The target's schema is created as needed and
-its keys, accounts, tags and rules are replaced (as with 'restore --full'). The audit
+its keys, accounts, tags and rules are replaced (as with 'restore'). The audit
 log is copied too, trimmed with --audit-days and --audit-max; --audit=false
 leaves it out. Afterwards, point your configuration at the new database.`,
 	Args: cobra.NoArgs,
@@ -248,8 +245,7 @@ func registerMaintenanceCommands() {
 		rotateKeyCmd.Flags().Bool("all", false, "Rotate the key of every active account")
 		rotateKeyCmd.Flags().String("type", "", "Type of the new key: ed25519, ecdsa-p384 or mldsa44-ed25519 (default: same as the old key)")
 	}
-	if restoreCmd.Flags().Lookup("full") == nil {
-		restoreCmd.Flags().Bool("full", false, "Perform a full, destructive restore (wipes all existing data first)")
+	if restoreCmd.Flags().Lookup("yes") == nil {
 		restoreCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
 	}
 	if migrateCmd.Flags().Lookup("type") == nil {

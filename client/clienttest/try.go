@@ -179,9 +179,9 @@ func (a Attempt) TransferInto(account AccountSpec, ttl time.Duration, w io.Write
 	return a.km.transfer(account, ttl, w)
 }
 
-func (a Attempt) Import(s Snapshot, mode ImportMode) *Result {
+func (a Attempt) Import(s Snapshot) *Result {
 	a.km.t.Helper()
-	return a.km.result(fmt.Sprintf("%s import", mode), a.km.importData(s, mode))
+	return a.km.result("import", a.km.importData(s))
 }
 
 func (a Attempt) Export(opts ...ExportOption) (Snapshot, *Result) {
