@@ -139,13 +139,13 @@ func TestHardening_OwnLineIsFoundInEveryProfile(t *testing.T) {
 		if remaining, removed := c.withoutManagedBlock(content, publicKey); !removed || remaining != user+"\n" {
 			t.Errorf("%s: decommission left %q (removed %v)", profile, remaining, removed)
 		}
-		// a plain system line could be a user's key, so the review shows it
-		wantSkipped := 0
+		// a plain system line could be a user's key, so the review offers it
+		wantRecords := 1
 		if profile == profilePlain {
-			wantSkipped = 1
+			wantRecords = 2
 		}
 		records, skipped := parseExistingKeys(content)
-		if len(records) != 1 || records[0].Comment != "alice" || len(skipped) != wantSkipped {
+		if len(records) != wantRecords || records[len(records)-1].Comment != "alice" || len(skipped) != 0 {
 			t.Errorf("%s: onboarding would import %+v, skip %q", profile, records, skipped)
 		}
 	}

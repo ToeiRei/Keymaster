@@ -146,16 +146,14 @@ func parseExistingKeys(content string) (records []connector.DeployRecord, skippe
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, sshInternalKeyOptions) {
 			continue
 		}
+		pub, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(trimmed))
 		// Keymaster's own lines, whatever hardening they carry. One without
 		// options commented just "do not remove" may as well be a user's key,
-		// so it is listed as not carried over instead of vanishing unseen.
-		if isOwnLine(trimmed) {
-			if _, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(trimmed)); err == nil && len(options) == 0 && comment == sshInternalKeyComment {
-				skipped = append(skipped, trimmed)
-			}
+		// so it is offered like any other: the review decides.
+		ambiguous := err == nil && len(options) == 0 && comment == sshInternalKeyComment
+		if isOwnLine(trimmed) && !ambiguous {
 			continue
 		}
-		pub, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(trimmed))
 		if err != nil || len(options) > 0 {
 			skipped = append(skipped, trimmed)
 			continue

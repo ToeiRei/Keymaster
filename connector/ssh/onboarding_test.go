@@ -74,12 +74,12 @@ func TestIsOwnLine(t *testing.T) {
 		t.Errorf("a user's key with a lookalike comment was dropped: %+v", records)
 	}
 	// a plain line commented just "do not remove" is Keymaster's or a user's:
-	// it is not carried over, but the review shows it
+	// it is offered for import like any key, and the review decides
 	plain := testAuthorizedKeyLine(t, sshInternalKeyComment)
 	restricted := sshInternalKeyOptions + " " + testAuthorizedKeyLine(t, sshInternalKeyComment)
 	records, skipped := parseExistingKeys(plain + "\n" + restricted + "\n")
-	if len(records) != 0 || len(skipped) != 1 || skipped[0] != plain {
-		t.Errorf("records %+v, skipped %q; want only the plain line shown as skipped", records, skipped)
+	if len(records) != 1 || records[0].Comment != sshInternalKeyComment || len(skipped) != 0 {
+		t.Errorf("records %+v, skipped %q; want only the plain line offered", records, skipped)
 	}
 }
 
