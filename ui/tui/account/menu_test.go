@@ -96,3 +96,30 @@ func TestDecommissionManyOffersDeleteAnywayForFailed(t *testing.T) {
 		t.Fatalf("calls %v", got)
 	}
 }
+
+// Changing tags adds and removes them on every checked account in one go and
+// writes only the accounts whose tags change.
+func TestMenuChangesTagsOfCheckedAccounts(t *testing.T) {
+	f := threeAccounts()
+	f.accounts[0].Tags = []string{"old"}
+	f.accounts[1].Tags = []string{"env:prod"}
+	h := start(t, f)
+	h.Press("ctrl+a")
+	h.Press("m")
+	entry := regexp.MustCompile(`(\d)\D{0,3}Change tags`).FindStringSubmatch(screen(h))
+	if entry == nil {
+		t.Fatalf("no numbered tag change in the menu:\n%s", screen(h))
+	}
+	h.Press(entry[1])
+	await(h, "Remove tags")
+	h.Type("env:prod")
+	h.Press("enter")
+	h.Press("enter") // empty: on to remove
+	h.Type("old")
+	h.Press("enter")
+	h.Press("ctrl+s")
+	h.Settle()
+	if got := f.calls(); !slices.Equal(got, []string{"tags env:prod", "tags env:prod"}) {
+		t.Fatalf("calls %v", got)
+	}
+}

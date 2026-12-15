@@ -40,3 +40,25 @@ func TestDeployWithoutAccountsSaysSo(t *testing.T) {
 		t.Fatalf("no message:\n%s", s)
 	}
 }
+
+func TestMenuAddsTagToCheckedKeys(t *testing.T) {
+	f := &fake{
+		accounts: someAccounts(),
+		keys: []client.PublicKey{
+			{Id: 1, Algorithm: "ssh-ed25519", Comment: "a@host"},
+			{Id: 2, Algorithm: "ssh-ed25519", Comment: "b@host", Tags: []string{"ci"}},
+		},
+	}
+	h := startList(t, f)
+	h.Press("ctrl+a")
+	h.Press("m")
+	h.Press("3") // deploy, verify, change tags
+	h.Await(func() bool { return strings.Contains(screen(h), "Add tags") })
+	h.Type("team:ops")
+	h.Press("enter")
+	h.Press("ctrl+s")
+	h.Settle()
+	if !slices.Equal(f.log, []string{"tags 1 team:ops", "tags 2 ci,team:ops"}) {
+		t.Fatalf("calls %v", f.log)
+	}
+}
