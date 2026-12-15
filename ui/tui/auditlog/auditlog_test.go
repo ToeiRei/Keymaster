@@ -139,6 +139,12 @@ func startList(t *testing.T, f *fakeLog) (*kittest.Harness, *crud.List[record, c
 	return h, l
 }
 
+// await settles until the list holds n records; loading many outlasts [kittest.Quiet].
+func await(h *kittest.Harness, l *crud.List[record, client.AuditLogId], n int) {
+	h.T.Helper()
+	h.Await(func() bool { return len(l.Records()) == n })
+}
+
 // checkIDs fails unless the records are the ids from down to to, each once.
 func checkIDs(t *testing.T, rs []record, from, to int) {
 	t.Helper()
@@ -156,7 +162,7 @@ func TestLoadOlderUntilComplete(t *testing.T) {
 	f := &fakeLog{n: window + 1}
 	h, l := startList(t, f)
 	h.Press("o")
-	h.Settle()
+	await(h, l, window+1)
 	windows, lists := f.asked()
 	if !slices.Equal(windows, []string{"0+500", "2+500"}) || lists != 1 {
 		t.Fatalf("windows %v, lists %d", windows, lists)
@@ -175,14 +181,14 @@ func TestLoadOlderIgnoresEntriesAddedMeanwhile(t *testing.T) {
 	checkIDs(t, l.Records(), 600, 101)
 	f.add(50)
 	h.Press("o")
-	h.Settle()
+	await(h, l, 600)
 	checkIDs(t, l.Records(), 600, 1)
 	if windows, lists := f.asked(); !slices.Equal(windows, []string{"0+500", "101+500"}) || lists != 1 {
 		t.Fatalf("windows %v, lists %d", windows, lists)
 	}
 	// reload loads fresh, down to the oldest entry loaded so far
 	h.Press("r")
-	h.Settle()
+	await(h, l, 650)
 	checkIDs(t, l.Records(), 650, 1)
 	if windows, lists := f.asked(); !slices.Equal(windows[2:], []string{"0+500", "151+500"}) || lists != 2 {
 		t.Fatalf("reload: windows %v, lists %d", windows, lists)
@@ -206,10 +212,10 @@ func TestReloadReachesPastManyNewEntries(t *testing.T) {
 	h, l := startList(t, f)
 	f.add(600)
 	h.Press("o")
-	h.Settle()
+	await(h, l, 600)
 	checkIDs(t, l.Records(), 600, 1)
 	h.Press("r")
-	h.Settle()
+	await(h, l, 1200)
 	checkIDs(t, l.Records(), 1200, 1)
 	if windows, _ := f.asked(); !slices.Equal(windows, []string{"0+500", "101+500", "0+500", "701+500", "201+500"}) {
 		t.Fatalf("windows %v", windows)
