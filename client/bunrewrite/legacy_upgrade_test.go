@@ -152,6 +152,37 @@ func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 	}
 }
 
+// TestLegacyUpgrade_AUserOnAnotherPort checks that the legacy key on user and
+// host is gone after the upgrade, and the new one on user, host and port holds.
+func TestLegacyUpgrade_AUserOnAnotherPort(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "keymaster.db")
+	legacyPrivateKey := seedLegacyDatabase(t, path, true)
+
+	cfg := config.Config{
+		Database: config.ConfigDatabase{Type: "sqlite", Dsn: path},
+		Language: "en",
+	}
+	c, err := NewBunClient(cfg, "test.keymaster.legacy_upgrade")
+	if err != nil {
+		t.Fatalf("NewBunClient: %v", err)
+	}
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
+
+	secret := map[string]string{"private_key": legacyPrivateKey}
+	if _, err := c.CreateAccount(ctx, "root", "example.com", 2222, "", "ssh", secret); err != nil {
+		t.Fatalf("root@example.com:2222 next to the legacy account: %v", err)
+	}
+	_, err = c.CreateAccount(ctx, "root", "example.com", 22, "", "ssh", secret)
+	if le, ok := errors.AsType[*i18n.LocalizedError](err); !ok || le.MessageID() != "errors.client.account_exists" {
+		t.Fatalf("a second root@example.com:22: want account_exists, got %v", err)
+	}
+}
+
 // TestLegacyUpgrade_WithoutSystemKeyStaysReadable covers #173: an account
 // without a secret is listed; only what needs the secret fails, saying why.
 func TestLegacyUpgrade_WithoutSystemKeyStaysReadable(t *testing.T) {
