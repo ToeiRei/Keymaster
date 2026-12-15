@@ -160,6 +160,18 @@ func TestAnAccountIsOnboardedOnce(t *testing.T) {
 	})
 }
 
+func TestTheSameUserIsOnboardedOnAnotherPort(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		web := Account("web")
+		forge := Account("forge").Host("web.example").Port(2222)
+		km.Given(web)
+
+		km.Onboard(km.Inspect(forge))
+
+		km.Accounts().ShouldBe(web, forge)
+	})
+}
+
 func TestACancelledOnboardingChangesNothing(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		alice, web := Key("alice"), Account("web")

@@ -124,12 +124,13 @@ func (c *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 		Model((*db.AccountModel)(nil)).
 		Where("username = ?", username).
 		Where("host = ?", host).
+		Where("port = ?", port).
 		Exists(ctx)
 	if err != nil {
 		return client.HostInspection{}, err
 	}
 	if exists {
-		return client.HostInspection{}, i18n.NewError("errors.client.account_exists", username, host)
+		return client.HostInspection{}, i18n.NewError("errors.client.account_exists", client.Address(username, host, port))
 	}
 
 	known, err := c.knownTargetCaches(ctx, con, connectorKey, host, port)
@@ -363,7 +364,9 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	// leaves the host managed but unknown to the database; cancelling must not
 	// cause one.
 	err = c.runInTx(context.WithoutCancel(ctx), func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewInsert().Model(&accountModel).Exec(ctx); err != nil {
+		if _, err := tx.NewInsert().Model(&accountModel).Exec(ctx); db.IsUniqueViolation(err) {
+			return i18n.NewError("errors.client.account_exists", client.Address(accountModel.Username, accountModel.Host, accountModel.Port))
+		} else if err != nil {
 			return err
 		}
 		if len(tags) > 0 {
