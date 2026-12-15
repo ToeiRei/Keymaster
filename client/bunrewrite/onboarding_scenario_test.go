@@ -172,6 +172,16 @@ func TestTheSameUserIsOnboardedOnAnotherPort(t *testing.T) {
 	})
 }
 
+func TestAHostIsNotInspectedOnPortZero(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		web := Account("web").Port(0)
+
+		km.Try().Inspect(web).ShouldFailWith("errors.client.port_invalid")
+
+		km.Target(web).ShouldNotHaveBeenContacted()
+	})
+}
+
 func TestACancelledOnboardingChangesNothing(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		alice, web := Key("alice"), Account("web")

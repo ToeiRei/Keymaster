@@ -212,6 +212,7 @@ errors.client.backup_schema_invalid: "backup migration metadata is missing or in
 errors.client.backup_database_schema: "database migrations do not match this Keymaster version; update Keymaster or complete the migrations before importing or exporting"
 errors.client.not_implemented: "%s is not implemented yet"
 errors.client.account_exists: "account %s already exists"
+errors.client.port_invalid: "port %d is not between 1 and 65535"
 errors.client.onboarding_not_found: "onboarding session expired or was cancelled"
 errors.client.tag_empty: "a tag must not be empty"
 errors.client.tag_too_long: "tag %q is longer than %d characters"

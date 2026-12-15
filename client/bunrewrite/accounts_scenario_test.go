@@ -67,6 +67,19 @@ func TestAUserHasOneAccountPerHostAndPort(t *testing.T) {
 	})
 }
 
+func TestAnAccountNeedsAPortAnSSHServerCanListenOn(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		web := Account("web")
+		km.Given(web)
+
+		km.Try().Create(Account("zero").Port(0)).ShouldFailWith("errors.client.port_invalid")
+		km.Try().Create(Account("high").Port(65536)).ShouldFailWith("errors.client.port_invalid")
+		km.Try().Update(web.Port(0)).ShouldFailWith("errors.client.port_invalid")
+		km.Accounts().ShouldBe(web)
+		km.Audit().ShouldBeEmpty()
+	})
+}
+
 func TestAccountsAreListedByAddressThenHostname(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		ten, nine := Account("ten").Host("10.0.0.10"), Account("nine").Host("10.0.0.9")
