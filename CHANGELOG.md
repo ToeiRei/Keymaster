@@ -91,8 +91,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   and restore require the live database's migrations to match, and restore
   rejects backups whose schema this version does not know.
 - **Restore always replaces** the keys, accounts, tags and rules with the
-  backup, after confirmation (`--yes` skips it). Adding only what is missing
-  is gone, and so is `restore --full`: drop the flag from scripts.
+  backup, after confirmation (`--yes` skips it; without it, a declined or
+  unanswered question fails the command). Adding only what is missing is
+  gone, and so is `restore --full`: drop the flag from scripts. A backup
+  whose tags or rules name keys or accounts it does not contain is refused
+  and changes nothing.
 - **New TUI:** `keymaster` opens a redesigned interface: a menu beside the
   current page, a dashboard with recent activity, searchable and filterable
   lists, forms that ask before discarding changes, mouse support, and

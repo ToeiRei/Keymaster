@@ -6,6 +6,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,6 +21,7 @@ import (
 type cliRunner struct {
 	t   *testing.T
 	dsn string
+	in  io.Reader
 }
 
 func newCLIRunner(t *testing.T) cliRunner {
@@ -30,7 +32,7 @@ func newCLIRunner(t *testing.T) cliRunner {
 		viper.Reset()
 		cfgFile = ""
 	})
-	return cliRunner{t, filepath.Join(tmp, "keymaster.db")}
+	return cliRunner{t, filepath.Join(tmp, "keymaster.db"), nil}
 }
 
 // run executes args and returns stdout and stderr together.
@@ -60,6 +62,7 @@ func (r cliRunner) run(args ...string) (string, error) {
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)
+	root.SetIn(r.in)
 	root.SetArgs(append(args, "--database.type", "sqlite", "--database.dsn", r.dsn))
 	err := root.Execute()
 	return out.String(), err

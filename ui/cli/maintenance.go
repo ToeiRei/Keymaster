@@ -180,10 +180,10 @@ is replaced if the backup includes one. This cannot be undone.`,
 		defer func() { _ = f.Close() }()
 
 		if !yes {
-			_, _ = fmt.Fprint(out, "This wipes all existing keys, accounts, tags and rules. Continue? (yes/no): ")
+			_, _ = fmt.Fprint(out, "This wipes all existing keys, accounts, tags and rules, and the audit log if the backup has one. Continue? (yes/no): ")
 			if !strings.EqualFold(newTerminalRequester(cmd.Context(), cmd.InOrStdin(), out).readLine(), "yes") {
-				_, _ = fmt.Fprintln(out, "Restore cancelled.")
-				return nil
+				// an error, so scripts without --yes do not pass as restored
+				return errors.New("restore cancelled")
 			}
 		}
 

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +61,29 @@ func TestBackupRoundTripCompressed(t *testing.T) {
 	if imported != `{"version":1}` {
 		t.Fatalf("imported=%q", imported)
 	}
+}
+
+func TestRestoreAsksAndACancelFails(t *testing.T) {
+	r := newCLIRunner(t)
+	r.ok(args("account create --username root --hostname web1 --connector mock --secret succeed=true"), "ID: 1")
+	file := filepath.Join(t.TempDir(), "b.zst")
+	r.ok([]string{"backup", file}, "Backup written")
+	r.ok(args("account create --username root --hostname web2 --connector mock --secret succeed=true"), "ID: 2")
+
+	r.in = strings.NewReader("no\n")
+	if out, err := r.run("restore", file); err == nil || !strings.Contains(out, "audit log") {
+		t.Fatalf("a cancelled restore should ask and fail: %v\n%s", err, out)
+	}
+	r.ok(args("account list"), "web2")
+
+	r.in = strings.NewReader("yes\n")
+	r.ok([]string{"restore", file}, "Restore completed.")
+	if out := r.ok(args("account list"), "web1"); strings.Contains(out, "web2") {
+		t.Fatalf("restore should replace the accounts:\n%s", out)
+	}
+
+	r.in = nil
+	r.ok([]string{"restore", file, "--yes"}, "Restore completed.")
 }
 
 func TestRotateAccountKey(t *testing.T) {

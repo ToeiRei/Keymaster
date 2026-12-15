@@ -122,6 +122,12 @@ func TestRestoreAsksFirst(t *testing.T) {
 	if s := screen(h); !strings.Contains(s, "Wipe all keys, accounts, tags and rules") {
 		t.Fatalf("a restore should ask:\n%s", s)
 	}
+	h.Press("esc") // cancel
+	h.Settle()
+	if f.imported != "" {
+		t.Fatalf("a cancelled restore imported %q", f.imported)
+	}
+	h.Press("ctrl+s")
 	h.Press("right")
 	h.Press("enter")
 	h.Settle()

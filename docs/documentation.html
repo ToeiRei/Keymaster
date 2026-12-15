@@ -419,7 +419,7 @@
           <div class="command-block">
             <code>keymaster restore ./keymaster-backup-*.json.zst</code>
           </div>
-          <p>By default, restore is non-destructive (it merges data). Use <code>--force</code> to overwrite.</p>
+          <p>Restore replaces all keys, accounts, tags and rules with the backup, and the audit log if the backup has one. It asks first; <code>--yes</code> skips the question. The TUI's <strong>Database</strong> page backs up, restores and migrates too.</p>
 
           <div class="warning-box">
             <strong>⚠️ Important:</strong> Backup files contain your system private key. Store them securely with proper encryption.
