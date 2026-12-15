@@ -21,7 +21,7 @@ table accounts
   column last_contact_at TIMESTAMP
   column last_failure_at TIMESTAMP
   column last_failure_category VARCHAR(64) not null default ''
-  index (constraint) unique=true (username, host)
+  index accounts_username_host_port unique=true (username, host, port)
 table audit_log
   column id INTEGER not null pk
   column timestamp TIMESTAMP not null default current_timestamp

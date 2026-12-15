@@ -6,13 +6,13 @@ table account_tags
   fk (account_id) -> accounts(id) on delete CASCADE
 table accounts
   column id INTEGER not null pk
-  column username TEXT not null
-  column host TEXT not null default ''
+  column username VARCHAR not null
+  column host VARCHAR not null default ''
   column port INTEGER not null default 22
   column serial INTEGER not null default 0
-  column is_active BOOLEAN not null default 1
-  column is_dirty BOOLEAN not null default 1
-  column connector TEXT not null default ''
+  column is_active BOOLEAN not null default true
+  column is_dirty BOOLEAN not null default true
+  column connector VARCHAR not null default ''
   column connector_secret TEXT not null default ''
   column connector_secret_rollback TEXT
   column connector_cache TEXT not null default ''
@@ -21,7 +21,7 @@ table accounts
   column last_contact_at TIMESTAMP
   column last_failure_at TIMESTAMP
   column last_failure_category VARCHAR(64) not null default ''
-  index (constraint) unique=true (username, host)
+  index accounts_username_host_port unique=true (username, host, port)
 table audit_log
   column id INTEGER not null pk
   column timestamp DATETIME not null default CURRENT_TIMESTAMP
