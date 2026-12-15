@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -524,17 +525,27 @@ func IsConnectionRefusedError(err error) bool {
 		strings.Contains(errStr, "no route to host")
 }
 
-// IsAuthenticationError checks if the error is due to authentication failure
+// IsAuthenticationError checks if the error, or one it wraps, is an
+// authentication failure; wrappers may be translated.
 func IsAuthenticationError(err error) bool {
 	if err == nil {
 		return false
 	}
 
 	errStr := err.Error()
-	return strings.Contains(errStr, "authentication failed") ||
+	if strings.Contains(errStr, "authentication failed") ||
 		strings.Contains(errStr, "permission denied") ||
 		strings.Contains(errStr, "public key") ||
-		strings.Contains(errStr, "unable to authenticate")
+		strings.Contains(errStr, "unable to authenticate") {
+		return true
+	}
+	switch wrapped := err.(type) {
+	case interface{ Unwrap() error }:
+		return IsAuthenticationError(wrapped.Unwrap())
+	case interface{ Unwrap() []error }:
+		return slices.ContainsFunc(wrapped.Unwrap(), IsAuthenticationError)
+	}
+	return false
 }
 
 // IsHostKeyError checks if the error is due to host key verification failure
