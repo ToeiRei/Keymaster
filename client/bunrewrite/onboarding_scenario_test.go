@@ -136,6 +136,18 @@ func TestOnboardingNamesKeysWithoutACommentAfterTheAccount(t *testing.T) {
 	})
 }
 
+func TestOnboardingNamesKeysAfterTheAccountWithItsPort(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		empty := Key("empty").Comment("")
+		forge := Account("forge").User("git").Host("forge.example").Port(2222)
+		km.Target(forge).Authorizes(empty)
+
+		km.Onboard(km.Inspect(forge), empty)
+
+		km.ShouldHave(empty.Comment("git@forge.example:2222"))
+	})
+}
+
 func TestAnInspectionIsUsedOnce(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		alice, web := Key("alice"), Account("web")

@@ -322,7 +322,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 		}
 		comment := strings.TrimSpace(record.Comment)
 		if comment == "" {
-			comment = entry.username + "@" + entry.host
+			comment = client.Address(entry.username, entry.host, entry.port)
 		}
 		given = append(given, givenKey{db.PublicKeyModel{Algorithm: record.Algorithm, Data: record.Data, Comment: comment}, true})
 		// Stand-in ids for the keys stored below: the database hands out
