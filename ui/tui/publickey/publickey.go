@@ -4,7 +4,7 @@
 
 // Package publickey is the public key list: create from an authorized_keys
 // line, edit with its tags, duplicate and delete, and an action menu to
-// deploy to or verify the accounts the keys reach.
+// deploy to or verify the accounts the keys reach and to change tags.
 package publickey
 
 import (
@@ -62,6 +62,21 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 		Menu(
 			crud.Many(i18n.Text("public_key.btn_deploy"), key.Binding{}, k.runOn(deploy.Deploy)),
 			crud.Many(i18n.Text("public_key.btn_verify"), key.Binding{}, k.runOn(deploy.Verify)),
+			tags.Change(cl, &k.meta, tags.Tagger[record, client.PublicKeyId]{
+				Id:   func(r record) client.PublicKeyId { return r.key.Id },
+				Tags: func(r record) []string { return r.key.Tags },
+				Current: func(ctx context.Context, cl client.Client) (map[client.PublicKeyId][]string, error) {
+					pks, err := cl.ListPublicKeys(ctx)
+					current := make(map[client.PublicKeyId][]string, len(pks))
+					for _, pk := range pks {
+						current[pk.Id] = pk.Tags
+					}
+					return current, err
+				},
+				Set: func(ctx context.Context, cl client.Client, id client.PublicKeyId, tags []string) error {
+					return cl.SetPublicKeyTags(ctx, id, tags)
+				},
+			}, crud.Reload),
 		).
 		ReloadAfterChange()
 }

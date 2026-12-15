@@ -4,7 +4,8 @@
 
 // Package account is the account list: onboarding a host, editing an
 // account with its connector secret and tags, and an action menu to
-// deploy, verify, rotate the system key, (de)activate and transfer;
+// deploy, verify, rotate the system key, (de)activate, transfer and change
+// tags;
 // deleting decommissions.
 package account
 
@@ -77,6 +78,21 @@ func New(cl client.Client, copy func(string) error) *crud.List[record, client.Ac
 			crud.One(i18n.Text("account.btn_transfer"), key.Binding{}, s.confirmTransfer),
 			crud.One(i18n.Text("account.btn_access"), key.Binding{}, s.showAccess),
 			crud.One(i18n.Text("account.btn_probe"), key.Binding{}, s.probe),
+			tags.Change(cl, &s.meta, tags.Tagger[record, client.AccountId]{
+				Id:   func(r record) client.AccountId { return r.account.Id },
+				Tags: func(r record) []string { return r.account.Tags },
+				Current: func(ctx context.Context, cl client.Client) (map[client.AccountId][]string, error) {
+					accounts, err := cl.ListAccounts(ctx)
+					current := make(map[client.AccountId][]string, len(accounts))
+					for _, a := range accounts {
+						current[a.Id] = a.Tags
+					}
+					return current, err
+				},
+				Set: func(ctx context.Context, cl client.Client, id client.AccountId, tags []string) error {
+					return cl.SetAccountTags(ctx, id, tags)
+				},
+			}, changed),
 		).
 		ReloadAfterChange()
 }
