@@ -1,0 +1,94 @@
+table account_tags
+  column account_id bigint not null
+  column tag character varying(64) not null
+  index CREATE UNIQUE INDEX account_tags_pkey ON public.account_tags USING btree (account_id, tag)
+  index CREATE INDEX idx_account_tags_tag ON public.account_tags USING btree (tag)
+  constraint account_tags_pkey PRIMARY KEY (account_id, tag)
+  constraint fk_account_tags_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+table accounts
+  column id integer not null identity d
+  column username text not null
+  column host text not null
+  column serial integer not null default 0
+  column is_active boolean not null default true
+  column is_dirty boolean not null default false
+  column port integer not null default 22
+  column connector text not null default ''::text
+  column connector_secret text not null default ''::text
+  column connector_secret_rollback text
+  column connector_cache text not null default ''::text
+  column description text not null default ''::text
+  column contact_failures integer not null default 0
+  column last_contact_at timestamp with time zone
+  column last_failure_at timestamp with time zone
+  column last_failure_category character varying(64) not null default ''::character varying
+  index CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
+  index CREATE UNIQUE INDEX accounts_username_hostname_key ON public.accounts USING btree (username, host)
+  constraint accounts_pkey PRIMARY KEY (id)
+  constraint accounts_username_hostname_key UNIQUE (username, host)
+table audit_log
+  column id integer not null identity d
+  column timestamp timestamp with time zone not null default CURRENT_TIMESTAMP
+  column username text not null
+  column action text not null
+  column details text
+  column hostname text
+  column client_impl text
+  column referrer text
+  index CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)
+  constraint audit_log_pkey PRIMARY KEY (id)
+table bun_migration_locks
+  column id bigint not null default nextval('bun_migration_locks_id_seq'::regclass)
+  column table_name character varying
+  index CREATE UNIQUE INDEX bun_migration_locks_pkey ON public.bun_migration_locks USING btree (id)
+  index CREATE UNIQUE INDEX bun_migration_locks_table_name_key ON public.bun_migration_locks USING btree (table_name)
+  constraint bun_migration_locks_pkey PRIMARY KEY (id)
+  constraint bun_migration_locks_table_name_key UNIQUE (table_name)
+table bun_migrations
+  column id bigint not null default nextval('bun_migrations_id_seq'::regclass)
+  column name character varying
+  column group_id bigint
+  column migrated_at timestamp with time zone not null default CURRENT_TIMESTAMP
+  index CREATE UNIQUE INDEX bun_migrations_pkey ON public.bun_migrations USING btree (id)
+  constraint bun_migrations_pkey PRIMARY KEY (id)
+table keymaster_lock
+  column id bigint not null
+  column owner character varying not null
+  column expires_at bigint not null
+  index CREATE UNIQUE INDEX keymaster_lock_pkey ON public.keymaster_lock USING btree (id)
+  constraint keymaster_lock_pkey PRIMARY KEY (id)
+table public_key_tags
+  column public_key_id bigint not null
+  column tag character varying(64) not null
+  index CREATE INDEX idx_public_key_tags_tag ON public.public_key_tags USING btree (tag)
+  index CREATE UNIQUE INDEX public_key_tags_pkey ON public.public_key_tags USING btree (public_key_id, tag)
+  constraint fk_public_key_tags_public_key FOREIGN KEY (public_key_id) REFERENCES public_keys(id) ON DELETE CASCADE
+  constraint public_key_tags_pkey PRIMARY KEY (public_key_id, tag)
+table public_keys
+  column id integer not null identity d
+  column algorithm text not null
+  column data text not null
+  column comment text not null
+  column expires_at timestamp with time zone
+  column description text not null default ''::text
+  index CREATE UNIQUE INDEX public_keys_pkey ON public.public_keys USING btree (id)
+  constraint public_keys_pkey PRIMARY KEY (id)
+table rules
+  column id bigint not null default nextval('rules_id_seq'::regclass)
+  column public_key_id bigint
+  column public_key_tag character varying(64) not null default ''::character varying
+  column account_id bigint
+  column account_tag character varying(64) not null default ''::character varying
+  column expires_at timestamp with time zone
+  index CREATE INDEX idx_rules_account_id ON public.rules USING btree (account_id)
+  index CREATE INDEX idx_rules_public_key_id ON public.rules USING btree (public_key_id)
+  index CREATE UNIQUE INDEX rules_pkey ON public.rules USING btree (id)
+  constraint fk_rules_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+  constraint fk_rules_public_key FOREIGN KEY (public_key_id) REFERENCES public_keys(id) ON DELETE CASCADE
+  constraint rules_pkey PRIMARY KEY (id)
+table tags
+  column name character varying(64) not null
+  column color character varying(16) not null default ''::character varying
+  column description text not null default ''::text
+  index CREATE UNIQUE INDEX tags_pkey ON public.tags USING btree (name)
+  constraint tags_pkey PRIMARY KEY (name)
