@@ -123,8 +123,11 @@ func hardeningFor(serverVersion string) (hardening, bool) {
 	case name == "Dropbear":
 		return hardening{profileSFTPServer, sftpServerPaths[2]}, true
 	case name == "TinySSH", name == "wolfSSH":
+		// Best effort, at the user's own risk: these servers do not tell
+		// enough to be sure, so only the host test can confirm the line.
 		return hardening{Profile: profilePlain}, true
 	}
+	// Unknown servers: nothing to suggest; the host test decides.
 	return hardening{}, false
 }
 

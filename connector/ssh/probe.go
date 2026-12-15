@@ -94,7 +94,8 @@ func planProbe(algs []string, authKeyType, serverVersion string, current hardeni
 }
 
 // restrictionCandidates are the lines a test tries, strongest first; only
-// plain on families that refuse options.
+// plain on families that refuse options. Non-standard servers are best
+// effort: what the test finds there is the user's call.
 func restrictionCandidates(serverVersion string) []hardening {
 	suggested, known := hardeningFor(serverVersion)
 	if known && suggested.profile() == profilePlain {
