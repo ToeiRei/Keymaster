@@ -594,6 +594,14 @@ func (c *Client) ListAccountHealth(ctx context.Context) ([]client.AccountHealth,
 	return health, nil
 }
 
+// checkPort refuses a port no SSH server can listen on.
+func checkPort(port int) error {
+	if port < 1 || port > 65535 {
+		return i18n.NewError("errors.client.port_invalid", port)
+	}
+	return nil
+}
+
 // serializeSecret turns the per-field values a UI collected into the JSON the
 // connector_secret column stores, using the connector that owns its shape.
 func serializeSecret(connectorKey string, values map[string]string) (string, error) {
@@ -609,6 +617,9 @@ func serializeSecret(connectorKey string, values map[string]string) (string, err
 }
 
 func (c *Client) CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
+	if err := checkPort(port); err != nil {
+		return client.Account{}, err
+	}
 	serializedSecret, err := serializeSecret(connectorKey, connectorSecret)
 	if err != nil {
 		return client.Account{}, err
@@ -841,6 +852,9 @@ func (c *Client) ListKeyAccounts(ctx context.Context, publicKeyId client.PublicK
 }
 
 func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error) {
+	if err := checkPort(port); err != nil {
+		return client.Account{}, err
+	}
 	serializedSecret, err := serializeSecret(connectorKey, connectorSecret)
 	if err != nil {
 		return client.Account{}, err

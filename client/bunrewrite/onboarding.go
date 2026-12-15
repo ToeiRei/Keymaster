@@ -114,6 +114,9 @@ func (c *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 	if credentials != nil {
 		defer credentials.Zero()
 	}
+	if err := checkPort(port); err != nil {
+		return client.HostInspection{}, err
+	}
 
 	con, err := connector.Resolve(connectorKey)
 	if err != nil {
