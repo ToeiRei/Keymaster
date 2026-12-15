@@ -153,6 +153,18 @@ func TestChangingARuleIsAudited(t *testing.T) {
 	})
 }
 
+func TestARuleUpdatedToItsOwnExpiryIsNotAudited(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		alice, bob, web := Key("alice"), Key("bob"), Account("web")
+		km.Given(alice, bob, web, Rule(alice, web).Until(In(Day)), Rule(bob, web))
+
+		km.Update(Rule(alice, web).Until(In(Day)), Rule(bob, web))
+
+		km.Rules().ShouldBe(Rule(alice, web).Until(In(Day)), Rule(bob, web))
+		km.Audit().ShouldBeEmpty()
+	})
+}
+
 func TestARuleByTagsIsAuditedWithItsTags(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		km.Create(Rule(KeysTagged("admins"), AccountsTagged("prod")), Rule(KeysTagged("ops"), AllAccounts), Rule(AllKeys, AccountsTagged("lab")))
