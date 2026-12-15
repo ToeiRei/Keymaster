@@ -55,6 +55,7 @@ type createData struct {
 }
 
 type updateData struct {
+	Key         string    `form:"key"` // read-only
 	Comment     string    `form:"comment"`
 	Description string    `form:"description"`
 	ExpiresAt   time.Time `form:"expires_at"`
@@ -63,7 +64,7 @@ type updateData struct {
 
 func toUpdate(r record) updateData {
 	k := r.key
-	return updateData{k.Comment, k.Description, k.ExpiresAt, k.Tags}
+	return updateData{authorizedKey{k.Algorithm, k.Data, ""}.String(), k.Comment, k.Description, k.ExpiresAt, k.Tags}
 }
 
 // duplicate starts a new key from r; the comment stays a field of its own.
@@ -82,9 +83,10 @@ func (k *store) createRows() []form.Part {
 }
 
 func (k *store) updateRows() []form.Part {
+	key := form.NewText("key", i18n.Text("public_key.form.key_label")).Disable(true)
 	comment := form.NewText("comment", i18n.Text("public_key.form.comment_label")).
 		Placeholder(i18n.Text("public_key.form.comment_placeholder"))
-	return append([]form.Part{comment}, k.sharedRows()...)
+	return append([]form.Part{key, comment}, k.sharedRows()...)
 }
 
 func (k *store) sharedRows() []form.Part {

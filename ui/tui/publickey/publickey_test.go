@@ -195,3 +195,18 @@ func TestEditHasNoAccountsField(t *testing.T) {
 		t.Fatalf("the form edits only the key and its tags:\n%s", s)
 	}
 }
+
+func TestEditShowsTheKeyDisabled(t *testing.T) {
+	f := keyToShow()
+	h := startList(t, f)
+	h.Press("e")
+	if s := screen(h); !strings.Contains(s, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5") || strings.Contains(s, "W591q a@host") {
+		t.Fatalf("form misses the key:\n%s", s)
+	}
+	h.Type(" laptop") // the comment has the focus, not the key
+	h.Press("ctrl+s")
+	h.Settle()
+	if k := f.keys[0]; k.Comment != "a@host laptop" || k.Data != "AAAAC3NzaC1lZDI1NTE5AAAAILtcZySCsNzKkaIaTtY7Fa/eiqE3jacs0Bs0lYnW591q" {
+		t.Fatalf("saved %+v", k)
+	}
+}
