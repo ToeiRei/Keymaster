@@ -134,13 +134,14 @@ func nullString(s string) sql.NullString {
 
 // --- Audit logging ---
 
-// auditTime renders an expiry for audit details, mapping the zero value (never
-// expires) to "never" instead of a noisy zero timestamp.
+// auditTime renders an expiry for audit details in UTC, mapping the zero value
+// (never expires) to "never" instead of a noisy zero timestamp. Postgres reads
+// times back in the session's zone, so without UTC the log would mix zones.
 func auditTime(t time.Time) string {
 	if t.IsZero() {
 		return "never"
 	}
-	return t.Format(time.RFC3339)
+	return t.UTC().Format(time.RFC3339)
 }
 
 // auditSecret redacts a connector secret for audit details.

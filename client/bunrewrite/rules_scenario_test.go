@@ -133,9 +133,6 @@ func TestAKeyGivenTwiceLastsAsLongAsItsLatestRule(t *testing.T) {
 
 func TestChangingARuleIsAudited(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
-		if km.Engine() == Postgres {
-			t.Skip("client bug: audit times read back from postgres keep the local zone, not UTC")
-		}
 		alice, web := Key("alice"), Account("web")
 		km.Given(alice, web)
 
