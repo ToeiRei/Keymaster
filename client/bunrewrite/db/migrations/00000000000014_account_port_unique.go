@@ -54,7 +54,7 @@ func accountPortUniqueUp(ctx context.Context, db *bun.DB) error {
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// writes first (see tagsAndRulesUp); the old key allows one port per
 		// user and host, so this collides with nothing
-		if _, err := tx.NewUpdate().Model((*portUniqueAccount)(nil)).Set("port = 22").Where("port <= 0").Exec(ctx); err != nil {
+		if _, err := tx.NewUpdate().Model((*portUniqueAccount)(nil)).Set("port = ?", 22).Where("port <= ?", 0).Exec(ctx); err != nil {
 			return err
 		}
 		switch tx.Dialect().Name() {
@@ -66,11 +66,11 @@ func accountPortUniqueUp(ctx context.Context, db *bun.DB) error {
 		case dialect.PG:
 			var old []string
 			if err := tx.NewSelect().Table("pg_constraint").Column("conname").
-				Where("conrelid = 'accounts'::regclass").Where("contype = 'u'").Scan(ctx, &old); err != nil {
+				Where("conrelid = ?::regclass", "accounts").Where("contype = ?", "u").Scan(ctx, &old); err != nil {
 				return err
 			}
 			for _, name := range old {
-				if _, err := tx.ExecContext(ctx, "ALTER TABLE accounts DROP CONSTRAINT ?", bun.Ident(name)); err != nil {
+				if _, err := tx.ExecContext(ctx, "ALTER TABLE ? DROP CONSTRAINT ?", bun.Ident("accounts"), bun.Ident(name)); err != nil {
 					return err
 				}
 			}
@@ -79,12 +79,12 @@ func accountPortUniqueUp(ctx context.Context, db *bun.DB) error {
 			// which the next one adds
 			var old []string
 			if err := tx.NewSelect().TableExpr("information_schema.statistics").ColumnExpr("DISTINCT index_name").
-				Where("table_schema = DATABASE()").Where("table_name = 'accounts'").
-				Where("non_unique = 0").Where("index_name <> 'PRIMARY'").Scan(ctx, &old); err != nil {
+				Where("table_schema = DATABASE()").Where("table_name = ?", "accounts").
+				Where("non_unique = ?", 0).Where("index_name <> ?", "PRIMARY").Scan(ctx, &old); err != nil {
 				return err
 			}
 			for _, name := range old {
-				if _, err := tx.ExecContext(ctx, "DROP INDEX ? ON accounts", bun.Ident(name)); err != nil {
+				if _, err := tx.ExecContext(ctx, "DROP INDEX ? ON ?", bun.Ident(name), bun.Ident("accounts")); err != nil {
 					return err
 				}
 			}
@@ -110,7 +110,7 @@ func accountPortUniqueDown(ctx context.Context, db *bun.DB) error {
 			return fmt.Errorf("%d user and host pairs have accounts on several ports; delete all but one of each first", n)
 		}
 		if tx.Dialect().Name() == dialect.MySQL {
-			_, err = tx.ExecContext(ctx, "DROP INDEX ? ON accounts", bun.Ident(accountUniqueNew))
+			_, err = tx.ExecContext(ctx, "DROP INDEX ? ON ?", bun.Ident(accountUniqueNew), bun.Ident("accounts"))
 		} else {
 			_, err = tx.NewDropIndex().Index(accountUniqueNew).Exec(ctx)
 		}
@@ -119,7 +119,8 @@ func accountPortUniqueDown(ctx context.Context, db *bun.DB) error {
 		}
 		if tx.Dialect().Name() == dialect.PG {
 			// a constraint, as before, so the migration finds it again
-			_, err = tx.ExecContext(ctx, "ALTER TABLE accounts ADD CONSTRAINT ? UNIQUE (username, host)", bun.Ident(accountUniqueOld))
+			_, err = tx.ExecContext(ctx, "ALTER TABLE ? ADD CONSTRAINT ? UNIQUE (?, ?)",
+				bun.Ident("accounts"), bun.Ident(accountUniqueOld), bun.Ident("username"), bun.Ident("host"))
 			return err
 		}
 		_, err = tx.NewCreateIndex().Model((*portUniqueAccount)(nil)).Unique().Index(accountUniqueOld).
@@ -141,20 +142,20 @@ func rebuildSQLiteAccounts(ctx context.Context, tx bun.Tx) error {
 		return fmt.Errorf("rebuilding accounts needs foreign keys off")
 	}
 	var seq []int
-	if err := tx.NewSelect().Table("sqlite_sequence").Column("seq").Where("name = 'accounts'").Scan(ctx, &seq); err != nil {
+	if err := tx.NewSelect().Table("sqlite_sequence").Column("seq").Where("name = ?", "accounts").Scan(ctx, &seq); err != nil {
 		return err
 	}
-	if _, err := tx.NewCreateTable().Model((*portUniqueAccount)(nil)).ModelTableExpr("accounts_new").Exec(ctx); err != nil {
+	if _, err := tx.NewCreateTable().Model((*portUniqueAccount)(nil)).ModelTableExpr("?", bun.Ident("accounts_new")).Exec(ctx); err != nil {
 		return err
 	}
-	rows := tx.NewSelect().Model((*portUniqueAccount)(nil)).ModelTableExpr("accounts AS port_unique_account")
-	if _, err := tx.ExecContext(ctx, "INSERT INTO accounts_new ?", rows); err != nil {
+	rows := tx.NewSelect().Model((*portUniqueAccount)(nil)).ModelTableExpr("? AS ?", bun.Ident("accounts"), bun.Ident("port_unique_account"))
+	if _, err := tx.ExecContext(ctx, "INSERT INTO ? ?", bun.Ident("accounts_new"), rows); err != nil {
 		return err
 	}
 	if _, err := tx.NewDropTable().Table("accounts").Exec(ctx); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "ALTER TABLE accounts_new RENAME TO accounts"); err != nil {
+	if _, err := tx.ExecContext(ctx, "ALTER TABLE ? RENAME TO ?", bun.Ident("accounts_new"), bun.Ident("accounts")); err != nil {
 		return err
 	}
 	if len(seq) == 0 {
@@ -162,7 +163,7 @@ func rebuildSQLiteAccounts(ctx context.Context, tx bun.Tx) error {
 	}
 	// the copy set the sequence to the highest id, or none for no rows;
 	// deleted ids above it stay used
-	res, err := tx.NewUpdate().Table("sqlite_sequence").Set("seq = MAX(seq, ?)", seq[0]).Where("name = 'accounts'").Exec(ctx)
+	res, err := tx.NewUpdate().Table("sqlite_sequence").Set("seq = MAX(seq, ?)", seq[0]).Where("name = ?", "accounts").Exec(ctx)
 	if err != nil {
 		return err
 	}
