@@ -14,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
+	"github.com/toeirei/keymaster/v2/ui/tui/tiles"
 )
 
 func styles() *theme.Styles { return theme.NewStyles(theme.Builtin()[0].Palette(true)) }
@@ -87,7 +88,7 @@ func TestBar(t *testing.T) {
 	for _, tc := range []struct{ n, total, width, filled int }{
 		{0, 10, 10, 0}, {10, 10, 10, 10}, {1, 100, 10, 1}, {5, 10, 4, 2}, {0, 0, 5, 0},
 	} {
-		got := ansi.Strip(bar(st, tc.n, tc.total, tc.width))
+		got := ansi.Strip(tiles.Bar(st, tc.n, tc.total, tc.width))
 		if strings.Count(got, "█") != tc.filled || ansi.StringWidth(got) != tc.width {
 			t.Errorf("bar(%d, %d, %d) = %q, want %d filled", tc.n, tc.total, tc.width, got, tc.filled)
 		}

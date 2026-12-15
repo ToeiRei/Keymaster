@@ -13,14 +13,8 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
+	"github.com/toeirei/keymaster/v2/ui/tui/tiles"
 )
-
-// tile is one box of the dashboard. lines gives its content for an inner
-// width, the short form when compact.
-type tile struct {
-	title string
-	lines func(w int, compact bool) []string
-}
 
 const (
 	// minActivity is the fewest log rows worth showing.
@@ -29,29 +23,16 @@ const (
 	maxReleases = 5
 	// barWidth caps the bars in the server tile.
 	barWidth = 12
-	sep      = " · "
 )
-
-// columnsFor is how many tiles fit side by side; four tiles split evenly.
-func columnsFor(w int) int {
-	switch {
-	case w >= 160:
-		return 4
-	case w >= 90:
-		return 2
-	}
-	return 1
-}
 
 // render lays out the tiles, most important first, framed if they fit and
 // compact otherwise; tiles at the end are dropped until the rest fits. Recent
 // activity gets the rows left. spin marks a reload in progress.
 func render(st *theme.Styles, d *Data, spin string, w, h int) string {
-	tiles := tilesFor(st, d)
-	cols := columnsFor(w)
-	for k := len(tiles); k >= 1; k-- {
+	ts := tilesFor(st, d)
+	for k := len(ts); k >= 1; k-- {
 		for _, framed := range []bool{true, false} {
-			block := arrange(st, tiles[:k], w, min(cols, k), framed)
+			block, _ := tiles.Arrange(st, ts[:k], w, tiles.Columns(w, k), framed)
 			if len(block) > h {
 				continue
 			}
@@ -68,117 +49,8 @@ func render(st *theme.Styles, d *Data, spin string, w, h int) string {
 	return ""
 }
 
-// arrange renders tiles in rows of cols, a shorter last row stretched;
-// compact tiles have no frame and a blank line between rows.
-func arrange(st *theme.Styles, tiles []tile, w, cols int, framed bool) []string {
-	const gap = 1
-	var out []string
-	for i := 0; i < len(tiles); i += cols {
-		row := tiles[i:min(i+cols, len(tiles))]
-		tw := (w - gap*(len(row)-1)) / len(row)
-		inner := tw
-		if framed {
-			inner = tw - 4
-		}
-		if inner < 1 {
-			return nil
-		}
-		contents := make([][]string, len(row))
-		height := 0
-		for j, t := range row {
-			contents[j] = t.lines(inner, !framed)
-			height = max(height, len(contents[j]))
-		}
-		boxes := make([]string, len(row))
-		for j, t := range row {
-			lines := contents[j]
-			for len(lines) < height {
-				lines = append(lines, "")
-			}
-			if framed {
-				boxes[j] = frame(st, t.title, lines, tw)
-			} else {
-				boxes[j] = block(st.SectionTitle.Render(t.title), lines, tw)
-			}
-		}
-		if !framed && i > 0 {
-			out = append(out, "")
-		}
-		joined := boxes[0]
-		for _, b := range boxes[1:] {
-			joined = lipgloss.JoinHorizontal(lipgloss.Top, joined, strings.Repeat(" ", gap), b)
-		}
-		out = append(out, strings.Split(joined, "\n")...)
-	}
-	return out
-}
-
-// fit cuts or pads line to exactly w cells.
-func fit(line string, w int) string {
-	line = ansi.Truncate(line, w, "…")
-	return line + strings.Repeat(" ", max(0, w-lipgloss.Width(line)))
-}
-
-// frame draws lines in a box of width w with the title in its top border.
-func frame(st *theme.Styles, title string, lines []string, w int) string {
-	border := lipgloss.NewStyle().Foreground(st.Palette.Border)
-	label := ansi.Truncate(title, max(0, w-6), "…")
-	top := border.Render("┌─ ") + st.SectionTitle.Render(label) + border.Render(" "+strings.Repeat("─", max(0, w-5-lipgloss.Width(label)))+"┐")
-	out := []string{top}
-	for _, l := range lines {
-		out = append(out, border.Render("│")+" "+fit(l, w-4)+" "+border.Render("│"))
-	}
-	out = append(out, border.Render("└"+strings.Repeat("─", max(0, w-2))+"┘"))
-	return strings.Join(out, "\n")
-}
-
-// block is a compact tile: its title line, then lines, w wide.
-func block(title string, lines []string, w int) string {
-	out := []string{fit(title, w)}
-	for _, l := range lines {
-		out = append(out, fit(l, w))
-	}
-	return strings.Join(out, "\n")
-}
-
-// pack joins parts with sep into as few lines of width w as it can.
-func pack(parts []string, w int) []string {
-	var lines []string
-	line := ""
-	for _, p := range parts {
-		switch {
-		case line == "":
-			line = p
-		case lipgloss.Width(line)+lipgloss.Width(sep)+lipgloss.Width(p) <= w:
-			line += sep + p
-		default:
-			lines = append(lines, line)
-			line = p
-		}
-	}
-	if line != "" {
-		lines = append(lines, line)
-	}
-	return lines
-}
-
-// bar draws n of total as width cells.
-func bar(st *theme.Styles, n, total, width int) string {
-	if width <= 0 {
-		return ""
-	}
-	filled := 0
-	if total > 0 {
-		filled = (n*width + total/2) / total
-		if n > 0 && filled == 0 {
-			filled = 1
-		}
-	}
-	return st.Value.Render(strings.Repeat("█", filled)) + st.Dim.Render(strings.Repeat("░", width-filled))
-}
-
-func tilesFor(st *theme.Styles, d *Data) []tile {
-	return []tile{
+func tilesFor(st *theme.Styles, d *Data) []tiles.Tile {
+	return []tiles.Tile{
 		{i18n.T("dashboard.tile_attention"), func(w int, compact bool) []string { return attentionLines(st, d, w, compact) }},
 		{i18n.T("dashboard.tile_deployment"), func(w int, compact bool) []string { return deploymentLines(st, d, w, compact) }},
 		{i18n.T("dashboard.tile_inventory"), func(w int, compact bool) []string { return inventoryLines(st, d, w, compact) }},
@@ -206,7 +78,7 @@ func attentionLines(st *theme.Styles, d *Data, w int, compact bool) []string {
 		for i, f := range d.Findings {
 			parts[i] = style(f.Code).Render(fmt.Sprint(f.N)) + " " + i18n.T("analytics.finding."+f.Code)
 		}
-		return pack(parts, w)
+		return tiles.Pack(parts, w)
 	}
 	return parts
 }
@@ -218,9 +90,9 @@ func deploymentLines(st *theme.Styles, d *Data, w int, compact bool) []string {
 		state = st.Warning.Render(i18n.T("dashboard.need_deploy", d.Outdated))
 	}
 	if compact {
-		return pack([]string{count, state}, w)
+		return tiles.Pack([]string{count, state}, w)
 	}
-	return []string{bar(st, d.UpToDate, d.Accounts, min(barWidth*2, w-lipgloss.Width(count)-1)) + " " + count, state}
+	return []string{tiles.Bar(st, d.UpToDate, d.Accounts, min(barWidth*2, w-lipgloss.Width(count)-1)) + " " + count, state}
 }
 
 func inventoryLines(st *theme.Styles, d *Data, w int, compact bool) []string {
@@ -235,7 +107,7 @@ func inventoryLines(st *theme.Styles, d *Data, w int, compact bool) []string {
 		lines = append(lines, st.Warning.Render(i18n.T("dashboard.weak_line", d.WeakKeys)))
 	}
 	if compact {
-		return pack(lines, w)
+		return tiles.Pack(lines, w)
 	}
 	return lines
 }
@@ -263,7 +135,7 @@ func serverLines(st *theme.Styles, d *Data, w int, compact bool) []string {
 		if unknown != "" {
 			parts = append(parts, unknown)
 		}
-		return pack(parts, w)
+		return tiles.Pack(parts, w)
 	}
 	shown := d.Releases[:min(maxReleases, len(d.Releases))]
 	labelW, countW, most := 0, 0, 0
@@ -276,7 +148,7 @@ func serverLines(st *theme.Styles, d *Data, w int, compact bool) []string {
 	barW := min(barWidth, w-labelW-countW-2)
 	var lines []string
 	for _, r := range shown {
-		lines = append(lines, fit(name(r), labelW)+" "+bar(st, r.Accounts, most, barW)+" "+fmt.Sprintf("%*d", countW, r.Accounts))
+		lines = append(lines, tiles.Fit(name(r), labelW)+" "+tiles.Bar(st, r.Accounts, most, barW)+" "+fmt.Sprintf("%*d", countW, r.Accounts))
 	}
 	if unknown != "" {
 		lines = append(lines, unknown)
@@ -315,7 +187,7 @@ func table(st *theme.Styles, logs []client.AuditLog, f auditdisplay.Formatter, w
 	line := func(r [3]string, style lipgloss.Style) string {
 		parts := make([]string, 3)
 		for i := range 3 {
-			parts[i] = fit(r[i], widths[i])
+			parts[i] = tiles.Fit(r[i], widths[i])
 		}
 		return style.Render(ansi.Truncate(strings.Join(parts, "  "), w, "…"))
 	}
