@@ -88,7 +88,7 @@ func tagsAndRulesUp(ctx context.Context, db *bun.DB) error {
 			}
 		}
 
-		_, err := tx.ExecContext(ctx, `ALTER TABLE public_keys DROP COLUMN is_global`)
+		_, err := tx.NewDropColumn().Table("public_keys").Column("is_global").Exec(ctx)
 		return err
 	})
 }
@@ -98,7 +98,8 @@ func tagsAndRulesUp(ctx context.Context, db *bun.DB) error {
 // (a global flag cannot expire).
 func tagsAndRulesDown(ctx context.Context, db *bun.DB) error {
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.ExecContext(ctx, `ALTER TABLE public_keys ADD COLUMN is_global BOOLEAN NOT NULL DEFAULT false`); err != nil {
+		if _, err := tx.NewAddColumn().Table("public_keys").
+			ColumnExpr("? BOOLEAN NOT NULL DEFAULT false", bun.Ident("is_global")).Exec(ctx); err != nil {
 			return err
 		}
 		global := tx.NewSelect().Table("rules").Column("public_key_id").
