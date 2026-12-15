@@ -37,8 +37,8 @@ func TestT_BasicAndFormatting(t *testing.T) {
 	}
 
 	// fmt-style formatting via non-map template args
-	got := i18n.T("dashboard.hosts_current_key", 7)
-	if got != "Current: 7" {
+	got := i18n.T("dashboard.need_deploy", 7)
+	if got != "7 need a deploy" {
 		t.Fatalf("unexpected formatted translation: %q", got)
 	}
 

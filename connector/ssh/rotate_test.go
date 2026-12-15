@@ -120,6 +120,7 @@ func TestRotateKey_KeyType(t *testing.T) {
 	old := map[string]*secret{
 		"ed25519":         generate("ed25519"),
 		"ecdsa-p384":      generate("ecdsa-p384"),
+		"ecdsa-p256":      generate("ecdsa-p256"),
 		"mldsa44-ed25519": generate("mldsa44-ed25519"),
 		"rsa":             {PrivateKey: string(rsaPEM), PublicKey: rsaPublic},
 	}
@@ -129,13 +130,15 @@ func TestRotateKey_KeyType(t *testing.T) {
 		{"ed25519", "", ssh.KeyAlgoED25519},
 		{"ecdsa-p384", "", ssh.KeyAlgoECDSA384},
 		{"mldsa44-ed25519", "", ssh.KeyAlgoMLDSA44Ed25519},
-		// a type that cannot be generated becomes the default
-		{"rsa", "", ssh.KeyAlgoED25519},
+		{"rsa", "", ssh.KeyAlgoRSA},
+		{"ecdsa-p256", "", ssh.KeyAlgoECDSA256},
 		// a choice wins over the old type
 		{"ed25519", "ecdsa-p384", ssh.KeyAlgoECDSA384},
 		{"ed25519", "mldsa44-ed25519", ssh.KeyAlgoMLDSA44Ed25519},
 		{"mldsa44-ed25519", "ed25519", ssh.KeyAlgoED25519},
 		{"rsa", "ecdsa-p384", ssh.KeyAlgoECDSA384},
+		{"ed25519", "rsa", ssh.KeyAlgoRSA},
+		{"ed25519", "ecdsa-p256", ssh.KeyAlgoECDSA256},
 	} {
 		t.Run(tc.old+" to "+tc.keyType, func(t *testing.T) {
 			data, _ := rotationFixture(t)
@@ -163,9 +166,9 @@ func TestRotateKey_KeyType(t *testing.T) {
 func TestRotateKey_UnknownKeyType(t *testing.T) {
 	data, _ := rotationFixture(t)
 	host := stubRotation(t, "# original\n", nil)
-	for _, keyType := range []string{"rsa", "ED25519", "ssh-ed25519", " "} {
+	for _, keyType := range []string{"dsa", "ED25519", "ssh-ed25519", " "} {
 		_, _, err := rotate(data, keyType)
-		if err == nil || !strings.Contains(err.Error(), "ed25519, ecdsa-p384, mldsa44-ed25519") {
+		if err == nil || !strings.Contains(err.Error(), "ed25519, ecdsa-p384, ecdsa-p256, rsa, mldsa44-ed25519") {
 			t.Fatalf("type %q: error = %v", keyType, err)
 		}
 	}
@@ -194,14 +197,15 @@ func TestRotateKey_LeavesAccountDirtyUntilDeployed(t *testing.T) {
 
 func TestWithoutManagedBlock_DropsRetiringKey(t *testing.T) {
 	c := &Connector{}
-	content := c.withRetiringKey(c.makeAuthorizedKeys(1, "ssh-ed25519 NEW", nil), "ssh-ed25519 NEW", "ssh-ed25519 OLD")
+	old := strings.TrimSpace(testAuthorizedKeyLine(t, ""))
+	content := c.withRetiringKey(c.makeAuthorizedKeys(1, hardening{}, "ssh-ed25519 NEW", nil), hardening{}, "ssh-ed25519 NEW", old)
 	content += "ssh-ed25519 USER bob\n"
 
 	remaining, removed := c.withoutManagedBlock(content, "ssh-ed25519 NEW")
 	if !removed {
 		t.Fatal("the system key must be removed")
 	}
-	if strings.Contains(remaining, "OLD") || !strings.Contains(remaining, "USER bob") {
+	if strings.Contains(remaining, old) || !strings.Contains(remaining, "USER bob") {
 		t.Fatalf("remaining = %q", remaining)
 	}
 }

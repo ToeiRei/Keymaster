@@ -42,6 +42,9 @@ type ClientOverwrites struct {
 	DeleteAccounts    func(ctx context.Context, ids ...client.AccountId) error
 	SetAccountActive  func(ctx context.Context, id client.AccountId, active bool) (client.Account, error)
 	IsAccountDirty    func(ctx context.Context, account client.Account) (bool, error)
+	AccountHostInfo   func(ctx context.Context, id client.AccountId) ([]client.HostInfo, error)
+	ListServers       func(ctx context.Context) ([]client.Server, error)
+	ListAccountHealth func(ctx context.Context) ([]client.AccountHealth, error)
 
 	// --- Tags & Rules ---
 	SetPublicKeyTags  func(ctx context.Context, id client.PublicKeyId, tags []string) error
@@ -62,7 +65,7 @@ type ClientOverwrites struct {
 	VerifyAccounts func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.VerifyProgressAccounts, accountIds ...client.AccountId) error
 
 	// --- Other ---
-	ListAuditLogs         func(ctx context.Context, offset int, limit int) ([]client.AuditLog, error)
+	ListAuditLogs         func(ctx context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error)
 	ListConnectorKeys     func(ctx context.Context) ([]string, error)
 	ConnectorSecretFields func(connectorKey string) ([]client.SecretField, error)
 	NewBootstrapKey       func(ctx context.Context, connectorKey string) (client.BootstrapKey, error)
@@ -71,6 +74,8 @@ type ClientOverwrites struct {
 	CancelOnboarding      func(id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error
+	ProbeOnboarding       func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error)
+	ProbeAccount          func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error)
 	CreateAccountTransfer func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error
 	ExportData            func(ctx context.Context, w io.Writer, opts client.ExportOptions) error
 	ImportData            func(ctx context.Context, r io.Reader) error
@@ -497,17 +502,17 @@ func (m *Client) VerifyAccounts(ctx context.Context, userRequester client.UserRe
 
 // --- Other ---
 
-func (m *Client) ListAuditLogs(ctx context.Context, offset int, limit int) ([]client.AuditLog, error) {
+func (m *Client) ListAuditLogs(ctx context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error) {
 	if m.Pre != nil {
-		err := m.Pre("ListAuditLogs", map[string]any{"ctx": ctx, "offset": offset, "limit": limit})
+		err := m.Pre("ListAuditLogs", map[string]any{"ctx": ctx, "after": after, "limit": limit})
 		if err != nil {
 			return nil, nil
 		}
 	}
 	if m.Overwrites.ListAuditLogs != nil {
-		return m.Overwrites.ListAuditLogs(ctx, offset, limit)
+		return m.Overwrites.ListAuditLogs(ctx, after, limit)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.ListAuditLogs(ctx, offset, limit)
+		return m.BaseClient.ListAuditLogs(ctx, after, limit)
 	}
 	panic("Client.ListAuditLogs not implemented")
 }
@@ -630,6 +635,34 @@ func (m *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 		return m.BaseClient.RotateAccountKey(ctx, userRequester, progress, id, keyType)
 	}
 	panic("Client.RotateAccountKey not implemented")
+}
+
+func (m *Client) ProbeOnboarding(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error) {
+	if m.Pre != nil {
+		if err := m.Pre("ProbeOnboarding", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "id": id}); err != nil {
+			return client.OnboardingProbe{}, err
+		}
+	}
+	if m.Overwrites.ProbeOnboarding != nil {
+		return m.Overwrites.ProbeOnboarding(ctx, userRequester, progress, id)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ProbeOnboarding(ctx, userRequester, progress, id)
+	}
+	panic("Client.ProbeOnboarding not implemented")
+}
+
+func (m *Client) ProbeAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
+	if m.Pre != nil {
+		if err := m.Pre("ProbeAccount", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "id": id}); err != nil {
+			return nil, err
+		}
+	}
+	if m.Overwrites.ProbeAccount != nil {
+		return m.Overwrites.ProbeAccount(ctx, userRequester, progress, id)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ProbeAccount(ctx, userRequester, progress, id)
+	}
+	panic("Client.ProbeAccount not implemented")
 }
 
 func (m *Client) ExportData(ctx context.Context, w io.Writer, opts client.ExportOptions) error {

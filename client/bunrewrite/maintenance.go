@@ -21,6 +21,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client/bunrewrite/db/migrations"
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect"
 )
@@ -171,6 +172,8 @@ func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, ac
 	if err != nil {
 		return err
 	}
+	// a refused key type is not a failed contact, so only success is recorded
+	c.recordContact(ctx, account.Id, nil)
 
 	// Both keys work on the target now. Cancelling must not keep the new
 	// secret from being stored, or the cleanup below from running.
@@ -196,6 +199,88 @@ func (c *Client) rotateAndStore(ctx context.Context, con connector.Connector, ac
 		return i18n.WrapError(err, "errors.client.rotate_cleanup_pending")
 	}
 	return nil
+}
+
+// ProbeAccount implements [client.Client].
+func (c *Client) ProbeAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
+	account, err := c.GetAccount(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	con, err := connector.Resolve(account.Connector)
+	if err != nil {
+		return nil, err
+	}
+	prober, ok := con.(connector.HostProber)
+	if !ok {
+		return nil, i18n.NewError("errors.client.probe_unsupported", account.Connector)
+	}
+
+	if err := c.writeAuditLog(ctx, c.bun, "account.probe.requested", client.AuditLogDetails{
+		{Key: "accountId", Value: strconv.Itoa(int(id))},
+	}); err != nil {
+		return nil, i18n.WrapError(err, "errors.client.audit_write_failed")
+	}
+
+	probeErr := c.probeAndStore(ctx, con, prober, account, userRequester, progress)
+
+	details := client.AuditLogDetails{
+		{Key: "accountId", Value: strconv.Itoa(int(id))},
+		{Key: "connection", Value: fmt.Sprintf("%s@%s:%d", account.Username, account.Host, account.Port)},
+		{Key: "connector", Value: account.Connector},
+	}
+	if probeErr != nil {
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "error"}, client.AuditLogDetail{Key: "error", Value: probeErr.Error()})
+	} else {
+		details = append(details, client.AuditLogDetail{Key: "result", Value: "success"})
+	}
+	if err := c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "account.probe", details); err != nil {
+		return nil, errors.Join(probeErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
+	}
+	if probeErr != nil {
+		return nil, probeErr
+	}
+	return c.AccountHostInfo(ctx, id)
+}
+
+// probeAndStore runs the connector's host test and stores the cache it
+// returns.
+func (c *Client) probeAndStore(ctx context.Context, con connector.Connector, prober connector.HostProber, account client.Account, userRequester client.UserRequester, progress chan<- client.ProgressAccount) error {
+	deployData, err := c.accountDeployData(ctx, con, account)
+	if err != nil {
+		return err
+	}
+	var cache connector.Cache
+	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
+		cache, err = prober.ProbeHost(ctx, deployData, accountConnectionData(account), userRequester, connectorProgress)
+	})
+	if err != nil {
+		return err
+	}
+	// a refused test is not a failed contact, so only success is recorded
+	c.recordContact(ctx, account.Id, nil)
+	// The target is back as it was; keep what the test found.
+	return c.storeConnectorState(context.WithoutCancel(ctx), account.Id, nil, cache)
+}
+
+// recordContact notes a contact with the account's host: success resets the
+// failure count, a failure (not a cancellation) adds one. Only advice, so a
+// failed write is dropped rather than failing an operation that worked.
+func (c *Client) recordContact(ctx context.Context, id client.AccountId, opErr error) {
+	ctx = context.WithoutCancel(ctx)
+	now := time.Now().UTC()
+	q := c.bun.NewUpdate().Model((*db.AccountModel)(nil)).Where("id = ?", id)
+	switch {
+	case opErr == nil:
+		q = q.Set("contact_failures = 0").Set("last_contact_at = ?", now)
+	case errors.Is(opErr, context.Canceled):
+		return
+	default:
+		q = q.Set("contact_failures = contact_failures + 1").
+			Set("last_failure_at = ?", now).
+			Set("last_failure_category = ?", errcat.Of(opErr))
+	}
+	_, _ = q.Exec(ctx)
 }
 
 // storeConnectorState writes the account's connector cache and, if given, its

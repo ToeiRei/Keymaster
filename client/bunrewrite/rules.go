@@ -162,6 +162,11 @@ func (c *Client) UpdateRule(ctx context.Context, id client.RuleId, expiresAt tim
 		if rule, err = getRule(ctx, tx, id); err != nil {
 			return err
 		}
+		// An unchanged expiry is no update and leaves no audit entry; zero
+		// times are equal, so never stays never.
+		if rule.ExpiresAt.Equal(expiresAt) {
+			return nil
+		}
 		if _, err := tx.NewUpdate().Model((*db.RuleModel)(nil)).Set("expires_at = ?", nullTime(expiresAt)).
 			Where("id = ?", int(id)).Exec(ctx); err != nil {
 			return err

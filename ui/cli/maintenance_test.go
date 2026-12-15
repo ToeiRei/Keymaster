@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/backup"
 	"github.com/toeirei/keymaster/v2/client/mock"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 func TestBackupFileName(t *testing.T) {
@@ -114,9 +116,36 @@ func TestRotateAccountKey(t *testing.T) {
 	}
 }
 
+// The host test asks through the terminal and prints what it found.
+func TestProbeAccount(t *testing.T) {
+	account := client.Account{Id: 7, Username: "root", Host: "router.lan"}
+	var asked string
+	c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
+		ProbeAccount: func(_ context.Context, requester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
+			if requester.RequestChoice(i18n.RawText("run?"), []fmt.Stringer{i18n.RawText("Run")}) != 0 {
+				return nil, errors.New("cancelled")
+			}
+			asked = fmt.Sprint(id)
+			progress <- client.ProgressAccount{Progress: 0.5, Status: i18n.RawText("testing ed25519 keys")}
+			return []client.HostInfo{{Label: i18n.RawText("Key types refused"), Value: i18n.RawText("mldsa44-ed25519")}}, nil
+		},
+	}))
+	var out bytes.Buffer
+	if err := probeAccount(context.Background(), c, strings.NewReader("1\n"), &out, account); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if asked != "7" || !strings.Contains(out.String(), "testing ed25519 keys") || !strings.Contains(out.String(), "Key types refused:  mldsa44-ed25519") {
+		t.Fatalf("asked %q, output:\n%s", asked, out.String())
+	}
+	out.Reset()
+	if err := probeAccount(context.Background(), c, strings.NewReader(""), &out, account); err == nil {
+		t.Fatalf("no answer must cancel the test:\n%s", out.String())
+	}
+}
+
 func TestMaintenanceCommands(t *testing.T) {
 	root := NewRootCmd()
-	for _, name := range []string{"rotate-key", "backup", "restore", "migrate", "db-maintain"} {
+	for _, name := range []string{"rotate-key", "probe", "backup", "restore", "migrate", "db-maintain"} {
 		c := findSubcommand(root, name)
 		if c == nil {
 			t.Errorf("%s should exist", name)

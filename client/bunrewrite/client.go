@@ -5,6 +5,7 @@
 package bunrewrite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -93,15 +94,19 @@ func (c *Client) inTx(tx bun.Tx) *Client {
 }
 
 // readInTx runs fn on a consistent snapshot of the database: one
-// transaction, repeatable read on the servers whose level is configurable. In
-// a transaction already, fn runs in that one.
+// transaction, repeatable read on the servers whose level is configurable, and
+// read-only on SQLite, so it does not wait for the write lock; fn must not
+// write, nothing enforces it. In a transaction already, fn runs in that one.
 func (c *Client) readInTx(ctx context.Context, fn func(ctx context.Context, c *Client) error) error {
 	if _, ok := c.bun.(bun.Tx); ok {
 		return fn(ctx, c)
 	}
 	var opts *sql.TxOptions
-	if name := c.bun.Dialect().Name(); name == dialect.PG || name == dialect.MySQL {
+	switch c.bun.Dialect().Name() {
+	case dialect.PG, dialect.MySQL:
 		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead}
+	case dialect.SQLite:
+		opts = &sql.TxOptions{ReadOnly: true}
 	}
 	return db.TxErr(c.lock, c.bun.RunInTx(ctx, opts, func(ctx context.Context, tx bun.Tx) error {
 		return fn(ctx, c.inTx(tx))
@@ -129,13 +134,14 @@ func nullString(s string) sql.NullString {
 
 // --- Audit logging ---
 
-// auditTime renders an expiry for audit details, mapping the zero value (never
-// expires) to "never" instead of a noisy zero timestamp.
+// auditTime renders an expiry for audit details in UTC, mapping the zero value
+// (never expires) to "never" instead of a noisy zero timestamp. Postgres reads
+// times back in the session's zone, so without UTC the log would mix zones.
 func auditTime(t time.Time) string {
 	if t.IsZero() {
 		return "never"
 	}
-	return t.Format(time.RFC3339)
+	return t.UTC().Format(time.RFC3339)
 }
 
 // auditSecret redacts a connector secret for audit details.
@@ -427,11 +433,8 @@ func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId
 
 // --- Account Management ---
 
-// modelToClientAccount converts a stored account. A secret that does not
-// parse, such as the empty one a legacy database without a system key
-// migrates to, leaves ConnectorSecret nil instead of failing: one such account
-// must not hide every other one from a listing. [Client.accountSecret] reports
-// the reason when the secret is actually needed.
+// modelToClientAccount converts a stored account; a secret that does not
+// parse leaves ConnectorSecret nil.
 func modelToClientAccount(accountModel db.AccountModel) (client.Account, error) {
 	conn, err := connector.Resolve(accountModel.Connector)
 	if err != nil {
@@ -453,7 +456,142 @@ func modelToClientAccount(accountModel db.AccountModel) (client.Account, error) 
 		Connector:       accountModel.Connector,
 		ConnectorSecret: secret,
 		IsActive:        accountModel.IsActive,
+		UnusualServer:   unusualServer(conn, accountModel.ConnectorCache),
 	}, nil
+}
+
+// hostDescriber returns the parsed cache if it describes targets; a broken
+// cache describes nothing.
+func hostDescriber(con connector.Connector, rawCache string) (connector.HostDescriber, bool) {
+	parsed, err := con.ParseCache(rawCache)
+	if err != nil {
+		return nil, false
+	}
+	describer, ok := parsed.(connector.HostDescriber)
+	return describer, ok
+}
+
+// unusualServer is [client.Account.UnusualServer] for a stored cache.
+func unusualServer(con connector.Connector, rawCache string) string {
+	if describer, ok := hostDescriber(con, rawCache); ok {
+		return describer.UnusualServer()
+	}
+	return ""
+}
+
+// AccountHostInfo implements [client.Client].
+func (c *Client) AccountHostInfo(ctx context.Context, id client.AccountId) ([]client.HostInfo, error) {
+	account, err := c.GetAccount(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	con, err := connector.Resolve(account.Connector)
+	if err != nil {
+		return nil, err
+	}
+	rawCache, err := c.accountConnectorCache(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	describer, ok := hostDescriber(con, rawCache)
+	if !ok {
+		return nil, nil
+	}
+	return describer.HostInfo(account.ConnectorSecret), nil
+}
+
+// ListServers implements [client.Client].
+func (c *Client) ListServers(ctx context.Context) ([]client.Server, error) {
+	var accounts []db.AccountModel
+	err := c.bun.NewSelect().
+		Model(&accounts).
+		Column("id", "connector", "connector_cache").
+		OrderExpr("id").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	type release struct{ name, version string }
+	groups := map[release]*client.Server{}
+	var order []release
+	for _, a := range accounts {
+		var r release
+		unusual := false
+		if con, err := connector.Resolve(a.Connector); err == nil {
+			if describer, ok := hostDescriber(con, a.ConnectorCache); ok {
+				r.name, r.version = describer.Server()
+				unusual = describer.UnusualServer() != ""
+			}
+		}
+		if r.name == "" {
+			r, unusual = release{}, false
+		}
+		g, ok := groups[r]
+		if !ok {
+			g = &client.Server{r.name, r.version, unusual, nil}
+			groups[r] = g
+			order = append(order, r)
+		}
+		g.Accounts = append(g.Accounts, client.AccountId(a.ID))
+	}
+	servers := make([]client.Server, len(order))
+	for i, r := range order {
+		servers[i] = *groups[r]
+	}
+	sort.SliceStable(servers, func(i, j int) bool {
+		a, b := servers[i], servers[j]
+		if (a.Name == "") != (b.Name == "") {
+			return b.Name == ""
+		}
+		return cmp.Or(
+			cmp.Compare(len(b.Accounts), len(a.Accounts)),
+			cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
+			cmp.Compare(a.Version, b.Version),
+		) < 0
+	})
+	return servers, nil
+}
+
+// ListAccountHealth implements [client.Client]. The last contact is the later
+// of the recorded one and the connector's last login, which older databases
+// only have.
+func (c *Client) ListAccountHealth(ctx context.Context) ([]client.AccountHealth, error) {
+	var accounts []db.AccountModel
+	if err := c.bun.NewSelect().Model(&accounts).OrderExpr("id").Scan(ctx); err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	health := make([]client.AccountHealth, len(accounts))
+	for i, a := range accounts {
+		h := client.AccountHealth{
+			Account:         client.AccountId(a.ID),
+			Failures:        a.ContactFailures,
+			LastContact:     a.LastContactAt.Time,
+			LastFailure:     a.LastFailureAt.Time,
+			FailureCategory: a.LastFailureCategory,
+		}
+		var found []client.Finding
+		if con, err := connector.Resolve(a.Connector); err == nil {
+			secret, err := con.ParseSecret(a.ConnectorSecret)
+			if err != nil {
+				secret = nil
+			}
+			if typed, ok := secret.(connector.KeyTyped); ok {
+				h.SystemKeyType = typed.KeyType()
+			}
+			if describer, ok := hostDescriber(con, a.ConnectorCache); ok {
+				h.Server, h.Version = describer.Server()
+				h.Unusual = h.Server != "" && describer.UnusualServer() != ""
+				if seen := describer.SeenAt(); seen.After(h.LastContact) {
+					h.LastContact = seen
+				}
+				found = describer.Findings(secret)
+			}
+		}
+		h.Findings = client.Findings(h, a.IsActive, a.ConnectorSecretRollback.Valid, found, now)
+		health[i] = h
+	}
+	return health, nil
 }
 
 // serializeSecret turns the per-field values a UI collected into the JSON the
@@ -490,7 +628,9 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 	err = c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().
 			Model(&accountModel).
-			Exec(ctx); err != nil {
+			Exec(ctx); db.IsUniqueViolation(err) {
+			return i18n.NewError("errors.client.account_exists", username, host)
+		} else if err != nil {
 			return err
 		}
 		return c.writeAuditLog(ctx, tx, "account.create", client.AuditLogDetails{
@@ -718,20 +858,20 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 
 	err = c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		// update account
-		_, err := tx.NewUpdate().
+		if _, err := tx.NewUpdate().
 			Model(&accountModel).
 			Column("username", "host", "port", "description", "connector", "connector_secret").
 			WherePK().
-			Exec(ctx)
-		if err != nil {
+			Exec(ctx); db.IsUniqueViolation(err) {
+			return i18n.NewError("errors.client.account_exists", username, host)
+		} else if err != nil {
 			return err
 		}
 
-		err = tx.NewSelect().
+		if err := tx.NewSelect().
 			Model(&accountModel).
 			WherePK().
-			Scan(ctx)
-		if err != nil {
+			Scan(ctx); err != nil {
 			return err
 		}
 
@@ -857,8 +997,7 @@ func (c *Client) accountConnectorCache(ctx context.Context, id client.AccountId)
 	return rawCache, err
 }
 
-// accountSecret returns the account's connector secret, or, when the account
-// carries none because the stored one does not parse, the connector's reason.
+// accountSecret returns the account's connector secret, or why it does not parse.
 func (c *Client) accountSecret(ctx context.Context, con connector.Connector, account client.Account) (connector.Secret, error) {
 	if account.ConnectorSecret != nil {
 		return account.ConnectorSecret, nil
@@ -1061,6 +1200,7 @@ func (c *Client) runAccount(ctx context.Context, account client.Account, selectO
 		for cp := range connectorProgress {
 			sendProgress(client.ProgressAccountWithError{ProgressAccount: cp})
 		}
+		c.recordContact(ctx, account.Id, err)
 		if err != nil {
 			fail(err)
 			return 0, err
@@ -1168,7 +1308,7 @@ func modelToClientAuditLog(auditLogModel db.AuditLogModel) client.AuditLog {
 	}
 }
 
-func (c *Client) ListAuditLogs(ctx context.Context, offset int, limit int) ([]client.AuditLog, error) {
+func (c *Client) ListAuditLogs(ctx context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error) {
 	var auditLogModels []*db.AuditLogModel
 	query := c.bun.NewSelect().
 		Model(&auditLogModels).
@@ -1176,8 +1316,8 @@ func (c *Client) ListAuditLogs(ctx context.Context, offset int, limit int) ([]cl
 		// tie at clock resolution, and SQLite stores them as text with
 		// trailing zeros trimmed, which does not sort chronologically.
 		OrderExpr("id DESC")
-	if offset > 0 {
-		query = query.Offset(int64(offset))
+	if after > 0 {
+		query = query.Where("id < ?", after)
 	}
 	if limit > 0 {
 		query = query.Limit(int64(limit))

@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,6 +72,18 @@ type Client interface {
 	// with its effective expiry and the rules it comes through.
 	ListAccountAccess(ctx context.Context, accountId AccountId) ([]Access, error)
 
+	// AccountHostInfo describes the target as of the last login, nil if
+	// unknown. Reads stored data only; not audited.
+	AccountHostInfo(ctx context.Context, id AccountId) ([]HostInfo, error)
+
+	// ListServers groups accounts by server software, most accounts first,
+	// unknown last. Reads stored data only; not audited.
+	ListServers(ctx context.Context) ([]Server, error)
+
+	// ListAccountHealth describes every account's host and what to look at,
+	// sorted by account id. Reads stored data only; not audited.
+	ListAccountHealth(ctx context.Context) ([]AccountHealth, error)
+
 	// SetAccountTags is SetPublicKeyTags for an account. Rules for its tags
 	// apply from then on, so the account may become dirty.
 	SetAccountTags(ctx context.Context, id AccountId, tags []string) error
@@ -119,6 +132,8 @@ type Client interface {
 
 	// --- Deploy & Verify ---
 
+	// DeployAccount writes the account's keys to its host. If Keymaster's
+	// login fails afterwards, the old file is restored and the account stays dirty.
 	DeployAccount(ctx context.Context, userRequester UserRequester, progress chan<- DeployProgressAccount, accountId AccountId) error
 
 	DeployAccounts(ctx context.Context, userRequester UserRequester, progress chan<- DeployProgressAccounts, accountIds ...AccountId) error
@@ -129,7 +144,9 @@ type Client interface {
 
 	// --- Other ---
 
-	ListAuditLogs(ctx context.Context, offset int, limit int) ([]AuditLog, error)
+	// ListAuditLogs returns up to limit entries (all for 0), newest first,
+	// starting below the entry after (at the newest for 0).
+	ListAuditLogs(ctx context.Context, after AuditLogId, limit int) ([]AuditLog, error)
 
 	ListConnectorKeys(ctx context.Context) ([]string, error)
 
@@ -150,6 +167,11 @@ type Client interface {
 	// connection) until OnboardAccount or CancelOnboarding, or for at most
 	// fifteen minutes. The caller owns progress and must close it.
 	InspectHost(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, connectorKey string, host string, port int, username string, credentials *BootstrapCredentials) (HostInspection, error)
+
+	// ProbeOnboarding is ProbeAccount for an open onboarding (needs CanProbe);
+	// OnboardAccount uses the result. Audits account.probe.requested and
+	// account.probe; the session stays open. The caller closes progress.
+	ProbeOnboarding(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id OnboardingId) (OnboardingProbe, error)
 
 	// OnboardAccount finishes an inspected onboarding: it imports the selected
 	// keys (indexes into HostInspection.Keys) as public keys, each given to the
@@ -181,6 +203,11 @@ type Client interface {
 	// the type of the new key; empty keeps the current type if possible. The
 	// caller owns progress and must close it.
 	RotateAccountKey(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, keyType string) error
+
+	// ProbeAccount tests the target with temporary keys after asking and stores
+	// the result (nothing on error). Audits account.probe.requested and
+	// account.probe; the caller closes progress.
+	ProbeAccount(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId) ([]HostInfo, error)
 
 	// CreateAccountTransfer installs a temporary access key, writes its private
 	// key to w, and deactivates the source account. The key expires on the
@@ -246,10 +273,117 @@ type Account struct {
 	IsActive        bool
 	// Tags are sorted.
 	Tags []string
+	// UnusualServer names non-standard server software ("dropbear_2025.89")
+	// seen at the last login; empty otherwise.
+	UnusualServer string
 }
 
 func (a Account) String() string {
 	return fmt.Sprintf("%s %s@%s:%d", a.Connector, a.Username, a.Host, a.Port)
+}
+
+// Server is one release of server software and the accounts whose targets
+// ran it at the last login; see ListServers.
+type Server struct {
+	// Name is the software, such as "OpenSSH" or "Dropbear"; empty for the
+	// accounts whose server is not known.
+	Name string
+	// Version is the release, such as "10.0p2"; empty if the server did not
+	// say.
+	Version string
+	// Unusual is set if the connector is not mainly built for this software
+	// (see Account.UnusualServer).
+	Unusual bool
+	// Accounts are sorted by id.
+	Accounts []AccountId
+}
+
+// AccountHealth is what Keymaster knows about an account's host; see
+// ListAccountHealth.
+type AccountHealth struct {
+	Account AccountId
+	// Server, Version and Unusual are as in [Server].
+	Server  string
+	Version string
+	Unusual bool
+	// SystemKeyType names the type of Keymaster's key ("ed25519"), empty if
+	// unknown.
+	SystemKeyType string
+	// LastContact is the last time Keymaster reached the host, zero if never.
+	LastContact time.Time
+	// Failures counts failed contacts since LastContact; LastFailure and
+	// FailureCategory (an errcat category) describe the latest one.
+	Failures        int
+	LastFailure     time.Time
+	FailureCategory string
+	// Findings are ordered as FindingCodes.
+	Findings []Finding
+}
+
+// Codes of the findings the client adds to the connector's ones.
+const (
+	// FindingFailing: the last FailingAfter contacts or more failed.
+	FindingFailing = "failing"
+	// FindingStale: no contact for StaleAfter.
+	FindingStale = "stale"
+	// FindingNeverReached: Keymaster never reached the host.
+	FindingNeverReached = "never_reached"
+	// FindingRotationPending: a key rotation did not finish; the old key may
+	// still work on the host.
+	FindingRotationPending = "rotation_pending"
+)
+
+// FailingAfter is how many failed contacts in a row make an account failing.
+const FailingAfter = 3
+
+// StaleAfter is how long without contact makes an account stale.
+const StaleAfter = 30 * 24 * time.Hour
+
+// SeriousFindings is how many of FindingCodes need action soon.
+const SeriousFindings = 3
+
+// FindingCodes lists every finding code, most serious first.
+var FindingCodes = []string{
+	FindingFailing,
+	connector.FindingNothingWorks,
+	FindingRotationPending,
+	FindingStale,
+	FindingNeverReached,
+	connector.FindingForeignLogin,
+	connector.FindingWeakKeyLine,
+	connector.FindingUntested,
+	connector.FindingUnusualServer,
+}
+
+// Findings returns the findings of an active account: the connector's plus
+// the client's for its contacts and rotation, ordered as FindingCodes.
+// Inactive accounts are not contacted, so they have none.
+func Findings(h AccountHealth, active, rotationPending bool, connectorFindings []Finding, now time.Time) []Finding {
+	if !active {
+		return nil
+	}
+	found := slices.Clone(connectorFindings)
+	add := func(code, detail string) { found = append(found, Finding{code, detail}) }
+	switch {
+	case h.Failures >= FailingAfter:
+		add(FindingFailing, h.FailureCategory)
+	case h.LastContact.IsZero():
+		add(FindingNeverReached, "")
+	}
+	if !h.LastContact.IsZero() && now.Sub(h.LastContact) >= StaleAfter {
+		add(FindingStale, h.LastContact.UTC().Format(time.DateOnly))
+	}
+	if rotationPending {
+		add(FindingRotationPending, "")
+	}
+	rank := func(f Finding) int {
+		if i := slices.Index(FindingCodes, f.Code); i >= 0 {
+			return i
+		}
+		return len(FindingCodes)
+	}
+	slices.SortStableFunc(found, func(a, b Finding) int { return rank(a) - rank(b) })
+	return found
 }
 
 type AuditLogId id
@@ -317,6 +451,9 @@ type (
 	VerifyProgressAccounts      = ProgressAccounts
 	UserRequester               = connector.UserRequester
 	SecretField                 = connector.SecretField
+	SecretChoice                = connector.SecretChoice
+	HostInfo                    = connector.HostInfo
+	Finding                     = connector.Finding
 	BootstrapCredentials        = connector.BootstrapCredentials
 )
 
@@ -355,6 +492,19 @@ type HostInspection struct {
 	// Skipped lines cannot be imported (e.g. keys with restricting options) and
 	// are dropped by OnboardAccount.
 	Skipped []string
+	// CanProbe tells whether ProbeOnboarding can test the host first.
+	CanProbe bool
+	// Doubtful indexes Keys a UI should not keep by default.
+	Doubtful []int
+	// NewKey describes the key OnboardAccount would write.
+	NewKey []HostInfo
+}
+
+// OnboardingProbe is what ProbeOnboarding found.
+type OnboardingProbe struct {
+	Found []HostInfo
+	// NewKey replaces HostInspection.NewKey.
+	NewKey []HostInfo
 }
 
 // DecommisionTargetProgress reports progress for target decommissioning.

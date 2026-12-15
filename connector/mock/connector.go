@@ -136,6 +136,36 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	return newSecret, &cache{fmt.Sprintf("%x", sha256.Sum256([]byte("rotating")))}, nil
 }
 
+// *[Connector] implements [connector.HostProber]
+var _ connector.HostProber = (*Connector)(nil)
+
+// ProbeHost simulates a host test: asks once, then succeeds or fails like Deploy.
+func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Cache, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if userRequester == nil {
+		return nil, i18n.NewError("errors.connector.probe_unattended")
+	}
+	connectorSecret, err := secretOf(deployData)
+	if err != nil {
+		return nil, err
+	}
+	connectorCache, err := cacheOf(deployData)
+	if err != nil {
+		return nil, err
+	}
+	if userRequester.RequestChoice(i18n.Text("connector.ssh.probe.question", connectionData.Host, 1), []fmt.Stringer{i18n.Text("connector.ssh.probe.run")}) != 0 {
+		return nil, i18n.NewError("errors.connector.probe_cancelled")
+	}
+	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
+	if !connectorSecret.Succeed {
+		return nil, i18n.WrapError(errSimulatedFailure, "errors.connector.connect", connectionData.User, connectionData.Host)
+	}
+	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
+	return &cache{connectorCache.Hash}, nil
+}
+
 // hash returns a deterministic SHA256 hex fingerprint of the deploy data, so
 // repeated calls with the same records/serial produce the same cache value.
 func (c *Connector) hash(deployData connector.DeployData) string {

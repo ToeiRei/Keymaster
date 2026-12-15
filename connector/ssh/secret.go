@@ -22,6 +22,9 @@ type secret struct {
 	Passphrase     string `json:"passphrase,omitempty"`
 	OmitPassphrase bool   `json:"omit_passphrase,omitempty"`
 	PublicKey      string `json:"public_key"` // derived from the private key once, when the secret is parsed from user input
+	// Hardening restricts the system key line; the zero value is the
+	// OpenSSH line every secret had before the field existed.
+	Hardening hardening `json:"hardening,omitzero"`
 }
 
 // implements [connector.Secret]
@@ -46,7 +49,30 @@ func (s *secret) Fields() []connector.SecretField {
 		{Key: "private_key", Label: i18n.Text("connector.ssh.secret.private_key"), Value: s.PrivateKey, Multiline: true, Masked: false},
 		{Key: "passphrase", Label: i18n.Text("connector.ssh.secret.passphrase"), Value: s.Passphrase, Multiline: false, Masked: true},
 		{Key: "omit_passphrase", Label: i18n.Text("connector.ssh.secret.omit_passphrase"), Value: strconv.FormatBool(s.OmitPassphrase), Multiline: false, Masked: false},
+		{Key: "key_line", Label: i18n.Text("connector.ssh.secret.key_line"), Value: s.Hardening.profile(), Choices: hardeningChoices()},
+		{Key: "sftp_server_path", Label: i18n.Text("connector.ssh.secret.sftp_server_path"), Value: s.Hardening.SFTPServerPath},
 	}
+}
+
+// hardeningChoices offers the profiles, strongest first, with what each allows.
+func hardeningChoices() []connector.SecretChoice {
+	choices := make([]connector.SecretChoice, len(hardeningProfiles))
+	for i, profile := range hardeningProfiles {
+		choices[i] = connector.SecretChoice{profile, i18n.Text("connector.ssh.hardening." + strings.ReplaceAll(profile, "-", "_"))}
+	}
+	return choices
+}
+
+// *[secret] implements [connector.KeyTyped]
+var _ connector.KeyTyped = (*secret)(nil)
+
+// KeyType names the type of the system key by its public key.
+func (s *secret) KeyType() string {
+	algorithm, _, _ := strings.Cut(s.PublicKey, " ")
+	if t, ok := keyTypeOf(algorithm); ok {
+		return t.name
+	}
+	return cleanKeyType(algorithm)
 }
 
 func (s *secret) String() string { return "[SECRET]" }
@@ -64,6 +90,22 @@ func (s *secret) passphraseBytes() []byte {
 		return nil
 	}
 	return []byte(s.Passphrase)
+}
+
+// signer parses the private key, with the passphrase if it is encrypted, for a
+// login that must use this key and nothing else.
+func (s *secret) signer() (ssh.Signer, error) {
+	signer, err := ssh.ParsePrivateKey([]byte(s.PrivateKey))
+	if _, ok := errors.AsType[*ssh.PassphraseMissingError](err); ok {
+		if s.Passphrase == "" {
+			return nil, i18n.NewError("errors.connector.passphrase_required")
+		}
+		signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(s.PrivateKey), []byte(s.Passphrase))
+	}
+	if err != nil {
+		return nil, i18n.WrapError(err, "errors.connector.parse_private_key")
+	}
+	return signer, nil
 }
 
 // publicKey returns the public key stored alongside the private one. It is
@@ -123,7 +165,7 @@ func (s *secret) validate() error {
 			return i18n.WrapError(err, "errors.connector.parse_public_key")
 		}
 	}
-	return nil
+	return s.Hardening.validate()
 }
 
 func (c *Connector) SecretFields() []connector.SecretField {
@@ -179,7 +221,16 @@ func (c *Connector) ParseSecretFromValues(values map[string]string) (connector.S
 	if omitPassphrase {
 		passphrase = ""
 	}
-	parsed := &secret{privateKey, passphrase, omitPassphrase, publicKey}
+	// A form keeps the path field when another profile is picked; it means
+	// nothing there, so it is dropped rather than refused.
+	keyLine := hardening{strings.TrimSpace(values["key_line"]), strings.TrimSpace(values["sftp_server_path"])}
+	if keyLine.profile() == profileSFTP {
+		keyLine.Profile = ""
+	}
+	if keyLine.profile() != profileSFTPServer {
+		keyLine.SFTPServerPath = ""
+	}
+	parsed := &secret{privateKey, passphrase, omitPassphrase, publicKey, keyLine}
 	if err := parsed.validate(); err != nil {
 		return nil, err
 	}

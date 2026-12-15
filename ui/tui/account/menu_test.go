@@ -4,11 +4,13 @@
 package account
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 func threeAccounts() *fake {
@@ -51,6 +53,28 @@ func TestRotateAsksForKeyType(t *testing.T) {
 	}
 }
 
+// The host test asks before it runs and shows what it found.
+func TestProbeAsksAndShowsTheResult(t *testing.T) {
+	f := threeAccounts()
+	f.hostInfo = []client.HostInfo{{Label: i18n.RawText("Key types refused"), Value: i18n.RawText("mldsa44-ed25519")}}
+	h := start(t, f)
+	h.Press("m")
+	s := screen(h)
+	entry := regexp.MustCompile(`(\d)\D{0,3}Test host`).FindStringSubmatch(s)
+	if entry == nil {
+		t.Fatalf("no numbered host test in the menu:\n%s", s)
+	}
+	h.Press(entry[1])
+	await(h, "Fail2ban may block you.")
+	h.Press("enter")
+	await(h, "All 1 accounts succeeded")
+	h.Press("esc")
+	await(h, "Key types refused: mldsa44-ed25519")
+	if got := f.calls(); !slices.Equal(got, []string{"probe 1"}) {
+		t.Fatalf("calls %v", got)
+	}
+}
+
 func TestDecommissionManyOffersDeleteAnywayForFailed(t *testing.T) {
 	f := threeAccounts()
 	f.failFor = map[client.AccountId]bool{2: true}
@@ -69,6 +93,33 @@ func TestDecommissionManyOffersDeleteAnywayForFailed(t *testing.T) {
 	h.Press("enter") // delete anyway
 	h.Settle()
 	if got := f.calls(); !slices.Equal(got, []string{"decommission", "decommission", "decommission", "delete [2]"}) {
+		t.Fatalf("calls %v", got)
+	}
+}
+
+// Changing tags adds and removes them on every checked account in one go and
+// writes only the accounts whose tags change.
+func TestMenuChangesTagsOfCheckedAccounts(t *testing.T) {
+	f := threeAccounts()
+	f.accounts[0].Tags = []string{"old"}
+	f.accounts[1].Tags = []string{"env:prod"}
+	h := start(t, f)
+	h.Press("ctrl+a")
+	h.Press("m")
+	entry := regexp.MustCompile(`(\d)\D{0,3}Change tags`).FindStringSubmatch(screen(h))
+	if entry == nil {
+		t.Fatalf("no numbered tag change in the menu:\n%s", screen(h))
+	}
+	h.Press(entry[1])
+	await(h, "Remove tags")
+	h.Type("env:prod")
+	h.Press("enter")
+	h.Press("enter") // empty: on to remove
+	h.Type("old")
+	h.Press("enter")
+	h.Press("ctrl+s")
+	h.Settle()
+	if got := f.calls(); !slices.Equal(got, []string{"tags env:prod", "tags env:prod"}) {
 		t.Fatalf("calls %v", got)
 	}
 }

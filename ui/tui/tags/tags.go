@@ -70,7 +70,12 @@ func (m *Meta) Names() []string {
 // each tag in its color and suggesting the known tags. A tag that is new
 // is marked as such, with the known tags it looks like.
 func Field(id string, meta *Meta) *form.Tags {
-	return form.NewTags(id, i18n.Text("tags.form.label")).
+	return LabeledField(id, i18n.Text("tags.form.label"), meta)
+}
+
+// LabeledField is [Field] with another label.
+func LabeledField(id string, label fmt.Stringer, meta *Meta) *form.Tags {
+	return form.NewTags(id, label).
 		Placeholder(i18n.Text("tags.form.placeholder")).
 		Normalize(client.NormalizeTag).
 		ChipStyle(meta.Style).

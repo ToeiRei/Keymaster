@@ -47,18 +47,19 @@ func TestFilteredAuditLogsBeforePagination(t *testing.T) {
 	logs[160].Details[0].Value = "error"
 	logs[220].Action = "account.delete"
 	c := &mock.Client{Overwrites: mock.ClientOverwrites{
-		ListAuditLogs: func(_ context.Context, offset, limit int) ([]client.AuditLog, error) {
-			if offset >= len(logs) {
-				return nil, nil
+		ListAuditLogs: func(_ context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error) {
+			start := 0
+			if after > 0 {
+				start = len(logs) + 1 - int(after)
 			}
 			end := len(logs)
-			if limit > 0 && offset+limit < end {
-				end = offset + limit
+			if limit > 0 && start+limit < end {
+				end = start + limit
 			}
-			return logs[offset:end], nil
+			return logs[start:end], nil
 		},
 	}}
-	page, err := client.ListFilteredAuditLogs(context.Background(), c, client.AuditNotable, 1, 2)
+	page, err := client.ListFilteredAuditLogs(context.Background(), c, client.AuditNotable, logs[109].Id, 2)
 	if err != nil || len(page) != 2 || page[0].Id != logs[160].Id || page[1].Id != logs[220].Id {
 		t.Fatalf("filtered page = %+v, %v", page, err)
 	}
@@ -70,7 +71,7 @@ func TestFilteredAuditLogsBeforePagination(t *testing.T) {
 		t.Fatal("invalid filter accepted")
 	}
 	expected := errors.New("read failed")
-	c.Overwrites.ListAuditLogs = func(context.Context, int, int) ([]client.AuditLog, error) { return nil, expected }
+	c.Overwrites.ListAuditLogs = func(context.Context, client.AuditLogId, int) ([]client.AuditLog, error) { return nil, expected }
 	if _, err := client.ListFilteredAuditLogs(context.Background(), c, client.AuditNotable, 0, 1); !errors.Is(err, expected) {
 		t.Fatalf("error = %v, want %v", err, expected)
 	}

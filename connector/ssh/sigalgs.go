@@ -352,18 +352,21 @@ func listsKeyType(algs []string, authenticatedWith, wanted string) (settled, acc
 	if rsaOnly {
 		return false, false
 	}
-	if authenticatedWith == "" {
-		return true, slices.Contains(algs, wanted)
+	listed := func(keyAlgorithm string) bool {
+		return slices.ContainsFunc(sigAlgsFor(keyAlgorithm), func(algo string) bool { return slices.Contains(algs, algo) })
 	}
-	// An RSA key is listed under the signature algorithms it can be used with.
-	proven := []string{authenticatedWith}
-	if authenticatedWith == ssh.KeyAlgoRSA {
-		proven = append(proven, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512)
-	}
-	if !slices.ContainsFunc(proven, func(algo string) bool { return slices.Contains(algs, algo) }) {
+	if authenticatedWith != "" && !listed(authenticatedWith) {
 		return false, false
 	}
-	return true, slices.Contains(algs, wanted)
+	return true, listed(wanted)
+}
+
+// sigAlgsFor returns the list names for a key type (RSA: its signature names).
+func sigAlgsFor(keyAlgorithm string) []string {
+	if keyAlgorithm == ssh.KeyAlgoRSA {
+		return []string{ssh.KeyAlgoRSA, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512}
+	}
+	return []string{keyAlgorithm}
 }
 
 // sigAlgsHostKeyAlgorithms returns the host key algorithms that make a target

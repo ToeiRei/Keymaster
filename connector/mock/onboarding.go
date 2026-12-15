@@ -5,6 +5,7 @@ package mock
 
 import (
 	"context"
+	"fmt"
 	"sync"
 
 	"github.com/toeirei/keymaster/v2/connector"
@@ -47,10 +48,57 @@ type onboardingSession struct {
 	records   []connector.DeployRecord
 	skipped   []string
 	closed    bool
+	probed    bool
+}
+
+// *[onboardingSession] implements [connector.OnboardingAdvisor]
+var _ connector.OnboardingAdvisor = (*onboardingSession)(nil)
+
+// Doubtful marks the second existing key, so callers can exercise the
+// default selection.
+func (s *onboardingSession) Doubtful() []int { return []int{1} }
+
+// NewKey reports a default key, a tested one after Probe.
+func (s *onboardingSession) NewKey() []connector.HostInfo {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.newKeyLocked()
+}
+
+func (s *onboardingSession) newKeyLocked() []connector.HostInfo {
+	if s.probed {
+		return []connector.HostInfo{{i18n.RawText("mock key"), i18n.RawText("tested")}}
+	}
+	return []connector.HostInfo{{i18n.RawText("mock key"), i18n.RawText("default")}}
 }
 
 // implements [connector.OnboardingSession]
 var _ connector.OnboardingSession = (*onboardingSession)(nil)
+
+// *[onboardingSession] implements [connector.ProbingSession]
+var _ connector.ProbingSession = (*onboardingSession)(nil)
+
+// Probe simulates a host test: it refuses without someone to ask, asks once
+// and reports one fact.
+func (s *onboardingSession) Probe(ctx context.Context, userRequester connector.UserRequester, progress chan<- connector.Progress) ([]connector.HostInfo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, i18n.NewError("errors.connector.onboarding_closed")
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if userRequester == nil {
+		return nil, i18n.NewError("errors.connector.probe_unattended")
+	}
+	if userRequester.RequestChoice(i18n.Text("connector.ssh.probe.question", "mock", 1), []fmt.Stringer{i18n.Text("connector.ssh.probe.run")}) != 0 {
+		return nil, i18n.NewError("errors.connector.probe_cancelled")
+	}
+	s.probed = true
+	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
+	return []connector.HostInfo{{i18n.RawText("mock"), i18n.RawText("tested")}}, nil
+}
 
 func (s *onboardingSession) ExistingKeys() []connector.DeployRecord {
 	return append([]connector.DeployRecord(nil), s.records...)

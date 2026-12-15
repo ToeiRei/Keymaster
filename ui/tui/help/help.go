@@ -33,8 +33,8 @@ type entry struct {
 
 // Pages the help menu links to.
 const (
-	DocumentationURL = "https://github.com/ToeiRei/Keymaster/blob/main/DOCUMENTATION.md"
-	FAQURL           = "https://github.com/ToeiRei/Keymaster/blob/main/FAQ.md"
+	DocumentationURL = issuereport.RepoURL + "/blob/main/DOCUMENTATION.md"
+	FAQURL           = issuereport.RepoURL + "/blob/main/FAQ.md"
 )
 
 func Open(c *kit.Ctx, env Env) kit.LayerID {
@@ -48,10 +48,17 @@ func Open(c *kit.Ctx, env Env) kit.LayerID {
 		Open(c, func(e entry) tea.Cmd { return e.do(c, env) })
 }
 
+// pageTexts words a link to a page, titled by the message id title.
+func pageTexts(title string) linkTexts {
+	return linkTexts{title, "help.page_opening", "help.page_opened", "help.page_manual"}
+}
+
+var issueTexts = linkTexts{"report.title", "report.opening", "report.opened", "report.manual"}
+
 // openPage shows the page at url, titled by the message id title.
 func openPage(url, title string) func(c *kit.Ctx, env Env) tea.Cmd {
 	return func(c *kit.Ctx, env Env) tea.Cmd {
-		c.Open(newLink(url, pageTexts(title), env))
+		openLink(c, url, pageTexts(title), env)
 		return nil
 	}
 }
@@ -64,7 +71,7 @@ func reportIssue(kind string) func(c *kit.Ctx, env Env) tea.Cmd {
 			message.Open(c, message.Error, i18n.Text("report.failed", err), nil)
 			return nil
 		}
-		OpenReport(c, url, env)
+		openLink(c, url, issueTexts, env)
 		return nil
 	}
 }

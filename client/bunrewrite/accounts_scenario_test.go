@@ -53,12 +53,13 @@ func TestAMovedAccountIsDeployedToItsNewTarget(t *testing.T) {
 
 func TestAUserHasOneAccountPerHost(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
-		web := Account("web")
-		km.Given(web)
+		web, mail := Account("web"), Account("mail")
+		km.Given(web, mail)
 
-		km.Try().Create(Account("web-again").Host("web.example").Port(2222)).ShouldFail() // the database refuses it, in its own words
+		km.Try().Create(Account("web-again").Host("web.example").Port(2222)).ShouldFailWith("errors.client.account_exists")
+		km.Try().Update(mail.Host("web.example")).ShouldFailWith("errors.client.account_exists")
 
-		km.Accounts().ShouldBe(web)
+		km.Accounts().ShouldBe(web, mail)
 		km.Audit().ShouldBeEmpty()
 	})
 }

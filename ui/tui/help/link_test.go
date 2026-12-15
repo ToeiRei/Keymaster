@@ -14,28 +14,11 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/util/issuereport"
 )
 
-// opener opens the help popup on "h".
-type opener struct{ env Env }
-
-func (o *opener) Render(c *kit.Ctx, w, h int) string { return "page" }
-func (o *opener) Bindings(*kit.Ctx) []kit.Binding {
-	return []kit.Binding{{Key: key.NewBinding(key.WithKeys("h")), Do: func(c *kit.Ctx) tea.Cmd { Open(c, o.env); return nil }}}
-}
-
-type recorder struct{ opened, copied []string }
-
-func (r *recorder) env(openErr error) Env {
-	return Env{
-		Version:  "v9",
-		Database: "sqlite",
-		OpenURL:  func(url string) error { r.opened = append(r.opened, url); return openErr },
-		Copy:     func(text string) error { r.copied = append(r.copied, text); return nil },
-	}
-}
-
-func reportAt(t *testing.T, w, h int, openErr error) (*kittest.Harness, *recorder) {
+// bugReportAt opens the bug report link of the help menu in a w×h window.
+func bugReportAt(t *testing.T, w, h int, openErr error) (*kittest.Harness, *recorder) {
 	t.Helper()
 	i18n.SetLang("en")
 	rec := &recorder{}
@@ -52,43 +35,8 @@ func reportAt(t *testing.T, w, h int, openErr error) (*kittest.Harness, *recorde
 	return hn, rec
 }
 
-// TestHelpLinks opens every other entry of the menu: each opens its link and
-// says what it opened.
-func TestHelpLinks(t *testing.T) {
-	for _, tc := range []struct {
-		name         string
-		downs        int
-		url, title   string
-		status, deny string
-	}{
-		{"documentation", 0, DocumentationURL, "help.docs", "page was opened", "draft"},
-		{"faq", 1, FAQURL, "help.faq", "page was opened", "draft"},
-		{"feature", 3, "template=feature_request.md", "report.title", "issue draft was opened", "\x00"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			i18n.SetLang("en")
-			rec := &recorder{}
-			h := kittest.New(t, &opener{rec.env(nil)})
-			h.Send(tea.WindowSizeMsg{Width: 80, Height: 24})
-			h.Press("h")
-			for range tc.downs {
-				h.Press("down")
-			}
-			h.Press("enter")
-			h.Settle()
-			if len(rec.opened) != 1 || !strings.Contains(rec.opened[0], tc.url) {
-				t.Fatalf("opened: %q, want %q", rec.opened, tc.url)
-			}
-			s := ansi.Strip(h.View())
-			if h.App.Title() != i18n.T(tc.title) || !strings.Contains(s, tc.status) || strings.Contains(s, tc.deny) {
-				t.Fatalf("title %q or status wrong:\n%s", h.App.Title(), s)
-			}
-		})
-	}
-}
-
-func TestReportOpensBrowserAndCopies(t *testing.T) {
-	h, rec := reportAt(t, 80, 24, nil)
+func TestLinkOpensBrowserAndCopies(t *testing.T) {
+	h, rec := bugReportAt(t, 80, 24, nil)
 	if len(rec.opened) != 1 || !strings.Contains(rec.opened[0], "template=bug_report.md") || !strings.Contains(rec.opened[0], "v9") {
 		t.Fatalf("opened: %q", rec.opened)
 	}
@@ -107,26 +55,26 @@ func TestReportOpensBrowserAndCopies(t *testing.T) {
 	}
 }
 
-func TestReportShowsBrowserError(t *testing.T) {
-	h, _ := reportAt(t, 80, 24, errors.New("no browser"))
+func TestLinkShowsBrowserError(t *testing.T) {
+	h, _ := bugReportAt(t, 80, 24, errors.New("no browser"))
 	if s := ansi.Strip(h.View()); !strings.Contains(s, "no browser") || !strings.Contains(s, "github.com/ToeiRei") {
 		t.Fatalf("error or link missing:\n%s", s)
 	}
 }
 
-// direct opens a given report on "r".
-type direct struct{ r *Report }
+// direct opens a given link on "r".
+type direct struct{ r *Link }
 
 func (d *direct) Render(c *kit.Ctx, w, h int) string { return "page" }
 func (d *direct) Bindings(*kit.Ctx) []kit.Binding {
 	return []kit.Binding{{Key: key.NewBinding(key.WithKeys("r")), Do: func(c *kit.Ctx) tea.Cmd { c.Open(d.r); return nil }}}
 }
 
-// TestReportQRCodeFollowsResize derives the window sizes from the code size:
+// TestLinkQRCodeFollowsResize derives the window sizes from the code size:
 // beside the text, fullscreen when only that fits, and none when too small.
-func TestReportQRCodeFollowsResize(t *testing.T) {
+func TestLinkQRCodeFollowsResize(t *testing.T) {
 	i18n.SetLang("en")
-	r := NewReport("https://github.com/ToeiRei/Keymaster/issues/new?template=bug_report.md&body="+strings.Repeat("x", 300), Env{})
+	r := newLink(issuereport.RepoURL+"/issues/new?template=bug_report.md&body="+strings.Repeat("x", 300), issueTexts, Env{})
 	qw, qh := r.code.Cells(qrQuiet)
 	h := kittest.New(t, &direct{r})
 	resize := func(w, ht int) string {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -71,10 +72,80 @@ func listAccounts(ctx context.Context, c client.Client, out io.Writer, statusFil
 	}
 
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "ID\tUSERNAME\tHOSTNAME\tPORT\tDESCRIPTION\tCONNECTOR\tSTATUS\tTAGS")
+	_, _ = fmt.Fprintln(w, "ID\tUSERNAME\tHOSTNAME\tPORT\tDESCRIPTION\tCONNECTOR\tSTATUS\tTAGS\tSERVER")
 	for _, acc := range shown {
-		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n",
-			acc.Id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, statusName(acc.IsActive), formatTags(acc.Tags))
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n",
+			acc.Id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, statusName(acc.IsActive), formatTags(acc.Tags), acc.UnusualServer)
+	}
+	return w.Flush()
+}
+
+// listServers prints the server software of the hosts with the accounts
+// that run it.
+func listServers(ctx context.Context, c client.Client, out io.Writer) error {
+	servers, err := c.ListServers(ctx)
+	if err != nil {
+		return err
+	}
+	if len(servers) == 0 {
+		_, _ = fmt.Fprintln(out, "No accounts found.")
+		return nil
+	}
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "SERVER\tVERSION\tACCOUNTS\tIDS")
+	for _, s := range servers {
+		name := s.Name
+		if name == "" {
+			name = "unknown"
+		}
+		ids := make([]string, len(s.Accounts))
+		for i, id := range s.Accounts {
+			ids[i] = strconv.Itoa(int(id))
+		}
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", name, s.Version, len(s.Accounts), strings.Join(ids, ","))
+	}
+	return w.Flush()
+}
+
+// listHealth prints the findings, most serious first, then by account.
+func listHealth(ctx context.Context, c client.Client, out io.Writer) error {
+	health, err := c.ListAccountHealth(ctx)
+	if err != nil {
+		return err
+	}
+	accounts, err := c.ListAccounts(ctx)
+	if err != nil {
+		return err
+	}
+	names := make(map[client.AccountId]string, len(accounts))
+	for _, a := range accounts {
+		names[a.Id] = a.Username + "@" + a.Host
+	}
+	type row struct {
+		id      client.AccountId
+		finding client.Finding
+	}
+	var rows []row
+	for _, h := range health {
+		for _, f := range h.Findings {
+			rows = append(rows, row{h.Account, f})
+		}
+	}
+	if len(rows) == 0 {
+		_, _ = fmt.Fprintln(out, "No findings.")
+		return nil
+	}
+	rank := func(code string) int {
+		if i := slices.Index(client.FindingCodes, code); i >= 0 {
+			return i
+		}
+		return len(client.FindingCodes)
+	}
+	slices.SortStableFunc(rows, func(a, b row) int { return rank(a.finding.Code) - rank(b.finding.Code) })
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "ID\tACCOUNT\tFINDING\tDETAIL")
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", r.id, names[r.id], r.finding.Code, r.finding.Detail)
 	}
 	return w.Flush()
 }
@@ -122,6 +193,10 @@ func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier
 	_, _ = fmt.Fprintf(out, "Serial:       %d\n", acc.Serial)
 	_, _ = fmt.Fprintf(out, "Tags:         %s\n", formatTags(acc.Tags))
 
+	if err := showHostInfo(ctx, c, out, acc.Id); err != nil {
+		return err
+	}
+
 	access, err := c.ListAccountAccess(ctx, acc.Id)
 	if err != nil || len(access) == 0 {
 		return err
@@ -133,6 +208,25 @@ func showAccount(ctx context.Context, c client.Client, out io.Writer, identifier
 		key := a.PublicKey
 		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", key.Id, key.Algorithm, key.Comment, key.Description,
 			yesNo(a.AllAccounts), formatExpiry(a.ExpiresAt, "2006-01-02"), accessVia(a.Via))
+	}
+	return w.Flush()
+}
+
+// showHostInfo prints what the account's connector recorded about the target.
+func showHostInfo(ctx context.Context, c client.Client, out io.Writer, id client.AccountId) error {
+	info, err := c.AccountHostInfo(ctx, id)
+	if err != nil || len(info) == 0 {
+		return err
+	}
+	_, _ = fmt.Fprintln(out, "\nHost:")
+	return printHostInfo(out, info)
+}
+
+// printHostInfo prints host facts as aligned "label: value" lines.
+func printHostInfo(out io.Writer, info []client.HostInfo) error {
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	for _, i := range info {
+		_, _ = fmt.Fprintf(w, "%s:\t%s\n", i.Label, i.Value)
 	}
 	return w.Flush()
 }

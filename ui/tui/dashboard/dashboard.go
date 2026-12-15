@@ -2,22 +2,19 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// Package dashboard shows system and deployment status. It takes no keys, so
-// it is never focused; its owner reloads it with the [Reload] event.
+// Package dashboard shows what needs attention, the deployment state, the
+// inventory, the SSH servers and recent activity as tiles. It takes no keys,
+// so it is never focused; its owner reloads it with the [Reload] event.
 package dashboard
 
 import (
 	"context"
-	"fmt"
-	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -26,16 +23,33 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
 
+// Data is what the dashboard shows.
 type Data struct {
-	AccountCount       int
-	ActiveAccountCount int
-	PublicKeyCount     int
-	AllAccountsKeys    int
-	AlgoCounts         map[string]int
-	HostsUpToDate      int
-	HostsOutdated      int
-	AuditLogs          []client.AuditLog
-	Formatter          auditdisplay.Formatter
+	Accounts, ActiveAccounts            int
+	PublicKeys, AllAccountsKeys         int
+	ExpiredKeys, ExpiringKeys, WeakKeys int
+	UpToDate, Outdated                  int
+	// Findings count the accounts per finding, most serious first.
+	Findings []Count
+	// Releases are the known server releases, most accounts first;
+	// UnknownServers counts the accounts whose server is not known.
+	Releases       []Release
+	UnknownServers int
+	AuditLogs      []client.AuditLog
+	Formatter      auditdisplay.Formatter
+}
+
+// Count is how many accounts have a finding.
+type Count struct {
+	Code string
+	N    int
+}
+
+// Release is how many accounts run a server release.
+type Release struct {
+	Name, Version string
+	Unusual       bool
+	Accounts      int
 }
 
 // Reload asks every mounted dashboard to reload, e.g. after a deploy.
@@ -135,19 +149,26 @@ func Load(ctx context.Context, c client.Client, filter client.AuditFilter) (Data
 	if err != nil {
 		return Data{}, err
 	}
+	servers, err := c.ListServers(ctx)
+	if err != nil {
+		return Data{}, err
+	}
+	health, err := c.ListAccountHealth(ctx)
+	if err != nil {
+		return Data{}, err
+	}
 
 	d := Data{
-		AccountCount:   len(accounts),
-		PublicKeyCount: len(publicKeys),
-		AlgoCounts:     map[string]int{},
-		HostsUpToDate:  len(accounts) - len(dirty),
-		HostsOutdated:  len(dirty),
-		AuditLogs:      logs,
-		Formatter:      auditdisplay.New(accounts, publicKeys),
+		Accounts:   len(accounts),
+		PublicKeys: len(publicKeys),
+		UpToDate:   len(accounts) - len(dirty),
+		Outdated:   len(dirty),
+		AuditLogs:  logs,
+		Formatter:  auditdisplay.New(accounts, publicKeys),
 	}
 	for _, a := range accounts {
 		if a.IsActive {
-			d.ActiveAccountCount++
+			d.ActiveAccounts++
 		}
 	}
 	now := time.Now()
@@ -155,9 +176,43 @@ func Load(ctx context.Context, c client.Client, filter client.AuditFilter) (Data
 		if ruleset.AllAccounts(rules, k, now) {
 			d.AllAccountsKeys++
 		}
-		d.AlgoCounts[k.Algorithm]++
+		switch client.KeyExpiry(k, now) {
+		case client.ExpiryPast:
+			d.ExpiredKeys++
+		case client.ExpirySoon:
+			d.ExpiringKeys++
+		}
+		if client.WeakKey(k) {
+			d.WeakKeys++
+		}
 	}
+	for _, s := range servers {
+		if s.Name == "" {
+			d.UnknownServers += len(s.Accounts)
+			continue
+		}
+		d.Releases = append(d.Releases, Release{s.Name, s.Version, s.Unusual, len(s.Accounts)})
+	}
+	d.Findings = countFindings(health)
 	return d, nil
+}
+
+// countFindings counts the accounts per finding, ordered as
+// client.FindingCodes.
+func countFindings(health []client.AccountHealth) []Count {
+	n := map[string]int{}
+	for _, h := range health {
+		for _, f := range h.Findings {
+			n[f.Code]++
+		}
+	}
+	var counts []Count
+	for _, code := range client.FindingCodes {
+		if n[code] > 0 {
+			counts = append(counts, Count{code, n[code]})
+		}
+	}
+	return counts
 }
 
 func (d *Dashboard) Render(c *kit.Ctx, w, h int) string {
@@ -172,103 +227,16 @@ func (d *Dashboard) Render(c *kit.Ctx, w, h int) string {
 	if d.data == nil {
 		return c.Render(d.spinner, 4, 1) + " " + st.Muted.Render(i18n.T("crud.loading", i18n.T("menu.dashboard")))
 	}
-	data := d.data
-
-	accounts, keysLine := pair(st.Value, st.Value, false,
-		fmt.Sprintf(i18n.T("dashboard.accounts"), data.ActiveAccountCount, data.AccountCount),
-		fmt.Sprintf(i18n.T("dashboard.public_keys"), data.PublicKeyCount, data.AllAccountsKeys))
-	current, dirty := pair(st.Value, st.Warning, true,
-		fmt.Sprintf(i18n.T("dashboard.hosts_current_key"), data.HostsUpToDate),
-		fmt.Sprintf(i18n.T("dashboard.hosts_past_keys"), data.HostsOutdated))
-
-	heading := func(id string) string { return st.SectionTitle.Render(i18n.T(id)) }
-	status := heading("dashboard.system_status")
+	spin := ""
 	if d.loading {
-		status += " " + c.Render(d.spinner, 4, 1)
+		spin = c.Render(d.spinner, 4, 1)
 	}
-
-	lines := []string{
-		status, "", accounts, keysLine, "",
-		heading("dashboard.deployment_status"), "", current, dirty, "",
-		heading("dashboard.security_posture"), "",
-		st.Muted.Render(fmt.Sprintf(i18n.T("dashboard.key_type_spread"), algoSpread(data.AlgoCounts, st.Warning))), "",
-		heading("dashboard.recent_activity"), "",
-	}
-	if len(data.AuditLogs) == 0 {
-		lines = append(lines, st.Muted.Italic(true).Render(i18n.T("dashboard.no_recent_activity")))
-	} else {
-		lines = append(lines, activity(c, data.AuditLogs, data.Formatter, w)...)
-	}
-	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+	return render(st, d.data, spin, w, h)
 }
 
-func activity(c *kit.Ctx, logs []client.AuditLog, f auditdisplay.Formatter, w int) []string {
-	st := c.Theme()
-	rows := make([][3]string, 0, len(logs))
-	for _, l := range slices.Backward(logs) {
-		rows = append(rows, [3]string{
-			l.Timestamp.Local().Format("Jan 02 15:04"),
-			i18n.TAuditAction(l.Action),
-			f.Details(l),
-		})
-	}
-	header := [3]string{
-		i18n.T("dashboard.log_col_time"), i18n.T("dashboard.log_col_action"), i18n.T("dashboard.log_col_details"),
-	}
-	var widths [3]int
-	for _, r := range append([][3]string{header}, rows...) {
-		for i := range 2 {
-			widths[i] = max(widths[i], lipgloss.Width(r[i]))
-		}
-	}
-	widths[2] = max(0, w-widths[0]-widths[1]-4)
-
-	line := func(r [3]string, style lipgloss.Style) string {
-		cells := make([]string, 3)
-		for i := range 3 {
-			cells[i] = lipgloss.NewStyle().Width(widths[i]).Render(ansi.Truncate(r[i], widths[i], "…"))
-		}
-		return style.Render(strings.Join(cells, "  "))
-	}
-	out := []string{line(header, st.Bold)}
-	for _, r := range rows {
-		out = append(out, line(r, st.Text))
-	}
+// recent returns the newest n of logs (newest first), oldest first.
+func recent(logs []client.AuditLog, n int) []client.AuditLog {
+	out := slices.Clone(logs[:min(n, len(logs))])
+	slices.Reverse(out)
 	return out
-}
-
-func pair(s1, s2 lipgloss.Style, rightAlign bool, line1, line2 string) (string, string) {
-	l1, v1 := split(line1)
-	l2, v2 := split(line2)
-	labelW := max(lipgloss.Width(l1), lipgloss.Width(l2))
-	value := lipgloss.NewStyle()
-	if rightAlign {
-		value = value.Width(max(lipgloss.Width(v1), lipgloss.Width(v2))).Align(lipgloss.Right)
-	}
-	render := func(l, v string, s lipgloss.Style) string {
-		if v == "" {
-			return s.Render(l)
-		}
-		return s.Render(lipgloss.NewStyle().Width(labelW).Render(l) + " " + value.Render(v))
-	}
-	return render(l1, v1, s1), render(l2, v2, s2)
-}
-
-func split(line string) (string, string) {
-	label, value, ok := strings.Cut(line, ":")
-	if !ok {
-		return line, ""
-	}
-	return label + ":", strings.TrimSpace(value)
-}
-
-func algoSpread(counts map[string]int, style lipgloss.Style) string {
-	if len(counts) == 0 {
-		return "-"
-	}
-	var parts []string
-	for _, a := range slices.Sorted(maps.Keys(counts)) {
-		parts = append(parts, style.Render(fmt.Sprintf("%s: %d", a, counts[a])))
-	}
-	return strings.Join(parts, ", ")
 }

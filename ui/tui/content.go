@@ -14,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/account"
+	"github.com/toeirei/keymaster/v2/ui/tui/analytics"
 	"github.com/toeirei/keymaster/v2/ui/tui/auditlog"
 	"github.com/toeirei/keymaster/v2/ui/tui/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/database"
@@ -62,6 +63,7 @@ func newContent(o Options) *content {
 		menu.Entry("dashboard", i18n.Text("menu.dashboard")),
 		menu.Entry("publickeys", i18n.Text("menu.public_keys")),
 		menu.Entry("accounts", i18n.Text("menu.accounts")),
+		menu.Entry("analytics", i18n.Text("menu.analytics")),
 		menu.Entry("tags", i18n.Text("menu.tags")),
 		menu.Entry("rules", i18n.Text("menu.rules")),
 		menu.Entry("verify", i18n.Text("menu.verify")),
@@ -169,6 +171,8 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		return ct.show(c, publickey.New(ct.opts.Client))
 	case "accounts":
 		return ct.show(c, account.New(ct.opts.Client, clipboard.WriteAll))
+	case "analytics":
+		return ct.show(c, analytics.New(ct.opts.Client))
 	case "tags":
 		return ct.show(c, tags.New(ct.opts.Client))
 	case "rules":

@@ -78,7 +78,7 @@ func TestVerifyOffline_IgnoresKnownHost(t *testing.T) {
 		Data:      "AAAAC3NzaC1lZDI1NTE5AAAAIexample",
 		Comment:   "alice@example",
 	}}
-	deployData := connector.DeployData{Records: records, Secret: &secret{privateKey, "", false, publicKey}, Cache: nil, SystemKeySerial: 7}
+	deployData := connector.DeployData{Records: records, Secret: &secret{privateKey, "", false, publicKey, hardening{}}, Cache: nil, SystemKeySerial: 7}
 
 	if ok, err := c.VerifyOffline(context.Background(), deployData); err != nil || ok {
 		t.Fatalf("expected VerifyOffline to be false with no cache, got ok=%v err=%v", ok, err)
@@ -90,7 +90,7 @@ func TestVerifyOffline_IgnoresKnownHost(t *testing.T) {
 		t.Fatalf("expected VerifyOffline to be false with only a known host, got ok=%v err=%v", ok, err)
 	}
 
-	hash := c.hashAuthorizedKeys(c.makeAuthorizedKeys(7, publicKey, records))
+	hash := c.hashAuthorizedKeys(c.makeAuthorizedKeys(7, hardening{}, publicKey, records))
 
 	// The known host must not participate in the comparison either way.
 	deployData.Cache = &cache{AuthorizedKeysHash: hash, KnownHost: "ssh-ed25519 AAAAknownhost"}

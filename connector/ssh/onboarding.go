@@ -6,6 +6,8 @@ package ssh
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"unsafe"
@@ -120,6 +122,8 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 	}
 
 	records, skipped := parseExistingKeys(string(remote))
+	// A probe that fails says as little about the target as a missing list.
+	algs, _ := sigAlgsProbe(addr, hostKey, config.ConnectionTimeout)
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	return &onboardingSession{
 		connector: c,
@@ -131,6 +135,7 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 		original:  string(remote),
 		records:   records,
 		skipped:   skipped,
+		algs:      algs,
 	}, nil
 }
 
@@ -146,6 +151,11 @@ func parseExistingKeys(content string) (records []connector.DeployRecord, skippe
 			continue
 		}
 		pub, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(trimmed))
+		// Keymaster's own lines are dropped; an ambiguous one goes to the review.
+		ambiguous := err == nil && len(options) == 0 && comment == sshInternalKeyComment
+		if isOwnLine(trimmed) && !ambiguous {
+			continue
+		}
 		if err != nil || len(options) > 0 {
 			skipped = append(skipped, trimmed)
 			continue
@@ -175,10 +185,111 @@ type onboardingSession struct {
 	records   []connector.DeployRecord
 	skipped   []string
 	closed    bool
+	// algs is the server-sig-algs list, nil if the host sent none.
+	algs []string
+	// probe is what a host test found, nil without one.
+	probe *probeResult
 }
 
 // implements [connector.OnboardingSession]
 var _ connector.OnboardingSession = (*onboardingSession)(nil)
+
+// *[onboardingSession] implements [connector.ProbingSession]
+var _ connector.ProbingSession = (*onboardingSession)(nil)
+
+// *[onboardingSession] implements [connector.OnboardingAdvisor]
+var _ connector.OnboardingAdvisor = (*onboardingSession)(nil)
+
+// Doubtful are plain keys commented "do not remove": maybe an old system key.
+func (s *onboardingSession) Doubtful() []int {
+	var doubtful []int
+	for i, r := range s.records {
+		if r.Comment == sshInternalKeyComment {
+			doubtful = append(doubtful, i)
+		}
+	}
+	return doubtful
+}
+
+// NewKey describes the key Complete would write now.
+func (s *onboardingSession) NewKey() []connector.HostInfo {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.newKeyLocked()
+}
+
+func (s *onboardingSession) newKeyLocked() []connector.HostInfo {
+	info := func(key string, value fmt.Stringer) connector.HostInfo {
+		return connector.HostInfo{i18n.Text("connector.ssh.newkey." + key), value}
+	}
+	if s.probe != nil && s.probe.Restriction == "" {
+		return []connector.HostInfo{info("restriction", i18n.Text("connector.ssh.newkey.nothing_works"))}
+	}
+	line := s.newKeyLine()
+	infos := []connector.HostInfo{
+		info("type", i18n.RawText(s.newKeyType(s.algs).name)),
+		info("restriction", i18n.RawText(line.describe())),
+	}
+	switch line.profile() {
+	case profileRestricted:
+		infos = append(infos, info("warning", i18n.Text("connector.ssh.newkey.warning_restricted")))
+	case profilePlain:
+		infos = append(infos, info("warning", i18n.Text("connector.ssh.newkey.warning_plain")))
+	}
+	return infos
+}
+
+// Probe is [Connector.ProbeHost] over the bootstrap connection.
+func (s *onboardingSession) Probe(ctx context.Context, userRequester connector.UserRequester, progress chan<- connector.Progress) ([]connector.HostInfo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, i18n.NewError("errors.connector.onboarding_closed")
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if userRequester == nil {
+		return nil, i18n.NewError("errors.connector.probe_unattended")
+	}
+	// A probe that fails says as little about the target as a missing list.
+	algs, _ := sigAlgsProbe(s.addr, s.hostKey, transport.DefaultConnectionConfig().ConnectionTimeout)
+	plan := planProbe(algs, s.client.AuthKeyType(), s.client.ServerVersion(), hardening{}, false)
+	run := probeRun{s.connector, ctx, s.client, s.addr, s.user, s.hostKey, s.original, progress, plan.logins(), 0}
+	result, err := run.carryOut(plan, userRequester)
+	if err != nil {
+		return nil, err
+	}
+	s.probe, s.algs = result, algs
+	last := seen(s.addr, s.client, s.client.AuthKeyType()).listing(algs)
+	last.Probe = result
+	return (&cache{LastSeen: last}).HostInfo(nil), nil
+}
+
+// newKeyType is the type of the account's key: the one Keymaster prefers among
+// those a host test saw log in, else what the server's list allows.
+func (s *onboardingSession) newKeyType(algs []string) keyType {
+	if s.probe != nil {
+		accepted := splitNames(s.probe.Accepted)
+		for _, t := range keyTypes {
+			if slices.Contains(accepted, t.name) {
+				return t
+			}
+		}
+	}
+	return chooseKeyType(algs, s.client.AuthKeyType())
+}
+
+// newKeyLine is the tested line, else the family's, else the default.
+func (s *onboardingSession) newKeyLine() hardening {
+	if h, ok := s.probe.restriction(); ok {
+		return h
+	}
+	if h, ok := hardeningFor(s.client.ServerVersion()); ok {
+		return h
+	}
+	return hardening{}
+}
 
 func (s *onboardingSession) ExistingKeys() []connector.DeployRecord {
 	return append([]connector.DeployRecord(nil), s.records...)
@@ -212,14 +323,19 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
+	if s.probe != nil && s.probe.Restriction == "" {
+		// the test saw no key line work, so a guess would fail as well
+		return nil, nil, i18n.NewError("errors.connector.probe_nothing_works", s.addr)
+	}
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.generating_key")}
-	privatePEM, publicLine, signer, err := newKeyPair(keyTypes[0])
+	newType := s.newKeyType(s.algs)
+	privatePEM, publicLine, signer, err := newKeyPair(newType)
 	if err != nil {
 		return nil, nil, err
 	}
-	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine}
-	content := s.connector.makeAuthorizedKeys(systemKeySerial, newSecret.PublicKey, records)
+	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine, Hardening: s.newKeyLine()}
+	content := s.connector.makeAuthorizedKeys(systemKeySerial, newSecret.Hardening, newSecret.PublicKey, records)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.uploading_keys")}
 	if err := s.client.DeployAuthorizedKeys(content); err != nil {
@@ -237,7 +353,9 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	// The check above logged in with the new key, so the target accepts its type.
-	return newSecret, &cache{s.connector.hashAuthorizedKeys(content), s.knownHost, seen(s.addr, s.client, keyTypes[0].algorithm)}, nil
+	last := seen(s.addr, s.client, newType.algorithm).listing(s.algs)
+	last.Probe = s.probe
+	return newSecret, &cache{s.connector.hashAuthorizedKeys(content), s.knownHost, last}, nil
 }
 
 // verifyKeyLogin proves a new key works, on a second connection, before the

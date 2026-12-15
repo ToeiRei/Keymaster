@@ -334,3 +334,45 @@ func TestOpen_AlreadyOnNewSystem(t *testing.T) {
 		t.Fatalf("expected no-op second run: before=%v after=%v", before, after)
 	}
 }
+
+func TestSQLiteDSNKeepsWhatItSets(t *testing.T) {
+	for _, tc := range []struct{ dsn, want string }{
+		{"km.db", "km.db?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"},
+		{"km.db?_pragma=busy_timeout(100)", "km.db?_pragma=busy_timeout(100)&_txlock=immediate"},
+		{"km.db?_txlock=exclusive", "km.db?_txlock=exclusive&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"},
+		{"km.db?_pragma=busy_timeout(1)&_txlock=deferred", "km.db?_pragma=busy_timeout(1)&_txlock=deferred"},
+		{"file::memory:?cache=shared", "file::memory:?cache=shared"},
+	} {
+		if got := sqliteDSN(tc.dsn); got != tc.want {
+			t.Errorf("sqliteDSN(%q) = %q, want %q", tc.dsn, got, tc.want)
+		}
+	}
+}
+
+// A transaction that reads first still writes after another connection
+// committed in between, as the lock's renewal does: deferred, its write
+// failed at once with SQLITE_BUSY.
+func TestSQLiteTxWritesAfterAConcurrentCommit(t *testing.T) {
+	ctx := context.Background()
+	bunDB, _, closeDB := openWithTable(t, "")
+	defer func() { _ = closeDB(ctx) }()
+	other := make(chan error, 1)
+	err := bunDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewSelect().Table("t").Count(ctx); err != nil {
+			return err
+		}
+		go func() {
+			_, err := bunDB.ExecContext(context.Background(), "INSERT INTO t VALUES (1)")
+			other <- err
+		}()
+		time.Sleep(200 * time.Millisecond) // long enough for the other insert to commit, if it may
+		_, err := tx.ExecContext(ctx, "INSERT INTO t VALUES (2)")
+		return err
+	})
+	if err != nil {
+		t.Fatalf("tx: %v", err)
+	}
+	if err := <-other; err != nil {
+		t.Fatalf("other insert: %v", err)
+	}
+}

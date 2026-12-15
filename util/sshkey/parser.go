@@ -63,6 +63,26 @@ func keyWarning(pub ssh.PublicKey) error {
 	return nil
 }
 
+// Weak tells whether a key should be replaced: DSA, or RSA below 2048 bits.
+// keyData is base64 as Parse returns it; data that does not decode is not judged.
+func Weak(algorithm, keyData string) bool {
+	if algorithm == "ssh-dss" {
+		return true
+	}
+	if algorithm != ssh.KeyAlgoRSA {
+		return false
+	}
+	raw, err := base64.StdEncoding.DecodeString(keyData)
+	if err != nil {
+		return false
+	}
+	pub, err := ssh.ParsePublicKey(raw)
+	if err != nil {
+		return false
+	}
+	return errors.Is(keyWarning(pub), ErrWeakRSA)
+}
+
 // ParseSerial extracts the Keymaster serial number from the header comment line
 // of a Keymaster-managed authorized_keys file.
 func ParseSerial(line string) (int, error) {

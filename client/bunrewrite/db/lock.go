@@ -41,7 +41,7 @@ var txGrace = 10 * time.Second
 
 // lockTTL is how long the lock outlives its last keep-alive, so the lock of
 // a crashed client frees itself.
-var lockTTL = 30 * time.Second
+var lockTTL = 60 * time.Second
 
 const lockTable = "keymaster_lock"
 
@@ -146,15 +146,17 @@ func acquireLock(ctx context.Context, bunDB *bun.DB) (lockHook, func(context.Con
 func keepLock(ctx context.Context, lose context.CancelCauseFunc, bunDB *bun.DB, now bun.Safe, token string, start time.Time) {
 	stopAfter := lockTTL - lockTTL/3
 	stopAt := start.Add(stopAfter)
-	expire := time.AfterFunc(time.Until(stopAt), func() {
-		lose(canceledError{fmt.Errorf("%w: not extended for %s", ErrLockLost, stopAfter)})
-	})
+	// a timer, not AfterFunc: release relies on no lose after keepLock returned
+	expire := time.NewTimer(time.Until(stopAt))
 	defer expire.Stop()
 	ticker := time.NewTicker(lockTTL / 6)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-expire.C:
+			lose(canceledError{fmt.Errorf("%w: not extended for %s", ErrLockLost, stopAfter)})
 			return
 		case <-ticker.C:
 		}

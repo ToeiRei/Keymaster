@@ -12,6 +12,7 @@ For an explanation of the terminology and scope, see the [FAQ](FAQ.md).
 - [Managing accounts and keys](#managing-accounts-and-keys)
 - [Tags and rules](#tags-and-rules)
 - [Deployment and audit](#deployment-and-audit)
+- [Dashboard and analytics](#dashboard-and-analytics)
 - [System key and security](#system-key-and-security)
 - [Account transfer](#account-transfer)
 - [Backups, restore, and database migration](#backups-restore-and-database-migration)
@@ -69,8 +70,8 @@ to that client. Upgrade the client to a compatible version before connecting.
 
 Only one Keymaster instance can use a database at a time; another instance
 fails at startup until the first one exits. The lock of a crashed instance
-expires after 30 seconds, by the database server's clock. An instance that
-cannot renew its lock for 20 seconds, e.g. while the database is unreachable,
+expires after 60 seconds, by the database server's clock. An instance that
+cannot renew its lock for 40 seconds, e.g. while the database is unreachable,
 or that finds it taken over, stops using the database: every operation fails
 until it is restarted. On Ctrl+C, or when its terminal closes, Keymaster lets
 open database transactions finish for up to 10 seconds and releases its lock;
@@ -358,6 +359,50 @@ The dashboard defaults to notable activity. Change it under **Settings →
 Dashboard activity**, or set `dashboard_audit_filter` to `all`, `notable`, or
 `attention` in the configuration file.
 
+## Dashboard and analytics
+
+The dashboard shows four tiles, most important first: **Attention** (the
+findings below), **Deployment** (how many hosts are up to date), **Accounts &
+keys** (with keys that expire soon or are weak) and **SSH servers** (the most
+common releases). Recent activity fills the space left. On small terminals,
+down to 80x24, the tiles lose their frames and the least important parts are
+left out.
+
+**Analytics** in the menu is one page of tiles:
+
+- **Attention**: what to look at, most serious first.
+- **SSH servers**: server software and version, with how many accounts run
+  each.
+- **System keys**: the types of Keymaster's own keys, for example to find the
+  hosts still on RSA.
+- **User keys**: key algorithms, with weak keys (DSA, RSA below 2048 bits)
+  counted apart.
+- **Key expiry**: keys that expired, expire within 30 days, later or never.
+
+The arrow keys move through the rows, `tab` jumps to the next tile. A box
+below the tiles explains the selected row; on tall terminals it also says
+what the colors mean (red needs action soon, yellow is worth a look). `enter`
+lists the accounts or keys behind a row. In an account list, `m` deploys to
+the checked accounts or rotates their system key, and `enter` shows what
+Keymaster knows about the host.
+
+The findings, as `keymaster account health` prints them:
+
+| Finding | Meaning |
+| --- | --- |
+| `failing` | The last 3 or more deploys or verifies failed; the detail is the kind of error |
+| `nothing_works` | The host test found no key line that works |
+| `rotation_pending` | A system key rotation did not finish; the old key may still work |
+| `stale` | Keymaster has not reached the host for 30 days |
+| `never_reached` | Keymaster has never reached the host |
+| `foreign_login` | The last login used your SSH agent, not Keymaster's key |
+| `weak_key_line` | Keymaster's key is `restricted` or `plain`, not limited to SFTP |
+| `untested` | The host does not run OpenSSH and was never tested |
+| `unusual_server` | The host does not run OpenSSH; support is best effort |
+
+Inactive accounts have no findings. None of this contacts a host: it reads
+what Keymaster recorded when it last logged in.
+
 ## System key and security
 
 For SSH accounts, Keymaster stores its connector private key in the database
@@ -401,6 +446,83 @@ the listed forwarding methods, and `no-pty` prevents terminal allocation.
 The payload hash is a local consistency check, **not a signature**: someone
 able to change the file can also change the recorded hash.
 
+### Hosts that do not run OpenSSH
+
+`internal-sftp` exists only in OpenSSH. Other SSH servers refuse the line above
+or close the session, so each SSH account has a setting for how its system key
+is restricted (**Restriction of Keymaster's key on the host** in the account's
+connector settings, `--secret key_line=...` on the CLI):
+
+| Restriction | Line options | For |
+| --- | --- | --- |
+| `sftp` (default) | `command="internal-sftp",no-port-forwarding,no-x11-forwarding,no-agent-forwarding,no-pty` | OpenSSH, PKIX-SSH |
+| `sftp-server` | `command="<path>",no-...,no-pty` with `--secret sftp_server_path=/usr/lib/sftp-server` | Dropbear and other servers that run a forced command but have no `internal-sftp` |
+| `restricted` | `no-port-forwarding,no-x11-forwarding,no-agent-forwarding,no-pty` | servers that take the options but run no SFTP-only command; **the key can run commands** |
+| `plain` | none | TinySSH, wolfSSH and others that reject options; **the key has the account's full access** |
+
+Pick the strongest one the host accepts. Keymaster remembers which SSH server
+answered at the last login: account lists mark hosts that do not run OpenSSH
+(the `SERVER` column of `keymaster account list`), and the account's edit page
+and `keymaster account show` list the server, the key type it accepted, its
+`server-sig-algs` and, if the account uses another restriction, the strongest
+one known to work on that server. You can change it any time: the next
+deploy writes the new line, and if Keymaster cannot log in with it, the
+previous `authorized_keys` is restored and the deploy fails, so a wrong choice
+does not lock you out. Account transfer needs `sftp`, because only OpenSSH is
+known to let the temporary key expire on its own (`expiry-time`).
+
+Onboarding picks the restriction known to work on the server it talks to:
+`sftp` for OpenSSH and unknown servers, `sftp-server` with
+`/usr/lib/sftp-server` for Dropbear, `plain` for TinySSH and wolfSSH. If you
+tested the host during onboarding, the test result wins. Should the line not
+work after all, onboarding fails safely (the previous `authorized_keys` is
+restored). The review page shows the key type and restriction before you
+finish, with a warning for `restricted` and `plain`. A key without options
+commented just `do not remove` may be an old Keymaster key; it is listed
+unticked. The bootstrap key shown for manual onboarding carries the `sftp`
+options; on a host without OpenSSH, paste it without the options (from `ssh-`
+on).
+
+To see which SSH servers your hosts run, open **Analytics** in
+the TUI menu or run `keymaster account servers`: one line per software and
+version with how many accounts run it, most accounts first; hosts Keymaster
+has not logged in to yet are listed as unknown. The dashboard shows the most
+common ones. Both read what Keymaster recorded at the last login and contact
+no host.
+
+### Testing a host
+
+If you do not trust what a host reports about itself, let Keymaster find out:
+
+```sh
+keymaster probe user@host
+```
+
+In the TUI, press **m** on an account and choose **Test host (temporary
+keys)**. Keymaster logs in with its own key, adds temporary keys to
+`authorized_keys` and logs in with each of them: one per key type the host's
+`server-sig-algs` does not rule out, then one per restriction, strongest first,
+until one still allows SFTP. Afterwards it writes the original file back and
+reads it back to check. The temporary keys exist only in memory.
+
+Keys the host refuses count there as failed logins, so fail2ban, sshd's
+`PerSourcePenalties` and similar tools may briefly block your address.
+Keymaster says how many logins the test may take and asks before it starts;
+without a terminal to ask on, it refuses. It pauses a second between logins.
+If the host stops answering during the test (blocked, or gone from the
+network), the test stops, puts `authorized_keys` back and keeps no result,
+since it could no longer tell a refused key from a blocked address.
+
+The result (accepted and refused key types, the strongest restriction that
+worked) shows up in the account's host details and `keymaster account show`,
+and is suggested there if the account uses a different restriction. Keymaster
+does not change the setting itself.
+
+During onboarding in the TUI, the review page offers **Test host** when the
+host can be tested over the onboarding connection. The test runs the same
+way; the new account then gets the best key type and the strongest restriction
+that worked. If nothing worked, finishing stops before anything is written.
+
 ### Rotating the system key
 
 ```sh
@@ -417,12 +539,14 @@ In the TUI, check one or more accounts, press **m** and choose **Rotate system
 key**.
 
 The new key has the same type as the old one unless `--type` is given. A type
-Keymaster cannot generate, such as RSA, is replaced by Ed25519.
+Keymaster cannot generate, such as DSA, is replaced by Ed25519.
 
 | `--type` | Use |
 | --- | --- |
 | `ed25519` | Default for new accounts |
 | `ecdsa-p384` | Hosts or policies that do not accept Ed25519 |
+| `ecdsa-p256` | Older hosts that take neither Ed25519 nor P-384 |
+| `rsa` | 3072-bit RSA for old or embedded SSH servers; signs with `rsa-sha2-512` or `rsa-sha2-256` where the host names them |
 | `mldsa44-ed25519` | Post-quantum hybrid, needs OpenSSH 10.6 or later on the host |
 
 Before it changes anything on the host, `rotate-key` asks the host which
@@ -433,6 +557,11 @@ there. If the host sends no list, or one that is plainly incomplete, Keymaster
 asks whether to try the key type; with no one to ask, the rotation stops. A
 try is safe: if the host does not accept the new type, the previous
 `authorized_keys` is restored and the old key stays in use.
+
+Onboarding picks the key type the same way: the first type of the table above
+(post-quantum last) that the host names in `server-sig-algs`. A host that
+sends no list gets Ed25519; the login check after writing restores the host
+if it refuses that.
 
 With every deploy, audit, rotation and onboarding Keymaster records with the
 account what the host said about itself: the server's identification string

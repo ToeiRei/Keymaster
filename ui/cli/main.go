@@ -357,7 +357,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	// Add subcommand flags
 	applyDefaultFlags(deployCmd)
 	applyDefaultFlags(auditCmd)
-	for _, c := range []*cobra.Command{rotateKeyCmd, dbMaintainCmd, backupCmd, restoreCmd} {
+	for _, c := range []*cobra.Command{rotateKeyCmd, probeCmd, dbMaintainCmd, backupCmd, restoreCmd} {
 		applyDefaultFlags(c)
 	}
 	applyDefaultFlags(migrateCmd)
@@ -393,6 +393,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	cmd.AddCommand(
 		deployCmd,
 		rotateKeyCmd,
+		probeCmd,
 		auditCmd,
 		transferCmd,
 		dbMaintainCmd,

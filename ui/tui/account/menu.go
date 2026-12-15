@@ -5,7 +5,7 @@ package account
 
 import (
 	"context"
-	"fmt"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
@@ -14,7 +14,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
 	"github.com/toeirei/keymaster/v2/ui/tui/run"
@@ -29,12 +28,7 @@ func accounts(rs []record) []client.Account {
 }
 
 // subject names the records in a sentence: the account, or how many.
-func subject(rs []record) string {
-	if len(rs) == 1 {
-		return rs[0].account.String()
-	}
-	return fmt.Sprintf("%d %s", len(rs), i18n.T("account.entity_plural"))
-}
+func subject(rs []record) string { return deploy.Subject(accounts(rs)) }
 
 // runOn deploys to or verifies the records.
 func (s *store) runOn(kind deploy.Kind) func(c *kit.Ctx, rs []record) tea.Cmd {
@@ -48,25 +42,30 @@ func (s *store) runOn(kind deploy.Kind) func(c *kit.Ctx, rs []record) tea.Cmd {
 	}
 }
 
-// rotateTypes are the key types a rotation can switch to; "" keeps the
-// current one.
-var rotateTypes = []string{"", "ed25519", "ecdsa-p384", "mldsa44-ed25519"}
-
-// rotate asks for the type of the new system key, then rotates it on every
-// record, one after another.
+// rotate rotates the system key on every record, see [deploy.Rotate].
 func (s *store) rotate(c *kit.Ctx, rs []record) tea.Cmd {
-	label := func(t string) string {
-		if t == "" {
-			return i18n.T("account.rotate.keep_type")
+	deploy.Rotate(c, s.cl, accounts(rs), func() tea.Cmd { return changed(c) })
+	return nil
+}
+
+// probe tests the record's host with temporary keys and shows what it found.
+// The client asks before the test through the run's requester.
+func (s *store) probe(c *kit.Ctx, r record) tea.Cmd {
+	var info []client.HostInfo
+	op := run.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
+		var err error
+		info, err = s.cl.ProbeAccount(ctx, ur, pc, id)
+		return err
+	})
+	run.Open(c, i18n.Text("account.probe.running", r.account.String()), op, []client.Account{r.account}, func(res run.Result) tea.Cmd {
+		if res.Err == nil && !res.Cancelled && len(res.Failed) == 0 {
+			lines := []string{i18n.T("account.probe.done", r.account.String()), ""}
+			for _, i := range info {
+				lines = append(lines, i18n.T("account.form.host_info_line", i.Label, i.Value))
+			}
+			message.Open(c, message.Info, i18n.RawText(strings.Join(lines, "\n")), nil)
 		}
-		return t
-	}
-	choose.New(i18n.Text("account.rotate.type", subject(rs)), rotateTypes, label).Open(c, func(keyType string) tea.Cmd {
-		op := run.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
-			return s.cl.RotateAccountKey(ctx, ur, pc, id, keyType)
-		})
-		run.Open(c, i18n.Text("account.rotate.running"), op, accounts(rs), func(run.Result) tea.Cmd { return changed(c) })
-		return nil
+		return changed(c)
 	})
 	return nil
 }

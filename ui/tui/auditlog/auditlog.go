@@ -39,14 +39,15 @@ func newRecord(l client.AuditLog, f auditdisplay.Formatter) record {
 	return record{l, s.Summary(), s}
 }
 
-// store loads the newest limit entries; complete is set once a load
-// returned fewer, i.e. the whole log. loadOlder fetches the following window
-// behind a progress popup, formatted with the accounts and keys of the last
-// full load, and hands loaded plus that window to the next load as pending.
+// store loads the newest window, or windows down to reach once older ones
+// were loaded; complete is set once a window came back short, i.e. the whole
+// log. loadOlder fetches the window below the oldest loaded entry behind a
+// progress popup, formatted with the accounts and keys of the last full load,
+// and hands loaded plus that window to the next load as pending.
 type store struct {
 	cl       client.Client
 	mu       sync.Mutex
-	limit    int
+	reach    client.AuditLogId
 	complete bool
 	loaded   []record
 	format   *auditdisplay.Formatter
@@ -57,7 +58,7 @@ type store struct {
 
 // New is the audit log page.
 func New(cl client.Client) *crud.List[record, client.AuditLogId] {
-	s := &store{cl: cl, limit: window}
+	s := &store{cl: cl}
 	older := key.NewBinding(key.WithKeys("o"), key.WithHelp("o", i18n.T("auditlog.load_older")))
 	return crud.New(i18n.Text("auditlog.entry_singular"), i18n.Text("auditlog.entry_plural"),
 		func(r record) client.AuditLogId { return r.entry.Id }, s.list).
@@ -74,7 +75,7 @@ func option(f client.AuditFilter) crud.FilterOption[record] {
 
 func (s *store) list(ctx context.Context) ([]record, error) {
 	s.mu.Lock()
-	limit, pending := s.limit, s.pending
+	reach, pending := s.reach, s.pending
 	s.pending = nil
 	s.mu.Unlock()
 	if pending != nil {
@@ -88,9 +89,23 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
-	logs, err := s.cl.ListAuditLogs(ctx, 0, limit)
-	if err != nil {
-		return nil, err
+	var logs []client.AuditLog
+	var after client.AuditLogId
+	complete := false
+	for {
+		page, err := s.cl.ListAuditLogs(ctx, after, window)
+		if err != nil {
+			return nil, err
+		}
+		logs = append(logs, page...)
+		complete = len(page) < window
+		if complete {
+			break
+		}
+		after = page[len(page)-1].Id
+		if after <= reach || reach == 0 {
+			break
+		}
 	}
 	f := auditdisplay.New(accounts, keys)
 	records := make([]record, len(logs))
@@ -98,43 +113,29 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 		records[i] = newRecord(l, f)
 	}
 	s.mu.Lock()
-	s.complete = len(logs) < limit
+	s.complete = complete
 	s.loaded, s.format = records, &f
 	s.gen++
 	s.mu.Unlock()
 	return records, nil
 }
 
-// older is loaded and the window after it, and how many entries from the
-// newest on that reaches. Entries added since then shift the offset, so the
-// window can start with known entries: ids fall, only those below the oldest
-// loaded one are new. A window of known entries only is skipped.
-func (s *store) older(ctx context.Context, loaded []record, f auditdisplay.Formatter) (records []record, reach int, complete bool, err error) {
-	oldest := loaded[len(loaded)-1].entry.Id
-	records = slices.Clip(loaded)
-	for offset := len(loaded); ; {
-		logs, err := s.cl.ListAuditLogs(ctx, offset, window)
-		if err != nil {
-			return nil, 0, false, err
-		}
-		n := len(records)
-		for _, l := range logs {
-			if l.Id < oldest {
-				records = append(records, newRecord(l, f))
-			}
-		}
-		complete := len(logs) < window
-		if len(records) > n || complete {
-			return records, offset + len(logs), complete, ctx.Err()
-		}
-		offset += len(logs)
+// older is loaded and the window below it, and whether that window ends the log.
+func (s *store) older(ctx context.Context, loaded []record, f auditdisplay.Formatter) olderLoad {
+	logs, err := s.cl.ListAuditLogs(ctx, loaded[len(loaded)-1].entry.Id, window)
+	if err != nil {
+		return olderLoad{err: err}
 	}
+	records := slices.Clip(loaded)
+	for _, l := range logs {
+		records = append(records, newRecord(l, f))
+	}
+	return olderLoad{records, len(logs) < window, ctx.Err()}
 }
 
 // olderLoad is what loadOlder's popup returns.
 type olderLoad struct {
 	records  []record
-	reach    int
 	complete bool
 	err      error
 }
@@ -151,8 +152,7 @@ func (s *store) loadOlder(c *kit.Ctx) tea.Cmd {
 		return nil
 	}
 	work := func(ctx context.Context, _ progress.Report) olderLoad {
-		records, reach, complete, err := s.older(ctx, loaded, *format)
-		return olderLoad{records, reach, complete, err}
+		return s.older(ctx, loaded, *format)
 	}
 	progress.New(progress.Spinner, i18n.Text("auditlog.loading_older"), work).Cancellable().Open(c, func(o olderLoad) tea.Cmd {
 		if errors.Is(o.err, context.Canceled) {
@@ -178,8 +178,8 @@ func (s *store) applyOlder(gen int, o olderLoad) bool {
 	if s.gen != gen {
 		return false
 	}
-	// a full reload grows by a window, and reaches as far as this one did
-	s.limit = max(s.limit+window, o.reach)
+	// a full reload reaches as far down as this one did
+	s.reach = o.records[len(o.records)-1].entry.Id
 	s.complete, s.loaded, s.pending = o.complete, o.records, o.records
 	return true
 }
