@@ -110,8 +110,8 @@ func aliasOfData(data string) (string, bool) {
 
 // AccountSpec is an account on a stub target as a scenario declares it: by
 // default root@<alias>.example:22, active. Its alias is its identity, its
-// user and host are its identity in the database. Modifiers return a changed
-// copy.
+// user, host and port are its identity in the database. Modifiers return a
+// changed copy.
 type AccountSpec struct {
 	alias       string
 	user        string

@@ -269,7 +269,7 @@ func (km *Keymaster) lookupAccount(a AccountSpec) (client.AccountId, bool) {
 		km.fatalf("list accounts to find %s: %v", a, err)
 	}
 	for _, account := range accounts {
-		if account.Username == a.user && account.Host == a.host {
+		if account.Username == a.user && account.Host == a.host && account.Port == a.port {
 			km.reg.addAccount(a.alias, account.Id)
 			return account.Id, true
 		}
