@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/uptrace/bun"
@@ -57,10 +59,15 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 	// the legacy migrations rebuild parent tables, which a check would
 	// cascade into. Migrations get connections without it, the client with.
 	memory := driver == "sqlite" && strings.Contains(dsn, ":memory:")
-	// The last pragma wins, over the DSN's own too.
 	clientDSN, migrationDSN := dsn, dsn
 	if driver == "sqlite" && !memory {
-		clientDSN, migrationDSN = withPragmas(dsn, "foreign_keys(1)"), withPragmas(dsn, "foreign_keys(0)")
+		if clientDSN, err = withForeignKeys(dsn, true); err == nil {
+			migrationDSN, err = withForeignKeys(dsn, false)
+		}
+		if err != nil {
+			slog.Info("database initialization failed", "backend", driver, "stage", "open")
+			return nil, nil, nil, fmt.Errorf("failed to open database: %w", err)
+		}
 	}
 
 	conn, err := sql.Open(driver, clientDSN)
@@ -133,6 +140,33 @@ func withPragmas(dsn string, pragmas ...string) string {
 		dsn += sep + "_pragma=" + pragma
 	}
 	return dsn
+}
+
+// withForeignKeys sets foreign_keys in a SQLite DSN, replacing any setting
+// of its own: the modernc.org/sqlite driver applies _foreign_keys after every
+// _pragma, and of those not the last but the one sorting last.
+func withForeignKeys(dsn string, on bool) (string, error) {
+	path, query, _ := strings.Cut(dsn, "?")
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		return "", err
+	}
+	q.Del("_fk")
+	pragmas := slices.DeleteFunc(q["_pragma"], func(pragma string) bool {
+		name, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(pragma)), "(")
+		name, _, _ = strings.Cut(name, "=")
+		return strings.TrimSpace(name) == "foreign_keys"
+	})
+	if len(pragmas) > 0 {
+		q["_pragma"] = pragmas
+	} else {
+		q.Del("_pragma")
+	}
+	q.Set("_foreign_keys", "0")
+	if on {
+		q.Set("_foreign_keys", "1")
+	}
+	return path + "?" + q.Encode(), nil
 }
 
 // resolveDriver maps a configured database type to its database/sql driver name

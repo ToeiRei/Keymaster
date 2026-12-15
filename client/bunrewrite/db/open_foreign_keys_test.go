@@ -6,6 +6,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 )
@@ -15,10 +16,9 @@ import (
 // and in memory.
 func TestOpen_SQLiteChecksForeignKeys(t *testing.T) {
 	for name, dsn := range map[string]string{
-		"file":   filepath.Join(t.TempDir(), "keymaster.db"),
-		"memory": ":memory:",
-		// the client's pragma wins over the DSN's
-		"file turning them off": filepath.Join(t.TempDir(), "keymaster.db") + "?_pragma=foreign_keys(0)",
+		"file":                  filepath.Join(t.TempDir(), "keymaster.db"),
+		"memory":                ":memory:",
+		"file turning them off": filepath.Join(t.TempDir(), "keymaster.db") + "?_foreign_keys=0",
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
@@ -45,5 +45,43 @@ func TestOpen_SQLiteChecksForeignKeys(t *testing.T) {
 				t.Fatalf("tags left after deleting their key: %d, %v", n, err)
 			}
 		})
+	}
+}
+
+// TestWithForeignKeys checks that the setting replaces every way a DSN can
+// set foreign_keys, whichever way round.
+func TestWithForeignKeys(t *testing.T) {
+	for _, query := range []string{
+		"",
+		"?_pragma=busy_timeout(5000)",
+		"?_pragma=foreign_keys(1)",
+		"?_pragma=foreign_keys(0)",
+		"?_pragma=FOREIGN_KEYS = off&_pragma=journal_mode(WAL)",
+		"?_pragma=foreign_keys=on",
+		"?_foreign_keys=1",
+		"?_foreign_keys=0",
+		"?_fk=true",
+		"?_fk=false&_foreign_keys=1",
+	} {
+		for _, on := range []bool{true, false} {
+			dsn, err := withForeignKeys(filepath.Join(t.TempDir(), "keymaster.db")+query, on)
+			if err != nil {
+				t.Fatalf("%q: %v", query, err)
+			}
+			conn, err := sql.Open("sqlite", dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got bool
+			if err := conn.QueryRow("PRAGMA foreign_keys").Scan(&got); err != nil {
+				t.Fatalf("%q: %v", dsn, err)
+			}
+			if got != on {
+				t.Errorf("%q with foreign keys %v: they are %v", query, on, got)
+			}
+			if err := conn.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
