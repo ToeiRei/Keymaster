@@ -23,7 +23,6 @@ type Env struct {
 	// Version and Database go into issue reports.
 	Version, Database string
 	OpenURL           func(url string) error
-	Copy              func(text string) error
 }
 
 type entry struct {

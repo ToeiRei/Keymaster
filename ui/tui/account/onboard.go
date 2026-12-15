@@ -13,6 +13,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/atotto/clipboard"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
@@ -443,15 +444,16 @@ func (p *onboarding) addLater(d hostData) {
 // showLoginLine shows the line the host needs before the first deploy.
 func (p *onboarding) showLoginLine(a client.Account, target, line string) {
 	copyLine := func() tea.Cmd {
-		if err := p.s.copy(line); err != nil {
+		if err := clipboard.WriteAll(line); err != nil {
 			message.Open(p.list, message.Error, i18n.Text("onboarding.copy_failed", err), nil)
 		} else {
 			message.Open(p.list, message.Info, i18n.Text("onboarding.line_copied"), nil)
 		}
 		return nil
 	}
-	choice.Open(p.list, i18n.Text("onboarding.added_later_key", a.String(), target, line),
-		choice.Choice{Label: i18n.Text("popup.ok"), Keys: []key.Binding{keys.Close()}},
-		choice.Choice{Label: i18n.Text("onboarding.btn_copy_line"), Do: copyLine},
-	)
+	choices := []choice.Choice{{Label: i18n.Text("popup.ok"), Keys: []key.Binding{keys.Close()}}}
+	if !clipboard.Unsupported {
+		choices = append(choices, choice.Choice{Label: i18n.Text("onboarding.btn_copy_line"), Do: copyLine})
+	}
+	choice.Open(p.list, i18n.Text("onboarding.added_later_key", a.String(), target, line), choices...)
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/atotto/clipboard"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
@@ -34,7 +35,7 @@ func (s *store) confirmTransfer(c *kit.Ctx, r record) tea.Cmd {
 
 func (s *store) transfer(c *kit.Ctx, a client.Account) tea.Cmd {
 	op := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) error {
-		h := &handover{ur, a, s.copy}
+		h := &handover{ur, a}
 		return s.cl.CreateAccountTransfer(ctx, ur, pc, a.Id, client.DefaultTransferTTL, h)
 	}
 	run.OpenSingle(c, i18n.Text("account.transfer.running", a.String()), a.String(), op, func(res run.Result) tea.Cmd {
@@ -59,7 +60,25 @@ func (s *store) transfer(c *kit.Ctx, a client.Account) tea.Cmd {
 type handover struct {
 	ur      client.UserRequester
 	account client.Account
-	copy    func(string) error
+}
+
+// handoverAction is a button of the handover.
+type handoverAction int
+
+const (
+	copyKey handoverAction = iota
+	saveKey
+	doneKey
+)
+
+func (a handoverAction) label() fmt.Stringer {
+	switch a {
+	case copyKey:
+		return i18n.Text("account.transfer.btn_copy")
+	case saveKey:
+		return i18n.Text("account.transfer.save")
+	}
+	return i18n.Text("account.transfer.btn_done")
 }
 
 func (h *handover) Write(p []byte) (int, error) {
@@ -70,12 +89,15 @@ func (h *handover) Write(p []byte) (int, error) {
 }
 
 // offer shows the key until the user is done with it; copying or saving
-// does not end it, so both can be done.
+// does not end it, so both can be done. Copying needs a clipboard.
 func (h *handover) offer(key string) error {
-	actions := []fmt.Stringer{
-		i18n.Text("account.transfer.btn_copy"),
-		i18n.Text("account.transfer.save"),
-		i18n.Text("account.transfer.btn_done"),
+	actions := []handoverAction{saveKey, doneKey}
+	if !clipboard.Unsupported {
+		actions = append([]handoverAction{copyKey}, actions...)
+	}
+	labels := make([]fmt.Stringer, len(actions))
+	for i, a := range actions {
+		labels[i] = a.label()
 	}
 	status, kept := "", false
 	for {
@@ -83,14 +105,18 @@ func (h *handover) offer(key string) error {
 		if status != "" {
 			prompt += "\n\n" + status
 		}
-		switch h.ur.RequestChoice(i18n.RawText(prompt), actions) {
-		case 0:
-			if err := h.copy(key); err != nil {
+		i := h.ur.RequestChoice(i18n.RawText(prompt), labels)
+		if i < 0 || i >= len(actions) {
+			return errRefused
+		}
+		switch actions[i] {
+		case copyKey:
+			if err := clipboard.WriteAll(key); err != nil {
 				status = i18n.T("account.transfer.copy_failed", err)
 			} else {
 				status, kept = i18n.T("account.transfer.copied"), true
 			}
-		case 1:
+		case saveKey:
 			path := strings.TrimSpace(h.ur.RequestText(i18n.Text("account.transfer.path")))
 			if path == "" {
 				continue
@@ -100,12 +126,10 @@ func (h *handover) offer(key string) error {
 			} else {
 				status, kept = i18n.T("account.transfer.saved", path), true
 			}
-		case 2:
+		case doneKey:
 			if kept || h.deactivateAnyway() {
 				return nil
 			}
-		default:
-			return errRefused
 		}
 	}
 }
