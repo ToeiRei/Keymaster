@@ -128,7 +128,7 @@ func TestPagesReplaceEachOther(t *testing.T) {
 
 func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 	h := start(t, 100, 40)
-	press(h, "down", 10)
+	press(h, "down", 11)
 	h.Press("enter") // test
 	press(h, "down", 6)
 	h.Press("enter") // crud
@@ -158,7 +158,7 @@ func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 }
 
 func openSettings(h *kittest.Harness) {
-	press(h, "down", 8)
+	press(h, "down", 9)
 	h.Press("enter")
 }
 
@@ -201,7 +201,7 @@ func TestSettingsApplyAndSaveAtOnce(t *testing.T) {
 
 func TestHelpOpensAsMenuPopup(t *testing.T) {
 	h := start(t, 100, 30)
-	press(h, "down", 9)
+	press(h, "down", 10)
 	h.Press("enter")
 	if h.App.Layers() != 1 || h.App.Title() != i18n.T("menu.help") || !strings.Contains(screen(h), i18n.T("report.bug")) {
 		t.Fatalf("help popup not open: %q\n%s", h.App.Title(), screen(h))
@@ -209,6 +209,14 @@ func TestHelpOpensAsMenuPopup(t *testing.T) {
 	h.Press("esc")
 	if h.App.Layers() != 0 || !menuFocused(h) {
 		t.Fatalf("esc should return to the menu")
+	}
+}
+
+func TestDatabaseIsInTheMenu(t *testing.T) {
+	h := start(t, 100, 30)
+	clickMenu(t, h, "Database")
+	if h.App.Layers() != 0 || h.App.Title() != i18n.T("database.title") || !strings.Contains(screen(h), i18n.T("database.action_restore")) {
+		t.Fatalf("database page not shown: %q\n%s", h.App.Title(), screen(h))
 	}
 }
 
