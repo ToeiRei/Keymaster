@@ -61,9 +61,19 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   last login, and suggest the key restriction known to work on that server.
   Account lists mark hosts that do not run OpenSSH (`SERVER` column on the
   CLI).
-- **SSH server overview:** a new **SSH servers** page (and
-  `keymaster account servers`) lists the server software and versions your
-  hosts run, with their accounts; the dashboard shows the three most common.
+- **Analytics:** a new menu section with pages for what needs attention,
+  the SSH server software and versions your hosts run, the types of
+  Keymaster's own keys, your key algorithms and key expiry. Opening a row
+  lists its accounts or keys; accounts can be deployed to or get a new
+  system key right there. `keymaster account servers` lists the servers.
+- **Attention:** Keymaster now counts failed contacts per host and points
+  out hosts that keep failing or were not reached for 30 days, unfinished key
+  rotations, weak key lines, logins that did not use Keymaster's key and
+  servers it supports only on a best effort basis.
+  `keymaster account health` lists them for scripts.
+- **New dashboard:** tiles for attention, deployment, accounts and keys, and
+  SSH servers, with recent activity below. It fits terminals down to 80x24 by
+  leaving out the least important parts.
 - **Test a host** with temporary keys (`keymaster probe <account>`, or
   **Test host** in the account menu): finds out which key types the host
   accepts and the strongest restriction of Keymaster's key that works there,

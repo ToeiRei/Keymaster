@@ -12,6 +12,7 @@ For an explanation of the terminology and scope, see the [FAQ](FAQ.md).
 - [Managing accounts and keys](#managing-accounts-and-keys)
 - [Tags and rules](#tags-and-rules)
 - [Deployment and audit](#deployment-and-audit)
+- [Dashboard and analytics](#dashboard-and-analytics)
 - [System key and security](#system-key-and-security)
 - [Account transfer](#account-transfer)
 - [Backups, restore, and database migration](#backups-restore-and-database-migration)
@@ -358,6 +359,48 @@ The dashboard defaults to notable activity. Change it under **Settings →
 Dashboard activity**, or set `dashboard_audit_filter` to `all`, `notable`, or
 `attention` in the configuration file.
 
+## Dashboard and analytics
+
+The dashboard shows four tiles, most important first: **Attention** (the
+findings below), **Deployment** (how many hosts are up to date), **Accounts &
+keys** (with keys that expire soon or are weak) and **SSH servers** (the most
+common releases). Recent activity fills the space left. On small terminals,
+down to 80x24, the tiles lose their frames and the least important parts are
+left out.
+
+**Analytics** in the menu has a page for each of these:
+
+- **Attention**: what to look at, most serious first. Opening a row lists
+  the accounts it applies to.
+- **SSH servers**: server software and version, with how many accounts run
+  each.
+- **System keys**: the types of Keymaster's own keys, for example to find the
+  hosts still on RSA.
+- **User keys**: key algorithms, with weak keys (DSA, RSA below 2048 bits)
+  counted apart.
+- **Key expiry**: keys that expired, expire within 30 days, later or never.
+
+Opening a row lists its accounts or keys. In an account list, `m` deploys to
+the checked accounts or rotates their system key, and `enter` shows what
+Keymaster knows about the host.
+
+The findings, as `keymaster account health` prints them:
+
+| Finding | Meaning |
+| --- | --- |
+| `failing` | The last 3 or more deploys or verifies failed; the detail is the kind of error |
+| `nothing_works` | The host test found no key line that works |
+| `rotation_pending` | A system key rotation did not finish; the old key may still work |
+| `stale` | Keymaster has not reached the host for 30 days |
+| `never_reached` | Keymaster has never reached the host |
+| `foreign_login` | The last login used your SSH agent, not Keymaster's key |
+| `weak_key_line` | Keymaster's key is `restricted` or `plain`, not limited to SFTP |
+| `untested` | The host does not run OpenSSH and was never tested |
+| `unusual_server` | The host does not run OpenSSH; support is best effort |
+
+Inactive accounts have no findings. None of this contacts a host: it reads
+what Keymaster recorded when it last logged in.
+
 ## System key and security
 
 For SSH accounts, Keymaster stores its connector private key in the database
@@ -438,11 +481,12 @@ unticked. The bootstrap key shown for manual onboarding carries the `sftp`
 options; on a host without OpenSSH, paste it without the options (from `ssh-`
 on).
 
-To see which SSH servers your hosts run, open **SSH servers** in the TUI menu
-or run `keymaster account servers`: one line per software and version with
-the accounts that run it, most accounts first; hosts Keymaster has not logged
-in to yet are listed as unknown. The dashboard names the three most common
-ones. Both read what Keymaster recorded at the last login and contact no host.
+To see which SSH servers your hosts run, open **Analytics → SSH servers** in
+the TUI menu or run `keymaster account servers`: one line per software and
+version with how many accounts run it, most accounts first; hosts Keymaster
+has not logged in to yet are listed as unknown. The dashboard shows the most
+common ones. Both read what Keymaster recorded at the last login and contact
+no host.
 
 ### Testing a host
 
