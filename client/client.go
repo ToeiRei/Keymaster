@@ -57,6 +57,8 @@ type Client interface {
 
 	// --- Account Management ---
 
+	// CreateAccount adds an account. Accounts are unique by user, host and
+	// port; the port is between 1 and 65535.
 	CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (Account, error)
 
 	GetAccount(ctx context.Context, id AccountId) (Account, error)
@@ -90,6 +92,8 @@ type Client interface {
 	// apply from then on, so the account may become dirty.
 	SetAccountTags(ctx context.Context, id AccountId, tags []string) error
 
+	// UpdateAccount replaces the fields of an account, with the rules of
+	// CreateAccount.
 	UpdateAccount(ctx context.Context, id AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (Account, error)
 
 	// SetAccountActive enables or disables an account. Inactive accounts are
@@ -167,7 +171,8 @@ type Client interface {
 	// authorized there. Nothing on the host changes. The credentials are wiped
 	// before it returns. The returned session stays open (and holds the
 	// connection) until OnboardAccount or CancelOnboarding, or for at most
-	// fifteen minutes. The caller owns progress and must close it.
+	// fifteen minutes. The caller owns progress and must close it. The port is
+	// between 1 and 65535.
 	InspectHost(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, connectorKey string, host string, port int, username string, credentials *BootstrapCredentials) (HostInspection, error)
 
 	// ProbeOnboarding is ProbeAccount for an open onboarding (needs CanProbe);
