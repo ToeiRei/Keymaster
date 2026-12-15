@@ -394,12 +394,9 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 
 func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		// tags and rules have no foreign keys, so cascade explicitly
+		// the foreign keys would cascade too, but the audit entry names the rules
 		rules, err := deleteRulesOf(ctx, tx, "public_key_id", ids)
 		if err != nil {
-			return err
-		}
-		if _, err := tx.NewDelete().Model((*db.PublicKeyTagModel)(nil)).Where("public_key_id IN (?)", bun.List(ids)).Exec(ctx); err != nil {
 			return err
 		}
 
@@ -793,12 +790,9 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 
 func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		// tags and rules have no foreign keys, so cascade explicitly
+		// the foreign keys would cascade too, but the audit entry names the rules
 		rules, err := deleteRulesOf(ctx, tx, "account_id", ids)
 		if err != nil {
-			return err
-		}
-		if _, err := tx.NewDelete().Model((*db.AccountTagModel)(nil)).Where("account_id IN (?)", bun.List(ids)).Exec(ctx); err != nil {
 			return err
 		}
 
