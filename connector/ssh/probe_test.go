@@ -141,6 +141,19 @@ func checkRestored(t *testing.T, data connector.DeployData, host *fakeProbeHost,
 	}
 }
 
+// Restrictions need a key type that logs in. After a login through the agent,
+// on a host whose list names none of Keymaster's types, there is nothing to
+// test them with, so the test plans no logins and asks nothing.
+func TestPlanProbe_NoTypeNoRestrictions(t *testing.T) {
+	plan := planProbe([]string{"ssh-dss"}, "", "SSH-2.0-OpenSSH_10.0", hardening{}, false)
+	if plan.known != nil || len(plan.types) != 0 || len(plan.restrictions) != 0 || plan.logins() != 0 {
+		t.Fatalf("plan %+v, %d logins; want nothing to test", plan, plan.logins())
+	}
+	if len(plan.notListed) != len(keyTypes) {
+		t.Fatalf("not listed: %d types, want all %d", len(plan.notListed), len(keyTypes))
+	}
+}
+
 func TestProbeHost(t *testing.T) {
 	openSSHAlgs := []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA256, ssh.KeyAlgoRSASHA512}
 	dropbearAlgs := []string{ssh.KeyAlgoED25519, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}

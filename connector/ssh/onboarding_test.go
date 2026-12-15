@@ -73,6 +73,14 @@ func TestIsOwnLine(t *testing.T) {
 	if len(records) != 1 {
 		t.Errorf("a user's key with a lookalike comment was dropped: %+v", records)
 	}
+	// a plain line commented just "do not remove" is Keymaster's or a user's:
+	// it is not carried over, but the review shows it
+	plain := testAuthorizedKeyLine(t, sshInternalKeyComment)
+	restricted := sshInternalKeyOptions + " " + testAuthorizedKeyLine(t, sshInternalKeyComment)
+	records, skipped := parseExistingKeys(plain + "\n" + restricted + "\n")
+	if len(records) != 0 || len(skipped) != 1 || skipped[0] != plain {
+		t.Errorf("records %+v, skipped %q; want only the plain line shown as skipped", records, skipped)
+	}
 }
 
 func TestBootstrapAuthMethods(t *testing.T) {
