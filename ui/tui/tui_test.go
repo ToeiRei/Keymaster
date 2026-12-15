@@ -94,7 +94,7 @@ func press(h *kittest.Harness, k string, n int) {
 func TestDashboardKeepsMenuFocused(t *testing.T) {
 	h := start(t, 100, 30)
 	s := screen(h)
-	for _, want := range []string{"Managed Accounts", "Account Create", "Verify", "Help", "reload", "quit"} {
+	for _, want := range []string{"Accounts & keys", "Account Create", "Verify", "Help", "reload", "quit"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("screen misses %q", want)
 		}
@@ -116,7 +116,7 @@ func TestDashboardKeepsMenuFocused(t *testing.T) {
 // each release.
 func TestServersOnDashboardAndPage(t *testing.T) {
 	h := start(t, 100, 30)
-	if s := screen(h); !strings.Contains(s, "SSH servers: OpenSSH: 1, Dropbear: 1") {
+	if s := screen(h); !strings.Contains(s, "OpenSSH 10.0p2") || !strings.Contains(s, "Dropbear 2025.89") {
 		t.Fatalf("dashboard misses the servers:\n%s", s)
 	}
 	press(h, "down", 3)
@@ -146,12 +146,12 @@ func TestPagesReplaceEachOther(t *testing.T) {
 	h.Press("left")
 	press(h, "up", 2)
 	h.Press("enter") // dashboard
-	if !menuFocused(h) || !strings.Contains(screen(h), "Managed Accounts") {
+	if !menuFocused(h) || !strings.Contains(screen(h), "Accounts & keys") {
 		t.Fatalf("dashboard not shown:\n%s", screen(h))
 	}
 	// a stacked router would need two backs; one page means esc does nothing
 	h.Press("esc")
-	if !strings.Contains(screen(h), "Managed Accounts") {
+	if !strings.Contains(screen(h), "Accounts & keys") {
 		t.Fatalf("pages were stacked:\n%s", screen(h))
 	}
 }
@@ -175,14 +175,14 @@ func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 		t.Fatalf("guard not asked:\n%s", screen(h))
 	}
 	h.Press("esc") // keep
-	if h.App.Layers() != 0 || strings.Contains(screen(h), "Managed Accounts") {
+	if h.App.Layers() != 0 || strings.Contains(screen(h), "Accounts & keys") {
 		t.Fatalf("keep should stay on the edit page:\n%s", screen(h))
 	}
 
 	clickMenu(t, h, "Dashboard")
 	h.Press("right")
 	h.Press("enter") // discard
-	if h.App.Layers() != 0 || !strings.Contains(screen(h), "Managed Accounts") || !menuFocused(h) {
+	if h.App.Layers() != 0 || !strings.Contains(screen(h), "Accounts & keys") || !menuFocused(h) {
 		t.Fatalf("discard should show the dashboard:\n%s", screen(h))
 	}
 }

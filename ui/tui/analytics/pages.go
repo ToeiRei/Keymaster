@@ -81,7 +81,7 @@ func Attention(cl client.Client) *crud.List[row, string] {
 				continue
 			}
 			name := FindingName(code)
-			rows = append(rows, row{id: code, name: name, count: counts[code], warn: i < seriousFindings,
+			rows = append(rows, row{id: code, name: name, count: counts[code], warn: i < client.SeriousFindings,
 				open: func(c *kit.Ctx) tea.Cmd {
 					return openAccounts(c, cl, name, func(h client.AccountHealth) (string, bool) {
 						for _, f := range h.Findings {
@@ -98,9 +98,6 @@ func Attention(cl client.Client) *crud.List[row, string] {
 	return overview(i18n.Text("analytics.attention.singular"), i18n.Text("analytics.attention.plural"), list,
 		nameColumn(i18n.Text("analytics.col_finding")), countColumn(i18n.Text("analytics.col_accounts")))
 }
-
-// seriousFindings is how many of client.FindingCodes are highlighted.
-const seriousFindings = 3
 
 // FindingName is the finding's name for a user.
 func FindingName(code string) string { return i18n.T("analytics.finding." + code) }

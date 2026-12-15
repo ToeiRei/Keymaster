@@ -342,6 +342,9 @@ const FailingAfter = 3
 // StaleAfter is how long without contact makes an account stale.
 const StaleAfter = 30 * 24 * time.Hour
 
+// SeriousFindings is how many of FindingCodes need action soon.
+const SeriousFindings = 3
+
 // FindingCodes lists every finding code, most serious first.
 var FindingCodes = []string{
 	FindingFailing,
