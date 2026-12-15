@@ -315,7 +315,7 @@ func registerAccountCommands() {
 	if accountCreateCmd.Flags().Lookup("username") == nil {
 		accountCreateCmd.Flags().StringP("username", "u", "", "Username (required)")
 		accountCreateCmd.Flags().String("hostname", "", "Hostname or IP (required)")
-		accountCreateCmd.Flags().Int("port", 22, "Port")
+		accountCreateCmd.Flags().Int("port", 22, "Port (1-65535)")
 		accountCreateCmd.Flags().StringP("description", "d", "", "What this host is")
 		accountCreateCmd.Flags().String("connector", "ssh", "Connector used to reach the host")
 		accountCreateCmd.Flags().StringToString("secret", nil, "Connector secret field as key=value (repeatable)")
@@ -327,7 +327,7 @@ func registerAccountCommands() {
 	if accountUpdateCmd.Flags().Lookup("hostname") == nil {
 		accountUpdateCmd.Flags().StringP("username", "u", "", "Update username")
 		accountUpdateCmd.Flags().String("hostname", "", "Update hostname")
-		accountUpdateCmd.Flags().Int("port", 22, "Update port")
+		accountUpdateCmd.Flags().Int("port", 22, "Update port (1-65535)")
 		accountUpdateCmd.Flags().StringP("description", "d", "", "Update description")
 		accountUpdateCmd.Flags().StringToString("secret", nil, "Update connector secret field as key=value (repeatable)")
 		accountUpdateCmd.Flags().StringToString("secret-file", nil, "Update connector secret field from a file as key=path (repeatable)")
