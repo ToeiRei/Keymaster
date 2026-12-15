@@ -26,9 +26,7 @@ var (
 	errOffline = &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
 )
 
-// TestDeploy_ProvesTheLogin covers #160: a deploy that may have changed how
-// Keymaster gets in logs in again with the system key, and puts the previous
-// file back if that fails.
+// TestDeploy_ProvesTheLogin covers #160: deploy proves the login or restores.
 func TestDeploy_ProvesTheLogin(t *testing.T) {
 	data, publicKey := rotationFixture(t)
 	systemKeyType, _, _ := strings.Cut(publicKey, " ")

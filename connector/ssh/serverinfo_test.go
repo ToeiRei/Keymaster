@@ -137,9 +137,7 @@ func TestDeployVerify_RecordWhatTheTargetReported(t *testing.T) {
 	}
 }
 
-// Deploy and verify do not ask for server-sig-algs; they keep the list a
-// rotation or onboarding recorded while the same server answers at the same
-// address.
+// Deploy and verify keep the recorded list while the server stays the same.
 func TestDeployVerify_KeepTheSigAlgsOfTheSameServer(t *testing.T) {
 	const version = "SSH-2.0-OpenSSH_9.6"
 	for _, tc := range []struct {
@@ -177,9 +175,7 @@ func TestDeployVerify_KeepTheSigAlgsOfTheSameServer(t *testing.T) {
 	}
 }
 
-// Lists flag servers other than OpenSSH; the details name what the target
-// reported and suggest the key line known to work there when the account uses
-// another one.
+// Non-OpenSSH servers are flagged; details suggest the known key line.
 func TestCache_DescribesTheHost(t *testing.T) {
 	at := time.Date(2026, 12, 13, 16, 2, 11, 0, time.UTC)
 	seenRunning := func(version string) *cache {

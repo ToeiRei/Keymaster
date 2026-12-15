@@ -333,9 +333,7 @@ func (p *onboarding) newReview(target string) *form.Form[map[string]any] {
 		})
 }
 
-// probe tests the inspected host with temporary keys; finishing then uses
-// what the test found. The client asks before the test through the run's
-// requester. The inspection stays open either way.
+// probe tests the inspected host; finishing uses the result.
 func (p *onboarding) probe(target string) {
 	c := p.self
 	id := p.inspection.Id

@@ -12,9 +12,8 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 )
 
-// What the connector recorded at the last login reaches the account lists
-// (a server other than OpenSSH) and the details; a cache that does not parse
-// or a connector that records nothing describes nothing.
+// The last login's server reaches lists and details; broken or empty caches
+// describe nothing.
 func TestAccountsDescribeTheirHost(t *testing.T) {
 	ctx := context.Background()
 	c, _ := newSeededClient(t, 1, 0) // account 1 uses the mock connector
@@ -98,9 +97,7 @@ func TestAccountsDescribeTheirHost(t *testing.T) {
 	}
 }
 
-// Accounts are grouped by the server software of their last login, most
-// accounts first; the unknown ones (never seen, broken cache, a connector
-// that records nothing) come last.
+// Accounts are grouped by server, most accounts first, unknown last.
 func TestListServers(t *testing.T) {
 	ctx := context.Background()
 	c, _ := newSeededClient(t, 1, 0) // account 1 uses the mock connector

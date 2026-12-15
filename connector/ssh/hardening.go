@@ -2,10 +2,8 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// This file decides how far the system key line in authorized_keys is
-// restricted. How far that can go depends on the SSH server: OpenSSH confines
-// the key to its built-in SFTP server, other servers need an external one or
-// take no options at all.
+// This file decides how the system key line is restricted, which depends on
+// the SSH server.
 package ssh
 
 import (
@@ -108,10 +106,8 @@ func (h hardening) validate() error {
 	return nil
 }
 
-// hardeningFor returns the strongest profile known to work on the server that
-// sent serverVersion, and false if the server is not known. It is advice for
-// the user and the order the tester tries profiles in; it never changes an
-// account.
+// hardeningFor returns the strongest profile known to work on the server,
+// false if unknown. Advice only.
 func hardeningFor(serverVersion string) (hardening, bool) {
 	software := serverSoftware(serverVersion)
 	if software == "" {
@@ -154,10 +150,8 @@ var keymasterComments = []string{sshInternalKeyComment, sshRetiringKeyComment, "
 // hardening; command= and expiry-time= with any value.
 var keymasterOptions = []string{"command=", "expiry-time=", "no-port-forwarding", "no-x11-forwarding", "no-agent-forwarding", "no-pty"}
 
-// isOwnLine tells whether an authorized_keys line is one of Keymaster's own,
-// whatever hardening it was written with: its whole comment is one Keymaster
-// writes and it carries no option Keymaster does not write. A user's key
-// commented "admin key - do not remove" is not Keymaster's.
+// isOwnLine tells whether a line is Keymaster's: exactly its comment, only
+// its options.
 func isOwnLine(line string) bool {
 	trimmed := strings.TrimSpace(line)
 	if trimmed == "" || strings.HasPrefix(trimmed, "#") {

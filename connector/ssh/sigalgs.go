@@ -361,9 +361,7 @@ func listsKeyType(algs []string, authenticatedWith, wanted string) (settled, acc
 	return true, listed(wanted)
 }
 
-// sigAlgsFor returns the names a server-sig-algs list may give a key of type
-// keyAlgorithm under: an RSA key is listed under the signature algorithms it
-// can be used with, every other key under its own type.
+// sigAlgsFor returns the list names for a key type (RSA: its signature names).
 func sigAlgsFor(keyAlgorithm string) []string {
 	if keyAlgorithm == ssh.KeyAlgoRSA {
 		return []string{ssh.KeyAlgoRSA, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512}

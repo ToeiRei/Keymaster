@@ -461,9 +461,8 @@ func modelToClientAccount(accountModel db.AccountModel) (client.Account, error) 
 	}, nil
 }
 
-// hostDescriber returns the account's parsed cache if its connector describes
-// targets. A cache that does not parse describes nothing: what it says is
-// advice, and deploy reports the cache's problem where it matters.
+// hostDescriber returns the parsed cache if it describes targets; a broken
+// cache describes nothing.
 func hostDescriber(con connector.Connector, rawCache string) (connector.HostDescriber, bool) {
 	parsed, err := con.ParseCache(rawCache)
 	if err != nil {

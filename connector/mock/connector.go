@@ -139,9 +139,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 // *[Connector] implements [connector.HostProber]
 var _ connector.HostProber = (*Connector)(nil)
 
-// ProbeHost simulates a host test: it refuses without someone to ask, asks
-// once, succeeds or fails on the same secret field as Deploy and returns the
-// cache unchanged.
+// ProbeHost simulates a host test: asks once, then succeeds or fails like Deploy.
 func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Cache, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

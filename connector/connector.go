@@ -22,11 +22,8 @@ type Connector interface {
 	// yields a zero cache.
 	ParseCache(raw string) (Cache, error)
 
-	// Deploy writes deployData.Records and the system key to the target. If
-	// the write may have changed how the system key gets in, it logs in again
-	// with that key alone (never a fallback credential) and, if that fails,
-	// restores the previous content and returns an error. It returns no cache
-	// on any error, so the account stays dirty.
+	// Deploy writes the records and system key, then proves the system key
+	// logs in, restoring the old file if not. No cache on error.
 	Deploy(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) (newCache Cache, err error)
 	Verify(ctx context.Context, deployData DeployData, connectionData ConnectionData, userRequester UserRequester, progress chan<- Progress) (ok bool, newCache Cache, err error)
 	VerifyOffline(ctx context.Context, deployData DeployData) (bool, error)

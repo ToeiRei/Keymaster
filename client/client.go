@@ -71,18 +71,12 @@ type Client interface {
 	// with its effective expiry and the rules it comes through.
 	ListAccountAccess(ctx context.Context, accountId AccountId) ([]Access, error)
 
-	// AccountHostInfo describes the account's target as the connector recorded
-	// it at the last login (server software, accepted key types, hints about
-	// the account's settings); nil if nothing is known or the connector records
-	// nothing. It reads stored data only: no host is contacted, nothing is
-	// audited.
+	// AccountHostInfo describes the target as of the last login, nil if
+	// unknown. Reads stored data only; not audited.
 	AccountHostInfo(ctx context.Context, id AccountId) ([]HostInfo, error)
 
-	// ListServers groups all accounts by the server software their targets
-	// reported at the last login, most accounts first. Accounts whose server
-	// is not known (never logged in to, or a connector that records nothing)
-	// form the last group, without a name. It reads stored data only: no host
-	// is contacted, nothing is audited.
+	// ListServers groups accounts by server software, most accounts first,
+	// unknown last. Reads stored data only; not audited.
 	ListServers(ctx context.Context) ([]Server, error)
 
 	// SetAccountTags is SetPublicKeyTags for an account. Rules for its tags
@@ -133,10 +127,8 @@ type Client interface {
 
 	// --- Deploy & Verify ---
 
-	// DeployAccount writes the account's keys to its host. When the write may
-	// have changed how Keymaster logs in, the connector proves the login and
-	// restores the previous file if it fails; the deploy is then an error and
-	// the account stays dirty, as it does when the host could not be reached.
+	// DeployAccount writes the account's keys to its host. If Keymaster's
+	// login fails afterwards, the old file is restored and the account stays dirty.
 	DeployAccount(ctx context.Context, userRequester UserRequester, progress chan<- DeployProgressAccount, accountId AccountId) error
 
 	DeployAccounts(ctx context.Context, userRequester UserRequester, progress chan<- DeployProgressAccounts, accountIds ...AccountId) error
@@ -169,13 +161,9 @@ type Client interface {
 	// fifteen minutes. The caller owns progress and must close it.
 	InspectHost(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, connectorKey string, host string, port int, username string, credentials *BootstrapCredentials) (HostInspection, error)
 
-	// ProbeOnboarding tests the host of an inspected onboarding over its open
-	// connection, as ProbeAccount does for an account; OnboardAccount then
-	// uses the result for the account's key type and restriction. It needs HostInspection.CanProbe, otherwise it fails with
-	// errors.client.probe_unsupported. The session stays open whatever the
-	// outcome, and its idle timeout starts again. It writes the audit entries
-	// account.probe.requested and account.probe. The caller owns progress and
-	// must close it.
+	// ProbeOnboarding is ProbeAccount for an open onboarding (needs CanProbe);
+	// OnboardAccount uses the result. Audits account.probe.requested and
+	// account.probe; the session stays open. The caller closes progress.
 	ProbeOnboarding(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id OnboardingId) (OnboardingProbe, error)
 
 	// OnboardAccount finishes an inspected onboarding: it imports the selected
@@ -209,15 +197,9 @@ type Client interface {
 	// caller owns progress and must close it.
 	RotateAccountKey(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, keyType string) error
 
-	// ProbeAccount tests the account's target with temporary credentials to
-	// find what it accepts (connector.HostProber), stores the result and
-	// returns AccountHostInfo with it. A test may cost failed logins on the
-	// target, so the connector asks userRequester first and refuses without
-	// one. The target is left as it was found and the account's dirty state
-	// does not change; on error nothing is stored. It writes the audit entries
-	// account.probe.requested and account.probe. A connector that cannot test
-	// fails with errors.client.probe_unsupported. The caller owns progress and
-	// must close it.
+	// ProbeAccount tests the target with temporary keys after asking and stores
+	// the result (nothing on error). Audits account.probe.requested and
+	// account.probe; the caller closes progress.
 	ProbeAccount(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId) ([]HostInfo, error)
 
 	// CreateAccountTransfer installs a temporary access key, writes its private
@@ -287,9 +269,8 @@ type Account struct {
 	IsActive        bool
 	// Tags are sorted.
 	Tags []string
-	// UnusualServer names the target's server software when the last login
-	// showed one the connector is not mainly built for (for SSH: not OpenSSH),
-	// such as "dropbear_2025.89"; empty otherwise. Lists flag such accounts.
+	// UnusualServer names non-standard server software ("dropbear_2025.89")
+	// seen at the last login; empty otherwise.
 	UnusualServer string
 }
 

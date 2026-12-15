@@ -80,10 +80,8 @@ func (h *fakeProbeHost) connect(_, _ string, _ ssh.PublicKey, signer ssh.Signer)
 	return &fakeSSHDeployer{remote: []byte(h.main.deployed)}, nil
 }
 
-// probeFixture is an account with an Ed25519 system key restricted as keyLine,
-// on a host whose file holds the managed block; the main connection logged in
-// with authKeyType (empty: the agent) to a server that reports version and
-// sends algs as server-sig-algs.
+// probeFixture is a managed account on a host reporting version and algs;
+// authKeyType empty means the agent logged in.
 func probeFixture(t *testing.T, keyLine hardening, version, authKeyType string, algs []string) (connector.DeployData, *fakeProbeHost) {
 	t.Helper()
 	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
@@ -141,9 +139,7 @@ func checkRestored(t *testing.T, data connector.DeployData, host *fakeProbeHost,
 	}
 }
 
-// Restrictions need a key type that logs in. After a login through the agent,
-// on a host whose list names none of Keymaster's types, there is nothing to
-// test them with, so the test plans no logins and asks nothing.
+// Without a usable key type there is nothing to test restrictions with.
 func TestPlanProbe_NoTypeNoRestrictions(t *testing.T) {
 	plan := planProbe([]string{"ssh-dss"}, "", "SSH-2.0-OpenSSH_10.0", hardening{}, false)
 	if plan.known != nil || len(plan.types) != 0 || len(plan.restrictions) != 0 || plan.logins() != 0 {
@@ -188,9 +184,7 @@ func TestProbeHost(t *testing.T) {
 			want: probeResult{Accepted: "ed25519,rsa", NotListed: "ecdsa-p384,ecdsa-p256,mldsa44-ed25519", Restriction: profileSFTPServer, SFTPServerPath: "/usr/lib/sftp-server"},
 		},
 		{
-			// Logged in through the agent, no list and a server name it does
-			// not know: everything is tried, and only a line without options
-			// works.
+			// Unknown server, agent login, no list: everything is tried.
 			name: "unknown server through the agent", version: "SSH-2.0-tinyssh_noversion", rejectsOptions: true,
 			refuses: []string{ssh.KeyAlgoMLDSA44Ed25519},
 			asked:   5 + 6, logins: 5 + 6,

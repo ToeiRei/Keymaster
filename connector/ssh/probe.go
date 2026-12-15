@@ -2,9 +2,8 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// This file tests what a target accepts with temporary keys: which key types
-// log in and how far the system key line can be restricted. It is for targets
-// whose own report (version, server-sig-algs) the user does not trust.
+// This file tests which key types and restrictions a target accepts, with
+// temporary keys.
 package ssh
 
 import (
@@ -58,10 +57,7 @@ type probePlan struct {
 // logins is how many test logins the plan may take, each of which may fail.
 func (p probePlan) logins() int { return len(p.types) + len(p.restrictions) }
 
-// planProbe works out what to test on a target that sent algs as its
-// server-sig-algs list and serverVersion as its identification. authKeyType is
-// the type the current login used, empty for the agent. current is the
-// account's line, which is known to work if currentWorks.
+// planProbe works out what to test; authKeyType is empty after an agent login.
 func planProbe(algs []string, authKeyType, serverVersion string, current hardening, currentWorks bool) probePlan {
 	var p probePlan
 	if t, ok := keyTypeOf(authKeyType); ok {
@@ -93,9 +89,8 @@ func planProbe(algs []string, authKeyType, serverVersion string, current hardeni
 	return p
 }
 
-// restrictionCandidates are the lines a test tries, strongest first; only
-// plain on families that refuse options. Non-standard servers are best
-// effort: what the test finds there is the user's call.
+// restrictionCandidates are the lines to try, strongest first. Non-standard
+// servers are best effort: the user's call.
 func restrictionCandidates(serverVersion string) []hardening {
 	suggested, known := hardeningFor(serverVersion)
 	if known && suggested.profile() == profilePlain {
@@ -117,10 +112,7 @@ func restrictionCandidates(serverVersion string) []hardening {
 // profileRank orders profiles, 0 the strongest.
 func profileRank(h hardening) int { return slices.Index(hardeningProfiles, h.profile()) }
 
-// ProbeHost implements [connector.HostProber]. It logs in with the system key,
-// asks userRequester before the first temporary key is written, and tests key
-// types and restrictions with keys that exist only in memory, so a line a
-// failed restore leaves behind grants nothing.
+// ProbeHost implements [connector.HostProber]; its test keys exist only in memory.
 func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (connector.Cache, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -318,12 +310,8 @@ func (r *probeRun) write(types []keyType, keyLine func(i int) hardening) ([]prob
 	return keys, nil
 }
 
-// login logs in with key alone on a connection of its own and reads the file
-// over SFTP, which is what Keymaster needs from a line. It returns false if the
-// target refused the key or the line did not allow SFTP. A login that failed
-// otherwise counts only while the target still answers: one that stopped
-// answering (fail2ban, sshd's penalties, the network) cannot tell what it
-// would have accepted, so the test stops with an error.
+// login reports whether key logs in and reads the file over SFTP; it errors
+// if the target stopped answering.
 func (r *probeRun) login(key probeKey, status fmt.Stringer) (bool, error) {
 	r.done++
 	r.progress <- connector.Progress{Progress: r.share(), Status: status}

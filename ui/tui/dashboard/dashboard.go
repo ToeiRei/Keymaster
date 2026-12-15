@@ -37,9 +37,7 @@ type Data struct {
 	HostsOutdated      int
 	AuditLogs          []client.AuditLog
 	Formatter          auditdisplay.Formatter
-	// TopServers are the most common server software, at most topServers,
-	// all releases counted together; UnknownServers counts the accounts
-	// whose server is not known.
+	// TopServers are the most common servers; UnknownServers counts the rest.
 	TopServers     []ServerCount
 	UnknownServers int
 }

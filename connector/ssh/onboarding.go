@@ -151,9 +151,7 @@ func parseExistingKeys(content string) (records []connector.DeployRecord, skippe
 			continue
 		}
 		pub, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(trimmed))
-		// Keymaster's own lines, whatever hardening they carry. One without
-		// options commented just "do not remove" may as well be a user's key,
-		// so it is offered like any other: the review decides.
+		// Keymaster's own lines are dropped; an ambiguous one goes to the review.
 		ambiguous := err == nil && len(options) == 0 && comment == sshInternalKeyComment
 		if isOwnLine(trimmed) && !ambiguous {
 			continue
@@ -241,9 +239,7 @@ func (s *onboardingSession) newKeyLocked() []connector.HostInfo {
 	return infos
 }
 
-// Probe tests the host over the bootstrap connection, see
-// [Connector.ProbeHost]. The bootstrap key's type is unknown, so it is tested
-// too.
+// Probe is [Connector.ProbeHost] over the bootstrap connection.
 func (s *onboardingSession) Probe(ctx context.Context, userRequester connector.UserRequester, progress chan<- connector.Progress) ([]connector.HostInfo, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -284,9 +280,7 @@ func (s *onboardingSession) newKeyType(algs []string) keyType {
 	return chooseKeyType(algs, s.client.AuthKeyType())
 }
 
-// newKeyLine is how the account's key is restricted: the strongest line a
-// host test saw work, else the one known for the server's family, else the
-// default.
+// newKeyLine is the tested line, else the family's, else the default.
 func (s *onboardingSession) newKeyLine() hardening {
 	if h, ok := s.probe.restriction(); ok {
 		return h

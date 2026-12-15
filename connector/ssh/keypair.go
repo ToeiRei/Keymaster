@@ -31,9 +31,7 @@ type keyType struct {
 // rsaKeyBits is the size of generated RSA keys.
 const rsaKeyBits = 3072
 
-// keyTypes lists the available types in the order Keymaster prefers them, the
-// default first. The post-quantum type is last: older servers that do not name
-// it may refuse it.
+// keyTypes lists the types by preference, default first, post-quantum last.
 var keyTypes = []keyType{
 	{"ed25519", ssh.KeyAlgoED25519, func() (crypto.PrivateKey, error) {
 		_, key, err := ed25519.GenerateKey(rand.Reader)
@@ -57,13 +55,8 @@ var keyTypes = []keyType{
 	}},
 }
 
-// chooseKeyType picks the type of a new system key for a target that sent
-// algs as its server-sig-algs list; authenticatedWith is the type of the key
-// the current login used, or empty. A list that settles the question (see
-// [listsKeyType]) gives the first type in [keyTypes] it names, or the default
-// if it names none (the login check after writing then decides). Otherwise the
-// default is used, never the post-quantum type: a server that does not say
-// may be too old for it.
+// chooseKeyType picks the first type the server-sig-algs list names, else the
+// default; never post-quantum unless listed.
 func chooseKeyType(algs []string, authenticatedWith string) keyType {
 	for _, t := range keyTypes {
 		if settled, accepted := listsKeyType(algs, authenticatedWith, t.algorithm); !settled {
@@ -86,9 +79,7 @@ func keyTypeOf(algorithm string) (keyType, bool) {
 }
 
 // rotatedKeyType returns the type of the key that replaces oldPublicKey: the
-// one called name or, if name is empty, the same type again, which the target
-// has already accepted. A type Keymaster cannot generate, such as DSA, is
-// replaced by the default.
+// one called name, else the same type; ungeneratable types become the default.
 func rotatedKeyType(name, oldPublicKey string) (keyType, error) {
 	algorithm, _, _ := strings.Cut(oldPublicKey, " ")
 	names := make([]string, len(keyTypes))

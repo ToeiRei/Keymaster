@@ -44,10 +44,8 @@ type lastSeen struct {
 	// AuthKeyType is the type of the system key that logged in, which the
 	// target therefore accepts. Empty if another credential was used.
 	AuthKeyType string `json:"auth_key_type,omitempty"`
-	// SigAlgs is the server-sig-algs list (RFC 8308) the server sent, comma
-	// separated. Empty if it sent none or Keymaster did not ask; only onboarding
-	// and key rotation ask, and later logins keep the list while the server
-	// reports the same version.
+	// SigAlgs is the server-sig-algs list (RFC 8308), comma separated; kept
+	// while the server version stays the same.
 	SigAlgs string `json:"sig_algs,omitempty"`
 	// Probe is what the last host test found; later logins keep it while the
 	// server reports the same version.
@@ -150,9 +148,7 @@ func (s *lastSeen) listing(algs []string) *lastSeen {
 	return s
 }
 
-// remembering keeps the server-sig-algs list and the test result of prev, the
-// entry s replaces, where s has none and the same server at the same address
-// gave them.
+// remembering fills in prev's list and test result if the server is the same.
 func (s *lastSeen) remembering(prev *lastSeen) *lastSeen {
 	if prev == nil || prev.Addr != s.Addr || prev.ServerVersion != s.ServerVersion {
 		return s
@@ -174,10 +170,7 @@ func (s *lastSeen) sigAlgs() []string {
 	return strings.Split(s.SigAlgs, ",")
 }
 
-// cleanSigAlgs joins the algorithm names in algs that are safe to store and to
-// show, at most [maxSigAlgs] of them. A list with a name that is not is
-// dropped as a whole: half a list would settle questions the server did not
-// answer.
+// cleanSigAlgs joins algs if all are safe and within [maxSigAlgs], else "".
 func cleanSigAlgs(algs []string) string {
 	if len(algs) > maxSigAlgs {
 		return ""
@@ -246,9 +239,7 @@ func splitSoftware(software string) (string, string) {
 	return name, version
 }
 
-// HostInfo lists what the target reported at the last login and, if the
-// account's key line differs from what is known to work on that server, the
-// suggestion.
+// HostInfo lists the last login's facts and a key line suggestion if any.
 func (c *cache) HostInfo(s connector.Secret) []connector.HostInfo {
 	last := c.LastSeen
 	if last == nil {
@@ -288,9 +279,7 @@ func (c *cache) HostInfo(s connector.Secret) []connector.HostInfo {
 	return infos
 }
 
-// hardeningHint suggests another key line than current if the last test, or
-// else what is known about the server's family, says a stronger or a working
-// one fits; nil if there is nothing to suggest.
+// hardeningHint suggests a better line from the test or the family, nil if none.
 func hardeningHint(last *lastSeen, current hardening) fmt.Stringer {
 	same := func(h hardening) bool {
 		return h.profile() == current.profile() && h.SFTPServerPath == current.SFTPServerPath

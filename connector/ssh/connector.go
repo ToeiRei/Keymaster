@@ -152,9 +152,7 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	return &cache{c.hashAuthorizedKeys(authorizedKeys), knownHost, seen(addr, client, authKeyType).remembering(connectorCache.LastSeen)}, nil
 }
 
-// readOriginal reads the target's authorized_keys before a deploy replaces it,
-// so a failed login check can put it back. A missing file reads as empty, which
-// is what writing it back means to sshd.
+// readOriginal reads authorized_keys for a later restore; missing reads as empty.
 func readOriginal(client deployerClient) (string, error) {
 	original, err := client.GetAuthorizedKeys()
 	if errors.Is(err, fs.ErrNotExist) {
@@ -166,10 +164,8 @@ func readOriginal(client deployerClient) (string, error) {
 	return string(original), nil
 }
 
-// needsLoginCheck tells whether a deploy has to prove that the system key still
-// logs in. It is proven already if this connection logged in with the system
-// key (authKeyType is empty after a login through the agent) and the target
-// already carried the very line that was written.
+// needsLoginCheck is false only if the system key logged in (authKeyType set)
+// and the target already had the line written.
 func needsLoginCheck(authKeyType, original, systemKeyLine string) bool {
 	if authKeyType == "" {
 		return true
@@ -186,9 +182,8 @@ func needsLoginCheck(authKeyType, original, systemKeyLine string) bool {
 // failed on the network; a seam for tests.
 var verifyRetryDelay = 2 * time.Second
 
-// verifyLoginRetrying is [Connector.verifyKeyLogin], retried once if it failed
-// on the network. A refused key is not retried: every refused login counts
-// against this address on the target (fail2ban, PerSourcePenalties).
+// verifyLoginRetrying retries [Connector.verifyKeyLogin] once on a network
+// error, never on a refused key (fail2ban).
 func (c *Connector) verifyLoginRetrying(ctx context.Context, addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected string) error {
 	err := c.verifyKeyLogin(addr, user, hostKey, signer, expected)
 	if err == nil || !isNetworkError(err) {
@@ -202,9 +197,7 @@ func (c *Connector) verifyLoginRetrying(ctx context.Context, addr, user string, 
 	return c.verifyKeyLogin(addr, user, hostKey, signer, expected)
 }
 
-// isNetworkError tells whether err came from the network rather than from the
-// target refusing something: a dial or I/O failure, or a connection the target
-// closed.
+// isNetworkError tells whether err is a dial, I/O or closed-connection error.
 func isNetworkError(err error) bool {
 	if _, ok := errors.AsType[net.Error](err); ok {
 		return true
@@ -366,10 +359,8 @@ var managedHeaderPrefixes = []string{
 }
 
 // withoutManagedBlock strips Keymaster's header and system key line from
-// authorized_keys content and keeps every other line. The system key line is
-// recognised by its key, so it is found whatever hardening it was written
-// with. removed reports whether the system key was present, so callers can
-// skip a write that would change nothing.
+// authorized_keys content, finding the system key by its key; removed reports
+// whether it was there.
 func (c *Connector) withoutManagedBlock(content, internalPublicKey string) (remaining string, removed bool) {
 	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
 	kept := make([]string, 0, len(lines))
