@@ -31,16 +31,14 @@ jobs:
         run: |
           NOTES_FILE=$(mktemp)
           VERSION=$(echo "${{ github.ref_name }}" | sed 's/^v//')
-          awk -v ver="## [$VERSION]" 'index($0, ver) == 1 {p=1; next} p && /^---/ {exit} p' CHANGELOG.md > "$NOTES_FILE"
+          awk -v ver="## [$VERSION]" 'index($0, ver) == 1 {p=1; next} p && (/^---/ || /^## \[/) {exit} p' CHANGELOG.md > "$NOTES_FILE"
           echo "notes_path=$NOTES_FILE" >> $GITHUB_OUTPUT
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v7
         with:
           version: '~> v2'
-          args: release --clean
-          release_notes: ${{ steps.extract_notes.outputs.notes_path }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+          args: release --clean --release-notes ${{ steps.extract_notes.outputs.notes_path }}
         env:
           # This token is provided by GitHub automatically and is required
           # to create a release and upload assets.
