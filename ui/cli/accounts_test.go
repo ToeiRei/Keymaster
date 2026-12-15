@@ -287,6 +287,24 @@ func TestFindAccount_Ambiguous(t *testing.T) {
 	}
 }
 
+func TestFindAccount_TwoPorts(t *testing.T) {
+	ctx := context.Background()
+	c := newTestClient(t)
+	for _, port := range []int{22, 2222} {
+		if _, err := c.CreateAccount(ctx, "git", "forge.example", port, "", "ssh", testSecret(t)); err != nil {
+			t.Fatalf("CreateAccount port %d: %v", port, err)
+		}
+	}
+	if _, err := findAccount(ctx, c, "git@forge.example"); err == nil || !strings.Contains(err.Error(), "user@host:port") {
+		t.Fatalf("git@forge.example: %v, want an ambiguity error naming user@host:port", err)
+	}
+	for identifier, port := range map[string]int{"git@forge.example:22": 22, "git@forge.example:2222": 2222} {
+		if acc, err := findAccount(ctx, c, identifier); err != nil || acc.Port != port {
+			t.Fatalf("findAccount(%q) = %+v, %v; want port %d", identifier, acc, err, port)
+		}
+	}
+}
+
 func TestFindAccount_Identifiers(t *testing.T) {
 	ctx := context.Background()
 	c := newTestClient(t)

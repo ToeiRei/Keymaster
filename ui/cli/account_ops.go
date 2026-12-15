@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -119,7 +120,7 @@ func listHealth(ctx context.Context, c client.Client, out io.Writer) error {
 	}
 	names := make(map[client.AccountId]string, len(accounts))
 	for _, a := range accounts {
-		names[a.Id] = a.Username + "@" + a.Host
+		names[a.Id] = a.Address()
 	}
 	type row struct {
 		id      client.AccountId
@@ -150,7 +151,8 @@ func listHealth(ctx context.Context, c client.Client, out io.Writer) error {
 	return w.Flush()
 }
 
-// findAccount resolves an account by numeric ID, hostname or user@hostname.
+// findAccount resolves an account by numeric ID, host, user@host or
+// user@host:port.
 func findAccount(ctx context.Context, c client.Client, identifier string) (client.Account, error) {
 	if id, err := strconv.Atoi(identifier); err == nil {
 		return c.GetAccount(ctx, client.AccountId(id))
@@ -162,7 +164,8 @@ func findAccount(ctx context.Context, c client.Client, identifier string) (clien
 	}
 	var matches []client.Account
 	for _, acc := range accounts {
-		if strings.EqualFold(acc.Host, identifier) || strings.EqualFold(acc.Username+"@"+acc.Host, identifier) {
+		withPort := acc.Username + "@" + net.JoinHostPort(acc.Host, strconv.Itoa(acc.Port))
+		if strings.EqualFold(acc.Host, identifier) || strings.EqualFold(acc.Username+"@"+acc.Host, identifier) || strings.EqualFold(withPort, identifier) {
 			matches = append(matches, acc)
 		}
 	}
@@ -172,7 +175,7 @@ func findAccount(ctx context.Context, c client.Client, identifier string) (clien
 	case 1:
 		return matches[0], nil
 	}
-	return client.Account{}, fmt.Errorf("%q matches %d accounts, use the ID or user@host", identifier, len(matches))
+	return client.Account{}, fmt.Errorf("%q matches %d accounts, use the ID or user@host:port", identifier, len(matches))
 }
 
 // showAccount prints the details of one account and the keys that reach it,
