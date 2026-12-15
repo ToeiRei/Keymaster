@@ -51,16 +51,19 @@ func TestAMovedAccountIsDeployedToItsNewTarget(t *testing.T) {
 	})
 }
 
-func TestAUserHasOneAccountPerHost(t *testing.T) {
+func TestAUserHasOneAccountPerHostAndPort(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		web, mail := Account("web"), Account("mail")
 		km.Given(web, mail)
 
-		km.Try().Create(Account("web-again").Host("web.example").Port(2222)).ShouldFailWith("errors.client.account_exists")
+		km.Try().Create(Account("web-again").Host("web.example")).ShouldFailWith("errors.client.account_exists")
 		km.Try().Update(mail.Host("web.example")).ShouldFailWith("errors.client.account_exists")
-
 		km.Accounts().ShouldBe(web, mail)
 		km.Audit().ShouldBeEmpty()
+
+		forge := Account("forge").Host("web.example").Port(2222) // e.g. Gitea's own sshd
+		km.Create(forge)
+		km.Accounts().ShouldBe(web, mail, forge)
 	})
 }
 

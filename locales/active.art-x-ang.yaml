@@ -536,7 +536,7 @@ errors.connector.key_type_unknown: "se hōs ne sæġþ hwelce cǣġcræftas hē 
 errors.connector.key_type_not_listed: "se hōs ne nemneþ %s cǣġas betweox þǣm cǣġcræftum þe hē onfēhþ (hē nemneþ: %s); nāht ne wearþ āwend on þǣm hōse"
 errors.connector.drift: "sēo authorized_keys on þǣm hōse nis þæt þæt ġewriten wæs"
 errors.client.not_implemented: "%s nis ġȳt ġeworht"
-errors.client.account_exists: "ġerēfscipe %s@%s is ġēa"
+errors.client.account_exists: "ġerēfscipe %s is ġēa"
 errors.client.onboarding_not_found: "sēo onboarding-sīþ is ġeendod oþþe wearþ āwoden"
 errors.client.tag_empty: "ān tācn ne mōt īdel bēon"
 errors.client.tag_too_long: "tācn %q is lengra þonne %d stafas"

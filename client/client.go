@@ -7,7 +7,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -280,6 +282,18 @@ type Account struct {
 
 func (a Account) String() string {
 	return fmt.Sprintf("%s %s@%s:%d", a.Connector, a.Username, a.Host, a.Port)
+}
+
+// Address is the account as people name it, see [Address].
+func (a Account) Address() string { return Address(a.Username, a.Host, a.Port) }
+
+// Address renders user@host, with the port where it is not 22: accounts are
+// unique by user, host and port.
+func Address(username, host string, port int) string {
+	if port == 0 || port == 22 {
+		return username + "@" + host
+	}
+	return username + "@" + net.JoinHostPort(host, strconv.Itoa(port))
 }
 
 // Server is one release of server software and the accounts whose targets

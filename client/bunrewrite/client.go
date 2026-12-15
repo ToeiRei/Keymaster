@@ -629,7 +629,7 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 		if _, err := tx.NewInsert().
 			Model(&accountModel).
 			Exec(ctx); db.IsUniqueViolation(err) {
-			return i18n.NewError("errors.client.account_exists", username, host)
+			return i18n.NewError("errors.client.account_exists", client.Address(username, host, port))
 		} else if err != nil {
 			return err
 		}
@@ -863,7 +863,7 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 			Column("username", "host", "port", "description", "connector", "connector_secret").
 			WherePK().
 			Exec(ctx); db.IsUniqueViolation(err) {
-			return i18n.NewError("errors.client.account_exists", username, host)
+			return i18n.NewError("errors.client.account_exists", client.Address(username, host, port))
 		} else if err != nil {
 			return err
 		}
