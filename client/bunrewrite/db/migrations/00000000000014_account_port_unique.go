@@ -6,11 +6,40 @@ package migrations
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
-	"strings"
+	"time"
 
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect"
+)
+
+// portUniqueAccount is the accounts table as of this migration, without its
+// unique key, which is an index of its own.
+type portUniqueAccount struct {
+	bun.BaseModel `bun:"table:accounts"`
+
+	ID                      int            `bun:"id,pk,autoincrement"`
+	Username                string         `bun:"username,notnull"`
+	Host                    string         `bun:"host,notnull,default:''"`
+	Port                    int            `bun:"port,notnull,default:22"`
+	Serial                  int            `bun:"serial,notnull,default:0"`
+	IsActive                bool           `bun:"is_active,notnull,default:true"`
+	IsDirty                 bool           `bun:"is_dirty,notnull,default:true"`
+	Connector               string         `bun:"connector,notnull,default:''"`
+	ConnectorSecret         string         `bun:"connector_secret,type:text,notnull,default:('')"`
+	ConnectorSecretRollback sql.NullString `bun:"connector_secret_rollback,type:text"`
+	ConnectorCache          string         `bun:"connector_cache,type:text,notnull,default:('')"`
+	Description             string         `bun:"description,type:text,notnull,default:''"`
+	ContactFailures         int            `bun:"contact_failures,notnull,default:0"`
+	LastContactAt           *time.Time     `bun:"last_contact_at,type:timestamp,nullzero"`
+	LastFailureAt           *time.Time     `bun:"last_failure_at,type:timestamp,nullzero"`
+	LastFailureCategory     string         `bun:"last_failure_category,type:varchar(64),notnull,default:''"`
+}
+
+const (
+	accountUniqueOld = "accounts_username_host"
+	accountUniqueNew = "accounts_username_host_port"
 )
 
 func init() {
@@ -19,94 +48,122 @@ func init() {
 
 // accountPortUniqueUp makes accounts unique by user, host and port, so one
 // host can carry the same user on two SSH servers (e.g. Gitea's own sshd).
+// The old key's name depends on how the database was created, so it is
+// looked up.
 func accountPortUniqueUp(ctx context.Context, db *bun.DB) error {
-	return setAccountUnique(ctx, db, []string{"username", "host", "port"})
+	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		switch tx.Dialect().Name() {
+		case dialect.SQLite:
+			// SQLite cannot drop a table constraint
+			if err := rebuildSQLiteAccounts(ctx, tx); err != nil {
+				return err
+			}
+		case dialect.PG:
+			var old []string
+			if err := tx.NewSelect().Table("pg_constraint").Column("conname").
+				Where("conrelid = 'accounts'::regclass").Where("contype = 'u'").Scan(ctx, &old); err != nil {
+				return err
+			}
+			for _, name := range old {
+				if _, err := tx.ExecContext(ctx, "ALTER TABLE accounts DROP CONSTRAINT ?", bun.Ident(name)); err != nil {
+					return err
+				}
+			}
+		case dialect.MySQL:
+			// DDL commits at once; a failed run leaves the new index missing,
+			// which the next one adds
+			var old []string
+			if err := tx.NewSelect().TableExpr("information_schema.statistics").ColumnExpr("DISTINCT index_name").
+				Where("table_schema = DATABASE()").Where("table_name = 'accounts'").
+				Where("non_unique = 0").Where("index_name <> 'PRIMARY'").Scan(ctx, &old); err != nil {
+				return err
+			}
+			for _, name := range old {
+				if _, err := tx.ExecContext(ctx, "DROP INDEX ? ON accounts", bun.Ident(name)); err != nil {
+					return err
+				}
+			}
+		default:
+			return fmt.Errorf("unsupported database dialect: %s", tx.Dialect().Name())
+		}
+		_, err := tx.NewCreateIndex().Model((*portUniqueAccount)(nil)).Unique().Index(accountUniqueNew).
+			Column("username", "host", "port").Exec(ctx)
+		return err
+	})
 }
 
 // accountPortUniqueDown goes back to user and host. It fails while two
 // accounts differ only by port.
 func accountPortUniqueDown(ctx context.Context, db *bun.DB) error {
-	var n int
-	if err := db.NewRaw("SELECT COUNT(*) FROM (SELECT username, host FROM accounts GROUP BY username, host HAVING COUNT(*) > 1) d").Scan(ctx, &n); err != nil {
-		return err
-	}
-	if n > 0 {
-		return fmt.Errorf("%d user and host pairs have accounts on several ports; delete all but one of each first", n)
-	}
-	return setAccountUnique(ctx, db, []string{"username", "host"})
-}
-
-// setAccountUnique replaces the unique key of accounts besides the primary
-// key with one on columns. Its name depends on how the database was created,
-// so it is looked up.
-func setAccountUnique(ctx context.Context, db *bun.DB, columns []string) error {
-	name := "accounts_" + strings.Join(columns, "_")
-	list := strings.Join(columns, ", ")
-	switch db.Dialect().Name() {
-	case dialect.SQLite:
-		return rebuildSQLiteAccounts(ctx, db, list)
-	case dialect.PG:
-		return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-			var old []string
-			if err := tx.NewRaw("SELECT conname FROM pg_constraint WHERE conrelid = 'accounts'::regclass AND contype = 'u'").Scan(ctx, &old); err != nil {
-				return err
-			}
-			for _, constraint := range old {
-				if _, err := tx.ExecContext(ctx, "ALTER TABLE accounts DROP CONSTRAINT ?", bun.Ident(constraint)); err != nil {
-					return err
-				}
-			}
-			_, err := tx.ExecContext(ctx, "ALTER TABLE accounts ADD CONSTRAINT ? UNIQUE ("+list+")", bun.Ident(name))
-			return err
-		})
-	case dialect.MySQL:
-		var old []string
-		if err := db.NewRaw("SELECT DISTINCT index_name FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'accounts' AND non_unique = 0 AND index_name <> 'PRIMARY'").Scan(ctx, &old); err != nil {
-			return err
-		}
-		// one statement, as MySQL commits each DDL statement on its own
-		statement := "ALTER TABLE accounts"
-		for _, index := range old {
-			statement += " DROP INDEX `" + strings.ReplaceAll(index, "`", "``") + "`,"
-		}
-		_, err := db.ExecContext(ctx, statement+" ADD UNIQUE INDEX ? ("+list+")", bun.Ident(name))
-		return err
-	default:
-		return fmt.Errorf("unsupported database dialect: %s", db.Dialect().Name())
-	}
-}
-
-// rebuildSQLiteAccounts recreates accounts with a unique key on columns, as
-// SQLite cannot drop a table constraint. Migrations run without foreign key
-// checks, so the tags and rules naming accounts stay; ids and the sequence
-// are kept.
-func rebuildSQLiteAccounts(ctx context.Context, db *bun.DB, columns string) error {
-	const all = `"id", "username", "host", "port", "serial", "is_active", "is_dirty", "connector", "connector_secret", "connector_secret_rollback", "connector_cache", "description", "contact_failures", "last_contact_at", "last_failure_at", "last_failure_category"`
-	quoted := `"` + strings.ReplaceAll(columns, ", ", `", "`) + `"`
-	statements := []string{
-		`CREATE TEMP TABLE keymaster_account_sequence AS SELECT seq FROM sqlite_sequence WHERE name = 'accounts'`,
-		`CREATE TABLE "accounts_new" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "username" VARCHAR NOT NULL, "host" VARCHAR NOT NULL DEFAULT '', "port" INTEGER NOT NULL DEFAULT 22, "serial" INTEGER NOT NULL DEFAULT 0, "is_active" BOOLEAN NOT NULL DEFAULT true, "is_dirty" BOOLEAN NOT NULL DEFAULT true, "connector" VARCHAR NOT NULL DEFAULT '', "connector_secret" text NOT NULL DEFAULT (''), "connector_secret_rollback" text, "connector_cache" text NOT NULL DEFAULT (''), "description" TEXT NOT NULL DEFAULT '', "contact_failures" INTEGER NOT NULL DEFAULT 0, "last_contact_at" TIMESTAMP NULL, "last_failure_at" TIMESTAMP NULL, "last_failure_category" VARCHAR(64) NOT NULL DEFAULT '', CONSTRAINT "accounts_` + strings.ReplaceAll(columns, ", ", "_") + `" UNIQUE (` + quoted + `))`,
-		`INSERT INTO "accounts_new" (` + all + `) SELECT ` + all + ` FROM "accounts"`,
-		`DROP TABLE "accounts"`,
-		`ALTER TABLE "accounts_new" RENAME TO "accounts"`,
-		`INSERT INTO sqlite_sequence (name, seq) SELECT 'accounts', seq FROM keymaster_account_sequence WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'accounts')`,
-		`UPDATE sqlite_sequence SET seq = MAX(seq, COALESCE((SELECT seq FROM keymaster_account_sequence), 0)) WHERE name = 'accounts'`,
-		`DROP TABLE keymaster_account_sequence`,
-	}
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		var fk int
-		if err := tx.NewRaw("PRAGMA foreign_keys").Scan(ctx, &fk); err != nil {
+		n, err := tx.NewSelect().Model((*portUniqueAccount)(nil)).Column("username", "host").
+			Group("username", "host").Having("COUNT(*) > 1").Count(ctx)
+		if err != nil {
 			return err
 		}
-		if fk != 0 {
-			// dropping accounts would cascade into its tags and rules
-			return fmt.Errorf("rebuilding accounts needs foreign keys off")
+		if n > 0 {
+			return fmt.Errorf("%d user and host pairs have accounts on several ports; delete all but one of each first", n)
 		}
-		for _, statement := range statements {
-			if _, err := tx.ExecContext(ctx, statement); err != nil {
-				return err
-			}
+		if tx.Dialect().Name() == dialect.MySQL {
+			_, err = tx.ExecContext(ctx, "DROP INDEX ? ON accounts", bun.Ident(accountUniqueNew))
+		} else {
+			_, err = tx.NewDropIndex().Index(accountUniqueNew).Exec(ctx)
 		}
-		return nil
+		if err != nil {
+			return err
+		}
+		if tx.Dialect().Name() == dialect.PG {
+			// a constraint, as before, so the migration finds it again
+			_, err = tx.ExecContext(ctx, "ALTER TABLE accounts ADD CONSTRAINT ? UNIQUE (username, host)", bun.Ident(accountUniqueOld))
+			return err
+		}
+		_, err = tx.NewCreateIndex().Model((*portUniqueAccount)(nil)).Unique().Index(accountUniqueOld).
+			Column("username", "host").Exec(ctx)
+		return err
 	})
+}
+
+// rebuildSQLiteAccounts recreates accounts without its table constraint.
+// Migrations run without foreign key checks, so the tags and rules naming
+// accounts stay; ids and the sequence are kept.
+func rebuildSQLiteAccounts(ctx context.Context, tx bun.Tx) error {
+	var fk int
+	if err := tx.NewRaw("PRAGMA foreign_keys").Scan(ctx, &fk); err != nil {
+		return err
+	}
+	if fk != 0 {
+		// dropping accounts would cascade into its tags and rules
+		return fmt.Errorf("rebuilding accounts needs foreign keys off")
+	}
+	var seq []int
+	if err := tx.NewSelect().Table("sqlite_sequence").Column("seq").Where("name = 'accounts'").Scan(ctx, &seq); err != nil {
+		return err
+	}
+	if _, err := tx.NewCreateTable().Model((*portUniqueAccount)(nil)).ModelTableExpr("accounts_new").Exec(ctx); err != nil {
+		return err
+	}
+	rows := tx.NewSelect().Model((*portUniqueAccount)(nil)).ModelTableExpr("accounts AS port_unique_account")
+	if _, err := tx.ExecContext(ctx, "INSERT INTO accounts_new ?", rows); err != nil {
+		return err
+	}
+	if _, err := tx.NewDropTable().Table("accounts").Exec(ctx); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "ALTER TABLE accounts_new RENAME TO accounts"); err != nil {
+		return err
+	}
+	if len(seq) == 0 {
+		return nil
+	}
+	// the copy set the sequence to the highest id, or none for no rows;
+	// deleted ids above it stay used
+	res, err := tx.NewUpdate().Table("sqlite_sequence").Set("seq = MAX(seq, ?)", seq[0]).Where("name = 'accounts'").Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return err
+	}
+	_, err = tx.NewInsert().Model(&map[string]any{"name": "accounts", "seq": seq[0]}).TableExpr("sqlite_sequence").Exec(ctx)
+	return err
 }
