@@ -50,14 +50,20 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 		// several accounts concurrently (see runAccounts). WAL mode also lets
 		// readers proceed without blocking on a writer. Both are applied by
 		// the modernc.org/sqlite driver per-connection via _pragma params.
-		sep := "?"
-		if strings.Contains(dsn, "?") {
-			sep = "&"
-		}
-		dsn += sep + "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+		dsn = withPragmas(dsn, "busy_timeout(5000)", "journal_mode(WAL)")
 	}
 
-	conn, err := sql.Open(driver, dsn)
+	// SQLite checks foreign keys only where a connection enables them, and
+	// the legacy migrations rebuild parent tables, which a check would
+	// cascade into. Migrations get connections without it, the client with.
+	memory := driver == "sqlite" && strings.Contains(dsn, ":memory:")
+	// The last pragma wins, over the DSN's own too.
+	clientDSN, migrationDSN := dsn, dsn
+	if driver == "sqlite" && !memory {
+		clientDSN, migrationDSN = withPragmas(dsn, "foreign_keys(1)"), withPragmas(dsn, "foreign_keys(0)")
+	}
+
+	conn, err := sql.Open(driver, clientDSN)
 	if err != nil {
 		slog.Info("database initialization failed", "backend", driver, "stage", "open")
 		return nil, nil, nil, fmt.Errorf("failed to open database: %w", err)
@@ -65,7 +71,7 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 
 	// SQLite in-memory databases live per-connection; pin the pool to a single
 	// connection so the schema created by migrations is visible to every query.
-	if driver == "sqlite" && strings.Contains(dsn, ":memory:") {
+	if memory {
 		conn.SetMaxOpenConns(1)
 		conn.SetMaxIdleConns(1)
 	}
@@ -85,13 +91,48 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 
 	bunDB.RegisterModel((*PublicKeyTagModel)(nil), (*AccountTagModel)(nil), (*RuleModel)(nil), (*TagModel)(nil))
 
-	if err := runMigrations(ctx, conn, bunDB, dbType); err != nil {
+	if err := migrateSchema(ctx, driver, migrationDSN, clientDSN, conn, bunDB, hook, dbType); err != nil {
 		slog.Info("database initialization failed", "backend", driver, "stage", "migrations")
 		return nil, nil, nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, closeDB(ctx)))
+	}
+	if memory {
+		// the pool's only connection, which the migrations ran on
+		if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
+			slog.Info("database initialization failed", "backend", driver, "stage", "migrations")
+			return nil, nil, nil, errors.Join(err, closeDB(ctx))
+		}
 	}
 
 	slog.Info("database initialized", "backend", driver)
 	return bunDB, hook.lock, closeDB, nil
+}
+
+// migrateSchema runs the migrations on conn, or, where the client's connections
+// differ from the migrations', on connections of their own, which
+// hold to the lock of bunDB.
+func migrateSchema(ctx context.Context, driver, migrationDSN, clientDSN string, conn *sql.DB, bunDB *bun.DB, hook lockHook, dbType string) error {
+	if migrationDSN == clientDSN {
+		return runMigrations(ctx, conn, bunDB, dbType)
+	}
+	migrationConn, err := sql.Open(driver, migrationDSN)
+	if err != nil {
+		return err
+	}
+	migrationDB := bun.NewDB(migrationConn, bunDB.Dialect()).WithQueryHook(hook)
+	return errors.Join(runMigrations(ctx, migrationConn, migrationDB, dbType), migrationConn.Close())
+}
+
+// withPragmas adds pragmas to a SQLite DSN, as the modernc.org/sqlite driver
+// applies them to each connection.
+func withPragmas(dsn string, pragmas ...string) string {
+	for _, pragma := range pragmas {
+		sep := "?"
+		if strings.Contains(dsn, "?") {
+			sep = "&"
+		}
+		dsn += sep + "_pragma=" + pragma
+	}
+	return dsn
 }
 
 // resolveDriver maps a configured database type to its database/sql driver name
