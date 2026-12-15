@@ -68,7 +68,7 @@ func (d hostData) credentials() *client.BootstrapCredentials {
 	return &client.BootstrapCredentials{UseAgent: true}
 }
 
-func (d hostData) target() string { return d.User + "@" + d.Host }
+func (d hostData) target() string { return client.Address(d.User, d.Host, d.Port) }
 
 // onboarding adds an account in two steps: log in to the host, then pick
 // which of the keys found there stay.
@@ -256,7 +256,7 @@ func (p *onboarding) inspect(d hostData, credentials *client.BootstrapCredential
 		inspection, err = p.s.cl.InspectHost(ctx, ur, pc, connectorKey, d.Host, d.Port, d.User, credentials)
 		return err
 	}
-	run.OpenSingle(c, i18n.Text("onboarding.inspecting", d.User, d.Host), d.target(), op, func(res run.Result) tea.Cmd {
+	run.OpenSingle(c, i18n.Text("onboarding.inspecting", d.target()), d.target(), op, func(res run.Result) tea.Cmd {
 		switch {
 		case res.Cancelled:
 		case res.Err != nil:
