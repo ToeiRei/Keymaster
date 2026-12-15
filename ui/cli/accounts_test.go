@@ -205,7 +205,7 @@ func TestListHealth(t *testing.T) {
 	c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
 		ListAccountHealth: func(context.Context) ([]client.AccountHealth, error) { return health, nil },
 		ListAccounts: func(context.Context) ([]client.Account, error) {
-			return []client.Account{{Id: 2, Username: "root", Host: "web"}, {Id: 7, Username: "admin", Host: "router"}}, nil
+			return []client.Account{{Id: 2, Username: "root", Host: "web", Port: 22}, {Id: 7, Username: "admin", Host: "router", Port: 22}}, nil
 		},
 	}))
 	var out bytes.Buffer

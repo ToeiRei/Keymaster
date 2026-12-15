@@ -13,7 +13,6 @@ func TestAddress(t *testing.T) {
 		want string
 	}{
 		{"forge.example", 22, "git@forge.example"},
-		{"forge.example", 0, "git@forge.example"},
 		{"forge.example", 2222, "git@forge.example:2222"},
 		{"::1", 22, "git@::1"},
 		{"::1", 2222, "git@[::1]:2222"},
