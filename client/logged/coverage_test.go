@@ -27,6 +27,8 @@ var passThrough = map[string]bool{
 	"ListAccountsDirty":     true,
 	"ListKeyAccounts":       true,
 	"ListAccountAccess":     true,
+	"AccountHostInfo":       true,
+	"ListServers":           true,
 	"IsAccountDirty":        true,
 	"ListTags":              true,
 	"ListRules":             true,

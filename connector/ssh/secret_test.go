@@ -22,8 +22,8 @@ func TestParseSecret_RoundTrip(t *testing.T) {
 	}
 
 	fields := c.SecretFields()
-	if len(fields) != 3 {
-		t.Fatalf("expected 3 blank fields, got %d", len(fields))
+	if len(fields) != 5 {
+		t.Fatalf("expected 5 blank fields, got %d", len(fields))
 	}
 	for _, field := range fields[:2] {
 		if field.Value != "" {
@@ -38,6 +38,12 @@ func TestParseSecret_RoundTrip(t *testing.T) {
 	}
 	if fields[2].Key != "omit_passphrase" || fields[2].Value != "false" {
 		t.Fatalf("expected a blank secret to default to storing the passphrase, got %+v", fields[2])
+	}
+	if fields[3].Key != "key_line" || fields[3].Value != profileSFTP || len(fields[3].Choices) != len(hardeningProfiles) {
+		t.Fatalf("expected a blank secret to default to the OpenSSH key line, with every profile offered, got %+v", fields[3])
+	}
+	if fields[4].Key != "sftp_server_path" || fields[4].Value != "" {
+		t.Fatalf("expected no sftp-server path by default, got %+v", fields[4])
 	}
 	for _, field := range fields {
 		if field.Key == "public_key" {
@@ -151,7 +157,7 @@ func TestParseSecret_Validates(t *testing.T) {
 
 	// An encrypted key with no passphrase is what omit_passphrase stores, and it
 	// must not cost a key derivation to accept.
-	encryptedEncoded, err := json.Marshal(&secret{encryptedKey, "", true, encryptedPublicKey})
+	encryptedEncoded, err := json.Marshal(&secret{encryptedKey, "", true, encryptedPublicKey, hardening{}})
 	if err != nil {
 		t.Fatalf("marshal encrypted secret: %v", err)
 	}
@@ -167,7 +173,7 @@ func TestParseSecret_Validates(t *testing.T) {
 
 	// omit_passphrase steers the form and the derivation, not the stored pair, so
 	// a row holding both is left exactly as it is.
-	both := &secret{encryptedKey, "hunter2", true, encryptedPublicKey}
+	both := &secret{encryptedKey, "hunter2", true, encryptedPublicKey, hardening{}}
 	bothEncoded, err := json.Marshal(both)
 	if err != nil {
 		t.Fatalf("marshal secret: %v", err)
@@ -251,7 +257,7 @@ func TestParseSecretFromValues_OmitsPassphraseButKeepsPublicKey(t *testing.T) {
 
 	// An edit form re-offers the choice the secret was stored with.
 	fields := secret.Fields()
-	if got := fields[len(fields)-1]; got.Key != "omit_passphrase" || got.Value != "true" {
+	if got := fields[2]; got.Key != "omit_passphrase" || got.Value != "true" {
 		t.Fatalf("expected the omit option to stay on, got %+v", got)
 	}
 }
@@ -270,7 +276,7 @@ func TestSecretPublicKey_NeverDerives(t *testing.T) {
 		t.Fatal("expected publicKey to refuse deriving from the private key")
 	}
 
-	got, err := (&secret{privateKey, "", false, "ssh-rsa AAAAstored"}).publicKey()
+	got, err := (&secret{privateKey, "", false, "ssh-rsa AAAAstored", hardening{}}).publicKey()
 	if err != nil {
 		t.Fatalf("publicKey: %v", err)
 	}
@@ -280,7 +286,7 @@ func TestSecretPublicKey_NeverDerives(t *testing.T) {
 }
 
 func TestSecret_Redacts(t *testing.T) {
-	secret := &secret{"-----BEGIN RSA PRIVATE KEY-----\nsupersecret\n", "hunter2", false, "ssh-rsa AAAApublic"}
+	secret := &secret{"-----BEGIN RSA PRIVATE KEY-----\nsupersecret\n", "hunter2", false, "ssh-rsa AAAApublic", hardening{}}
 
 	for _, formatted := range []string{
 		secret.String(),
@@ -298,7 +304,7 @@ func TestSecret_PassphraseBytesNilWhenUnset(t *testing.T) {
 	if got := (&secret{PrivateKey: "pem"}).passphraseBytes(); got != nil {
 		t.Fatalf("expected nil passphrase bytes when unset, got %v", got)
 	}
-	if got := (&secret{"pem", "hunter2", false, ""}).passphraseBytes(); string(got) != "hunter2" {
+	if got := (&secret{"pem", "hunter2", false, "", hardening{}}).passphraseBytes(); string(got) != "hunter2" {
 		t.Fatalf("unexpected passphrase bytes: %q", got)
 	}
 }

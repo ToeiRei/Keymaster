@@ -23,6 +23,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
 
@@ -36,6 +37,40 @@ type Data struct {
 	HostsOutdated      int
 	AuditLogs          []client.AuditLog
 	Formatter          auditdisplay.Formatter
+	// TopServers are the most common servers; UnknownServers counts the rest.
+	TopServers     []ServerCount
+	UnknownServers int
+}
+
+// ServerCount is how many accounts run some server software.
+type ServerCount struct {
+	Name     string
+	Unusual  bool
+	Accounts int
+}
+
+// topServers is how many server names the dashboard shows.
+const topServers = 3
+
+// countServers sums the releases of each software, most accounts first, and
+// keeps the top n.
+func countServers(servers []client.Server, n int) ([]ServerCount, int) {
+	var counts []ServerCount
+	unknown := 0
+	for _, s := range servers {
+		if s.Name == "" {
+			unknown += len(s.Accounts)
+			continue
+		}
+		i := slices.IndexFunc(counts, func(c ServerCount) bool { return c.Name == s.Name })
+		if i < 0 {
+			counts = append(counts, ServerCount{s.Name, s.Unusual, 0})
+			i = len(counts) - 1
+		}
+		counts[i].Accounts += len(s.Accounts)
+	}
+	slices.SortStableFunc(counts, func(a, b ServerCount) int { return b.Accounts - a.Accounts })
+	return counts[:min(n, len(counts))], unknown
 }
 
 // Reload asks every mounted dashboard to reload, e.g. after a deploy.
@@ -135,6 +170,10 @@ func Load(ctx context.Context, c client.Client, filter client.AuditFilter) (Data
 	if err != nil {
 		return Data{}, err
 	}
+	servers, err := c.ListServers(ctx)
+	if err != nil {
+		return Data{}, err
+	}
 
 	d := Data{
 		AccountCount:   len(accounts),
@@ -145,6 +184,7 @@ func Load(ctx context.Context, c client.Client, filter client.AuditFilter) (Data
 		AuditLogs:      logs,
 		Formatter:      auditdisplay.New(accounts, publicKeys),
 	}
+	d.TopServers, d.UnknownServers = countServers(servers, topServers)
 	for _, a := range accounts {
 		if a.IsActive {
 			d.ActiveAccountCount++
@@ -191,7 +231,8 @@ func (d *Dashboard) Render(c *kit.Ctx, w, h int) string {
 		status, "", accounts, keysLine, "",
 		heading("dashboard.deployment_status"), "", current, dirty, "",
 		heading("dashboard.security_posture"), "",
-		st.Muted.Render(fmt.Sprintf(i18n.T("dashboard.key_type_spread"), algoSpread(data.AlgoCounts, st.Warning))), "",
+		st.Muted.Render(fmt.Sprintf(i18n.T("dashboard.key_type_spread"), algoSpread(data.AlgoCounts, st.Warning))),
+		st.Muted.Render(i18n.T("dashboard.top_servers", serverSpread(data.TopServers, data.UnknownServers, st))), "",
 		heading("dashboard.recent_activity"), "",
 	}
 	if len(data.AuditLogs) == 0 {
@@ -260,6 +301,26 @@ func split(line string) (string, string) {
 		return line, ""
 	}
 	return label + ":", strings.TrimSpace(value)
+}
+
+// serverSpread lists the top servers, software the connector is not mainly
+// built for highlighted, and how many accounts are not known yet.
+func serverSpread(top []ServerCount, unknown int, st *theme.Styles) string {
+	var parts []string
+	for _, s := range top {
+		style := st.Value
+		if s.Unusual {
+			style = st.Warning
+		}
+		parts = append(parts, style.Render(fmt.Sprintf("%s: %d", s.Name, s.Accounts)))
+	}
+	if unknown > 0 {
+		parts = append(parts, i18n.T("dashboard.servers_unknown", unknown))
+	}
+	if len(parts) == 0 {
+		return "-"
+	}
+	return strings.Join(parts, ", ")
 }
 
 func algoSpread(counts map[string]int, style lipgloss.Style) string {

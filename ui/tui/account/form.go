@@ -5,6 +5,7 @@ package account
 
 import (
 	"cmp"
+	"context"
 	"maps"
 	"slices"
 
@@ -61,6 +62,23 @@ func (s *store) rows() []form.Part {
 	}
 }
 
+// hostInfo shows read-only what the connector recorded about the account's
+// target at the last login, nothing if it recorded nothing.
+func (s *store) hostInfo(r record) []form.Part {
+	info, err := s.cl.AccountHostInfo(context.Background(), r.account.Id)
+	if err != nil {
+		return []form.Part{form.NewSeparator(), form.NewLabel(i18n.Text("account.form.host_info_error", err))}
+	}
+	if len(info) == 0 {
+		return nil
+	}
+	parts := []form.Part{form.NewSeparator(), form.NewHeading(i18n.Text("account.form.host_info"))}
+	for _, i := range info {
+		parts = append(parts, form.NewLabel(i18n.Text("account.form.host_info_line", i.Label, i.Value)))
+	}
+	return parts
+}
+
 // pickConnector picks the connector, then edits its secret.
 func (s *store) pickConnector(c *kit.Ctx, current connectorData, set func(connectorData) tea.Cmd) tea.Cmd {
 	connectors := s.cached()
@@ -81,6 +99,13 @@ func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func
 	parts := make([]form.Part, 0, len(fields)+1)
 	for _, f := range fields {
 		switch {
+		case len(f.Choices) > 0:
+			values := make([]string, len(f.Choices))
+			labels := make(map[string]string, len(f.Choices))
+			for i, choice := range f.Choices {
+				values[i], labels[choice.Value] = choice.Value, choice.Label.String()
+			}
+			parts = append(parts, form.NewSelect(f.Key, f.Label, values, func(v string) string { return labels[v] }))
 		case f.Multiline:
 			parts = append(parts, form.NewTextArea(f.Key, f.Label).Lines(3, 10))
 		case f.Masked:

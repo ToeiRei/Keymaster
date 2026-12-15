@@ -55,6 +55,34 @@ func (m *Client) ListAccountAccess(ctx context.Context, accountId client.Account
 	panic("Client.ListAccountAccess not implemented")
 }
 
+func (m *Client) AccountHostInfo(ctx context.Context, id client.AccountId) ([]client.HostInfo, error) {
+	if m.Pre != nil {
+		if err := m.Pre("AccountHostInfo", map[string]any{"ctx": ctx, "id": id}); err != nil {
+			return nil, err
+		}
+	}
+	if m.Overwrites.AccountHostInfo != nil {
+		return m.Overwrites.AccountHostInfo(ctx, id)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.AccountHostInfo(ctx, id)
+	}
+	panic("Client.AccountHostInfo not implemented")
+}
+
+func (m *Client) ListServers(ctx context.Context) ([]client.Server, error) {
+	if m.Pre != nil {
+		if err := m.Pre("ListServers", map[string]any{"ctx": ctx}); err != nil {
+			return nil, err
+		}
+	}
+	if m.Overwrites.ListServers != nil {
+		return m.Overwrites.ListServers(ctx)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ListServers(ctx)
+	}
+	panic("Client.ListServers not implemented")
+}
+
 func (m *Client) ListTags(ctx context.Context) ([]client.Tag, error) {
 	if m.Pre != nil {
 		if err := m.Pre("ListTags", map[string]any{"ctx": ctx}); err != nil {

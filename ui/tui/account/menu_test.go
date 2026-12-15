@@ -4,11 +4,13 @@
 package account
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 func threeAccounts() *fake {
@@ -47,6 +49,28 @@ func TestRotateAsksForKeyType(t *testing.T) {
 	h.Press("enter") // ed25519
 	await(h, "All 1 accounts succeeded")
 	if got := f.calls(); !slices.Equal(got, []string{`rotate 1 "ed25519"`}) {
+		t.Fatalf("calls %v", got)
+	}
+}
+
+// The host test asks before it runs and shows what it found.
+func TestProbeAsksAndShowsTheResult(t *testing.T) {
+	f := threeAccounts()
+	f.hostInfo = []client.HostInfo{{Label: i18n.RawText("Key types refused"), Value: i18n.RawText("mldsa44-ed25519")}}
+	h := start(t, f)
+	h.Press("m")
+	s := screen(h)
+	entry := regexp.MustCompile(`(\d)\D{0,3}Test host`).FindStringSubmatch(s)
+	if entry == nil {
+		t.Fatalf("no numbered host test in the menu:\n%s", s)
+	}
+	h.Press(entry[1])
+	await(h, "Fail2ban may block you.")
+	h.Press("enter")
+	await(h, "All 1 accounts succeeded")
+	h.Press("esc")
+	await(h, "Key types refused: mldsa44-ed25519")
+	if got := f.calls(); !slices.Equal(got, []string{"probe 1"}) {
 		t.Fatalf("calls %v", got)
 	}
 }

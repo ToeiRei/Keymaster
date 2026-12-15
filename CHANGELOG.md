@@ -17,6 +17,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   without changing any host (see Changed).
 - MySQL: times written by earlier versions stay shifted by the local time zone
   offset.
+- **Hosts Keymaster only reached through your SSH agent now fail to deploy.**
+  Deploys check that Keymaster's own key logs in, and put the old file back if
+  it does not. Hosts whose sshd ignores `~/.ssh/authorized_keys`
+  (`AuthorizedKeysFile` elsewhere, `AuthorizedKeysCommand`) never let that key
+  in, so their deploys now fail where they used to report success.
 
 ### Added
 
@@ -35,11 +40,40 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Tag fields suggest the tags you already have and warn before you create
   a look-alike (`web-server` next to `webserver`). The **Tags** page shows
   look-alike tags and merges them into one in a single step.
-- **Choose the system key type:** `rotate-key --type ed25519|ecdsa-p384|mldsa44-ed25519`.
-  On a type change, Keymaster first checks the host's `server-sig-algs`. If the
-  host sends no list, Keymaster asks, and without a terminal it stops. If the
-  host refuses the key, the previous `authorized_keys` is restored.
-  `mldsa44-ed25519` needs OpenSSH 10.6 or later.
+- **Choose the system key type:** `rotate-key --type ed25519|ecdsa-p384|ecdsa-p256|rsa|mldsa44-ed25519`.
+  `ecdsa-p256` and 3072-bit `rsa` are for older and embedded SSH servers; an
+  RSA system key now stays RSA when it is rotated. On a type change, Keymaster
+  first checks the host's `server-sig-algs`. If the host sends no list,
+  Keymaster asks, and without a terminal it stops. If the host refuses the key,
+  the previous `authorized_keys` is restored. `mldsa44-ed25519` needs OpenSSH
+  10.6 or later.
+- **Hosts without OpenSSH** (Dropbear, TinySSH, wolfSSH, ...): each SSH
+  account has a setting for how Keymaster's key is restricted on the host:
+  `sftp` (the default, OpenSSH only), `sftp-server` with the path of an
+  external sftp-server (Dropbear), `restricted` or `plain`. Keymaster's own
+  lines are recognised in every form, so changing the setting, rotating and
+  decommissioning keep working.
+- Onboarding gives a new account a key type the host names in its
+  `server-sig-algs` list, so hosts that refuse Ed25519 can be onboarded.
+  Post-quantum keys are only picked when the host names them.
+- **What runs on the host:** the account's edit page and `account show` list
+  the SSH server, the key type it accepted and its `server-sig-algs` as of the
+  last login, and suggest the key restriction known to work on that server.
+  Account lists mark hosts that do not run OpenSSH (`SERVER` column on the
+  CLI).
+- **SSH server overview:** a new **SSH servers** page (and
+  `keymaster account servers`) lists the server software and versions your
+  hosts run, with their accounts; the dashboard shows the three most common.
+- **Test a host** with temporary keys (`keymaster probe <account>`, or
+  **Test host** in the account menu): finds out which key types the host
+  accepts and the strongest restriction of Keymaster's key that works there,
+  then puts `authorized_keys` back as it was. It asks first and names how many
+  logins may fail, since fail2ban and similar tools count them. Onboarding
+  offers the same test before the account is added, and uses its result.
+- Onboarding restricts Keymaster's key as the server allows: `sftp-server`
+  on Dropbear, `plain` on TinySSH and wolfSSH, `sftp` elsewhere. The review
+  page shows the key type and restriction before you finish, and warns when
+  the key gets more than SFTP.
 - **Action menu** for accounts and public keys: `m` opens a numbered list
   of what fits the selection; a digit picks an entry. Several accounts can be
   checked to deploy, verify, activate or deactivate them together, or to
@@ -117,6 +151,12 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Fixed
 
+- A deploy can no longer lock Keymaster out of a host. When it changes how
+  Keymaster logs in (the first deploy of an account, or a login through your
+  SSH agent), Keymaster logs in again with its own key afterwards. If that
+  fails, the previous `authorized_keys` is put back and the deploy is reported
+  as failed. If the host stops answering in between, the error says so and
+  the next deploy checks again.
 - The dashboard and account lists no longer fail with "no secret is stored
   for this account" when one account has no key to reach its host, for
   example after upgrading a database that never had a system key. Only

@@ -211,6 +211,23 @@ func (c *Client) ListAccountAccess(ctx context.Context, accountId client.Account
 	return client.ResolveAccess(c.accessData(), []client.Account{c.account(accountId)}, time.Now(), false)[accountId], nil
 }
 
+// AccountHostInfo knows nothing about hosts: the fake never logs in to one.
+func (c *Client) AccountHostInfo(ctx context.Context, id client.AccountId) ([]client.HostInfo, error) {
+	if _, ok := c.accounts[id]; !ok {
+		return nil, fmt.Errorf("account with id %v not found", id)
+	}
+	return nil, nil
+}
+
+// ListServers knows no server software, so all accounts form the unknown group.
+func (c *Client) ListServers(ctx context.Context) ([]client.Server, error) {
+	if len(c.accounts) == 0 {
+		return nil, nil
+	}
+	ids := slices.Sorted(maps.Keys(c.accounts))
+	return []client.Server{{"", "", false, ids}}, nil
+}
+
 func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time) (client.PublicKey, error) {
 	if publicKey, ok := c.publicKeys[id]; ok {
 		publicKey.Comment = comment
@@ -647,6 +664,21 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	progress <- client.ProgressAccount{Progress: 1, Status: i18n.Text("connector.status.done")}
 	_ = c.writeAuditLog("account.rotate_key", client.AuditLogDetails{{Key: "id", Value: fmt.Sprintf("%#v", id)}})
 	return nil
+}
+
+// ProbeOnboarding fails like InspectHost: the fake cannot onboard.
+func (c *Client) ProbeOnboarding(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error) {
+	return client.OnboardingProbe{}, errors.New("client.ProbeOnboarding not implemented")
+}
+
+// ProbeAccount pretends the test found nothing: the fake has no hosts.
+func (c *Client) ProbeAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
+	if _, ok := c.accounts[id]; !ok {
+		return nil, fmt.Errorf("account with id %v not found", id)
+	}
+	progress <- client.ProgressAccount{Progress: 1, Status: i18n.Text("connector.status.done")}
+	_ = c.writeAuditLog("account.probe", client.AuditLogDetails{{Key: "id", Value: fmt.Sprintf("%#v", id)}})
+	return nil, nil
 }
 
 // CreateAccountTransfer implements client.Client.

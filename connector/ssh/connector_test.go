@@ -30,6 +30,10 @@ type fakeSSHDeployer struct {
 	// serverVersion and authKeyType are what the connection reports.
 	serverVersion string
 	authKeyType   string
+	// readErr fails GetAuthorizedKeys; failWrite makes that write (counted
+	// from 1) fail with an error and leave deployed as it was.
+	readErr   error
+	failWrite int
 }
 
 func (f *fakeSSHDeployer) ServerVersion() string { return f.serverVersion }
@@ -37,17 +41,41 @@ func (f *fakeSSHDeployer) ServerVersion() string { return f.serverVersion }
 func (f *fakeSSHDeployer) AuthKeyType() string { return f.authKeyType }
 
 func (f *fakeSSHDeployer) DeployAuthorizedKeys(content string) error {
-	f.deployed = content
 	f.writes++
+	if f.writes == f.failWrite {
+		return errors.New("connection lost")
+	}
+	f.deployed = content
 	return nil
 }
 
 func (f *fakeSSHDeployer) GetAuthorizedKeys() ([]byte, error) {
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
 	return f.remote, nil
 }
 
 func (f *fakeSSHDeployer) Close() {
 	f.closed = true
+}
+
+// stubVerifier answers the login check after a deploy: with err, or with a
+// connection that reads what was deployed through deployer.
+func stubVerifier(t *testing.T, deployer *fakeSSHDeployer, err error) *int {
+	t.Helper()
+	logins := 0
+	oldAuth, oldDelay := newAuthDeployer, verifyRetryDelay
+	t.Cleanup(func() { newAuthDeployer, verifyRetryDelay = oldAuth, oldDelay })
+	verifyRetryDelay = 0
+	newAuthDeployer = func(string, string, []ssh.AuthMethod, *transport.ConnectionConfig) (deployerClient, error) {
+		logins++
+		if err != nil {
+			return nil, err
+		}
+		return &fakeSSHDeployer{remote: []byte(deployer.deployed)}, nil
+	}
+	return &logins
 }
 
 func TestDeployVerifyCancellationBeforeRemoteIO(t *testing.T) {
@@ -73,7 +101,7 @@ func TestDeployVerifyCancellationBeforeRemoteIO(t *testing.T) {
 			}
 			t.Cleanup(func() { newDeployer = old })
 			data := connector.DeployData{
-				Secret: &secret{privateKey, "", false, publicKey},
+				Secret: &secret{privateKey, "", false, publicKey, hardening{}},
 				Cache:  &cache{KnownHost: marshalKnownHost(hostKey)},
 			}
 			progress := make(chan connector.Progress, 10)
@@ -112,6 +140,7 @@ func TestConnectorDeploy_WritesRenderedAuthorizedKeysToRemote(t *testing.T) {
 	stubHostKeyProbe(t, hostKey, nil)
 
 	deployer := &fakeSSHDeployer{}
+	stubVerifier(t, deployer, nil)
 	oldNewDeployer := newDeployer
 	defer func() { newDeployer = oldNewDeployer }()
 
@@ -158,7 +187,7 @@ func TestConnectorDeploy_WritesRenderedAuthorizedKeysToRemote(t *testing.T) {
 				Data:      "AAAAC3NzaC1lZDI1NTE5AAAAIexample",
 				Comment:   "alice@example",
 			}},
-			Secret:          &secret{privateKey, "", false, publicKey},
+			Secret:          &secret{privateKey, "", false, publicKey, hardening{}},
 			Cache:           &cache{KnownHost: marshalKnownHost(hostKey)},
 			SystemKeySerial: 7,
 		}, connector.ConnectionData{User: "alice", Host: "host.example", Port: 22}, nil, progress)
@@ -186,7 +215,7 @@ func TestConnectorDeploy_WritesRenderedAuthorizedKeysToRemote(t *testing.T) {
 		t.Fatal("expected deployer to be closed")
 	}
 
-	want := c.makeAuthorizedKeys(7, publicKey, []connector.DeployRecord{{
+	want := c.makeAuthorizedKeys(7, hardening{}, publicKey, []connector.DeployRecord{{
 		Algorithm: "ssh-ed25519",
 		Data:      "AAAAC3NzaC1lZDI1NTE5AAAAIexample",
 		Comment:   "alice@example",
@@ -238,11 +267,13 @@ func TestConnectorHostKeyTrust(t *testing.T) {
 				stubHostKeyProbe(t, hostKey, nil)
 
 				connected := false
+				deployer := &fakeSSHDeployer{}
+				stubVerifier(t, deployer, nil)
 				oldNewDeployer := newDeployer
 				defer func() { newDeployer = oldNewDeployer }()
 				newDeployer = func(string, string, security.Secret, []byte, *transport.ConnectionConfig) (deployerClient, error) {
 					connected = true
-					return &fakeSSHDeployer{}, nil
+					return deployer, nil
 				}
 
 				requester := &fakeUserRequester{choice: tc.choice}
@@ -251,7 +282,7 @@ func TestConnectorHostKeyTrust(t *testing.T) {
 				var (
 					newCache connector.Cache
 					opErr    error
-					data     = connector.DeployData{Records: nil, Secret: &secret{privateKey, "", false, publicKey}, Cache: &cache{AuthorizedKeysHash: "stalehash", KnownHost: stale}, SystemKeySerial: 7}
+					data     = connector.DeployData{Records: nil, Secret: &secret{privateKey, "", false, publicKey, hardening{}}, Cache: &cache{AuthorizedKeysHash: "stalehash", KnownHost: stale}, SystemKeySerial: 7}
 				)
 				go func() {
 					defer close(progress)
@@ -329,7 +360,7 @@ func TestConnectorDecommission(t *testing.T) {
 		}
 		progress := make(chan connector.Progress, 16)
 		err := (&Connector{}).Decommission(context.Background(), connector.DeployData{
-			Secret: &secret{privateKey, "", false, publicKey},
+			Secret: &secret{privateKey, "", false, publicKey, hardening{}},
 			Cache:  &cache{KnownHost: marshalKnownHost(hostKey)},
 		}, connector.ConnectionData{User: "alice", Host: "host.example", Port: 22}, nil, progress)
 		if err != nil {
@@ -341,7 +372,7 @@ func TestConnectorDecommission(t *testing.T) {
 		return deployer
 	}
 
-	remote := (&Connector{}).makeAuthorizedKeys(1, publicKey, []connector.DeployRecord{{Algorithm: "ssh-ed25519", Data: "AAAAuser", Comment: "bob"}})
+	remote := (&Connector{}).makeAuthorizedKeys(1, hardening{}, publicKey, []connector.DeployRecord{{Algorithm: "ssh-ed25519", Data: "AAAAuser", Comment: "bob"}})
 	d := run(remote)
 	if d.deployed == "" || strings.Contains(d.deployed, publicKey) || !strings.Contains(d.deployed, "AAAAuser") {
 		t.Fatalf("unexpected remaining content: %q", d.deployed)

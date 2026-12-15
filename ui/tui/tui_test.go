@@ -21,7 +21,7 @@ import (
 func mockClient() client.Client {
 	return mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
 		ListAccounts: func(context.Context) ([]client.Account, error) {
-			return []client.Account{{Username: "root", Host: "a", IsActive: true}, {Username: "deploy", Host: "b"}}, nil
+			return []client.Account{{Id: 1, Username: "root", Host: "a", IsActive: true}, {Id: 2, Username: "deploy", Host: "b"}}, nil
 		},
 		ListAccountsDirty: func(context.Context) ([]client.Account, error) {
 			return []client.Account{{Username: "deploy", Host: "b"}}, nil
@@ -29,7 +29,13 @@ func mockClient() client.Client {
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) {
 			return []client.PublicKey{{Id: 1, Algorithm: "ssh-ed25519"}}, nil
 		},
-		ListTags:          func(context.Context) ([]client.Tag, error) { return nil, nil },
+		ListTags: func(context.Context) ([]client.Tag, error) { return nil, nil },
+		ListServers: func(context.Context) ([]client.Server, error) {
+			return []client.Server{
+				{"OpenSSH", "10.0p2", false, []client.AccountId{1}},
+				{"Dropbear", "2025.89", true, []client.AccountId{2}},
+			}, nil
+		},
 		ListRules:         func(context.Context, bool) ([]client.Rule, error) { return []client.Rule{{Id: 1, PublicKeyId: 1}}, nil },
 		ListKeyAccounts:   func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
 		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
@@ -100,6 +106,22 @@ func TestDashboardKeepsMenuFocused(t *testing.T) {
 	}
 }
 
+// The dashboard names the most common SSH servers; their page lists each
+// release with the hosts that run it.
+func TestServersOnDashboardAndPage(t *testing.T) {
+	h := start(t, 100, 30)
+	if s := screen(h); !strings.Contains(s, "SSH servers: OpenSSH: 1, Dropbear: 1") {
+		t.Fatalf("dashboard misses the servers:\n%s", s)
+	}
+	press(h, "down", 3)
+	h.Press("enter")
+	h.Settle()
+	s := screen(h)
+	if h.App.Title() != i18n.T("menu.servers") || !strings.Contains(s, "2025.89") || !strings.Contains(s, "deploy@b") {
+		t.Fatalf("servers page: %q\n%s", h.App.Title(), s)
+	}
+}
+
 func TestPagesReplaceEachOther(t *testing.T) {
 	h := start(t, 100, 30)
 	h.Press("down")
@@ -128,7 +150,7 @@ func TestPagesReplaceEachOther(t *testing.T) {
 
 func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 	h := start(t, 100, 40)
-	press(h, "down", 10)
+	press(h, "down", 11)
 	h.Press("enter") // test
 	press(h, "down", 6)
 	h.Press("enter") // crud
@@ -158,7 +180,7 @@ func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 }
 
 func openSettings(h *kittest.Harness) {
-	press(h, "down", 8)
+	press(h, "down", 9)
 	h.Press("enter")
 }
 
@@ -201,7 +223,7 @@ func TestSettingsApplyAndSaveAtOnce(t *testing.T) {
 
 func TestHelpOpensAsMenuPopup(t *testing.T) {
 	h := start(t, 100, 30)
-	press(h, "down", 9)
+	press(h, "down", 10)
 	h.Press("enter")
 	if h.App.Layers() != 1 || h.App.Title() != i18n.T("menu.help") || !strings.Contains(screen(h), i18n.T("report.bug")) {
 		t.Fatalf("help popup not open: %q\n%s", h.App.Title(), screen(h))

@@ -170,6 +170,14 @@ func (c calls) ListConnectorKeys() ([]string, error) {
 	return c.km.c.ListConnectorKeys(c.km.ctx)
 }
 
+func (c calls) AccountHostInfo(id client.AccountId) ([]client.HostInfo, error) {
+	return c.km.c.AccountHostInfo(c.km.ctx, id)
+}
+
+func (c calls) ListServers() ([]client.Server, error) {
+	return c.km.c.ListServers(c.km.ctx)
+}
+
 func (c calls) ConnectorSecretFields(connectorKey string) ([]client.SecretField, error) {
 	return c.km.c.ConnectorSecretFields(connectorKey)
 }
@@ -210,6 +218,26 @@ func (c calls) RotateAccountKey(id client.AccountId, keyType string) (*ProgressL
 	return collectAccount(id, func(p chan<- client.ProgressAccount) error {
 		return c.km.c.RotateAccountKey(c.km.ctx, c.km.answers, p, id, keyType)
 	})
+}
+
+func (c calls) ProbeOnboarding(id client.OnboardingId) (client.OnboardingProbe, *ProgressLog, error) {
+	var info client.OnboardingProbe
+	log, err := collectAccount(0, func(p chan<- client.ProgressAccount) error {
+		var err error
+		info, err = c.km.c.ProbeOnboarding(c.km.ctx, c.km.answers, p, id)
+		return err
+	})
+	return info, log, err
+}
+
+func (c calls) ProbeAccount(id client.AccountId) ([]client.HostInfo, *ProgressLog, error) {
+	var info []client.HostInfo
+	log, err := collectAccount(id, func(p chan<- client.ProgressAccount) error {
+		var err error
+		info, err = c.km.c.ProbeAccount(c.km.ctx, c.km.answers, p, id)
+		return err
+	})
+	return info, log, err
 }
 
 func (c calls) CreateAccountTransfer(id client.AccountId, ttl time.Duration, w io.Writer) (*ProgressLog, error) {

@@ -61,6 +61,8 @@ If anything fails the host and the stored key stay as they were.
 The new key has the same type as the old one. Use --type to change it:
   ed25519          the default for new accounts
   ecdsa-p384       for hosts that do not accept Ed25519
+  ecdsa-p256       for older hosts that take neither Ed25519 nor P-384
+  rsa              3072-bit RSA, for old or embedded SSH servers
   mldsa44-ed25519  post-quantum hybrid, needs OpenSSH 10.6 or later on the host
 
 Use --all to rotate every active account; failures do not stop the others.`,
@@ -90,6 +92,47 @@ Use --all to rotate every active account; failures do not stop the others.`,
 				return fmt.Errorf("%d of %d accounts failed", failed, len(accounts))
 			}
 			return nil
+		})
+	},
+}
+
+// probeAccount tests the host of one account with temporary keys and prints
+// what it found.
+func probeAccount(ctx context.Context, c client.Client, in io.Reader, out io.Writer, account client.Account) error {
+	_, _ = fmt.Fprintf(out, "Testing %s\n", account)
+	progress := make(chan client.ProgressAccount)
+	printed := printAccountProgress(out, progress)
+	info, err := c.ProbeAccount(ctx, newTerminalRequester(ctx, in, out), progress, account.Id)
+	close(progress)
+	<-printed
+	if err != nil {
+		return fmt.Errorf("could not test %s: %w", account, err)
+	}
+	_, _ = fmt.Fprintln(out)
+	return printHostInfo(out, info)
+}
+
+// probeCmd represents the 'probe' command.
+var probeCmd = &cobra.Command{
+	Use:   "probe <account>",
+	Short: "Test which key types and restrictions an account's host accepts",
+	Long: `Tests the host of an account (id, host or user@host) with temporary keys: it
+adds them to authorized_keys, logs in with each, and puts the file back exactly
+as it was. It finds which key types the host accepts and the strongest
+restriction of Keymaster's key that still works there; the result shows up in
+'keymaster account show' and is suggested there.
+
+Keys the host refuses count as failed logins on the host, so tools like
+fail2ban may briefly block this address. The command says how many logins it
+may take and asks before it starts, so it needs a terminal.`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return withClient(cmd, func(c client.Client) error {
+			account, err := findAccount(cmd.Context(), c, args[0])
+			if err != nil {
+				return err
+			}
+			return probeAccount(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), account)
 		})
 	},
 }
@@ -246,7 +289,7 @@ var dbMaintainCmd = &cobra.Command{
 func registerMaintenanceCommands() {
 	if rotateKeyCmd.Flags().Lookup("all") == nil {
 		rotateKeyCmd.Flags().Bool("all", false, "Rotate the key of every active account")
-		rotateKeyCmd.Flags().String("type", "", "Type of the new key: ed25519, ecdsa-p384 or mldsa44-ed25519 (default: same as the old key)")
+		rotateKeyCmd.Flags().String("type", "", "Type of the new key: ed25519, ecdsa-p384, ecdsa-p256, rsa or mldsa44-ed25519 (default: same as the old key)")
 	}
 	if restoreCmd.Flags().Lookup("full") == nil {
 		restoreCmd.Flags().Bool("full", false, "Perform a full, destructive restore (wipes all existing data first)")

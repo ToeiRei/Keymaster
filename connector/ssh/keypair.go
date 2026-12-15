@@ -11,6 +11,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"encoding/pem"
 	"strings"
 
@@ -27,7 +28,10 @@ type keyType struct {
 	generate  func() (crypto.PrivateKey, error)
 }
 
-// keyTypes lists the available types, the default first.
+// rsaKeyBits is the size of generated RSA keys.
+const rsaKeyBits = 3072
+
+// keyTypes lists the types by preference, default first, post-quantum last.
 var keyTypes = []keyType{
 	{"ed25519", ssh.KeyAlgoED25519, func() (crypto.PrivateKey, error) {
 		_, key, err := ed25519.GenerateKey(rand.Reader)
@@ -36,6 +40,14 @@ var keyTypes = []keyType{
 	{"ecdsa-p384", ssh.KeyAlgoECDSA384, func() (crypto.PrivateKey, error) {
 		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	}},
+	{"ecdsa-p256", ssh.KeyAlgoECDSA256, func() (crypto.PrivateKey, error) {
+		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	}},
+	// For older and embedded servers. It signs with rsa-sha2-512 or
+	// rsa-sha2-256 where the server names them.
+	{"rsa", ssh.KeyAlgoRSA, func() (crypto.PrivateKey, error) {
+		return rsa.GenerateKey(rand.Reader, rsaKeyBits)
+	}},
 	// Post-quantum hybrid. OpenSSH 10.4 and 10.5 have an experimental variant
 	// under another name, ssh-mldsa44-ed25519@openssh.com, and reject this one.
 	{"mldsa44-ed25519", ssh.KeyAlgoMLDSA44Ed25519, func() (crypto.PrivateKey, error) {
@@ -43,9 +55,31 @@ var keyTypes = []keyType{
 	}},
 }
 
+// chooseKeyType picks the first type the server-sig-algs list names, else the
+// default; never post-quantum unless listed.
+func chooseKeyType(algs []string, authenticatedWith string) keyType {
+	for _, t := range keyTypes {
+		if settled, accepted := listsKeyType(algs, authenticatedWith, t.algorithm); !settled {
+			break
+		} else if accepted {
+			return t
+		}
+	}
+	return keyTypes[0]
+}
+
+// keyTypeOf returns the generated type whose keys are written as algorithm.
+func keyTypeOf(algorithm string) (keyType, bool) {
+	for _, t := range keyTypes {
+		if t.algorithm == algorithm {
+			return t, true
+		}
+	}
+	return keyType{}, false
+}
+
 // rotatedKeyType returns the type of the key that replaces oldPublicKey: the
-// one called name or, if name is empty, the same type again. A type Keymaster
-// cannot generate, such as RSA, is replaced by the default.
+// one called name, else the same type; ungeneratable types become the default.
 func rotatedKeyType(name, oldPublicKey string) (keyType, error) {
 	algorithm, _, _ := strings.Cut(oldPublicKey, " ")
 	names := make([]string, len(keyTypes))

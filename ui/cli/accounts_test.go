@@ -18,7 +18,9 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/mock"
 	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -131,6 +133,65 @@ func TestAccountCommands_Flow(t *testing.T) {
 	out.Reset()
 	if err := listAccounts(ctx, c, &out, "bogus", ""); err == nil {
 		t.Fatalf("expected error for invalid status filter")
+	}
+}
+
+// The list flags a server other than OpenSSH in its last column; show prints
+// what the connector knows about the host.
+func TestAccountCommands_ShowTheServer(t *testing.T) {
+	ctx := context.Background()
+	router := client.Account{Id: 7, Username: "root", Host: "router.lan", Port: 22, Connector: "ssh", IsActive: true, UnusualServer: "dropbear_2025.89"}
+	c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
+		ListAccounts:      func(context.Context) ([]client.Account, error) { return []client.Account{router}, nil },
+		GetAccount:        func(context.Context, client.AccountId) (client.Account, error) { return router, nil },
+		ListAccountAccess: func(context.Context, client.AccountId) ([]client.Access, error) { return nil, nil },
+		AccountHostInfo: func(context.Context, client.AccountId) ([]client.HostInfo, error) {
+			return []client.HostInfo{{Label: i18n.RawText("SSH server"), Value: i18n.RawText("SSH-2.0-dropbear_2025.89")}}, nil
+		},
+	}))
+	var out bytes.Buffer
+	if err := listAccounts(ctx, c, &out, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 2 || !strings.HasSuffix(lines[0], "SERVER") || !strings.HasSuffix(lines[1], "dropbear_2025.89") {
+		t.Fatalf("list:\n%s", out.String())
+	}
+	out.Reset()
+	if err := showAccount(ctx, c, &out, "7"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "\nHost:\nSSH server:  SSH-2.0-dropbear_2025.89\n") {
+		t.Fatalf("show:\n%s", out.String())
+	}
+}
+
+func TestAccountServers(t *testing.T) {
+	ctx := context.Background()
+	servers := []client.Server{
+		{"OpenSSH", "10.0p2", false, []client.AccountId{2, 5}},
+		{"Dropbear", "2025.89", true, []client.AccountId{7}},
+		{"", "", false, []client.AccountId{9}},
+	}
+	c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
+		ListServers: func(context.Context) ([]client.Server, error) { return servers, nil },
+	}))
+	var out bytes.Buffer
+	if err := listServers(ctx, c, &out); err != nil {
+		t.Fatal(err)
+	}
+	want := "SERVER    VERSION  ACCOUNTS  IDS\n" +
+		"OpenSSH   10.0p2   2         2,5\n" +
+		"Dropbear  2025.89  1         7\n" +
+		"unknown            1         9\n"
+	if out.String() != want {
+		t.Fatalf("servers:\n%s\nwant\n%s", out.String(), want)
+	}
+
+	servers = nil
+	out.Reset()
+	if err := listServers(ctx, c, &out); err != nil || out.String() != "No accounts found.\n" {
+		t.Fatalf("no accounts: %q (%v)", out.String(), err)
 	}
 }
 

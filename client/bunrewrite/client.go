@@ -5,6 +5,7 @@
 package bunrewrite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -456,7 +457,100 @@ func modelToClientAccount(accountModel db.AccountModel) (client.Account, error) 
 		Connector:       accountModel.Connector,
 		ConnectorSecret: secret,
 		IsActive:        accountModel.IsActive,
+		UnusualServer:   unusualServer(conn, accountModel.ConnectorCache),
 	}, nil
+}
+
+// hostDescriber returns the parsed cache if it describes targets; a broken
+// cache describes nothing.
+func hostDescriber(con connector.Connector, rawCache string) (connector.HostDescriber, bool) {
+	parsed, err := con.ParseCache(rawCache)
+	if err != nil {
+		return nil, false
+	}
+	describer, ok := parsed.(connector.HostDescriber)
+	return describer, ok
+}
+
+// unusualServer is [client.Account.UnusualServer] for a stored cache.
+func unusualServer(con connector.Connector, rawCache string) string {
+	if describer, ok := hostDescriber(con, rawCache); ok {
+		return describer.UnusualServer()
+	}
+	return ""
+}
+
+// AccountHostInfo implements [client.Client].
+func (c *Client) AccountHostInfo(ctx context.Context, id client.AccountId) ([]client.HostInfo, error) {
+	account, err := c.GetAccount(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	con, err := connector.Resolve(account.Connector)
+	if err != nil {
+		return nil, err
+	}
+	rawCache, err := c.accountConnectorCache(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	describer, ok := hostDescriber(con, rawCache)
+	if !ok {
+		return nil, nil
+	}
+	return describer.HostInfo(account.ConnectorSecret), nil
+}
+
+// ListServers implements [client.Client].
+func (c *Client) ListServers(ctx context.Context) ([]client.Server, error) {
+	var accounts []db.AccountModel
+	err := c.bun.NewSelect().
+		Model(&accounts).
+		Column("id", "connector", "connector_cache").
+		OrderExpr("id").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	type release struct{ name, version string }
+	groups := map[release]*client.Server{}
+	var order []release
+	for _, a := range accounts {
+		var r release
+		unusual := false
+		if con, err := connector.Resolve(a.Connector); err == nil {
+			if describer, ok := hostDescriber(con, a.ConnectorCache); ok {
+				r.name, r.version = describer.Server()
+				unusual = describer.UnusualServer() != ""
+			}
+		}
+		if r.name == "" {
+			r, unusual = release{}, false
+		}
+		g, ok := groups[r]
+		if !ok {
+			g = &client.Server{r.name, r.version, unusual, nil}
+			groups[r] = g
+			order = append(order, r)
+		}
+		g.Accounts = append(g.Accounts, client.AccountId(a.ID))
+	}
+	servers := make([]client.Server, len(order))
+	for i, r := range order {
+		servers[i] = *groups[r]
+	}
+	sort.SliceStable(servers, func(i, j int) bool {
+		a, b := servers[i], servers[j]
+		if (a.Name == "") != (b.Name == "") {
+			return b.Name == ""
+		}
+		return cmp.Or(
+			cmp.Compare(len(b.Accounts), len(a.Accounts)),
+			cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
+			cmp.Compare(a.Version, b.Version),
+		) < 0
+	})
+	return servers, nil
 }
 
 // serializeSecret turns the per-field values a UI collected into the JSON the

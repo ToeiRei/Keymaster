@@ -61,6 +61,21 @@ the rules that give them.`,
 	},
 }
 
+// accountServersCmd lists the server software the accounts' hosts run.
+var accountServersCmd = &cobra.Command{
+	Use:   "servers",
+	Short: "List the SSH servers the hosts run",
+	Long: `Group the accounts by the server software and version their hosts reported
+at the last login, most accounts first. Accounts Keymaster has not logged in to
+yet are listed last as "unknown". No host is contacted.`,
+	Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return withClient(cmd, func(c client.Client) error {
+			return listServers(cmd.Context(), c, cmd.OutOrStdout())
+		})
+	},
+}
+
 // accountCreateCmd creates a new account.
 var accountCreateCmd = &cobra.Command{
 	Use:   "create",
@@ -270,6 +285,7 @@ func secretFromFlags(cmd *cobra.Command) (map[string]string, error) {
 func registerAccountCommands() {
 	accountCmd.AddCommand(accountListCmd)
 	accountCmd.AddCommand(accountShowCmd)
+	accountCmd.AddCommand(accountServersCmd)
 	accountCmd.AddCommand(accountCreateCmd)
 	accountCmd.AddCommand(accountUpdateCmd)
 	accountCmd.AddCommand(accountEnableCmd)

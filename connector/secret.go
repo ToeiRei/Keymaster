@@ -21,4 +21,13 @@ type SecretField struct {
 	Value     string
 	Multiline bool
 	Masked    bool
+	// Choices, if any, are the only values the field takes; a UI offers them
+	// instead of free text.
+	Choices []SecretChoice
+}
+
+// SecretChoice is one value a [SecretField] can take.
+type SecretChoice struct {
+	Value string
+	Label fmt.Stringer
 }
