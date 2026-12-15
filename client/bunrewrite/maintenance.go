@@ -603,8 +603,9 @@ func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 			tables = append(tables, "audit_log")
 		}
 		for _, table := range tables {
-			q := fmt.Sprintf("SELECT setval(pg_get_serial_sequence('%[1]s', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM %[1]s", table)
-			if _, err := idb.ExecContext(ctx, q); err != nil {
+			if _, err := idb.NewSelect().Table(table).
+				ColumnExpr("setval(pg_get_serial_sequence(?, 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL)", table).
+				Exec(ctx); err != nil {
 				return err
 			}
 		}

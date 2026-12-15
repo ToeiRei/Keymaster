@@ -45,7 +45,8 @@ var lockTTL = 60 * time.Second
 
 const lockTable = "keymaster_lock"
 
-// lockRow only creates the table; the lock is read and written by name.
+// lockRow creates the table and takes the lock; the rest reads and writes it
+// by name.
 type lockRow struct {
 	bun.BaseModel `bun:"table:keymaster_lock"`
 
@@ -93,8 +94,8 @@ func acquireLock(ctx context.Context, bunDB *bun.DB) (lockHook, func(context.Con
 	token := rand.Text()
 	start := time.Now()
 	// the primary key lets only one insert win
-	if _, err := bunDB.NewRaw("INSERT INTO ? (id, owner, expires_at) VALUES (1, ?, ? + ?)",
-		bun.Ident(lockTable), token, now, lockTTL.Milliseconds()).Exec(ctx); err != nil {
+	if _, err := bunDB.NewInsert().Model(&lockRow{ID: 1, Owner: token}).
+		Value("expires_at", "? + ?", now, lockTTL.Milliseconds()).Exec(ctx); err != nil {
 		var leftMs int64
 		if bunDB.NewSelect().Table(lockTable).ColumnExpr("expires_at - ?", now).
 			Where("id = 1").Scan(ctx, &leftMs) != nil {

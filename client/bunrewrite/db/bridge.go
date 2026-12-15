@@ -7,7 +7,6 @@ package db
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 
@@ -70,7 +69,7 @@ func bridgeLegacySchema(ctx context.Context, conn *sql.DB, bunDB *bun.DB, migrat
 		return nil
 	}
 
-	hasLegacyTable, err := tableExists(ctx, conn, dbType, "schema_migrations")
+	hasLegacyTable, err := tableExists(ctx, bunDB, dbType, "schema_migrations")
 	if err != nil {
 		return fmt.Errorf("checking for legacy schema_migrations table: %w", err)
 	}
@@ -92,23 +91,12 @@ func bridgeLegacySchema(ctx context.Context, conn *sql.DB, bunDB *bun.DB, migrat
 // captureLegacyAccountLabels persists labels before the legacy reshape drops
 // them, so an interrupted bridge can resume without losing the values.
 func captureLegacyAccountLabels(ctx context.Context, bunDB *bun.DB, dbType string) error {
-	var query string
-	switch dbType {
-	case "sqlite":
-		query = `SELECT 1 FROM pragma_table_info('accounts') WHERE name = ?`
-	case "postgres":
-		query = `SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'accounts' AND column_name = $1`
-	case "mysql":
-		query = `SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'accounts' AND column_name = ?`
-	default:
-		return fmt.Errorf("unknown db type: %s", dbType)
-	}
-	var exists int
-	if err := bunDB.DB.QueryRowContext(ctx, query, "label").Scan(&exists); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
+	hasLabel, err := columnExists(ctx, bunDB, dbType, "accounts", "label")
+	if err != nil {
 		return fmt.Errorf("checking label column: %w", err)
+	}
+	if !hasLabel {
+		return nil
 	}
 
 	if _, err := bunDB.NewCreateTable().Model((*migrations.LegacyAccountLabel)(nil)).IfNotExists().Exec(ctx); err != nil {
@@ -153,28 +141,36 @@ func markBaselineApplied(ctx context.Context, migrator *migrate.Migrator) error 
 	return fmt.Errorf("bridge: baseline migration %q not found among registered migrations", migrations.BaselineName)
 }
 
-// tableExists reports whether table exists in the database identified by
-// dbType, dispatching per-dialect the same way resolveDriver does elsewhere
-// in this package.
-func tableExists(ctx context.Context, conn *sql.DB, dbType, table string) (bool, error) {
-	var query string
+// tableExists reports whether table exists in the current schema.
+func tableExists(ctx context.Context, bunDB *bun.DB, dbType, table string) (bool, error) {
+	q := bunDB.NewSelect()
 	switch dbType {
 	case "sqlite":
-		query = `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`
+		q = q.TableExpr("sqlite_master").Where("type = 'table'").Where("name = ?", table)
 	case "postgres":
-		query = `SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = $1`
+		q = q.TableExpr("information_schema.tables").Where("table_schema = current_schema()").Where("table_name = ?", table)
 	case "mysql":
-		query = `SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?`
+		q = q.TableExpr("information_schema.tables").Where("table_schema = DATABASE()").Where("table_name = ?", table)
 	default:
 		return false, fmt.Errorf("unknown db type: %s", dbType)
 	}
-	var exists int
-	err := conn.QueryRowContext(ctx, query, table).Scan(&exists)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+	return q.ColumnExpr("1").Exists(ctx)
+}
+
+// columnExists reports whether table has column in the current schema.
+func columnExists(ctx context.Context, bunDB *bun.DB, dbType, table, column string) (bool, error) {
+	q := bunDB.NewSelect()
+	switch dbType {
+	case "sqlite":
+		q = q.TableExpr("pragma_table_info(?)", table).Where("name = ?", column)
+	case "postgres":
+		q = q.TableExpr("information_schema.columns").Where("table_schema = current_schema()").
+			Where("table_name = ?", table).Where("column_name = ?", column)
+	case "mysql":
+		q = q.TableExpr("information_schema.columns").Where("table_schema = DATABASE()").
+			Where("table_name = ?", table).Where("column_name = ?", column)
+	default:
+		return false, fmt.Errorf("unknown db type: %s", dbType)
 	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
+	return q.ColumnExpr("1").Exists(ctx)
 }
