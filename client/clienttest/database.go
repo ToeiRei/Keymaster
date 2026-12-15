@@ -100,6 +100,14 @@ func takeSlot(t testing.TB, engine Engine) {
 	}
 }
 
+// Database returns the DSN of a fresh, empty database of engine for t,
+// removed when t ends, for tests that open it themselves.
+func Database(t testing.TB, engine Engine) string {
+	t.Helper()
+	takeSlot(t, engine)
+	return newDatabase(t, engine)
+}
+
 // newDatabase returns the DSN of a fresh, empty database for t, removed when
 // t ends.
 func newDatabase(t testing.TB, engine Engine) string {

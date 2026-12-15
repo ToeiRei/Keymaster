@@ -93,14 +93,14 @@ func (c *Client) inTx(tx bun.Tx) *Client {
 }
 
 // readInTx runs fn on a consistent snapshot of the database: one
-// transaction, repeatable read where read committed is the default (PG). In a
-// transaction already, fn runs in that one.
+// transaction, repeatable read on the servers whose level is configurable. In
+// a transaction already, fn runs in that one.
 func (c *Client) readInTx(ctx context.Context, fn func(ctx context.Context, c *Client) error) error {
 	if _, ok := c.bun.(bun.Tx); ok {
 		return fn(ctx, c)
 	}
 	var opts *sql.TxOptions
-	if c.bun.Dialect().Name() == dialect.PG {
+	if name := c.bun.Dialect().Name(); name == dialect.PG || name == dialect.MySQL {
 		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead}
 	}
 	return db.TxErr(c.lock, c.bun.RunInTx(ctx, opts, func(ctx context.Context, tx bun.Tx) error {
@@ -394,12 +394,9 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 
 func (c *Client) DeletePublicKeys(ctx context.Context, ids ...client.PublicKeyId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		// tags and rules have no foreign keys, so cascade explicitly
+		// the foreign keys would cascade too, but the audit entry names the rules
 		rules, err := deleteRulesOf(ctx, tx, "public_key_id", ids)
 		if err != nil {
-			return err
-		}
-		if _, err := tx.NewDelete().Model((*db.PublicKeyTagModel)(nil)).Where("public_key_id IN (?)", bun.List(ids)).Exec(ctx); err != nil {
 			return err
 		}
 
@@ -793,12 +790,9 @@ func (c *Client) SetAccountActive(ctx context.Context, id client.AccountId, acti
 
 func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		// tags and rules have no foreign keys, so cascade explicitly
+		// the foreign keys would cascade too, but the audit entry names the rules
 		rules, err := deleteRulesOf(ctx, tx, "account_id", ids)
 		if err != nil {
-			return err
-		}
-		if _, err := tx.NewDelete().Model((*db.AccountTagModel)(nil)).Where("account_id IN (?)", bun.List(ids)).Exec(ctx); err != nil {
 			return err
 		}
 

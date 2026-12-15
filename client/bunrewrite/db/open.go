@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/uptrace/bun"
@@ -50,14 +52,25 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 		// several accounts concurrently (see runAccounts). WAL mode also lets
 		// readers proceed without blocking on a writer. Both are applied by
 		// the modernc.org/sqlite driver per-connection via _pragma params.
-		sep := "?"
-		if strings.Contains(dsn, "?") {
-			sep = "&"
-		}
-		dsn += sep + "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+		dsn = withPragmas(dsn, "busy_timeout(5000)", "journal_mode(WAL)")
 	}
 
-	conn, err := sql.Open(driver, dsn)
+	// SQLite checks foreign keys only where a connection enables them, and
+	// the legacy migrations rebuild parent tables, which a check would
+	// cascade into. Migrations get connections without it, the client with.
+	memory := driver == "sqlite" && strings.Contains(dsn, ":memory:")
+	clientDSN, migrationDSN := dsn, dsn
+	if driver == "sqlite" && !memory {
+		if clientDSN, err = withForeignKeys(dsn, true); err == nil {
+			migrationDSN, err = withForeignKeys(dsn, false)
+		}
+		if err != nil {
+			slog.Info("database initialization failed", "backend", driver, "stage", "open")
+			return nil, nil, nil, fmt.Errorf("failed to open database: %w", err)
+		}
+	}
+
+	conn, err := sql.Open(driver, clientDSN)
 	if err != nil {
 		slog.Info("database initialization failed", "backend", driver, "stage", "open")
 		return nil, nil, nil, fmt.Errorf("failed to open database: %w", err)
@@ -65,7 +78,7 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 
 	// SQLite in-memory databases live per-connection; pin the pool to a single
 	// connection so the schema created by migrations is visible to every query.
-	if driver == "sqlite" && strings.Contains(dsn, ":memory:") {
+	if memory {
 		conn.SetMaxOpenConns(1)
 		conn.SetMaxIdleConns(1)
 	}
@@ -85,13 +98,75 @@ func Open(ctx context.Context, dbType, dsn string) (*bun.DB, context.Context, fu
 
 	bunDB.RegisterModel((*PublicKeyTagModel)(nil), (*AccountTagModel)(nil), (*RuleModel)(nil), (*TagModel)(nil))
 
-	if err := runMigrations(ctx, conn, bunDB, dbType); err != nil {
+	if err := migrateSchema(ctx, driver, migrationDSN, clientDSN, conn, bunDB, hook, dbType); err != nil {
 		slog.Info("database initialization failed", "backend", driver, "stage", "migrations")
 		return nil, nil, nil, fmt.Errorf("failed to run migrations: %w", errors.Join(err, closeDB(ctx)))
+	}
+	if memory {
+		// the pool's only connection, which the migrations ran on
+		if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
+			slog.Info("database initialization failed", "backend", driver, "stage", "migrations")
+			return nil, nil, nil, errors.Join(err, closeDB(ctx))
+		}
 	}
 
 	slog.Info("database initialized", "backend", driver)
 	return bunDB, hook.lock, closeDB, nil
+}
+
+// migrateSchema runs the migrations on conn, or, where the client's connections
+// differ from the migrations', on connections of their own, which
+// hold to the lock of bunDB.
+func migrateSchema(ctx context.Context, driver, migrationDSN, clientDSN string, conn *sql.DB, bunDB *bun.DB, hook lockHook, dbType string) error {
+	if migrationDSN == clientDSN {
+		return runMigrations(ctx, conn, bunDB, dbType)
+	}
+	migrationConn, err := sql.Open(driver, migrationDSN)
+	if err != nil {
+		return err
+	}
+	migrationDB := bun.NewDB(migrationConn, bunDB.Dialect()).WithQueryHook(hook)
+	return errors.Join(runMigrations(ctx, migrationConn, migrationDB, dbType), migrationConn.Close())
+}
+
+// withPragmas adds pragmas to a SQLite DSN, as the modernc.org/sqlite driver
+// applies them to each connection.
+func withPragmas(dsn string, pragmas ...string) string {
+	for _, pragma := range pragmas {
+		sep := "?"
+		if strings.Contains(dsn, "?") {
+			sep = "&"
+		}
+		dsn += sep + "_pragma=" + pragma
+	}
+	return dsn
+}
+
+// withForeignKeys sets foreign_keys in a SQLite DSN, replacing any setting
+// of its own: the modernc.org/sqlite driver applies _foreign_keys after every
+// _pragma, and of those not the last but the one sorting last.
+func withForeignKeys(dsn string, on bool) (string, error) {
+	path, query, _ := strings.Cut(dsn, "?")
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		return "", err
+	}
+	q.Del("_fk")
+	pragmas := slices.DeleteFunc(q["_pragma"], func(pragma string) bool {
+		name, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(pragma)), "(")
+		name, _, _ = strings.Cut(name, "=")
+		return strings.TrimSpace(name) == "foreign_keys"
+	})
+	if len(pragmas) > 0 {
+		q["_pragma"] = pragmas
+	} else {
+		q.Del("_pragma")
+	}
+	q.Set("_foreign_keys", "0")
+	if on {
+		q.Set("_foreign_keys", "1")
+	}
+	return path + "?" + q.Encode(), nil
 }
 
 // resolveDriver maps a configured database type to its database/sql driver name
