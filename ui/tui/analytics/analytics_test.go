@@ -105,36 +105,45 @@ func start(t *testing.T, page kit.Component) *kittest.Harness {
 	t.Helper()
 	i18n.SetLang("en")
 	h := kittest.New(t, layout.NewRouter(page))
-	h.Send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	h.Send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	h.Settle()
 	return h
 }
 
-func TestAttentionOpensTheAccountsWithAFinding(t *testing.T) {
+func TestPageShowsEveryTileAndExplains(t *testing.T) {
 	f := &fake{}
-	h := start(t, Attention(f.client()))
+	h := start(t, New(f.client()))
+	await(h, "Keeps failing")
 	s := screen(h)
-	failing, untested := strings.Index(s, "Keeps failing"), strings.Index(s, "Unusual server, untested")
-	if failing < 0 || untested < 0 || failing > untested {
-		t.Fatalf("findings missing or not most serious first:\n%s", s)
+	for _, want := range []string{"Attention", "SSH servers", "Dropbear 2025.89", "System keys", "User keys", "1 weak", "Key expiry",
+		"What this means", "the last 3 times", "Red needs action soon"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("page misses %q:\n%s", want, s)
+		}
 	}
-	h.Press("enter") // keeps failing
+	h.Press("tab") // SSH servers
+	if s := screen(h); !strings.Contains(s, "reported at Keymaster's last login") {
+		t.Fatalf("explanation does not follow the selection:\n%s", s)
+	}
+}
+
+func TestPageOpensTheAccountsOfAFinding(t *testing.T) {
+	f := &fake{}
+	h := start(t, New(f.client()))
+	await(h, "Keeps failing")
+	h.Press("enter")
 	awaitTitle(h, "Keeps failing: accounts")
-	s = screen(h)
+	s := screen(h)
 	if !strings.Contains(s, "root@db") || !strings.Contains(s, "timeout") || strings.Contains(s, "admin@router") {
 		t.Fatalf("details should list db with the failure:\n%s", s)
 	}
 }
 
-func TestServersDeployTheirAccounts(t *testing.T) {
+func TestPageDeploysTheAccountsOfAServer(t *testing.T) {
 	f := &fake{}
-	h := start(t, Servers(f.client()))
-	s := screen(h)
-	for _, want := range []string{"OpenSSH", "10.0p2", "Dropbear", "2025.89", "unknown"} {
-		if !strings.Contains(s, want) {
-			t.Fatalf("servers page misses %q:\n%s", want, s)
-		}
-	}
+	h := start(t, New(f.client()))
+	await(h, "Dropbear")
+	h.Press("tab")
 	h.Press("down")
 	h.Press("enter") // Dropbear
 	awaitTitle(h, "Dropbear 2025.89: accounts")
@@ -146,13 +155,13 @@ func TestServersDeployTheirAccounts(t *testing.T) {
 	}
 }
 
-func TestSystemKeysRotateTheirAccounts(t *testing.T) {
+func TestPageRotatesTheAccountsOfAKeyType(t *testing.T) {
 	f := &fake{}
-	h := start(t, SystemKeys(f.client()))
-	if s := screen(h); strings.Index(s, "rsa") > strings.Index(s, "ed25519") {
-		t.Fatalf("most used type should come first:\n%s", s)
-	}
-	h.Press("enter") // rsa
+	h := start(t, New(f.client()))
+	await(h, "System keys")
+	h.Press("tab")
+	h.Press("tab")
+	h.Press("enter") // rsa, the most used
 	awaitTitle(h, "rsa: accounts")
 	h.Press("ctrl+a")
 	h.Press("m")
@@ -166,23 +175,11 @@ func TestSystemKeysRotateTheirAccounts(t *testing.T) {
 	}
 }
 
-func TestAccountDetailsShowTheHostInfo(t *testing.T) {
+func TestPageOpensKeys(t *testing.T) {
 	f := &fake{}
-	h := start(t, Servers(f.client()))
-	h.Press("down")
-	h.Press("enter") // Dropbear
-	await(h, "admin@router")
-	h.Press("enter")
-	await(h, "SSH server: SSH-2.0-dropbear_2025.89")
-}
-
-func TestKeyPages(t *testing.T) {
-	f := &fake{}
-	h := start(t, UserKeys(f.client()))
-	s := screen(h)
-	if !strings.Contains(s, "ssh-ed25519") || !strings.Contains(s, "ssh-dss") {
-		t.Fatalf("algorithms missing:\n%s", s)
-	}
+	h := start(t, New(f.client()))
+	await(h, "User keys")
+	press(h, "tab", 3)
 	h.Press("down")
 	h.Press("enter") // ssh-dss
 	awaitTitle(h, "ssh-dss: keys")
@@ -190,16 +187,42 @@ func TestKeyPages(t *testing.T) {
 		t.Fatalf("ssh-dss keys:\n%s", s)
 	}
 
-	h = start(t, Expiry(f.client()))
-	s = screen(h)
-	expired, soon, never := strings.Index(s, "Expired"), strings.Index(s, "Within 30 days"), strings.Index(s, "Never")
-	if expired < 0 || soon < expired || never < soon {
-		t.Fatalf("expiry groups missing or out of order:\n%s", s)
-	}
+	h = start(t, New(f.client()))
+	await(h, "Key expiry")
+	press(h, "tab", 4)
 	h.Press("down")
 	h.Press("enter") // within 30 days
 	awaitTitle(h, "Within 30 days: keys")
 	if s := screen(h); !strings.Contains(s, "bob") || strings.Contains(s, "museum") {
 		t.Fatalf("soon expiring keys:\n%s", s)
+	}
+}
+
+// On a small screen the tiles scroll to keep the selection in view.
+func TestPageScrollsOnSmallScreens(t *testing.T) {
+	f := &fake{}
+	i18n.SetLang("en")
+	h := kittest.New(t, layout.NewRouter(New(f.client())))
+	h.Send(tea.WindowSizeMsg{Width: 58, Height: 21})
+	await(h, "Keeps failing")
+	press(h, "down", 30) // to the last row
+	s := screen(h)
+	if !strings.Contains(s, "no expiry date") || !strings.Contains(s, "Never") {
+		t.Fatalf("last row not in view:\n%s", s)
+	}
+	lines := strings.Split(s, "\n")
+	if len(lines) > 21 {
+		t.Errorf("%d lines", len(lines))
+	}
+	for _, l := range lines {
+		if w := ansi.StringWidth(l); w > 58 {
+			t.Errorf("line too wide (%d): %q", w, l)
+		}
+	}
+}
+
+func press(h *kittest.Harness, k string, n int) {
+	for range n {
+		h.Press(k)
 	}
 }

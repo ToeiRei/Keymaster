@@ -120,12 +120,10 @@ func TestServersOnDashboardAndPage(t *testing.T) {
 		t.Fatalf("dashboard misses the servers:\n%s", s)
 	}
 	press(h, "down", 3)
-	h.Press("enter") // analytics, onto attention
-	h.Press("down")
-	h.Press("enter") // SSH servers
+	h.Press("enter") // analytics
 	h.Settle()
 	s := screen(h)
-	if h.App.Title() != i18n.T("analytics.servers.plural") || !strings.Contains(s, "2025.89") {
+	if h.App.Title() != i18n.T("menu.analytics") || !strings.Contains(s, "2025.89") {
 		t.Fatalf("servers page: %q\n%s", h.App.Title(), s)
 	}
 }
