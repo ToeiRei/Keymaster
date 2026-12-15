@@ -5,7 +5,6 @@ package account
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,7 +14,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choice"
-	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
 	"github.com/toeirei/keymaster/v2/ui/tui/run"
@@ -30,12 +28,7 @@ func accounts(rs []record) []client.Account {
 }
 
 // subject names the records in a sentence: the account, or how many.
-func subject(rs []record) string {
-	if len(rs) == 1 {
-		return rs[0].account.String()
-	}
-	return fmt.Sprintf("%d %s", len(rs), i18n.T("account.entity_plural"))
-}
+func subject(rs []record) string { return deploy.Subject(accounts(rs)) }
 
 // runOn deploys to or verifies the records.
 func (s *store) runOn(kind deploy.Kind) func(c *kit.Ctx, rs []record) tea.Cmd {
@@ -49,26 +42,9 @@ func (s *store) runOn(kind deploy.Kind) func(c *kit.Ctx, rs []record) tea.Cmd {
 	}
 }
 
-// rotateTypes are the key types a rotation can switch to; "" keeps the
-// current one.
-var rotateTypes = []string{"", "ed25519", "ecdsa-p384", "ecdsa-p256", "rsa", "mldsa44-ed25519"}
-
-// rotate asks for the type of the new system key, then rotates it on every
-// record, one after another.
+// rotate rotates the system key on every record, see [deploy.Rotate].
 func (s *store) rotate(c *kit.Ctx, rs []record) tea.Cmd {
-	label := func(t string) string {
-		if t == "" {
-			return i18n.T("account.rotate.keep_type")
-		}
-		return t
-	}
-	choose.New(i18n.Text("account.rotate.type", subject(rs)), rotateTypes, label).Open(c, func(keyType string) tea.Cmd {
-		op := run.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
-			return s.cl.RotateAccountKey(ctx, ur, pc, id, keyType)
-		})
-		run.Open(c, i18n.Text("account.rotate.running"), op, accounts(rs), func(run.Result) tea.Cmd { return changed(c) })
-		return nil
-	})
+	deploy.Rotate(c, s.cl, accounts(rs), func() tea.Cmd { return changed(c) })
 	return nil
 }
 

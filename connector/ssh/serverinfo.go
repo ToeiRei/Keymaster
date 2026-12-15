@@ -207,6 +207,43 @@ func (c *cache) Server() (string, string) {
 	return splitSoftware(serverSoftware(c.LastSeen.ServerVersion))
 }
 
+// SeenAt is when the last login happened.
+func (c *cache) SeenAt() time.Time {
+	if c.LastSeen == nil {
+		return time.Time{}
+	}
+	return c.LastSeen.At
+}
+
+// Findings flags weak key lines, logins without the system key and servers
+// the connector supports only on a best effort basis.
+func (c *cache) Findings(s connector.Secret) []connector.Finding {
+	var found []connector.Finding
+	add := func(code, detail string) { found = append(found, connector.Finding{code, detail}) }
+	if account, ok := s.(*secret); ok && account != nil {
+		if p := account.Hardening.profile(); p == profileRestricted || p == profilePlain {
+			add(connector.FindingWeakKeyLine, p)
+		}
+	}
+	last := c.LastSeen
+	if last == nil {
+		return found
+	}
+	if last.AuthKeyType == "" {
+		add(connector.FindingForeignLogin, "")
+	}
+	if software := c.UnusualServer(); software != "" {
+		add(connector.FindingUnusualServer, software)
+		if last.Probe == nil {
+			add(connector.FindingUntested, software)
+		}
+	}
+	if _, ok := last.Probe.restriction(); last.Probe != nil && !ok {
+		add(connector.FindingNothingWorks, "")
+	}
+	return found
+}
+
 // softwareNames spells known server software, keyed by lower-case-dashed name.
 var softwareNames = map[string]string{
 	"openssh":  "OpenSSH",

@@ -76,6 +76,22 @@ yet are listed last as "unknown". No host is contacted.`,
 	},
 }
 
+// accountHealthCmd lists what to look at on the accounts' hosts.
+var accountHealthCmd = &cobra.Command{
+	Use:   "health",
+	Short: "List hosts that need attention",
+	Long: `List one line per finding, most serious first: hosts that keep failing or
+were not reached for a long time, unfinished key rotations, weak key lines,
+logins without Keymaster's key and servers supported on a best effort basis.
+Inactive accounts are left out. No host is contacted.`,
+	Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return withClient(cmd, func(c client.Client) error {
+			return listHealth(cmd.Context(), c, cmd.OutOrStdout())
+		})
+	},
+}
+
 // accountCreateCmd creates a new account.
 var accountCreateCmd = &cobra.Command{
 	Use:   "create",
@@ -286,6 +302,7 @@ func registerAccountCommands() {
 	accountCmd.AddCommand(accountListCmd)
 	accountCmd.AddCommand(accountShowCmd)
 	accountCmd.AddCommand(accountServersCmd)
+	accountCmd.AddCommand(accountHealthCmd)
 	accountCmd.AddCommand(accountCreateCmd)
 	accountCmd.AddCommand(accountUpdateCmd)
 	accountCmd.AddCommand(accountEnableCmd)

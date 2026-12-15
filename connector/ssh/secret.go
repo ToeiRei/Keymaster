@@ -63,6 +63,18 @@ func hardeningChoices() []connector.SecretChoice {
 	return choices
 }
 
+// *[secret] implements [connector.KeyTyped]
+var _ connector.KeyTyped = (*secret)(nil)
+
+// KeyType names the type of the system key by its public key.
+func (s *secret) KeyType() string {
+	algorithm, _, _ := strings.Cut(s.PublicKey, " ")
+	if t, ok := keyTypeOf(algorithm); ok {
+		return t.name
+	}
+	return cleanKeyType(algorithm)
+}
+
 func (s *secret) String() string { return "[SECRET]" }
 
 func (s *secret) Format(f fmt.State, c rune) {

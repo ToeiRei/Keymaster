@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -102,6 +103,49 @@ func listServers(ctx context.Context, c client.Client, out io.Writer) error {
 			ids[i] = strconv.Itoa(int(id))
 		}
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", name, s.Version, len(s.Accounts), strings.Join(ids, ","))
+	}
+	return w.Flush()
+}
+
+// listHealth prints the findings, most serious first, then by account.
+func listHealth(ctx context.Context, c client.Client, out io.Writer) error {
+	health, err := c.ListAccountHealth(ctx)
+	if err != nil {
+		return err
+	}
+	accounts, err := c.ListAccounts(ctx)
+	if err != nil {
+		return err
+	}
+	names := make(map[client.AccountId]string, len(accounts))
+	for _, a := range accounts {
+		names[a.Id] = a.Username + "@" + a.Host
+	}
+	type row struct {
+		id      client.AccountId
+		finding client.Finding
+	}
+	var rows []row
+	for _, h := range health {
+		for _, f := range h.Findings {
+			rows = append(rows, row{h.Account, f})
+		}
+	}
+	if len(rows) == 0 {
+		_, _ = fmt.Fprintln(out, "No findings.")
+		return nil
+	}
+	rank := func(code string) int {
+		if i := slices.Index(client.FindingCodes, code); i >= 0 {
+			return i
+		}
+		return len(client.FindingCodes)
+	}
+	slices.SortStableFunc(rows, func(a, b row) int { return rank(a.finding.Code) - rank(b.finding.Code) })
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "ID\tACCOUNT\tFINDING\tDETAIL")
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", r.id, names[r.id], r.finding.Code, r.finding.Detail)
 	}
 	return w.Flush()
 }

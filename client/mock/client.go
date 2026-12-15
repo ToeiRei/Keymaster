@@ -44,6 +44,7 @@ type ClientOverwrites struct {
 	IsAccountDirty    func(ctx context.Context, account client.Account) (bool, error)
 	AccountHostInfo   func(ctx context.Context, id client.AccountId) ([]client.HostInfo, error)
 	ListServers       func(ctx context.Context) ([]client.Server, error)
+	ListAccountHealth func(ctx context.Context) ([]client.AccountHealth, error)
 
 	// --- Tags & Rules ---
 	SetPublicKeyTags  func(ctx context.Context, id client.PublicKeyId, tags []string) error

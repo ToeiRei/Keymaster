@@ -36,6 +36,12 @@ func mockClient() client.Client {
 				{"Dropbear", "2025.89", true, []client.AccountId{2}},
 			}, nil
 		},
+		ListAccountHealth: func(context.Context) ([]client.AccountHealth, error) {
+			return []client.AccountHealth{
+				{Account: 1, Server: "OpenSSH", Version: "10.0p2", SystemKeyType: "ed25519"},
+				{Account: 2, Server: "Dropbear", Version: "2025.89", Unusual: true, Findings: []client.Finding{{"unusual_server", "dropbear_2025.89"}}},
+			}, nil
+		},
 		ListRules:         func(context.Context, bool) ([]client.Rule, error) { return []client.Rule{{Id: 1, PublicKeyId: 1}}, nil },
 		ListKeyAccounts:   func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
 		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
@@ -88,7 +94,7 @@ func press(h *kittest.Harness, k string, n int) {
 func TestDashboardKeepsMenuFocused(t *testing.T) {
 	h := start(t, 100, 30)
 	s := screen(h)
-	for _, want := range []string{"Managed Accounts", "Account Create", "Verify", "Help", "reload", "quit"} {
+	for _, want := range []string{"Accounts & keys", "Account Create", "Verify", "Help", "reload", "quit"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("screen misses %q", want)
 		}
@@ -106,18 +112,18 @@ func TestDashboardKeepsMenuFocused(t *testing.T) {
 	}
 }
 
-// The dashboard names the most common SSH servers; their page lists each
-// release with the hosts that run it.
+// The dashboard names the most common SSH servers; the analytics page lists
+// each release.
 func TestServersOnDashboardAndPage(t *testing.T) {
 	h := start(t, 100, 30)
-	if s := screen(h); !strings.Contains(s, "SSH servers: OpenSSH: 1, Dropbear: 1") {
+	if s := screen(h); !strings.Contains(s, "OpenSSH 10.0p2") || !strings.Contains(s, "Dropbear 2025.89") {
 		t.Fatalf("dashboard misses the servers:\n%s", s)
 	}
 	press(h, "down", 3)
-	h.Press("enter")
+	h.Press("enter") // analytics
 	h.Settle()
 	s := screen(h)
-	if h.App.Title() != i18n.T("menu.servers") || !strings.Contains(s, "2025.89") || !strings.Contains(s, "deploy@b") {
+	if h.App.Title() != i18n.T("menu.analytics") || !strings.Contains(s, "2025.89") {
 		t.Fatalf("servers page: %q\n%s", h.App.Title(), s)
 	}
 }
@@ -138,12 +144,12 @@ func TestPagesReplaceEachOther(t *testing.T) {
 	h.Press("left")
 	press(h, "up", 2)
 	h.Press("enter") // dashboard
-	if !menuFocused(h) || !strings.Contains(screen(h), "Managed Accounts") {
+	if !menuFocused(h) || !strings.Contains(screen(h), "Accounts & keys") {
 		t.Fatalf("dashboard not shown:\n%s", screen(h))
 	}
 	// a stacked router would need two backs; one page means esc does nothing
 	h.Press("esc")
-	if !strings.Contains(screen(h), "Managed Accounts") {
+	if !strings.Contains(screen(h), "Accounts & keys") {
 		t.Fatalf("pages were stacked:\n%s", screen(h))
 	}
 }
@@ -167,14 +173,14 @@ func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 		t.Fatalf("guard not asked:\n%s", screen(h))
 	}
 	h.Press("esc") // keep
-	if h.App.Layers() != 0 || strings.Contains(screen(h), "Managed Accounts") {
+	if h.App.Layers() != 0 || strings.Contains(screen(h), "Accounts & keys") {
 		t.Fatalf("keep should stay on the edit page:\n%s", screen(h))
 	}
 
 	clickMenu(t, h, "Dashboard")
 	h.Press("right")
 	h.Press("enter") // discard
-	if h.App.Layers() != 0 || !strings.Contains(screen(h), "Managed Accounts") || !menuFocused(h) {
+	if h.App.Layers() != 0 || !strings.Contains(screen(h), "Accounts & keys") || !menuFocused(h) {
 		t.Fatalf("discard should show the dashboard:\n%s", screen(h))
 	}
 }
