@@ -4,177 +4,186 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ---
 
-## [unreleased]
+## [2.1.0] - unreleased
 
-### Upgrading
+Keymaster 2.1 lets you say which keys belong where instead of assigning every
+key to every account by hand: tags and rules decide which keys reach which
+hosts, and every deploy follows them. It also learns what runs on your hosts,
+supports SSH servers other than OpenSSH, and tells you which hosts need
+attention.
 
-- **Stop all older instances first.** Only one Keymaster instance can use a
-  database at a time, and earlier versions ignore that lock. The database user
-  needs the right to create the lock table.
-- **Backups from 2.0.x cannot be restored.** Create a new backup after
-  upgrading.
-- Links and global keys become rules on first start, with the same expiry and
-  without changing any host (see Changed).
-- MySQL: times written by earlier versions stay shifted by the local time zone
-  offset.
-- **Hosts Keymaster only reached through your SSH agent now fail to deploy.**
-  Deploys check that Keymaster's own key logs in, and put the old file back if
-  it does not. Hosts whose sshd ignores `~/.ssh/authorized_keys`
-  (`AuthorizedKeysFile` elsewhere, `AuthorizedKeysCommand`) never let that key
-  in, so their deploys now fail where they used to report success.
+### Before you upgrade
+
+- **Stop every older Keymaster first.** Only one Keymaster can use a database
+  at a time, and 2.0.x does not know about that. The database user needs the
+  right to create a table (for the lock).
+- **Make a new backup after upgrading.** 2.1 cannot restore backups made by
+  2.0.x.
+- **Links and global keys become rules** on first start, with the same expiry.
+  No host is touched.
+- **Hosts that Keymaster reached only through your SSH agent now fail to
+  deploy.** After a deploy, Keymaster checks that its own key still logs in,
+  and puts the old `authorized_keys` back if it does not. On hosts whose sshd
+  does not read `~/.ssh/authorized_keys` (`AuthorizedKeysFile` elsewhere,
+  `AuthorizedKeysCommand`) that check can never pass, so these deploys now
+  fail where they used to report success.
+- MySQL: times written by earlier versions stay shifted by your time zone
+  offset; new ones are stored in UTC.
 
 ### Added
 
+#### Tags and rules
+
 - **Tags** for keys and accounts (`mine`, `nitrokey`, `os:debian`,
-  `site:berlin`), each with an optional color and description. Lists show
-  them as colored chips, can be filtered by them and grouped by tag or by the
-  part before `:`.
-- **Rules** give keys to accounts: one key, all keys with a tag or every
-  key, to one account, all accounts with a tag, or every account, optionally
-  until a date. They follow your tags: tag a new host `os:debian` and the
-  next deploy puts the ansible key on it. **Effective keys** on an account
-  (`account show` on the CLI) shows which keys reach it and why.
+  `site:berlin`), each with an optional color and description. Lists show them
+  as colored chips and can filter and group by them, or by the part before
+  `:`.
+- **Rules** give keys to accounts: one key, every key with a tag or all keys,
+  to one account, every account with a tag or all accounts, optionally until a
+  date. They follow your tags: tag a new host `os:debian` and the next deploy
+  puts your ansible key on it.
+- **Effective keys** shows which keys reach an account and why (`account show`
+  on the CLI).
 - Deploy and audit can target tags, also from cron:
-  `keymaster audit --tag os:debian`. The TUI's deploy and verify pages have
-  a tags field.
-- Tag fields suggest the tags you already have and warn before you create
-  a look-alike (`web-server` next to `webserver`). The **Tags** page shows
-  look-alike tags and merges them into one in a single step.
-- **Change tags** in the TUI's action menu of keys and accounts adds and
-  removes tags on all checked ones at once, in one transaction.
-- **Show public keys** from the key list's action menu: the authorized_keys
-  lines of the checked keys, wrapped and scrollable, ready to copy. The edit
-  form shows the key too.
+  `keymaster audit --tag os:debian`. The deploy and verify pages have a tags
+  field.
+- Tag fields suggest the tags you already have and warn before you create a
+  look-alike (`web-server` next to `webserver`). The **Tags** page lists
+  look-alikes and merges them in one step.
+- **Change tags** in the action menu adds and removes tags on all checked keys
+  or accounts at once.
+
+#### Knowing your hosts
+
+- **What runs on the host:** Keymaster remembers the SSH server, the key type
+  it accepted and its `server-sig-algs` from the last login. The account page
+  and `account show` list them and suggest the key restriction known to work
+  there. Account lists mark hosts that do not run OpenSSH (`SERVER` column on
+  the CLI).
+- **Attention:** Keymaster points out hosts that keep failing or were not
+  reached for 30 days, unfinished key rotations, weak key lines, logins that
+  did not use Keymaster's key, and servers it supports only on a best effort
+  basis. `keymaster account health` lists them for scripts.
+- **Analytics:** a page with tiles for what needs attention, the SSH servers
+  and versions your hosts run, the types of Keymaster's own keys, and your key
+  algorithms and expiry, each row explained. Open a row to see its accounts or
+  keys, and deploy or rotate right there. `keymaster account servers` lists the
+  servers.
+- **Test a host** with temporary keys (`keymaster probe <account>`, or **Test
+  host** in the account menu): finds the key types the host accepts and the
+  strongest restriction of Keymaster's key that works there, then puts
+  `authorized_keys` back as it was. It asks first and says how many logins may
+  fail, since fail2ban and similar tools count them. Onboarding offers the same
+  test and uses its result.
+
+#### More SSH servers and key types
+
+- **Hosts without OpenSSH** (Dropbear, TinySSH, wolfSSH, ...): each SSH account
+  has a setting for how Keymaster's key is restricted on the host: `sftp` (the
+  default, OpenSSH only), `sftp-server` with the path of an external
+  sftp-server (Dropbear), `restricted` or `plain`. Changing it, rotating and
+  decommissioning keep working.
+- Onboarding restricts Keymaster's key as the server allows (`sftp-server` on
+  Dropbear, `plain` on TinySSH and wolfSSH, `sftp` elsewhere) and picks a key
+  type the host names in `server-sig-algs`, so hosts that refuse Ed25519 can be
+  onboarded. Post-quantum keys are only picked when the host names them. The
+  review page shows both and warns when the key gets more than SFTP.
 - **One user on several ports of a host**, such as the system sshd and a
   Gitea sshd next to it: accounts are unique by user, host and port. The CLI
   takes `user@host:port` where `user@host` is ambiguous, and
   `export-ssh-client-config` gives the extra ports their own alias.
-- **Choose the system key type:** `rotate-key --type ed25519|ecdsa-p384|ecdsa-p256|rsa|mldsa44-ed25519`.
-  `ecdsa-p256` and 3072-bit `rsa` are for older and embedded SSH servers; an
-  RSA system key now stays RSA when it is rotated. On a type change, Keymaster
-  first checks the host's `server-sig-algs`. If the host sends no list,
-  Keymaster asks, and without a terminal it stops. If the host refuses the key,
-  the previous `authorized_keys` is restored. `mldsa44-ed25519` needs OpenSSH
-  10.6 or later.
-- **Hosts without OpenSSH** (Dropbear, TinySSH, wolfSSH, ...): each SSH
-  account has a setting for how Keymaster's key is restricted on the host:
-  `sftp` (the default, OpenSSH only), `sftp-server` with the path of an
-  external sftp-server (Dropbear), `restricted` or `plain`. Keymaster's own
-  lines are recognised in every form, so changing the setting, rotating and
-  decommissioning keep working.
-- Onboarding gives a new account a key type the host names in its
-  `server-sig-algs` list, so hosts that refuse Ed25519 can be onboarded.
-  Post-quantum keys are only picked when the host names them.
-- **What runs on the host:** the account's edit page and `account show` list
-  the SSH server, the key type it accepted and its `server-sig-algs` as of the
-  last login, and suggest the key restriction known to work on that server.
-  Account lists mark hosts that do not run OpenSSH (`SERVER` column on the
-  CLI).
-- **Analytics:** a new page with tiles for what needs attention, the SSH
-  server software and versions your hosts run, the types of Keymaster's own
-  keys, your key algorithms and key expiry, each row explained. Opening a
-  row lists its accounts or keys; accounts can be deployed to or get a new
-  system key right there. `keymaster account servers` lists the servers.
-- **Attention:** Keymaster now counts failed contacts per host and points
-  out hosts that keep failing or were not reached for 30 days, unfinished key
-  rotations, weak key lines, logins that did not use Keymaster's key and
-  servers it supports only on a best effort basis.
-  `keymaster account health` lists them for scripts.
-- **New dashboard:** tiles for attention, deployment, accounts and keys, and
-  SSH servers, with recent activity below. It fits terminals down to 80x24 by
-  leaving out the least important parts.
-- **Test a host** with temporary keys (`keymaster probe <account>`, or
-  **Test host** in the account menu): finds out which key types the host
-  accepts and the strongest restriction of Keymaster's key that works there,
-  then puts `authorized_keys` back as it was. It asks first and names how many
-  logins may fail, since fail2ban and similar tools count them. Onboarding
-  offers the same test before the account is added, and uses its result.
-- Onboarding restricts Keymaster's key as the server allows: `sftp-server`
-  on Dropbear, `plain` on TinySSH and wolfSSH, `sftp` elsewhere. The review
-  page shows the key type and restriction before you finish, and warns when
-  the key gets more than SFTP.
-- **Action menu** for accounts and public keys: `m` opens a numbered list
-  of what fits the selection; a digit picks an entry. Several accounts can be
-  checked to deploy, verify, activate or deactivate them together, or to
-  rotate their system key (with a choice of the new key type). Transfer moved
-  from `t` into this menu. The accounts that public keys reach can be deployed
-  or verified.
-- Deleting several accounts at once removes Keymaster from each host; for
-  hosts that could not be cleaned up you can delete the accounts anyway.
+- **Choose the system key type:**
+  `rotate-key --type ed25519|ecdsa-p384|ecdsa-p256|rsa|mldsa44-ed25519`.
+  `ecdsa-p256` and 3072-bit `rsa` are for older and embedded SSH servers;
+  `mldsa44-ed25519` needs OpenSSH 10.6 or later. Before changing the type,
+  Keymaster checks the host's `server-sig-algs`; if the host sends none, it
+  asks, and without a terminal it stops. If the host refuses the new key, the
+  previous `authorized_keys` is restored.
+
+#### TUI
+
+- **New dashboard** with tiles for attention, deployment, accounts and keys,
+  and SSH servers, and recent activity below. It fits terminals down to 80x24
+  by leaving out the least important parts.
+- **Action menu** for accounts and keys: `m` opens a numbered list of what
+  fits the selection, and a digit picks an entry. Check several accounts to
+  deploy, verify, activate, deactivate or rotate them together. Transfer moved
+  here from `t`. From keys, you can deploy to or verify the accounts they
+  reach.
+- **Show public keys** from the key list's action menu: the authorized_keys
+  lines of the checked keys, wrapped and scrollable, ready to copy. The edit
+  form shows the key too.
+- **Database** page: back up to a file, restore from one, or migrate into
+  another database, with or without the audit log.
+- The header shows the version: the release tag, or the short commit for other
+  builds (with `*` if the working tree was modified).
+- The help menu links to the documentation and the FAQ, and drafts a feature
+  request next to the bug report. Links open in your browser, or you can copy
+  them or scan them as a QR code.
+
+#### Everything else
+
+- Deleting several accounts at once removes Keymaster from each host; accounts
+  whose host could not be cleaned up can be deleted anyway.
 - Backups can include the audit log (`backup --audit`), limited to the last
-  days (`--audit-days`) or the newest entries (`--audit-max`) to keep the file
-  small. `migrate` copies the audit log too; a restore brings back the
-  audit log of the backup.
-- **Log file:** Keymaster now keeps a log of what it did, to help when
-  something goes wrong. It starts a new file every day and deletes old ones
-  after a week; where it goes and how long it is kept can be changed in
-  `keymaster.yaml`. A problem with the log never stops Keymaster from working.
-  Use `-v` (up to `-vvv`) to see more on the terminal.
+  days (`--audit-days`) or the newest entries (`--audit-max`). `migrate`
+  copies the audit log too, and a restore brings back the backup's.
+- **Log file:** Keymaster keeps a log of what it did, to help when something
+  goes wrong: a new file every day, old ones deleted after a week. Both can be
+  changed in `keymaster.yaml`. A problem with the log never stops Keymaster.
+  `-v` (up to `-vvv`) shows more on the terminal.
 - `key add` and `import` warn about certificates and RSA keys under 2048 bits.
   The key is still stored.
-- The TUI header shows the version: the release tag, or the short commit
-  for other builds (with `*` if the working tree was modified).
-- The TUI's help menu links to the documentation and the FAQ, and drafts a
-  feature request next to the bug report. Links open in your browser, or you
-  can copy them or scan them as a QR code.
-- **Database** page in the TUI: back up to a file, restore from one, or
-  migrate into another database, with or without the audit log.
 
 ### Changed
 
-- **Links are rules now.** Upgrading turns each link into a rule for its key
-  and account, with the same expiry, without changing any host.
-  `account assign-key` and `unassign-key` still work but are deprecated: use
-  `rule add --key … --account …` and `rule delete`. The key and account forms
-  edit tags; give keys to accounts on the **Rules** page, which picks keys and
-  accounts from a grouped, searchable list with descriptions and how many keys
-  or accounts each tag has. The lists count the rules naming each key or
-  account.
-- **Global keys are now rules for all accounts.** Upgrading converts them
-  without changing any host. "Global" is called "all accounts" now:
-  `key add --all-accounts`, `key list --all-accounts yes|no` and an
-  ALL_ACCOUNTS column in `key list` and `account show`. `--global`,
-  `key enable-global` and `disable-global` still work but are deprecated.
-- Key counts and `account show` now include keys that reach an account
-  through rules, and no longer count keys whose own expiry has passed.
-- A second instance on the same database fails at startup. A crashed
-  instance's lock expires after 60 seconds by the database clock. An instance
-  that loses its lock stops using the database.
-- Keymaster refuses a database that has migrations it does not know. Backup
-  and restore require the live database's migrations to match, and restore
-  rejects backups whose schema this version does not know.
+- **Links are rules now:** a link becomes a rule for its key and account with
+  the same expiry. Give keys to accounts on the **Rules** page, which picks
+  keys and accounts from a grouped, searchable list; the key and account forms
+  edit tags. Lists count the rules naming each key or account.
+- **"Global" is now "all accounts":** global keys became rules for all
+  accounts. Use `key add --all-accounts` and `key list --all-accounts yes|no`;
+  `key list` and `account show` have an ALL_ACCOUNTS column.
+- Key counts and `account show` include keys that reach an account through
+  rules, and no longer count keys whose own expiry has passed.
+- **One Keymaster per database.** A second instance fails at startup. The lock
+  of a crashed instance expires after 60 seconds, and an instance that loses
+  its lock stops using the database.
+- Keymaster refuses a database written by a newer version. Backup and restore
+  need the database to be on the same version as Keymaster, and restore
+  rejects backups from a newer version.
 - **Restore always replaces** the keys, accounts, tags and rules with the
-  backup, after confirmation (`--yes` skips it; without it, a declined or
-  unanswered question fails the command). Adding only what is missing is
-  gone, and so is `restore --full`: drop the flag from scripts. A backup
-  whose tags or rules name keys or accounts it does not contain is refused
-  and changes nothing.
-- **New TUI:** `keymaster` opens a redesigned interface: a menu beside the
-  current page, a dashboard with recent activity, searchable and filterable
-  lists, forms that ask before discarding changes, mouse support, and
-  selectable color themes.
-- Forms no longer look disabled while waiting for input: fields keep their
-  normal colors when not focused, and only disabled fields are dimmed.
-- Deploy and verify show progress in a scrolling list, grouped into accounts
-  that had pending changes and accounts that were up to date. `enter` on a
-  failed account shows the full error.
-- TUI table columns size to their content: short values such as ports,
-  dates and counts take only the room they need, long text gets the rest,
-  and on narrow terminals the text columns share the width instead of
-  pushing others off screen. Searching no longer changes column widths.
-  Hosts are never cut, and count columns have short titles.
-- The audit log and the dashboard's recent activity show each entry's
-  details as a short readable line (`Web server · root@192.0.2.1:22 ·
-  success · keys 6`) instead of `key=value` pairs; the entry popup still
-  has them all.
-- The audit entry popup lays its details out as aligned tables under the
-  headings Subject, Outcome and Details instead of one long line.
-- `-v` can be repeated (`-vv`, `-vvv`) to see more on the terminal. It no
-  longer takes a value: write `-v` instead of `--verbose=true`.
+  backup, after you confirm. `--yes` skips the question; without it, a
+  declined or unanswered question fails the command. A backup whose tags or
+  rules name keys or accounts it does not contain is refused and changes
+  nothing.
+- **Redesigned TUI:** a menu beside the current page, searchable and
+  filterable lists, forms that ask before discarding changes, mouse support
+  and color themes. Table columns fit their content, hosts are never cut, and
+  searching no longer moves the columns.
+- Deploy and verify show progress in a scrolling list, split into accounts
+  with changes and accounts already up to date. `enter` on a failed account
+  shows the full error.
+- The audit log and recent activity show each entry as a short readable line
+  (`Web server · root@192.0.2.1:22 · success · keys 6`); the entry popup lays
+  out all details as tables.
+- `-v` no longer takes a value: write `-v` (or `-vv`, `-vvv`) instead of
+  `--verbose=true`.
 - `keymaster debug` hides the database connection string and other secrets,
   so its output can go into a bug report as it is.
-- **Performance:** key and account lists load their counts in far fewer
-  queries, and finding accounts with pending changes takes fewer queries.
+- Key and account lists load faster on large databases.
+
+### Deprecated
+
+- `account assign-key` and `unassign-key`: use
+  `rule add --key … --account …` and `rule delete`.
+- `--global`, `key enable-global` and `key disable-global`: use
+  `--all-accounts` and rules.
+
+### Removed
+
+- `restore --full`, as restore always replaces now: drop the flag from
+  scripts. Restoring only what is missing is gone with it.
 
 ### Fixed
 
@@ -182,28 +191,26 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   Keymaster logs in (the first deploy of an account, or a login through your
   SSH agent), Keymaster logs in again with its own key afterwards. If that
   fails, the previous `authorized_keys` is put back and the deploy is reported
-  as failed. If the host stops answering in between, the error says so and
-  the next deploy checks again.
+  as failed.
 - An account's port must be between 1 and 65535. The CLI accepted
   `--port 0`, which connected on 22; the upgrade and restoring an older
   backup turn such ports into 22.
 - The dashboard and account lists no longer fail with "no secret is stored
-  for this account" when one account has no key to reach its host, for
-  example after upgrading a database that never had a system key. Actions
+  for this account" when one account has no key to reach its host. Actions
   that reach that host fail until you save a key for it.
-- `rotate-key` keeps the type of the old key instead of always switching to
-  Ed25519. RSA keys still become Ed25519.
-- Public keys are decoded: invalid key data is rejected, FIDO keys (`sk-…`) are
-  accepted, and DSA keys are rejected.
+- `rotate-key` keeps the type of the old key, RSA included, instead of
+  always switching to Ed25519.
+- Public keys are checked properly: invalid key data is rejected, FIDO keys
+  (`sk-…`) are accepted, and DSA keys are rejected.
 - MySQL: expiry and audit times are stored in UTC.
 - A backup taken while keys or accounts change is consistent. Before, it
-  could refer to a key or account it did not contain, and restoring it then
-  failed.
-- Ctrl+C, SIGTERM, or a closed terminal waits up to 10 seconds for open
+  could refer to a key or account it did not contain, and restoring it failed.
+- Ctrl+C, SIGTERM or a closed terminal waits up to 10 seconds for open
   transactions and releases the lock. A second Ctrl+C quits at once.
-- A command that fails now shows just the error, without the full help text.
-  The help text still appears for a mistyped flag or argument, or a missing
-  required one.
+- A failed command shows just the error instead of the full help text. The
+  help still appears for a mistyped or missing flag or argument.
+
+---
 ## [2.0.1] - 2026-12-12
 
 ### Added - 2.0.1
@@ -219,6 +226,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Deploy and verify no longer stall when the fleet exceeds the worker limit;
   the Cancel button stays visible for long account lists. Cancelling stops
   queued work and prevents later SSH deployment steps.
+
+---
 
 ## [2.0.0] - 2026-12-11
 
