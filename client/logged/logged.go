@@ -290,9 +290,9 @@ func (c *Client) ExportData(ctx context.Context, w io.Writer, opts client.Export
 }
 
 // ImportData logs the wrapped client's ImportData.
-func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
-	done := start(ctx, "database.import", "full", full)
-	err := c.Client.ImportData(ctx, r, full)
+func (c *Client) ImportData(ctx context.Context, r io.Reader) error {
+	done := start(ctx, "database.import")
+	err := c.Client.ImportData(ctx, r)
 	done(err)
 	return err
 }

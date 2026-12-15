@@ -156,8 +156,7 @@ func TestPagesReplaceEachOther(t *testing.T) {
 
 func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 	h := start(t, 100, 40)
-	press(h, "down", 11)
-	h.Press("enter") // test
+	clickMenu(t, h, "Test")
 	press(h, "down", 6)
 	h.Press("enter") // crud
 	time.Sleep(500 * time.Millisecond)
@@ -185,9 +184,9 @@ func TestNavigationGuardsUnsavedEdit(t *testing.T) {
 	}
 }
 
-func openSettings(h *kittest.Harness) {
-	press(h, "down", 9)
-	h.Press("enter")
+func openSettings(t *testing.T, h *kittest.Harness) {
+	t.Helper()
+	clickMenu(t, h, i18n.T("menu.settings"))
 }
 
 // pick opens the focused select and picks the option n below the current,
@@ -206,7 +205,7 @@ func TestSettingsApplyAndSaveAtOnce(t *testing.T) {
 	var saved []tui.Prefs
 	h := startWith(t, 100, 30, func(p tui.Prefs) error { saved = append(saved, p); return nil })
 	orig := h.App.Theme().Name
-	openSettings(h)
+	openSettings(t, h)
 	if h.App.Layers() != 0 || h.App.Title() != i18n.T("menu.settings") {
 		t.Fatalf("settings page not focused: %q\n%s", h.App.Title(), screen(h))
 	}
@@ -229,14 +228,21 @@ func TestSettingsApplyAndSaveAtOnce(t *testing.T) {
 
 func TestHelpOpensAsMenuPopup(t *testing.T) {
 	h := start(t, 100, 30)
-	press(h, "down", 10)
-	h.Press("enter")
+	clickMenu(t, h, i18n.T("menu.help"))
 	if h.App.Layers() != 1 || h.App.Title() != i18n.T("menu.help") || !strings.Contains(screen(h), i18n.T("report.bug")) {
 		t.Fatalf("help popup not open: %q\n%s", h.App.Title(), screen(h))
 	}
 	h.Press("esc")
 	if h.App.Layers() != 0 || !menuFocused(h) {
 		t.Fatalf("esc should return to the menu")
+	}
+}
+
+func TestDatabaseIsInTheMenu(t *testing.T) {
+	h := start(t, 100, 30)
+	clickMenu(t, h, "Database")
+	if h.App.Layers() != 0 || h.App.Title() != i18n.T("database.title") || !strings.Contains(screen(h), i18n.T("database.action_restore")) {
+		t.Fatalf("database page not shown: %q\n%s", h.App.Title(), screen(h))
 	}
 }
 
@@ -261,7 +267,7 @@ func TestSettingsSavesDashboardActivity(t *testing.T) {
 	if !strings.Contains(screen(h), i18n.TAuditAction("ACCOUNT_CREATE")) {
 		t.Fatalf("unset activity must show everything:\n%s", screen(h))
 	}
-	openSettings(h)
+	openSettings(t, h)
 	press(h, "down", 2) // activity
 	pick(h, 2)
 	if len(saved) != 1 || saved[0].Activity != client.AuditAttention {
@@ -279,7 +285,7 @@ func TestMenuFitsLongEntriesBesideAPage(t *testing.T) {
 	h := start(t, 100, 30)
 	i18n.SetLang("de")
 	t.Cleanup(func() { i18n.SetLang("en") })
-	openSettings(h)
+	openSettings(t, h)
 	if name := i18n.T("menu.public_keys"); !strings.Contains(screen(h), name) {
 		t.Fatalf("%q cut off beside a focused page:\n%s", name, screen(h))
 	}

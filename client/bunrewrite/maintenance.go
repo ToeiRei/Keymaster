@@ -313,14 +313,28 @@ func (c *Client) storeConnectorState(ctx context.Context, id client.AccountId, s
 	return nil
 }
 
-// ExportData implements [client.Client].
+// ExportData implements [client.Client]. It reads one snapshot of the
+// database, so tags and rules name only keys and accounts it contains.
 func (c *Client) ExportData(ctx context.Context, w io.Writer, opts client.ExportOptions) error {
+	registered := registeredBackupMigrations()
+	snap := snapshot{Version: 2, ExportedAt: time.Now().UTC(), Migration: registered[len(registered)-1]}
+	err := c.readInTx(ctx, func(ctx context.Context, c *Client) error {
+		return c.readSnapshot(ctx, &snap, opts)
+	})
+	if err != nil {
+		return err
+	}
+
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(snap)
+}
+
+// readSnapshot reads the tables of snap, and the audit log if opts asks.
+func (c *Client) readSnapshot(ctx context.Context, snap *snapshot, opts client.ExportOptions) error {
 	if err := backupDatabaseMigrations(ctx, c.bun); err != nil {
 		return err
 	}
-	registered := registeredBackupMigrations()
-	snap := snapshot{Version: 2, ExportedAt: time.Now().UTC(), Migration: registered[len(registered)-1]}
-
 	if err := c.bun.NewSelect().Model(&snap.PublicKeys).Order("id").Scan(ctx); err != nil {
 		return err
 	}
@@ -346,14 +360,11 @@ func (c *Client) ExportData(ctx context.Context, w io.Writer, opts client.Export
 		}
 		snap.Version, snap.Audit, snap.AuditLogs = snapshotVersion, true, logs
 	}
-
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(snap)
+	return nil
 }
 
 // ImportData implements [client.Client].
-func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
+func (c *Client) ImportData(ctx context.Context, r io.Reader) error {
 	raw, err := io.ReadAll(r)
 	if err != nil {
 		return err
@@ -380,7 +391,7 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 		return i18n.NewError("errors.client.backup_schema_unknown", snap.Migration)
 	}
 
-	if err := checkSnapshot(&snap, full); err != nil {
+	if err := checkSnapshot(&snap); err != nil {
 		return i18n.WrapError(err, "errors.client.backup_invalid")
 	}
 
@@ -388,15 +399,10 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 		if err := backupDatabaseMigrations(ctx, idb); err != nil {
 			return err
 		}
-		apply, mode := mergeSnapshot, "merge"
-		if full {
-			apply, mode = restoreSnapshot, "full"
-		}
-		if err := apply(ctx, idb, snap); err != nil {
+		if err := restoreSnapshot(ctx, idb, snap); err != nil {
 			return err
 		}
 		return c.writeAuditLog(ctx, idb, "data.import", client.AuditLogDetails{
-			{Key: "mode", Value: mode},
 			{Key: "publicKeys", Value: strconv.Itoa(len(snap.PublicKeys))},
 			{Key: "accounts", Value: strconv.Itoa(len(snap.Accounts))},
 			{Key: "rules", Value: strconv.Itoa(len(snap.Rules))},
@@ -411,9 +417,9 @@ func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
 
 // checkSnapshot normalizes the tags, tag metadata and rules of snap as the
 // client would have written them, and rejects what it would not have
-// written. A full restore keeps ids, so its tags and rules must name keys
-// and accounts of the snapshot.
-func checkSnapshot(snap *snapshot, full bool) error {
+// written. A restore keeps ids, so its tags and rules must name keys and
+// accounts of the snapshot.
+func checkSnapshot(snap *snapshot) error {
 	for i := range snap.PublicKeyTags {
 		tag, err := client.NormalizeTag(snap.PublicKeyTags[i].Tag)
 		if err != nil {
@@ -457,16 +463,14 @@ func checkSnapshot(snap *snapshot, full bool) error {
 	for _, a := range snap.Accounts {
 		accounts[a.ID] = true
 	}
-	if full {
-		for _, t := range snap.PublicKeyTags {
-			if !keys[t.PublicKeyId] {
-				return fmt.Errorf("tag %s names key %d the backup does not have", t.Tag, t.PublicKeyId)
-			}
+	for _, t := range snap.PublicKeyTags {
+		if !keys[t.PublicKeyId] {
+			return fmt.Errorf("tag %s names key %d the backup does not have", t.Tag, t.PublicKeyId)
 		}
-		for _, t := range snap.AccountTags {
-			if !accounts[t.AccountId] {
-				return fmt.Errorf("tag %s names account %d the backup does not have", t.Tag, t.AccountId)
-			}
+	}
+	for _, t := range snap.AccountTags {
+		if !accounts[t.AccountId] {
+			return fmt.Errorf("tag %s names account %d the backup does not have", t.Tag, t.AccountId)
 		}
 	}
 	var rules []client.Rule
@@ -475,7 +479,7 @@ func checkSnapshot(snap *snapshot, full bool) error {
 		if err != nil {
 			return err
 		}
-		if full && (r.PublicKeyId != 0 && !keys[int(r.PublicKeyId)] || r.AccountId != 0 && !accounts[int(r.AccountId)]) {
+		if r.PublicKeyId != 0 && !keys[int(r.PublicKeyId)] || r.AccountId != 0 && !accounts[int(r.AccountId)] {
 			return fmt.Errorf("rule %d names a key or account the backup does not have", m.ID)
 		}
 		if j := slices.IndexFunc(rules, r.SameTarget); j >= 0 {
@@ -596,111 +600,6 @@ func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 			if _, err := idb.ExecContext(ctx, q); err != nil {
 				return err
 			}
-		}
-	}
-	return nil
-}
-
-// mergeSnapshot adds what is missing: keys by algorithm and data, accounts by
-// user and host, tags, rules for the same keys and accounts, tag metadata by
-// name. Existing rows are left untouched.
-func mergeSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
-	keyIds := make(map[int]int, len(snap.PublicKeys))
-	for _, key := range snap.PublicKeys {
-		var existing int
-		err := idb.NewSelect().Model((*db.PublicKeyModel)(nil)).Column("id").
-			Where("algorithm = ?", key.Algorithm).Where("data = ?", key.Data).Limit(1).Scan(ctx, &existing)
-		switch {
-		case err == nil:
-			keyIds[key.ID] = existing
-			continue
-		case !errors.Is(err, sql.ErrNoRows):
-			return err
-		}
-
-		oldId := key.ID
-		key.ID = 0
-		if _, err := idb.NewInsert().Model(&key).Exec(ctx); err != nil {
-			return err
-		}
-		keyIds[oldId] = key.ID
-	}
-
-	accountIds := make(map[int]int, len(snap.Accounts))
-	for _, account := range snap.Accounts {
-		var existing int
-		err := idb.NewSelect().Model((*db.AccountModel)(nil)).Column("id").
-			Where("username = ?", account.Username).Where("host = ?", account.Host).Scan(ctx, &existing)
-		switch {
-		case err == nil:
-			accountIds[account.ID] = existing
-			continue
-		case !errors.Is(err, sql.ErrNoRows):
-			return err
-		}
-
-		oldId := account.ID
-		account.ID = 0
-		if _, err := idb.NewInsert().Model(&account).Exec(ctx); err != nil {
-			return err
-		}
-		accountIds[oldId] = account.ID
-	}
-
-	for _, tag := range snap.PublicKeyTags {
-		keyId, ok := keyIds[tag.PublicKeyId]
-		if !ok {
-			continue
-		}
-		tag.PublicKeyId = keyId
-		if _, err := idb.NewInsert().Model(&tag).Ignore().Exec(ctx); err != nil {
-			return err
-		}
-	}
-	for _, tag := range snap.AccountTags {
-		accountId, ok := accountIds[tag.AccountId]
-		if !ok {
-			continue
-		}
-		tag.AccountId = accountId
-		if _, err := idb.NewInsert().Model(&tag).Ignore().Exec(ctx); err != nil {
-			return err
-		}
-	}
-
-	existing, err := listRules(ctx, idb)
-	if err != nil {
-		return err
-	}
-	for _, rule := range snap.Rules {
-		if rule.PublicKeyId.Valid {
-			keyId, ok := keyIds[int(rule.PublicKeyId.Int64)]
-			if !ok {
-				continue
-			}
-			rule.PublicKeyId.Int64 = int64(keyId)
-		}
-		if rule.AccountId.Valid {
-			accountId, ok := accountIds[int(rule.AccountId.Int64)]
-			if !ok {
-				continue
-			}
-			rule.AccountId.Int64 = int64(accountId)
-		}
-		rule.ID = 0
-		r := modelToClientRule(rule)
-		if slices.ContainsFunc(existing, r.SameTarget) {
-			continue
-		}
-		if _, err := idb.NewInsert().Model(&rule).Exec(ctx); err != nil {
-			return err
-		}
-		existing = append(existing, r)
-	}
-
-	for _, tag := range snap.Tags {
-		if _, err := idb.NewInsert().Model(&tag).Ignore().Exec(ctx); err != nil {
-			return err
 		}
 	}
 	return nil

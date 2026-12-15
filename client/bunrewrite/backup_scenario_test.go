@@ -45,17 +45,17 @@ func shouldBeARestoreOf(km, source *Keymaster) {
 	km.ShouldHaveSameIdsAs(source, backupAlice, backupOps, backupWeb, backupOld)
 }
 
-func TestAFullImportRestoresEverythingIntoAnotherDatabase(t *testing.T) {
+func TestAnImportRestoresEverythingIntoAnotherDatabase(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		givenBackupWorld(km)
 		snapshot := km.Export(WithAudit())
 
 		other := km.Another()
-		other.Import(snapshot, Full)
+		other.Import(snapshot)
 
 		shouldBeARestoreOf(other, km)
 		// km restores its own snapshot too, so both logs end in the same import
-		km.Import(snapshot, Full)
+		km.Import(snapshot)
 		other.Audit().All().ShouldEqual(km.Audit().All())
 	})
 }
@@ -66,7 +66,7 @@ func TestARestoredDatabaseKeepsWorking(t *testing.T) {
 		snapshot := km.Export(WithAudit())
 
 		other := km.Another()
-		other.Import(snapshot, Full)
+		other.Import(snapshot)
 
 		// new ids come after the restored ones
 		fresh, mail := Key("fresh"), Account("mail")
@@ -79,7 +79,7 @@ func TestARestoredDatabaseKeepsWorking(t *testing.T) {
 	})
 }
 
-func TestAFullImportReplacesWhatWasThere(t *testing.T) {
+func TestAnImportReplacesWhatWasThere(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		givenBackupWorld(km)
 		snapshot := km.Export()
@@ -87,30 +87,30 @@ func TestAFullImportReplacesWhatWasThere(t *testing.T) {
 		other := km.Another()
 		stranger, gone := Key("stranger").Tagged("strange"), Account("gone")
 		other.Given(stranger, gone, Rule(stranger, gone), Tag("strange").Colored("red"))
-		other.Import(snapshot, Full)
+		other.Import(snapshot)
 
 		other.ShouldNotHave(stranger, gone, Tag("strange"))
 		shouldHoldBackupWorld(other)
 	})
 }
 
-func TestAFullImportWithoutAnAuditLogKeepsTheCurrentOne(t *testing.T) {
+func TestAnImportWithoutAnAuditLogKeepsTheCurrentOne(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		givenBackupWorld(km)
 		snapshot := km.Export()
 
 		other := km.Another()
 		other.Given(Account("own"))
-		other.Import(snapshot, Full)
+		other.Import(snapshot)
 
 		other.Audit().All().ShouldBe(
 			Entry("account.create").With("host", "own.example"),
-			Entry("data.import").Exactly("mode", "full", "publicKeys", 2, "accounts", 2, "rules", 4),
+			Entry("data.import").Exactly("publicKeys", 2, "accounts", 2, "rules", 4),
 		)
 	})
 }
 
-func TestAFullImportWithAnAuditLogReplacesTheCurrentOne(t *testing.T) {
+func TestAnImportWithAnAuditLogReplacesTheCurrentOne(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		a, b, c := Account("a"), Account("b"), Account("c")
 		km.Given(a, b, c)
@@ -118,75 +118,13 @@ func TestAFullImportWithAnAuditLogReplacesTheCurrentOne(t *testing.T) {
 
 		other := km.Another()
 		other.Given(Account("own"))
-		other.Import(snapshot, Merge)
-		other.Audit().All().ShouldBe(
-			Entry("account.create").With("host", "own.example"),
-			Entry("data.import").Exactly("mode", "merge", "publicKeys", 0, "accounts", 3, "rules", 0),
-		)
-
-		other.Import(snapshot, Full)
+		other.Import(snapshot)
 
 		other.Audit().All().ShouldBe(
 			Entry("account.create").With("host", "b.example"),
 			Entry("account.create").With("host", "c.example"),
-			Entry("data.import").Exactly("mode", "full", "publicKeys", 0, "accounts", 3, "rules", 0),
+			Entry("data.import").Exactly("publicKeys", 0, "accounts", 3, "rules", 0),
 		)
-	})
-}
-
-func TestAMergeAddsOnlyWhatIsMissing(t *testing.T) {
-	Run(t, func(t *testing.T, km *Keymaster) {
-		alice, bob := Key("alice"), Key("bob").Described("rack 2").Expires(In(Day))
-		web, db := Account("web"), Account("db").Port(2201).Described("database")
-		km.Given(alice, bob, web, db, Rule(alice, web), Rule(bob, db).Until(In(Day)))
-		snapshot := km.Export(WithAudit())
-
-		// the same key and the same account, known here under other names
-		other := km.Another()
-		laptop := alice.Comment("alice-laptop")
-		local := web.Port(2200).Described("local")
-		other.Given(laptop, local)
-		other.Import(snapshot, Merge)
-
-		other.Keys().ShouldBe(alice, bob)
-		other.Accounts().ShouldBe(web, db)
-		other.ShouldHave(laptop, local, bob, db)
-		other.Rules().ShouldBe(Rule(alice, web), Rule(bob, db).Until(In(Day)))
-		other.Audit().ShouldBe(Entry("data.import").Exactly("mode", "merge", "publicKeys", 2, "accounts", 2, "rules", 2))
-	})
-}
-
-func TestAMergeMatchesKeysByTheirMaterialNotTheirComment(t *testing.T) {
-	Run(t, func(t *testing.T, km *Keymaster) {
-		alice, web := Key("alice"), Account("web")
-		km.Given(alice, web, Rule(alice, web))
-		snapshot := km.Export()
-
-		// another key that happens to carry the comment alice
-		other := km.Another()
-		impostor := Key("impostor").Comment("alice")
-		other.Given(impostor)
-		other.Import(snapshot, Merge)
-
-		other.Keys().ShouldBe(impostor, alice)
-		other.ShouldHave(impostor, alice)
-		other.KeysFor(web).ShouldBe(alice)
-		other.AccountsFor(impostor).ShouldBeEmpty()
-	})
-}
-
-func TestMergingTwiceChangesNothing(t *testing.T) {
-	Run(t, func(t *testing.T, km *Keymaster) {
-		givenBackupWorld(km)
-		snapshot := km.Export()
-
-		other := km.Another()
-		other.Import(snapshot, Merge)
-		other.Given()
-		other.Import(snapshot, Merge)
-
-		shouldHoldBackupWorld(other)
-		other.Audit().ShouldBe(Entry("data.import").Exactly("mode", "merge", "publicKeys", 2, "accounts", 2, "rules", 4))
 	})
 }
 
@@ -215,9 +153,9 @@ func TestAnAuditLogSinceTheFutureRestoresAnEmptyAuditLog(t *testing.T) {
 
 		other := km.Another()
 		other.Given(Account("own"))
-		other.Import(snapshot, Full)
+		other.Import(snapshot)
 
-		other.Audit().All().ShouldBe(Entry("data.import").With("mode", "full"))
+		other.Audit().All().ShouldBe(Entry("data.import"))
 		other.Accounts().ShouldBe(Account("a"))
 	})
 }
@@ -229,7 +167,7 @@ func TestASnapshotWithoutKeyDescriptionsStillImports(t *testing.T) {
 		older := km.Export().WithoutKeyField("Description")
 
 		other := km.Another()
-		other.Import(older, Full)
+		other.Import(older)
 
 		other.ShouldHave(alice.Described(""), web, Rule(alice, web))
 	})
@@ -251,8 +189,7 @@ func TestBrokenOrForeignSnapshotsAreRefusedAndChangeNothing(t *testing.T) {
 			{snapshot.WithMigration(""), "errors.client.backup_schema_invalid"},
 			{snapshot.WithMigration("99999999999999"), "errors.client.backup_schema_unknown"},
 		} {
-			km.Try().Import(refused.snapshot, Full).ShouldFailWith(refused.reason)
-			km.Try().Import(refused.snapshot, Merge).ShouldFailWith(refused.reason)
+			km.Try().Import(refused.snapshot).ShouldFailWith(refused.reason)
 		}
 
 		km.Keys().ShouldBe(alice)
@@ -267,32 +204,15 @@ func TestASnapshotMovesBetweenEveryPairOfEngines(t *testing.T) {
 		givenBackupWorld(km)
 		snapshot := km.Export(WithAudit())
 		// km restores its own snapshot too, so every log ends in the same import
-		km.Import(snapshot, Full)
+		km.Import(snapshot)
 
 		for _, engine := range Engines() {
 			other := km.AnotherOn(engine)
-			other.Import(snapshot, Full)
+			other.Import(snapshot)
 
 			shouldBeARestoreOf(other, km)
 			other.Audit().All().ShouldEqual(km.Audit().All())
 		}
-	})
-}
-
-func TestAMergeAddsTagsButKeepsTheRulesAndTagColorsAlreadyThere(t *testing.T) {
-	Run(t, func(t *testing.T, km *Keymaster) {
-		alice, web := Key("alice").Tagged("admins"), Account("web").Tagged("web")
-		admins := Rule(KeysTagged("admins"), AccountsTagged("web"))
-		km.Given(alice, web, admins.Until(In(Day)), Tag("admins").Colored("green"), Tag("web").Colored("red"))
-		snapshot := km.Export()
-
-		other := km.Another()
-		laptop := Key("alice").Comment("alice-laptop").Tagged("laptops")
-		other.Given(laptop, admins, Tag("admins").Colored("blue"))
-		other.Import(snapshot, Merge)
-
-		other.ShouldHave(laptop.Tagged("admins", "laptops"), web, admins, Tag("admins").Colored("blue"), Tag("web").Colored("red"))
-		other.Rules().ShouldBe(admins)
 	})
 }
 
@@ -310,12 +230,10 @@ func TestTheLinksAndGlobalKeysOfAnOlderSnapshotBecomeRules(t *testing.T) {
 			}}
 		})
 
-		for _, mode := range []ImportMode{Full, Merge} {
-			other := km.Another()
-			other.Import(older, mode)
+		other := km.Another()
+		other.Import(older)
 
-			other.Rules().ShouldBe(Rule(ops, AllAccounts), Rule(alice, web).Until(In(Day)))
-		}
+		other.Rules().ShouldBe(Rule(ops, AllAccounts), Rule(alice, web).Until(In(Day)))
 	})
 }
 
@@ -333,7 +251,7 @@ func TestAnImportNormalizesTheTagsItCarries(t *testing.T) {
 		})
 
 		other := km.Another()
-		other.Import(edited, Full)
+		other.Import(edited)
 
 		other.ShouldHave(alice.Tagged("mine"))
 		other.Rules().ShouldBe(Rule(alice, AccountsTagged("web")))
@@ -351,36 +269,35 @@ func TestSnapshotsWithBadTagsOrRulesAreRefusedAndChangeNothing(t *testing.T) {
 		for _, refused := range []struct {
 			what   string
 			edit   func(map[string]any)
-			mode   ImportMode
 			reason string
 		}{
 			{"an invalid key tag", func(d map[string]any) {
 				d["public_key_tags"] = []any{map[string]any{"PublicKeyId": aliceId, "Tag": "two words"}}
-			}, Merge, "errors.client.tag_invalid"},
+			}, "errors.client.tag_invalid"},
 			{"a control character in a tag description", func(d map[string]any) {
 				d["tags"] = []any{map[string]any{"Name": "x", "Color": "", "Description": "\x1b]52;c;x\x07"}}
-			}, Merge, "errors.client.tag_description_invalid"},
+			}, "errors.client.tag_description_invalid"},
 			{"an invalid tag color", func(d map[string]any) {
 				d["tags"] = []any{map[string]any{"Name": "x", "Color": "chartreuse", "Description": ""}}
-			}, Merge, "errors.client.tag_color_invalid"},
+			}, "errors.client.tag_color_invalid"},
 			{"a rule naming an account and a tag", func(d map[string]any) {
 				d["rules"] = []any{snapshotRule(aliceId, webId, "web")}
-			}, Merge, "errors.client.rule_account_side"},
+			}, "errors.client.rule_account_side"},
 			{"a rule for a key that is not there", func(d map[string]any) {
 				d["rules"] = []any{snapshotRule(99, nil, "")}
-			}, Full, "errors.client.backup_invalid"},
+			}, "errors.client.backup_invalid"},
 			{"a tag of a key that is not there", func(d map[string]any) {
 				d["public_key_tags"] = []any{map[string]any{"PublicKeyId": 99, "Tag": "admins"}}
-			}, Full, "errors.client.backup_invalid"},
+			}, "errors.client.backup_invalid"},
 			{"a tag of an account that is not there", func(d map[string]any) {
 				d["account_tags"] = []any{map[string]any{"AccountId": 99, "Tag": "web"}}
-			}, Full, "errors.client.backup_invalid"},
+			}, "errors.client.backup_invalid"},
 			{"a link without a key", func(d map[string]any) {
 				d["links"] = []any{map[string]any{"AccountId": webId, "PublicKeyId": 0}}
-			}, Merge, "errors.client.backup_invalid"},
+			}, "errors.client.backup_invalid"},
 		} {
 			t.Log(refused.what)
-			km.Try().Import(snapshot.Edited(refused.edit), refused.mode).ShouldFailWith(refused.reason)
+			km.Try().Import(snapshot.Edited(refused.edit)).ShouldFailWith(refused.reason)
 		}
 
 		km.Keys().ShouldBe(alice)

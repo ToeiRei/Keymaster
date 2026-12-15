@@ -124,7 +124,7 @@ Specs are immutable values. Every modifier returns a changed copy.
 | `km.Rotate`, `km.Decommission`, `km.ForceDecommission` | `km.Try().Rotate`, `.Decommission`, `.ForceDecommission` |
 | `km.Inspect`, `km.InspectWith`, `km.Onboard`, `km.CancelOnboarding` | `km.Try().Inspect`, `.InspectWith`, `.Onboard`, `.OnboardSelecting` |
 | `km.Transfer` | `km.Try().Transfer`, `.TransferInto(a, ttl, FailingWriter())` |
-| `km.Export`, `km.Import(s, Merge\|Full)` | `km.Try().Export`, `.Import` |
+| `km.Export`, `km.Import(s)` | `km.Try().Export`, `.Import` |
 | `km.InTransaction(fn)` (return `ErrRollback` to roll back) | `km.Try().InTransaction` |
 | `km.Maintain`, `km.BootstrapKey` | `km.Try().Open()` (a second client on the same database), `.BootstrapKey(c)`, `.SecretFields(c)` |
 | (lists are expectations, below) | `km.Try().ListKeys()`, `.ListAccounts()`, `.ListRules()`, `.ListTags()` |
@@ -147,7 +147,7 @@ Specs are immutable values. Every modifier returns a changed copy.
   reaches the same targets, for backups.
 - **`km.Cancelled()`** is `km` with a cancelled context.
 - **Export options:** `WithAudit()`, `AuditMax(n)` and `AuditSince(t)`.
-  `km.Try().Export(...)` returns the snapshot and its result. After a full
+  `km.Try().Export(...)` returns the snapshot and its result. After an
   import that brings an audit log, `km.Audit()` starts at the import. To build
   snapshots an older or foreign version would write, edit them with
   `s.WithVersion(n)`, `.WithMigration(id)`, `.WithoutKeyField(f)`, or with

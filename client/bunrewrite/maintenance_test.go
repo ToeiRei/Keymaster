@@ -51,7 +51,7 @@ func TestBackupMigrationCompatibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.ImportData(ctx, bytes.NewReader(older), false); err != nil {
+	if err := c.ImportData(ctx, bytes.NewReader(older)); err != nil {
 		t.Fatalf("import older known migration: %v", err)
 	}
 }
@@ -81,7 +81,7 @@ func TestBackupRejectsChangedLiveDatabase(t *testing.T) {
 	var output bytes.Buffer
 	for name, operation := range map[string]func() error{
 		"export":  func() error { return c.ExportData(ctx, &output, client.ExportOptions{}) },
-		"restore": func() error { return c.ImportData(ctx, bytes.NewReader(valid.Bytes()), true) },
+		"restore": func() error { return c.ImportData(ctx, bytes.NewReader(valid.Bytes())) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := operation()

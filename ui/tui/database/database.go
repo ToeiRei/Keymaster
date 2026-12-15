@@ -48,7 +48,6 @@ var initial = data{Action: actionBackup, Type: "postgres"}
 type data struct {
 	Action    string `form:"action"`
 	Path      string `form:"path"`
-	Full      bool   `form:"full"`
 	Type      string `form:"type"`
 	DSN       string `form:"dsn"`
 	Audit     bool   `form:"audit"`
@@ -66,7 +65,6 @@ type Page struct {
 	form      *form.Form[data]
 	action    *form.Radio[string]
 	path      *form.Text
-	full      *form.Checkbox
 	dbType    *form.Radio[string]
 	dsn       *form.Text
 	audit     *form.Checkbox
@@ -99,7 +97,6 @@ func New(cl client.Client, migrate Migrate) *Page {
 	}
 	p.action = form.NewRadio("action", i18n.Text("database.action"), actions, func(a string) string { return i18n.T("database.action_" + a) })
 	p.path = form.NewText("path", i18n.Text("database.path"))
-	p.full = form.NewCheckbox("full", i18n.Text("database.full")).Hint(i18n.Text("database.full_hint"))
 	p.dbType = form.NewRadio("type", i18n.Text("database.type"), dbTypes, func(t string) string { return t })
 	p.dsn = form.NewText("dsn", i18n.Text("database.dsn")).Hint(i18n.Text("database.dsn_hint"))
 	p.audit = form.NewCheckbox("audit", i18n.Text("database.audit"))
@@ -108,7 +105,6 @@ func New(cl client.Client, migrate Migrate) *Page {
 	p.form = form.New[data](
 		p.action,
 		p.path,
-		p.full,
 		p.dbType,
 		p.dsn,
 		p.audit,
@@ -137,7 +133,6 @@ func (p *Page) show() {
 		}
 	}
 	p.path.Hide(d.Action == actionMigrate)
-	p.full.Hide(d.Action != actionRestore)
 	p.dbType.Hide(d.Action != actionMigrate)
 	p.dsn.Hide(d.Action != actionMigrate)
 	p.audit.Hide(!exports)
@@ -199,7 +194,7 @@ func (p *Page) start(d data, err error) tea.Cmd {
 	case actionBackup:
 		p.backup(d, backup.FileName(path, time.Now()), opts)
 	case actionRestore:
-		p.restore(d, path, d.Full)
+		p.restore(d, path)
 	case actionMigrate:
 		p.migrateTo(d, d.Type, strings.TrimSpace(d.DSN), opts)
 	}
@@ -235,7 +230,7 @@ func (p *Page) backup(d data, path string, opts client.ExportOptions) {
 	write()
 }
 
-func (p *Page) restore(d data, path string, full bool) {
+func (p *Page) restore(d data, path string) {
 	c := p.self
 	if path == "" {
 		message.Open(c, message.Info, i18n.Text("database.path_required"), nil)
@@ -248,18 +243,14 @@ func (p *Page) restore(d data, path string, full bool) {
 				return err
 			}
 			defer func() { _ = f.Close() }()
-			return backup.Read(ctx, p.cl, f, full)
+			return backup.Read(ctx, p.cl, f)
 		}
 		progress.New(progress.Spinner, i18n.Text("database.restoring"), work).Cancellable().Open(c, func(err error) tea.Cmd {
 			return tea.Batch(p.done(d, err, "database.restore_failed", "database.restored"), c.Emit(dashboard.Reload{}))
 		})
 		return nil
 	}
-	if !full {
-		run()
-		return
-	}
-	choice.Open(c, i18n.Text("database.confirm_full", path),
+	choice.Open(c, i18n.Text("database.confirm_restore", path),
 		keep(),
 		choice.Choice{Label: i18n.Text("database.btn_restore"), Do: run},
 	)

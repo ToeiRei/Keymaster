@@ -613,25 +613,21 @@ keymaster backup ./keymaster-backup.json.zst
 # Include the audit log of the last 90 days, at most 10000 entries
 keymaster backup ./keymaster-backup.json.zst --audit --audit-days 90 --audit-max 10000
 
-# Merge data from a backup, keeping existing records
+# Replace all accounts, public keys, tags and rules with the backup, after confirmation
 keymaster restore ./keymaster-backup.json.zst
 ```
 
-For a destructive full restore:
-
-```sh
-# Replace existing accounts, public keys, tags and rules after confirmation
-keymaster restore ./keymaster-backup.json.zst --full
-```
+The TUI's **Database** page does the same: back up to a file, restore from
+one, or migrate into another database.
 
 Backups contain connector secrets, including system private keys. Protect them
 like the database. The audit log is included only with `--audit`;
 `--audit-days` and `--audit-max` keep the file small by dropping older entries.
 An existing output file is overwritten; without an output path the name is
-`keymaster-backup-YYYY-MM-DD.json.zst`. A full restore is destructive; it
-replaces the audit log if the backup includes one. Backups without the audit
-log keep the previous file format, so older versions can still restore them.
-A merging restore keeps the current audit log.
+`keymaster-backup-YYYY-MM-DD.json.zst`. A restore is destructive; it also
+replaces the audit log if the backup includes one, and keeps the current one
+otherwise. Backups without the audit log keep the previous file format, so
+older versions can still restore them.
 
 Backups record the latest migration of the source database. Restore rejects
 backups whose migration is unknown to this Keymaster version; upgrade the

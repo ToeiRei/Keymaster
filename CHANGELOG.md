@@ -96,7 +96,7 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   hosts that could not be cleaned up you can delete the accounts anyway.
 - Backups can include the audit log (`backup --audit`), limited to the last
   days (`--audit-days`) or the newest entries (`--audit-max`) to keep the file
-  small. `migrate` copies the audit log too; a full restore brings back the
+  small. `migrate` copies the audit log too; a restore brings back the
   audit log of the backup.
 - **Log file:** Keymaster now keeps a log of what it did, to help when
   something goes wrong. It starts a new file every day and deletes old ones
@@ -110,6 +110,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - The TUI's help menu links to the documentation and the FAQ, and drafts a
   feature request next to the bug report. Links open in your browser, or you
   can copy them or scan them as a QR code.
+- **Database** page in the TUI: back up to a file, restore from one, or
+  migrate into another database, with or without the audit log.
 
 ### Changed
 
@@ -134,6 +136,12 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Keymaster refuses a database that has migrations it does not know. Backup
   and restore require the live database's migrations to match, and restore
   rejects backups whose schema this version does not know.
+- **Restore always replaces** the keys, accounts, tags and rules with the
+  backup, after confirmation (`--yes` skips it; without it, a declined or
+  unanswered question fails the command). Adding only what is missing is
+  gone, and so is `restore --full`: drop the flag from scripts. A backup
+  whose tags or rules name keys or accounts it does not contain is refused
+  and changes nothing.
 - **New TUI:** `keymaster` opens a redesigned interface: a menu beside the
   current page, a dashboard with recent activity, searchable and filterable
   lists, forms that ask before discarding changes, mouse support, and
@@ -178,6 +186,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - Public keys are decoded: invalid key data is rejected, FIDO keys (`sk-…`) are
   accepted, and DSA keys are rejected.
 - MySQL: expiry and audit times are stored in UTC.
+- A backup taken while keys or accounts change is consistent. Before, it
+  could refer to a key or account it did not contain, and restoring it then
+  failed.
 - Ctrl+C, SIGTERM, or a closed terminal waits up to 10 seconds for open
   transactions and releases the lock. A second Ctrl+C quits at once.
 - A command that fails now shows just the error, without the full help text.

@@ -254,8 +254,8 @@ func (c calls) ExportData(w io.Writer, opts client.ExportOptions) error {
 	return c.km.c.ExportData(c.km.ctx, w, opts)
 }
 
-func (c calls) ImportData(r io.Reader, full bool) error {
-	return c.km.c.ImportData(c.km.ctx, r, full)
+func (c calls) ImportData(r io.Reader) error {
+	return c.km.c.ImportData(c.km.ctx, r)
 }
 
 func (c calls) MaintainDatabase() error {

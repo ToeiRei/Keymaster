@@ -199,6 +199,42 @@ func TestLegacyUpgrade_WithoutSystemKeyStaysReadable(t *testing.T) {
 	}
 }
 
+// TestLegacyUpgrade_DSNWithForeignKeys opens a legacy database with a DSN
+// that turns foreign keys on. The legacy migrations rebuild public_keys and
+// accounts, which with foreign keys on would delete their assignments, so they
+// must run without them whatever the DSN says.
+func TestLegacyUpgrade_DSNWithForeignKeys(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "keymaster.db")
+	seedLegacyDatabase(t, path, true)
+
+	cfg := config.Config{
+		Database: config.ConfigDatabase{Type: "sqlite", Dsn: path + "?_foreign_keys=1"},
+		Language: "de",
+	}
+	c, err := NewBunClient(cfg, "test.keymaster.legacy_upgrade")
+	if err != nil {
+		t.Fatalf("NewBunClient: %v", err)
+	}
+	defer func() {
+		if err := c.Close(ctx); err != nil {
+			t.Errorf("close client: %v", err)
+		}
+	}()
+
+	accounts, err := c.ListAccounts(ctx)
+	if err != nil || len(accounts) != 1 {
+		t.Fatalf("ListAccounts = %+v, %v; want the legacy account", accounts, err)
+	}
+	keys, err := c.ListAccountKeys(ctx, accounts[0].Id, false)
+	if err != nil {
+		t.Fatalf("ListAccountKeys: %v", err)
+	}
+	if len(keys) != 1 || keys[0].Comment != "alice" {
+		t.Fatalf("assignment lost in the upgrade: %+v", keys)
+	}
+}
+
 // TestAnUnparsableSecretStaysReadable: a stored secret that is not empty but
 // does not parse is listed like a missing one, and says it does not parse.
 func TestAnUnparsableSecretStaysReadable(t *testing.T) {

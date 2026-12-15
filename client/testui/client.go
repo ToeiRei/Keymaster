@@ -699,7 +699,7 @@ func (c *Client) ExportData(ctx context.Context, w io.Writer, opts client.Export
 	return errors.New("client.ExportData not implemented")
 }
 
-func (c *Client) ImportData(ctx context.Context, r io.Reader, full bool) error {
+func (c *Client) ImportData(ctx context.Context, r io.Reader) error {
 	return errors.New("client.ImportData not implemented")
 }
 

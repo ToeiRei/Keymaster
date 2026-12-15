@@ -205,22 +205,6 @@ func TestTransferCmd_HelpText(t *testing.T) {
 	}
 }
 
-// TestRestoreCmd_FullFlag verifies restore command has --full flag
-func TestRestoreCmd_FullFlag(t *testing.T) {
-	cmd := NewRootCmd()
-	restoreCmd := findSubcommand(cmd, "restore")
-	if restoreCmd == nil {
-		t.Fatalf("restore command not found")
-		return
-	}
-
-	fullFlag := restoreCmd.Flags().Lookup("full")
-	if fullFlag == nil {
-		t.Fatalf("restore command should have --full flag")
-		return
-	}
-}
-
 // TestRootCmd_PersistentFlags verifies root command has persistent flags
 func TestRootCmd_PersistentFlags(t *testing.T) {
 	cmd := NewRootCmd()

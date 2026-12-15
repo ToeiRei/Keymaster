@@ -222,14 +222,11 @@ type Client interface {
 	ExportData(ctx context.Context, w io.Writer, opts ExportOptions) error
 
 	// ImportData restores a snapshot written by ExportData; links and global
-	// keys of older snapshots become rules. Without full it only adds what does
-	// not exist yet (keys by algorithm and data, accounts by user and host,
-	// tags, rules for the same keys and accounts, tag metadata by name) and
-	// keeps the current data and audit log. With full it first wipes all keys,
-	// accounts, tags and rules and restores the snapshot with its ids; a
-	// snapshot with an audit log replaces the audit log too. Either way it is
-	// applied in one transaction and audited.
-	ImportData(ctx context.Context, r io.Reader, full bool) error
+	// keys of older snapshots become rules. It wipes all keys, accounts, tags
+	// and rules and restores the snapshot with its ids; a snapshot with an
+	// audit log replaces the audit log too. It is applied in one transaction
+	// and audited.
+	ImportData(ctx context.Context, r io.Reader) error
 
 	// MaintainDatabase runs the database engine's housekeeping (e.g. VACUUM).
 	MaintainDatabase(ctx context.Context) error

@@ -69,6 +69,7 @@ func newContent(o Options) *content {
 		menu.Entry("verify", i18n.Text("menu.verify")),
 		menu.Entry("deploy", i18n.Text("menu.deploy")),
 		menu.Entry("auditlog", i18n.Text("menu.auditlog")),
+		menu.Entry("database", i18n.Text("menu.database")),
 		menu.Entry("settings", i18n.Text("menu.settings")),
 		menu.Entry("help", i18n.Text("menu.help")),
 	}
@@ -178,14 +179,12 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		return ct.show(c, tags.Rules(ct.opts.Client))
 	case "auditlog":
 		return ct.show(c, auditlog.New(ct.opts.Client))
+	case "database":
+		return ct.show(c, database.New(ct.opts.Client, ct.opts.Migrate))
 	case "settings":
 		return ct.show(c, settings.New(c.App().Theme(), ct.activity(), ct.savePrefs))
 	case "help":
-		var showDatabase func(c *kit.Ctx) tea.Cmd
-		if ct.opts.Test {
-			showDatabase = func(c *kit.Ctx) tea.Cmd { return ct.show(c, database.New(ct.opts.Client, ct.opts.Migrate)) }
-		}
-		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser, clipboard.WriteAll, showDatabase})
+		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser, clipboard.WriteAll})
 		return nil
 	case "verify":
 		return ct.show(c, deploy.New(deploy.Verify, ct.opts.Client))

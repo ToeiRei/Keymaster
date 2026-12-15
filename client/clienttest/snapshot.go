@@ -30,23 +30,6 @@ func AuditSince(t time.Time) ExportOption {
 	return func(o *client.ExportOptions) { o.Audit, o.AuditSince = true, t }
 }
 
-// ImportMode is how an import treats what exists.
-type ImportMode bool
-
-const (
-	// Merge adds what does not exist yet.
-	Merge ImportMode = false
-	// Full replaces everything with the snapshot.
-	Full ImportMode = true
-)
-
-func (m ImportMode) String() string {
-	if m == Full {
-		return "full"
-	}
-	return "merge"
-}
-
 // Export exports km's data, which must succeed.
 func (km *Keymaster) Export(opts ...ExportOption) Snapshot {
 	km.t.Helper()
@@ -68,20 +51,20 @@ func (km *Keymaster) export(opts []ExportOption) (Snapshot, error) {
 }
 
 // Import imports a snapshot, which must succeed.
-func (km *Keymaster) Import(s Snapshot, mode ImportMode) {
+func (km *Keymaster) Import(s Snapshot) {
 	km.t.Helper()
-	if err := km.importData(s, mode); err != nil {
-		km.fatalf("%s import:\n%s", mode, describeError(err))
+	if err := km.importData(s); err != nil {
+		km.fatalf("import:\n%s", describeError(err))
 	}
 }
 
-func (km *Keymaster) importData(s Snapshot, mode ImportMode) error {
-	err := km.call().ImportData(bytes.NewReader(s), bool(mode))
+func (km *Keymaster) importData(s Snapshot) error {
+	err := km.call().ImportData(bytes.NewReader(s))
 	if err != nil {
 		return err
 	}
 	km.reg.forget()
-	if mode == Full && s.Field("audit") == true {
+	if s.Field("audit") == true {
 		// the restored log may renumber below the mark (postgres resets its
 		// sequence): the scenario's log starts at the import
 		logs, err := km.call().ListAuditLogs(0, 1)

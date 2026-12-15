@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -37,15 +38,14 @@ func TestBackupFileName(t *testing.T) {
 
 func TestBackupRoundTripCompressed(t *testing.T) {
 	var imported string
-	var importedFull bool
 	c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
 		ExportData: func(ctx context.Context, w io.Writer, opts client.ExportOptions) error {
 			_, err := w.Write([]byte(`{"version":1}`))
 			return err
 		},
-		ImportData: func(ctx context.Context, r io.Reader, full bool) error {
+		ImportData: func(ctx context.Context, r io.Reader) error {
 			data, err := io.ReadAll(r)
-			imported, importedFull = string(data), full
+			imported = string(data)
 			return err
 		},
 	}))
@@ -57,12 +57,35 @@ func TestBackupRoundTripCompressed(t *testing.T) {
 	if !bytes.HasPrefix(buf.Bytes(), []byte{0x28, 0xb5, 0x2f, 0xfd}) {
 		t.Fatal("backup should start with the zstd magic number")
 	}
-	if err := backup.Read(context.Background(), c, &buf, true); err != nil {
+	if err := backup.Read(context.Background(), c, &buf); err != nil {
 		t.Fatal(err)
 	}
-	if imported != `{"version":1}` || !importedFull {
-		t.Fatalf("imported=%q full=%v", imported, importedFull)
+	if imported != `{"version":1}` {
+		t.Fatalf("imported=%q", imported)
 	}
+}
+
+func TestRestoreAsksAndACancelFails(t *testing.T) {
+	r := newCLIRunner(t)
+	r.ok(args("account create --username root --hostname web1 --connector mock --secret succeed=true"), "ID: 1")
+	file := filepath.Join(t.TempDir(), "b.zst")
+	r.ok([]string{"backup", file}, "Backup written")
+	r.ok(args("account create --username root --hostname web2 --connector mock --secret succeed=true"), "ID: 2")
+
+	r.in = strings.NewReader("no\n")
+	if out, err := r.run("restore", file); err == nil || !strings.Contains(out, "audit log") {
+		t.Fatalf("a cancelled restore should ask and fail: %v\n%s", err, out)
+	}
+	r.ok(args("account list"), "web2")
+
+	r.in = strings.NewReader("yes\n")
+	r.ok([]string{"restore", file}, "Restore completed.")
+	if out := r.ok(args("account list"), "web1"); strings.Contains(out, "web2") {
+		t.Fatalf("restore should replace the accounts:\n%s", out)
+	}
+
+	r.in = nil
+	r.ok([]string{"restore", file, "--yes"}, "Restore completed.")
 }
 
 func TestRotateAccountKey(t *testing.T) {
@@ -134,8 +157,8 @@ func TestMaintenanceCommands(t *testing.T) {
 	if findSubcommand(root, "rotate-key").Flags().Lookup("type") == nil {
 		t.Error("rotate-key needs --type")
 	}
-	if rc := findSubcommand(root, "restore"); rc.Flags().Lookup("full") == nil || rc.Flags().Lookup("yes") == nil {
-		t.Error("restore needs --full and --yes")
+	if findSubcommand(root, "restore").Flags().Lookup("yes") == nil {
+		t.Error("restore needs --yes")
 	}
 	if mc := findSubcommand(root, "migrate"); mc.Flags().Lookup("type") == nil || mc.Flags().Lookup("dsn") == nil {
 		t.Error("migrate needs --type and --dsn")
