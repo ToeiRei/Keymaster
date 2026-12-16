@@ -112,6 +112,9 @@ func TestMenuChangesTagsOfCheckedAccounts(t *testing.T) {
 	}
 	h.Press(entry[1])
 	await(h, "Remove tags")
+	if s := screen(h); !strings.Contains(s, "Apply") || strings.Contains(s, "Reset") {
+		t.Fatalf("tag change should be a popup with cancel and apply:\n%s", s)
+	}
 	h.Type("env:prod")
 	h.Press("enter")
 	h.Press("enter") // empty: on to remove
@@ -121,5 +124,26 @@ func TestMenuChangesTagsOfCheckedAccounts(t *testing.T) {
 	h.Settle()
 	if got := f.calls(); !slices.Equal(got, []string{"tags env:prod", "tags env:prod"}) {
 		t.Fatalf("calls %v", got)
+	}
+}
+
+// Change tags keeps its number in the menu; esc drops the entered tags without
+// asking and keeps the selection.
+func TestChangeTagsEscDiscards(t *testing.T) {
+	f := threeAccounts()
+	h := start(t, f)
+	h.Press("ctrl+a")
+	h.Press("m")
+	h.Press("3") // change tags, as in the key list
+	await(h, "Remove tags")
+	h.Type("env:prod")
+	h.Press("enter")
+	h.Press("esc")
+	h.Settle()
+	if s := screen(h); strings.Contains(s, "Remove tags") || strings.Contains(s, "unsaved changes") || len(f.calls()) != 0 {
+		t.Fatalf("esc should close the popup without asking or changes, calls %v:\n%s", f.calls(), s)
+	}
+	if s := screen(h); !strings.Contains(s, "3 selected") {
+		t.Fatalf("esc should keep the checked accounts:\n%s", s)
 	}
 }
