@@ -107,6 +107,9 @@ bigger building blocks.
     the same place (deploy, verify, change tags first). Their keys are not
     bound (pass `key.Binding{}`), so they cannot shadow the table's keys. Use
     it for rarer operations, so the bar keeps the everyday ones.
+  - `crud.ManyForm` asks for data about the checked records in a compact
+    popup with cancel and apply, then saves them in a progress popup. Cancel
+    and esc close it without asking.
   - Deleting several records asks once with their number, then uses
     `DeleteMany`, or `Delete` per record with a progress bar; records that
     failed stay and are reported. Checks belong to visible records: search

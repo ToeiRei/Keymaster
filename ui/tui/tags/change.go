@@ -3,7 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // This file is the "Change tags" action of the key and account lists: one
-// form adds and removes tags on all checked records at once.
+// popup adds and removes tags on all checked records at once.
 
 package tags
 

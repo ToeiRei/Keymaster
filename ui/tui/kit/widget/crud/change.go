@@ -116,10 +116,10 @@ func (up *Update[R, U, ID]) open(c *kit.Ctx, h host[R], r R, id ID) tea.Cmd {
 	return push(c, h, f, save, nil, "crud.updating", "crud.error_updating")
 }
 
-// ManyForm is a [Many] action that asks through a form page titled label:
-// rows builds the form for the records, or nil when there is nothing to ask;
-// save applies the form data to them in a progress popup. done runs in the
-// list's context after saving, e.g. [Reload].
+// ManyForm is a [Many] action that asks through a form popup titled label,
+// with cancel and apply: rows builds the form for the records, or nil when
+// there is nothing to ask; save applies the form data to them in a progress
+// popup. done runs in the list's context after saving, e.g. [Reload].
 func ManyForm[R, T any](
 	label fmt.Stringer, k key.Binding, rows func(c *kit.Ctx, rs []R) []form.Part,
 	save func(ctx context.Context, rs []R, data T) error, done func(c *kit.Ctx) tea.Cmd,
@@ -129,10 +129,21 @@ func ManyForm[R, T any](
 		if parts == nil {
 			return nil
 		}
-		f := form.New[T](formParts(parts, label, keys.Save())...)
-		h := host[struct{}]{label, label, func(struct{}) tea.Cmd { return done(c) }}
-		apply := func(ctx context.Context, data T) (struct{}, error) { return struct{}{}, save(ctx, rs, data) }
-		return push(c, h, f, apply, nil, "crud.applying", "crud.error_applying")
+		apply := func(pc *kit.Ctx, data T) tea.Cmd {
+			work := func(ctx context.Context, _ progress.Report) error { return save(ctx, rs, data) }
+			progress.New(progress.Spinner, i18n.Text("crud.applying", label), work).
+				Cancellable().
+				Open(pc, func(err error) tea.Cmd {
+					if err != nil {
+						return failed(pc, err, "crud.error_applying", label)
+					}
+					pc.Close()
+					return done(c)
+				})
+			return nil
+		}
+		c.Open(popupForm(label, parts, i18n.Text("crud.btn_apply"), apply))
+		return nil
 	})
 }
 
