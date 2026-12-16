@@ -30,7 +30,7 @@ func TestMenuDeactivatesCheckedActiveAccounts(t *testing.T) {
 	if !strings.Contains(s, "Deactivate") || strings.Contains(s, "Transfer") {
 		t.Fatalf("menu for several accounts should offer deactivate, not transfer:\n%s", s)
 	}
-	h.Press("5") // deploy, verify, rotate, activate, deactivate
+	h.Press("6") // deactivate
 	h.Settle()
 	if got := f.calls(); !slices.Equal(got, []string{"active 1 false", "active 2 false"}) {
 		t.Fatalf("calls %v", got)
@@ -41,7 +41,7 @@ func TestRotateAsksForKeyType(t *testing.T) {
 	f := threeAccounts()
 	h := start(t, f)
 	h.Press("m")
-	h.Press("3") // rotate
+	h.Press("4") // rotate
 	if s := screen(h); !strings.Contains(s, "Same type as now") || !strings.Contains(s, "mldsa44-ed25519") {
 		t.Fatalf("key types missing:\n%s", s)
 	}

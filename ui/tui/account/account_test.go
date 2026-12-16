@@ -413,7 +413,7 @@ func startTransfer(t *testing.T, f *fake) *kittest.Harness {
 	t.Helper()
 	h := start(t, f)
 	h.Press("m")
-	h.Press("6") // transfer
+	h.Press("7") // transfer
 	h.Press("right")
 	h.Press("enter") // prepare transfer
 	await(h, "deactivated only when")
