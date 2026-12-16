@@ -4,7 +4,7 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ---
 
-## [2.1.0] - unreleased
+## [2.1.0] - 2026-12-16
 
 Keymaster 2.1 lets you say which keys belong where instead of assigning every
 key to every account by hand: tags and rules decide which keys reach which
