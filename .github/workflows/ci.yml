@@ -149,8 +149,7 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG=${GITHUB_REF#refs/tags/}
             echo "tag=$TAG" >> $GITHUB_OUTPUT
-            # Version string: <tag> (sha)
-            VERSION="$TAG ($GIT_SHA)"
+            VERSION="$TAG"
           else
             VERSION="$GIT_SHA"
           fi
@@ -159,8 +158,8 @@ jobs:
         run: |
           echo "Building with version ${{ steps.ver.outputs.version }} (git ${GITHUB_SHA::8})"
           BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          CLI=github.com/toeirei/keymaster/v2/ui/cli
-          go build -ldflags "-X 'main.version=${{ steps.ver.outputs.version }}' -X '$CLI.version=${{ steps.ver.outputs.version }}' -X '$CLI.gitCommit=${{ steps.ver.outputs.git_sha }}' -X '$CLI.buildDate=${BUILD_DATE}' -X 'github.com/toeirei/keymaster/v2/buildvars.Version=${{ steps.ver.outputs.version }}'" -o keymaster .
+          BV=github.com/toeirei/keymaster/v2/buildvars
+          go build -ldflags "-X '$BV.Version=${{ steps.ver.outputs.version }}' -X '$BV.Commit=${{ steps.ver.outputs.git_sha }}' -X '$BV.Date=${BUILD_DATE}'" -o keymaster .
       - name: Upload binary
         uses: actions/upload-artifact@v7
         with:

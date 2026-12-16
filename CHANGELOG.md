@@ -4,6 +4,14 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ---
 
+## [Unreleased]
+
+### Fixed - Unreleased
+
+- `keymaster version` no longer shows `commit: dev` when the commit is
+  unknown (`go run`, `go install` of a release). Installs of a branch or
+  commit show that commit, and all builds show it in short form.
+
 ## [2.1.0] - 2026-12-16
 
 Keymaster 2.1 lets you say which keys belong where instead of assigning every

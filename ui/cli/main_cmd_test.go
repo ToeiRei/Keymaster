@@ -6,21 +6,20 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/toeirei/keymaster/v2/buildvars"
 )
 
+// setBuild sets the build description for the duration of the test.
+func setBuild(t *testing.T, full, commit, date string) {
+	t.Helper()
+	oldF, oldC, oldD := buildvars.Full, buildvars.Commit, buildvars.Date
+	t.Cleanup(func() { buildvars.Full, buildvars.Commit, buildvars.Date = oldF, oldC, oldD })
+	buildvars.Full, buildvars.Commit, buildvars.Date = full, commit, date
+}
+
 func TestNewRootCmd_RegistersSubcommandsAndVersion(t *testing.T) {
-	// Preserve globals
-	oldV := version
-	oldC := gitCommit
-	oldD := buildDate
-	version = "v9.9.9"
-	gitCommit = "deadbeef"
-	buildDate = "2025-01-02T15:04:05Z"
-	defer func() {
-		version = oldV
-		gitCommit = oldC
-		buildDate = oldD
-	}()
+	setBuild(t, "v9.9.9", "deadbee", "2025-01-02T15:04:05Z")
 
 	cmd := NewRootCmd()
 	if cmd == nil {
