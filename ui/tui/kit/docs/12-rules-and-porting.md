@@ -102,9 +102,11 @@ bigger building blocks.
     selected has no key and a muted button. They can call `crud.Reload(c)`.
   - `Menu` takes the same actions but keeps them out of the action row and
     the help: `[ Actions… ]` (`m`) opens a numbered popup of those the
-    selection allows; a digit picks one. Their keys are not bound (pass
-    `key.Binding{}`), so they cannot shadow the table's keys. Use it for rarer
-    operations, so the bar keeps the everyday ones.
+    selection allows; a digit picks one. An entry keeps the number of its
+    place in `Menu` while others are off, so give actions that lists share
+    the same place (deploy, verify, change tags first). Their keys are not
+    bound (pass `key.Binding{}`), so they cannot shadow the table's keys. Use
+    it for rarer operations, so the bar keeps the everyday ones.
   - Deleting several records asks once with their number, then uses
     `DeleteMany`, or `Delete` per record with a progress bar; records that
     failed stay and are reported. Checks belong to visible records: search

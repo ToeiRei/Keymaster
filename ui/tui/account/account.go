@@ -71,12 +71,6 @@ func New(cl client.Client) *crud.List[record, client.AccountId] {
 		Menu(
 			crud.Many(i18n.Text("account.btn_deploy"), key.Binding{}, s.runOn(deploy.Deploy)),
 			crud.Many(i18n.Text("account.btn_verify"), key.Binding{}, s.runOn(deploy.Verify)),
-			crud.Many(i18n.Text("account.btn_rotate"), key.Binding{}, s.rotate),
-			crud.Many(i18n.Text("account.btn_activate"), key.Binding{}, s.setActive(true)),
-			crud.Many(i18n.Text("account.btn_deactivate"), key.Binding{}, s.setActive(false)),
-			crud.One(i18n.Text("account.btn_transfer"), key.Binding{}, s.confirmTransfer),
-			crud.One(i18n.Text("account.btn_access"), key.Binding{}, s.showAccess),
-			crud.One(i18n.Text("account.btn_probe"), key.Binding{}, s.probe),
 			tags.Change(cl, &s.meta, tags.Tagger[record, client.AccountId]{
 				Id:   func(r record) client.AccountId { return r.account.Id },
 				Tags: func(r record) []string { return r.account.Tags },
@@ -92,6 +86,12 @@ func New(cl client.Client) *crud.List[record, client.AccountId] {
 					return cl.SetAccountTags(ctx, id, tags)
 				},
 			}, changed),
+			crud.Many(i18n.Text("account.btn_rotate"), key.Binding{}, s.rotate),
+			crud.Many(i18n.Text("account.btn_activate"), key.Binding{}, s.setActive(true)),
+			crud.Many(i18n.Text("account.btn_deactivate"), key.Binding{}, s.setActive(false)),
+			crud.One(i18n.Text("account.btn_transfer"), key.Binding{}, s.confirmTransfer),
+			crud.One(i18n.Text("account.btn_access"), key.Binding{}, s.showAccess),
+			crud.One(i18n.Text("account.btn_probe"), key.Binding{}, s.probe),
 		).
 		ReloadAfterChange()
 }

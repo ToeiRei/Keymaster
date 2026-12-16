@@ -64,10 +64,14 @@ func TestMenuListsWhatTheSelectionAllows(t *testing.T) {
 	h.Press("down")
 	h.Press("space")
 	h.Press("m")
-	if s := screen(); strings.Contains(s, "Rename") || !strings.Contains(s, "1  Pack") {
-		t.Fatalf("one-record actions are off while several are checked:\n%s", s)
+	if s := screen(); strings.Contains(s, "Rename") || !strings.Contains(s, "2  Pack") {
+		t.Fatalf("one-record actions are off while several are checked, the others keep their number:\n%s", s)
 	}
-	h.Press("1")
+	h.Press("1") // rename's digit, off
+	if len(ran) != 0 {
+		t.Fatalf("an action that is off ran: %v", ran)
+	}
+	h.Press("2")
 	if !slices.Equal(ran, []string{"pack item1", "pack item2"}) {
 		t.Fatalf("pack should run on the checked records: %v", ran)
 	}

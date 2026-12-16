@@ -131,12 +131,24 @@ func (l *List[R, ID]) buildOps() []Action[R] {
 	return ops
 }
 
+// menuItem is a menu action and its number, its place among all menu actions.
+type menuItem[R any] struct {
+	n int
+	a Action[R]
+}
+
 // openMenu lists the menu actions the selection allows; picking one runs it.
+// An action keeps its number while others are off, so its digit stays the same.
 func (l *List[R, ID]) openMenu(c *kit.Ctx) tea.Cmd {
-	var items []Action[R]
+	var items []menuItem[R]
+	n := 0
 	for _, a := range l.ops {
-		if a.menu && a.label != nil && l.enabled(a) {
-			items = append(items, a)
+		if !a.menu || a.label == nil {
+			continue
+		}
+		n++
+		if l.enabled(a) {
+			items = append(items, menuItem[R]{n, a})
 		}
 	}
 	if len(items) == 0 {
@@ -146,21 +158,20 @@ func (l *List[R, ID]) openMenu(c *kit.Ctx) tea.Cmd {
 	// the first nine are numbered; their digit picks them
 	idx := make([]int, len(items))
 	var digits []key.Binding
-	for i := range items {
+	for i, it := range items {
 		idx[i] = i
-		if i < 9 {
-			d := strconv.Itoa(i + 1)
-			digits = append(digits, key.NewBinding(key.WithKeys(d)))
+		if it.n <= 9 {
+			digits = append(digits, key.NewBinding(key.WithKeys(strconv.Itoa(it.n))))
 		}
 	}
 	label := func(i int) string {
-		if i < 9 {
-			return strconv.Itoa(i+1) + "  " + items[i].label.String()
+		if it := items[i]; it.n <= 9 {
+			return strconv.Itoa(it.n) + "  " + it.a.label.String()
 		}
-		return "   " + items[i].label.String()
+		return "   " + items[i].a.label.String()
 	}
 	choose.New(i18n.Text("crud.menu_title"), idx, label).
 		Shortcuts(digits...).
-		Open(c, func(i int) tea.Cmd { return l.run(items[i])(c) })
+		Open(c, func(i int) tea.Cmd { return l.run(items[i].a)(c) })
 	return nil
 }
