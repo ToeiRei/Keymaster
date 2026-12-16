@@ -133,9 +133,10 @@ func TestSave_PersistsViperState(t *testing.T) {
 
 // TestWriteConfigFile_SystemPath tests writing to system-wide config location
 func TestWriteConfigFile_SystemPath(t *testing.T) {
-	// Skip in CI and if not running as admin/root (system paths may not be writable)
-	if os.Getenv("CI") != "" || !isAdmin() {
-		t.Skip("skipping system path test (requires elevated privileges, not safe in CI)")
+	// Only Windows can point the system path at a temp dir; elsewhere it would
+	// overwrite the real /etc/keymaster/keymaster.yaml.
+	if cfg.RuntimeOS != "windows" || os.Getenv("CI") != "" || !isAdmin() {
+		t.Skip("skipping system path test (Windows only, requires elevated privileges, not safe in CI)")
 	}
 
 	// Use temp dir to simulate system path
