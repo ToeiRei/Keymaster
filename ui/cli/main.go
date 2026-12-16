@@ -19,11 +19,10 @@ import (
 	"strings"
 	"syscall"
 
-	"runtime/debug"
-
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/toeirei/keymaster/v2/buildvars"
 	kmclient "github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -32,9 +31,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
-var version = "dev"   // this will be set by the linker
-var gitCommit = "dev" // set at build time with the short commit SHA
-var buildDate = ""    // set at build time (RFC3339)
 var cfgFile string
 
 var verbose int
@@ -289,15 +285,7 @@ Running without a subcommand will launch the interactive TUI.`,
 		}
 		c.Root().SilenceUsage = true
 		if showVersionFlag {
-			v, commit, date := resolveBuildVersion(nil)
-			compositeVersion := v
-			if commit != "" && commit != "dev" {
-				compositeVersion = compositeVersion + " (" + commit + ")"
-			}
-			if date != "" {
-				compositeVersion = compositeVersion + " built: " + date
-			}
-			fmt.Println(compositeVersion)
+			fmt.Println(versionLine())
 			os.Exit(0)
 		}
 		session := sessionFromContext(c.Context())
@@ -317,15 +305,7 @@ Running without a subcommand will launch the interactive TUI.`,
 		return nil
 	}
 
-	v, c, d := resolveBuildVersion(nil)
-	compositeVersion := v
-	if c != "" && c != "dev" {
-		compositeVersion = compositeVersion + " (" + c + ")"
-	}
-	if d != "" {
-		compositeVersion = compositeVersion + " built: " + d
-	}
-	cmd.Version = compositeVersion
+	cmd.Version = versionLine()
 
 	// Register debug command
 	cmd.AddCommand(debugCmd)
@@ -380,11 +360,12 @@ Running without a subcommand will launch the interactive TUI.`,
 		Use:   "version",
 		Short: "Print version",
 		Run: func(cmd *cobra.Command, args []string) {
-			resolvedVersion, resolvedCommit, resolvedDate := resolveBuildVersion(nil)
-			fmt.Printf("version: %s\n", resolvedVersion)
-			fmt.Printf("commit: %s\n", resolvedCommit)
-			if resolvedDate != "" {
-				fmt.Printf("built: %s\n", resolvedDate)
+			fmt.Printf("version: %s\n", buildvars.Full)
+			if buildvars.Commit != "" {
+				fmt.Printf("commit: %s\n", buildvars.Commit)
+			}
+			if buildvars.Date != "" {
+				fmt.Printf("built: %s\n", buildvars.Date)
 			}
 		},
 	}
@@ -420,59 +401,14 @@ func runTUI(ctx context.Context, session *loggingSession, run func() error) erro
 	return nil
 }
 
-// resolveBuildVersion computes the best-available version, commit and build
-// date for the running binary. If `info` is nil, it reads build info from
-// the runtime. This helper is separated to make unit testing straightforward.
-func resolveBuildVersion(info *debug.BuildInfo) (versionOut, commitOut, dateOut string) {
-	resolvedVersion := version
-	resolvedCommit := gitCommit
-	resolvedDate := buildDate
-
-	var ok bool
-	if info == nil {
-		if infoLocal, found := debug.ReadBuildInfo(); found {
-			info = infoLocal
-			ok = true
-		}
-	} else {
-		ok = true
+// versionLine is the version on one line, with the commit and date when known.
+func versionLine() string {
+	line := buildvars.Full
+	if buildvars.Commit != "" {
+		line += " (" + buildvars.Commit + ")"
 	}
-
-	// Values injected via ldflags win; build info only fills in defaults.
-	if ok && info != nil {
-		if resolvedVersion == "dev" && info.Main.Version != "" && info.Main.Version != "(devel)" {
-			resolvedVersion = info.Main.Version
-		}
-		// If Main doesn't contain the version (some build paths), try to
-		// find our module in the dependencies and use that version.
-		if (resolvedVersion == "dev" || resolvedVersion == "(devel)") && info.Deps != nil {
-			for _, dep := range info.Deps {
-				if dep.Path == "github.com/toeirei/keymaster/v2" && dep.Version != "" {
-					resolvedVersion = dep.Version
-					break
-				}
-			}
-		}
-
-		for _, s := range info.Settings {
-			switch s.Key {
-			case "vcs.revision":
-				if resolvedCommit == "dev" && s.Value != "" {
-					resolvedCommit = s.Value
-				}
-			case "vcs.time":
-				if resolvedDate == "" && s.Value != "" {
-					resolvedDate = s.Value
-				}
-			}
-		}
+	if buildvars.Date != "" {
+		line += " built: " + buildvars.Date
 	}
-
-	// As a last resort, if no version was discovered, but a gitCommit was
-	// provided via ldflags, show that to aid support.
-	if resolvedVersion == "dev" && gitCommit != "dev" && gitCommit != "" {
-		resolvedVersion = gitCommit
-	}
-
-	return resolvedVersion, resolvedCommit, resolvedDate
+	return line
 }

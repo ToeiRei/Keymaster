@@ -5,32 +5,10 @@ package cli
 
 import (
 	"os"
-	"runtime/debug"
 	"testing"
 
 	"github.com/spf13/cobra"
 )
-
-func TestResolveBuildVersion_WithBuildInfo(t *testing.T) {
-	info := &debug.BuildInfo{
-		Main: debug.Module{Path: "github.com/toeirei/keymaster/v2", Version: "v1.2.3"},
-		Settings: []debug.BuildSetting{
-			{Key: "vcs.revision", Value: "deadbeef"},
-			{Key: "vcs.time", Value: "2025-01-01T00:00:00Z"},
-		},
-	}
-
-	v, c, d := resolveBuildVersion(info)
-	if v != "v1.2.3" {
-		t.Fatalf("expected version v1.2.3, got %s", v)
-	}
-	if c != "deadbeef" {
-		t.Fatalf("expected commit deadbeef, got %s", c)
-	}
-	if d != "2025-01-01T00:00:00Z" {
-		t.Fatalf("expected date set, got %s", d)
-	}
-}
 
 func TestApplyDefaultFlags_AddsFlags(t *testing.T) {
 	cmd := &cobra.Command{}

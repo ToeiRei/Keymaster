@@ -366,105 +366,42 @@ func TestApplyDefaultFlags_DoesNotDuplicate(t *testing.T) {
 	}
 }
 
-// TestResolveBuildVersion_ExplicitValues verifies version resolution with explicit values
-func TestResolveBuildVersion_ExplicitValues(t *testing.T) {
-	// Test with explicit version set
-	oldV := version
-	oldC := gitCommit
-	oldD := buildDate
-	version = "v1.2.3"
-	gitCommit = "abc123"
-	buildDate = "2026-01-01T00:00:00Z"
-	defer func() {
-		version = oldV
-		gitCommit = oldC
-		buildDate = oldD
-	}()
-
-	v, c, d := resolveBuildVersion(nil)
-	if v != "v1.2.3" {
-		t.Fatalf("expected version v1.2.3, got %s", v)
-	}
-	if c != "abc123" {
-		t.Fatalf("expected commit abc123, got %s", c)
-	}
-	if d != "2026-01-01T00:00:00Z" {
-		t.Fatalf("expected buildDate 2026-01-01T00:00:00Z, got %s", d)
-	}
-}
-
-// TestResolveBuildVersion_DevFallback verifies fallback to "dev" values
-func TestResolveBuildVersion_DevFallback(t *testing.T) {
-	oldV := version
-	oldC := gitCommit
-	oldD := buildDate
-	version = "dev"
-	gitCommit = "dev"
-	buildDate = ""
-	defer func() {
-		version = oldV
-		gitCommit = oldC
-		buildDate = oldD
-	}()
-
-	v, c, d := resolveBuildVersion(nil)
-	if v != "dev" {
-		t.Fatalf("expected version dev, got %s", v)
-	}
-	if c != "dev" {
-		t.Fatalf("expected commit dev, got %s", c)
-	}
-	if d != "" {
-		t.Fatalf("expected empty buildDate, got %s", d)
-	}
-}
-
 // TestVersionCmd_Output verifies version command produces output
 func TestVersionCmd_Output(t *testing.T) {
-	oldV := version
-	oldC := gitCommit
-	oldD := buildDate
-	version = "v2.0.0"
-	gitCommit = "deadbeef"
-	buildDate = "2026-02-01T12:00:00Z"
-	defer func() {
-		version = oldV
-		gitCommit = oldC
-		buildDate = oldD
-	}()
+	setBuild(t, "v2.0.0", "deadbee", "2026-02-01T12:00:00Z")
+	output := runVersionCmd(t)
+	for _, want := range []string{"version: v2.0.0", "commit: deadbee", "built: 2026-02-01"} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("expected version output to contain %q, got: %s", want, output)
+		}
+	}
+}
 
-	cmd := NewRootCmd()
-	versionCmd := findSubcommand(cmd, "version")
+// TestVersionCmd_UnknownCommit verifies that an unknown commit and date are left out
+func TestVersionCmd_UnknownCommit(t *testing.T) {
+	setBuild(t, "v2.1.0", "", "")
+	if output := runVersionCmd(t); output != "version: v2.1.0\n" {
+		t.Fatalf("expected only the version line, got: %q", output)
+	}
+}
+
+// runVersionCmd runs the version command and returns what it printed
+func runVersionCmd(t *testing.T) string {
+	t.Helper()
+	versionCmd := findSubcommand(NewRootCmd(), "version")
 	if versionCmd == nil {
 		t.Fatalf("version command not found")
-		return
 	}
-
-	// Capture output
 	oldStdout := os.Stdout
 	r, w, _ := os.Pipe()
 	os.Stdout = w
-
-	// Execute version command
 	versionCmd.Run(versionCmd, []string{})
-
 	_ = w.Close()
 	os.Stdout = oldStdout
 
 	var buf bytes.Buffer
 	_, _ = buf.ReadFrom(r)
-	output := buf.String()
-
-	// Verify output contains version info
-	if !strings.Contains(output, "v2.0.0") {
-		t.Fatalf("expected version output to contain v2.0.0, got: %s", output)
-	}
-	if !strings.Contains(output, "deadbeef") {
-		t.Fatalf("expected version output to contain commit deadbeef, got: %s", output)
-	}
-	if !strings.Contains(output, "2026-02-01") {
-		t.Fatalf("expected version output to contain build date, got: %s", output)
-	}
+	return buf.String()
 }
 
 // Helper function to find a subcommand by name
