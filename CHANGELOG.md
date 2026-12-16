@@ -106,10 +106,11 @@ attention.
   and SSH servers, and recent activity below. It fits terminals down to 80x24
   by leaving out the least important parts.
 - **Action menu** for accounts and keys: `m` opens a numbered list of what
-  fits the selection, and a digit picks an entry. Check several accounts to
-  deploy, verify, activate, deactivate or rotate them together. Transfer moved
-  here from `t`. From keys, you can deploy to or verify the accounts they
-  reach.
+  fits the selection, and a digit picks an entry. Each entry keeps its
+  number, and both lists share 1 to 3 (deploy, verify, change tags), so
+  `m` `3` always changes tags. Check several accounts to deploy, verify,
+  activate, deactivate or rotate them together. Transfer moved here from `t`.
+  From keys, you can deploy to or verify the accounts they reach.
 - **Show public keys** from the key list's action menu: the authorized_keys
   lines of the checked keys, wrapped and scrollable, ready to copy. The edit
   form shows the key too.
