@@ -85,6 +85,10 @@ looks for the user configuration, then the system configuration, then
 `keymaster.yaml` in the working directory. For backward compatibility, an
 existing `.keymaster.yaml` in the working directory is also merged.
 
+Settings you change in the TUI are saved to the configuration file Keymaster
+loaded, or to the user configuration when it found none. **Settings** shows
+which file that is, and where the log goes.
+
 The configuration can contain database credentials; protect it accordingly.
 
 ### Profiles
@@ -131,8 +135,14 @@ the new form the next time it writes the configuration, e.g. when you change
 the language. A configuration with both `database` and `profiles` is refused;
 move the `database` section into a profile.
 
-To drop a profile, delete its database (for SQLite, the file) and remove its
-entry from `profiles`. To start a test profile with real data, migrate a copy
+In the TUI, **Settings → Manage profiles…** lists the profiles and lets you
+add, duplicate, change, rename and delete them, and make one the default
+(`*`). Changes are saved at once and apply at the next start; the profile
+Keymaster runs on cannot be deleted.
+
+To drop a profile, delete it in the TUI or remove its entry from `profiles`,
+and delete its database (for SQLite, the file) yourself: Keymaster never
+deletes a database. To start a test profile with real data, migrate a copy
 of your database into it (see
 [database migration](#backups-restore-and-database-migration)).
 
