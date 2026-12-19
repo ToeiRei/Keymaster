@@ -103,13 +103,7 @@ func profileStore() *tui.ProfileStore {
 		Put: func(old string, p tui.Profile) error {
 			configMu.Lock()
 			defer configMu.Unlock()
-			if err := save(appConfig.PutProfile(old, p.Name, config.ConfigProfile{config.ConfigDatabase{p.Type, p.DSN}})); err != nil {
-				return err
-			}
-			if old != "" && old == activeProfile {
-				activeProfile = p.Name
-			}
-			return nil
+			return save(appConfig.PutProfile(old, p.Name, config.ConfigProfile{config.ConfigDatabase{p.Type, p.DSN}}, activeProfile))
 		},
 		Delete: func(name string) error {
 			configMu.Lock()

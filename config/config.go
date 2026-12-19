@@ -76,13 +76,17 @@ func ValidateProfile(name string, p ConfigProfile) error {
 }
 
 // PutProfile adds the profile name, or replaces the profile old ("" adds),
-// renaming it if name differs; the default follows a rename.
-func (c Config) PutProfile(old, name string, p ConfigProfile) (Config, error) {
+// renaming it if name differs; the default follows a rename. The running
+// profile cannot be renamed.
+func (c Config) PutProfile(old, name string, p ConfigProfile, running string) (Config, error) {
 	if err := ValidateProfile(name, p); err != nil {
 		return c, err
 	}
 	if _, ok := c.Profiles[old]; old != "" && !ok {
 		return c, fmt.Errorf("unknown profile %q", old)
+	}
+	if old != "" && old == running && name != old {
+		return c, fmt.Errorf("profile %q is in use", old)
 	}
 	if _, ok := c.Profiles[name]; ok && name != old {
 		return c, fmt.Errorf("a profile %q exists already", name)

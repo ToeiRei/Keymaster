@@ -206,7 +206,10 @@ func TestProfileStoreSavesToTheConfig(t *testing.T) {
 	if err := s.Put("", tui.Profile{Name: "c", Type: "mysql", DSN: "u@/c"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Put("a", tui.Profile{Name: "main", Type: "sqlite", DSN: filepath.Join(dir, "a.db")}); err != nil {
+	if err := s.Put("a", tui.Profile{Name: "main", Type: "sqlite", DSN: filepath.Join(dir, "a.db")}); err == nil || !strings.Contains(err.Error(), "in use") {
+		t.Fatalf("rename running: %v", err)
+	}
+	if err := s.Put("a", tui.Profile{Name: "a", Type: "sqlite", DSN: filepath.Join(dir, "main.db")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Delete("b"); err != nil {
@@ -219,7 +222,7 @@ func TestProfileStoreSavesToTheConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ps) != 2 || ps[0].Name != "c" || ps[1].Name != "main" || !ps[1].Running || ps[0].Default || ps[1].Default {
+	if len(ps) != 2 || ps[0].Name != "a" || ps[1].Name != "c" || !ps[0].Running || ps[0].Default || ps[1].Default {
 		t.Fatalf("profiles: %+v", ps)
 	}
 	data, err := os.ReadFile(path)
@@ -227,12 +230,12 @@ func TestProfileStoreSavesToTheConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved := string(data)
-	for _, gone := range []string{"b.db", "default_profile", "\n    a:"} {
+	for _, gone := range []string{"b.db", "default_profile", "a.db"} {
 		if strings.Contains(saved, gone) {
 			t.Fatalf("config still has %q:\n%s", gone, saved)
 		}
 	}
-	if !strings.Contains(saved, "main:") || !strings.Contains(saved, "u@/c") {
+	if !strings.Contains(saved, "main.db") || !strings.Contains(saved, "u@/c") {
 		t.Fatalf("config:\n%s", saved)
 	}
 }
