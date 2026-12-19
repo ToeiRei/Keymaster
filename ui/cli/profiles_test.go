@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
 func TestProfileLogPath(t *testing.T) {
@@ -190,5 +191,48 @@ func TestDebugShowsProfileTypesOnly(t *testing.T) {
 	}
 	if got := debugSettings(input, ""); !reflect.DeepEqual(got, want) {
 		t.Errorf("debug settings = %#v; want %#v", got, want)
+	}
+}
+
+func TestProfileStoreSavesToTheConfig(t *testing.T) {
+	path, dir := profilesConfig(t, "default_profile: b\n")
+	if err := runProfiles(t, "--config", path, "--profile", "a", "debug"); err != nil {
+		t.Fatal(err)
+	}
+	s := profileStore()
+	if err := s.Delete("a"); err == nil || !strings.Contains(err.Error(), "in use") {
+		t.Fatalf("delete running: %v", err)
+	}
+	if err := s.Put("", tui.Profile{Name: "c", Type: "mysql", DSN: "u@/c"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put("a", tui.Profile{Name: "main", Type: "sqlite", DSN: filepath.Join(dir, "a.db")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete("b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put("", tui.Profile{Name: "Bad", Type: "sqlite", DSN: "x"}); err == nil {
+		t.Fatal("invalid name saved")
+	}
+	ps, err := s.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 2 || ps[0].Name != "c" || ps[1].Name != "main" || !ps[1].Running || ps[0].Default || ps[1].Default {
+		t.Fatalf("profiles: %+v", ps)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := string(data)
+	for _, gone := range []string{"b.db", "default_profile", "\n    a:"} {
+		if strings.Contains(saved, gone) {
+			t.Fatalf("config still has %q:\n%s", gone, saved)
+		}
+	}
+	if !strings.Contains(saved, "main:") || !strings.Contains(saved, "u@/c") {
+		t.Fatalf("config:\n%s", saved)
 	}
 }

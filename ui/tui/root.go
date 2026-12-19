@@ -17,6 +17,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
+	"github.com/toeirei/keymaster/v2/ui/tui/profiles"
 	"github.com/toeirei/keymaster/v2/ui/tui/settings"
 )
 
@@ -36,7 +37,18 @@ type Options struct {
 	SavePrefs func(Prefs) error
 	// Migrate copies the database into another; nil hides migration.
 	Migrate database.Migrate
+	// Profiles manages the database profiles in the settings; nil hides them.
+	Profiles *ProfileStore
+	// ConfigFile and LogFile are shown in the settings; "" hides the config
+	// file and means no log file.
+	ConfigFile, LogFile string
 }
+
+// ProfileStore reads and saves the database profiles.
+type ProfileStore = profiles.Store
+
+// Profile is a database profile.
+type Profile = profiles.Profile
 
 type Root struct {
 	opts   Options

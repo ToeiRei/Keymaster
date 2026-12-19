@@ -181,7 +181,8 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 	case "database":
 		return ct.show(c, database.New(ct.opts.Client, ct.opts.Migrate))
 	case "settings":
-		return ct.show(c, settings.New(c.App().Theme(), ct.activity(), ct.savePrefs))
+		return ct.show(c, settings.New(c.App().Theme(), ct.activity(), ct.savePrefs,
+			settings.Env{ct.opts.Profiles, ct.opts.ConfigFile, ct.opts.LogFile}))
 	case "help":
 		help.Open(c, help.Env{ct.opts.Version, ct.opts.Database, issuereport.OpenBrowser})
 		return nil

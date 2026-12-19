@@ -246,6 +246,8 @@ Running without a subcommand will launch the interactive TUI.`,
 			}()
 			test, _ := cmd.Flags().GetBool("test")
 			savePrefs := func(p tui.Prefs) error {
+				configMu.Lock()
+				defer configMu.Unlock()
 				keys := []string{"language", "theme", "dashboard_audit_filter"}
 				prev := make([]string, len(keys))
 				for i, k := range keys {
@@ -263,11 +265,13 @@ Running without a subcommand will launch the interactive TUI.`,
 				return nil
 			}
 			prefs := tui.Prefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter)}
+			configFile, _ := config.SavePath()
 			migrate := func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
 				return migrateTo(ctx, client, dbType, dsn, opts)
 			}
 			err = runTUI(cmd.Context(), sessionFromContext(cmd.Context()), func() error {
-				return tui.Run(cmd.Context(), tui.Options{client, test, cmd.Version, appConfig.Database.Type, activeProfile, prefs, savePrefs, migrate})
+				return tui.Run(cmd.Context(), tui.Options{client, test, cmd.Version, appConfig.Database.Type, activeProfile, prefs, savePrefs, migrate,
+					profileStore(), configFile, profileLogPath(logPath(appConfig.Logging), activeProfile)})
 			})
 			closed = true
 			if closeErr := closeClient(cmd, client); closeErr != nil {

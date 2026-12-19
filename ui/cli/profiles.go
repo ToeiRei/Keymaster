@@ -8,11 +8,13 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
@@ -67,6 +69,59 @@ var pickProfile = func(cmd *cobra.Command) error {
 		useProfile(name)
 	}
 	return nil
+}
+
+// configMu serializes the TUI's changes to the configuration: viper is not
+// safe for concurrent use, and the profile list saves from a goroutine.
+var configMu sync.Mutex
+
+// profileStore lets the TUI manage the profiles; each change is saved at
+// once and applies at the next start.
+func profileStore() *tui.ProfileStore {
+	save := func(c config.Config, err error) error {
+		if err != nil {
+			return err
+		}
+		if err := config.SaveProfiles(c); err != nil {
+			return err
+		}
+		appConfig.Profiles, appConfig.DefaultProfile = c.Profiles, c.DefaultProfile
+		return nil
+	}
+	return &tui.ProfileStore{
+		Types: config.DatabaseTypes,
+		List: func() ([]tui.Profile, error) {
+			configMu.Lock()
+			defer configMu.Unlock()
+			var ps []tui.Profile
+			for _, name := range appConfig.ProfileNames() {
+				db := appConfig.Profiles[name].Database
+				ps = append(ps, tui.Profile{name, db.Type, db.Dsn, name == appConfig.DefaultProfile, name == activeProfile})
+			}
+			return ps, nil
+		},
+		Put: func(old string, p tui.Profile) error {
+			configMu.Lock()
+			defer configMu.Unlock()
+			if err := save(appConfig.PutProfile(old, p.Name, config.ConfigProfile{config.ConfigDatabase{p.Type, p.DSN}})); err != nil {
+				return err
+			}
+			if old != "" && old == activeProfile {
+				activeProfile = p.Name
+			}
+			return nil
+		},
+		Delete: func(name string) error {
+			configMu.Lock()
+			defer configMu.Unlock()
+			return save(appConfig.DeleteProfile(name, activeProfile))
+		},
+		SetDefault: func(name string) error {
+			configMu.Lock()
+			defer configMu.Unlock()
+			return save(appConfig.SetDefaultProfile(name))
+		},
+	}
 }
 
 // useProfile makes name the active profile.
