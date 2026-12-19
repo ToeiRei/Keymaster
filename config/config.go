@@ -4,11 +4,14 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -22,11 +25,15 @@ const RuntimeOS = runtime.GOOS
 
 // Config holds the application's configuration, loaded from file/env/flags.
 type Config struct {
-	Database             ConfigDatabase `mapstructure:"database"`
-	Logging              ConfigLogging  `mapstructure:"logging"`
-	Language             string         `mapstructure:"language"`
-	Theme                string         `mapstructure:"theme" yaml:"theme,omitempty"`
-	DashboardAuditFilter string         `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
+	// Database comes from the database flags and environment, which override
+	// the profiles, else from the selected profile; it is never saved.
+	Database             ConfigDatabase           `mapstructure:"database" yaml:"database,omitempty"`
+	DefaultProfile       string                   `mapstructure:"default_profile" yaml:"default_profile,omitempty"`
+	Profiles             map[string]ConfigProfile `mapstructure:"profiles" yaml:"profiles,omitempty"`
+	Logging              ConfigLogging            `mapstructure:"logging"`
+	Language             string                   `mapstructure:"language"`
+	Theme                string                   `mapstructure:"theme" yaml:"theme,omitempty"`
+	DashboardAuditFilter string                   `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 }
 
 // ConfigLogging is the logging section of the configuration.
@@ -43,6 +50,64 @@ type ConfigLogging struct {
 type ConfigDatabase struct {
 	Type string `mapstructure:"type"`
 	Dsn  string `mapstructure:"dsn"`
+}
+
+// ConfigProfile is a named database, selected with --profile.
+type ConfigProfile struct {
+	Database ConfigDatabase `mapstructure:"database"`
+}
+
+// LegacyProfile is the profile a config without profiles gets from its
+// top-level database section, or from the defaults.
+const LegacyProfile = "default"
+
+var profileName = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+
+// ValidProfileName reports whether name can name a profile: lowercase
+// letters, digits, '-' and '_', at most 64 characters.
+func ValidProfileName(name string) bool { return profileName.MatchString(name) }
+
+// ProfileNames are the configured profile names, sorted.
+func (c Config) ProfileNames() []string {
+	names := make([]string, 0, len(c.Profiles))
+	for name := range c.Profiles {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// ResolveProfile picks the profile to use: requested, else DefaultProfile,
+// else the only one. ambiguous reports several profiles and nothing to pick
+// one by; the caller asks the user or fails.
+func (c Config) ResolveProfile(requested string) (name string, ambiguous bool, err error) {
+	names := c.ProfileNames()
+	for _, n := range names {
+		if !ValidProfileName(n) {
+			return "", false, fmt.Errorf("invalid profile name %q: use lowercase letters, digits, '-' and '_'", n)
+		}
+	}
+	if requested == "" {
+		requested = c.DefaultProfile
+	}
+	switch {
+	case requested != "":
+		name = requested
+	case len(names) == 0:
+		return "", false, errors.New("no database profiles configured")
+	case len(names) == 1:
+		name = names[0]
+	default:
+		return "", true, nil
+	}
+	p, ok := c.Profiles[name]
+	if !ok {
+		return "", false, fmt.Errorf("unknown profile %q (profiles: %s)", name, strings.Join(names, ", "))
+	}
+	if p.Database.Type == "" || p.Database.Dsn == "" {
+		return "", false, fmt.Errorf("profile %q needs a database type and dsn", name)
+	}
+	return name, false, nil
 }
 
 // GetConfigPath returns the full path for the configuration file.
@@ -171,6 +236,10 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 		}
 	}
 
+	if err := adoptLegacyDatabase(viper.GetViper()); err != nil {
+		return c, err
+	}
+
 	// 7. Read from environment variables
 	viper.AutomaticEnv()
 	viper.AllowEmptyEnv(true)
@@ -193,6 +262,24 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 
 	// Return the readErr (which will be nil or ConfigFileNotFoundError)
 	return c, readErr
+}
+
+// adoptLegacyDatabase turns the top-level database of a config without
+// profiles (the file's, else the defaults) into profile "default". It runs
+// before environment and flags are bound, so their overrides stay out of it.
+func adoptLegacyDatabase(v *viper.Viper) error {
+	if v.InConfig("profiles") {
+		if v.InConfig("database") {
+			return errors.New("the config has both database and profiles: move database into a profile")
+		}
+		return nil
+	}
+	db := map[string]any{"type": v.GetString("database.type"), "dsn": v.GetString("database.dsn")}
+	if db["type"] == "" && db["dsn"] == "" {
+		return nil
+	}
+	v.Set("profiles", map[string]any{LegacyProfile: map[string]any{"database": db}})
+	return nil
 }
 
 // mergeLegacyConfig checks for a `.keymaster.yaml` file in the current directory
@@ -240,12 +327,14 @@ func WriteConfigFile[T any](c *T, system bool) error {
 
 // Save persists the current Viper configuration to the user's config file.
 // It unmarshals the current state into the Config struct to ensure the
-// file structure (e.g., nested database keys) is preserved.
+// file structure (e.g., nested database keys) is preserved. Databases are
+// saved as profiles only, never the overrides in Config.Database.
 func Save() error {
 	var currentConfig Config
 	if err := viper.Unmarshal(&currentConfig); err != nil {
 		return fmt.Errorf("failed to unmarshal current config for saving: %w", err)
 	}
+	currentConfig.Database = ConfigDatabase{}
 
 	// Write the structured config to the user-specific file.
 	return WriteConfigFile(&currentConfig, false)

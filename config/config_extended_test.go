@@ -99,8 +99,8 @@ func TestSave_PersistsViperState(t *testing.T) {
 	defer resetViper()
 
 	// Set up viper with specific values
-	viper.Set("database.type", "mysql")
-	viper.Set("database.dsn", "mysql://testuser@localhost/testdb")
+	viper.Set("profiles.test.database.type", "mysql")
+	viper.Set("profiles.test.database.dsn", "mysql://testuser@localhost/testdb")
 	viper.Set("language", "de")
 
 	// Call Save()
