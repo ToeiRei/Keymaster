@@ -5,8 +5,10 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -24,6 +26,9 @@ var activeProfile string
 
 // profileAmbiguous reports several profiles and none selected.
 var profileAmbiguous bool
+
+// profileProblem is why no profile could be selected, for debug to show.
+var profileProblem error
 
 // selectProfile puts the selected profile's database into appConfig. With
 // several profiles and none selected it sets profileAmbiguous instead.
@@ -95,6 +100,43 @@ func needsDatabase(c *cobra.Command) bool {
 		}
 	}
 	return true
+}
+
+// profilesCmd lists the profiles of the config.
+var profilesCmd = &cobra.Command{
+	Use:   "profiles",
+	Short: "List the database profiles of the config",
+	Long: `Each profile in the config names a database. Commands use the one given
+with --profile or KEYMASTER_PROFILE, else default_profile, else the only one;
+the TUI asks when several are left. The list shows no DSNs.`,
+	Args:        cobra.NoArgs,
+	Annotations: map[string]string{annotationNoDatabase: "true"},
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return listProfiles(cmd.OutOrStdout())
+	},
+}
+
+// listProfiles prints the profiles with their database type and which one
+// is the default and which one the command line selects.
+func listProfiles(out io.Writer) error {
+	names := appConfig.ProfileNames()
+	if len(names) == 0 {
+		_, _ = fmt.Fprintln(out, "No profiles found.")
+		return nil
+	}
+	mark := func(b bool) string {
+		if b {
+			return "yes"
+		}
+		return ""
+	}
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "NAME\tTYPE\tDEFAULT\tSELECTED")
+	for _, name := range names {
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", name, appConfig.Profiles[name].Database.Type,
+			mark(name == appConfig.DefaultProfile), mark(name == activeProfile))
+	}
+	return w.Flush()
 }
 
 // errProfileAmbiguous is the error for several profiles and none selected.

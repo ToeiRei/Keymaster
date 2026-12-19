@@ -300,8 +300,9 @@ Running without a subcommand will launch the interactive TUI.`,
 			return err
 		}
 		// commands without a database run whatever the profiles say
-		if err := selectProfile(c); err != nil && needsDatabase(c) {
-			return err
+		profileProblem = selectProfile(c)
+		if profileProblem != nil && needsDatabase(c) {
+			return profileProblem
 		}
 		if profileAmbiguous && c == c.Root() {
 			// the TUI asks, before logging starts, so the log goes to the
@@ -330,7 +331,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	cmd.Version = versionLine()
 
 	// Register debug command
-	cmd.AddCommand(debugCmd)
+	cmd.AddCommand(debugCmd, profilesCmd)
 
 	// Register the key tooling commands
 	cmd.AddCommand(showKeysCmd, importCmd, exportSSHConfigCmd)

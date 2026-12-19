@@ -52,6 +52,13 @@ func profilesConfig(t *testing.T, extra string) (string, string) {
 // runProfiles runs the CLI with a fresh root and reset package commands.
 func runProfiles(t *testing.T, args ...string) error {
 	t.Helper()
+	_, err := runProfilesOutput(t, args...)
+	return err
+}
+
+// runProfilesOutput is runProfiles with the command's output.
+func runProfilesOutput(t *testing.T, args ...string) (string, error) {
+	t.Helper()
 	viper.Reset()
 	cfgFile = ""
 	root := NewRootCmd()
@@ -61,7 +68,23 @@ func runProfiles(t *testing.T, args ...string) error {
 	root.SetOut(&out)
 	root.SetErr(&out)
 	root.SetArgs(args)
-	return root.Execute()
+	err := root.Execute()
+	return out.String(), err
+}
+
+func TestProfilesCommandLists(t *testing.T) {
+	path, _ := profilesConfig(t, "default_profile: a\n")
+	out, err := runProfilesOutput(t, "--config", path, "--profile", "b", "profiles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "NAME  TYPE    DEFAULT  SELECTED\na     sqlite  yes      \nb     sqlite           yes\n"
+	if out != want {
+		t.Fatalf("output:\n%q\nwant:\n%q", out, want)
+	}
+	if strings.Contains(out, ".db") {
+		t.Fatal("profiles shows a DSN")
+	}
 }
 
 func TestSubcommandWithSeveralProfilesNeedsOne(t *testing.T) {

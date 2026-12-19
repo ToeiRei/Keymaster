@@ -102,6 +102,16 @@ var debugCmd = &cobra.Command{
 		if configProblem != nil {
 			log.Errorf("Config problem (running on defaults): %v", configProblem)
 		}
+		switch {
+		case profileProblem != nil:
+			log.Errorf("Profile problem: %v", profileProblem)
+		case activeProfile != "":
+			log.Infof("Profile: %s (%s)", activeProfile, appConfig.Database.Type)
+		case profileAmbiguous:
+			log.Infof("Profile: none selected (profiles: %s)", strings.Join(appConfig.ProfileNames(), ", "))
+		default:
+			log.Infof("Profile: none, database from flags or environment (%s)", appConfig.Database.Type)
+		}
 
 		// Viper settings
 		settings := debugSettings(viper.AllSettings(), "")
