@@ -58,7 +58,7 @@ func TestStartupFileLevelAndRedaction(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			data, err := os.ReadFile(path)
+			data, err := os.ReadFile(profileLogPath(path, config.LegacyProfile))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -258,7 +258,7 @@ func TestInvalidLoggingSettingsFallBackToDefaults(t *testing.T) {
 			t.Errorf("stderr misses %q: %s", want, stderr)
 		}
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(profileLogPath(path, config.LegacyProfile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,11 @@ func TestUnopenableLogFileKeepsCommandRunning(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "keymaster.yaml")
 	// A directory cannot be opened as the log file.
-	content := fmt.Sprintf("logging:\n  path: %q\n", dir)
+	path := filepath.Join(dir, "logs")
+	if err := os.Mkdir(profileLogPath(path, config.LegacyProfile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	content := fmt.Sprintf("logging:\n  path: %q\n", path)
 	if err := os.WriteFile(configPath, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +465,7 @@ func TestExecuteLogsTUIInitializationFailure(t *testing.T) {
 	if strings.Contains(string(stderr), "command failed") {
 		t.Errorf("terminal shows the log record: %s", stderr)
 	}
-	data, readErr := os.ReadFile(path)
+	data, readErr := os.ReadFile(profileLogPath(path, config.LegacyProfile))
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
@@ -531,7 +535,7 @@ func TestExecuteConfiguresLogging(t *testing.T) {
 	if !strings.Contains(string(output), "logging initialized") {
 		t.Fatalf("verbose console output missing debug message: %s", output)
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(profileLogPath(path, "default"))
 	if err != nil {
 		t.Fatal(err)
 	}

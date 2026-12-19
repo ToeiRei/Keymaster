@@ -35,30 +35,30 @@ func newCLIRunner(t *testing.T) cliRunner {
 	return cliRunner{t, filepath.Join(tmp, "keymaster.db"), nil}
 }
 
+// resetCommands drops the flags and the context of the last run from c and
+// its subcommands, which are package globals (a cancelled context would stick).
+func resetCommands(c *cobra.Command) {
+	c.Flags().VisitAll(func(f *pflag.Flag) {
+		if s, ok := f.Value.(pflag.SliceValue); ok {
+			_ = s.Replace(nil)
+		} else {
+			_ = f.Value.Set(f.DefValue)
+		}
+		f.Changed = false
+	})
+	c.SetContext(context.Background())
+	for _, sub := range c.Commands() {
+		resetCommands(sub)
+	}
+}
+
 // run executes args and returns stdout and stderr together.
 func (r cliRunner) run(args ...string) (string, error) {
 	r.t.Helper()
 	viper.Reset()
 	cfgFile = ""
 	root := NewRootCmd()
-	// The commands are package globals: drop the flags and the context of the
-	// last run (a cancelled one would stick).
-	var reset func(c *cobra.Command)
-	reset = func(c *cobra.Command) {
-		c.Flags().VisitAll(func(f *pflag.Flag) {
-			if s, ok := f.Value.(pflag.SliceValue); ok {
-				_ = s.Replace(nil)
-			} else {
-				_ = f.Value.Set(f.DefValue)
-			}
-			f.Changed = false
-		})
-		c.SetContext(context.Background())
-		for _, sub := range c.Commands() {
-			reset(sub)
-		}
-	}
-	reset(root)
+	resetCommands(root)
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)

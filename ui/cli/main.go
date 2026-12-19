@@ -67,7 +67,7 @@ func setupServices(cmd *cobra.Command) error {
 	// error is due to control characters in YAML (so `keymaster debug` can run).
 	if errors.As(err, &viper.ConfigFileNotFoundError{}) {
 		// This is the first run, or the config file was deleted. Create a default one.
-		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
+		if writeErr := config.Save(); writeErr != nil {
 			// Log a warning but don't fail, as the app can run on defaults.
 			slog.Warn("could not write default config file", "error_category", errcat.Of(writeErr))
 		}
@@ -92,7 +92,7 @@ func setupServices(cmd *cobra.Command) error {
 	// If no config file was used (viper didn't load one), always write a default
 	// config for the user so subsequent runs have a persisted file to inspect.
 	if viper.ConfigFileUsed() == "" {
-		if writeErr := config.WriteConfigFile(&appConfig, false); writeErr != nil {
+		if writeErr := config.Save(); writeErr != nil {
 			slog.Warn("could not write default config file", "error_category", errcat.Of(writeErr))
 		} else {
 			slog.Info("wrote default config to user config path")
@@ -295,11 +295,19 @@ Running without a subcommand will launch the interactive TUI.`,
 		if err := setupServices(c); err != nil {
 			return err
 		}
+		// commands without a database run whatever the profiles say
+		if err := selectProfile(c); err != nil && needsDatabase(c) {
+			return err
+		}
+		if profileAmbiguous && needsDatabase(c) {
+			return errProfileAmbiguous()
+		}
 		if session != nil {
-			if err := session.configure(verbose, logPath(appConfig.Logging), appConfig.Logging.Level, appConfig.Logging.RetentionDays); err != nil {
+			path := profileLogPath(logPath(appConfig.Logging), activeProfile)
+			if err := session.configure(verbose, path, appConfig.Logging.Level, appConfig.Logging.RetentionDays); err != nil {
 				return fmt.Errorf("configure logging: %w", err)
 			}
-			slog.Info("command started", "command", c.CommandPath())
+			slog.Info("command started", "command", c.CommandPath(), "profile", activeProfile, "db_type", appConfig.Database.Type)
 			slog.Debug("logging initialized")
 		}
 		return nil
@@ -330,6 +338,7 @@ Running without a subcommand will launch the interactive TUI.`,
 	cmd.PersistentFlags().BoolVarP(&showVersionFlag, "version", "V", false, "Print version and exit")
 	cmd.PersistentFlags().StringVar(&auditReferrer, "referrer", "", "Optional referrer metadata included in audit logs")
 	cmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file")
+	cmd.PersistentFlags().String("profile", "", "Database profile from the config (default: default_profile, or the only one)")
 	cmd.PersistentFlags().String("language", "en", `TUI language ("en", "de")`)
 	applyDefaultFlags(cmd)
 	cmd.Flags().Bool("test", false, "Show the developer test menu in the TUI")
@@ -357,8 +366,9 @@ Running without a subcommand will launch the interactive TUI.`,
 
 	// Add a lightweight `version` subcommand so users and CI can run `keymaster version`.
 	versionCmd := &cobra.Command{
-		Use:   "version",
-		Short: "Print version",
+		Use:         "version",
+		Short:       "Print version",
+		Annotations: map[string]string{annotationNoDatabase: "true"},
 		Run: func(cmd *cobra.Command, args []string) {
 			fmt.Printf("version: %s\n", buildvars.Full)
 			if buildvars.Commit != "" {

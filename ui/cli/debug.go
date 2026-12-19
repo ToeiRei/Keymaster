@@ -32,6 +32,14 @@ var debugHarmless = map[string]bool{
 	"language":               true,
 	"theme":                  true,
 	"dashboard_audit_filter": true,
+	"default_profile":        true,
+	"profile":                true,
+}
+
+// debugHarmlessSetting reports whether debug shows a setting as it is; a
+// profile's database type is harmless, its DSN is not.
+func debugHarmlessSetting(name string) bool {
+	return debugHarmless[name] || strings.HasPrefix(name, "profiles.") && strings.HasSuffix(name, ".database.type")
 }
 
 // debugSecretFlag reports whether a flag's value is redacted.
@@ -65,7 +73,7 @@ func debugSettings(settings map[string]any, prefix string) map[string]any {
 		}
 		if nested, ok := value.(map[string]any); ok {
 			result[key] = debugSettings(nested, name)
-		} else if debugHarmless[name] {
+		} else if debugHarmlessSetting(name) {
 			result[key] = value
 		} else {
 			result[key] = debugRedacted
@@ -79,8 +87,9 @@ func debugSettings(settings map[string]any, prefix string) map[string]any {
 var configProblem error
 
 var debugCmd = &cobra.Command{
-	Use:   "debug",
-	Short: "Show debug information about config, env, flags and settings (secrets redacted)",
+	Use:         "debug",
+	Short:       "Show debug information about config, env, flags and settings (secrets redacted)",
+	Annotations: map[string]string{annotationNoDatabase: "true"},
 	Run: func(cmd *cobra.Command, args []string) {
 		log.Info("--- KEYMASTER DEBUG ---")
 		// Config file used

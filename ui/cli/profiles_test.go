@@ -1,0 +1,151 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package cli
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/spf13/viper"
+)
+
+func TestProfileLogPath(t *testing.T) {
+	for _, tt := range []struct{ path, profile, want string }{
+		{"/x/keymaster.log", "event", "/x/keymaster.event.log"},
+		{"/x/keymaster.log", "", "/x/keymaster.log"},
+		{"/x/events.jsonl", "default", "/x/events.default.jsonl"},
+		{"/x/keymaster", "event", "/x/keymaster.event"},
+		{"", "event", ""},
+	} {
+		if got := profileLogPath(tt.path, tt.profile); got != tt.want {
+			t.Errorf("profileLogPath(%q, %q) = %q, want %q", tt.path, tt.profile, got, tt.want)
+		}
+	}
+}
+
+// profilesConfig writes a config with profiles a and b and returns its path
+// and the directory their databases live in.
+func profilesConfig(t *testing.T, extra string) (string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	content := extra + "logging:\n  path: ''\nprofiles:\n"
+	for _, name := range []string{"a", "b"} {
+		content += fmt.Sprintf("  %s:\n    database: {type: sqlite, dsn: %q}\n", name, filepath.Join(dir, name+".db"))
+	}
+	path := filepath.Join(dir, "keymaster.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path, dir
+}
+
+// runProfiles runs the CLI with a fresh root and reset package commands.
+func runProfiles(t *testing.T, args ...string) error {
+	t.Helper()
+	viper.Reset()
+	cfgFile = ""
+	root := NewRootCmd()
+	resetCommands(root)
+	t.Cleanup(func() { resetCommands(root) })
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	return root.Execute()
+}
+
+func TestSubcommandWithSeveralProfilesNeedsOne(t *testing.T) {
+	path, _ := profilesConfig(t, "")
+	err := runProfiles(t, "--config", path, "key", "list")
+	if err == nil || !strings.Contains(err.Error(), "profiles: a, b") || !strings.Contains(err.Error(), "--profile") {
+		t.Fatalf("err = %v, want the profile list and a --profile hint", err)
+	}
+	for _, cmd := range []string{"version", "debug"} {
+		if err := runProfiles(t, "--config", path, cmd); err != nil {
+			t.Fatalf("%s needs no profile: %v", cmd, err)
+		}
+	}
+}
+
+func TestProfileSelection(t *testing.T) {
+	for _, tt := range []struct {
+		name, extra, env string
+		args             []string
+		wantProfile      string
+		wantDB           string
+	}{
+		{"flag", "", "", []string{"--profile", "b"}, "b", "b.db"},
+		{"environment", "", "b", nil, "b", "b.db"},
+		{"default_profile", "default_profile: a\n", "", nil, "a", "a.db"},
+		{"flag beats default_profile", "default_profile: a\n", "", []string{"--profile", "b"}, "b", "b.db"},
+		{"database flag overrides", "", "", []string{"--profile", "b", "--database.dsn", "OVERRIDE"}, "", "override.db"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path, dir := profilesConfig(t, tt.extra)
+			if tt.env != "" {
+				t.Setenv("KEYMASTER_PROFILE", tt.env)
+			}
+			args := []string{"--config", path, "debug"}
+			for i, a := range tt.args {
+				if a == "OVERRIDE" {
+					tt.args[i] = filepath.Join(dir, "override.db")
+				}
+			}
+			if err := runProfiles(t, append(args, tt.args...)...); err != nil {
+				t.Fatal(err)
+			}
+			if activeProfile != tt.wantProfile || appConfig.Database.Dsn != filepath.Join(dir, tt.wantDB) {
+				t.Fatalf("profile %q on %q, want %q on %q", activeProfile, appConfig.Database.Dsn, tt.wantProfile, tt.wantDB)
+			}
+		})
+	}
+}
+
+func TestUnknownProfileFails(t *testing.T) {
+	path, _ := profilesConfig(t, "")
+	if err := runProfiles(t, "--config", path, "--profile", "c", "key", "list"); err == nil || !strings.Contains(err.Error(), `unknown profile "c"`) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestFirstRunWritesADefaultProfile(t *testing.T) {
+	path := setupConfig(t, "")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(data)
+	if !strings.Contains(s, "profiles:\n    default:\n        database:\n            type: sqlite\n            dsn: ./keymaster.db") {
+		t.Fatalf("first-run config without a default profile:\n%s", s)
+	}
+	if strings.HasPrefix(s, "database:") || strings.Contains(s, "\ndatabase:") {
+		t.Fatalf("first-run config has a top-level database:\n%s", s)
+	}
+}
+
+func TestDebugShowsProfileTypesOnly(t *testing.T) {
+	input := map[string]any{
+		"default_profile": "a",
+		"profiles": map[string]any{
+			"a": map[string]any{"database": map[string]any{"type": "mysql", "dsn": "secret"}},
+		},
+	}
+	want := map[string]any{
+		"default_profile": "a",
+		"profiles": map[string]any{
+			"a": map[string]any{"database": map[string]any{"type": "mysql", "dsn": debugRedacted}},
+		},
+	}
+	if got := debugSettings(input, ""); !reflect.DeepEqual(got, want) {
+		t.Errorf("debug settings = %#v; want %#v", got, want)
+	}
+}
