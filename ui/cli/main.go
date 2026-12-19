@@ -227,6 +227,10 @@ version-control access. A database becomes the source of truth.
 
 Running without a subcommand will launch the interactive TUI.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if profileAmbiguous {
+				// the profile picker was left without a choice
+				return nil
+			}
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
 			client, err := newClient(appConfig)
@@ -263,7 +267,7 @@ Running without a subcommand will launch the interactive TUI.`,
 				return migrateTo(ctx, client, dbType, dsn, opts)
 			}
 			err = runTUI(cmd.Context(), sessionFromContext(cmd.Context()), func() error {
-				return tui.Run(cmd.Context(), tui.Options{client, test, cmd.Version, appConfig.Database.Type, prefs, savePrefs, migrate})
+				return tui.Run(cmd.Context(), tui.Options{client, test, cmd.Version, appConfig.Database.Type, activeProfile, prefs, savePrefs, migrate})
 			})
 			closed = true
 			if closeErr := closeClient(cmd, client); closeErr != nil {
@@ -298,6 +302,16 @@ Running without a subcommand will launch the interactive TUI.`,
 		// commands without a database run whatever the profiles say
 		if err := selectProfile(c); err != nil && needsDatabase(c) {
 			return err
+		}
+		if profileAmbiguous && c == c.Root() {
+			// the TUI asks, before logging starts, so the log goes to the
+			// chosen profile's file
+			if err := pickProfile(c); err != nil {
+				return err
+			}
+			if profileAmbiguous {
+				return nil
+			}
 		}
 		if profileAmbiguous && needsDatabase(c) {
 			return errProfileAmbiguous()

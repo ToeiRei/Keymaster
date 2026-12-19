@@ -10,6 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
 // annotationNoDatabase marks commands that run without a database, and so
@@ -40,6 +42,25 @@ func selectProfile(cmd *cobra.Command) error {
 		return nil
 	}
 	useProfile(name)
+	return nil
+}
+
+// pickProfile lets the user pick the profile in the TUI. Quitting the picker
+// leaves profileAmbiguous set, and the TUI does not start.
+var pickProfile = func(cmd *cobra.Command) error {
+	choices := make([]tui.ProfileChoice, 0, len(appConfig.Profiles))
+	for _, name := range appConfig.ProfileNames() {
+		choices = append(choices, tui.ProfileChoice{name, appConfig.Profiles[name].Database.Type})
+	}
+	prefs := tui.Prefs{appConfig.Language, appConfig.Theme, client.AuditFilter(appConfig.DashboardAuditFilter)}
+	name, err := tui.PickProfile(cmd.Context(), choices, prefs)
+	if err != nil {
+		return fmt.Errorf("pick a profile: %w", err)
+	}
+	if name != "" {
+		profileAmbiguous = false
+		useProfile(name)
+	}
 	return nil
 }
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
 
@@ -107,6 +108,25 @@ func TestProfileSelection(t *testing.T) {
 				t.Fatalf("profile %q on %q, want %q on %q", activeProfile, appConfig.Database.Dsn, tt.wantProfile, tt.wantDB)
 			}
 		})
+	}
+}
+
+func TestTUIAsksForTheProfileAndQuitsWithoutOne(t *testing.T) {
+	path, dir := profilesConfig(t, "")
+	previous := pickProfile
+	t.Cleanup(func() { pickProfile = previous })
+	asked := false
+	pickProfile = func(*cobra.Command) error { asked = true; return nil }
+	if err := runProfiles(t, "--config", path); err != nil {
+		t.Fatal(err)
+	}
+	if !asked {
+		t.Fatal("the TUI did not ask for a profile")
+	}
+	for _, name := range []string{"a.db", "b.db"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s opened without a choice: %v", name, err)
+		}
 	}
 }
 

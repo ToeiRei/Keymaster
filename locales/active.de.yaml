@@ -39,6 +39,7 @@ link.qr_too_small: "Fenster vergrößern, um den Link als QR-Code anzuzeigen."
 
 # Dashboard page translations
 dashboard.subtitle: "Ein agentenloser SSH-Schlüsselmanager, der einfach funktioniert."
+profile.pick: "Wähle das Datenbankprofil, mit dem Keymaster startet."
 dashboard.servers_unknown: "noch nicht gesehen: %d"
 dashboard.recent_activity: "Letzte Aktivitäten"
 dashboard.no_recent_activity: "Keine letzten Aktivitäten."
