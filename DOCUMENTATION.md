@@ -121,8 +121,8 @@ profile in this order:
 
 If several profiles are left, `keymaster` asks which one to start the TUI on,
 and other commands fail with the list of profiles instead of asking, so
-scripts never hang. `keymaster profiles` lists the profiles with their database
-type. The TUI header always shows the profile and the database type, so you
+scripts never hang. `keymaster profile list` lists the profiles with their
+database type. The TUI header always shows the profile and the database type, so you
 can see which database you are working on. Neither shows the DSN.
 
 `--database.type` and `--database.dsn` (or `KEYMASTER_DATABASE_TYPE` and
@@ -135,12 +135,26 @@ the new form the next time it writes the configuration, e.g. when you change
 the language. A configuration with both `database` and `profiles` is refused;
 move the `database` section into a profile.
 
-In the TUI, **Settings → Manage profiles…** lists the profiles and lets you
-add, duplicate, change, rename and delete them, and make one the default
-(`*`). Changes are saved at once and apply at the next start; the profile
-Keymaster runs on cannot be deleted.
+You can edit `profiles` by hand, or let Keymaster do it. In the TUI,
+**Settings → Manage profiles…** lists the profiles and lets you add,
+duplicate, change, rename and delete them, and make one the default (`*`).
+Changes are saved at once and apply at the next start; the profile Keymaster
+runs on can be changed but not renamed or deleted. On the command line:
 
-To drop a profile, delete it in the TUI or remove its entry from `profiles`,
+```sh
+keymaster profile add event-2027 --type sqlite --dsn ./event-2027.db
+echo "postgres://keymaster:secret@db/keymaster" | keymaster profile add main --type postgres --dsn -
+keymaster profile set event-2027 --dsn /srv/keymaster/event-2027.db
+keymaster profile rename event-2027 event
+keymaster profile default main     # --none removes the default
+keymaster profile delete event
+```
+
+`--dsn -` reads the DSN from standard input, so a password does not end up in
+your shell history. The profile commands need no database, so they also work
+when no profile can be selected.
+
+To drop a profile, delete it in the TUI or with `keymaster profile delete`,
 and delete its database (for SQLite, the file) yourself: Keymaster never
 deletes a database. To start a test profile with real data, migrate a copy
 of your database into it (see
