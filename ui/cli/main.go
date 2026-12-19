@@ -335,7 +335,11 @@ Running without a subcommand will launch the interactive TUI.`,
 	cmd.Version = versionLine()
 
 	// Register debug command
-	cmd.AddCommand(debugCmd, profilesCmd)
+	cmd.AddCommand(debugCmd)
+
+	// Register the profile commands
+	registerProfileCommands()
+	cmd.AddCommand(profileCmd)
 
 	// Register the key tooling commands
 	cmd.AddCommand(showKeysCmd, importCmd, exportSSHConfigCmd)

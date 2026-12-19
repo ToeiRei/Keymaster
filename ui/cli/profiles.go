@@ -4,6 +4,8 @@
 package cli
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -151,18 +153,171 @@ func needsDatabase(c *cobra.Command) bool {
 	return true
 }
 
-// profilesCmd lists the profiles of the config.
-var profilesCmd = &cobra.Command{
-	Use:   "profiles",
-	Short: "List the database profiles of the config",
+// noDatabase marks a command that runs without a database.
+var noDatabase = map[string]string{annotationNoDatabase: "true"}
+
+// profileCmd is the root command for the database profiles.
+var profileCmd = &cobra.Command{
+	Use:   "profile",
+	Short: "Manage the database profiles of the config (list, add, set, rename, delete, default)",
 	Long: `Each profile in the config names a database. Commands use the one given
 with --profile or KEYMASTER_PROFILE, else default_profile, else the only one;
-the TUI asks when several are left. The list shows no DSNs.`,
+the TUI asks when several are left.
+
+Changes are written to the config file in use and apply to the next command.
+Deleting a profile leaves its database as it is. A DSN can hold a password:
+pass --dsn - to read it from standard input instead of the command line.`,
+	Annotations: noDatabase,
+}
+
+var profileListCmd = &cobra.Command{
+	Use:         "list",
+	Short:       "List the profiles with their database type, without DSNs",
 	Args:        cobra.NoArgs,
-	Annotations: map[string]string{annotationNoDatabase: "true"},
+	Annotations: noDatabase,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return listProfiles(cmd.OutOrStdout())
 	},
+}
+
+var profileAddCmd = &cobra.Command{
+	Use:         "add <name> --type <type> --dsn <dsn>",
+	Short:       "Add a profile",
+	Args:        cobra.ExactArgs(1),
+	Annotations: noDatabase,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		dbType, _ := cmd.Flags().GetString("type")
+		dsn, err := profileDSN(cmd)
+		if err != nil {
+			return err
+		}
+		return editProfiles(cmd, "Profile "+args[0]+" added", func(c config.Config) (config.Config, error) {
+			return c.PutProfile("", args[0], config.ConfigProfile{config.ConfigDatabase{dbType, dsn}}, "")
+		})
+	},
+}
+
+var profileSetCmd = &cobra.Command{
+	Use:         "set <name>",
+	Short:       "Change the database type or DSN of a profile",
+	Long:        `Changes the database type and/or DSN of a profile; a flag that is not given keeps its value.`,
+	Args:        cobra.ExactArgs(1),
+	Annotations: noDatabase,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if !cmd.Flags().Changed("type") && !cmd.Flags().Changed("dsn") {
+			return errors.New("give --type and/or --dsn")
+		}
+		p, ok := appConfig.Profiles[args[0]]
+		if !ok {
+			return fmt.Errorf("unknown profile %q", args[0])
+		}
+		if cmd.Flags().Changed("type") {
+			p.Database.Type, _ = cmd.Flags().GetString("type")
+		}
+		if cmd.Flags().Changed("dsn") {
+			dsn, err := profileDSN(cmd)
+			if err != nil {
+				return err
+			}
+			p.Database.Dsn = dsn
+		}
+		return editProfiles(cmd, "Profile "+args[0]+" updated", func(c config.Config) (config.Config, error) {
+			return c.PutProfile(args[0], args[0], p, "")
+		})
+	},
+}
+
+var profileRenameCmd = &cobra.Command{
+	Use:         "rename <old> <new>",
+	Short:       "Rename a profile; the default follows",
+	Args:        cobra.ExactArgs(2),
+	Annotations: noDatabase,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		p, ok := appConfig.Profiles[args[0]]
+		if !ok {
+			return fmt.Errorf("unknown profile %q", args[0])
+		}
+		return editProfiles(cmd, "Profile "+args[0]+" renamed to "+args[1], func(c config.Config) (config.Config, error) {
+			return c.PutProfile(args[0], args[1], p, "")
+		})
+	},
+}
+
+var profileDeleteCmd = &cobra.Command{
+	Use:         "delete <name>",
+	Short:       "Delete a profile; its database is left as it is",
+	Args:        cobra.ExactArgs(1),
+	Annotations: noDatabase,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return editProfiles(cmd, "Profile "+args[0]+" deleted", func(c config.Config) (config.Config, error) {
+			return c.DeleteProfile(args[0], "")
+		})
+	},
+}
+
+var profileDefaultCmd = &cobra.Command{
+	Use:         "default [<name>]",
+	Short:       "Make a profile the default, or remove the default with --none",
+	Args:        cobra.MaximumNArgs(1),
+	Annotations: noDatabase,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		none, _ := cmd.Flags().GetBool("none")
+		if none == (len(args) == 1) {
+			return errors.New("give a profile or --none")
+		}
+		if none {
+			return editProfiles(cmd, "No default profile", func(c config.Config) (config.Config, error) {
+				return c.SetDefaultProfile("")
+			})
+		}
+		return editProfiles(cmd, "Default profile: "+args[0], func(c config.Config) (config.Config, error) {
+			return c.SetDefaultProfile(args[0])
+		})
+	},
+}
+
+// registerProfileCommands adds the profile subcommands and their flags.
+func registerProfileCommands() {
+	profileCmd.AddCommand(profileListCmd, profileAddCmd, profileSetCmd, profileRenameCmd, profileDeleteCmd, profileDefaultCmd)
+	for _, c := range []*cobra.Command{profileAddCmd, profileSetCmd} {
+		if c.Flags().Lookup("type") == nil {
+			c.Flags().String("type", "", "Database type: "+strings.Join(config.DatabaseTypes, ", "))
+			c.Flags().String("dsn", "", "Database connection string; - reads it from standard input")
+		}
+	}
+	_ = profileAddCmd.MarkFlagRequired("type")
+	_ = profileAddCmd.MarkFlagRequired("dsn")
+	if profileDefaultCmd.Flags().Lookup("none") == nil {
+		profileDefaultCmd.Flags().Bool("none", false, "Remove the default profile")
+	}
+}
+
+// profileDSN is the --dsn flag, read from standard input for "-".
+func profileDSN(cmd *cobra.Command) (string, error) {
+	dsn, _ := cmd.Flags().GetString("dsn")
+	if dsn != "-" {
+		return dsn, nil
+	}
+	line, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("read the DSN: %w", err)
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
+
+// editProfiles applies change to the profiles, saves them and prints done.
+// The command itself runs on no database, so no profile is in use.
+func editProfiles(cmd *cobra.Command, done string, change func(config.Config) (config.Config, error)) error {
+	c, err := change(appConfig)
+	if err != nil {
+		return err
+	}
+	if err := config.SaveProfiles(c); err != nil {
+		return fmt.Errorf("save the profiles: %w", err)
+	}
+	appConfig.Profiles, appConfig.DefaultProfile = c.Profiles, c.DefaultProfile
+	_, err = fmt.Fprintln(cmd.OutOrStdout(), done)
+	return err
 }
 
 // listProfiles prints the profiles with their database type and which one

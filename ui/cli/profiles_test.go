@@ -60,6 +60,12 @@ func runProfiles(t *testing.T, args ...string) error {
 // runProfilesOutput is runProfiles with the command's output.
 func runProfilesOutput(t *testing.T, args ...string) (string, error) {
 	t.Helper()
+	return runProfilesInput(t, "", args...)
+}
+
+// runProfilesInput is runProfilesOutput with stdin.
+func runProfilesInput(t *testing.T, stdin string, args ...string) (string, error) {
+	t.Helper()
 	viper.Reset()
 	cfgFile = ""
 	root := NewRootCmd()
@@ -68,6 +74,7 @@ func runProfilesOutput(t *testing.T, args ...string) (string, error) {
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)
+	root.SetIn(strings.NewReader(stdin))
 	root.SetArgs(args)
 	err := root.Execute()
 	return out.String(), err
@@ -75,7 +82,7 @@ func runProfilesOutput(t *testing.T, args ...string) (string, error) {
 
 func TestProfilesCommandLists(t *testing.T) {
 	path, _ := profilesConfig(t, "default_profile: a\n")
-	out, err := runProfilesOutput(t, "--config", path, "--profile", "b", "profiles")
+	out, err := runProfilesOutput(t, "--config", path, "--profile", "b", "profile", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,5 +244,65 @@ func TestProfileStoreSavesToTheConfig(t *testing.T) {
 	}
 	if !strings.Contains(saved, "main.db") || !strings.Contains(saved, "u@/c") {
 		t.Fatalf("config:\n%s", saved)
+	}
+}
+
+func TestProfileCommands(t *testing.T) {
+	path, _ := profilesConfig(t, "")
+	run := func(stdin string, args ...string) string {
+		t.Helper()
+		out, err := runProfilesInput(t, stdin, append([]string{"--config", path, "profile"}, args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return out
+	}
+	fails := func(want string, args ...string) {
+		t.Helper()
+		if _, err := runProfilesOutput(t, append([]string{"--config", path, "profile"}, args...)...); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%v: err = %v, want %q", args, err, want)
+		}
+	}
+	if out := run("", "add", "pg", "--type", "postgres", "--dsn", "postgres://u@h/db"); out != "Profile pg added\n" {
+		t.Fatalf("add: %q", out)
+	}
+	run("postgres://u:secret@h/db\n", "set", "pg", "--dsn", "-")
+	run("", "rename", "pg", "postgres")
+	run("", "default", "postgres")
+	run("", "delete", "a")
+	fails("exists already", "add", "b", "--type", "sqlite", "--dsn", "./x.db")
+	fails("unknown database type", "add", "x", "--type", "oracle", "--dsn", "x")
+	fails("invalid profile name", "add", "Bad", "--type", "sqlite", "--dsn", "x")
+	fails("give --type and/or --dsn", "set", "b")
+	fails("unknown profile", "delete", "zz")
+	fails("give a profile or --none", "default")
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(data)
+	for _, want := range []string{"default_profile: postgres", "postgres:", "postgres://u:secret@h/db", "b.db"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("config misses %q:\n%s", want, s)
+		}
+	}
+	for _, gone := range []string{"a.db", "pg:"} {
+		if strings.Contains(s, gone) {
+			t.Errorf("config still has %q:\n%s", gone, s)
+		}
+	}
+	if out := run("", "default", "--none"); out != "No default profile\n" {
+		t.Fatalf("default --none: %q", out)
+	}
+	if out := run("", "list"); strings.Contains(out, "secret") || !strings.Contains(out, "postgres  postgres") {
+		t.Fatalf("list:\n%s", out)
+	}
+}
+
+func TestProfileCommandsRunWithAmbiguousProfiles(t *testing.T) {
+	path, _ := profilesConfig(t, "default_profile: gone\n")
+	if _, err := runProfilesOutput(t, "--config", path, "profile", "default", "a"); err != nil {
+		t.Fatalf("a broken default must be fixable from the CLI: %v", err)
 	}
 }
