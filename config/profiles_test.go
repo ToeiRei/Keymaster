@@ -143,10 +143,7 @@ func TestSave_WritesProfilesNotDatabase(t *testing.T) {
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
-	path, err := cfg.GetConfigPath(false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := viper.ConfigFileUsed()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -157,5 +154,36 @@ func TestSave_WritesProfilesNotDatabase(t *testing.T) {
 	}
 	if strings.Contains(s, "selected.db") || strings.HasPrefix(s, "database:") || strings.Contains(s, "\ndatabase:") {
 		t.Fatalf("top-level database saved:\n%s", s)
+	}
+}
+
+func TestSave_WritesTheFileInUse(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "xdg"))
+	path := filepath.Join(tmp, "custom.yaml")
+	if err := os.WriteFile(path, []byte("language: en\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resetViper()
+	t.Cleanup(resetViper)
+	if _, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), nil, &path); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := cfg.SavePath(); err != nil || got != path {
+		t.Fatalf("SavePath = %q, %v; want %q", got, err, path)
+	}
+	viper.Set("language", "de")
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), "language: de") {
+		t.Fatalf("file in use = %q, %v", data, err)
+	}
+	user, err := cfg.GetConfigPath(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(user); !os.IsNotExist(err) {
+		t.Fatalf("user config written: %v", err)
 	}
 }

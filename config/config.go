@@ -305,7 +305,20 @@ func WriteConfigFile[T any](c *T, system bool) error {
 	if err != nil {
 		return err
 	}
+	return writeFile(path, c)
+}
 
+// SavePath is the file [Save] writes: the config file in use, else the
+// user configuration.
+func SavePath() (string, error) {
+	if used := viper.ConfigFileUsed(); used != "" {
+		return used, nil
+	}
+	return GetConfigPath(false)
+}
+
+// writeFile writes c to path as YAML, creating its directory.
+func writeFile(path string, c any) error {
 	data, err := yaml.Marshal(c)
 	if err != nil {
 		return err
@@ -325,17 +338,19 @@ func WriteConfigFile[T any](c *T, system bool) error {
 	return nil
 }
 
-// Save persists the current Viper configuration to the user's config file.
-// It unmarshals the current state into the Config struct to ensure the
-// file structure (e.g., nested database keys) is preserved. Databases are
-// saved as profiles only, never the overrides in Config.Database.
+// Save persists the current Viper configuration to [SavePath]. It
+// unmarshals the current state into the Config struct to ensure the file
+// structure (e.g., nested database keys) is preserved. Databases are saved
+// as profiles only, never the overrides in Config.Database.
 func Save() error {
 	var currentConfig Config
 	if err := viper.Unmarshal(&currentConfig); err != nil {
 		return fmt.Errorf("failed to unmarshal current config for saving: %w", err)
 	}
 	currentConfig.Database = ConfigDatabase{}
-
-	// Write the structured config to the user-specific file.
-	return WriteConfigFile(&currentConfig, false)
+	path, err := SavePath()
+	if err != nil {
+		return err
+	}
+	return writeFile(path, &currentConfig)
 }
