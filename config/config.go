@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -55,6 +56,92 @@ type ConfigDatabase struct {
 // ConfigProfile is a named database, selected with --profile.
 type ConfigProfile struct {
 	Database ConfigDatabase `mapstructure:"database"`
+}
+
+// DatabaseTypes are the database types a profile can use.
+var DatabaseTypes = []string{"sqlite", "postgres", "mysql"}
+
+// ValidateProfile reports why a profile cannot be saved under name.
+func ValidateProfile(name string, p ConfigProfile) error {
+	if !ValidProfileName(name) {
+		return fmt.Errorf("invalid profile name %q: use lowercase letters, digits, '-' and '_'", name)
+	}
+	if !slices.Contains(DatabaseTypes, p.Database.Type) {
+		return fmt.Errorf("unknown database type %q (one of %s)", p.Database.Type, strings.Join(DatabaseTypes, ", "))
+	}
+	if strings.TrimSpace(p.Database.Dsn) == "" {
+		return fmt.Errorf("profile %q needs a dsn", name)
+	}
+	return nil
+}
+
+// PutProfile adds the profile name, or replaces the profile old ("" adds),
+// renaming it if name differs; the default follows a rename.
+func (c Config) PutProfile(old, name string, p ConfigProfile) (Config, error) {
+	if err := ValidateProfile(name, p); err != nil {
+		return c, err
+	}
+	if _, ok := c.Profiles[old]; old != "" && !ok {
+		return c, fmt.Errorf("unknown profile %q", old)
+	}
+	if _, ok := c.Profiles[name]; ok && name != old {
+		return c, fmt.Errorf("a profile %q exists already", name)
+	}
+	profiles := maps.Clone(c.Profiles)
+	if profiles == nil {
+		profiles = map[string]ConfigProfile{}
+	}
+	delete(profiles, old)
+	profiles[name] = p
+	c.Profiles = profiles
+	if old != "" && c.DefaultProfile == old {
+		c.DefaultProfile = name
+	}
+	return c, nil
+}
+
+// DeleteProfile removes the profile name, and the default with it. The
+// running profile cannot be deleted.
+func (c Config) DeleteProfile(name, running string) (Config, error) {
+	if _, ok := c.Profiles[name]; !ok {
+		return c, fmt.Errorf("unknown profile %q", name)
+	}
+	if name == running {
+		return c, fmt.Errorf("profile %q is in use", name)
+	}
+	c.Profiles = maps.Clone(c.Profiles)
+	delete(c.Profiles, name)
+	if c.DefaultProfile == name {
+		c.DefaultProfile = ""
+	}
+	return c, nil
+}
+
+// SetDefaultProfile makes name the default profile; "" removes the default.
+func (c Config) SetDefaultProfile(name string) (Config, error) {
+	if _, ok := c.Profiles[name]; name != "" && !ok {
+		return c, fmt.Errorf("unknown profile %q", name)
+	}
+	c.DefaultProfile = name
+	return c, nil
+}
+
+// SaveProfiles saves the profiles and the default profile of c with the
+// rest of the configuration. On failure nothing changes.
+func SaveProfiles(c Config) error {
+	profiles := make(map[string]any, len(c.Profiles))
+	for name, p := range c.Profiles {
+		profiles[name] = map[string]any{"database": map[string]any{"type": p.Database.Type, "dsn": p.Database.Dsn}}
+	}
+	prevProfiles, prevDefault := viper.Get("profiles"), viper.Get("default_profile")
+	viper.Set("profiles", profiles)
+	viper.Set("default_profile", c.DefaultProfile)
+	if err := Save(); err != nil {
+		viper.Set("profiles", prevProfiles)
+		viper.Set("default_profile", prevDefault)
+		return err
+	}
+	return nil
 }
 
 // LegacyProfile is the profile a config without profiles gets from its
@@ -348,6 +435,13 @@ func Save() error {
 		return fmt.Errorf("failed to unmarshal current config for saving: %w", err)
 	}
 	currentConfig.Database = ConfigDatabase{}
+	// Unmarshal merges the profiles of all layers, which would bring back
+	// profiles SaveProfiles deleted; the top layer holds them all
+	var profiles map[string]ConfigProfile
+	if err := viper.UnmarshalKey("profiles", &profiles); err != nil {
+		return fmt.Errorf("failed to unmarshal profiles for saving: %w", err)
+	}
+	currentConfig.Profiles = profiles
 	path, err := SavePath()
 	if err != nil {
 		return err
