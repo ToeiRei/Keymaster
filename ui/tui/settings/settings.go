@@ -46,10 +46,13 @@ type status struct {
 }
 
 type Page struct {
-	form   *form.Form[Prefs]
-	save   func(Prefs) error
-	env    Env
-	status status
+	// appearance and dashboard hold the prefs between them
+	appearance, dashboard *form.Form[Prefs]
+	boxes                 []*box
+	active                int
+	save                  func(Prefs) error
+	env                   Env
+	status                status
 }
 
 // [Page] implements [kit.Component]
@@ -60,6 +63,9 @@ var _ kit.Container = (*Page)(nil)
 
 // [Page] implements [kit.Titled]
 var _ kit.Titled = (*Page)(nil)
+
+// [Page] implements [kit.FocusSetter]
+var _ kit.FocusSetter = (*Page)(nil)
 
 // text is a text built when it is shown, e.g. from data that changes.
 type text func() string
@@ -75,44 +81,49 @@ func New(current theme.Theme, activity client.AuditFilter, save func(Prefs) erro
 		names[i] = t.Name
 	}
 	p := &Page{save: save, env: env}
-	parts := []form.Part{
-		form.NewLabel(i18n.Text("settings.intro")),
-		form.NewSpacer(1), form.NewHeading(i18n.Text("settings.section_appearance")),
+	initial := Prefs{i18n.GetLang(), current.Name, activity}
+	p.appearance = form.New[Prefs](
 		form.NewSelect("language", i18n.Text("menu.language"), slices.Sorted(maps.Keys(locales)), func(code string) string { return locales[code] }).
 			Hint(i18n.Text("settings.language_hint")),
 		form.NewChoice("theme", i18n.Text("menu.theme"), names, nil).
 			Hint(i18n.Text("settings.theme_hint")),
-		form.NewSpacer(1), form.NewHeading(i18n.Text("settings.section_dashboard")),
+	).SetInitial(initial).Compact().OnChange(p.apply).OnEdge(p.edge)
+	p.dashboard = form.New[Prefs](
 		form.NewSelect("activity", i18n.Text("settings.dashboard_activity.title"),
 			[]client.AuditFilter{client.AuditAll, client.AuditNotable, client.AuditAttention},
 			func(f client.AuditFilter) string { return i18n.T("audit_filter." + string(f)) }).
 			Hint(i18n.Text("settings.dashboard_activity.hint")),
+	).SetInitial(initial).Compact().OnChange(p.apply).OnEdge(p.edge)
+	p.boxes = []*box{
+		newBox(i18n.Text("settings.section_appearance"), p.appearance, true),
+		newBox(i18n.Text("settings.section_dashboard"), p.dashboard, true),
 	}
 	if env.Profiles != nil {
-		parts = append(parts,
-			form.NewSpacer(1), form.NewHeading(i18n.Text("settings.section_profiles")),
+		f := form.New[struct{}](
 			form.NewLabel(text(p.profileSummary)),
 			form.Row(form.NewButton(i18n.Text("settings.manage_profiles"), p.manageProfiles)).Left(),
-		)
+		).Compact().OnEdge(p.edge)
+		p.boxes = append(p.boxes, newBox(i18n.Text("settings.section_profiles"), f, true))
 	}
 	if env.ConfigFile != "" {
-		parts = append(parts,
-			form.NewSpacer(1), form.NewHeading(i18n.Text("settings.section_files")),
+		f := form.New[struct{}](
 			form.NewLabel(i18n.Text("settings.config_file", env.ConfigFile)),
 			form.NewLabel(text(p.logFile)),
-		)
+		).Compact()
+		p.boxes = append(p.boxes, newBox(i18n.Text("settings.section_files"), f, false))
 	}
-	p.form = form.New[Prefs](parts...).
-		SetInitial(Prefs{i18n.GetLang(), current.Name, activity}).
-		Compact().
-		OnChange(p.apply)
 	return p
 }
 
 // apply shows the theme and saves the settings; on failure they stay
 // active for the session.
 func (p *Page) apply(c *kit.Ctx) tea.Cmd {
-	data, err := p.form.Get()
+	look, err := p.appearance.Get()
+	dash, dashErr := p.dashboard.Get()
+	if err == nil {
+		err = dashErr
+	}
+	data := Prefs{look.Language, look.Theme, dash.Activity}
 	if t, ok := theme.Find(theme.Builtin(), data.Theme); ok {
 		c.App().SetTheme(t)
 	}
@@ -173,21 +184,75 @@ func (p *Page) logFile() string {
 	return i18n.T("settings.log_file", p.env.LogFile)
 }
 
-func (p *Page) Title() string               { return i18n.T("menu.settings") }
-func (p *Page) Children() []kit.Component   { return []kit.Component{p.form} }
-func (p *Page) FocusedChild() kit.Component { return p.form }
+// edge moves focus from the end of one box to the next one with keys, or
+// from its start to the previous one, wrapping around.
+func (p *Page) edge(_ *kit.Ctx, a form.Action) tea.Cmd {
+	step := 1
+	if a == form.Prev {
+		step = -1
+	}
+	for i := 1; i <= len(p.boxes); i++ {
+		j := ((p.active+step*i)%len(p.boxes) + len(p.boxes)) % len(p.boxes)
+		if b := p.boxes[j]; b.keys {
+			p.active = j
+			if step > 0 {
+				b.form.FocusFirst()
+			} else {
+				b.form.FocusLast()
+			}
+			return nil
+		}
+	}
+	return nil
+}
 
-// Render puts the form top left at its natural width, the outcome of the
-// last save below it.
+func (p *Page) Title() string { return i18n.T("menu.settings") }
+
+func (p *Page) Children() []kit.Component {
+	cs := make([]kit.Component, len(p.boxes))
+	for i, b := range p.boxes {
+		cs[i] = b
+	}
+	return cs
+}
+
+func (p *Page) FocusedChild() kit.Component { return p.boxes[p.active] }
+
+// FocusChild focuses the box clicked, if it has anything to focus.
+func (p *Page) FocusChild(child kit.Component) bool {
+	for i, b := range p.boxes {
+		if kit.Component(b) == child && b.keys {
+			p.active = i
+			return true
+		}
+	}
+	return false
+}
+
+// Render stacks the boxes top left, all as wide as the widest needs, with
+// the intro above them and the outcome of the last save below.
 func (p *Page) Render(c *kit.Ctx, w, h int) string {
-	fw, fh := lipgloss.Size(c.Render(p.form, w, h))
-	out := c.RenderAt(p.form, 0, 0, fw, fh)
-	if p.status.text == nil || fh+2 > h {
-		return out
+	bw := 0
+	for _, b := range p.boxes {
+		bw = max(bw, b.naturalWidth(c, w))
 	}
-	st := c.Theme().Muted
-	if p.status.err {
-		st = c.Theme().Error
+	bw = min(bw, w)
+	lines := []string{c.Theme().Muted.Width(w).Render(i18n.T("settings.intro"))}
+	y := len(strings.Split(lines[0], "\n"))
+	for _, b := range p.boxes {
+		bh := lipgloss.Height(c.Render(b, bw, h)) // natural height
+		if y+bh > h {
+			break
+		}
+		lines = append(lines, c.RenderAt(b, 0, y, bw, bh))
+		y += bh
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, out, "", st.Width(w).Render(p.status.text.String()))
+	if p.status.text != nil && y+2 <= h {
+		st := c.Theme().Muted
+		if p.status.err {
+			st = c.Theme().Error
+		}
+		lines = append(lines, "", st.Width(w).Render(p.status.text.String()))
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, lines...)
 }

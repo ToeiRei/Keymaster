@@ -94,3 +94,26 @@ func TestManageProfilesOpensTheList(t *testing.T) {
 		t.Fatalf("depth %d, title %q\n%s", router.Depth(), h.App.Title(), screen(h))
 	}
 }
+
+func TestTabWalksThroughTheBoxes(t *testing.T) {
+	h, router := start(t, nil, Env{Profiles: store(), ConfigFile: "/x/keymaster.yaml"})
+	opens := func(want string) {
+		t.Helper()
+		h.Press("enter")
+		if h.App.Layers() != 1 || !strings.Contains(screen(h), want) {
+			t.Fatalf("enter did not open %q (layers %d):\n%s", want, h.App.Layers(), screen(h))
+		}
+		h.Press("esc")
+	}
+	h.Press("tab")
+	h.Press("tab") // into the dashboard box
+	opens(i18n.T("audit_filter.attention"))
+	h.Press("tab")
+	h.Press("tab") // past the profiles box and the files box, around to the top
+	opens("Deutsch")
+	h.Press("shift+tab") // around to the profiles button
+	h.Press("enter")
+	if router.Depth() != 2 {
+		t.Fatalf("shift+tab did not reach the profiles button:\n%s", screen(h))
+	}
+}
