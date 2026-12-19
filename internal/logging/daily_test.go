@@ -229,6 +229,35 @@ func TestRotationRecoversPublishedArchive(t *testing.T) {
 	}
 }
 
+func TestRetentionKeepsOtherProfilesArchives(t *testing.T) {
+	dir := t.TempDir()
+	own := filepath.Join(dir, "keymaster.event-2020-01-01.log.gz")
+	others := []string{
+		filepath.Join(dir, "keymaster-2020-01-01.log.gz"),
+		filepath.Join(dir, "keymaster.event-2027-2020-01-01.log.gz"),
+	}
+	for _, path := range append(others, own) {
+		writeArchive(t, path, "old", archiveMarker)
+	}
+	w, err := newDailyWriter(filepath.Join(dir, "keymaster.event.log"), 1, time.Now, func(_ string, err error) {
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = w.Close() }()
+	if _, err := os.Stat(own); !os.IsNotExist(err) {
+		t.Fatalf("own archive not purged: %v", err)
+	}
+	for _, path := range others {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("another log's archive purged: %v", err)
+		}
+	}
+}
+
 func TestDisabledRetentionKeepsOldArchives(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "keymaster.log")

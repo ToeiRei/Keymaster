@@ -6,7 +6,33 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ## [Unreleased]
 
+### Added - Unreleased
+
+- **Profiles**: one configuration can name several databases, for example
+  one per database server you test against, or a throwaway database for an
+  event that you delete afterwards. Pick one with `--profile` or
+  `default_profile`; with several and none picked, the TUI asks at start.
+  Manage them in **Settings → Manage profiles…** or with
+  `keymaster profile list|add|set|rename|delete|default`. Each profile logs to
+  its own file.
+- The TUI header shows the profile and the database type you are working on.
+- The settings page is easier to find your way around: framed sections with a
+  short explanation per setting, a summary of your profiles, where the configuration
+  and the log are, and after each change where it was saved.
+
+### Changed - Unreleased
+
+- Your existing database setting becomes a profile named `default` and is
+  saved that way the next time Keymaster writes the configuration. Nothing
+  else changes, except that the log file is now `keymaster.default.log`
+  instead of `keymaster.log`.
+
 ### Fixed - Unreleased
+
+- Settings changed in the TUI are saved to the configuration file Keymaster
+  was started with (`--config`, or `keymaster.yaml` in the working
+  directory) instead of always to your user configuration, where they seemed
+  to get lost.
 
 - `keymaster version` no longer shows `commit: dev` when the commit is
   unknown (`go run`, `go install` of a release). Installs of a branch or

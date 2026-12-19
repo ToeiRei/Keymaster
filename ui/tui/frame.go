@@ -19,17 +19,22 @@ func rule(c *kit.Ctx, w int) string {
 	return lipgloss.NewStyle().Foreground(c.Theme().Palette.Border).Render(strings.Repeat("─", w))
 }
 
-// header needs a field: pointers to zero-size values may compare equal.
-type header struct{ title string }
+// header shows the title, the version, the database (label) and a subtitle
+// translated at render time.
+type header struct{ title, label, subtitleKey string }
 
 // [header] implements [kit.Component]
 var _ kit.Component = (*header)(nil)
 
 func (hd *header) Render(c *kit.Ctx, w, h int) string {
 	st := c.Theme()
+	top := st.Title.Render(hd.title) + st.Muted.Render(" ("+buildvars.Version+")")
+	if hd.label != "" {
+		top += "  " + st.Info.Render(hd.label)
+	}
 	return lipgloss.JoinVertical(lipgloss.Left,
-		st.Title.Render(hd.title)+st.Muted.Render(" ("+buildvars.Version+")"),
-		st.Muted.Render(i18n.T("dashboard.subtitle")),
+		top,
+		st.Muted.Render(i18n.T(hd.subtitleKey)),
 		rule(c, w),
 	)
 }

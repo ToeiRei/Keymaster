@@ -50,9 +50,11 @@ If `XDG_CONFIG_HOME` is set, the location is
 uses:
 
 ```yaml
-database:
-  type: sqlite
-  dsn: ./keymaster.db
+profiles:
+  default:
+    database:
+      type: sqlite
+      dsn: ./keymaster.db
 logging:
   level: info
   retention_days: 7
@@ -61,7 +63,7 @@ dashboard_audit_filter: notable
 ```
 
 The relative SQLite DSN is resolved against the working directory each time
-Keymaster runs. Set `database.dsn` to a suitable persistent location if you
+Keymaster runs. Set the `dsn` to a suitable persistent location if you
 start Keymaster from different directories. PostgreSQL and MySQL are also
 supported; see [database migration](#backups-restore-and-database-migration).
 
@@ -83,7 +85,85 @@ looks for the user configuration, then the system configuration, then
 `keymaster.yaml` in the working directory. For backward compatibility, an
 existing `.keymaster.yaml` in the working directory is also merged.
 
+Settings you change in the TUI are saved to the configuration file Keymaster
+loaded, or to the user configuration when it found none. **Settings** shows
+which file that is, and where the log goes.
+
 The configuration can contain database credentials; protect it accordingly.
+
+### Profiles
+
+Every database Keymaster can use is a named profile under `profiles`. One
+configuration can hold several, for example one per database backend you
+test against, or a throwaway database for a one-day event next to the one you
+run every day:
+
+```yaml
+default_profile: main # optional
+profiles:
+  main:
+    database: {type: sqlite, dsn: /srv/keymaster/keymaster.db}
+  postgres:
+    database: {type: postgres, dsn: "postgres://keymaster@localhost/keymaster_test"}
+  mysql:
+    database: {type: mysql, dsn: "keymaster@tcp(localhost:3306)/keymaster_test"}
+  event-2027:
+    database: {type: sqlite, dsn: ./event-2027.db}
+```
+
+Profile names use lowercase letters, digits, `-` and `_`. Keymaster picks the
+profile in this order:
+
+1. `--profile <name>`
+2. the `KEYMASTER_PROFILE` environment variable
+3. `default_profile`
+4. the only profile, if there is just one
+
+If several profiles are left, `keymaster` asks which one to start the TUI on,
+and other commands fail with the list of profiles instead of asking, so
+scripts never hang. `keymaster profile list` lists the profiles with their
+database type. The TUI header always shows the profile and the database type, so you
+can see which database you are working on. Neither shows the DSN.
+
+`--database.type` and `--database.dsn` (or `KEYMASTER_DATABASE_TYPE` and
+`KEYMASTER_DATABASE_DSN`) still work and override any profile for that run;
+they are never saved to the configuration.
+
+A configuration from before profiles, with a top-level `database` section,
+still works: Keymaster reads it as a profile named `default` and saves it in
+the new form the next time it writes the configuration, e.g. when you change
+the language. A configuration with both `database` and `profiles` is refused;
+move the `database` section into a profile.
+
+You can edit `profiles` by hand, or let Keymaster do it. In the TUI,
+**Settings → Manage profiles…** lists the profiles and lets you add,
+duplicate, change, rename and delete them, and make one the default (`*`).
+Changes are saved at once and apply at the next start; the profile Keymaster
+runs on can be changed but not renamed or deleted. On the command line:
+
+```sh
+keymaster profile add event-2027 --type sqlite --dsn ./event-2027.db
+echo "postgres://keymaster:secret@db/keymaster" | keymaster profile add main --type postgres --dsn -
+keymaster profile set event-2027 --dsn /srv/keymaster/event-2027.db
+keymaster profile rename event-2027 event
+keymaster profile default main     # --none removes the default
+keymaster profile delete event
+```
+
+`--dsn -` reads the DSN from standard input, so a password does not end up in
+your shell history. The profile commands need no database, so they also work
+when no profile can be selected.
+
+To drop a profile, delete it in the TUI or with `keymaster profile delete`,
+and delete its database (for SQLite, the file) yourself: Keymaster never
+deletes a database. To start a test profile with real data, migrate a copy
+of your database into it (see
+[database migration](#backups-restore-and-database-migration)).
+
+**Each account belongs in one profile only.** Keymaster rewrites the whole
+`authorized_keys` file on every deploy, so two databases that manage the same
+account remove each other's keys. Give an event profile its own hosts, or
+accounts that your main database does not manage.
 
 ### Logging
 
@@ -91,8 +171,10 @@ Keymaster keeps a log of what it did, to help when something goes wrong. It
 is separate from the audit log in the database, which records who changed
 what.
 
-The log is `keymaster.log` next to the configuration file, e.g.
-`~/.config/keymaster/keymaster.log`. On Windows it goes to
+Each profile has its own log, `keymaster.<profile>.log` next to the
+configuration file, e.g. `~/.config/keymaster/keymaster.default.log`; a run
+with `--database.dsn` instead of a profile logs to `keymaster.log`. On
+Windows the logs go to
 `C:\Users\<user>\AppData\Local\keymaster\` instead, so it stays on the machine
 when the profile roams. If `XDG_CONFIG_HOME` is set, it goes next to the
 configuration there. All settings are optional:
@@ -104,9 +186,10 @@ logging:
   retention_days: 7                      # 0 keeps old logs forever
 ```
 
-A relative `path` is relative to the directory Keymaster is started from.
-Each day starts a new file; earlier days are compressed next to it as
-`keymaster-YYYY-MM-DD.log.gz` and deleted after `retention_days` days. Only
+A relative `path` is relative to the directory Keymaster is started from. The
+profile goes into the name there as well (`keymaster.main.log` for the `path`
+above). Each day starts a new file; earlier days are compressed next to it as
+`keymaster.main-YYYY-MM-DD.log.gz` and deleted after `retention_days` days. Only
 archives Keymaster wrote itself are deleted. Several Keymaster processes can
 share one log.
 
@@ -647,7 +730,8 @@ keymaster migrate --type postgres --dsn "host=localhost user=keymaster dbname=ke
 The target's schema is created as needed and its accounts, keys, tags and
 rules are replaced. The audit log is copied as well; trim it with
 `--audit-days` and `--audit-max`, or leave it out with `--audit=false`. Use a separate
-target, then update `database.type` and `database.dsn` in your configuration.
+target, then point your profile's `type` and `dsn` at it, or add it as a new
+[profile](#profiles).
 The command also supports `sqlite` and `mysql` targets; use a DSN appropriate
 to the chosen backend.
 

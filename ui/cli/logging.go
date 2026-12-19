@@ -43,6 +43,17 @@ func logPath(cfg config.ConfigLogging) string {
 	return *cfg.Path
 }
 
+// profileLogPath is the log file of profile: keymaster.event.log for
+// keymaster.log. The dot keeps one log's archives (keymaster-<date>.log.gz)
+// apart from another's when the daily writer purges them.
+func profileLogPath(path, profile string) string {
+	if path == "" || profile == "" {
+		return path
+	}
+	ext := filepath.Ext(path)
+	return strings.TrimSuffix(path, ext) + "." + profile + ext
+}
+
 // defaultLogPathFor places the log in %LocalAppData%\keymaster on Windows, so
 // it does not travel with a roaming profile, and next to the user
 // configuration file elsewhere (e.g. ~/.config/keymaster). XDG_CONFIG_HOME,

@@ -4,11 +4,15 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -22,11 +26,15 @@ const RuntimeOS = runtime.GOOS
 
 // Config holds the application's configuration, loaded from file/env/flags.
 type Config struct {
-	Database             ConfigDatabase `mapstructure:"database"`
-	Logging              ConfigLogging  `mapstructure:"logging"`
-	Language             string         `mapstructure:"language"`
-	Theme                string         `mapstructure:"theme" yaml:"theme,omitempty"`
-	DashboardAuditFilter string         `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
+	// Database comes from the database flags and environment, which override
+	// the profiles, else from the selected profile; it is never saved.
+	Database             ConfigDatabase           `mapstructure:"database" yaml:"database,omitempty"`
+	DefaultProfile       string                   `mapstructure:"default_profile" yaml:"default_profile,omitempty"`
+	Profiles             map[string]ConfigProfile `mapstructure:"profiles" yaml:"profiles,omitempty"`
+	Logging              ConfigLogging            `mapstructure:"logging"`
+	Language             string                   `mapstructure:"language"`
+	Theme                string                   `mapstructure:"theme" yaml:"theme,omitempty"`
+	DashboardAuditFilter string                   `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 }
 
 // ConfigLogging is the logging section of the configuration.
@@ -43,6 +51,154 @@ type ConfigLogging struct {
 type ConfigDatabase struct {
 	Type string `mapstructure:"type"`
 	Dsn  string `mapstructure:"dsn"`
+}
+
+// ConfigProfile is a named database, selected with --profile.
+type ConfigProfile struct {
+	Database ConfigDatabase `mapstructure:"database"`
+}
+
+// DatabaseTypes are the database types a profile can use.
+var DatabaseTypes = []string{"sqlite", "postgres", "mysql"}
+
+// ValidateProfile reports why a profile cannot be saved under name.
+func ValidateProfile(name string, p ConfigProfile) error {
+	if !ValidProfileName(name) {
+		return fmt.Errorf("invalid profile name %q: use lowercase letters, digits, '-' and '_'", name)
+	}
+	if !slices.Contains(DatabaseTypes, p.Database.Type) {
+		return fmt.Errorf("unknown database type %q (one of %s)", p.Database.Type, strings.Join(DatabaseTypes, ", "))
+	}
+	if strings.TrimSpace(p.Database.Dsn) == "" {
+		return fmt.Errorf("profile %q needs a dsn", name)
+	}
+	return nil
+}
+
+// PutProfile adds the profile name, or replaces the profile old ("" adds),
+// renaming it if name differs; the default follows a rename. The running
+// profile cannot be renamed.
+func (c Config) PutProfile(old, name string, p ConfigProfile, running string) (Config, error) {
+	if err := ValidateProfile(name, p); err != nil {
+		return c, err
+	}
+	if _, ok := c.Profiles[old]; old != "" && !ok {
+		return c, fmt.Errorf("unknown profile %q", old)
+	}
+	if old != "" && old == running && name != old {
+		return c, fmt.Errorf("profile %q is in use", old)
+	}
+	if _, ok := c.Profiles[name]; ok && name != old {
+		return c, fmt.Errorf("a profile %q exists already", name)
+	}
+	profiles := maps.Clone(c.Profiles)
+	if profiles == nil {
+		profiles = map[string]ConfigProfile{}
+	}
+	delete(profiles, old)
+	profiles[name] = p
+	c.Profiles = profiles
+	if old != "" && c.DefaultProfile == old {
+		c.DefaultProfile = name
+	}
+	return c, nil
+}
+
+// DeleteProfile removes the profile name, and the default with it. The
+// running profile cannot be deleted.
+func (c Config) DeleteProfile(name, running string) (Config, error) {
+	if _, ok := c.Profiles[name]; !ok {
+		return c, fmt.Errorf("unknown profile %q", name)
+	}
+	if name == running {
+		return c, fmt.Errorf("profile %q is in use", name)
+	}
+	c.Profiles = maps.Clone(c.Profiles)
+	delete(c.Profiles, name)
+	if c.DefaultProfile == name {
+		c.DefaultProfile = ""
+	}
+	return c, nil
+}
+
+// SetDefaultProfile makes name the default profile; "" removes the default.
+func (c Config) SetDefaultProfile(name string) (Config, error) {
+	if _, ok := c.Profiles[name]; name != "" && !ok {
+		return c, fmt.Errorf("unknown profile %q", name)
+	}
+	c.DefaultProfile = name
+	return c, nil
+}
+
+// SaveProfiles saves the profiles and the default profile of c with the
+// rest of the configuration. On failure nothing changes.
+func SaveProfiles(c Config) error {
+	profiles := make(map[string]any, len(c.Profiles))
+	for name, p := range c.Profiles {
+		profiles[name] = map[string]any{"database": map[string]any{"type": p.Database.Type, "dsn": p.Database.Dsn}}
+	}
+	prevProfiles, prevDefault := viper.Get("profiles"), viper.Get("default_profile")
+	viper.Set("profiles", profiles)
+	viper.Set("default_profile", c.DefaultProfile)
+	if err := Save(); err != nil {
+		viper.Set("profiles", prevProfiles)
+		viper.Set("default_profile", prevDefault)
+		return err
+	}
+	return nil
+}
+
+// LegacyProfile is the profile a config without profiles gets from its
+// top-level database section, or from the defaults.
+const LegacyProfile = "default"
+
+var profileName = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+
+// ValidProfileName reports whether name can name a profile: lowercase
+// letters, digits, '-' and '_', at most 64 characters.
+func ValidProfileName(name string) bool { return profileName.MatchString(name) }
+
+// ProfileNames are the configured profile names, sorted.
+func (c Config) ProfileNames() []string {
+	names := make([]string, 0, len(c.Profiles))
+	for name := range c.Profiles {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// ResolveProfile picks the profile to use: requested, else DefaultProfile,
+// else the only one. ambiguous reports several profiles and nothing to pick
+// one by; the caller asks the user or fails.
+func (c Config) ResolveProfile(requested string) (name string, ambiguous bool, err error) {
+	names := c.ProfileNames()
+	for _, n := range names {
+		if !ValidProfileName(n) {
+			return "", false, fmt.Errorf("invalid profile name %q: use lowercase letters, digits, '-' and '_'", n)
+		}
+	}
+	if requested == "" {
+		requested = c.DefaultProfile
+	}
+	switch {
+	case requested != "":
+		name = requested
+	case len(names) == 0:
+		return "", false, errors.New("no database profiles configured")
+	case len(names) == 1:
+		name = names[0]
+	default:
+		return "", true, nil
+	}
+	p, ok := c.Profiles[name]
+	if !ok {
+		return "", false, fmt.Errorf("unknown profile %q (profiles: %s)", name, strings.Join(names, ", "))
+	}
+	if p.Database.Type == "" || p.Database.Dsn == "" {
+		return "", false, fmt.Errorf("profile %q needs a database type and dsn", name)
+	}
+	return name, false, nil
 }
 
 // GetConfigPath returns the full path for the configuration file.
@@ -171,6 +327,10 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 		}
 	}
 
+	if err := adoptLegacyDatabase(viper.GetViper()); err != nil {
+		return c, err
+	}
+
 	// 7. Read from environment variables
 	viper.AutomaticEnv()
 	viper.AllowEmptyEnv(true)
@@ -193,6 +353,24 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 
 	// Return the readErr (which will be nil or ConfigFileNotFoundError)
 	return c, readErr
+}
+
+// adoptLegacyDatabase turns the top-level database of a config without
+// profiles (the file's, else the defaults) into profile "default". It runs
+// before environment and flags are bound, so their overrides stay out of it.
+func adoptLegacyDatabase(v *viper.Viper) error {
+	if v.InConfig("profiles") {
+		if v.InConfig("database") {
+			return errors.New("the config has both database and profiles: move database into a profile")
+		}
+		return nil
+	}
+	db := map[string]any{"type": v.GetString("database.type"), "dsn": v.GetString("database.dsn")}
+	if db["type"] == "" && db["dsn"] == "" {
+		return nil
+	}
+	v.Set("profiles", map[string]any{LegacyProfile: map[string]any{"database": db}})
+	return nil
 }
 
 // mergeLegacyConfig checks for a `.keymaster.yaml` file in the current directory
@@ -218,7 +396,20 @@ func WriteConfigFile[T any](c *T, system bool) error {
 	if err != nil {
 		return err
 	}
+	return writeFile(path, c)
+}
 
+// SavePath is the file [Save] writes: the config file in use, else the
+// user configuration.
+func SavePath() (string, error) {
+	if used := viper.ConfigFileUsed(); used != "" {
+		return used, nil
+	}
+	return GetConfigPath(false)
+}
+
+// writeFile writes c to path as YAML, creating its directory.
+func writeFile(path string, c any) error {
 	data, err := yaml.Marshal(c)
 	if err != nil {
 		return err
@@ -238,15 +429,26 @@ func WriteConfigFile[T any](c *T, system bool) error {
 	return nil
 }
 
-// Save persists the current Viper configuration to the user's config file.
-// It unmarshals the current state into the Config struct to ensure the
-// file structure (e.g., nested database keys) is preserved.
+// Save persists the current Viper configuration to [SavePath]. It
+// unmarshals the current state into the Config struct to ensure the file
+// structure (e.g., nested database keys) is preserved. Databases are saved
+// as profiles only, never the overrides in Config.Database.
 func Save() error {
 	var currentConfig Config
 	if err := viper.Unmarshal(&currentConfig); err != nil {
 		return fmt.Errorf("failed to unmarshal current config for saving: %w", err)
 	}
-
-	// Write the structured config to the user-specific file.
-	return WriteConfigFile(&currentConfig, false)
+	currentConfig.Database = ConfigDatabase{}
+	// Unmarshal merges the profiles of all layers, which would bring back
+	// profiles SaveProfiles deleted; the top layer holds them all
+	var profiles map[string]ConfigProfile
+	if err := viper.UnmarshalKey("profiles", &profiles); err != nil {
+		return fmt.Errorf("failed to unmarshal profiles for saving: %w", err)
+	}
+	currentConfig.Profiles = profiles
+	path, err := SavePath()
+	if err != nil {
+		return err
+	}
+	return writeFile(path, &currentConfig)
 }
