@@ -11,6 +11,7 @@ import (
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 func TestAddAndEditAccountStoreTags(t *testing.T) {
@@ -42,5 +43,19 @@ func TestSecretTemplateKeepsDeclaredValues(t *testing.T) {
 	}
 	if got := client.SecretValues(nil); len(got) != 0 {
 		t.Fatalf("nil secret gave %v", got)
+	}
+}
+
+func TestNameAccountsAndHostInfoLines(t *testing.T) {
+	i18n.SetLang("en")
+	one := []client.Account{{Username: "root", Host: "web", Port: 22, Connector: "ssh"}}
+	if got := client.NameAccounts(one); got != one[0].String() {
+		t.Fatalf("one: %q", got)
+	}
+	if got := client.NameAccounts(append(one, one[0])); got != "2 Accounts" {
+		t.Fatalf("two: %q", got)
+	}
+	if got := client.HostInfoLines([]client.HostInfo{{Label: i18n.RawText("OS"), Value: i18n.RawText("Debian")}}); len(got) != 1 || got[0] != "OS: Debian" {
+		t.Fatalf("lines %q", got)
 	}
 }

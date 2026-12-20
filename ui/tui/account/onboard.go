@@ -292,9 +292,7 @@ type newKeyText struct{ in *client.HostInspection }
 
 func (t newKeyText) String() string {
 	lines := []string{i18n.T("onboarding.new_key")}
-	for _, i := range t.in.NewKey {
-		lines = append(lines, i18n.T("account.form.host_info_line", i.Label, i.Value))
-	}
+	lines = append(lines, client.HostInfoLines(t.in.NewKey)...)
 	return strings.Join(lines, "\n")
 }
 
@@ -360,9 +358,7 @@ func (p *onboarding) probe(target string) {
 				p.inspection.NewKey = result.NewKey
 			}
 			lines := []string{i18n.T("onboarding.probe_done"), ""}
-			for _, i := range result.Found {
-				lines = append(lines, i18n.T("account.form.host_info_line", i.Label, i.Value))
-			}
+			lines = append(lines, client.HostInfoLines(result.Found)...)
 			message.Open(c, message.Info, i18n.RawText(strings.Join(lines, "\n")), nil)
 		}
 		return nil

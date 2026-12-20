@@ -5,8 +5,10 @@ package client
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/toeirei/keymaster/v2/connector"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 // AccountData is what [AddAccount] and [EditAccount] store about an account.
@@ -77,4 +79,21 @@ func SecretTemplate(fields []SecretField, current map[string]string) map[string]
 		}
 	}
 	return values
+}
+
+// NameAccounts names accounts in a sentence: the account, or how many.
+func NameAccounts(accounts []Account) string {
+	if len(accounts) == 1 {
+		return accounts[0].String()
+	}
+	return fmt.Sprintf("%d %s", len(accounts), i18n.T("account.entity_plural"))
+}
+
+// HostInfoLines are host facts as "label: value" lines.
+func HostInfoLines(info []HostInfo) []string {
+	lines := make([]string, len(info))
+	for i, h := range info {
+		lines[i] = i18n.T("account.form.host_info_line", h.Label, h.Value)
+	}
+	return lines
 }

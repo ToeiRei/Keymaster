@@ -5,7 +5,6 @@ package deploy
 
 import (
 	"context"
-	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
@@ -14,14 +13,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/choose"
 	"github.com/toeirei/keymaster/v2/ui/tui/run"
 )
-
-// Subject names accounts in a sentence: the account, or how many.
-func Subject(accounts []client.Account) string {
-	if len(accounts) == 1 {
-		return accounts[0].String()
-	}
-	return fmt.Sprintf("%d %s", len(accounts), i18n.T("account.entity_plural"))
-}
 
 // Rotate asks for the type of the new system key, then rotates it on every
 // account, one after another; done runs afterwards.
@@ -32,7 +23,7 @@ func Rotate(c *kit.Ctx, cl client.Client, accounts []client.Account, done func()
 		}
 		return t
 	}
-	choose.New(i18n.Text("account.rotate.type", Subject(accounts)), client.RotateKeyTypes, label).Open(c, func(keyType string) tea.Cmd {
+	choose.New(i18n.Text("account.rotate.type", client.NameAccounts(accounts)), client.RotateKeyTypes, label).Open(c, func(keyType string) tea.Cmd {
 		op := client.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
 			return cl.RotateAccountKey(ctx, ur, pc, id, keyType)
 		})

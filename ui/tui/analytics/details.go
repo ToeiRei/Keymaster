@@ -146,9 +146,7 @@ func showInfo(c *kit.Ctx, cl client.Client, a client.Account) tea.Cmd {
 		case len(info) == 0:
 			lines = append(lines, i18n.T("analytics.info_none"))
 		}
-		for _, i := range info {
-			lines = append(lines, i18n.T("account.form.host_info_line", i.Label, i.Value))
-		}
+		lines = append(lines, client.HostInfoLines(info)...)
 		message.Open(c, message.Info, i18n.RawText(strings.Join(lines, "\n")), nil)
 		return nil
 	})
