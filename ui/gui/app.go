@@ -10,6 +10,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/analytics"
 	"github.com/toeirei/keymaster/v2/ui/gui/auditlog"
 	"github.com/toeirei/keymaster/v2/ui/gui/dashboard"
+	"github.com/toeirei/keymaster/v2/ui/gui/database"
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
@@ -65,6 +66,7 @@ func newApp(o Options) *app {
 		"verify":     deploy.NewPage(deploy.Verify, o.Client),
 		"deploy":     deploy.NewPage(deploy.Deploy, o.Client),
 		"auditlog":   auditlog.New(o.Client),
+		"database":   database.New(o.Client, o.Migrate),
 	}
 	return a
 }
