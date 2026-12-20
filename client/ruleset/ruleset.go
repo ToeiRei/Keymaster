@@ -74,6 +74,27 @@ func Reaches(data client.AccessData, accounts []client.Account, now time.Time) m
 	return out
 }
 
+// Coverage is what the rules give one account, for account lists.
+type Coverage struct {
+	// ActiveRules and TotalRules count the rules matching the account,
+	// unexpired and all.
+	ActiveRules, TotalRules int
+	// ActiveKeys counts the keys ListAccountKeys gives without expired keys
+	// and rules, TotalKeys with them.
+	ActiveKeys, TotalKeys int
+}
+
+// Coverages is the [Coverage] of every account.
+func Coverages(data client.AccessData, accounts []client.Account, now time.Time) map[client.AccountId]Coverage {
+	active, total := client.ResolveAccess(data, accounts, now, false), client.ResolveAccess(data, accounts, now, true)
+	out := make(map[client.AccountId]Coverage, len(accounts))
+	for _, a := range accounts {
+		activeRules, totalRules := Count(data.Rules, now, func(r client.Rule) bool { return r.MatchesAccount(a.Id, a.Tags) })
+		out[a.Id] = Coverage{activeRules, totalRules, len(active[a.Id]), len(total[a.Id])}
+	}
+	return out
+}
+
 // Targets are the active accounts the reaches name, in the order of
 // accounts: where a deploy or verify of those keys goes. Expired keys count,
 // so a deploy also removes them.

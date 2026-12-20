@@ -15,10 +15,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/run"
 )
 
-// RotateTypes are the key types a rotation can switch to; "" keeps the
-// current one.
-var RotateTypes = []string{"", "ed25519", "ecdsa-p384", "ecdsa-p256", "rsa", "mldsa44-ed25519"}
-
 // Subject names accounts in a sentence: the account, or how many.
 func Subject(accounts []client.Account) string {
 	if len(accounts) == 1 {
@@ -36,7 +32,7 @@ func Rotate(c *kit.Ctx, cl client.Client, accounts []client.Account, done func()
 		}
 		return t
 	}
-	choose.New(i18n.Text("account.rotate.type", Subject(accounts)), RotateTypes, label).Open(c, func(keyType string) tea.Cmd {
+	choose.New(i18n.Text("account.rotate.type", Subject(accounts)), client.RotateKeyTypes, label).Open(c, func(keyType string) tea.Cmd {
 		op := client.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
 			return cl.RotateAccountKey(ctx, ur, pc, id, keyType)
 		})

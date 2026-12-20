@@ -60,6 +60,52 @@ func TestReachesMatchClient(t *testing.T) {
 	}
 }
 
+// TestCoveragesMatchClient compares the account counts with the client calls
+// they replace.
+func TestCoveragesMatchClient(t *testing.T) {
+	ctx := context.Background()
+	cl := testui.NewClient()
+	f := testui.AccessFixture(t, cl)
+	accounts, err := cl.ListAccounts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := cl.ListPublicKeys(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := cl.ListRules(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	every, err := cl.ListRules(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	covs := ruleset.Coverages(client.AccessData{keys, every}, accounts, time.Now())
+	if len(covs) != len(f.Accounts) {
+		t.Fatalf("%d coverages, want %d", len(covs), len(f.Accounts))
+	}
+	for _, a := range accounts {
+		c := covs[a.Id]
+		active, err := cl.ListAccountKeys(ctx, a.Id, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total, err := cl.ListAccountKeys(ctx, a.Id, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.ActiveKeys != len(active) || c.TotalKeys != len(total) {
+			t.Errorf("%s keys: %d/%d, client %d/%d", a.Host, c.ActiveKeys, c.TotalKeys, len(active), len(total))
+		}
+		match := func(rule client.Rule) bool { return rule.MatchesAccount(a.Id, a.Tags) }
+		if n, m := countMatching(live, match), countMatching(every, match); c.ActiveRules != n || c.TotalRules != m {
+			t.Errorf("%s rules: %d/%d, client %d/%d", a.Host, c.ActiveRules, c.TotalRules, n, m)
+		}
+	}
+}
+
 func countMatching(rules []client.Rule, match func(client.Rule) bool) int {
 	n := 0
 	for _, r := range rules {

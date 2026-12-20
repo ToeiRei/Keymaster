@@ -416,14 +416,7 @@ func (p *onboarding) addLater(d hostData) {
 		err     error
 	}
 	work := func(ctx context.Context, _ progress.Report) added {
-		var a client.Account
-		err := p.s.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-			var err error
-			if a, err = cl.CreateAccount(ctx, d.User, d.Host, d.Port, d.Description, connectorKey, secret); err != nil || len(d.Tags) == 0 {
-				return err
-			}
-			return cl.SetAccountTags(ctx, a.Id, d.Tags)
-		})
+		a, err := client.AddAccount(ctx, p.s.cl, client.AccountData{d.User, d.Host, d.Port, d.Description, connectorKey, secret, d.Tags})
 		return added{a, err}
 	}
 	progress.New(progress.Spinner, i18n.Text("onboarding.adding"), work).Open(c, func(r added) tea.Cmd {

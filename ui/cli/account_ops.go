@@ -246,17 +246,7 @@ func accessVia(via []client.AccessSource) string {
 // createAccount stores a new account with its tags; either all of it is
 // stored or nothing.
 func createAccount(ctx context.Context, c client.Client, out io.Writer, username, host string, port int, description, connectorKey string, secret map[string]string, tags ...string) error {
-	var acc client.Account
-	err := c.WithTransaction(ctx, func(ctx context.Context, c client.Client) error {
-		var err error
-		if acc, err = c.CreateAccount(ctx, username, host, port, description, connectorKey, secret); err != nil {
-			return err
-		}
-		if len(tags) > 0 {
-			return c.SetAccountTags(ctx, acc.Id, tags)
-		}
-		return nil
-	})
+	acc, err := client.AddAccount(ctx, c, client.AccountData{username, host, port, description, connectorKey, secret, tags})
 	if err != nil {
 		return fmt.Errorf("failed to create account: %w", err)
 	}
@@ -272,12 +262,7 @@ func updateAccount(ctx context.Context, c client.Client, out io.Writer, id clien
 		return err
 	}
 
-	secret := map[string]string{}
-	if acc.ConnectorSecret != nil {
-		for _, field := range acc.ConnectorSecret.Fields() {
-			secret[field.Key] = field.Value
-		}
-	}
+	secret := client.SecretValues(acc.ConnectorSecret)
 	maps.Copy(secret, changes.Secret)
 
 	var done []string

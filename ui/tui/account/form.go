@@ -6,7 +6,6 @@ package account
 import (
 	"cmp"
 	"context"
-	"maps"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -39,13 +38,7 @@ type updateData struct {
 
 func toUpdate(r record) updateData {
 	a := r.account
-	secret := map[string]string{}
-	if a.ConnectorSecret != nil {
-		for _, f := range a.ConnectorSecret.Fields() {
-			secret[f.Key] = f.Value
-		}
-	}
-	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, secret}, a.Tags}
+	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, client.SecretValues(a.ConnectorSecret)}, a.Tags}
 }
 
 func (s *store) rows() []form.Part {
@@ -134,20 +127,11 @@ func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func
 	return nil
 }
 
-// secretValues opens the secret form: the connector's template, overlaid
-// with the current values if the connector stays. A field the connector has
-// added keeps its default; one it no longer declares is dropped.
+// secretValues opens the secret form: the connector's template, with the
+// current values if the connector stays.
 func secretValues(fields []client.SecretField, k string, current connectorData) map[string]string {
-	values := make(map[string]string, len(fields))
-	for _, f := range fields {
-		values[f.Key] = f.Value
+	if k != current.Key {
+		return client.SecretTemplate(fields, nil)
 	}
-	if k == current.Key {
-		for key := range maps.Keys(values) {
-			if v, ok := current.Secret[key]; ok {
-				values[key] = v
-			}
-		}
-	}
-	return values
+	return client.SecretTemplate(fields, current.Secret)
 }
