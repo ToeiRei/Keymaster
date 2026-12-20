@@ -10,53 +10,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 )
 
 func testWindow(t *testing.T) *gg.Window {
-	t.Helper()
-	i18n.SetLang("en")
-	// cleanups run last first: the window's cleanup cancels the operations
-	t.Cleanup(Wait)
-	return gg.NewTestWindow(t, gg.WindowCfg{OnInit: func(w *gg.Window) {
-		w.SetView(func(*gg.Window) gg.View { return gg.Column(gg.ContainerCfg{Sizing: gg.FillFill}) })
-	}})
-}
-
-// pump runs frames until cond holds.
-func pump(t *testing.T, w *gg.Window, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out; showing %v", w.EffectiveIDs())
-		}
-		w.FrameFn()
-		time.Sleep(time.Millisecond)
-	}
-}
-
-func shown(w *gg.Window, leaf string) bool { return len(w.ResolveID(leaf)) > 0 }
-
-// id is the effective ID of the one control called leaf.
-func id(t *testing.T, w *gg.Window, leaf string) string {
-	t.Helper()
-	ids := w.ResolveID(leaf)
-	if len(ids) != 1 {
-		t.Fatalf("%s: %v", leaf, ids)
-	}
-	return ids[0]
-}
-
-func click(t *testing.T, w *gg.Window, leaf string) {
-	t.Helper()
-	if err := w.TestClick(id(t, w, leaf)); err != nil {
-		t.Fatalf("click %s: %v", leaf, err)
-	}
+	return kittest.Window(t, nil, func(*gg.Window) gg.View { return gg.Column(gg.ContainerCfg{Sizing: gg.FillFill}) })
 }
 
 func TestSingleAsksAndClosesWithResult(t *testing.T) {
@@ -69,12 +31,10 @@ func TestSingleAsksAndClosesWithResult(t *testing.T) {
 		}
 		return nil
 	}, func(_ *gg.Window, r Result) { result = &r })
-	pump(t, w, func() bool { return shown(w, AnswerID) })
-	if err := w.TestType(id(t, w, AnswerID), "secret"); err != nil {
-		t.Fatal(err)
-	}
-	click(t, w, SubmitID)
-	pump(t, w, func() bool { return result != nil })
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, AnswerID) })
+	kittest.Type(t, w, AnswerID, "secret")
+	kittest.Click(t, w, SubmitID)
+	kittest.Pump(t, w, func() bool { return result != nil })
 	if result.Err != nil || result.Cancelled || w.DialogIsVisible() {
 		t.Fatalf("result %+v, dialog %v", *result, w.DialogIsVisible())
 	}
@@ -87,11 +47,11 @@ func TestFailureShowsErrorAndOkCloses(t *testing.T) {
 		return errors.New("no route to host")
 	})
 	Open(w, "Working", op, []client.Account{{Id: 1, Username: "root", Host: "alpha"}}, func(_ *gg.Window, r Result) { result = &r })
-	pump(t, w, func() bool { return shown(w, CloseID) })
-	if !strings.Contains(texts(w), "no route to host") || !strings.Contains(texts(w), "1 of 1 accounts failed") {
-		t.Fatalf("error not shown:\n%s", texts(w))
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, CloseID) })
+	if !strings.Contains(kittest.Texts(w), "no route to host") || !strings.Contains(kittest.Texts(w), "1 of 1 accounts failed") {
+		t.Fatalf("error not shown:\n%s", kittest.Texts(w))
 	}
-	click(t, w, CloseID)
+	kittest.Click(t, w, CloseID)
 	if result == nil || !slices.Equal(result.Failed, []client.AccountId{1}) || w.DialogIsVisible() {
 		t.Fatalf("result %+v, dialog %v", result, w.DialogIsVisible())
 	}
@@ -108,10 +68,10 @@ func TestCancelStopsTheRun(t *testing.T) {
 	}
 	Open(w, "Working", op, []client.Account{{Id: 1}}, func(_ *gg.Window, r Result) { result = &r })
 	<-started
-	pump(t, w, func() bool { return shown(w, CancelID) })
-	click(t, w, CancelID)
-	pump(t, w, func() bool { return shown(w, CloseID) })
-	click(t, w, CloseID)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, CancelID) })
+	kittest.Click(t, w, CancelID)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, CloseID) })
+	kittest.Click(t, w, CloseID)
 	if result == nil || !result.Cancelled {
 		t.Fatalf("result %+v", result)
 	}
@@ -125,8 +85,8 @@ func TestChoiceReplies(t *testing.T) {
 		return nil
 	}
 	Open(w, "Working", op, []client.Account{{Id: 1}}, nil)
-	pump(t, w, func() bool { return shown(w, ChoiceID(1)) })
-	click(t, w, ChoiceID(1))
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, ChoiceID(1)) })
+	kittest.Click(t, w, ChoiceID(1))
 	if v := <-got; v != 1 {
 		t.Fatalf("choice %d", v)
 	}
@@ -141,29 +101,10 @@ func TestEscapeAbortsQuestion(t *testing.T) {
 		return nil
 	}
 	Open(w, "Working", op, []client.Account{{Id: 1}}, nil)
-	pump(t, w, func() bool { return shown(w, ChoiceID(0)) })
-	if err := w.TestKey(id(t, w, ChoiceID(0)), gg.KeyEscape, 0); err != nil {
-		t.Fatal(err)
-	}
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, ChoiceID(0)) })
+	kittest.Key(t, w, ChoiceID(0), gg.KeyEscape)
 	if v := <-got; v != -1 {
 		t.Fatalf("choice %d", v)
 	}
-	pump(t, w, func() bool { return shown(w, CloseID) })
-}
-
-// texts joins the texts of the current frame.
-func texts(w *gg.Window) string {
-	var b strings.Builder
-	var walk func(l *gg.Layout)
-	walk = func(l *gg.Layout) {
-		if l.Shape != nil && l.Shape.TC != nil {
-			b.WriteString(l.Shape.TC.Text)
-			b.WriteByte('\n')
-		}
-		for i := range l.Children {
-			walk(&l.Children[i])
-		}
-	}
-	walk(w.TestRender(nil))
-	return b.String()
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, CloseID) })
 }

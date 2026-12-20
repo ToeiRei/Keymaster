@@ -12,11 +12,11 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"sync"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 )
 
 // IDs of the dialog's controls.
@@ -37,13 +37,6 @@ const (
 
 // ChoiceID is the ID of the button for choice i of a connector question.
 func ChoiceID(i int) string { return "run_choice_" + strconv.Itoa(i) }
-
-// running counts the operations still at work; see [Wait].
-var running sync.WaitGroup
-
-// Wait returns once every operation started here has returned, so the
-// client is not closed under one when the window closes mid-run.
-func Wait() { running.Wait() }
 
 // Result is how a run ended. Cancelled is only set if the cancel took effect:
 // an operation past its point of no return still succeeds. Failed are the
@@ -157,14 +150,12 @@ func start(w *gg.Window, r *run) {
 			w.QueueCommand(func(w *gg.Window) { r.last = p; w.InvalidateLayout() })
 		}
 	}()
-	running.Add(1)
-	go func() {
-		defer running.Done()
+	kit.Go(w, func(context.Context) error {
 		err := r.op(ctx, r.req, pc, ids...)
 		close(pc)
 		<-forwarded
-		w.QueueCommand(func(w *gg.Window) { r.finish(w, err) })
-	}()
+		return err
+	}, r.finish)
 	r.show(w, CancelID)
 }
 
@@ -255,7 +246,7 @@ func (r *run) view(w *gg.Window) gg.View {
 		r.rowsView(),
 	}
 	if s, style := r.summary(); s != "" {
-		content = append(content, gg.Text(gg.TextCfg{Text: s, TextStyle: style, Mode: gg.TextModeWrap, Sizing: gg.FillFit}))
+		content = append(content, kit.Styled(s, style))
 	}
 	if r.asking != nil {
 		content = append(content, r.questionView()...)
@@ -363,10 +354,10 @@ func (r *run) questionView() []gg.View {
 			}))
 		}
 		buttons = append(buttons, r.button(CancelID, "crud.btn_cancel", false, func(w *gg.Window) { r.reply(w, -1) }))
-		return []gg.View{wrapped(prompt.String()), gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: buttons})}
+		return []gg.View{kit.Wrapped(prompt.String()), gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: buttons})}
 	}
 	return []gg.View{
-		wrapped(q.prompt.String()),
+		kit.Wrapped(q.prompt.String()),
 		gg.Input(gg.InputCfg{
 			ID:            AnswerID,
 			Text:          r.answer,
@@ -374,7 +365,7 @@ func (r *run) questionView() []gg.View {
 			OnTextChanged: func(s string, _ gg.EventCtx) { r.answer = s },
 			OnEnter:       func(ctx gg.EventCtx) { r.reply(ctx.Window, r.answer); ctx.Consume() },
 		}),
-		buttonRow(
+		kit.Buttons(
 			r.button(CancelID, "crud.btn_cancel", false, func(w *gg.Window) { r.reply(w, "") }),
 			r.button(SubmitID, "deploy.op_submit", true, func(w *gg.Window) { r.reply(w, r.answer) }),
 		),
@@ -383,28 +374,14 @@ func (r *run) questionView() []gg.View {
 
 func (r *run) buttonsView() gg.View {
 	if r.done {
-		return buttonRow(r.button(CloseID, "popup.ok", true, r.close))
+		return kit.Buttons(r.button(CloseID, "popup.ok", true, r.close))
 	}
-	return buttonRow(r.button(CancelID, "crud.btn_cancel", false, func(*gg.Window) { r.stop() }))
+	return kit.Buttons(r.button(CancelID, "crud.btn_cancel", false, func(*gg.Window) { r.stop() }))
 }
 
 func (r *run) button(id, label string, primary bool, do func(*gg.Window)) gg.View {
-	variant := gg.ButtonVariant(0)
 	if primary {
-		variant = gg.ButtonPrimary
+		return kit.PrimaryButton(id, i18n.T(label), do)
 	}
-	return gg.Button(gg.ButtonCfg{
-		ID:      id,
-		Label:   i18n.T(label),
-		Variant: variant,
-		OnClick: func(ctx gg.EventCtx) { do(ctx.Window); ctx.Consume() },
-	})
-}
-
-func buttonRow(buttons ...gg.View) gg.View {
-	return gg.Row(gg.ContainerCfg{Sizing: gg.FillFit, HAlign: gg.HAlignEnd, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: buttons})
-}
-
-func wrapped(s string) gg.View {
-	return gg.Text(gg.TextCfg{Text: s, Mode: gg.TextModeWrap, Sizing: gg.FillFit})
+	return kit.Button(id, i18n.T(label), do)
 }
