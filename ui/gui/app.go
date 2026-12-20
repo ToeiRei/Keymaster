@@ -177,7 +177,7 @@ func pageView(w *gg.Window) gg.View {
 			title = p.name()
 		}
 	}
-	body := kit.Muted(tr("gui.page_pending"))
+	body := kit.Muted(tr("gui.pending"))
 	if p := a.pages[a.page]; p != nil {
 		a.seen[a.page] = true
 		body = p.View(w)
