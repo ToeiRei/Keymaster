@@ -14,6 +14,7 @@ import (
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/run"
 )
 
 // ErrUnsupported is returned where go-gui has no backend, such as Intel Macs.
@@ -90,7 +91,10 @@ func Run(ctx context.Context, o Options) (err error) {
 			err = fmt.Errorf("graphical interface: %v", r)
 		}
 	}()
-	return start(w)
+	err = start(w)
+	// the window's context is done: running operations are cancelled
+	run.Wait()
+	return err
 }
 
 // windowTitle names the app and, with one, the profile.
