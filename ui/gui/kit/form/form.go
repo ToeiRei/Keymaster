@@ -63,12 +63,14 @@ func (f *Form) Validate() bool {
 	return ok
 }
 
-// First is the ID of the first field, for the focus.
+// First is the ID of the first field with a control, for the focus.
 func (f *Form) First() string {
-	if len(f.fields) == 0 {
-		return ""
+	for _, fl := range f.fields {
+		if id := fl.ID(); id != "" {
+			return id
+		}
 	}
-	return f.fields[0].ID()
+	return ""
 }
 
 // labelled puts label above control and the message, if any, below.
@@ -86,7 +88,7 @@ type Text struct {
 	id, label, placeholder string
 	value                  *string
 	required, readOnly     bool
-	multiline              bool
+	multiline, masked      bool
 	check                  func(string) error
 	msg                    string
 }
@@ -111,6 +113,9 @@ func (t *Text) ReadOnly() *Text { t.readOnly = true; return t }
 // Multiline lets the value span lines.
 func (t *Text) Multiline() *Text { t.multiline = true; return t }
 
+// Masked hides the value, for passwords.
+func (t *Text) Masked() *Text { t.masked = true; return t }
+
 // Check refuses values check returns an error for, with its text.
 func (t *Text) Check(check func(string) error) *Text { t.check = check; return t }
 
@@ -126,6 +131,7 @@ func (t *Text) view(*gg.Window) gg.View {
 		Text:          *t.value,
 		Placeholder:   t.placeholder,
 		ReadOnly:      t.readOnly,
+		IsPassword:    t.masked,
 		Mode:          mode,
 		Sizing:        gg.FillFit,
 		A11YCfg:       gg.A11YCfg{A11YLabel: t.label},

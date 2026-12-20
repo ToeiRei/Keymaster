@@ -85,3 +85,48 @@ func TestChoicesToggleAndAdd(t *testing.T) {
 		t.Fatalf("shown %v", got)
 	}
 }
+
+func TestNumberRange(t *testing.T) {
+	i18n.SetLang("en")
+	port := 22
+	n := Number("port", "Port", &port, 1, 65535)
+	if n.raw != "22" {
+		t.Fatalf("shown as %q", n.raw)
+	}
+	n.raw = "70000"
+	if n.validate() != "must be between 1 and 65535" || port != 22 {
+		t.Fatalf("out of range: %q, %d", n.text.msg, port)
+	}
+	n.raw = "2222"
+	if n.validate() != "" || port != 2222 {
+		t.Fatalf("parsed %d", port)
+	}
+}
+
+func TestGroupFollowsItsFields(t *testing.T) {
+	i18n.SetLang("en")
+	var a, b string
+	second := false
+	g := Group(func() []Field {
+		if second {
+			return []Field{NewText("b", "B", &b).Required()}
+		}
+		return []Field{NewText("a", "A", &a)}
+	})
+	f := New(Note(func() string { return "hint" }), g)
+	if f.First() != "a" || !f.Validate() {
+		t.Fatalf("first %q", f.First())
+	}
+	second = true
+	if f.First() != "b" || f.Validate() {
+		t.Fatal("the changed group was not checked")
+	}
+	var on bool
+	s := NewSelect("s", "S", &a, nil).Required()
+	if a = ""; s.validate() == "" {
+		t.Fatal("required select passed empty")
+	}
+	if NewCheck("c", "C", &on).validate() != "" {
+		t.Fatal("checkbox has no message")
+	}
+}

@@ -40,6 +40,8 @@ type Editor struct {
 	Warn func() string
 	// Save stores the form's values; it runs off the frame thread.
 	Save func(context.Context) error
+	// Opened, if set, runs when the dialog opens, e.g. to load extras.
+	Opened func(w *gg.Window)
 }
 
 // Action is an own button of the toolbar.
@@ -48,7 +50,9 @@ type Action[R any] struct {
 	// Many runs it on any number of selected records, at least one;
 	// otherwise on exactly one.
 	Many bool
-	Do   func(w *gg.Window, rs []R)
+	// Always runs it whatever is selected, also nothing.
+	Always bool
+	Do     func(w *gg.Window, rs []R)
 }
 
 type filter[R any] struct {
@@ -198,9 +202,9 @@ func (l *List[R]) toolbar() gg.View {
 		buttons = append(buttons, kit.Button(l.id+"_delete", i18n.T("crud.delete"), l.confirmDelete, kit.Disabled(len(sel) == 0)))
 	}
 	for _, a := range l.actions {
-		ok := one || a.Many && len(sel) > 0
+		ok := a.Always || one || a.Many && len(sel) > 0
 		buttons = append(buttons, kit.Button(a.ID, a.Label, func(w *gg.Window) {
-			if s := l.table.Selected(); len(s) == 1 || a.Many && len(s) > 0 {
+			if s := l.table.Selected(); a.Always || len(s) == 1 || a.Many && len(s) > 0 {
 				a.Do(w, s)
 			}
 		}, kit.Disabled(!ok)))
@@ -252,6 +256,9 @@ func (l *List[R]) open(w *gg.Window, e *Editor) {
 	}
 	ed := &editing{e: e}
 	l.show(w, ed, e.Form.First())
+	if e.Opened != nil {
+		e.Opened(w)
+	}
 }
 
 func (l *List[R]) show(w *gg.Window, ed *editing, focus string) {

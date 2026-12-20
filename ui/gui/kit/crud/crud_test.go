@@ -128,3 +128,15 @@ func TestFilterToggles(t *testing.T) {
 		t.Fatal("filter did not turn off")
 	}
 }
+
+func TestAlwaysActionNeedsNoSelection(t *testing.T) {
+	s := &store{names: []string{"alpha"}}
+	var got []string
+	ran := false
+	l := names(s).Action(Action[string]{ID: "names_any", Label: "Any", Always: true, Do: func(_ *gg.Window, rs []string) { ran, got = true, rs }})
+	w := loaded(t, l)
+	kittest.Click(t, w, "names_any")
+	if !ran || len(got) != 0 {
+		t.Fatalf("ran %v with %v", ran, got)
+	}
+}
