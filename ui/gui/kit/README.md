@@ -41,3 +41,9 @@ kittest.Click(t, w, "save")
 
 Frames run on the test goroutine; `Pump` runs them until the background
 work has delivered. CI runs the tests with `-race`.
+
+## Gallery
+
+`kit/gallery` shows every widget, dialog and text style on one page: the
+**Test** entry of `keymaster -g --test`. Add new widgets there, so they can be
+checked at a glance in every theme.
