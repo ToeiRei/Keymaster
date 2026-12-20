@@ -14,6 +14,7 @@ package crud
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -79,6 +80,9 @@ type List[R any] struct {
 	del       func(context.Context, []R) error
 	actions   []Action[R]
 	filters   []*filter[R]
+	groupings []table.Grouping[R]
+	// group is the index of the shown grouping, -1 for none
+	group int
 
 	all     []R
 	loaded  bool
@@ -91,7 +95,7 @@ type List[R any] struct {
 // New is a list of the records load returns; id prefixes the IDs of its
 // controls, singular and plural name the records in texts.
 func New[R any](id, singular, plural string, key func(R) string, load func(context.Context) ([]R, error), cols ...table.Column[R]) *List[R] {
-	l := &List[R]{id: id, singular: singular, plural: plural, load: load}
+	l := &List[R]{id: id, singular: singular, plural: plural, load: load, group: -1}
 	l.table = table.New(id+"_table", key, cols...).Multi().QuickFilter(i18n.T("crud.search_placeholder")).
 		OnActivate(func(w *gg.Window, r R) {
 			if l.edit != nil {
@@ -120,6 +124,26 @@ func (l *List[R]) Action(a Action[R]) *List[R] { l.actions = append(l.actions, a
 func (l *List[R]) Filter(label string, keep func(R) bool) *List[R] {
 	l.filters = append(l.filters, &filter[R]{label, keep, false})
 	return l
+}
+
+// Groupings offers the groupings in the toolbar, besides none.
+func (l *List[R]) Groupings(gs ...table.Grouping[R]) *List[R] {
+	l.groupings = append(l.groupings, gs...)
+	return l
+}
+
+// GroupID is the ID of the grouping select of the list with the ID id.
+func GroupID(id string) string { return id + "_group" }
+
+// SetGroup shows grouping i of [List.Groupings], -1 for none.
+func (l *List[R]) SetGroup(i int) {
+	if i < 0 || i >= len(l.groupings) {
+		l.group = -1
+		l.table.GroupBy(nil)
+		return
+	}
+	l.group = i
+	l.table.GroupBy(&l.groupings[i])
 }
 
 // Table is the list's table.
@@ -229,8 +253,36 @@ func (l *List[R]) toolbar() gg.View {
 			OnClick:  func(ctx gg.EventCtx) { f.on = !f.on; l.apply(); ctx.Consume() },
 		}))
 	}
+	if len(l.groupings) > 0 {
+		buttons = append(buttons, l.groupSelect())
+	}
 	buttons = append(buttons, kit.Button(l.id+"_reload", i18n.T("crud.reload"), l.Reload))
 	return gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, VAlign: gg.VAlignMiddle, Content: buttons})
+}
+
+// groupSelect picks the grouping: "Group by: Tag".
+func (l *List[R]) groupSelect() gg.View {
+	label := func(name string) string { return i18n.T("crud.group_by") + ": " + name }
+	opts := []gg.SelectOption{{Label: label(i18n.T("crud.group_none")), Value: "-1"}}
+	for i, g := range l.groupings {
+		opts = append(opts, gg.SelectOption{Label: label(g.Label), Value: strconv.Itoa(i)})
+	}
+	return gg.Select(gg.SelectCfg{
+		ID:       GroupID(l.id),
+		Options:  opts,
+		Selected: []string{strconv.Itoa(l.group)},
+		MinWidth: 200,
+		A11YCfg:  gg.A11YCfg{A11YLabel: i18n.T("crud.group_by")},
+		OnSelect: func(values []string, ctx gg.EventCtx) {
+			if len(values) == 0 {
+				return
+			}
+			if i, err := strconv.Atoi(values[len(values)-1]); err == nil {
+				l.SetGroup(i)
+			}
+			ctx.Consume()
+		},
+	})
 }
 
 func (l *List[R]) confirmDelete(w *gg.Window) {

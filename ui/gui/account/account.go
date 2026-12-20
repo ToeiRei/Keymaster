@@ -79,6 +79,7 @@ func New(cl client.Client) *Page {
 	}
 	p.list = crud.New(ID, i18n.T("account.entity_singular"), i18n.T("account.entity_plural"),
 		func(r record) string { return strconv.FormatInt(int64(r.account.Id), 10) }, p.load, columns()...).
+		Groupings(tags.Groupings(func(r record) []string { return r.account.Tags })...).
 		Edit(p.editor).
 		Action(crud.Action[record]{ID: AddID, Label: i18n.T("account.btn_add"), Always: true, Do: p.onboard}).
 		Filter(i18n.T("account.col_dirty"), func(r record) bool { return r.dirty }).

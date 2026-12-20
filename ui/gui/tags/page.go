@@ -50,6 +50,7 @@ func New(cl client.Client) *Page {
 	p := &Page{cl: cl}
 	p.list = crud.New(ID, i18n.T("tags.entity_singular"), i18n.T("tags.entity_plural"),
 		func(t client.Tag) string { return t.Name }, p.load, p.columns()...).
+		Groupings(byPrefix()).
 		Edit(p.editor).
 		Filter(i18n.T("tags.filter_similar"), func(t client.Tag) bool { return len(p.like(t.Name)) > 0 }).
 		Action(crud.Action[client.Tag]{ID: MergeID, Label: i18n.T("tags.merge"), Many: true, Do: p.merge})

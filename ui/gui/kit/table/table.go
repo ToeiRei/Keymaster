@@ -4,7 +4,7 @@
 
 // Package table is a typed list of records on go-gui's data grid: sort by
 // clicking a header, a quick filter and column filters, single or multi
-// selection, activation with Enter or a double click.
+// selection, activation with Enter or a double click, optional grouping.
 //
 //	t := table.New("keys", func(k Key) string { return k.ID },
 //		table.Column[Key]{ID: "comment", Title: "Comment", Text: Key.Comment}).
@@ -16,6 +16,7 @@ package table
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -39,6 +40,22 @@ type Column[R any] struct {
 	Fill bool
 }
 
+// GroupKey is a group on one level: Text names it; Last sorts it after the
+// others, e.g. "untagged".
+type GroupKey struct {
+	Text string
+	Last bool
+}
+
+// Grouping groups the records under headers. Levels title the levels,
+// outermost first; Paths places a record into one group per level, at least
+// once. A record with several paths shows in each of their groups.
+type Grouping[R any] struct {
+	Label  string
+	Levels []string
+	Paths  func(R) [][]GroupKey
+}
+
 // Table shows records of type R. It keeps the items, the query and the
 // selection between frames; only the frame thread may use it.
 type Table[R any] struct {
@@ -50,12 +67,19 @@ type Table[R any] struct {
 	maxHeight  float32
 	onActivate func(*gg.Window, R)
 	onSelect   func(*gg.Window, []R)
+	grouping   *Grouping[R]
 
 	all   []R
 	query datagrid.GridQueryState
-	sel   datagrid.GridSelection
-	// rows caches what the grid shows for all and query
+	// selected are the keys of the selected records; the grid selects
+	// rows, and grouped, a record has a row in each of its groups
+	selected map[string]bool
+	// sel keeps the grid's active and anchor row
+	sel datagrid.GridSelection
+	// rows caches what the grid shows for all and query; keyOf is the
+	// record key of each row
 	rows    []datagrid.GridRow
+	keyOf   map[string]string
 	visible []R
 	stale   bool
 	// width is the grid's width in the last frame, 0 before the first
@@ -65,7 +89,7 @@ type Table[R any] struct {
 // New is a table with the grid ID id; key identifies a record and must be
 // unique among the items.
 func New[R any](id string, key func(R) string, cols ...Column[R]) *Table[R] {
-	return &Table[R]{id: id, key: key, cols: cols, stale: true}
+	return &Table[R]{id: id, key: key, cols: cols, selected: map[string]bool{}, stale: true}
 }
 
 // Multi allows selecting several records.
@@ -83,29 +107,33 @@ func (t *Table[R]) OnActivate(fn func(*gg.Window, R)) *Table[R] { t.onActivate =
 // OnSelect runs fn with the selected records whenever the selection changes.
 func (t *Table[R]) OnSelect(fn func(*gg.Window, []R)) *Table[R] { t.onSelect = fn; return t }
 
+// GroupBy groups the records by g; nil shows them ungrouped.
+func (t *Table[R]) GroupBy(g *Grouping[R]) {
+	t.grouping = g
+	t.query.Filters = slices.DeleteFunc(slices.Clone(t.query.Filters), func(f datagrid.GridFilter) bool {
+		return strings.HasPrefix(f.ColID, groupPrefix)
+	})
+	t.stale = true
+}
+
 // SetItems replaces the records; the selection keeps those still there.
 func (t *Table[R]) SetItems(items []R) {
 	t.all = items
-	keep := make(map[string]bool, len(t.sel.SelectedRowIDs))
+	keep := make(map[string]bool, len(t.selected))
 	for _, r := range items {
-		if k := t.key(r); t.sel.SelectedRowIDs[k] {
+		if k := t.key(r); t.selected[k] {
 			keep[k] = true
 		}
 	}
-	t.sel.SelectedRowIDs = keep
-	if !keep[t.sel.ActiveRowID] {
-		t.sel.ActiveRowID = ""
-	}
-	if !keep[t.sel.AnchorRowID] {
-		t.sel.AnchorRowID = ""
-	}
+	t.selected = keep
 	t.stale = true
 }
 
 // Items are all records, whether the filters show them or not.
 func (t *Table[R]) Items() []R { return t.all }
 
-// Visible are the records the filters let through, in the shown order.
+// Visible are the records the filters let through, in the shown order, each
+// once.
 func (t *Table[R]) Visible() []R {
 	t.refresh()
 	return t.visible
@@ -115,7 +143,7 @@ func (t *Table[R]) Visible() []R {
 func (t *Table[R]) Selected() []R {
 	var out []R
 	for _, r := range t.Visible() {
-		if t.sel.SelectedRowIDs[t.key(r)] {
+		if t.selected[t.key(r)] {
 			out = append(out, r)
 		}
 	}
@@ -124,34 +152,92 @@ func (t *Table[R]) Selected() []R {
 
 // Select selects the records with the keys, and only those.
 func (t *Table[R]) Select(keys ...string) {
-	t.sel.SelectedRowIDs = make(map[string]bool, len(keys))
+	t.selected = make(map[string]bool, len(keys))
 	for _, k := range keys {
-		t.sel.SelectedRowIDs[k] = true
+		t.selected[k] = true
 	}
 	t.sel.ActiveRowID, t.sel.AnchorRowID = "", ""
 	if len(keys) > 0 {
-		t.sel.ActiveRowID, t.sel.AnchorRowID = keys[0], keys[0]
+		t.refresh()
+		for _, row := range t.rows {
+			if t.keyOf[row.ID] == keys[0] {
+				t.sel.ActiveRowID, t.sel.AnchorRowID = row.ID, row.ID
+				break
+			}
+		}
 	}
 }
+
+// selection is the grid's selection: every row of a selected record.
+func (t *Table[R]) selection() datagrid.GridSelection {
+	s := datagrid.GridSelection{SelectedRowIDs: map[string]bool{}}
+	for _, row := range t.rows {
+		if t.selected[t.keyOf[row.ID]] {
+			s.SelectedRowIDs[row.ID] = true
+		}
+	}
+	if _, ok := t.keyOf[t.sel.ActiveRowID]; ok {
+		s.ActiveRowID = t.sel.ActiveRowID
+	}
+	if _, ok := t.keyOf[t.sel.AnchorRowID]; ok {
+		s.AnchorRowID = t.sel.AnchorRowID
+	}
+	return s
+}
+
+// changeSelection takes the rows the grid selected and unselected since
+// prev as records.
+func (t *Table[R]) changeSelection(prev, next datagrid.GridSelection) {
+	for id := range prev.SelectedRowIDs {
+		if !next.SelectedRowIDs[id] {
+			delete(t.selected, t.keyOf[id])
+		}
+	}
+	for id := range next.SelectedRowIDs {
+		if !prev.SelectedRowIDs[id] {
+			t.selected[t.keyOf[id]] = true
+		}
+	}
+	t.sel = next
+}
+
+// groupWidth is the starting width of a group column.
+const groupWidth = 80
+
+// groupPrefix starts the IDs of the group columns.
+const groupPrefix = "kit_group_"
+
+func groupCol(level int) string { return groupPrefix + strconv.Itoa(level) }
 
 // View is the grid.
 func (t *Table[R]) View(w *gg.Window) gg.View {
 	t.refresh()
-	cols := make([]datagrid.GridColumnCfg, len(t.cols))
-	for i, c := range t.cols {
-		cols[i] = datagrid.GridColumnCfg{ID: c.ID, Title: c.Title, Sortable: true, Filterable: true, Resizable: true}
-		if c.Width > 0 {
-			cols[i].Width = gg.SomeF(c.Width)
+	var cols []datagrid.GridColumnCfg
+	var groupBy []string
+	if g := t.grouping; g != nil {
+		for i, title := range g.Levels {
+			// narrow: the group headers say the same
+			cols = append(cols, datagrid.GridColumnCfg{ID: groupCol(i), Title: title, Width: gg.SomeF(groupWidth), Filterable: true, Resizable: true})
+			groupBy = append(groupBy, groupCol(i))
 		}
 	}
-	t.stretch(cols)
+	for _, c := range t.cols {
+		col := datagrid.GridColumnCfg{ID: c.ID, Title: c.Title, Sortable: true, Filterable: true, Resizable: true}
+		if c.Width > 0 {
+			col.Width = gg.SomeF(c.Width)
+		}
+		cols = append(cols, col)
+	}
+	t.stretch(cols, len(groupBy))
 	off := false
+	sel := t.selection()
 	grid := datagrid.New(w, datagrid.DataGridCfg{
 		ID:                     t.id,
 		Columns:                cols,
 		Rows:                   t.rows,
+		GroupBy:                groupBy,
 		Query:                  t.query,
-		Selection:              t.sel,
+		Selection:              sel,
 		MultiSelect:            &t.multi,
 		RangeSelect:            &t.multi,
 		AllowCreate:            &off,
@@ -164,7 +250,7 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 			t.query, t.stale = q.Clone(), true
 		},
 		OnSelectionChange: func(s datagrid.GridSelection, ctx gg.EventCtx) {
-			t.sel = s
+			t.changeSelection(sel, s)
 			if t.onSelect != nil {
 				t.onSelect(ctx.Window, t.Selected())
 			}
@@ -174,7 +260,7 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 				return
 			}
 			for _, r := range t.visible {
-				if t.key(r) == row.ID {
+				if t.key(r) == t.keyOf[row.ID] {
 					t.onActivate(ctx.Window, r)
 					return
 				}
@@ -202,15 +288,16 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 const slack = 18
 
 // stretch widens the fill column so the columns fill the grid; it pins
-// that column's width, so only the others resize by hand.
-func (t *Table[R]) stretch(cols []datagrid.GridColumnCfg) {
+// that column's width, so only the others resize by hand. The first skip
+// columns are not the table's own.
+func (t *Table[R]) stretch(cols []datagrid.GridColumnCfg, skip int) {
 	if t.width <= 0 || len(cols) == 0 {
 		return
 	}
 	fill := len(cols) - 1
 	for i, c := range t.cols {
 		if c.Fill {
-			fill = i
+			fill = skip + i
 		}
 	}
 	used := float32(0)
@@ -224,24 +311,41 @@ func (t *Table[R]) stretch(cols []datagrid.GridColumnCfg) {
 	c.Width, c.MinWidth, c.MaxWidth = w, w, w
 }
 
-// refresh applies the query to the items when either changed.
+// rowSep joins a record's key and group path into a row ID.
+const rowSep = "\x1f"
+
+// refresh applies the grouping and the query to the items when one of them
+// changed.
 func (t *Table[R]) refresh() {
 	if !t.stale {
 		return
 	}
 	t.stale = false
 	type entry struct {
-		r   R
-		row datagrid.GridRow
+		r    R
+		key  string
+		path []GroupKey
+		row  datagrid.GridRow
 	}
 	var shown []entry
 	for _, r := range t.all {
-		row := datagrid.GridRow{ID: t.key(r), Cells: make(map[string]string, len(t.cols))}
-		for _, c := range t.cols {
-			row.Cells[c.ID] = c.Text(r)
+		key := t.key(r)
+		paths := [][]GroupKey{nil}
+		if t.grouping != nil {
+			paths = t.grouping.Paths(r)
 		}
-		if matches(row, t.query) {
-			shown = append(shown, entry{r, row})
+		for _, path := range paths {
+			row := datagrid.GridRow{ID: key, Cells: make(map[string]string, len(t.cols)+len(path))}
+			for i, gk := range path {
+				row.ID += rowSep + gk.Text
+				row.Cells[groupCol(i)] = gk.Text
+			}
+			for _, c := range t.cols {
+				row.Cells[c.ID] = c.Text(r)
+			}
+			if matches(row, t.query) {
+				shown = append(shown, entry{r, key, path, row})
+			}
 		}
 	}
 	// the last sort is the weakest, so it goes first; stable keeps it
@@ -261,10 +365,34 @@ func (t *Table[R]) refresh() {
 			return compare(a.r, b.r)
 		})
 	}
-	t.visible, t.rows = make([]R, len(shown)), make([]datagrid.GridRow, len(shown))
+	// the groups come first, and the grid needs each group's rows together
+	slices.SortStableFunc(shown, func(a, b entry) int { return comparePaths(a.path, b.path) })
+	t.visible, t.rows = nil, make([]datagrid.GridRow, len(shown))
+	t.keyOf = make(map[string]string, len(shown))
+	seen := make(map[string]bool, len(shown))
 	for i, e := range shown {
-		t.visible[i], t.rows[i] = e.r, e.row
+		t.rows[i], t.keyOf[e.row.ID] = e.row, e.key
+		if !seen[e.key] {
+			seen[e.key] = true
+			t.visible = append(t.visible, e.r)
+		}
 	}
+}
+
+// comparePaths orders groups by their keys, level by level.
+func comparePaths(a, b []GroupKey) int {
+	for i := range min(len(a), len(b)) {
+		if a[i].Last != b[i].Last {
+			if a[i].Last {
+				return 1
+			}
+			return -1
+		}
+		if c := cmp.Compare(strings.ToLower(a[i].Text), strings.ToLower(b[i].Text)); c != 0 {
+			return c
+		}
+	}
+	return cmp.Compare(len(a), len(b))
 }
 
 func (t *Table[R]) column(id string) *Column[R] {

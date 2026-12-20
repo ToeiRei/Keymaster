@@ -63,6 +63,7 @@ func New(cl client.Client) *Page {
 	p := &Page{cl: cl}
 	p.list = crud.New(ID, i18n.T("public_key.entity_singular"), i18n.T("public_key.entity_plural"),
 		func(r record) string { return strconv.FormatInt(int64(r.key.Id), 10) }, p.load, columns()...).
+		Groupings(tags.Groupings(func(r record) []string { return r.key.Tags })...).
 		Create(p.createEditor).
 		Edit(p.editEditor).
 		Duplicate(p.duplicateEditor).

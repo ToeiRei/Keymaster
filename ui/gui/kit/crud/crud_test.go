@@ -147,3 +147,23 @@ func TestEditorFocusesTheFirstField(t *testing.T) {
 	kittest.Click(t, w, "names_create")
 	kittest.Pump(t, w, func() bool { return strings.HasSuffix(w.FocusID(), "name_field") })
 }
+
+func TestGroupingsInTheToolbar(t *testing.T) {
+	s := &store{names: []string{"alpha", "beta", "anna"}}
+	initial := func(n string) [][]table.GroupKey { return [][]table.GroupKey{{{Text: n[:1]}}} }
+	l := names(s).Groupings(table.Grouping[string]{Label: "Initial", Levels: []string{"Initial"}, Paths: initial})
+	w := loaded(t, l)
+	if !kittest.Shown(w, GroupID("names")) || strings.Contains(kittest.Texts(w), "Initial: a") {
+		t.Fatalf("select or headers before grouping:\n%s", kittest.Texts(w))
+	}
+	l.SetGroup(0)
+	w.TestRender(nil)
+	if s := kittest.Texts(w); !strings.Contains(s, "Initial: a (2)") || !strings.Contains(s, "Initial: b (1)") {
+		t.Fatalf("grouped:\n%s", s)
+	}
+	l.SetGroup(-1)
+	w.TestRender(nil)
+	if strings.Contains(kittest.Texts(w), "Initial: a") {
+		t.Fatal("still grouped")
+	}
+}
