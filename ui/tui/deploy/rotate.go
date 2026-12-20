@@ -37,7 +37,7 @@ func Rotate(c *kit.Ctx, cl client.Client, accounts []client.Account, done func()
 		return t
 	}
 	choose.New(i18n.Text("account.rotate.type", Subject(accounts)), RotateTypes, label).Open(c, func(keyType string) tea.Cmd {
-		op := run.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
+		op := client.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
 			return cl.RotateAccountKey(ctx, ur, pc, id, keyType)
 		})
 		run.Open(c, i18n.Text("account.rotate.running"), op, accounts, func(run.Result) tea.Cmd { return done() })
