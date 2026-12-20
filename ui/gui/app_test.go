@@ -7,12 +7,14 @@ import (
 	"testing"
 
 	gg "github.com/go-gui-org/go-gui/gui"
-	"github.com/toeirei/keymaster/v2/client/mock"
+	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 )
 
 func testWindow(t *testing.T) *gg.Window {
 	t.Helper()
-	w := gg.NewTestWindow(t, gg.WindowCfg{State: newApp(Options{Client: mock.NewClient()}), Width: 1100, Height: 720,
+	t.Cleanup(kit.Wait)
+	w := gg.NewTestWindow(t, gg.WindowCfg{State: newApp(Options{Client: testui.NewClient()}), Width: 1100, Height: 720,
 		OnInit: func(w *gg.Window) { w.SetView(mainView) }})
 	w.TestRender(mainView)
 	return w

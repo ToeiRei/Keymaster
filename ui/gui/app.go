@@ -5,6 +5,8 @@ package gui
 
 import (
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
 )
 
 const (
@@ -38,9 +40,15 @@ var pages = []page{
 type app struct {
 	opts Options
 	page string
+	// views are the pages built so far, by id
+	views map[string]func(*gg.Window) gg.View
 }
 
-func newApp(o Options) *app { return &app{o, pages[0].id} }
+func newApp(o Options) *app {
+	return &app{o, pages[0].id, map[string]func(*gg.Window) gg.View{
+		"publickeys": publickey.New(o.Client).View,
+	}}
+}
 
 // mainView is the navigation beside the current page.
 func mainView(w *gg.Window) gg.View {
@@ -89,14 +97,15 @@ func pageView(w *gg.Window) gg.View {
 			title = tr(p.title)
 		}
 	}
-	t := gg.CurrentTheme()
+	body := kit.Muted(tr("gui.page_pending"))
+	if view := a.views[a.page]; view != nil {
+		body = view(w)
+	}
 	return gg.Column(gg.ContainerCfg{
 		ID:      pageID,
 		Sizing:  gg.FillFill,
 		Padding: gg.PaddingLarge,
-		Content: []gg.View{
-			gg.Text(gg.TextCfg{Text: title, TextStyle: t.TextStyleTitle}),
-			gg.Text(gg.TextCfg{Text: tr("gui.page_pending"), TextStyle: t.TextStyleSecondary}),
-		},
+		Spacing: gg.SpacingMedium,
+		Content: []gg.View{kit.Title(title), body},
 	})
 }
