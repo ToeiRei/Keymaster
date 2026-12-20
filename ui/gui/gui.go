@@ -26,6 +26,7 @@ var ErrNoDisplay = errors.New("no display found (DISPLAY and WAYLAND_DISPLAY are
 // Prefs are the settings the GUI shows and saves.
 type Prefs struct {
 	Language string
+	// Theme is a name from [kit.Themes]; "" follows the system.
 	Theme    string
 	Activity client.AuditFilter
 }
@@ -83,6 +84,7 @@ func Run(ctx context.Context, o Options) (err error) {
 		Height: 720,
 		OnInit: func(w *gg.Window) {
 			w.SetLocale(kit.Locale())
+			kit.ApplyTheme(w, o.Prefs.Theme)
 			w.SetView(mainView)
 		},
 	})

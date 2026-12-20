@@ -22,8 +22,13 @@ func guiAvailable() error { return gui.Available() }
 // runGUIFrontend runs the GUI. Console logging stays on: the GUI does not
 // draw in the terminal.
 func runGUIFrontend(ctx context.Context, f frontendRun) error {
-	save := func(p gui.Prefs) error { return f.SavePrefs(uiPrefs(p)) }
-	return gui.Run(ctx, gui.Options{f.Client, f.Test, f.Version, f.Database, f.Profile, gui.Prefs(f.Prefs), save,
+	save := func(g gui.Prefs) error {
+		p := f.Prefs
+		p.Language, p.GUITheme, p.Activity = g.Language, g.Theme, g.Activity
+		return f.SavePrefs(p)
+	}
+	prefs := gui.Prefs{f.Prefs.Language, f.Prefs.GUITheme, f.Prefs.Activity}
+	return gui.Run(ctx, gui.Options{f.Client, f.Test, f.Version, f.Database, f.Profile, prefs, save,
 		f.Migrate, guiProfileStore(f.Profiles), f.ConfigFile, f.LogFile})
 }
 

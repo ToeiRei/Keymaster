@@ -17,9 +17,13 @@ const tuiBuilt = true
 
 // runTUIFrontend runs the TUI with terminal logging off.
 func runTUIFrontend(ctx context.Context, f frontendRun) error {
-	save := func(p tui.Prefs) error { return f.SavePrefs(uiPrefs(p)) }
+	save := func(t tui.Prefs) error {
+		p := f.Prefs
+		p.Language, p.Theme, p.Activity = t.Language, t.Theme, t.Activity
+		return f.SavePrefs(p)
+	}
 	return runTUI(ctx, sessionFromContext(ctx), func() error {
-		return tui.Run(ctx, tui.Options{f.Client, f.Test, f.Version, f.Database, f.Profile, tui.Prefs(f.Prefs), save,
+		return tui.Run(ctx, tui.Options{f.Client, f.Test, f.Version, f.Database, f.Profile, tuiPrefs(f.Prefs), save,
 			f.Migrate, tuiProfileStore(f.Profiles), f.ConfigFile, f.LogFile})
 	})
 }
@@ -31,8 +35,11 @@ func pickProfileFrontend(ctx context.Context, choices []profileChoice, prefs uiP
 	for i, c := range choices {
 		cs[i] = tui.ProfileChoice(c)
 	}
-	return tui.PickProfile(ctx, cs, tui.Prefs(prefs))
+	return tui.PickProfile(ctx, cs, tuiPrefs(prefs))
 }
+
+// tuiPrefs are the settings the TUI shows.
+func tuiPrefs(p uiPrefs) tui.Prefs { return tui.Prefs{p.Language, p.Theme, p.Activity} }
 
 // tuiProfileStore adapts the profile operations to the TUI's store.
 func tuiProfileStore(ops profileOps) *tui.ProfileStore {

@@ -6,6 +6,7 @@ package kit_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -111,4 +112,14 @@ func TestDetailsLeavesEmptyFieldsOut(t *testing.T) {
 	if w.DialogIsVisible() {
 		t.Fatal("still open")
 	}
+}
+
+func TestThemesOfferTheSystemFirst(t *testing.T) {
+	names := kit.Themes()
+	if names[0] != kit.SystemTheme || !slices.Contains(names, "dark") || !slices.Contains(names, "light") {
+		t.Fatalf("themes %v", names)
+	}
+	w := kittest.Window(t, nil, empty)
+	kit.ApplyTheme(w, "light")
+	kit.ApplyTheme(w, "no such theme")
 }
