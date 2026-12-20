@@ -827,3 +827,5 @@ deploy.op_no_accounts_tagged: "Nān rǣdmann þisses cyres næfþ ealle þās t�
 gui.page_pending: "Þes trametta nis ġīet on þǣre mǣlanhīwunge; brūc nū þǣre TUI oþþe þǣre CLI."
 gui.yes: "Ġēa"
 gui.no: "Nese"
+gui.form_add_option: "Īec ōþer (Enter)"
+gui.form_time_placeholder: "ĠĠĠĠ-MM-DD hh:mm, īdel for nǣfre"

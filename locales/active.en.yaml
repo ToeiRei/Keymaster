@@ -813,3 +813,5 @@ deploy.op_no_accounts_tagged: "No accounts in this selection have all of these t
 gui.page_pending: "This page is not in the graphical interface yet; use the TUI or the CLI for now."
 gui.yes: "Yes"
 gui.no: "No"
+gui.form_add_option: "Add another (Enter)"
+gui.form_time_placeholder: "YYYY-MM-DD HH:MM, empty for never"

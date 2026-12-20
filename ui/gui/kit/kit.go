@@ -11,23 +11,33 @@ import (
 	gg "github.com/go-gui-org/go-gui/gui"
 )
 
+// ButtonOption changes a button.
+type ButtonOption func(*gg.ButtonCfg)
+
+// Disabled greys the button out when off is true.
+func Disabled(off bool) ButtonOption { return func(c *gg.ButtonCfg) { c.Disabled = off } }
+
 // Button is a button with the text label; do runs on click, Enter or Space.
-func Button(id, label string, do func(*gg.Window)) gg.View {
-	return button(id, label, gg.ButtonVariant(0), do)
+func Button(id, label string, do func(*gg.Window), opts ...ButtonOption) gg.View {
+	return button(id, label, gg.ButtonVariant(0), do, opts)
 }
 
 // PrimaryButton is the one button of a surface that does its main thing.
-func PrimaryButton(id, label string, do func(*gg.Window)) gg.View {
-	return button(id, label, gg.ButtonPrimary, do)
+func PrimaryButton(id, label string, do func(*gg.Window), opts ...ButtonOption) gg.View {
+	return button(id, label, gg.ButtonPrimary, do, opts)
 }
 
-func button(id, label string, variant gg.ButtonVariant, do func(*gg.Window)) gg.View {
-	return gg.Button(gg.ButtonCfg{
+func button(id, label string, variant gg.ButtonVariant, do func(*gg.Window), opts []ButtonOption) gg.View {
+	cfg := gg.ButtonCfg{
 		ID:      id,
 		Label:   label,
 		Variant: variant,
 		OnClick: func(ctx gg.EventCtx) { do(ctx.Window); ctx.Consume() },
-	})
+	}
+	for _, o := range opts {
+		o(&cfg)
+	}
+	return gg.Button(cfg)
 }
 
 // Buttons lines buttons up at the right end of a row.

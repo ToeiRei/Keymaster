@@ -5,6 +5,7 @@ package kit
 
 import (
 	"context"
+	"fmt"
 	"sync"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -19,11 +20,22 @@ func Load[T any](w *gg.Window, fn func(context.Context) (T, error), done func(*g
 	work.Add(1)
 	go func() {
 		defer work.Done()
-		v, err := fn(w.Ctx())
+		v, err := call(w.Ctx(), fn)
 		if done != nil {
 			w.QueueCommand(func(w *gg.Window) { done(w, v, err); w.InvalidateLayout() })
 		}
 	}()
+}
+
+// call runs fn; a panic becomes an error, so it cannot take the window
+// down with the client still open.
+func call[T any](ctx context.Context, fn func(context.Context) (T, error)) (v T, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("internal error: %v", r)
+		}
+	}()
+	return fn(ctx)
 }
 
 // Go is [Load] for work without a result.

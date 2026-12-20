@@ -1,0 +1,130 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package crud
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
+)
+
+// store is a list of names, safe for the background work.
+type store struct {
+	mu    sync.Mutex
+	names []string
+}
+
+func (s *store) list(context.Context) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.names), nil
+}
+
+func (s *store) add(n string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.names = append(s.names, n)
+}
+
+func (s *store) get() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.names)
+}
+
+func names(s *store) *List[string] {
+	editor := func(n *string) *Editor {
+		return &Editor{
+			Title: "Name",
+			Form:  form.New(form.NewText("name_field", "Name", n).Required()),
+			Warn: func() string {
+				if strings.HasPrefix(*n, "x") {
+					return "names with x are odd"
+				}
+				return ""
+			},
+			Save: func(context.Context) error { s.add(*n); return nil },
+		}
+	}
+	return New("names", "name", "names", func(n string) string { return n }, s.list,
+		table.Column[string]{ID: "name", Title: "Name", Text: func(n string) string { return n }}).
+		Create(func() *Editor { var n string; return editor(&n) }).
+		Delete(func(_ context.Context, rs []string) error {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.names = slices.DeleteFunc(s.names, func(n string) bool { return slices.Contains(rs, n) })
+			return nil
+		}).
+		Filter("short", func(n string) bool { return len(n) <= 4 })
+}
+
+func loaded(t *testing.T, l *List[string]) *gg.Window {
+	w := kittest.Window(t, nil, l.View)
+	kittest.Pump(t, w, func() bool { return l.loaded })
+	return w
+}
+
+func TestCreateValidatesWarnsAndReloads(t *testing.T) {
+	s := &store{names: []string{"alpha"}}
+	l := names(s)
+	w := loaded(t, l)
+	kittest.Click(t, w, "names_create")
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, SaveID) })
+	kittest.Click(t, w, SaveID)
+	if !strings.Contains(kittest.Texts(w), "required") {
+		t.Fatal("empty name saved")
+	}
+	kittest.Type(t, w, "name_field", "xeno")
+	kittest.Click(t, w, SaveID)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, SaveAnywayID) })
+	kittest.Click(t, w, SaveAnywayID)
+	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 2 })
+	if !slices.Equal(s.get(), []string{"alpha", "xeno"}) || w.DialogIsVisible() {
+		t.Fatalf("stored %v, dialog %v", s.get(), w.DialogIsVisible())
+	}
+}
+
+func TestDeleteAsksFirst(t *testing.T) {
+	s := &store{names: []string{"alpha", "beta"}}
+	l := names(s)
+	w := loaded(t, l)
+	l.Table().Select("beta")
+	w.TestRender(nil)
+	kittest.Click(t, w, "names_delete")
+	w.TestRender(nil)
+	var yes string
+	for _, id := range w.EffectiveIDs() {
+		if strings.HasSuffix(id, ":1") {
+			yes = id
+		}
+	}
+	if err := w.TestClick(yes); err != nil {
+		t.Fatal(err)
+	}
+	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 1 })
+	if !slices.Equal(s.get(), []string{"alpha"}) {
+		t.Fatalf("left %v", s.get())
+	}
+}
+
+func TestFilterToggles(t *testing.T) {
+	s := &store{names: []string{"alpha", "beta"}}
+	l := names(s)
+	w := loaded(t, l)
+	kittest.Click(t, w, "names_filter_a")
+	if got := l.Table().Items(); !slices.Equal(got, []string{"beta"}) {
+		t.Fatalf("filtered %v", got)
+	}
+	kittest.Click(t, w, "names_filter_a")
+	if len(l.Table().Items()) != 2 {
+		t.Fatal("filter did not turn off")
+	}
+}
