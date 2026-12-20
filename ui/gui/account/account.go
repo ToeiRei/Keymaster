@@ -175,22 +175,22 @@ func check(on bool) string {
 func columns() []table.Column[record] {
 	ratio := func(a, b int) string { return fmt.Sprintf("%d/%d", a, b) }
 	flag := func(id, title string, on func(record) bool) table.Column[record] {
-		return table.Column[record]{ID: id, Title: i18n.T(title), Text: func(r record) string { return check(on(r)) }}
+		return table.Column[record]{ID: id, Title: i18n.T(title), Width: 80, Text: func(r record) string { return check(on(r)) }}
 	}
 	return []table.Column[record]{
 		{ID: "username", Title: i18n.T("account.col_username"), Text: func(r record) string { return r.account.Username }},
-		{ID: "host", Title: i18n.T("account.col_host"), Text: func(r record) string { return r.account.Host }},
-		{ID: "port", Title: i18n.T("account.col_port"), Text: func(r record) string { return strconv.Itoa(r.account.Port) },
+		{ID: "host", Title: i18n.T("account.col_host"), Width: 160, Text: func(r record) string { return r.account.Host }},
+		{ID: "port", Title: i18n.T("account.col_port"), Width: 70, Text: func(r record) string { return strconv.Itoa(r.account.Port) },
 			Compare: func(a, b record) int { return cmp.Compare(a.account.Port, b.account.Port) }},
-		{ID: "description", Title: i18n.T("account.col_description"), Text: func(r record) string { return r.account.Description }},
-		{ID: "connector", Title: i18n.T("account.col_connector"), Text: func(r record) string { return r.account.Connector }},
+		{ID: "description", Title: i18n.T("account.col_description"), Fill: true, Text: func(r record) string { return r.account.Description }},
+		{ID: "connector", Title: i18n.T("account.col_connector"), Width: 100, Text: func(r record) string { return r.account.Connector }},
 		{ID: "server", Title: i18n.T("account.col_server"), Text: func(r record) string { return r.account.UnusualServer }},
-		{ID: "tags", Title: i18n.T("tags.col"), Text: func(r record) string { return strings.Join(r.account.Tags, ", ") }},
+		{ID: "tags", Title: i18n.T("tags.col"), Width: 160, Text: func(r record) string { return strings.Join(r.account.Tags, ", ") }},
 		flag("active", "account.col_active", func(r record) bool { return r.account.IsActive }),
 		flag("dirty", "account.col_dirty", func(r record) bool { return r.dirty }),
-		{ID: "rules", Title: i18n.T("account.col_rules"), Text: func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
+		{ID: "rules", Title: i18n.T("account.col_rules"), Width: 80, Text: func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveRules, b.ActiveRules) }},
-		{ID: "keys", Title: i18n.T("account.col_public_keys"), Text: func(r record) string { return ratio(r.ActiveKeys, r.TotalKeys) },
+		{ID: "keys", Title: i18n.T("account.col_public_keys"), Width: 90, Text: func(r record) string { return ratio(r.ActiveKeys, r.TotalKeys) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveKeys, b.ActiveKeys) }},
 	}
 }

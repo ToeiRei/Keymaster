@@ -139,7 +139,7 @@ func columns() []table.Column[record] {
 	ratio := func(a, b int) string { return fmt.Sprintf("%d/%d", a, b) }
 	return []table.Column[record]{
 		{ID: "comment", Title: i18n.T("public_key.col_comment"), Text: func(r record) string { return r.key.Comment }},
-		{ID: "description", Title: i18n.T("public_key.col_description"), Text: func(r record) string { return r.key.Description }},
+		{ID: "description", Title: i18n.T("public_key.col_description"), Fill: true, Text: func(r record) string { return r.key.Description }},
 		{ID: "global", Title: i18n.T("public_key.col_global"), Text: func(r record) string {
 			if r.AllAccounts {
 				return "✓"

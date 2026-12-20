@@ -22,6 +22,9 @@ import (
 	"github.com/go-gui-org/go-gui/gui/datagrid"
 )
 
+// defaultWidth is the grid's width for a column without one.
+const defaultWidth = 120
+
 // Column is a column of a [Table].
 type Column[R any] struct {
 	ID, Title string
@@ -31,6 +34,9 @@ type Column[R any] struct {
 	Compare func(a, b R) int
 	// Width is the starting width; 0 takes the grid's default.
 	Width float32
+	// Fill makes this column take the room the others leave; without one
+	// the last column does.
+	Fill bool
 }
 
 // Table shows records of type R. It keeps the items, the query and the
@@ -52,6 +58,8 @@ type Table[R any] struct {
 	rows    []datagrid.GridRow
 	visible []R
 	stale   bool
+	// width is the grid's width in the last frame, 0 before the first
+	width float32
 }
 
 // New is a table with the grid ID id; key identifies a record and must be
@@ -136,8 +144,9 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 			cols[i].Width = gg.SomeF(c.Width)
 		}
 	}
+	t.stretch(cols)
 	off := false
-	return datagrid.New(w, datagrid.DataGridCfg{
+	grid := datagrid.New(w, datagrid.DataGridCfg{
 		ID:                     t.id,
 		Columns:                cols,
 		Rows:                   t.rows,
@@ -172,6 +181,47 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 			}
 		},
 	})
+	// the grid has no stretching column: the frame it fills tells the
+	// width for the next frame
+	return gg.Column(gg.ContainerCfg{
+		Sizing:    gg.FillFill,
+		MaxHeight: t.maxHeight,
+		Padding:   gg.NoPadding,
+		Content:   []gg.View{grid},
+		AmendLayout: func(ctx gg.EventCtx) {
+			if w := ctx.Layout.Shape.Width; w > 0 && (w-t.width > 1 || t.width-w > 1) {
+				t.width = w
+				ctx.Window.InvalidateLayout()
+			}
+		},
+	})
+}
+
+// slack is the room the grid needs beside its columns: borders and the
+// vertical scrollbar.
+const slack = 18
+
+// stretch widens the fill column so the columns fill the grid; it pins
+// that column's width, so only the others resize by hand.
+func (t *Table[R]) stretch(cols []datagrid.GridColumnCfg) {
+	if t.width <= 0 || len(cols) == 0 {
+		return
+	}
+	fill := len(cols) - 1
+	for i, c := range t.cols {
+		if c.Fill {
+			fill = i
+		}
+	}
+	used := float32(0)
+	for i, c := range cols {
+		if i != fill {
+			used += c.Width.Get(defaultWidth)
+		}
+	}
+	c := &cols[fill]
+	w := gg.SomeF(max(t.width-used-slack, c.Width.Get(defaultWidth)))
+	c.Width, c.MinWidth, c.MaxWidth = w, w, w
 }
 
 // refresh applies the query to the items when either changed.

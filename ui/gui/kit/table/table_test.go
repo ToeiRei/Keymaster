@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-gui/gui/datagrid"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 )
@@ -87,4 +88,31 @@ func containsAll(s string, parts ...string) bool {
 		}
 	}
 	return true
+}
+
+func TestStretchFillsTheGrid(t *testing.T) {
+	text := func(host) string { return "" }
+	tb := New("t", func(h host) string { return h.name },
+		Column[host]{ID: "a", Text: text, Width: 100},
+		Column[host]{ID: "b", Text: text, Fill: true},
+		Column[host]{ID: "c", Text: text, Width: 50})
+	cfg := func() []datagrid.GridColumnCfg {
+		cols := []datagrid.GridColumnCfg{{ID: "a"}, {ID: "b"}, {ID: "c"}}
+		cols[0].Width = gg.SomeF(100)
+		cols[2].Width = gg.SomeF(50)
+		tb.stretch(cols)
+		return cols
+	}
+	if cols := cfg(); cols[1].Width.IsSet() {
+		t.Fatal("stretched before the width is known")
+	}
+	tb.width = 1000
+	b := cfg()[1]
+	if want := float32(1000 - 150 - slack); b.Width.Get(0) != want || b.MinWidth.Get(0) != want || b.MaxWidth.Get(0) != want {
+		t.Fatalf("fill column %v/%v/%v, want %v", b.Width.Get(0), b.MinWidth.Get(0), b.MaxWidth.Get(0), want)
+	}
+	tb.width = 100
+	if b := cfg()[1]; b.Width.Get(0) != defaultWidth {
+		t.Fatalf("narrow grid: fill column %v, want its default", b.Width.Get(0))
+	}
 }

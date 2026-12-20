@@ -120,7 +120,7 @@ func (p *Rules) columns() []table.Column[ruleRecord] {
 		{ID: "keys", Title: i18n.T("rules.col_keys"), Text: func(r ruleRecord) string {
 			pks, _, _ := p.cached()
 			return ruleset.KeyText(r.rule, pks)
-		}, Width: 260},
+		}, Width: 260, Fill: true},
 		{ID: "accounts", Title: i18n.T("rules.col_accounts"), Text: func(r ruleRecord) string {
 			_, accounts, _ := p.cached()
 			return ruleset.AccountText(r.rule, accounts)
