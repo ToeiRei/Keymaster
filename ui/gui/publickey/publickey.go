@@ -26,6 +26,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
+	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 	"github.com/toeirei/keymaster/v2/util/sshkey"
 )
 
@@ -35,6 +36,7 @@ const (
 	DeployID = "publickeys_deploy"
 	VerifyID = "publickeys_verify"
 	ShowID   = "publickeys_show"
+	TagsID   = "publickeys_tags"
 	KeyID    = "publickey_key"
 	CopyID   = "publickey_copy"
 	CloseID  = "publickey_close"
@@ -68,7 +70,15 @@ func New(cl client.Client) *Page {
 		Filter(i18n.T("public_key.col_global"), func(r record) bool { return r.AllAccounts }).
 		Action(crud.Action[record]{ID: DeployID, Label: i18n.T("public_key.btn_deploy"), Many: true, Do: p.runOn(deploy.Deploy)}).
 		Action(crud.Action[record]{ID: VerifyID, Label: i18n.T("public_key.btn_verify"), Many: true, Do: p.runOn(deploy.Verify)}).
-		Action(crud.Action[record]{ID: ShowID, Label: i18n.T("public_key.btn_show"), Many: true, Do: p.show})
+		Action(crud.Action[record]{ID: ShowID, Label: i18n.T("public_key.btn_show"), Many: true, Do: p.show}).
+		Action(tags.Change(TagsID, p.knownTags, func(r record) []string { return r.key.Tags },
+			func(ctx context.Context, rs []record, add, remove []string) error {
+				ids := make([]client.PublicKeyId, len(rs))
+				for i, r := range rs {
+					ids[i] = r.key.Id
+				}
+				return client.ChangeKeyTags(ctx, p.cl, ids, add, remove)
+			}))
 	return p
 }
 

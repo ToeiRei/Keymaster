@@ -9,6 +9,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
+	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
 const (
@@ -52,6 +53,8 @@ func newApp(o Options) *app {
 	return &app{o, pages[0].id, map[string]kit.Page{
 		"accounts":   account.New(o.Client),
 		"publickeys": publickey.New(o.Client),
+		"tags":       tags.New(o.Client),
+		"rules":      tags.NewRules(o.Client),
 		"verify":     deploy.NewPage(deploy.Verify, o.Client),
 		"deploy":     deploy.NewPage(deploy.Deploy, o.Client),
 	}, map[string]bool{}}

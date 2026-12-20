@@ -26,6 +26,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
+	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
 // IDs of the page's own controls.
@@ -35,6 +36,7 @@ const (
 	DeployID       = "accounts_deploy"
 	VerifyID       = "accounts_verify"
 	RotateID       = "accounts_rotate"
+	TagsID         = "accounts_tags"
 	ActivateID     = "accounts_activate"
 	DeactivateID   = "accounts_deactivate"
 	TransferID     = "accounts_transfer"
@@ -84,6 +86,14 @@ func New(cl client.Client) *Page {
 		Action(many(DeleteID, "crud.delete", p.confirmDecommission)).
 		Action(many(DeployID, "account.btn_deploy", p.runOn(deploy.Deploy))).
 		Action(many(VerifyID, "account.btn_verify", p.runOn(deploy.Verify))).
+		Action(tags.Change(TagsID, p.knownTags, func(r record) []string { return r.account.Tags },
+			func(ctx context.Context, rs []record, add, remove []string) error {
+				ids := make([]client.AccountId, len(rs))
+				for i, r := range rs {
+					ids[i] = r.account.Id
+				}
+				return client.ChangeAccountTags(ctx, p.cl, ids, add, remove)
+			})).
 		Action(many(RotateID, "account.btn_rotate", p.rotate)).
 		Action(many(ActivateID, "account.btn_activate", p.setActive(true))).
 		Action(many(DeactivateID, "account.btn_deactivate", p.setActive(false))).
