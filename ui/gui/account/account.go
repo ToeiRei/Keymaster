@@ -77,6 +77,7 @@ func New(cl client.Client) *Page {
 	p.list = crud.New(ID, i18n.T("account.entity_singular"), i18n.T("account.entity_plural"),
 		func(r record) string { return strconv.FormatInt(int64(r.account.Id), 10) }, p.load, columns()...).
 		Edit(p.editor).
+		Action(crud.Action[record]{ID: AddID, Label: i18n.T("account.btn_add"), Always: true, Do: p.onboard}).
 		Filter(i18n.T("account.col_dirty"), func(r record) bool { return r.dirty }).
 		Filter(i18n.T("account.inactive"), func(r record) bool { return !r.account.IsActive }).
 		Action(many(DeleteID, "crud.delete", p.confirmDecommission)).
