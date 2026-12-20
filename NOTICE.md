@@ -26,6 +26,7 @@ is included in `third_party_licenses/` of every release archive.
 | [`charm.land/lipgloss/v2`](https://github.com/charmbracelet/lipgloss/blob/v2.1.1/LICENSE) | MIT |
 | [`filippo.io/edwards25519`](https://github.com/FiloSottile/edwards25519/blob/v1.2.0/LICENSE) | BSD-3-Clause |
 | [`github.com/Microsoft/go-winio`](https://github.com/Microsoft/go-winio/blob/v0.6.4/LICENSE) | MIT |
+| [`github.com/alecthomas/chroma/v2`](https://github.com/alecthomas/chroma/blob/v2.27.0/COPYING) | MIT / OFL-1.1 |
 | [`github.com/atotto/clipboard`](https://github.com/atotto/clipboard/blob/v0.1.4/LICENSE) | BSD-3-Clause |
 | [`github.com/aymanbagabas/go-osc52/v2`](https://github.com/aymanbagabas/go-osc52/blob/v2.0.1/LICENSE) | MIT |
 | [`github.com/bits-and-blooms/bitset`](https://github.com/bits-and-blooms/bitset/blob/v1.24.6/LICENSE) | BSD-3-Clause |
@@ -43,17 +44,26 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/clipperhouse/displaywidth`](https://github.com/clipperhouse/displaywidth/blob/v0.11.0/LICENSE) | MIT |
 | [`github.com/clipperhouse/uax29/v2/graphemes`](https://github.com/clipperhouse/uax29/blob/v2.7.0/LICENSE) | MIT |
 | [`github.com/davidmz/go-pageant`](https://github.com/davidmz/go-pageant/blob/v1.1.0/LICENSE.txt) | MIT |
+| [`github.com/dlclark/regexp2/v2`](https://github.com/dlclark/regexp2/blob/v2.14.0/LICENSE) | MIT |
 | [`github.com/dustin/go-humanize`](https://github.com/dustin/go-humanize/blob/v1.1.0/LICENSE) | MIT |
+| [`github.com/ebitengine/purego`](https://github.com/ebitengine/purego/blob/v0.11.3/LICENSE) | Apache-2.0 |
 | [`github.com/fsnotify/fsnotify`](https://github.com/fsnotify/fsnotify/blob/v1.9.0/LICENSE) | BSD-3-Clause |
+| [`github.com/go-gui-org/go-glyph`](https://github.com/go-gui-org/go-glyph/blob/v1.31.0/LICENSE) | MIT |
+| [`github.com/go-gui-org/go-gui/gui`](https://github.com/go-gui-org/go-gui/blob/v0.101.0/LICENSE) | MIT |
 | [`github.com/go-logfmt/logfmt`](https://github.com/go-logfmt/logfmt/blob/v0.6.1/LICENSE) | MIT |
+| [`github.com/go-pdf/fpdf`](https://github.com/go-pdf/fpdf/blob/v0.9.0/LICENSE) | MIT |
 | [`github.com/go-sql-driver/mysql`](https://github.com/go-sql-driver/mysql/blob/v1.11.0/LICENSE) | MPL-2.0 |
+| [`github.com/go-text/typesetting`](https://github.com/go-text/typesetting/blob/v0.3.5/LICENSE) | BSD-3-Clause / Unlicense |
+| [`github.com/go-text/typesetting/harfbuzz`](https://github.com/go-text/typesetting/blob/v0.3.5/harfbuzz/LICENSE) | MIT |
 | [`github.com/go-viper/mapstructure/v2`](https://github.com/go-viper/mapstructure/blob/v2.5.0/LICENSE) | MIT |
+| [`github.com/godbus/dbus/v5`](https://github.com/godbus/dbus/blob/v5.2.4/LICENSE) | BSD-2-Clause |
 | [`github.com/google/uuid`](https://github.com/google/uuid/blob/v1.6.0/LICENSE) | BSD-3-Clause |
 | [`github.com/inconshreveable/mousetrap`](https://github.com/inconshreveable/mousetrap/blob/v1.1.0/LICENSE) | Apache-2.0 |
 | [`github.com/jackc/pgpassfile`](https://github.com/jackc/pgpassfile/blob/v1.0.0/LICENSE) | MIT |
 | [`github.com/jackc/pgservicefile`](https://github.com/jackc/pgservicefile/blob/5a60cdf6a761/LICENSE) | MIT |
 | [`github.com/jackc/pgx/v5`](https://github.com/jackc/pgx/blob/v5.13.0/LICENSE) | MIT |
 | [`github.com/jackc/puddle/v2`](https://github.com/jackc/puddle/blob/v2.2.3/LICENSE) | MIT |
+| [`github.com/jezek/xgb`](https://github.com/jezek/xgb/blob/v1.3.1/LICENSE) | BSD-3-Clause |
 | [`github.com/jinzhu/inflection`](https://github.com/jinzhu/inflection/blob/v1.0.0/LICENSE) | MIT |
 | [`github.com/klauspost/compress`](https://github.com/klauspost/compress/blob/v1.20.5/LICENSE) | Apache-2.0 / BSD-3-Clause / MIT |
 | [`github.com/klauspost/compress/internal/snapref`](https://github.com/klauspost/compress/blob/v1.20.5/internal/snapref/LICENSE) | BSD-3-Clause |
@@ -78,6 +88,7 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/spf13/pflag`](https://github.com/spf13/pflag/blob/v1.1.0/LICENSE) | BSD-3-Clause |
 | [`github.com/spf13/viper`](https://github.com/spf13/viper/blob/v1.21.0/LICENSE) | MIT |
 | [`github.com/subosito/gotenv`](https://github.com/subosito/gotenv/blob/v1.6.0/LICENSE) | MIT |
+| [`github.com/tdewolff/parse/v2`](https://github.com/tdewolff/parse/blob/v2.25.0/LICENSE.md) | MIT |
 | [`github.com/tmthrgd/go-hex`](https://github.com/tmthrgd/go-hex/blob/447a3041c3bc/LICENSE) | BSD-2-Clause / BSD-3-Clause |
 | [`github.com/uptrace/bun`](https://github.com/uptrace/bun/blob/v1.3.0/LICENSE) | BSD-2-Clause |
 | [`github.com/uptrace/bun/dialect/mysqldialect`](https://github.com/uptrace/bun/blob/dialect/mysqldialect/v1.3.0/dialect/mysqldialect/LICENSE) | BSD-2-Clause |
@@ -86,8 +97,11 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/vmihailenco/msgpack/v5`](https://github.com/vmihailenco/msgpack/blob/v5.4.1/LICENSE) | BSD-2-Clause |
 | [`github.com/vmihailenco/tagparser/v2`](https://github.com/vmihailenco/tagparser/blob/v2.0.0/LICENSE) | BSD-2-Clause |
 | [`github.com/xo/terminfo`](https://github.com/xo/terminfo/blob/v1.0.0/LICENSE) | MIT |
+| [`github.com/yuin/goldmark`](https://github.com/yuin/goldmark/blob/v1.8.7/LICENSE) | MIT |
+| [`github.com/yuin/goldmark-emoji`](https://github.com/yuin/goldmark-emoji/blob/v1.0.6/LICENSE) | MIT |
 | [`go.yaml.in/yaml/v3`](https://github.com/yaml/go-yaml/blob/v3.0.5/LICENSE) | MIT |
 | [`golang.org/x/crypto`](https://cs.opensource.google/go/x/crypto/+/v0.61.0:LICENSE) | BSD-3-Clause |
+| [`golang.org/x/image`](https://cs.opensource.google/go/x/image/+/v0.48.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/mod`](https://cs.opensource.google/go/x/mod/+/v0.43.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sync`](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sys`](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE) | BSD-3-Clause |

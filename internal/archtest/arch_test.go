@@ -51,7 +51,13 @@ var rules = []rule{
 		"tui talks to the client interface only",
 		[]string{mod + "ui/tui/..."},
 		[]string{mod + "ui/tui/maintest"},
-		append([]string{mod + "ui/cli", mod + "client/bunrewrite", "github.com/uptrace/bun", "github.com/spf13/"}, drivers...),
+		append([]string{mod + "ui/cli", mod + "client/bunrewrite", "github.com/uptrace/bun", "github.com/spf13/", "github.com/go-gui-org/"}, drivers...),
+	},
+	{
+		"gui talks to the client interface only",
+		[]string{mod + "ui/gui/..."},
+		nil,
+		append([]string{mod + "ui/cli", mod + "ui/tui", mod + "client/bunrewrite", "github.com/uptrace/bun", "github.com/spf13/", "charm.land/"}, drivers...),
 	},
 }
 
@@ -64,6 +70,10 @@ var owned = []ownership{
 	{
 		[]string{"charm.land/", "github.com/charmbracelet/x/", "github.com/atotto/clipboard"},
 		[]string{mod + "ui/tui"},
+	},
+	{
+		[]string{"github.com/go-gui-org/"},
+		[]string{mod + "ui/gui"},
 	},
 	{
 		[]string{"github.com/spf13/cobra"},
@@ -91,6 +101,10 @@ var internalImports = []allowlist{
 		[]string{mod + "ui/tui/..."},
 		[]string{mod + "ui/tui", mod + "util", mod + "client", mod + "i18n", mod + "buildvars"},
 	},
+	{
+		[]string{mod + "ui/gui/..."},
+		[]string{mod + "ui/gui", mod + "util", mod + "client", mod + "i18n", mod + "buildvars"},
+	},
 }
 
 // tagBuild lists what a binary built with tags must not contain.
@@ -101,7 +115,9 @@ type tagBuild struct {
 
 var tagBuilds = []tagBuild{
 	{"notui", []string{mod + "ui/tui", "charm.land/"}},
-	{"notui,nogui", []string{mod + "ui/tui", "charm.land/"}},
+	// without the GUI the binary is static again: no purego
+	{"nogui", []string{mod + "ui/gui", "github.com/go-gui-org/", "github.com/ebitengine/purego"}},
+	{"notui,nogui", []string{mod + "ui/tui", "charm.land/", mod + "ui/gui", "github.com/go-gui-org/", "github.com/ebitengine/purego"}},
 }
 
 func TestFrontendTags(t *testing.T) {
