@@ -5,6 +5,7 @@ package gui
 
 import (
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/ui/gui/account"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
 )
@@ -46,6 +47,7 @@ type app struct {
 
 func newApp(o Options) *app {
 	return &app{o, pages[0].id, map[string]func(*gg.Window) gg.View{
+		"accounts":   account.New(o.Client).View,
 		"publickeys": publickey.New(o.Client).View,
 	}}
 }
