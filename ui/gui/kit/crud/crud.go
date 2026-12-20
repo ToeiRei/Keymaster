@@ -57,6 +57,8 @@ type Action[R any] struct {
 	// Always runs it whatever is selected, also nothing.
 	Always bool
 	Do     func(w *gg.Window, rs []R)
+	// Editor, instead of Do, opens the editor it returns for the records.
+	Editor func(rs []R) *Editor
 }
 
 type filter[R any] struct {
@@ -208,7 +210,13 @@ func (l *List[R]) toolbar() gg.View {
 	for _, a := range l.actions {
 		ok := a.Always || one || a.Many && len(sel) > 0
 		buttons = append(buttons, kit.Button(a.ID, a.Label, func(w *gg.Window) {
-			if s := l.table.Selected(); a.Always || len(s) == 1 || a.Many && len(s) > 0 {
+			s := l.table.Selected()
+			fits := a.Always || len(s) == 1 || a.Many && len(s) > 0
+			switch {
+			case !fits:
+			case a.Editor != nil:
+				l.open(w, a.Editor(s))
+			default:
 				a.Do(w, s)
 			}
 		}, kit.Disabled(!ok)))
