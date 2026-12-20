@@ -30,16 +30,10 @@ type entry struct {
 	do    func(c *kit.Ctx, env Env) tea.Cmd
 }
 
-// Pages the help menu links to.
-const (
-	DocumentationURL = issuereport.RepoURL + "/blob/main/DOCUMENTATION.md"
-	FAQURL           = issuereport.RepoURL + "/blob/main/FAQ.md"
-)
-
 func Open(c *kit.Ctx, env Env) kit.LayerID {
 	entries := []entry{
-		{i18n.Text("help.docs"), openPage(DocumentationURL, "help.docs")},
-		{i18n.Text("help.faq"), openPage(FAQURL, "help.faq")},
+		{i18n.Text("help.docs"), openPage(issuereport.DocumentationURL, "help.docs")},
+		{i18n.Text("help.faq"), openPage(issuereport.FAQURL, "help.faq")},
 		{i18n.Text("report.bug"), reportIssue("bug")},
 		{i18n.Text("report.feature"), reportIssue("feature")},
 	}

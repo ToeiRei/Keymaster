@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -78,4 +79,25 @@ func Copy(ctx context.Context, src, dst client.Client, opts client.ExportOptions
 		return fmt.Errorf("could not import into the target database: %w", err)
 	}
 	return nil
+}
+
+// Save writes a backup to the file path, replacing it, readable by the
+// owner only: it holds the system keys. Nothing is written if the backup
+// fails.
+func Save(ctx context.Context, c client.Client, path string, opts client.ExportOptions) error {
+	var buf bytes.Buffer
+	if err := Write(ctx, c, &buf, opts); err != nil {
+		return err
+	}
+	return os.WriteFile(path, buf.Bytes(), 0o600)
+}
+
+// Load restores the backup in the file path, see [Read].
+func Load(ctx context.Context, c client.Client, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	return Read(ctx, c, f)
 }
