@@ -97,3 +97,22 @@ func HostInfoLines(info []HostInfo) []string {
 	}
 	return lines
 }
+
+// PickAccounts are the accounts a deploy or verify covers: the dirty ones,
+// or all of them with everything, narrowed to those with every tag in tags.
+func PickAccounts(all, dirty []Account, everything bool, tags []string) []Account {
+	accounts := dirty
+	if everything {
+		accounts = all
+	}
+	if len(tags) == 0 {
+		return accounts
+	}
+	var tagged []Account
+	for _, a := range accounts {
+		if HasTags(a.Tags, tags) {
+			tagged = append(tagged, a)
+		}
+	}
+	return tagged
+}

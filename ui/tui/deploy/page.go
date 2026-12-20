@@ -149,20 +149,7 @@ func (p *Page) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
 // tags.
 func (p *Page) selected() []client.Account {
 	data, _ := p.form.Get()
-	accounts := p.dirty
-	if data.Scope == ScopeAll {
-		accounts = p.all
-	}
-	if len(data.Tags) == 0 {
-		return accounts
-	}
-	var tagged []client.Account
-	for _, a := range accounts {
-		if client.HasTags(a.Tags, data.Tags) {
-			tagged = append(tagged, a)
-		}
-	}
-	return tagged
+	return client.PickAccounts(p.all, p.dirty, data.Scope == ScopeAll, data.Tags)
 }
 
 func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {

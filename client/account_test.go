@@ -59,3 +59,25 @@ func TestNameAccountsAndHostInfoLines(t *testing.T) {
 		t.Fatalf("lines %q", got)
 	}
 }
+
+func TestPickAccountsByScopeAndTags(t *testing.T) {
+	web := client.Account{Id: 1, Tags: []string{"web"}}
+	db := client.Account{Id: 2, Tags: []string{"db"}}
+	all, dirty := []client.Account{web, db}, []client.Account{db}
+	ids := func(as []client.Account) []client.AccountId {
+		out := make([]client.AccountId, len(as))
+		for i, a := range as {
+			out[i] = a.Id
+		}
+		return out
+	}
+	if got := ids(client.PickAccounts(all, dirty, false, nil)); !slices.Equal(got, []client.AccountId{2}) {
+		t.Fatalf("dirty %v", got)
+	}
+	if got := ids(client.PickAccounts(all, dirty, true, []string{"web"})); !slices.Equal(got, []client.AccountId{1}) {
+		t.Fatalf("all web %v", got)
+	}
+	if got := client.PickAccounts(all, dirty, false, []string{"web"}); len(got) != 0 {
+		t.Fatalf("dirty web %v", got)
+	}
+}
