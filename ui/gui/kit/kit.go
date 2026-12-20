@@ -1,0 +1,58 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+// Package kit holds the building blocks of the graphical frontend on top of
+// go-gui: buttons and texts, background work, dialogs and the locale. It
+// knows nothing of Keymaster's records; pages in ui/gui put them together.
+package kit
+
+import (
+	gg "github.com/go-gui-org/go-gui/gui"
+)
+
+// Button is a button with the text label; do runs on click, Enter or Space.
+func Button(id, label string, do func(*gg.Window)) gg.View {
+	return button(id, label, gg.ButtonVariant(0), do)
+}
+
+// PrimaryButton is the one button of a surface that does its main thing.
+func PrimaryButton(id, label string, do func(*gg.Window)) gg.View {
+	return button(id, label, gg.ButtonPrimary, do)
+}
+
+func button(id, label string, variant gg.ButtonVariant, do func(*gg.Window)) gg.View {
+	return gg.Button(gg.ButtonCfg{
+		ID:      id,
+		Label:   label,
+		Variant: variant,
+		OnClick: func(ctx gg.EventCtx) { do(ctx.Window); ctx.Consume() },
+	})
+}
+
+// Buttons lines buttons up at the right end of a row.
+func Buttons(buttons ...gg.View) gg.View {
+	return gg.Row(gg.ContainerCfg{
+		Sizing:  gg.FillFit,
+		HAlign:  gg.HAlignEnd,
+		Padding: gg.NoPadding,
+		Spacing: gg.SpacingSmall,
+		Content: buttons,
+	})
+}
+
+// Wrapped is text that wraps at the width it gets.
+func Wrapped(s string) gg.View { return Styled(s, gg.TextStyle{}) }
+
+// Styled is wrapping text in style; the zero style is the theme's default.
+func Styled(s string, style gg.TextStyle) gg.View {
+	return gg.Text(gg.TextCfg{Text: s, TextStyle: style, Mode: gg.TextModeWrap, Sizing: gg.FillFit})
+}
+
+// Title is the heading of a page or a section.
+func Title(s string) gg.View {
+	return gg.Text(gg.TextCfg{Text: s, TextStyle: gg.CurrentTheme().TextStyleTitle})
+}
+
+// Muted is secondary text, such as a hint or an empty list.
+func Muted(s string) gg.View { return Styled(s, gg.CurrentTheme().TextStyleSecondary) }

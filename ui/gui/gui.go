@@ -14,7 +14,7 @@ import (
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/ui/gui/run"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 )
 
 // ErrUnsupported is returned where go-gui has no backend, such as Intel Macs.
@@ -81,7 +81,10 @@ func Run(ctx context.Context, o Options) (err error) {
 		Title:  windowTitle(o),
 		Width:  1100,
 		Height: 720,
-		OnInit: func(w *gg.Window) { w.SetView(mainView) },
+		OnInit: func(w *gg.Window) {
+			w.SetLocale(kit.Locale())
+			w.SetView(mainView)
+		},
 	})
 	stop := context.AfterFunc(ctx, func() { w.QueueCommand(func(w *gg.Window) { w.Close() }) })
 	defer stop()
@@ -93,7 +96,7 @@ func Run(ctx context.Context, o Options) (err error) {
 	}()
 	err = start(w)
 	// the window's context is done: running operations are cancelled
-	run.Wait()
+	kit.Wait()
 	return err
 }
 

@@ -1,0 +1,94 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+// Package kittest drives a go-gui window in tests: no backend, frames run
+// on the test goroutine, background work is awaited at the end.
+package kittest
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+)
+
+// Window is a test window showing view, in English, with state as its
+// window state (may be nil).
+func Window(t *testing.T, state any, view func(*gg.Window) gg.View) *gg.Window {
+	t.Helper()
+	i18n.SetLang("en")
+	// cleanups run last first: the window's cleanup cancels the work
+	t.Cleanup(kit.Wait)
+	return gg.NewTestWindow(t, gg.WindowCfg{State: state, OnInit: func(w *gg.Window) { w.SetView(view) }})
+}
+
+// Pump runs frames until cond holds, and fails after five seconds.
+func Pump(t *testing.T, w *gg.Window, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out; showing %v", w.EffectiveIDs())
+		}
+		w.FrameFn()
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// Shown reports whether a control called leaf is in the last frame.
+func Shown(w *gg.Window, leaf string) bool { return len(w.ResolveID(leaf)) > 0 }
+
+// ID is the effective ID of the one control called leaf.
+func ID(t *testing.T, w *gg.Window, leaf string) string {
+	t.Helper()
+	ids := w.ResolveID(leaf)
+	if len(ids) != 1 {
+		t.Fatalf("%s: found %v", leaf, ids)
+	}
+	return ids[0]
+}
+
+// Click clicks the control called leaf.
+func Click(t *testing.T, w *gg.Window, leaf string) {
+	t.Helper()
+	if err := w.TestClick(ID(t, w, leaf)); err != nil {
+		t.Fatalf("click %s: %v", leaf, err)
+	}
+}
+
+// Type types text into the control called leaf.
+func Type(t *testing.T, w *gg.Window, leaf, text string) {
+	t.Helper()
+	if err := w.TestType(ID(t, w, leaf), text); err != nil {
+		t.Fatalf("type into %s: %v", leaf, err)
+	}
+}
+
+// Key presses key on the control called leaf.
+func Key(t *testing.T, w *gg.Window, leaf string, key gg.KeyCode) {
+	t.Helper()
+	if err := w.TestKey(ID(t, w, leaf), key, 0); err != nil {
+		t.Fatalf("key on %s: %v", leaf, err)
+	}
+}
+
+// Texts are the texts of a fresh frame, one per line.
+func Texts(w *gg.Window) string {
+	var b strings.Builder
+	var walk func(l *gg.Layout)
+	walk = func(l *gg.Layout) {
+		if l.Shape != nil && l.Shape.TC != nil && l.Shape.TC.Text != "" {
+			b.WriteString(l.Shape.TC.Text)
+			b.WriteByte('\n')
+		}
+		for i := range l.Children {
+			walk(&l.Children[i])
+		}
+	}
+	walk(w.TestRender(nil))
+	return b.String()
+}
