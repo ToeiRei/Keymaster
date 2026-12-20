@@ -434,7 +434,7 @@ accountLoop:
 		}
 
 		deployProgress.Accounts[account.Id].Status = i18n.Text("client.status.deploying")
-		progress <- deployProgress
+		progress <- deployProgress.Clone()
 
 		// simulate deplay
 		for _i := range 5 {
@@ -443,7 +443,7 @@ accountLoop:
 				continue accountLoop
 			}
 			deployProgress.Accounts[account.Id].Progress = float64(_i+1) / 10
-			progress <- deployProgress
+			progress <- deployProgress.Clone()
 		}
 
 		// potential error i guess
@@ -452,7 +452,7 @@ accountLoop:
 			deployProgress.Accounts[account.Id].Status = i18n.Text("client.status.error")
 			deployProgress.Accounts[account.Id].Progress = 1
 			deployProgress.Accounts[account.Id].Err = fmt.Errorf("some weird error on account with id %v", account.Id)
-			progress <- deployProgress
+			progress <- deployProgress.Clone()
 			continue
 		}
 
@@ -463,7 +463,7 @@ accountLoop:
 				continue accountLoop
 			}
 			deployProgress.Accounts[account.Id].Progress = float64(_i+6) / 10
-			progress <- deployProgress
+			progress <- deployProgress.Clone()
 		}
 
 		// simulate deploying data to remote
@@ -476,9 +476,9 @@ accountLoop:
 
 		deployProgress.Accounts[account.Id].Status = i18n.Text("client.status.finished")
 		deployProgress.Accounts[account.Id].Progress = 1
-		progress <- deployProgress
+		progress <- deployProgress.Clone()
 	}
-	progress <- deployProgress
+	progress <- deployProgress.Clone()
 
 	return nil
 }
@@ -530,7 +530,7 @@ accountLoop:
 		}
 
 		verifyProgress.Accounts[account.Id].Status = i18n.Text("client.status.verifying")
-		progress <- verifyProgress
+		progress <- verifyProgress.Clone()
 
 		// simulate deplay
 		for _i := range 5 {
@@ -539,7 +539,7 @@ accountLoop:
 				continue accountLoop
 			}
 			verifyProgress.Accounts[account.Id].Progress = float64(_i+1) / 10
-			progress <- verifyProgress
+			progress <- verifyProgress.Clone()
 		}
 
 		ok := true
@@ -547,7 +547,7 @@ accountLoop:
 			verifyProgress.Accounts[account.Id].Status = i18n.Text("client.status.error")
 			verifyProgress.Accounts[account.Id].Progress = 1
 			verifyProgress.Accounts[account.Id].Err = fmt.Errorf("some weird error on account with id %v", account.Id)
-			progress <- verifyProgress
+			progress <- verifyProgress.Clone()
 			continue
 		}
 
@@ -558,7 +558,7 @@ accountLoop:
 				continue accountLoop
 			}
 			verifyProgress.Accounts[account.Id].Progress = float64(_i+6) / 10
-			progress <- verifyProgress
+			progress <- verifyProgress.Clone()
 		}
 
 		// simulate getting remoteState from remote
@@ -577,9 +577,9 @@ accountLoop:
 		_ = c.writeAuditLog("account.verify", client.AuditLogDetails{{Key: "account", Value: fmt.Sprintf("%#v", account)}})
 
 		verifyProgress.Accounts[account.Id].Progress = 1
-		progress <- verifyProgress
+		progress <- verifyProgress.Clone()
 	}
-	progress <- verifyProgress
+	progress <- verifyProgress.Clone()
 
 	return nil
 }
