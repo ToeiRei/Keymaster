@@ -79,8 +79,8 @@ func TestRuleCreateChecksAndWarns(t *testing.T) {
 		anyKey = k
 	}
 	one := ruleData{sideId + strconv.FormatInt(int64(anyKey.Id), 10), sideAll, time.Time{}}
-	if r := one.rule(); r.PublicKeyId != anyKey.Id || !r.AllAccounts() {
-		t.Fatalf("rule %+v", r)
+	if r, err := one.rule(); err != nil || r.PublicKeyId != anyKey.Id || !r.AllAccounts() {
+		t.Fatalf("rule %+v, %v", r, err)
 	}
 }
 func TestChangeTagsAddsToTheSelection(t *testing.T) {

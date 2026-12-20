@@ -6,6 +6,7 @@ package tags
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -158,15 +159,19 @@ func (p *Rules) accountOptions() []form.Option {
 }
 
 // side reads a picked side: the tag or the id; both empty mean everything.
-func side(v string) (string, int64) {
+// An id it cannot read is an error, never everything.
+func side(v string) (string, int, error) {
 	if tag, ok := strings.CutPrefix(v, sideTag); ok {
-		return tag, 0
+		return tag, 0, nil
 	}
-	if id, ok := strings.CutPrefix(v, sideId); ok {
-		n, _ := strconv.ParseInt(id, 10, 64)
-		return "", n
+	if s, ok := strings.CutPrefix(v, sideId); ok {
+		n, err := strconv.Atoi(s)
+		if err != nil || n <= 0 {
+			return "", 0, fmt.Errorf("unknown pick %q", v)
+		}
+		return "", n, nil
 	}
-	return "", 0
+	return "", 0, nil
 }
 
 type ruleData struct {
@@ -174,10 +179,16 @@ type ruleData struct {
 	expiresAt      time.Time
 }
 
-func (d ruleData) rule() client.Rule {
-	keyTag, keyID := side(d.keys)
-	accountTag, accountID := side(d.accounts)
-	return client.Rule{0, client.PublicKeyId(keyID), keyTag, client.AccountId(accountID), accountTag, d.expiresAt}
+func (d ruleData) rule() (client.Rule, error) {
+	keyTag, keyID, err := side(d.keys)
+	if err != nil {
+		return client.Rule{}, err
+	}
+	accountTag, accountID, err := side(d.accounts)
+	if err != nil {
+		return client.Rule{}, err
+	}
+	return client.Rule{0, client.PublicKeyId(keyID), keyTag, client.AccountId(accountID), accountTag, d.expiresAt}, nil
 }
 
 func (p *Rules) createEditor() *crud.Editor {
@@ -193,7 +204,11 @@ func (p *Rules) createEditor() *crud.Editor {
 		),
 		Warn: func() string { return p.warn(*d) },
 		Save: func(ctx context.Context) error {
-			_, err := p.cl.CreateRule(ctx, d.rule())
+			r, err := d.rule()
+			if err != nil {
+				return err
+			}
+			_, err = p.cl.CreateRule(ctx, r)
 			return err
 		},
 	}
@@ -202,7 +217,12 @@ func (p *Rules) createEditor() *crud.Editor {
 // warn warns of a rule that reaches nobody now, e.g. by a typo in a tag.
 func (p *Rules) warn(d ruleData) string {
 	pks, accounts, _ := p.cached()
-	if r := d.rule(); ruleset.MatchedKeys(pks, r, time.Now()) == 0 || ruleset.MatchedAccounts(accounts, r) == 0 {
+	r, err := d.rule()
+	if err != nil {
+		// saving reports it
+		return ""
+	}
+	if ruleset.MatchedKeys(pks, r, time.Now()) == 0 || ruleset.MatchedAccounts(accounts, r) == 0 {
 		return i18n.T("rules.matches_nothing")
 	}
 	return ""

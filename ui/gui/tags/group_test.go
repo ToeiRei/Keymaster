@@ -28,3 +28,24 @@ func TestGroupingsPlaceTagsAndPrefixes(t *testing.T) {
 		}
 	}
 }
+
+func TestSideNeverWidensABadPick(t *testing.T) {
+	for _, c := range []struct {
+		v   string
+		tag string
+		id  int
+		bad bool
+	}{
+		{"", "", 0, false},
+		{sideTag + "os:debian", "os:debian", 0, false},
+		{sideId + "42", "", 42, false},
+		{sideId + "99999999999999999999", "", 0, true},
+		{sideId + "x", "", 0, true},
+		{sideId + "0", "", 0, true},
+	} {
+		tag, id, err := side(c.v)
+		if tag != c.tag || id != c.id || (err != nil) != c.bad {
+			t.Errorf("side(%q) = %q, %d, %v", c.v, tag, id, err)
+		}
+	}
+}
