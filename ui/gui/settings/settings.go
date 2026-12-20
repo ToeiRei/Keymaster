@@ -63,6 +63,9 @@ type Page struct {
 // New shows prefs; save persists them (nil keeps them for the session) and
 // applied runs after every change, e.g. to rebuild texts in a new language.
 func New(prefs Prefs, save func(Prefs) error, applied func(*gg.Window, Prefs), env Env) *Page {
+	if prefs.Language == "" {
+		prefs.Language = i18n.GetLang()
+	}
 	if prefs.Theme == "" {
 		prefs.Theme = kit.SystemTheme
 	}

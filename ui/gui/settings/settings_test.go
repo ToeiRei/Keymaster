@@ -84,6 +84,14 @@ func TestChangesApplyAndSave(t *testing.T) {
 	}
 }
 
+func TestUnsetLanguageShowsTheActiveOne(t *testing.T) {
+	i18n.SetLang("de")
+	t.Cleanup(func() { i18n.SetLang("en") })
+	if p := New(Prefs{}, nil, nil, Env{}); p.prefs.Language != "de" {
+		t.Fatalf("language %q", p.prefs.Language)
+	}
+}
+
 func TestSaveFailureKeepsTheSession(t *testing.T) {
 	p := New(Prefs{Language: "en"}, func(Prefs) error { return errors.New("read-only") }, nil, Env{})
 	w := kittest.Window(t, nil, p.View)
