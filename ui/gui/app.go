@@ -5,7 +5,11 @@ package gui
 
 import (
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/ui/gui/account"
+	"github.com/toeirei/keymaster/v2/ui/gui/analytics"
+	"github.com/toeirei/keymaster/v2/ui/gui/auditlog"
+	"github.com/toeirei/keymaster/v2/ui/gui/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
@@ -50,14 +54,27 @@ type app struct {
 }
 
 func newApp(o Options) *app {
-	return &app{o, pages[0].id, map[string]kit.Page{
-		"accounts":   account.New(o.Client),
+	a := &app{opts: o, page: pages[0].id, seen: map[string]bool{}}
+	a.pages = map[string]kit.Page{
+		"dashboard":  dashboard.New(o.Client, a.activity),
 		"publickeys": publickey.New(o.Client),
+		"accounts":   account.New(o.Client),
+		"analytics":  analytics.New(o.Client),
 		"tags":       tags.New(o.Client),
 		"rules":      tags.NewRules(o.Client),
 		"verify":     deploy.NewPage(deploy.Verify, o.Client),
 		"deploy":     deploy.NewPage(deploy.Deploy, o.Client),
-	}, map[string]bool{}}
+		"auditlog":   auditlog.New(o.Client),
+	}
+	return a
+}
+
+// activity is the dashboard's audit filter; unset shows everything.
+func (a *app) activity() client.AuditFilter {
+	if f := a.opts.Prefs.Activity; f.Valid() {
+		return f
+	}
+	return client.AuditAll
 }
 
 // mainView is the navigation beside the current page.
