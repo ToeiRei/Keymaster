@@ -5,8 +5,6 @@ package account
 
 import (
 	"context"
-	"fmt"
-	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,49 +26,25 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
-// connectorKey is the only connector onboarding offers so far.
-const connectorKey = "ssh"
-
-// method is how Keymaster logs in once to take the host over.
-type method string
-
-const (
-	methodAgent    method = "agent"
-	methodPassword method = "password"
-	methodKey      method = "key"
-	methodManual   method = "manual"
-	// methodLater adds the account without logging in; the first deploy
-	// takes the host over
-	methodLater method = "later"
-)
-
+// hostData binds the host form; see [client.Onboarding].
 type hostData struct {
-	Method      method   `form:"method"`
-	Host        string   `form:"host"`
-	Port        int      `form:"port"`
-	User        string   `form:"user"`
-	Description string   `form:"description"`
-	Tags        []string `form:"tags"`
-	Password    string   `form:"password"`
-	PrivateKey  string   `form:"private_key"`
-	Passphrase  string   `form:"passphrase"`
-	// LoginKey is the key Keymaster keeps for methodLater
-	LoginKey        string `form:"login_key"`
-	LoginPassphrase string `form:"login_passphrase"`
+	Method          client.OnboardMethod `form:"method"`
+	Host            string               `form:"host"`
+	Port            int                  `form:"port"`
+	User            string               `form:"user"`
+	Description     string               `form:"description"`
+	Tags            []string             `form:"tags"`
+	Password        string               `form:"password"`
+	PrivateKey      string               `form:"private_key"`
+	Passphrase      string               `form:"passphrase"`
+	LoginKey        string               `form:"login_key"`
+	LoginPassphrase string               `form:"login_passphrase"`
 }
 
-// credentials are what InspectHost logs in with; it wipes them.
-func (d hostData) credentials() *client.BootstrapCredentials {
-	switch d.Method {
-	case methodPassword:
-		return &client.BootstrapCredentials{Password: []byte(d.Password)}
-	case methodKey:
-		return &client.BootstrapCredentials{PrivateKey: []byte(d.PrivateKey), Passphrase: []byte(d.Passphrase)}
-	}
-	return &client.BootstrapCredentials{UseAgent: true}
+func (d hostData) onboarding() client.Onboarding {
+	return client.Onboarding{d.Method, d.Host, d.Port, d.User, d.Description, d.Tags,
+		d.Password, d.PrivateKey, d.Passphrase, d.LoginKey, d.LoginPassphrase}.Trimmed()
 }
-
-func (d hostData) target() string { return client.Address(d.User, d.Host, d.Port) }
 
 // onboarding adds an account in two steps: log in to the host, then pick
 // which of the keys found there stay.
@@ -81,7 +55,7 @@ type onboarding struct {
 	self *kit.Ctx
 
 	host       *form.Form[hostData]
-	method     *form.Radio[method]
+	method     *form.Radio[client.OnboardMethod]
 	password   *form.Text
 	privateKey *form.TextArea
 	passphrase *form.Text
@@ -126,8 +100,8 @@ func (s *store) onboard(c *kit.Ctx) tea.Cmd {
 
 func newOnboarding(s *store, list *kit.Ctx) *onboarding {
 	p := &onboarding{s: s, list: list}
-	methods := []method{methodAgent, methodPassword, methodKey, methodManual, methodLater}
-	p.method = form.NewRadio("method", i18n.Text("onboarding.method_title"), methods, func(m method) string {
+	methods := client.OnboardMethods
+	p.method = form.NewRadio("method", i18n.Text("onboarding.method_title"), methods, func(m client.OnboardMethod) string {
 		return i18n.T("onboarding.method_" + string(m))
 	}).Vertical()
 	p.password = form.NewText("password", i18n.Text("onboarding.password_label")).Password()
@@ -153,7 +127,7 @@ func newOnboarding(s *store, list *kit.Ctx) *onboarding {
 			form.NewButton(i18n.Text("onboarding.btn_next"), form.Do(form.Submit), keys.Save()),
 		),
 	).
-		SetInitial(hostData{Method: methodAgent, Port: 22, User: "root"}).
+		SetInitial(hostData{Method: client.OnboardAgent, Port: 22, User: "root"}).
 		DiscardGuard(crud.DiscardGuard).
 		OnChange(func(*kit.Ctx) tea.Cmd { p.showCredentials(); return nil }).
 		OnReset(func(*kit.Ctx) tea.Cmd { p.showCredentials(); return nil }).
@@ -165,12 +139,12 @@ func newOnboarding(s *store, list *kit.Ctx) *onboarding {
 
 // showCredentials shows the fields the chosen method needs.
 func (p *onboarding) showCredentials() {
-	m, _ := p.method.Value().(method)
-	p.password.Hide(m != methodPassword)
-	p.privateKey.Hide(m != methodKey)
-	p.passphrase.Hide(m != methodKey)
-	p.loginKey.Hide(m != methodLater)
-	p.loginPass.Hide(m != methodLater)
+	m, _ := p.method.Value().(client.OnboardMethod)
+	p.password.Hide(m != client.OnboardPassword)
+	p.privateKey.Hide(m != client.OnboardKey)
+	p.passphrase.Hide(m != client.OnboardKey)
+	p.loginKey.Hide(m != client.OnboardLater)
+	p.loginPass.Hide(m != client.OnboardLater)
 }
 
 func (p *onboarding) Title() string { return i18n.T("onboarding.title") }
@@ -219,36 +193,31 @@ func (p *onboarding) connect(d hostData, err error) tea.Cmd {
 	if err != nil {
 		return nil
 	}
-	d.Host, d.User, d.Description = strings.TrimSpace(d.Host), strings.TrimSpace(d.User), strings.TrimSpace(d.Description)
-	switch d.Method {
-	case methodLater:
-		p.addLater(d)
+	o := d.onboarding()
+	switch o.Method {
+	case client.OnboardLater:
+		p.addLater(o)
 		return nil
-	case methodManual:
+	case client.OnboardManual:
 	default:
-		p.inspect(d, d.credentials())
+		p.inspect(o, o.Credentials())
 		return nil
 	}
 	// one key per page: a retry, after the VPN is up, say, needs no new line
 	// in authorized_keys
 	if p.bootstrap == nil {
-		bootstrap, err := p.s.cl.NewBootstrapKey(c.Context(), connectorKey)
+		bootstrap, err := p.s.cl.NewBootstrapKey(c.Context(), client.OnboardingConnector)
 		if err != nil {
 			message.Open(c, message.Error, i18n.Text("onboarding.bootstrap_failed", err), nil)
 			return nil
 		}
 		p.bootstrap = &bootstrap
 	}
-	// a second sshd (e.g. Gitea's) has an authorized_keys of its own
-	server := d.Host
-	if d.Port != 22 {
-		server = net.JoinHostPort(d.Host, strconv.Itoa(d.Port))
-	}
-	choice.Open(c, i18n.Text("onboarding.manual_instructions", d.User, server, p.bootstrap.AuthorizedKey),
+	choice.Open(c, i18n.Text("onboarding.manual_instructions", o.User, o.Server(), p.bootstrap.AuthorizedKey),
 		keep(),
 		choice.Choice{Label: i18n.Text("onboarding.btn_connect"), Do: func() tea.Cmd {
 			// InspectHost wipes the credentials it gets
-			p.inspect(d, &client.BootstrapCredentials{PrivateKey: slices.Clone(p.bootstrap.PrivateKey)})
+			p.inspect(o, &client.BootstrapCredentials{PrivateKey: slices.Clone(p.bootstrap.PrivateKey)})
 			return nil
 		}},
 	)
@@ -256,36 +225,27 @@ func (p *onboarding) connect(d hostData, err error) tea.Cmd {
 }
 
 // inspect logs in and reads the keys already authorized on the host.
-func (p *onboarding) inspect(d hostData, credentials *client.BootstrapCredentials) {
+func (p *onboarding) inspect(d client.Onboarding, credentials *client.BootstrapCredentials) {
 	c := p.self
 	var inspection client.HostInspection
 	op := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) (err error) {
-		inspection, err = p.s.cl.InspectHost(ctx, ur, pc, connectorKey, d.Host, d.Port, d.User, credentials)
+		inspection, err = p.s.cl.InspectHost(ctx, ur, pc, client.OnboardingConnector, d.Host, d.Port, d.User, credentials)
 		return err
 	}
-	run.OpenSingle(c, i18n.Text("onboarding.inspecting", d.target()), d.target(), op, func(res run.Result) tea.Cmd {
+	run.OpenSingle(c, i18n.Text("onboarding.inspecting", d.Target()), d.Target(), op, func(res run.Result) tea.Cmd {
 		switch {
 		case res.Cancelled:
 		case res.Err != nil:
 			message.Open(c, message.Error, i18n.Text("onboarding.inspect_failed", res.Err), nil)
 		default:
 			p.inspection, p.description, p.tags = &inspection, d.Description, d.Tags
-			p.review = p.newReview(d.target())
+			p.review = p.newReview(d.Target())
 		}
 		return nil
 	})
 }
 
 func reviewID(i int) string { return "k" + strconv.Itoa(i) }
-
-// inspectedLabel shows a key found on the host by the end of its data.
-func inspectedLabel(k client.PublicKey) string {
-	tail := k.Data
-	if len(tail) > 8 {
-		tail = tail[len(tail)-8:]
-	}
-	return strings.TrimSpace(fmt.Sprintf("%s …%s %s", k.Algorithm, tail, k.Comment))
-}
 
 // newKeyText lists the key onboarding would write, kept current after a test.
 type newKeyText struct{ in *client.HostInspection }
@@ -306,9 +266,10 @@ func (p *onboarding) newReview(target string) *form.Form[map[string]any] {
 	}
 	parts := []form.Part{form.NewLabel(intro)}
 	initial := map[string]any{}
+	kept := in.KeptByDefault()
 	for i, k := range in.Keys {
-		parts = append(parts, form.NewCheckbox(reviewID(i), i18n.RawText(inspectedLabel(k))))
-		initial[reviewID(i)] = !slices.Contains(in.Doubtful, i)
+		parts = append(parts, form.NewCheckbox(reviewID(i), i18n.RawText(client.KeyLabel(k))))
+		initial[reviewID(i)] = kept[i]
 	}
 	if len(in.Skipped) > 0 {
 		parts = append(parts, form.NewLabel(i18n.Text("onboarding.review_skipped", len(in.Skipped), strings.Join(in.Skipped, "\n"))))
@@ -394,26 +355,16 @@ func (p *onboarding) finish(target string, selected []int) {
 // addLater records the account without logging in. It is dirty until the
 // first deploy, which logs in with the login key; a generated one has to be
 // added to the host first, so its line is shown.
-func (p *onboarding) addLater(d hostData) {
+func (p *onboarding) addLater(d client.Onboarding) {
 	c := p.self
-	secret := map[string]string{"private_key": d.LoginKey, "passphrase": d.LoginPassphrase}
-	line := ""
-	if strings.TrimSpace(d.LoginKey) == "" {
-		generated, err := p.s.cl.NewBootstrapKey(c.Context(), connectorKey)
-		if err != nil {
-			message.Open(c, message.Error, i18n.Text("onboarding.bootstrap_failed", err), nil)
-			return
-		}
-		secret["private_key"], line = string(generated.PrivateKey), generated.AuthorizedKey
-		clear(generated.PrivateKey)
-	}
 	type added struct {
 		account client.Account
+		line    string
 		err     error
 	}
 	work := func(ctx context.Context, _ progress.Report) added {
-		a, err := client.AddAccount(ctx, p.s.cl, client.AccountData{d.User, d.Host, d.Port, d.Description, connectorKey, secret, d.Tags})
-		return added{a, err}
+		a, line, err := client.AddLater(ctx, p.s.cl, d)
+		return added{a, line, err}
 	}
 	progress.New(progress.Spinner, i18n.Text("onboarding.adding"), work).Open(c, func(r added) tea.Cmd {
 		if r.err != nil {
@@ -421,10 +372,10 @@ func (p *onboarding) addLater(d hostData) {
 			return nil
 		}
 		p.leave()
-		if line == "" {
+		if r.line == "" {
 			message.Open(p.list, message.Success, i18n.Text("onboarding.added_later", r.account.String()), nil)
 		} else {
-			p.showLoginLine(r.account, d.target(), line)
+			p.showLoginLine(r.account, d.Target(), r.line)
 		}
 		return changed(p.list)
 	})
