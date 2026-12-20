@@ -28,7 +28,6 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/internal/errcat"
 	"github.com/toeirei/keymaster/v2/internal/logging"
-	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
 var cfgFile string
@@ -220,13 +219,12 @@ func NewRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "keymaster",
 		Short: "Keymaster is a lightweight, agentless SSH access manager.",
-		Long: `Keymaster centralizes control of authorized_keys files.
-Instead of scattering user keys everywhere, Keymaster plants a single
-system key per account and uses it as a foothold to rewrite and
-version-control access. A database becomes the source of truth.
-
-Running without a subcommand will launch the interactive TUI.`,
+		Long:  rootLong(),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			run := rootFrontend(cmd)
+			if run == nil {
+				return cmd.Help()
+			}
 			if profileAmbiguous {
 				// the profile picker was left without a choice
 				return nil
@@ -235,47 +233,25 @@ Running without a subcommand will launch the interactive TUI.`,
 			// migrates the database itself.
 			client, err := newClient(appConfig)
 			if err != nil {
-				return fmt.Errorf("initialize TUI client: %w", err)
+				return fmt.Errorf("initialize frontend client: %w", err)
 			}
 			closed := false
 			defer func() {
 				if !closed {
-					// the TUI panicked
+					// the frontend panicked
 					_ = closeClient(cmd, client)
 				}
 			}()
 			test, _ := cmd.Flags().GetBool("test")
-			savePrefs := func(p tui.Prefs) error {
-				configMu.Lock()
-				defer configMu.Unlock()
-				keys := []string{"language", "theme", "dashboard_audit_filter"}
-				prev := make([]string, len(keys))
-				for i, k := range keys {
-					prev[i] = viper.GetString(k)
-				}
-				for i, v := range []string{p.Language, p.Theme, string(p.Activity)} {
-					viper.Set(keys[i], v)
-				}
-				if err := config.Save(); err != nil {
-					for i, k := range keys {
-						viper.Set(k, prev[i])
-					}
-					return err
-				}
-				return nil
-			}
-			prefs := tui.Prefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter)}
 			configFile, _ := config.SavePath()
 			migrate := func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
 				return migrateTo(ctx, client, dbType, dsn, opts)
 			}
-			err = runTUI(cmd.Context(), sessionFromContext(cmd.Context()), func() error {
-				return tui.Run(cmd.Context(), tui.Options{client, test, cmd.Version, appConfig.Database.Type, activeProfile, prefs, savePrefs, migrate,
-					profileStore(), configFile, profileLogPath(logPath(appConfig.Logging), activeProfile)})
-			})
+			err = run(cmd.Context(), frontendRun{client, test, cmd.Version, appConfig.Database.Type, activeProfile,
+				currentPrefs(), savePrefs, migrate, profileStore(), configFile, profileLogPath(logPath(appConfig.Logging), activeProfile)})
 			closed = true
 			if closeErr := closeClient(cmd, client); closeErr != nil {
-				err = errors.Join(err, fmt.Errorf("close TUI client: %w", closeErr))
+				err = errors.Join(err, fmt.Errorf("close frontend client: %w", closeErr))
 			}
 			return err
 		},
@@ -308,9 +284,9 @@ Running without a subcommand will launch the interactive TUI.`,
 		if profileProblem != nil && needsDatabase(c) {
 			return profileProblem
 		}
-		if profileAmbiguous && c == c.Root() {
-			// the TUI asks, before logging starts, so the log goes to the
-			// chosen profile's file
+		if profileAmbiguous && c == c.Root() && needsDatabase(c) {
+			// the frontend asks, before logging starts, so the log goes to
+			// the chosen profile's file
 			if err := pickProfile(c); err != nil {
 				return err
 			}
@@ -334,28 +310,6 @@ Running without a subcommand will launch the interactive TUI.`,
 
 	cmd.Version = versionLine()
 
-	// Register debug command
-	cmd.AddCommand(debugCmd)
-
-	// Register the profile commands
-	registerProfileCommands()
-	cmd.AddCommand(profileCmd)
-
-	// Register the key tooling commands
-	cmd.AddCommand(showKeysCmd, importCmd, exportSSHConfigCmd)
-
-	// Register account management command
-	registerAccountCommands()
-	cmd.AddCommand(accountCmd)
-
-	// Register key management command
-	registerKeyCommands()
-	cmd.AddCommand(keyCmd)
-
-	// Register tag and rule commands (and the tag subcommands of key and account)
-	registerTagCommands()
-	cmd.AddCommand(tagCmd, ruleCmd)
-
 	// Define flags
 	cmd.PersistentFlags().CountVarP(&verbose, "verbose", "v", "Increase console log verbosity (repeat up to three times)")
 	cmd.PersistentFlags().BoolVarP(&showVersionFlag, "version", "V", false, "Print version and exit")
@@ -366,75 +320,14 @@ Running without a subcommand will launch the interactive TUI.`,
 	applyDefaultFlags(cmd)
 	cmd.Flags().Bool("test", false, "Show the developer test menu in the TUI")
 	_ = cmd.Flags().MarkHidden("test")
-	// Add subcommand flags
-	applyDefaultFlags(deployCmd)
-	applyDefaultFlags(auditCmd)
-	for _, c := range []*cobra.Command{rotateKeyCmd, probeCmd, dbMaintainCmd, backupCmd, restoreCmd} {
-		applyDefaultFlags(c)
-	}
-	applyDefaultFlags(migrateCmd)
-	applyDefaultFlags(decommissionCmd)
-	registerOperationCommands()
-	registerMaintenanceCommands()
-	registerTransferCommands()
-	applyDefaultFlags(showKeysCmd)
-	applyDefaultFlags(importCmd)
-	applyDefaultFlags(exportSSHConfigCmd)
-	applyDefaultFlags(debugCmd)
-	for _, parent := range []*cobra.Command{accountCmd, keyCmd, tagCmd, ruleCmd} {
-		for _, c := range parent.Commands() {
-			applyDefaultFlags(c)
-		}
-	}
 
-	// Add a lightweight `version` subcommand so users and CI can run `keymaster version`.
-	versionCmd := &cobra.Command{
-		Use:         "version",
-		Short:       "Print version",
-		Annotations: map[string]string{annotationNoDatabase: "true"},
-		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Printf("version: %s\n", buildvars.Full)
-			if buildvars.Commit != "" {
-				fmt.Printf("commit: %s\n", buildvars.Commit)
-			}
-			if buildvars.Date != "" {
-				fmt.Printf("built: %s\n", buildvars.Date)
-			}
-		},
-	}
-
-	// Add subcommands to the newly created root command.
-	cmd.AddCommand(
-		deployCmd,
-		rotateKeyCmd,
-		probeCmd,
-		auditCmd,
-		transferCmd,
-		dbMaintainCmd,
-		backupCmd,
-		restoreCmd,
-		migrateCmd,
-		decommissionCmd,
-		versionCmd,
-	)
+	registerCLICommands(cmd)
 
 	return cmd
 }
 
-// runTUI runs a TUI with terminal logging off. A TUI that ends because ctx
-// was cancelled (Ctrl+C or a termination signal) is a regular exit.
-func runTUI(ctx context.Context, session *loggingSession, run func() error) error {
-	if session != nil && session.console != nil {
-		session.console.SetEnabled(false)
-		defer session.console.SetEnabled(true)
-	}
-	if err := run(); err != nil && ctx.Err() == nil {
-		return fmt.Errorf("run TUI: %w", err)
-	}
-	return nil
-}
-
-// versionLine is the version on one line, with the commit and date when known.
+// versionLine is the version on one line, with the commit and date when
+// known, and the frontends in this build.
 func versionLine() string {
 	line := buildvars.Full
 	if buildvars.Commit != "" {
@@ -443,5 +336,5 @@ func versionLine() string {
 	if buildvars.Date != "" {
 		line += " built: " + buildvars.Date
 	}
-	return line
+	return line + " [" + strings.Join(frontendNames(), ", ") + "]"
 }

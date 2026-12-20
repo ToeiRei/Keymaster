@@ -131,7 +131,7 @@ func TestTUIClientInitializationReturnsError(t *testing.T) {
 	t.Cleanup(func() { appConfig = oldConfig })
 	appConfig.Database.Type = "invalid"
 	cmd := NewRootCmd()
-	if err := cmd.RunE(cmd, nil); err == nil || !strings.Contains(err.Error(), "initialize TUI client") {
+	if err := cmd.RunE(cmd, nil); err == nil || !strings.Contains(err.Error(), "initialize frontend client") {
 		t.Fatalf("TUI initialization error = %v", err)
 	}
 }
@@ -454,7 +454,7 @@ func TestExecuteLogsTUIInitializationFailure(t *testing.T) {
 	if closeErr := writer.Close(); closeErr != nil {
 		t.Fatal(closeErr)
 	}
-	if err == nil || !strings.Contains(err.Error(), "initialize TUI client") {
+	if err == nil || !strings.Contains(err.Error(), "initialize frontend client") {
 		t.Fatalf("TUI initialization error = %v", err)
 	}
 	stderr, readErr := io.ReadAll(reader)
@@ -471,7 +471,7 @@ func TestExecuteLogsTUIInitializationFailure(t *testing.T) {
 	}
 	if !strings.Contains(string(data), `"msg":"command failed"`) ||
 		!strings.Contains(string(data), `"error_category":"other"`) ||
-		!strings.Contains(string(data), "initialize TUI client") {
+		!strings.Contains(string(data), "initialize frontend client") {
 		t.Fatalf("unexpected file log: %s", data)
 	}
 }

@@ -14,7 +14,6 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
 func TestProfileLogPath(t *testing.T) {
@@ -210,19 +209,19 @@ func TestProfileStoreSavesToTheConfig(t *testing.T) {
 	if err := s.Delete("a"); err == nil || !strings.Contains(err.Error(), "in use") {
 		t.Fatalf("delete running: %v", err)
 	}
-	if err := s.Put("", tui.Profile{Name: "c", Type: "mysql", DSN: "u@/c"}); err != nil {
+	if err := s.Put("", profileEntry{Name: "c", Type: "mysql", DSN: "u@/c"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Put("a", tui.Profile{Name: "main", Type: "sqlite", DSN: filepath.Join(dir, "a.db")}); err == nil || !strings.Contains(err.Error(), "in use") {
+	if err := s.Put("a", profileEntry{Name: "main", Type: "sqlite", DSN: filepath.Join(dir, "a.db")}); err == nil || !strings.Contains(err.Error(), "in use") {
 		t.Fatalf("rename running: %v", err)
 	}
-	if err := s.Put("a", tui.Profile{Name: "a", Type: "sqlite", DSN: filepath.Join(dir, "main.db")}); err != nil {
+	if err := s.Put("a", profileEntry{Name: "a", Type: "sqlite", DSN: filepath.Join(dir, "main.db")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Delete("b"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Put("", tui.Profile{Name: "Bad", Type: "sqlite", DSN: "x"}); err == nil {
+	if err := s.Put("", profileEntry{Name: "Bad", Type: "sqlite", DSN: "x"}); err == nil {
 		t.Fatal("invalid name saved")
 	}
 	ps, err := s.List()

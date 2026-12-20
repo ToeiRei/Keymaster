@@ -15,9 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/config"
-	"github.com/toeirei/keymaster/v2/ui/tui"
 )
 
 // annotationNoDatabase marks commands that run without a database, and so
@@ -54,15 +52,36 @@ func selectProfile(cmd *cobra.Command) error {
 	return nil
 }
 
-// pickProfile lets the user pick the profile in the TUI. Quitting the picker
-// leaves profileAmbiguous set, and the TUI does not start.
+// profileEntry is a database profile as the frontends manage it.
+type profileEntry struct {
+	Name, Type, DSN  string
+	Default, Running bool
+}
+
+// profileOps reads and saves the profiles for a frontend; each frontend
+// adapts it to its own store type.
+type profileOps struct {
+	Types      []string
+	List       func() ([]profileEntry, error)
+	Put        func(old string, p profileEntry) error
+	Delete     func(name string) error
+	SetDefault func(name string) error
+}
+
+// profileChoice is a profile offered by the start picker.
+type profileChoice struct {
+	Name, Database string
+}
+
+// pickProfile lets the user pick the profile in the interactive frontend.
+// Quitting the picker leaves profileAmbiguous set, and the frontend does not
+// start.
 var pickProfile = func(cmd *cobra.Command) error {
-	choices := make([]tui.ProfileChoice, 0, len(appConfig.Profiles))
+	choices := make([]profileChoice, 0, len(appConfig.Profiles))
 	for _, name := range appConfig.ProfileNames() {
-		choices = append(choices, tui.ProfileChoice{name, appConfig.Profiles[name].Database.Type})
+		choices = append(choices, profileChoice{name, appConfig.Profiles[name].Database.Type})
 	}
-	prefs := tui.Prefs{appConfig.Language, appConfig.Theme, client.AuditFilter(appConfig.DashboardAuditFilter)}
-	name, err := tui.PickProfile(cmd.Context(), choices, prefs)
+	name, err := pickProfileFrontend(cmd.Context(), choices, currentPrefs())
 	if err != nil {
 		return fmt.Errorf("pick a profile: %w", err)
 	}
@@ -73,13 +92,13 @@ var pickProfile = func(cmd *cobra.Command) error {
 	return nil
 }
 
-// configMu serializes the TUI's changes to the configuration: viper is not
-// safe for concurrent use, and the profile list saves from a goroutine.
+// configMu serializes the frontends' changes to the configuration: viper is
+// not safe for concurrent use, and the profile list saves from a goroutine.
 var configMu sync.Mutex
 
-// profileStore lets the TUI manage the profiles; each change is saved at
+// profileStore lets a frontend manage the profiles; each change is saved at
 // once and applies at the next start.
-func profileStore() *tui.ProfileStore {
+func profileStore() profileOps {
 	save := func(c config.Config, err error) error {
 		if err != nil {
 			return err
@@ -90,19 +109,19 @@ func profileStore() *tui.ProfileStore {
 		appConfig.Profiles, appConfig.DefaultProfile = c.Profiles, c.DefaultProfile
 		return nil
 	}
-	return &tui.ProfileStore{
+	return profileOps{
 		Types: config.DatabaseTypes,
-		List: func() ([]tui.Profile, error) {
+		List: func() ([]profileEntry, error) {
 			configMu.Lock()
 			defer configMu.Unlock()
-			var ps []tui.Profile
+			var ps []profileEntry
 			for _, name := range appConfig.ProfileNames() {
 				db := appConfig.Profiles[name].Database
-				ps = append(ps, tui.Profile{name, db.Type, db.Dsn, name == appConfig.DefaultProfile, name == activeProfile})
+				ps = append(ps, profileEntry{name, db.Type, db.Dsn, name == appConfig.DefaultProfile, name == activeProfile})
 			}
 			return ps, nil
 		},
-		Put: func(old string, p tui.Profile) error {
+		Put: func(old string, p profileEntry) error {
 			configMu.Lock()
 			defer configMu.Unlock()
 			return save(appConfig.PutProfile(old, p.Name, config.ConfigProfile{config.ConfigDatabase{p.Type, p.DSN}}, activeProfile))
@@ -140,8 +159,12 @@ func databaseOverridden(cmd *cobra.Command) bool {
 	return false
 }
 
-// needsDatabase reports whether c opens the database.
+// needsDatabase reports whether c opens the database. The root command does
+// only when it starts a frontend; otherwise it prints help.
 func needsDatabase(c *cobra.Command) bool {
+	if c == c.Root() && rootFrontend(c) == nil {
+		return false
+	}
 	for p := c; p != nil; p = p.Parent() {
 		if p.Annotations[annotationNoDatabase] == "true" {
 			return false
@@ -162,7 +185,7 @@ var profileCmd = &cobra.Command{
 	Short: "Manage the database profiles of the config (list, add, set, rename, delete, default)",
 	Long: `Each profile in the config names a database. Commands use the one given
 with --profile or KEYMASTER_PROFILE, else default_profile, else the only one;
-the TUI asks when several are left.
+the interactive frontend asks when several are left.
 
 Changes are written to the config file in use and apply to the next command.
 Deleting a profile leaves its database as it is. A DSN can hold a password:
