@@ -86,3 +86,29 @@ func TestChoosePicksAndChains(t *testing.T) {
 		t.Fatalf("picked %d, follow-up shown %v", picked, w.DialogIsVisible())
 	}
 }
+
+func TestDetailsLeavesEmptyFieldsOut(t *testing.T) {
+	w := kittest.Window(t, nil, empty)
+	kit.Details(w, "Entry", []kit.Group{
+		{Heading: "", Fields: []kit.Field{{Label: "Time", Value: "now"}, {Label: "Host", Value: ""}}},
+		{Heading: "Empty", Fields: []kit.Field{{Label: "Nothing", Value: ""}}},
+		{Heading: "Outcome", Fields: []kit.Field{{Label: "result", Value: "success"}}},
+	})
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.DetailsCloseID) })
+	s := kittest.Texts(w)
+	for _, want := range []string{"Time", "now", "Outcome", "success"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("details miss %q:\n%s", want, s)
+		}
+	}
+	for _, unwanted := range []string{"Host", "Empty", "Nothing"} {
+		if strings.Contains(s, unwanted) {
+			t.Errorf("details show %q:\n%s", unwanted, s)
+		}
+	}
+	kittest.Click(t, w, kit.DetailsCloseID)
+	w.TestRender(nil)
+	if w.DialogIsVisible() {
+		t.Fatal("still open")
+	}
+}

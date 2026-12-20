@@ -16,14 +16,14 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 )
 
-// Window is a test window showing view, in English, with state as its
+// Window is a test window of the app's default size showing view, in English, with state as its
 // window state (may be nil).
 func Window(t *testing.T, state any, view func(*gg.Window) gg.View) *gg.Window {
 	t.Helper()
 	i18n.SetLang("en")
 	// cleanups run last first: the window's cleanup cancels the work
 	t.Cleanup(kit.Wait)
-	return gg.NewTestWindow(t, gg.WindowCfg{State: state, OnInit: func(w *gg.Window) { w.SetView(view) }})
+	return gg.NewTestWindow(t, gg.WindowCfg{State: state, Width: 1100, Height: 720, OnInit: func(w *gg.Window) { w.SetView(view) }})
 }
 
 // Pump runs frames until cond holds, and fails after five seconds.
