@@ -14,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
+	"github.com/toeirei/keymaster/v2/ui/gui/settings"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
@@ -56,6 +57,16 @@ type app struct {
 
 func newApp(o Options) *app {
 	a := &app{opts: o, page: pages[0].id, seen: map[string]bool{}}
+	a.build()
+	a.pages["settings"] = settings.New(o.Prefs, o.SavePrefs, a.applied,
+		settings.Env{Profiles: o.Profiles, ConfigFile: o.ConfigFile, LogFile: o.LogFile})
+	return a
+}
+
+// build makes the pages but the settings, in the language set now.
+func (a *app) build() {
+	o := a.opts
+	settings := a.pages["settings"]
 	a.pages = map[string]kit.Page{
 		"dashboard":  dashboard.New(o.Client, a.activity),
 		"publickeys": publickey.New(o.Client),
@@ -68,7 +79,19 @@ func newApp(o Options) *app {
 		"auditlog":   auditlog.New(o.Client),
 		"database":   database.New(o.Client, o.Migrate),
 	}
-	return a
+	if settings != nil {
+		a.pages["settings"] = settings
+	}
+	a.seen = map[string]bool{}
+}
+
+// applied takes changed settings: a new language rebuilds the pages.
+func (a *app) applied(_ *gg.Window, p Prefs) {
+	lang := a.opts.Prefs.Language
+	a.opts.Prefs = p
+	if p.Language != lang {
+		a.build()
+	}
 }
 
 // activity is the dashboard's audit filter; unset shows everything.

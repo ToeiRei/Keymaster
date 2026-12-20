@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/settings"
 )
 
 // ErrUnsupported is returned where go-gui has no backend, such as Intel Macs.
@@ -24,30 +25,13 @@ var ErrUnsupported = errors.New("the graphical interface is not available on thi
 var ErrNoDisplay = errors.New("no display found (DISPLAY and WAYLAND_DISPLAY are unset)")
 
 // Prefs are the settings the GUI shows and saves.
-type Prefs struct {
-	Language string
-	// Theme is a name from [kit.Themes]; "" follows the system.
-	Theme    string
-	Activity client.AuditFilter
-}
+type Prefs = settings.Prefs
 
 // Profile is a database profile.
-type Profile struct {
-	Name, Type, DSN  string
-	Default, Running bool
-}
+type Profile = settings.Profile
 
 // ProfileStore reads and saves the profiles; the frontend validates nothing.
-type ProfileStore struct {
-	Types []string
-	List  func() ([]Profile, error)
-	// Put adds p, or replaces the profile old ("" adds), renaming it if the
-	// names differ.
-	Put    func(old string, p Profile) error
-	Delete func(name string) error
-	// SetDefault makes name the default profile; "" removes the default.
-	SetDefault func(name string) error
-}
+type ProfileStore = settings.ProfileStore
 
 // Options is what the GUI gets from the composition root.
 type Options struct {

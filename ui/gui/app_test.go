@@ -76,3 +76,20 @@ func TestShowingAPageAgainRefreshesIt(t *testing.T) {
 		t.Fatalf("%d refreshes, want 1 (only on return)", r.n)
 	}
 }
+
+func TestNewLanguageRebuildsPages(t *testing.T) {
+	w := testWindow(t)
+	a := gg.State[app](w)
+	dash, set := a.pages["dashboard"], a.pages["settings"]
+	a.applied(w, Prefs{Language: a.opts.Prefs.Language, Theme: "light"})
+	if a.pages["dashboard"] != dash {
+		t.Fatal("rebuilt without a new language")
+	}
+	a.applied(w, Prefs{Language: "de"})
+	if a.pages["dashboard"] == dash || a.pages["settings"] != set {
+		t.Fatal("a new language should rebuild every page but the settings")
+	}
+	if a.opts.Prefs.Language != "de" {
+		t.Fatal("prefs not kept")
+	}
+}
