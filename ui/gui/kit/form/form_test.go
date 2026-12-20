@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 )
 
 func TestRequiredAndCheck(t *testing.T) {
@@ -128,5 +129,17 @@ func TestGroupFollowsItsFields(t *testing.T) {
 	}
 	if NewCheck("c", "C", &on).validate() != "" {
 		t.Fatal("checkbox has no message")
+	}
+}
+
+// An option with the ID separator in it still gets a clickable toggle.
+func TestChoicesToggleWithColon(t *testing.T) {
+	var tags []string
+	f := New(NewChoices("tags", "Tags", &tags, func() []string { return []string{"os:debian"} }))
+	w := kittest.Window(t, nil, f.View)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, ChoiceID("tags", 0)) })
+	kittest.Click(t, w, ChoiceID("tags", 0))
+	if !slices.Equal(tags, []string{"os:debian"}) {
+		t.Fatalf("tags %v", tags)
 	}
 }

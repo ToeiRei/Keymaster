@@ -17,6 +17,7 @@ import (
 	"cmp"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -258,6 +259,10 @@ func (c *Choices) Placeholder(s string) *Choices { c.hint = s; return c }
 
 func (c *Choices) ID() string { return c.id }
 
+// ChoiceID is the ID of the toggle of the i-th option shown by the
+// [Choices] field called id.
+func ChoiceID(id string, i int) string { return id + "_" + strconv.Itoa(i) }
+
 // shown are the options and the picked values that are not among them.
 func (c *Choices) shown() []string {
 	all := slices.Clone(c.options())
@@ -292,9 +297,10 @@ func (c *Choices) add() {
 func (c *Choices) view(*gg.Window) gg.View {
 	options := c.shown()
 	toggles := make([]gg.View, 0, len(options)+1)
-	for _, o := range options {
+	for i, o := range options {
 		toggles = append(toggles, gg.Toggle(gg.ToggleCfg{
-			ID:       c.id + "_" + o,
+			// by index: an option such as os:debian may contain the ID separator
+			ID:       ChoiceID(c.id, i),
 			Label:    o,
 			Selected: slices.Contains(*c.value, o),
 			OnClick:  func(ctx gg.EventCtx) { c.toggle(o); ctx.Consume() },

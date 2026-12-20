@@ -66,3 +66,38 @@ func Title(s string) gg.View {
 
 // Muted is secondary text, such as a hint or an empty list.
 func Muted(s string) gg.View { return Styled(s, gg.CurrentTheme().TextStyleSecondary) }
+
+// Scroll shows content in a column that scrolls once it is taller than the
+// window less chrome, the room needed around it, e.g. by a dialog's title
+// and buttons. id names the scroll state.
+func Scroll(w *gg.Window, id string, chrome float32, content ...gg.View) gg.View {
+	_, h := w.WindowSize()
+	return gg.Column(gg.ContainerCfg{
+		ID:         id,
+		Scrollable: true,
+		ScrollMode: gg.ScrollVerticalOnly,
+		MaxHeight:  max(float32(h)-chrome, 120),
+		Sizing:     gg.FillFit,
+		Padding:    gg.NoPadding,
+		Spacing:    gg.SpacingMedium,
+		Content:    content,
+	})
+}
+
+// Focuser focuses a control once it is shown, also inside a [Scroll],
+// where a dialog's FocusID does not reach.
+type Focuser struct {
+	done string
+}
+
+// Focus focuses the control called leaf if it is shown and was not the
+// last one focused this way.
+func (f *Focuser) Focus(w *gg.Window, leaf string) {
+	if leaf == "" || f.done == leaf {
+		return
+	}
+	if ids := w.ResolveID(leaf); len(ids) == 1 {
+		f.done = leaf
+		w.QueueCommand(func(w *gg.Window) { w.SetFocus(ids[0]) })
+	}
+}

@@ -252,20 +252,7 @@ type editing struct {
 	err       string
 	saving    bool
 	closed    bool
-	// focused is the field focused last; the dialog's FocusID does not reach
-	// into the scrolling fields
-	focused string
-}
-
-// focus focuses the control called leaf once it is shown.
-func (ed *editing) focus(w *gg.Window, leaf string) {
-	if leaf == "" || ed.focused == leaf {
-		return
-	}
-	if ids := w.ResolveID(leaf); len(ids) == 1 {
-		ed.focused = leaf
-		w.QueueCommand(func(w *gg.Window) { w.SetFocus(ids[0]) })
-	}
+	focus     kit.Focuser
 }
 
 func (l *List[R]) open(w *gg.Window, e *Editor) {
@@ -292,18 +279,9 @@ func (l *List[R]) show(w *gg.Window, ed *editing, focus string) {
 
 func (l *List[R]) editorView(w *gg.Window, ed *editing, focus string) gg.View {
 	t := gg.CurrentTheme()
-	ed.focus(w, focus)
+	ed.focus.Focus(w, focus)
 	// the fields scroll, so the buttons stay in reach on small windows
-	_, h := w.WindowSize()
-	content := []gg.View{gg.Column(gg.ContainerCfg{
-		ID:         l.id + "_editor",
-		Scrollable: true,
-		ScrollMode: gg.ScrollVerticalOnly,
-		MaxHeight:  max(float32(h)-editorChrome, 120),
-		Sizing:     gg.FillFit,
-		Padding:    gg.NoPadding,
-		Content:    []gg.View{ed.e.Form.View(w)},
-	})}
+	content := []gg.View{kit.Scroll(w, l.id+"_editor", editorChrome, ed.e.Form.View(w))}
 	if ed.warning != "" {
 		content = append(content, kit.Styled(ed.warning, t.TextStyleWarning))
 	}
