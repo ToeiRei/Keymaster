@@ -4,6 +4,7 @@
 package gui
 
 import (
+	"slices"
 	"testing"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -91,5 +92,21 @@ func TestNewLanguageRebuildsPages(t *testing.T) {
 	}
 	if a.opts.Prefs.Language != "de" {
 		t.Fatal("prefs not kept")
+	}
+}
+
+func TestTestEntryOnlyWithTest(t *testing.T) {
+	plain := newApp(Options{Client: testui.NewClient()})
+	if slices.Contains(plain.nav(), testPage) || plain.pages["test"] != nil {
+		t.Fatal("test entry without --test")
+	}
+	a := newApp(Options{Client: testui.NewClient(), Test: true})
+	if !slices.Contains(a.nav(), testPage) || a.pages["test"] == nil || testPage.name() != "Test" {
+		t.Fatal("no test entry with --test")
+	}
+	for _, p := range pages {
+		if a.pages[p.id] == nil {
+			t.Errorf("no page for %s", p.id)
+		}
 	}
 }

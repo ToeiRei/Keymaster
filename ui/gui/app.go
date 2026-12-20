@@ -4,6 +4,8 @@
 package gui
 
 import (
+	"slices"
+
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/ui/gui/account"
@@ -14,6 +16,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/help"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/gallery"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
 	"github.com/toeirei/keymaster/v2/ui/gui/settings"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
@@ -28,6 +31,25 @@ const (
 // page is an entry of the navigation, with the TUI menu's IDs and texts.
 type page struct {
 	id, title string
+}
+
+// testPage is the developer entry behind --test, untranslated like the TUI's.
+var testPage = page{"test", ""}
+
+// name is the entry's text.
+func (p page) name() string {
+	if p == testPage {
+		return "Test"
+	}
+	return tr(p.title)
+}
+
+// nav are the navigation entries, with the test entry if asked for.
+func (a *app) nav() []page {
+	if a.opts.Test {
+		return append(slices.Clip(pages), testPage)
+	}
+	return pages
 }
 
 // pages are the navigation entries in menu order.
@@ -81,6 +103,9 @@ func (a *app) build() {
 		"database":   database.New(o.Client, o.Migrate),
 		"help":       help.New(o.Version, o.Database),
 	}
+	if o.Test {
+		a.pages["test"] = gallery.New()
+	}
 	if settings != nil {
 		a.pages["settings"] = settings
 	}
@@ -116,9 +141,10 @@ func mainView(w *gg.Window) gg.View {
 
 func navView(w *gg.Window) gg.View {
 	a := gg.State[app](w)
-	options := make([]gg.ListBoxOption, len(pages))
-	for i, p := range pages {
-		options[i] = gg.NewListBoxOption(p.id, tr(p.title), p.id)
+	nav := a.nav()
+	options := make([]gg.ListBoxOption, len(nav))
+	for i, p := range nav {
+		options[i] = gg.NewListBoxOption(p.id, p.name(), p.id)
 	}
 	return gg.Column(gg.ContainerCfg{
 		Width:   navWidth,
@@ -146,9 +172,9 @@ func navView(w *gg.Window) gg.View {
 func pageView(w *gg.Window) gg.View {
 	a := gg.State[app](w)
 	title := a.page
-	for _, p := range pages {
+	for _, p := range a.nav() {
 		if p.id == a.page {
-			title = tr(p.title)
+			title = p.name()
 		}
 	}
 	body := kit.Muted(tr("gui.page_pending"))
