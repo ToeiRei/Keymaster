@@ -221,13 +221,25 @@ func NewRootCmd() *cobra.Command {
 		Short: "Keymaster is a lightweight, agentless SSH access manager.",
 		Long:  rootLong(),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			run := rootFrontend(cmd)
-			if run == nil {
+			fe := rootFrontend(cmd)
+			if fe == nil {
 				return cmd.Help()
 			}
 			if profileAmbiguous {
 				// the profile picker was left without a choice
 				return nil
+			}
+			if fe.check != nil {
+				if err := fe.check(); err != nil {
+					return err
+				}
+			}
+			if fe.graphical && startedFromExplorer(cmd) {
+				// the console Windows opened for the double-click goes away
+				if session := sessionFromContext(cmd.Context()); session != nil && session.console != nil {
+					session.console.SetEnabled(false)
+				}
+				releaseConsole()
 			}
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
@@ -247,7 +259,7 @@ func NewRootCmd() *cobra.Command {
 			migrate := func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
 				return migrateTo(ctx, client, dbType, dsn, opts)
 			}
-			err = run(cmd.Context(), frontendRun{client, test, cmd.Version, appConfig.Database.Type, activeProfile,
+			err = fe.run(cmd.Context(), frontendRun{client, test, cmd.Version, appConfig.Database.Type, activeProfile,
 				currentPrefs(), savePrefs, migrate, profileStore(), configFile, profileLogPath(logPath(appConfig.Logging), activeProfile)})
 			closed = true
 			if closeErr := closeClient(cmd, client); closeErr != nil {
@@ -320,6 +332,11 @@ func NewRootCmd() *cobra.Command {
 	applyDefaultFlags(cmd)
 	cmd.Flags().Bool("test", false, "Show the developer test menu in the TUI")
 	_ = cmd.Flags().MarkHidden("test")
+	cmd.Flags().BoolP("graphical", "g", false, "Open the graphical interface")
+	if guiBuilt {
+		// a double-click starts the GUI instead of cobra's "this is a command line tool"
+		cobra.MousetrapHelpText = ""
+	}
 
 	registerCLICommands(cmd)
 

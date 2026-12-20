@@ -6,8 +6,10 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
+	"github.com/inconshreveable/mousetrap"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	kmclient "github.com/toeirei/keymaster/v2/client"
@@ -38,16 +40,42 @@ type frontendRun struct {
 	ConfigFile, LogFile string
 }
 
-// frontend runs an interactive frontend until it quits.
-type frontend func(ctx context.Context, run frontendRun) error
+// frontend is an interactive frontend.
+type frontend struct {
+	// run runs the frontend until it quits.
+	run func(ctx context.Context, f frontendRun) error
+	// check reports why it cannot start, before the database is opened;
+	// nil if it always can.
+	check func() error
+	// graphical frontends do not draw in the terminal.
+	graphical bool
+}
+
+var (
+	tuiFrontend = &frontend{runTUIFrontend, nil, false}
+	guiFrontend = &frontend{runGUIFrontend, guiAvailable, true}
+)
 
 // rootFrontend is the frontend the root command starts, or nil if the build
-// has none; then the root command prints help.
-func rootFrontend(*cobra.Command) frontend {
+// has none; then the root command prints help. --graphical and a start from
+// the Windows Explorer pick the GUI.
+func rootFrontend(cmd *cobra.Command) *frontend {
+	if g, _ := cmd.Flags().GetBool("graphical"); g || startedFromExplorer(cmd) {
+		return guiFrontend
+	}
 	if tuiBuilt {
-		return runTUIFrontend
+		return tuiFrontend
+	}
+	if guiBuilt {
+		return guiFrontend
 	}
 	return nil
+}
+
+// startedFromExplorer reports a double-click on the executable in the Windows
+// Explorer: no arguments, and a console of our own.
+func startedFromExplorer(cmd *cobra.Command) bool {
+	return guiBuilt && cmd == cmd.Root() && len(os.Args) == 1 && mousetrap.StartedByExplorer()
 }
 
 // frontendNames lists the frontends compiled into this build.
@@ -56,7 +84,7 @@ func frontendNames() []string {
 	for _, f := range []struct {
 		name  string
 		built bool
-	}{{"cli", cliBuilt}, {"tui", tuiBuilt}} {
+	}{{"cli", cliBuilt}, {"tui", tuiBuilt}, {"gui", guiBuilt}} {
 		if f.built {
 			names = append(names, f.name)
 		}
@@ -72,8 +100,13 @@ system key per account and uses it as a foothold to rewrite and
 version-control access. A database becomes the source of truth.
 
 This build contains: ` + strings.Join(frontendNames(), ", ") + "."
-	if tuiBuilt {
+	switch {
+	case tuiBuilt && guiBuilt:
+		long += "\nRunning without a subcommand will launch the interactive TUI; --graphical opens the GUI."
+	case tuiBuilt:
 		long += "\nRunning without a subcommand will launch the interactive TUI."
+	case guiBuilt:
+		long += "\nRunning without a subcommand will open the graphical interface."
 	}
 	return long
 }

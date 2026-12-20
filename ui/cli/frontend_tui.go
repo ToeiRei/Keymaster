@@ -15,7 +15,7 @@ import (
 // tuiBuilt reports the TUI in this build (the notui tag drops it).
 const tuiBuilt = true
 
-// runTUIFrontend runs the TUI.
+// runTUIFrontend runs the TUI with terminal logging off.
 func runTUIFrontend(ctx context.Context, f frontendRun) error {
 	save := func(p tui.Prefs) error { return f.SavePrefs(uiPrefs(p)) }
 	return runTUI(ctx, sessionFromContext(ctx), func() error {
