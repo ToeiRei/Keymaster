@@ -10,8 +10,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/auditdisplay"
+	"github.com/toeirei/keymaster/v2/client/stats"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/tiles"
 )
@@ -28,7 +29,7 @@ const (
 // render lays out the tiles, most important first, framed if they fit and
 // compact otherwise; tiles at the end are dropped until the rest fits. Recent
 // activity gets the rows left. spin marks a reload in progress.
-func render(st *theme.Styles, d *Data, spin string, w, h int) string {
+func render(st *theme.Styles, d *stats.Overview, spin string, w, h int) string {
 	ts := tilesFor(st, d)
 	for k := len(ts); k >= 1; k-- {
 		for _, framed := range []bool{true, false} {
@@ -49,7 +50,7 @@ func render(st *theme.Styles, d *Data, spin string, w, h int) string {
 	return ""
 }
 
-func tilesFor(st *theme.Styles, d *Data) []tiles.Tile {
+func tilesFor(st *theme.Styles, d *stats.Overview) []tiles.Tile {
 	return []tiles.Tile{
 		{i18n.T("dashboard.tile_attention"), func(w int, compact bool) []string { return attentionLines(st, d, w, compact) }},
 		{i18n.T("dashboard.tile_deployment"), func(w int, compact bool) []string { return deploymentLines(st, d, w, compact) }},
@@ -58,15 +59,13 @@ func tilesFor(st *theme.Styles, d *Data) []tiles.Tile {
 	}
 }
 
-func attentionLines(st *theme.Styles, d *Data, w int, compact bool) []string {
+func attentionLines(st *theme.Styles, d *stats.Overview, w int, compact bool) []string {
 	if len(d.Findings) == 0 {
 		return []string{st.Success.Render(i18n.T("dashboard.all_good"))}
 	}
 	style := func(code string) lipgloss.Style {
-		for _, serious := range client.FindingCodes[:client.SeriousFindings] {
-			if code == serious {
-				return st.Error
-			}
+		if stats.Serious(code) {
+			return st.Error
 		}
 		return st.Warning
 	}
@@ -83,7 +82,7 @@ func attentionLines(st *theme.Styles, d *Data, w int, compact bool) []string {
 	return parts
 }
 
-func deploymentLines(st *theme.Styles, d *Data, w int, compact bool) []string {
+func deploymentLines(st *theme.Styles, d *stats.Overview, w int, compact bool) []string {
 	count := i18n.T("dashboard.up_to_date", d.UpToDate, d.Accounts)
 	state := st.Success.Render(i18n.T("dashboard.all_deployed"))
 	if d.Outdated > 0 {
@@ -95,7 +94,7 @@ func deploymentLines(st *theme.Styles, d *Data, w int, compact bool) []string {
 	return []string{tiles.Bar(st, d.UpToDate, d.Accounts, min(barWidth*2, w-lipgloss.Width(count)-1)) + " " + count, state}
 }
 
-func inventoryLines(st *theme.Styles, d *Data, w int, compact bool) []string {
+func inventoryLines(st *theme.Styles, d *stats.Overview, w int, compact bool) []string {
 	lines := []string{
 		i18n.T("dashboard.accounts_line", st.Value.Render(fmt.Sprint(d.Accounts)), d.ActiveAccounts),
 		i18n.T("dashboard.keys_line", st.Value.Render(fmt.Sprint(d.PublicKeys)), d.AllAccountsKeys),
@@ -112,11 +111,11 @@ func inventoryLines(st *theme.Styles, d *Data, w int, compact bool) []string {
 	return lines
 }
 
-func serverLines(st *theme.Styles, d *Data, w int, compact bool) []string {
+func serverLines(st *theme.Styles, d *stats.Overview, w int, compact bool) []string {
 	if len(d.Releases) == 0 && d.UnknownServers == 0 {
 		return []string{st.Muted.Render(i18n.T("dashboard.no_servers"))}
 	}
-	name := func(r Release) string {
+	name := func(r stats.Release) string {
 		label := strings.TrimSpace(r.Name + " " + r.Version)
 		if r.Unusual {
 			return st.Warning.Render(label)
@@ -157,8 +156,8 @@ func serverLines(st *theme.Styles, d *Data, w int, compact bool) []string {
 }
 
 // activity is the log table, header and the newest rows that fit in rows.
-func activity(st *theme.Styles, d *Data, w, rows int) []string {
-	logs := recent(d.AuditLogs, rows-1)
+func activity(st *theme.Styles, d *stats.Overview, w, rows int) []string {
+	logs := stats.Recent(d.AuditLogs, rows-1)
 	if len(logs) == 0 {
 		return []string{st.Muted.Italic(true).Render(i18n.T("dashboard.no_recent_activity"))}
 	}
