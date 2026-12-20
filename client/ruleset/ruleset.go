@@ -37,6 +37,62 @@ func AllAccounts(rules []client.Rule, k client.PublicKey, now time.Time) bool {
 	return false
 }
 
+// Reach is what the rules give one key, for key lists.
+type Reach struct {
+	// AllAccounts: an unexpired rule gives the key to all accounts.
+	AllAccounts bool
+	// ActiveRules and TotalRules count the rules naming the key, unexpired
+	// and all.
+	ActiveRules, TotalRules int
+	// ActiveAccounts counts the accounts the key reaches without expired
+	// keys and rules, as ListKeyAccounts does; TotalAccounts with them.
+	ActiveAccounts, TotalAccounts int
+	// Accounts are the accounts the key reaches, expired ones included.
+	Accounts []client.AccountId
+}
+
+// Reaches is the [Reach] of every key in data.
+func Reaches(data client.AccessData, accounts []client.Account, now time.Time) map[client.PublicKeyId]Reach {
+	out := make(map[client.PublicKeyId]Reach, len(data.Keys))
+	active := map[client.PublicKeyId]int{}
+	for _, access := range client.ResolveAccess(data, accounts, now, false) {
+		for _, a := range access {
+			active[a.PublicKey.Id]++
+		}
+	}
+	reached := map[client.PublicKeyId][]client.AccountId{}
+	all := client.ResolveAccess(data, accounts, now, true)
+	for _, acc := range accounts {
+		for _, a := range all[acc.Id] {
+			reached[a.PublicKey.Id] = append(reached[a.PublicKey.Id], acc.Id)
+		}
+	}
+	for _, pk := range data.Keys {
+		activeRules, totalRules := Count(data.Rules, now, func(r client.Rule) bool { return r.MatchesKey(pk) })
+		out[pk.Id] = Reach{AllAccounts(data.Rules, pk, now), activeRules, totalRules, active[pk.Id], len(reached[pk.Id]), reached[pk.Id]}
+	}
+	return out
+}
+
+// Targets are the active accounts the reaches name, in the order of
+// accounts: where a deploy or verify of those keys goes. Expired keys count,
+// so a deploy also removes them.
+func Targets(accounts []client.Account, reaches ...Reach) []client.Account {
+	in := map[client.AccountId]bool{}
+	for _, r := range reaches {
+		for _, id := range r.Accounts {
+			in[id] = true
+		}
+	}
+	var out []client.Account
+	for _, a := range accounts {
+		if a.IsActive && in[a.Id] {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // Find returns the rule with the target of r (see [client.Rule.SameTarget]).
 func Find(rules []client.Rule, r client.Rule) (client.Rule, bool) {
 	for _, o := range rules {
