@@ -105,6 +105,11 @@ var internalImports = []allowlist{
 		[]string{mod + "ui/gui/..."},
 		[]string{mod + "ui/gui", mod + "util", mod + "client", mod + "i18n", mod + "buildvars"},
 	},
+	{
+		// the kit knows no records, so every page can build on it
+		[]string{mod + "ui/gui/kit/..."},
+		[]string{mod + "ui/gui/kit", mod + "util", mod + "i18n", mod + "buildvars"},
+	},
 }
 
 // tagBuild lists what a binary built with tags must not contain.
