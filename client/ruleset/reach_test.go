@@ -11,6 +11,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 // TestReachesMatchClient compares the counts with the client calls they
@@ -121,5 +122,22 @@ func TestTargetsAreActiveAndReached(t *testing.T) {
 	got := ruleset.Targets(accounts, ruleset.Reach{Accounts: []client.AccountId{3, 2}}, ruleset.Reach{Accounts: []client.AccountId{3}})
 	if len(got) != 1 || got[0].Id != 3 {
 		t.Fatalf("targets %v", got)
+	}
+}
+
+func TestMatchedAndTexts(t *testing.T) {
+	i18n.SetLang("en")
+	now := time.Now()
+	pks := []client.PublicKey{{Id: 1, Tags: []string{"ops"}}, {Id: 2, Tags: []string{"ops"}, ExpiresAt: now.Add(-time.Hour)}}
+	accounts := []client.Account{{Id: 5, IsActive: true, Tags: []string{"web"}}, {Id: 6, Tags: []string{"web"}}}
+	r := client.Rule{PublicKeyTag: "ops", AccountTag: "web"}
+	if ruleset.MatchedKeys(pks, r, now) != 1 || ruleset.MatchedAccounts(accounts, r) != 1 {
+		t.Fatal("counts")
+	}
+	if got := ruleset.KeyText(client.Rule{}, pks); got != i18n.T("rules.all_keys") {
+		t.Fatalf("all keys %q", got)
+	}
+	if got := ruleset.AccountText(client.Rule{AccountId: 99}, accounts); got != "#99" {
+		t.Fatalf("unknown account %q", got)
 	}
 }

@@ -33,23 +33,14 @@ type tagData struct {
 }
 
 // lookalikes holds the look-alikes of each tag, as the list last loaded
-// them; see [client.SimilarTags].
+// them; see [client.LookAlikes].
 type lookalikes struct {
 	mu      sync.Mutex
 	similar map[string][]string
 }
 
 func (l *lookalikes) set(ts []client.Tag) {
-	names := make([]string, len(ts))
-	for i, t := range ts {
-		names[i] = t.Name
-	}
-	similar := make(map[string][]string, len(ts))
-	for _, n := range names {
-		if like := client.SimilarTags(n, names); len(like) > 0 {
-			similar[n] = like
-		}
-	}
+	similar := client.LookAlikes(ts)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.similar = similar
@@ -71,35 +62,7 @@ func New(cl client.Client) *crud.List[client.Tag, string] {
 		return ts, err
 	}
 	update := func(ctx context.Context, name string, d tagData) (client.Tag, error) {
-		err := cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-			// what the form showed: an unchanged field keeps what a merge
-			// kept of the other tag
-			old, err := findTag(ctx, cl, name)
-			if err != nil {
-				return err
-			}
-			if d.Name != name {
-				if err := cl.RenameTag(ctx, name, d.Name); err != nil {
-					return err
-				}
-			}
-			merged, err := findTag(ctx, cl, d.Name)
-			if err != nil {
-				return err
-			}
-			color, description := merged.Color, merged.Description
-			if d.Color != old.Color {
-				color = d.Color
-			}
-			if desc := strings.TrimSpace(d.Description); desc != old.Description {
-				description = desc
-			}
-			if color == merged.Color && description == merged.Description {
-				return nil
-			}
-			return cl.UpdateTag(ctx, d.Name, color, description)
-		})
-		return client.Tag{Name: d.Name}, err
+		return client.Tag{Name: d.Name}, client.EditTag(ctx, cl, name, client.Tag{Name: d.Name, Color: d.Color, Description: d.Description})
 	}
 	toUpdate := func(t client.Tag) tagData { return tagData{t.Name, t.Color, t.Description} }
 	return crud.New(i18n.Text("tags.entity_singular"), i18n.Text("tags.entity_plural"),
@@ -118,18 +81,6 @@ func New(cl client.Client) *crud.List[client.Tag, string] {
 			return []widget.GroupKey{{Key: p, Title: i18n.RawText(p)}}
 		})).
 		ReloadAfterChange()
-}
-
-// findTag returns the tag called name; an unknown one has no metadata.
-func findTag(ctx context.Context, cl client.Client, name string) (client.Tag, error) {
-	all, err := cl.ListTags(ctx)
-	if err != nil {
-		return client.Tag{}, err
-	}
-	if i := slices.IndexFunc(all, func(t client.Tag) bool { return t.Name == name }); i >= 0 {
-		return all[i], nil
-	}
-	return client.Tag{Name: name}, nil
 }
 
 func tagColumns(like *lookalikes) []widget.Column[client.Tag] {
@@ -161,9 +112,6 @@ func rulesColumn() widget.Column[client.Tag] {
 	return widget.CountColumn(i18n.Text("tags.col_rules"), func(t client.Tag) int { return t.Rules })
 }
 
-// uses is how often a tag is in use.
-func uses(t client.Tag) int { return t.PublicKeys + t.Accounts + t.Rules }
-
 // merge asks which of ts to keep, the most used first, and renames the
 // others to it in one transaction, so their keys, accounts and rules get
 // the kept tag.
@@ -173,7 +121,7 @@ func merge(c *kit.Ctx, cl client.Client, ts []client.Tag) tea.Cmd {
 		return nil
 	}
 	ts = slices.Clone(ts)
-	slices.SortStableFunc(ts, func(a, b client.Tag) int { return uses(b) - uses(a) })
+	slices.SortStableFunc(ts, func(a, b client.Tag) int { return b.Uses() - a.Uses() })
 	choose.New(i18n.Text("tags.merge_into"), ts, func(t client.Tag) string { return t.Name }).
 		Columns(nameColumn(), keysColumn(), accountsColumn(), rulesColumn()).
 		Open(c, func(keep client.Tag) tea.Cmd {
@@ -194,16 +142,7 @@ func merge(c *kit.Ctx, cl client.Client, ts []client.Tag) tea.Cmd {
 
 // mergeInto renames the tags others to keep, all or none.
 func mergeInto(c *kit.Ctx, cl client.Client, others []string, keep string) tea.Cmd {
-	work := func(ctx context.Context, _ progress.Report) error {
-		return cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-			for _, o := range others {
-				if err := cl.RenameTag(ctx, o, keep); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-	}
+	work := func(ctx context.Context, _ progress.Report) error { return client.MergeTags(ctx, cl, others, keep) }
 	progress.New(progress.Spinner, i18n.Text("tags.merging", keep), work).Open(c, func(err error) tea.Cmd {
 		if err != nil {
 			message.Open(c, message.Error, i18n.Text("tags.merge_failed", err.Error()), nil)
