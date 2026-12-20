@@ -57,11 +57,8 @@ type Options struct {
 func Available() error { return available() }
 
 // Run opens the main window and returns when it closes or ctx is done.
-func Run(ctx context.Context, o Options) (err error) {
-	if err := available(); err != nil {
-		return err
-	}
-	w := gg.NewWindow(gg.WindowCfg{
+func Run(ctx context.Context, o Options) error {
+	return open(ctx, gg.WindowCfg{
 		State:  newApp(o),
 		Title:  windowTitle(o),
 		Width:  1100,
@@ -72,6 +69,14 @@ func Run(ctx context.Context, o Options) (err error) {
 			w.SetView(mainView)
 		},
 	})
+}
+
+// open runs a window until it closes or ctx is done.
+func open(ctx context.Context, cfg gg.WindowCfg) (err error) {
+	if err := available(); err != nil {
+		return err
+	}
+	w := gg.NewWindow(cfg)
 	stop := context.AfterFunc(ctx, func() { w.QueueCommand(func(w *gg.Window) { w.Close() }) })
 	defer stop()
 	defer func() {

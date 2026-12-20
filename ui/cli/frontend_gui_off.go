@@ -19,3 +19,7 @@ var errNoGUI = errors.New("the graphical interface is not included in this build
 func guiAvailable() error { return errNoGUI }
 
 func runGUIFrontend(context.Context, frontendRun) error { return errNoGUI }
+
+func pickProfileGUI(context.Context, []profileChoice, uiPrefs) (string, error) {
+	return "", errNoGUI
+}

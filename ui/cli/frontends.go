@@ -51,11 +51,13 @@ type frontend struct {
 	check func() error
 	// graphical frontends do not draw in the terminal.
 	graphical bool
+	// pick asks for the start profile; "" if the user quit without one.
+	pick func(ctx context.Context, choices []profileChoice, prefs uiPrefs) (string, error)
 }
 
 var (
-	tuiFrontend = &frontend{runTUIFrontend, nil, false}
-	guiFrontend = &frontend{runGUIFrontend, guiAvailable, true}
+	tuiFrontend = &frontend{runTUIFrontend, nil, false, pickProfileTUI}
+	guiFrontend = &frontend{runGUIFrontend, guiAvailable, true, pickProfileGUI}
 )
 
 // rootFrontend is the frontend the root command starts, or nil if the build
@@ -72,6 +74,18 @@ func rootFrontend(cmd *cobra.Command) *frontend {
 		return guiFrontend
 	}
 	return nil
+}
+
+// detachFromExplorer closes the console Windows opened for a double-click
+// before a graphical frontend shows a window.
+func detachFromExplorer(cmd *cobra.Command, fe *frontend) {
+	if !fe.graphical || !startedFromExplorer(cmd) {
+		return
+	}
+	if session := sessionFromContext(cmd.Context()); session != nil && session.console != nil {
+		session.console.SetEnabled(false)
+	}
+	releaseConsole()
 }
 
 // startedFromExplorer reports a double-click on the executable in the Windows

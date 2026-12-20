@@ -28,9 +28,9 @@ func runTUIFrontend(ctx context.Context, f frontendRun) error {
 	})
 }
 
-// pickProfileFrontend asks for the start profile in the TUI; "" if the user
-// quit the picker.
-func pickProfileFrontend(ctx context.Context, choices []profileChoice, prefs uiPrefs) (string, error) {
+// pickProfileTUI asks for the start profile in the TUI; "" if the user quit
+// the picker.
+func pickProfileTUI(ctx context.Context, choices []profileChoice, prefs uiPrefs) (string, error) {
 	cs := make([]tui.ProfileChoice, len(choices))
 	for i, c := range choices {
 		cs[i] = tui.ProfileChoice(c)

@@ -59,9 +59,10 @@ Keymaster to your desktop's application menu: copy it to
 directory, so give the database an absolute DSN (see
 [configuration](#configuration)).
 
-With several [profiles](#profiles) and none selected, Keymaster asks for one
-in the terminal before the window opens. Set `default_profile`, or start with
-`--profile <name>`, to open the window directly.
+With several [profiles](#profiles) and none selected, a small window asks
+which one to open; Escape or **Quit** ends Keymaster without opening a
+database. Set `default_profile`, or start with `--profile <name>`, to skip
+the question.
 
 **Settings** in the GUI shares the language and the dashboard's activity
 filter with the TUI. The GUI has its own theme, saved as `gui_theme`:

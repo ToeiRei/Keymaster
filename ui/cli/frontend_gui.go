@@ -32,6 +32,16 @@ func runGUIFrontend(ctx context.Context, f frontendRun) error {
 		f.Migrate, guiProfileStore(f.Profiles), f.ConfigFile, f.LogFile})
 }
 
+// pickProfileGUI asks for the start profile in a window; "" if the user
+// closed it.
+func pickProfileGUI(ctx context.Context, choices []profileChoice, prefs uiPrefs) (string, error) {
+	cs := make([]gui.ProfileChoice, len(choices))
+	for i, c := range choices {
+		cs[i] = gui.ProfileChoice(c)
+	}
+	return gui.PickProfile(ctx, cs, prefs.GUITheme)
+}
+
 // guiProfileStore adapts the profile operations to the GUI's store.
 func guiProfileStore(ops profileOps) *gui.ProfileStore {
 	return &gui.ProfileStore{

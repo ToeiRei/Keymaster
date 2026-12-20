@@ -234,13 +234,7 @@ func NewRootCmd() *cobra.Command {
 					return err
 				}
 			}
-			if fe.graphical && startedFromExplorer(cmd) {
-				// the console Windows opened for the double-click goes away
-				if session := sessionFromContext(cmd.Context()); session != nil && session.console != nil {
-					session.console.SetEnabled(false)
-				}
-				releaseConsole()
-			}
+			detachFromExplorer(cmd, fe)
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
 			client, err := newClient(appConfig)

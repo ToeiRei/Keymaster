@@ -12,7 +12,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   in a window, with the same pages as the TUI: dashboard, keys, accounts,
   analytics, tags and rules, verify and deploy, audit log, database, settings
   and help. On Windows, double-click `keymaster.exe`. On Linux,
-  `contrib/keymaster.desktop` adds it to your application menu. The GUI has
+  `contrib/keymaster.desktop` adds it to your application menu. With several
+  profiles and none picked, it asks for one in its own window. The GUI has
   its own theme setting (`gui_theme`), which follows your desktop's light or
   dark mode by default. See
   [Graphical interface](DOCUMENTATION.md#graphical-interface).

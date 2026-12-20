@@ -81,7 +81,17 @@ var pickProfile = func(cmd *cobra.Command) error {
 	for _, name := range appConfig.ProfileNames() {
 		choices = append(choices, profileChoice{name, appConfig.Profiles[name].Database.Type})
 	}
-	name, err := pickProfileFrontend(cmd.Context(), choices, currentPrefs())
+	fe := rootFrontend(cmd)
+	if fe == nil {
+		return errProfileAmbiguous()
+	}
+	if fe.check != nil {
+		if err := fe.check(); err != nil {
+			return err
+		}
+	}
+	detachFromExplorer(cmd, fe)
+	name, err := fe.pick(cmd.Context(), choices, currentPrefs())
 	if err != nil {
 		return fmt.Errorf("pick a profile: %w", err)
 	}

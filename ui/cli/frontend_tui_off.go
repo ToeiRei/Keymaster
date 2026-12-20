@@ -18,7 +18,7 @@ func runTUIFrontend(context.Context, frontendRun) error {
 	return errors.New("the TUI is not included in this build")
 }
 
-// pickProfileFrontend has no picker to ask with.
-func pickProfileFrontend(context.Context, []profileChoice, uiPrefs) (string, error) {
+// pickProfileTUI has no picker to ask with.
+func pickProfileTUI(context.Context, []profileChoice, uiPrefs) (string, error) {
 	return "", errProfileAmbiguous()
 }
