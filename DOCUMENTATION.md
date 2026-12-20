@@ -7,6 +7,7 @@ For an explanation of the terminology and scope, see the [FAQ](FAQ.md).
 ## Contents
 
 - [Installation and first run](#installation-and-first-run)
+- [Graphical interface](#graphical-interface)
 - [Configuration](#configuration)
 - [Onboarding an account](#onboarding-an-account)
 - [Managing accounts and keys](#managing-accounts-and-keys)
@@ -30,12 +31,57 @@ go install github.com/toeirei/keymaster/v2@latest
 
 To install a specific release, use its tag, for example `@v2.0.0`.
 
-Run `keymaster` to start the interactive TUI. The first run uses a SQLite
+Run `keymaster` to start the interactive TUI, or `keymaster --graphical`
+(`-g`) for the [graphical interface](#graphical-interface). The first run uses a SQLite
 database named `keymaster.db` in the **current working directory**. It also
 creates a user configuration file when one is not already available.
 
 Run `keymaster --help` for the available commands and
 `keymaster <command> --help` for command-specific options.
+
+## Graphical interface
+
+`keymaster --graphical` (or `-g`) opens Keymaster in a window. It has the
+same pages as the TUI: dashboard, public keys, accounts, analytics, tags and
+rules, verify, deploy, audit log, database, settings and help. It works on
+the same database with the same rules, so you can switch between the TUI,
+the GUI and the CLI as you like; only one of them can have a database open at
+a time.
+
+On Windows, double-clicking `keymaster.exe` in the Explorer opens the window
+and closes the console window that comes with it. Started that way, the
+working directory is the folder of `keymaster.exe`, which is where a relative
+SQLite DSN such as the default `./keymaster.db` ends up.
+
+On Linux, [`contrib/keymaster.desktop`](contrib/keymaster.desktop) adds
+Keymaster to your desktop's application menu: copy it to
+`~/.local/share/applications/`. Launchers start programs in your home
+directory, so give the database an absolute DSN (see
+[configuration](#configuration)).
+
+With several [profiles](#profiles) and none selected, Keymaster asks for one
+in the terminal before the window opens. Set `default_profile`, or start with
+`--profile <name>`, to open the window directly.
+
+**Settings** in the GUI shares the language and the dashboard's activity
+filter with the TUI. The GUI has its own theme, saved as `gui_theme`:
+**System** (the default) follows the light or dark mode of your desktop, or
+pick one of the built-in themes.
+
+Requirements and limits:
+
+- Linux: a graphical desktop (X11 or Wayland) and a glibc-based distribution.
+  Without a display, `keymaster -g` fails with an error before it opens the
+  database. The release binaries no longer run on musl-based systems such as
+  Alpine; there, build the `tui` profile (see
+  [CONTRIBUTING.md](CONTRIBUTING.md#build-profiles)) for a static binary with
+  the CLI and TUI.
+- macOS: Apple silicon only. On Intel Macs, `keymaster -g` reports that the
+  graphical interface is not available; the CLI and TUI work as before.
+- Windows: Windows 10 or later.
+
+`keymaster --version` lists the interfaces a binary contains, e.g.
+`[cli, tui, gui]`.
 
 ## Configuration
 
@@ -85,7 +131,7 @@ looks for the user configuration, then the system configuration, then
 `keymaster.yaml` in the working directory. For backward compatibility, an
 existing `.keymaster.yaml` in the working directory is also merged.
 
-Settings you change in the TUI are saved to the configuration file Keymaster
+Settings you change in the TUI or the GUI are saved to the configuration file Keymaster
 loaded, or to the user configuration when it found none. **Settings** shows
 which file that is, and where the log goes.
 
@@ -119,7 +165,8 @@ profile in this order:
 3. `default_profile`
 4. the only profile, if there is just one
 
-If several profiles are left, `keymaster` asks which one to start the TUI on,
+If several profiles are left, `keymaster` asks which one to start the TUI
+(or the GUI) on,
 and other commands fail with the list of profiles instead of asking, so
 scripts never hang. `keymaster profile list` lists the profiles with their
 database type. The TUI header always shows the profile and the database type, so you
@@ -135,7 +182,7 @@ the new form the next time it writes the configuration, e.g. when you change
 the language. A configuration with both `database` and `profiles` is refused;
 move the `database` section into a profile.
 
-You can edit `profiles` by hand, or let Keymaster do it. In the TUI,
+You can edit `profiles` by hand, or let Keymaster do it. In the TUI or the GUI,
 **Settings → Manage profiles…** lists the profiles and lets you add,
 duplicate, change, rename and delete them, and make one the default (`*`).
 Changes are saved at once and apply at the next start; the profile Keymaster

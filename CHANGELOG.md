@@ -8,6 +8,15 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Added - Unreleased
 
+- **Graphical interface**: `keymaster --graphical` (or `-g`) opens Keymaster
+  in a window, with the same pages as the TUI: dashboard, keys, accounts,
+  analytics, tags and rules, verify and deploy, audit log, database, settings
+  and help. On Windows, double-click `keymaster.exe`. On Linux,
+  `contrib/keymaster.desktop` adds it to your application menu. The GUI has
+  its own theme setting (`gui_theme`), which follows your desktop's light or
+  dark mode by default. See
+  [Graphical interface](DOCUMENTATION.md#graphical-interface).
+- `keymaster --version` lists the interfaces the binary contains.
 - **Profiles**: one configuration can name several databases, for example
   one per database server you test against, or a throwaway database for an
   event that you delete afterwards. Pick one with `--profile` or
@@ -22,6 +31,12 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Changed - Unreleased
 
+- **Linux binaries now need glibc**, because of the graphical interface: the
+  release builds no longer run on musl-based systems such as Alpine. Build
+  the `tui` profile there (see CONTRIBUTING.md) for a static binary with the
+  CLI and TUI.
+- **No graphical interface on Intel Macs.** The CLI and TUI work as before;
+  `keymaster -g` reports that the GUI is not available.
 - Your existing database setting becomes a profile named `default` and is
   saved that way the next time Keymaster writes the configuration. Nothing
   else changes, except that the log file is now `keymaster.default.log`
