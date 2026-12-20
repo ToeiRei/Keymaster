@@ -140,3 +140,10 @@ func TestAlwaysActionNeedsNoSelection(t *testing.T) {
 		t.Fatalf("ran %v with %v", ran, got)
 	}
 }
+
+func TestEditorFocusesTheFirstField(t *testing.T) {
+	l := names(&store{names: []string{"alpha"}})
+	w := loaded(t, l)
+	kittest.Click(t, w, "names_create")
+	kittest.Pump(t, w, func() bool { return strings.HasSuffix(w.FocusID(), "name_field") })
+}

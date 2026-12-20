@@ -71,3 +71,18 @@ func TestLocaleUsesOurTexts(t *testing.T) {
 		t.Fatalf("locale %s, yes %q", l.ID, l.StrYes)
 	}
 }
+
+func TestChoosePicksAndChains(t *testing.T) {
+	w := kittest.Window(t, nil, empty)
+	picked := -1
+	kit.Choose(w, "Type", "Which?", []string{"a", "b"}, func(w *gg.Window, i int) {
+		picked = i
+		kit.Message(w, "Done", "picked")
+	})
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.ChooseID(1)) })
+	kittest.Click(t, w, kit.ChooseID(1))
+	w.TestRender(nil)
+	if picked != 1 || !w.DialogIsVisible() {
+		t.Fatalf("picked %d, follow-up shown %v", picked, w.DialogIsVisible())
+	}
+}

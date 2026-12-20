@@ -29,7 +29,11 @@ const (
 	CancelID     = "crud_cancel"
 )
 
-const editorWidth = 600
+const (
+	editorWidth = 600
+	// editorChrome is the height of the dialog around the fields
+	editorChrome = 220
+)
 
 // Editor is the dialog that creates or edits one record.
 type Editor struct {
@@ -248,6 +252,20 @@ type editing struct {
 	err       string
 	saving    bool
 	closed    bool
+	// focused is the field focused last; the dialog's FocusID does not reach
+	// into the scrolling fields
+	focused string
+}
+
+// focus focuses the control called leaf once it is shown.
+func (ed *editing) focus(w *gg.Window, leaf string) {
+	if leaf == "" || ed.focused == leaf {
+		return
+	}
+	if ids := w.ResolveID(leaf); len(ids) == 1 {
+		ed.focused = leaf
+		w.QueueCommand(func(w *gg.Window) { w.SetFocus(ids[0]) })
+	}
 }
 
 func (l *List[R]) open(w *gg.Window, e *Editor) {
@@ -267,14 +285,25 @@ func (l *List[R]) show(w *gg.Window, ed *editing, focus string) {
 		Title:      ed.e.Title,
 		Width:      editorWidth,
 		FocusID:    focus,
-		CustomView: func(w *gg.Window) gg.View { return l.editorView(ed) },
+		CustomView: func(w *gg.Window) gg.View { return l.editorView(w, ed, focus) },
 		OnCancelNo: func(*gg.Window) { ed.closed = true },
 	})
 }
 
-func (l *List[R]) editorView(ed *editing) gg.View {
+func (l *List[R]) editorView(w *gg.Window, ed *editing, focus string) gg.View {
 	t := gg.CurrentTheme()
-	content := []gg.View{ed.e.Form.View(nil)}
+	ed.focus(w, focus)
+	// the fields scroll, so the buttons stay in reach on small windows
+	_, h := w.WindowSize()
+	content := []gg.View{gg.Column(gg.ContainerCfg{
+		ID:         l.id + "_editor",
+		Scrollable: true,
+		ScrollMode: gg.ScrollVerticalOnly,
+		MaxHeight:  max(float32(h)-editorChrome, 120),
+		Sizing:     gg.FillFit,
+		Padding:    gg.NoPadding,
+		Content:    []gg.View{ed.e.Form.View(w)},
+	})}
 	if ed.warning != "" {
 		content = append(content, kit.Styled(ed.warning, t.TextStyleWarning))
 	}
