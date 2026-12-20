@@ -12,6 +12,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/gui/database"
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
+	"github.com/toeirei/keymaster/v2/ui/gui/help"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
 	"github.com/toeirei/keymaster/v2/ui/gui/settings"
@@ -78,6 +79,7 @@ func (a *app) build() {
 		"deploy":     deploy.NewPage(deploy.Deploy, o.Client),
 		"auditlog":   auditlog.New(o.Client),
 		"database":   database.New(o.Client, o.Migrate),
+		"help":       help.New(o.Version, o.Database),
 	}
 	if settings != nil {
 		a.pages["settings"] = settings
