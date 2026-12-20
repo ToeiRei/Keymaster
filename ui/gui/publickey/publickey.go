@@ -75,6 +75,12 @@ func New(cl client.Client) *Page {
 // View is the page.
 func (p *Page) View(w *gg.Window) gg.View { return p.list.View(w) }
 
+// Refresh loads the list again.
+func (p *Page) Refresh(w *gg.Window) { p.list.Reload(w) }
+
+// *[Page] implements [kit.Refresher]
+var _ kit.Refresher = (*Page)(nil)
+
 func (p *Page) load(ctx context.Context) ([]record, error) {
 	accounts, err := p.cl.ListAccounts(ctx)
 	if err != nil {

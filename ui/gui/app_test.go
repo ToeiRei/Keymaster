@@ -56,3 +56,23 @@ func TestWindowTitleNamesTheProfile(t *testing.T) {
 		t.Errorf("title = %q", got)
 	}
 }
+
+// refreshes counts the page's refreshes.
+type refreshes struct{ n int }
+
+func (r *refreshes) View(*gg.Window) gg.View { return kit.Muted("page") }
+func (r *refreshes) Refresh(*gg.Window)      { r.n++ }
+
+func TestShowingAPageAgainRefreshesIt(t *testing.T) {
+	w := testWindow(t)
+	a := gg.State[app](w)
+	r := &refreshes{}
+	a.pages["tags"] = r
+	a.show(w, "tags")
+	w.TestRender(mainView)
+	a.show(w, "dashboard")
+	a.show(w, "tags")
+	if r.n != 1 {
+		t.Fatalf("%d refreshes, want 1 (only on return)", r.n)
+	}
+}

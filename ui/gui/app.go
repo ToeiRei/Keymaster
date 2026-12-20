@@ -6,6 +6,7 @@ package gui
 import (
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/ui/gui/account"
+	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
 )
@@ -41,15 +42,19 @@ var pages = []page{
 type app struct {
 	opts Options
 	page string
-	// views are the pages built so far, by id
-	views map[string]func(*gg.Window) gg.View
+	// pages are the pages built so far, by id
+	pages map[string]kit.Page
+	// seen are the pages shown before; showing one again refreshes it
+	seen map[string]bool
 }
 
 func newApp(o Options) *app {
-	return &app{o, pages[0].id, map[string]func(*gg.Window) gg.View{
-		"accounts":   account.New(o.Client).View,
-		"publickeys": publickey.New(o.Client).View,
-	}}
+	return &app{o, pages[0].id, map[string]kit.Page{
+		"accounts":   account.New(o.Client),
+		"publickeys": publickey.New(o.Client),
+		"verify":     deploy.NewPage(deploy.Verify, o.Client),
+		"deploy":     deploy.NewPage(deploy.Deploy, o.Client),
+	}, map[string]bool{}}
 }
 
 // mainView is the navigation beside the current page.
@@ -83,7 +88,7 @@ func navView(w *gg.Window) gg.View {
 				A11YCfg:     gg.A11YCfg{A11YLabel: tr("menu.window_title")},
 				OnSelect: func(ids []string, ctx gg.EventCtx) {
 					if len(ids) == 1 {
-						gg.State[app](ctx.Window).page = ids[0]
+						gg.State[app](ctx.Window).show(ctx.Window, ids[0])
 					}
 				},
 			}),
@@ -100,8 +105,9 @@ func pageView(w *gg.Window) gg.View {
 		}
 	}
 	body := kit.Muted(tr("gui.page_pending"))
-	if view := a.views[a.page]; view != nil {
-		body = view(w)
+	if p := a.pages[a.page]; p != nil {
+		a.seen[a.page] = true
+		body = p.View(w)
 	}
 	return gg.Column(gg.ContainerCfg{
 		ID:      pageID,
@@ -110,4 +116,15 @@ func pageView(w *gg.Window) gg.View {
 		Spacing: gg.SpacingMedium,
 		Content: []gg.View{kit.Title(title), body},
 	})
+}
+
+// show switches to page id, refreshing it if it was shown before.
+func (a *app) show(w *gg.Window, id string) {
+	if id == a.page {
+		return
+	}
+	a.page = id
+	if r, ok := a.pages[id].(kit.Refresher); ok && a.seen[id] {
+		r.Refresh(w)
+	}
 }

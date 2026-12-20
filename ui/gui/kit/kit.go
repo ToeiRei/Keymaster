@@ -101,3 +101,14 @@ func (f *Focuser) Focus(w *gg.Window, leaf string) {
 		w.QueueCommand(func(w *gg.Window) { w.SetFocus(ids[0]) })
 	}
 }
+
+// Page is a page of the window.
+type Page interface {
+	View(w *gg.Window) gg.View
+}
+
+// Refresher is a page that loads its data again when it is shown again,
+// e.g. after changes on other pages.
+type Refresher interface {
+	Refresh(w *gg.Window)
+}

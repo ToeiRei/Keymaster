@@ -23,6 +23,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
 )
@@ -94,6 +95,12 @@ func New(cl client.Client) *Page {
 
 // View is the page.
 func (p *Page) View(w *gg.Window) gg.View { return p.list.View(w) }
+
+// Refresh loads the list again.
+func (p *Page) Refresh(w *gg.Window) { p.list.Reload(w) }
+
+// *[Page] implements [kit.Refresher]
+var _ kit.Refresher = (*Page)(nil)
 
 func (p *Page) load(ctx context.Context) ([]record, error) {
 	pks, err := p.cl.ListPublicKeys(ctx)
