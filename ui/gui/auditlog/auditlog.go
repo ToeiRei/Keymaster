@@ -93,7 +93,7 @@ func columns() []table.Column[record] {
 		{ID: "time", Title: i18n.T("auditlog.col_time"), Width: 150,
 			Text:    func(r record) string { return r.entry.Timestamp.Local().Format("2006-01-02 15:04") },
 			Compare: func(a, b record) int { return a.entry.Timestamp.Compare(b.entry.Timestamp) }},
-		{ID: "user", Title: i18n.T("auditlog.col_user"), Width: 120, Text: func(r record) string { return r.entry.Metadata.Hostuser }},
+		{ID: "user", Title: i18n.T("auditlog.col_user"), Width: 170, Text: func(r record) string { return r.entry.Metadata.Hostuser }},
 		{ID: "action", Title: i18n.T("auditlog.col_action"), Width: 200, Text: func(r record) string { return i18n.TAuditAction(r.entry.Action) }},
 		{ID: "details", Title: i18n.T("auditlog.col_details"), Width: 520, Text: func(r record) string { return r.details }},
 	}
