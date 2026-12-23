@@ -8,6 +8,8 @@
 package kit
 
 import (
+	"strings"
+
 	gg "github.com/go-gui-org/go-gui/gui"
 )
 
@@ -53,6 +55,12 @@ func Buttons(buttons ...gg.View) gg.View {
 
 // Wrapped is text that wraps at the width it gets.
 func Wrapped(s string) gg.View { return Styled(s, gg.TextStyle{}) }
+
+// Breakable lets a path wrap after its separators, which plain wrapping
+// never breaks at.
+func Breakable(path string) string {
+	return strings.NewReplacer(`\`, "\\\u200b", "/", "/\u200b").Replace(path)
+}
 
 // Styled is wrapping text in style; the zero style is the theme's default.
 func Styled(s string, style gg.TextStyle) gg.View {

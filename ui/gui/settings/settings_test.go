@@ -109,7 +109,7 @@ func TestProfiles(t *testing.T) {
 	p := New(Prefs{Language: "en"}, nil, nil, Env{Profiles: f.store()})
 	w := kittest.Window(t, nil, p.View)
 	w.TestRender(nil)
-	if s := kittest.Texts(w); !strings.Contains(s, "2 profiles · default: main · running: main (sqlite)") {
+	if s := kittest.Texts(w); !strings.Contains(s, "Profiles: 2 · default: main · running: main (sqlite)") {
 		t.Fatalf("summary:\n%s", s)
 	}
 	kittest.Click(t, w, ProfilesID)
