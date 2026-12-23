@@ -22,7 +22,7 @@ is included in `third_party_licenses/` of every release archive.
 | Package | License |
 | ------- | ------- |
 | [`charm.land/bubbles/v2`](https://github.com/charmbracelet/bubbles/blob/v2.2.2/LICENSE) | MIT |
-| [`charm.land/bubbletea/v2`](https://github.com/charmbracelet/bubbletea/blob/v2.3.0/LICENSE) | MIT |
+| [`charm.land/bubbletea/v2`](https://github.com/charmbracelet/bubbletea/blob/v2.4.1/LICENSE) | MIT |
 | [`charm.land/lipgloss/v2`](https://github.com/charmbracelet/lipgloss/blob/v2.1.1/LICENSE) | MIT |
 | [`filippo.io/edwards25519`](https://github.com/FiloSottile/edwards25519/blob/v1.2.0/LICENSE) | BSD-3-Clause |
 | [`github.com/Microsoft/go-winio`](https://github.com/Microsoft/go-winio/blob/v0.6.4/LICENSE) | MIT |
@@ -36,7 +36,7 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/charmbracelet/lipgloss`](https://github.com/charmbracelet/lipgloss/blob/v1.1.1/LICENSE) | MIT |
 | [`github.com/charmbracelet/log`](https://github.com/charmbracelet/log/blob/v1.0.1/LICENSE) | MIT |
 | [`github.com/charmbracelet/ultraviolet`](https://github.com/charmbracelet/ultraviolet/blob/39a299002c94/LICENSE) | MIT |
-| [`github.com/charmbracelet/x/ansi`](https://github.com/charmbracelet/x/blob/ansi/v0.12.0/ansi/LICENSE) | MIT |
+| [`github.com/charmbracelet/x/ansi`](https://github.com/charmbracelet/x/blob/ansi/v0.12.1/ansi/LICENSE) | MIT |
 | [`github.com/charmbracelet/x/cellbuf`](https://github.com/charmbracelet/x/blob/cellbuf/v0.0.15/cellbuf/LICENSE) | MIT |
 | [`github.com/charmbracelet/x/term`](https://github.com/charmbracelet/x/blob/term/v0.2.2/term/LICENSE) | MIT |
 | [`github.com/charmbracelet/x/termios`](https://github.com/charmbracelet/x/blob/termios/v0.1.1/termios/LICENSE) | MIT |
@@ -65,9 +65,9 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/jackc/puddle/v2`](https://github.com/jackc/puddle/blob/v2.2.3/LICENSE) | MIT |
 | [`github.com/jezek/xgb`](https://github.com/jezek/xgb/blob/v1.3.1/LICENSE) | BSD-3-Clause |
 | [`github.com/jinzhu/inflection`](https://github.com/jinzhu/inflection/blob/v1.0.0/LICENSE) | MIT |
-| [`github.com/klauspost/compress`](https://github.com/klauspost/compress/blob/v1.20.5/LICENSE) | Apache-2.0 / BSD-3-Clause / MIT |
-| [`github.com/klauspost/compress/internal/snapref`](https://github.com/klauspost/compress/blob/v1.20.5/internal/snapref/LICENSE) | BSD-3-Clause |
-| [`github.com/klauspost/compress/zstd/internal/xxhash`](https://github.com/klauspost/compress/blob/v1.20.5/zstd/internal/xxhash/LICENSE.txt) | MIT |
+| [`github.com/klauspost/compress`](https://github.com/klauspost/compress/blob/v1.21.0/LICENSE) | Apache-2.0 / BSD-3-Clause / MIT |
+| [`github.com/klauspost/compress/internal/snapref`](https://github.com/klauspost/compress/blob/v1.21.0/internal/snapref/LICENSE) | BSD-3-Clause |
+| [`github.com/klauspost/compress/zstd/internal/xxhash`](https://github.com/klauspost/compress/blob/v1.21.0/zstd/internal/xxhash/LICENSE.txt) | MIT |
 | [`github.com/kr/fs`](https://github.com/kr/fs/blob/v0.1.0/LICENSE) | BSD-3-Clause |
 | [`github.com/lucasb-eyer/go-colorful`](https://github.com/lucasb-eyer/go-colorful/blob/v1.4.1/LICENSE) | MIT |
 | [`github.com/mattn/go-isatty`](https://github.com/mattn/go-isatty/blob/v0.0.24/LICENSE) | MIT |
@@ -100,9 +100,9 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/yuin/goldmark`](https://github.com/yuin/goldmark/blob/v1.8.7/LICENSE) | MIT |
 | [`github.com/yuin/goldmark-emoji`](https://github.com/yuin/goldmark-emoji/blob/v1.0.6/LICENSE) | MIT |
 | [`go.yaml.in/yaml/v3`](https://github.com/yaml/go-yaml/blob/v3.0.5/LICENSE) | MIT |
-| [`golang.org/x/crypto`](https://cs.opensource.google/go/x/crypto/+/v0.61.0:LICENSE) | BSD-3-Clause |
+| [`golang.org/x/crypto`](https://cs.opensource.google/go/x/crypto/+/v0.62.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/image`](https://cs.opensource.google/go/x/image/+/v0.48.0:LICENSE) | BSD-3-Clause |
-| [`golang.org/x/mod`](https://cs.opensource.google/go/x/mod/+/v0.43.0:LICENSE) | BSD-3-Clause |
+| [`golang.org/x/mod`](https://cs.opensource.google/go/x/mod/+/v0.44.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sync`](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sys`](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/text`](https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE) | BSD-3-Clause |
