@@ -68,8 +68,5 @@ func TestReportShowsTheLinkWhenNoBrowserOpens(t *testing.T) {
 		t.Fatalf("draft %v not shown:\n%s", b.opened, s)
 	}
 	kittest.Click(t, w, CopyID)
-	w.TestRender(nil)
-	if !strings.Contains(kittest.Texts(w), "Link copied") {
-		t.Fatal("copy not confirmed")
-	}
+	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "Link copied") })
 }
