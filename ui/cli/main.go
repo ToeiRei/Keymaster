@@ -254,7 +254,7 @@ func NewRootCmd() *cobra.Command {
 				return migrateTo(ctx, client, dbType, dsn, opts)
 			}
 			err = fe.run(cmd.Context(), frontendRun{client, test, cmd.Version, appConfig.Database.Type, activeProfile,
-				currentPrefs(), savePrefs, migrate, profileStore(), configFile, profileLogPath(logPath(appConfig.Logging), activeProfile)})
+				currentPrefs(), savePrefs, migrate, profileStore(), configFile, logFile(cmd.Context())})
 			closed = true
 			if closeErr := closeClient(cmd, client); closeErr != nil {
 				err = errors.Join(err, fmt.Errorf("close frontend client: %w", closeErr))

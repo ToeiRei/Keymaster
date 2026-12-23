@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	stdlog "log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -554,5 +555,30 @@ func TestExecuteConfiguresLogging(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("missing command event: %s", data)
+	}
+}
+
+func TestSessionKnowsTheLogFileInUse(t *testing.T) {
+	t.Chdir(t.TempDir())
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	s := &loggingSession{}
+	if err := s.configure(0, "km.log", "info", 1); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.close() })
+	if want, _ := filepath.Abs("km.log"); s.path != want {
+		t.Fatalf("relative path shown as %q, want %q", s.path, want)
+	}
+	// a directory cannot be opened as the log file
+	if err := os.Mkdir("dir.log", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	broken := &loggingSession{}
+	if err := broken.configure(0, "dir.log", "info", 1); err != nil {
+		t.Fatal(err)
+	}
+	if broken.path != "" {
+		t.Fatalf("unopened log file shown as %q", broken.path)
 	}
 }

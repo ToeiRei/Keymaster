@@ -120,6 +120,16 @@ type loggingSession struct {
 	console   *logging.Console
 	file      io.WriteCloser
 	bootstrap *logging.Bootstrap
+	// path is the absolute path of the open log file, "" for none
+	path string
+}
+
+// logFile is the log file the session of ctx writes, "" for none.
+func logFile(ctx context.Context) string {
+	if s := sessionFromContext(ctx); s != nil {
+		return s.path
+	}
+	return ""
 }
 
 // start logs to the terminal and buffers the records for the file.
@@ -143,6 +153,11 @@ func (s *loggingSession) configure(verbosity int, path, level string, retentionD
 		slog.Error("invalid logging.retention_days, using the default", "value", retentionDays, "default", defaultLogRetentionDays)
 		retentionDays = defaultLogRetentionDays
 	}
+	if path != "" {
+		if abs, err := filepath.Abs(path); err == nil {
+			path = abs
+		}
+	}
 	logger, console, file, err := logging.New(os.Stderr, verbosity, path, level, retentionDays)
 	if err != nil && path != "" {
 		slog.Error("cannot open the log file, logging to the console only", "path", path, "error", err.Error(), "error_category", errcat.Of(err))
@@ -163,6 +178,9 @@ func (s *loggingSession) configure(verbosity int, path, level string, retentionD
 	slog.SetDefault(logger)
 	s.console = console
 	s.file = file
+	if file != nil {
+		s.path = path
+	}
 	return nil
 }
 
