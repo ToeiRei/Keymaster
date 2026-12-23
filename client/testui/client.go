@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/user"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -164,7 +165,14 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 	publicKey := client.PublicKey{Id: c.publicKeyIdCounter, Algorithm: algorithm, Data: data, Comment: comment, Description: description, ExpiresAt: expiresAt}
 	c.publicKeys[publicKey.Id] = publicKey
 
-	_ = c.writeAuditLog("public_key.create", client.AuditLogDetails{{Key: "publicKey", Value: fmt.Sprintf("%#v", publicKey)}})
+	_ = c.writeAuditLog("public_key.create", client.AuditLogDetails{
+		{Key: "id", Value: strconv.Itoa(int(publicKey.Id))},
+		{Key: "algorithm", Value: algorithm},
+		{Key: "data", Value: data},
+		{Key: "comment", Value: comment},
+		{Key: "description", Value: description},
+		{Key: "expiresAt", Value: auditTime(expiresAt)},
+	})
 	return publicKey, nil
 }
 
@@ -250,7 +258,12 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 		publicKey.ExpiresAt = expiresAt
 		c.publicKeys[id] = publicKey
 
-		_ = c.writeAuditLog("public_key.update", client.AuditLogDetails{{Key: "publicKey", Value: fmt.Sprintf("%#v", publicKey)}})
+		_ = c.writeAuditLog("public_key.update", client.AuditLogDetails{
+			{Key: "id", Value: strconv.Itoa(int(id))},
+			{Key: "comment", Value: comment},
+			{Key: "description", Value: description},
+			{Key: "expiresAt", Value: auditTime(expiresAt)},
+		})
 		return publicKey, nil
 	}
 	return client.PublicKey{}, fmt.Errorf("public key with id %v not found", id)
