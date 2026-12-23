@@ -83,10 +83,12 @@ func count(id, title string, n func(client.Tag) int) table.Column[client.Tag] {
 		Compare: func(a, b client.Tag) int { return cmp.Compare(n(a), n(b)) }}
 }
 
+func look(t client.Tag) table.Look { return table.Look{Color: client.TagColor(t.Name, t.Color)} }
+
 func (p *Page) columns() []table.Column[client.Tag] {
 	return []table.Column[client.Tag]{
-		{ID: "name", Title: i18n.T("tags.col_name"), Text: func(t client.Tag) string { return t.Name }},
-		{ID: "color", Title: i18n.T("tags.col_color"), Text: func(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }},
+		{ID: "name", Title: i18n.T("tags.col_name"), Text: func(t client.Tag) string { return t.Name }, Look: look},
+		{ID: "color", Title: i18n.T("tags.col_color"), Text: func(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }, Look: look},
 		count("keys", "tags.col_keys", func(t client.Tag) int { return t.PublicKeys }),
 		count("accounts", "tags.col_accounts", func(t client.Tag) int { return t.Accounts }),
 		count("rules", "tags.col_rules", func(t client.Tag) int { return t.Rules }),
@@ -103,9 +105,8 @@ func (p *Page) editor(t client.Tag) *crud.Editor {
 		Form: form.New(
 			form.NewParsed(NameID, i18n.T("tags.form.name_label"), &d.Name, client.NormalizeTag, same).Required(),
 			form.Note(func() string { return i18n.T("tags.form.name_hint") }),
-			form.NewParsed(ColorID, i18n.T("tags.form.color_label"), &d.Color, client.ParseTagColor, same).
-				Placeholder(i18n.T("tags.form.color_placeholder")),
-			form.Note(func() string { return i18n.T("tags.form.color_hint", strings.Join(client.TagColors, ", ")) }),
+			form.NewColor(ColorID, i18n.T("tags.form.color_label"), &d.Color, client.TagColorAuto,
+				func() string { return client.TagColor(d.Name, "") }).Normalize(client.ParseTagColor),
 			form.NewText("tag_description", i18n.T("tags.form.description_label"), &d.Description).
 				Placeholder(i18n.T("tags.form.description_placeholder")),
 		),

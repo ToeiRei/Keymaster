@@ -23,10 +23,10 @@ const (
 )
 
 // Change is the action that adds and removes tags on the selected records
-// in one transaction, see [client.ChangeTagsOf]. known are the tags to
+// in one transaction, see [client.ChangeTagsOf]. meta has the tags to
 // offer, tagsOf a record's tags as the list loaded them, save the call
 // that changes them.
-func Change[R any](id string, known func() []string, tagsOf func(R) []string,
+func Change[R any](id string, meta *Meta, tagsOf func(R) []string,
 	save func(ctx context.Context, rs []R, add, remove []string) error) crud.Action[R] {
 	return crud.Action[R]{ID: id, Label: i18n.T("tags.change.btn"), Many: true, Editor: func(rs []R) *crud.Editor {
 		var add, remove []string
@@ -40,9 +40,10 @@ func Change[R any](id string, known func() []string, tagsOf func(R) []string,
 			Title: i18n.T("tags.change.btn"),
 			Form: form.New(
 				form.Note(func() string { return i18n.T("crud.selected_count", len(rs)) }),
-				form.NewChoices(AddID, i18n.T("tags.change.add_label"), &add, known).
-					New(client.NormalizeTag).Placeholder(i18n.T("tags.form.placeholder")),
-				form.NewChoices(RemoveID, i18n.T("tags.change.remove_label"), &remove, func() []string { return have }),
+				form.NewChoices(AddID, i18n.T("tags.change.add_label"), &add, meta.Names).
+					New(client.NormalizeTag).Placeholder(i18n.T("tags.form.placeholder")).Colors(meta.Color),
+				form.NewChoices(RemoveID, i18n.T("tags.change.remove_label"), &remove, func() []string { return have }).
+					Colors(meta.Color),
 			),
 			Save: func(ctx context.Context) error { return save(ctx, rs, add, remove) },
 		}

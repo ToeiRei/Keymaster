@@ -41,6 +41,8 @@ func (k Kind) scopeLabel() string {
 type accounts struct {
 	all, dirty []client.Account
 	tags       []string
+	// colors are the tags' colors by name
+	colors map[string]string
 }
 
 // Page asks which accounts to run on and starts the run.
@@ -69,7 +71,8 @@ func NewPage(kind Kind, cl client.Client) *Page {
 	}
 	p.form = form.New(
 		form.NewSelect(kind.ScopeID(), i18n.T(kind.scopeLabel()), &p.scope, func() []form.Option { return scopes }),
-		form.NewChoices(kind.TagsID(), i18n.T("tags.form.label"), &p.tags, func() []string { return p.data.tags }),
+		form.NewChoices(kind.TagsID(), i18n.T("tags.form.label"), &p.tags, func() []string { return p.data.tags }).
+			Colors(func(tag string) string { return p.data.colors[tag] }),
 		form.Note(func() string { return i18n.T("deploy.tags_hint") }),
 	)
 	return p
@@ -100,10 +103,11 @@ func (p *Page) load(ctx context.Context) (accounts, error) {
 		return accounts{}, err
 	}
 	names := make([]string, len(tags))
+	colors := make(map[string]string, len(tags))
 	for i, t := range tags {
-		names[i] = t.Name
+		names[i], colors[t.Name] = t.Name, client.TagColor(t.Name, t.Color)
 	}
-	return accounts{all, dirty, names}, nil
+	return accounts{all, dirty, names, colors}, nil
 }
 
 func (p *Page) selected() []client.Account {

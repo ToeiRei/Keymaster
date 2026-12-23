@@ -54,6 +54,7 @@ type Rules struct {
 	keys     []client.PublicKey
 	accounts []client.Account
 	tags     []string
+	meta     Meta
 }
 
 // *[Rules] implements [kit.Refresher]
@@ -97,6 +98,7 @@ func (p *Rules) load(ctx context.Context) ([]ruleRecord, error) {
 	p.mu.Lock()
 	p.keys, p.accounts, p.tags = pks, accounts, Names(tags)
 	p.mu.Unlock()
+	p.meta.Set(tags)
 	now := time.Now()
 	records := make([]ruleRecord, len(rules))
 	for i, r := range rules {
@@ -116,19 +118,28 @@ func (p *Rules) columns() []table.Column[ruleRecord] {
 		return table.Column[ruleRecord]{ID: id, Title: i18n.T(title), Text: func(r ruleRecord) string { return strconv.Itoa(v(r)) },
 			Compare: func(a, b ruleRecord) int { return cmp.Compare(v(a), v(b)) }}
 	}
+	id := n("id", "rules.col_id", func(r ruleRecord) int { return int(r.rule.Id) })
+	id.Width = 60
 	return []table.Column[ruleRecord]{
-		n("id", "rules.col_id", func(r ruleRecord) int { return int(r.rule.Id) }),
+		id,
 		{ID: "keys", Title: i18n.T("rules.col_keys"), Text: func(r ruleRecord) string {
 			pks, _, _ := p.cached()
 			return ruleset.KeyText(r.rule, pks)
-		}, Width: 260, Fill: true},
+		}, Width: 260, Fill: true, Look: func(r ruleRecord) table.Look { return p.meta.Look(r.rule.PublicKeyTag) }},
 		{ID: "accounts", Title: i18n.T("rules.col_accounts"), Text: func(r ruleRecord) string {
 			_, accounts, _ := p.cached()
 			return ruleset.AccountText(r.rule, accounts)
-		}, Width: 220},
+		}, Width: 220, Look: func(r ruleRecord) table.Look { return p.meta.Look(r.rule.AccountTag) }},
 		n("matched_keys", "rules.col_matched_keys", func(r ruleRecord) int { return r.keys }),
 		n("matched_accounts", "rules.col_matched_accounts", func(r ruleRecord) int { return r.accounts }),
-		{ID: "expires", Title: i18n.T("rules.col_expires_at"), Text: func(r ruleRecord) string { return form.FormatTime(r.rule.ExpiresAt) }},
+		{ID: "expires", Title: i18n.T("rules.col_expires_at"), Width: 150, Text: func(r ruleRecord) string {
+			return cmp.Or(form.FormatTime(r.rule.ExpiresAt), i18n.T("crud.never"))
+		}, Look: func(r ruleRecord) table.Look {
+			if client.Expired(r.rule.ExpiresAt, time.Now()) {
+				return table.Look{Tone: kit.ToneBad}
+			}
+			return table.Look{}
+		}},
 	}
 }
 

@@ -101,7 +101,7 @@ func (ob *onboarding) hostForm() *form.Form {
 		form.NewText(UserID, i18n.T("account.form.username_label"), &o.User).Required(),
 		form.NewText("onboard_description", i18n.T("account.form.description_label"), &o.Description).
 			Placeholder(i18n.T("account.form.description_placeholder")),
-		form.NewChoices("onboard_tags", i18n.T("tags.form.label"), &o.Tags, ob.p.knownTags).
+		form.NewChoices("onboard_tags", i18n.T("tags.form.label"), &o.Tags, ob.p.knownTags).Colors(ob.p.tags.Color).
 			New(client.NormalizeTag).Placeholder(i18n.T("tags.form.placeholder")),
 		form.Group(func() []form.Field {
 			switch o.Method {

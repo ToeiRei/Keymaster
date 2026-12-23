@@ -55,7 +55,7 @@ type Page struct {
 	// the accounts and tag names of the last load, written off the frame thread
 	mu       sync.Mutex
 	accounts []client.Account
-	tags     []string
+	tags     tags.Meta
 }
 
 // New is the public key page.
@@ -63,7 +63,7 @@ func New(cl client.Client) *Page {
 	p := &Page{cl: cl}
 	p.list = crud.New(ID, i18n.T("public_key.entity_singular"), i18n.T("public_key.entity_plural"),
 		func(r record) string { return strconv.FormatInt(int64(r.key.Id), 10) }, p.load, columns()...).
-		Groupings(tags.Groupings(func(r record) []string { return r.key.Tags })...).
+		Groupings(tags.Groupings(&p.tags, func(r record) []string { return r.key.Tags })...).
 		Create(p.createEditor).
 		Edit(p.editEditor).
 		Duplicate(p.duplicateEditor).
@@ -72,7 +72,7 @@ func New(cl client.Client) *Page {
 		Action(crud.Action[record]{ID: DeployID, Label: i18n.T("public_key.btn_deploy"), Many: true, Do: p.runOn(deploy.Deploy)}).
 		Action(crud.Action[record]{ID: VerifyID, Label: i18n.T("public_key.btn_verify"), Many: true, Do: p.runOn(deploy.Verify)}).
 		Action(crud.Action[record]{ID: ShowID, Label: i18n.T("public_key.btn_show"), Many: true, Do: p.show}).
-		Action(tags.Change(TagsID, p.knownTags, func(r record) []string { return r.key.Tags },
+		Action(tags.Change(TagsID, &p.tags, func(r record) []string { return r.key.Tags },
 			func(ctx context.Context, rs []record, add, remove []string) error {
 				ids := make([]client.PublicKeyId, len(rs))
 				for i, r := range rs {
@@ -109,12 +109,9 @@ func (p *Page) load(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := make([]string, len(tags))
-	for i, t := range tags {
-		names[i] = t.Name
-	}
+	p.tags.Set(tags)
 	p.mu.Lock()
-	p.accounts, p.tags = accounts, names
+	p.accounts = accounts
 	p.mu.Unlock()
 	reaches := ruleset.Reaches(client.AccessData{pks, rules}, accounts, time.Now())
 	records := make([]record, len(pks))
@@ -124,11 +121,7 @@ func (p *Page) load(ctx context.Context) ([]record, error) {
 	return records, nil
 }
 
-func (p *Page) knownTags() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.tags
-}
+func (p *Page) knownTags() []string { return p.tags.Names() }
 
 func (p *Page) knownAccounts() []client.Account {
 	p.mu.Lock()
@@ -139,24 +132,35 @@ func (p *Page) knownAccounts() []client.Account {
 func columns() []table.Column[record] {
 	ratio := func(a, b int) string { return fmt.Sprintf("%d/%d", a, b) }
 	return []table.Column[record]{
-		{ID: "comment", Title: i18n.T("public_key.col_comment"), Text: func(r record) string { return r.key.Comment }},
+		{ID: "comment", Title: i18n.T("public_key.col_comment"), Width: 180, Text: func(r record) string { return r.key.Comment }},
 		{ID: "description", Title: i18n.T("public_key.col_description"), Fill: true, Text: func(r record) string { return r.key.Description }},
-		{ID: "global", Title: i18n.T("public_key.col_global"), Text: func(r record) string {
+		{ID: "global", Title: i18n.T("public_key.col_global"), Width: 110, Text: func(r record) string {
 			if r.AllAccounts {
 				return "✓"
 			}
 			return ""
 		}},
-		{ID: "expires", Title: i18n.T("public_key.col_expires_at"), Text: func(r record) string {
+		{ID: "expires", Title: i18n.T("public_key.col_expires_at"), Width: 150, Text: func(r record) string {
 			return cmp.Or(form.FormatTime(r.key.ExpiresAt), i18n.T("crud.never"))
-		}, Compare: compareExpiry},
+		}, Compare: compareExpiry, Look: func(r record) table.Look { return table.Look{Tone: expiryTone(r.key)} }},
 		{ID: "algorithm", Title: i18n.T("public_key.col_algorithm"), Text: func(r record) string { return r.key.Algorithm }},
-		{ID: "tags", Title: i18n.T("tags.col"), Text: func(r record) string { return strings.Join(r.key.Tags, ", ") }},
-		{ID: "rules", Title: i18n.T("public_key.col_rules"), Text: func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
+		{ID: "tags", Title: i18n.T("tags.col"), Width: 140, Text: func(r record) string { return strings.Join(r.key.Tags, ", ") }},
+		{ID: "rules", Title: i18n.T("public_key.col_rules"), Width: 70, Text: func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveRules, b.ActiveRules) }},
-		{ID: "accounts", Title: i18n.T("public_key.col_accounts"), Text: func(r record) string { return ratio(r.ActiveAccounts, r.TotalAccounts) },
+		{ID: "accounts", Title: i18n.T("public_key.col_accounts"), Width: 90, Text: func(r record) string { return ratio(r.ActiveAccounts, r.TotalAccounts) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveAccounts, b.ActiveAccounts) }},
 	}
+}
+
+// expiryTone marks expired keys and those expiring soon.
+func expiryTone(k client.PublicKey) kit.Tone {
+	switch client.KeyExpiry(k, time.Now()) {
+	case client.ExpiryPast:
+		return kit.ToneBad
+	case client.ExpirySoon:
+		return kit.ToneWarn
+	}
+	return kit.ToneNone
 }
 
 // compareExpiry sorts keys that never expire last.
@@ -206,7 +210,7 @@ func (p *Page) shared(d *data) []form.Field {
 		form.NewText("publickey_description", i18n.T("public_key.form.description_label"), &d.Description).
 			Placeholder(i18n.T("public_key.form.description_placeholder")),
 		form.Date("publickey_expires", i18n.T("public_key.form.expires_at_label"), &d.ExpiresAt),
-		form.NewChoices("publickey_tags", i18n.T("tags.form.label"), &d.Tags, p.knownTags).
+		form.NewChoices("publickey_tags", i18n.T("tags.form.label"), &d.Tags, p.knownTags).Colors(p.tags.Color).
 			New(client.NormalizeTag).Placeholder(i18n.T("tags.form.placeholder")),
 	}
 }

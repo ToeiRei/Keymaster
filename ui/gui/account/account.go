@@ -65,7 +65,7 @@ type Page struct {
 	// the connectors and tag names of the last load, written off the frame thread
 	mu         sync.Mutex
 	connectors []string
-	tags       []string
+	tags       tags.Meta
 }
 
 // New is the account page.
@@ -79,7 +79,7 @@ func New(cl client.Client) *Page {
 	}
 	p.list = crud.New(ID, i18n.T("account.entity_singular"), i18n.T("account.entity_plural"),
 		func(r record) string { return strconv.FormatInt(int64(r.account.Id), 10) }, p.load, columns()...).
-		Groupings(tags.Groupings(func(r record) []string { return r.account.Tags })...).
+		Groupings(tags.Groupings(&p.tags, func(r record) []string { return r.account.Tags })...).
 		Edit(p.editor).
 		Action(crud.Action[record]{ID: AddID, Label: i18n.T("account.btn_add"), Always: true, Do: p.onboard}).
 		Filter(i18n.T("account.col_dirty"), func(r record) bool { return r.dirty }).
@@ -87,7 +87,7 @@ func New(cl client.Client) *Page {
 		Action(many(DeleteID, "crud.delete", p.confirmDecommission)).
 		Action(many(DeployID, "account.btn_deploy", p.runOn(deploy.Deploy))).
 		Action(many(VerifyID, "account.btn_verify", p.runOn(deploy.Verify))).
-		Action(tags.Change(TagsID, p.knownTags, func(r record) []string { return r.account.Tags },
+		Action(tags.Change(TagsID, &p.tags, func(r record) []string { return r.account.Tags },
 			func(ctx context.Context, rs []record, add, remove []string) error {
 				ids := make([]client.AccountId, len(rs))
 				for i, r := range rs {
@@ -138,12 +138,9 @@ func (p *Page) load(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := make([]string, len(tags))
-	for i, t := range tags {
-		names[i] = t.Name
-	}
+	p.tags.Set(tags)
 	p.mu.Lock()
-	p.connectors, p.tags = connectors, names
+	p.connectors = connectors
 	p.mu.Unlock()
 	coverages := ruleset.Coverages(client.AccessData{pks, rules}, accounts, time.Now())
 	records := make([]record, len(accounts))
@@ -154,11 +151,7 @@ func (p *Page) load(ctx context.Context) ([]record, error) {
 	return records, nil
 }
 
-func (p *Page) knownTags() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.tags
-}
+func (p *Page) knownTags() []string { return p.tags.Names() }
 
 func (p *Page) knownConnectors() []string {
 	p.mu.Lock()
@@ -178,17 +171,24 @@ func columns() []table.Column[record] {
 	flag := func(id, title string, on func(record) bool) table.Column[record] {
 		return table.Column[record]{ID: id, Title: i18n.T(title), Width: 80, Text: func(r record) string { return check(on(r)) }}
 	}
+	dirty := flag("dirty", "account.col_dirty", func(r record) bool { return r.dirty })
+	dirty.Look = func(r record) table.Look {
+		if r.dirty {
+			return table.Look{Tone: kit.ToneWarn}
+		}
+		return table.Look{}
+	}
 	return []table.Column[record]{
-		{ID: "username", Title: i18n.T("account.col_username"), Text: func(r record) string { return r.account.Username }},
+		{ID: "username", Title: i18n.T("account.col_username"), Width: 100, Text: func(r record) string { return r.account.Username }},
 		{ID: "host", Title: i18n.T("account.col_host"), Width: 160, Text: func(r record) string { return r.account.Host }},
-		{ID: "port", Title: i18n.T("account.col_port"), Width: 70, Text: func(r record) string { return strconv.Itoa(r.account.Port) },
+		{ID: "port", Title: i18n.T("account.col_port"), Width: 60, Text: func(r record) string { return strconv.Itoa(r.account.Port) },
 			Compare: func(a, b record) int { return cmp.Compare(a.account.Port, b.account.Port) }},
 		{ID: "description", Title: i18n.T("account.col_description"), Fill: true, Text: func(r record) string { return r.account.Description }},
-		{ID: "connector", Title: i18n.T("account.col_connector"), Width: 100, Text: func(r record) string { return r.account.Connector }},
-		{ID: "server", Title: i18n.T("account.col_server"), Text: func(r record) string { return r.account.UnusualServer }},
+		{ID: "connector", Title: i18n.T("account.col_connector"), Width: 110, Text: func(r record) string { return r.account.Connector }},
+		{ID: "server", Title: i18n.T("account.col_server"), Width: 100, Text: func(r record) string { return r.account.UnusualServer }},
 		{ID: "tags", Title: i18n.T("tags.col"), Width: 160, Text: func(r record) string { return strings.Join(r.account.Tags, ", ") }},
 		flag("active", "account.col_active", func(r record) bool { return r.account.IsActive }),
-		flag("dirty", "account.col_dirty", func(r record) bool { return r.dirty }),
+		dirty,
 		{ID: "rules", Title: i18n.T("account.col_rules"), Width: 80, Text: func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveRules, b.ActiveRules) }},
 		{ID: "keys", Title: i18n.T("account.col_public_keys"), Width: 90, Text: func(r record) string { return ratio(r.ActiveKeys, r.TotalKeys) },

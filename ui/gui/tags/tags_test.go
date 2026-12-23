@@ -93,7 +93,7 @@ func TestChangeTagsAddsToTheSelection(t *testing.T) {
 	}
 	l := crud.New("keys", "key", "keys", func(k client.PublicKey) string { return k.Comment },
 		func(context.Context) ([]client.PublicKey, error) { return keys, nil }).
-		Action(Change("keys_tags", func() []string { return nil }, func(k client.PublicKey) []string { return k.Tags },
+		Action(Change("keys_tags", &Meta{}, func(k client.PublicKey) []string { return k.Tags },
 			func(ctx context.Context, rs []client.PublicKey, add, remove []string) error {
 				ids := make([]client.PublicKeyId, len(rs))
 				for i, r := range rs {

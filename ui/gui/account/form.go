@@ -119,7 +119,7 @@ func (p *Page) editor(r record) *crud.Editor {
 				}
 			}),
 		form.Group(func() []form.Field { return sec.fields }),
-		form.NewChoices("account_tags", i18n.T("tags.form.label"), &d.Tags, p.knownTags).
+		form.NewChoices("account_tags", i18n.T("tags.form.label"), &d.Tags, p.knownTags).Colors(p.tags.Color).
 			New(client.NormalizeTag).Placeholder(i18n.T("tags.form.placeholder")),
 		form.Note(func() string { return info }),
 	)
