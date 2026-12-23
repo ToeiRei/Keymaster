@@ -90,6 +90,14 @@ func (p *Page) selected() (stats.Entry, bool) {
 	return p.sections[p.sec].Entries[p.row], true
 }
 
+// Actions is the reload button beside the title, while the cards show.
+func (p *Page) Actions(*gg.Window) []gg.View {
+	if p.list != nil {
+		return nil
+	}
+	return []gg.View{kit.Button(ReloadID, i18n.T("crud.reload"), p.Refresh, kit.Disabled(p.loading))}
+}
+
 // View is the open list, or the cards over the explanation.
 func (p *Page) View(w *gg.Window) gg.View {
 	if p.list != nil {
@@ -99,7 +107,7 @@ func (p *Page) View(w *gg.Window) gg.View {
 		p.Refresh(w)
 	}
 	t := gg.CurrentTheme()
-	content := []gg.View{kit.Buttons(kit.Button(ReloadID, i18n.T("crud.reload"), p.Refresh, kit.Disabled(p.loading)))}
+	var content []gg.View
 	switch {
 	case p.err != nil:
 		content = append(content, kit.Styled(i18n.T("crud.error_loading", i18n.T("menu.analytics"), p.err), t.TextStyleError))

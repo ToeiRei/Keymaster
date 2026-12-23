@@ -43,7 +43,7 @@ func sample() client.Client {
 func TestShowsTheOverview(t *testing.T) {
 	asked := client.AuditFilter("")
 	p := New(sample(), func() client.AuditFilter { asked = client.AuditAll; return asked })
-	w := kittest.Window(t, nil, p.View)
+	w := kittest.Window(t, nil, kittest.Page(p))
 	kittest.Pump(t, w, func() bool { return p.data != nil })
 	if dups := w.TestDuplicateIDs(); len(dups) > 0 {
 		t.Fatalf("duplicate IDs: %v", dups)

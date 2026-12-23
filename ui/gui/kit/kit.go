@@ -112,6 +112,25 @@ type Page interface {
 	View(w *gg.Window) gg.View
 }
 
+// Headed is a page with controls beside its title, such as Reload. Actions
+// runs after the page's View in each frame.
+type Headed interface {
+	Actions(w *gg.Window) []gg.View
+}
+
+// Header is a page's title with actions at the right end of its row.
+func Header(title string, actions ...gg.View) gg.View {
+	if len(actions) == 0 {
+		return Title(title)
+	}
+	return gg.Row(gg.ContainerCfg{
+		Sizing:  gg.FillFit,
+		VAlign:  gg.VAlignMiddle,
+		Padding: gg.NoPadding,
+		Content: []gg.View{Title(title), Buttons(actions...)},
+	})
+}
+
 // Refresher is a page that loads its data again when it is shown again,
 // e.g. after changes on other pages.
 type Refresher interface {

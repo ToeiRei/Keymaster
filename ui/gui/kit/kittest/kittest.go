@@ -92,3 +92,16 @@ func Texts(w *gg.Window) string {
 	walk(w.TestRender(nil))
 	return b.String()
 }
+
+// Page is the view of p as the window shows it: its actions in a header
+// above it, if it has any.
+func Page(p kit.Page) func(*gg.Window) gg.View {
+	return func(w *gg.Window) gg.View {
+		body := p.View(w)
+		var actions []gg.View
+		if h, ok := p.(kit.Headed); ok {
+			actions = h.Actions(w)
+		}
+		return gg.Column(gg.ContainerCfg{Sizing: gg.FillFill, Content: []gg.View{kit.Header("", actions...), body}})
+	}
+}

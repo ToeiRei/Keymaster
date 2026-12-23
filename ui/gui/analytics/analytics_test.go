@@ -86,7 +86,7 @@ func find(t *testing.T, p *Page, label string) (int, int) {
 func TestCardsExplainAndDeploy(t *testing.T) {
 	f := &fake{}
 	p := New(f.client())
-	w := kittest.Window(t, nil, p.View)
+	w := kittest.Window(t, nil, kittest.Page(p))
 	kittest.Pump(t, w, func() bool { return p.sections != nil })
 	if dups := w.TestDuplicateIDs(); len(dups) > 0 {
 		t.Fatalf("duplicate IDs: %v", dups)
@@ -132,7 +132,7 @@ func TestCardsExplainAndDeploy(t *testing.T) {
 
 func TestListsKeys(t *testing.T) {
 	p := New((&fake{}).client())
-	w := kittest.Window(t, nil, p.View)
+	w := kittest.Window(t, nil, kittest.Page(p))
 	kittest.Pump(t, w, func() bool { return p.sections != nil })
 	i, j := find(t, p, "ssh-dss")
 	kittest.Click(t, w, RowID(i, j))

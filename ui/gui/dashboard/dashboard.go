@@ -80,13 +80,18 @@ func (p *Page) Refresh(w *gg.Window) {
 		})
 }
 
+// Actions is the reload button beside the title.
+func (p *Page) Actions(*gg.Window) []gg.View {
+	return []gg.View{kit.Button(ReloadID, i18n.T("crud.reload"), p.Refresh, kit.Disabled(p.loading))}
+}
+
 // View is the cards over the recent activity.
 func (p *Page) View(w *gg.Window) gg.View {
 	if p.data == nil && p.err == nil && !p.loading {
 		p.Refresh(w)
 	}
 	t := gg.CurrentTheme()
-	content := []gg.View{kit.Buttons(kit.Button(ReloadID, i18n.T("crud.reload"), p.Refresh, kit.Disabled(p.loading)))}
+	var content []gg.View
 	switch {
 	case p.err != nil:
 		content = append(content, kit.Styled(i18n.T("dashboard.error_title"), t.TextStyleError), kit.Muted(p.err.Error()))

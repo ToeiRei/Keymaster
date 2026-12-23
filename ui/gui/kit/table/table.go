@@ -84,8 +84,9 @@ type Table[R any] struct {
 	stale   bool
 	// width is the grid's width in the last frame, 0 before the first
 	width float32
-	// hidden are the columns the user hid
-	hidden map[string]bool
+	// hidden are the columns the user hid with the column chooser
+	hidden  map[string]bool
+	chooser bool
 }
 
 // New is a table with the grid ID id; key identifies a record and must be
@@ -99,6 +100,9 @@ func (t *Table[R]) Multi() *Table[R] { t.multi = true; return t }
 
 // QuickFilter shows the quick filter field with the placeholder text.
 func (t *Table[R]) QuickFilter(placeholder string) *Table[R] { t.filter = placeholder; return t }
+
+// ColumnChooser lets the user hide columns, for tables with many.
+func (t *Table[R]) ColumnChooser() *Table[R] { t.chooser = true; return t }
 
 // MaxHeight caps the height; the rows scroll beyond it.
 func (t *Table[R]) MaxHeight(h float32) *Table[R] { t.maxHeight = h; return t }
@@ -244,7 +248,7 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 		RangeSelect:            &t.multi,
 		AllowCreate:            &off,
 		AllowDelete:            &off,
-		ShowColumnChooser:      true,
+		ShowColumnChooser:      t.chooser,
 		HiddenColumnIDs:        t.hidden,
 		OnHiddenColumnsChange:  func(h map[string]bool, _ gg.EventCtx) { t.hidden = h },
 		ShowQuickFilter:        t.filter != "",

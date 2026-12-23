@@ -96,7 +96,7 @@ type List[R any] struct {
 // controls, singular and plural name the records in texts.
 func New[R any](id, singular, plural string, key func(R) string, load func(context.Context) ([]R, error), cols ...table.Column[R]) *List[R] {
 	l := &List[R]{id: id, singular: singular, plural: plural, load: load, group: -1}
-	l.table = table.New(id+"_table", key, cols...).Multi().QuickFilter(i18n.T("crud.search_placeholder")).
+	l.table = table.New(id+"_table", key, cols...).Multi().ColumnChooser().QuickFilter(i18n.T("crud.search_placeholder")).
 		OnActivate(func(w *gg.Window, r R) {
 			if l.edit != nil {
 				l.open(w, l.edit(r))

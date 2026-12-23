@@ -178,16 +178,20 @@ func pageView(w *gg.Window) gg.View {
 		}
 	}
 	body := kit.Muted(tr("gui.pending"))
+	var actions []gg.View
 	if p := a.pages[a.page]; p != nil {
 		a.seen[a.page] = true
 		body = p.View(w)
+		if h, ok := p.(kit.Headed); ok {
+			actions = h.Actions(w)
+		}
 	}
 	return gg.Column(gg.ContainerCfg{
 		ID:      pageID,
 		Sizing:  gg.FillFill,
 		Padding: gg.PaddingLarge,
 		Spacing: gg.SpacingMedium,
-		Content: []gg.View{kit.Title(title), body},
+		Content: []gg.View{kit.Header(title, actions...), body},
 	})
 }
 
