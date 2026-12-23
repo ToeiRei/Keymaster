@@ -48,12 +48,17 @@ func (p *Page) newSecret(k string, current map[string]string) *secret {
 				options[i] = form.Option{Value: c.Value, Label: c.Label.String()}
 			}
 			s.fields = append(s.fields, form.NewSelect(id, label, &v, func() []form.Option { return options }))
-		case f.Multiline:
-			s.fields = append(s.fields, form.NewText(id, label, &v).Multiline())
-		case f.Masked:
-			s.fields = append(s.fields, form.NewText(id, label, &v).Masked())
 		default:
-			s.fields = append(s.fields, form.NewText(id, label, &v))
+			t := form.NewText(id, label, &v)
+			if f.Multiline {
+				t.Multiline()
+			} else if f.Masked {
+				t.Masked()
+			}
+			if client.SecretKept(f, current) {
+				t.Placeholder(i18n.T("account.form.secret_kept"))
+			}
+			s.fields = append(s.fields, t)
 		}
 	}
 	return s

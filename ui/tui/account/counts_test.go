@@ -12,7 +12,8 @@ import (
 )
 
 // TestQueries pins the calls: the list reads all rules at once, saving writes
-// the account and its tags.
+// the account and its tags, reading the stored secret for the empty
+// passphrase.
 func TestQueries(t *testing.T) {
 	ctx := context.Background()
 	base := testui.NewClient()
@@ -33,7 +34,7 @@ func TestQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = map[string]int{"WithTransaction": 1, "UpdateAccount": 1, "SetAccountTags": 1}
+	want = map[string]int{"WithTransaction": 1, "ConnectorSecretFields": 1, "GetAccount": 1, "UpdateAccount": 1, "SetAccountTags": 1}
 	if calls := c.Take(); !testui.SameCounts(calls, want) {
 		t.Fatalf("update calls %v, want %v", testui.Counts(calls), want)
 	}

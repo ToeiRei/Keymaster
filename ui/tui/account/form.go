@@ -89,6 +89,11 @@ func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func
 		message.Open(c, message.Error, i18n.Text("errors.account.connector_secret_fields", k, err), nil)
 		return nil
 	}
+	var stored map[string]string
+	if k == current.Key {
+		stored = current.Secret
+	}
+	kept := func(f client.SecretField) bool { return client.SecretKept(f, stored) }
 	parts := make([]form.Part, 0, len(fields)+1)
 	for _, f := range fields {
 		switch {
@@ -100,11 +105,20 @@ func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func
 			}
 			parts = append(parts, form.NewSelect(f.Key, f.Label, values, func(v string) string { return labels[v] }))
 		case f.Multiline:
-			parts = append(parts, form.NewTextArea(f.Key, f.Label).Lines(3, 10))
-		case f.Masked:
-			parts = append(parts, form.NewText(f.Key, f.Label).Password())
+			area := form.NewTextArea(f.Key, f.Label).Lines(3, 10)
+			if kept(f) {
+				area.Placeholder(i18n.Text("account.form.secret_kept"))
+			}
+			parts = append(parts, area)
 		default:
-			parts = append(parts, form.NewText(f.Key, f.Label))
+			text := form.NewText(f.Key, f.Label)
+			if f.Masked {
+				text.Password()
+			}
+			if kept(f) {
+				text.Placeholder(i18n.Text("account.form.secret_kept"))
+			}
+			parts = append(parts, text)
 		}
 	}
 	parts = append(parts, form.Row(
@@ -121,7 +135,8 @@ func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func
 				return nil
 			}
 			c.Close()
-			return set(connectorData{k, secret})
+			// the stored credentials stay in memory, never in the form
+			return set(connectorData{k, client.KeepSecret(fields, stored, secret)})
 		})
 	c.Open(f)
 	return nil

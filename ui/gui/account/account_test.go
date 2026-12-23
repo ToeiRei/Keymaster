@@ -12,6 +12,7 @@ import (
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
@@ -65,6 +66,10 @@ func TestEditKeepsTheSecret(t *testing.T) {
 	pick(w, p, a)
 	kittest.Click(t, w, ID+"_edit")
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, PortID) && kittest.Shown(w, SecretID("private_key")) })
+	// the stored system key is never shown, only that it is kept
+	if s := kittest.Texts(w); strings.Contains(s, "PRIVATE KEY") || !strings.Contains(s, i18n.T("account.form.secret_kept")) {
+		t.Fatalf("editor shows:\n%s", s)
+	}
 	kittest.Type(t, w, PortID, "2") // 22 becomes 222
 	kittest.Click(t, w, crud.SaveID)
 	kittest.Pump(t, w, func() bool { return get(t, cl, a.Id).Port == 222 })
