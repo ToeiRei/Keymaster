@@ -135,7 +135,8 @@ func (p *Page) View(w *gg.Window) gg.View {
 		Padding:  gg.NoPadding,
 		Spacing:  gg.SpacingMedium,
 		MaxWidth: 640,
-		Content:  []gg.View{p.form.View(w), info, gg.Row(gg.ContainerCfg{Padding: gg.NoPadding, Content: []gg.View{start}})},
+		Content: []gg.View{p.form.View(w), gg.Row(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium,
+			VAlign: gg.VAlignMiddle, Content: []gg.View{info, kit.Buttons(start)}})},
 	})
 }
 
