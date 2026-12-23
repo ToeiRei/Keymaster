@@ -90,30 +90,40 @@ func containsAll(s string, parts ...string) bool {
 	return true
 }
 
-func TestStretchFillsTheGrid(t *testing.T) {
+func TestFitFillsTheGrid(t *testing.T) {
 	text := func(host) string { return "" }
 	tb := New("t", func(h host) string { return h.name },
 		Column[host]{ID: "a", Text: text, Width: 100},
 		Column[host]{ID: "b", Text: text, Fill: true},
 		Column[host]{ID: "c", Text: text, Width: 50})
-	cfg := func() []datagrid.GridColumnCfg {
+	widths := func() []float32 {
 		cols := []datagrid.GridColumnCfg{{ID: "a"}, {ID: "b"}, {ID: "c"}}
 		cols[0].Width = gg.SomeF(100)
 		cols[2].Width = gg.SomeF(50)
-		tb.stretch(cols, 0)
-		return cols
-	}
-	if cols := cfg(); cols[1].Width.IsSet() {
-		t.Fatal("stretched before the width is known")
+		tb.fit(cols, 0)
+		out := make([]float32, len(cols))
+		for i, c := range cols {
+			if c.MinWidth.Get(-1) != c.Width.Get(-2) || c.MaxWidth.Get(-1) != c.Width.Get(-2) {
+				t.Fatalf("column %s not pinned", c.ID)
+			}
+			out[i] = c.Width.Get(0)
+		}
+		return out
 	}
 	tb.width = 1000
-	b := cfg()[1]
-	if want := float32(1000 - 150 - slack); b.Width.Get(0) != want || b.MinWidth.Get(0) != want || b.MaxWidth.Get(0) != want {
-		t.Fatalf("fill column %v/%v/%v, want %v", b.Width.Get(0), b.MinWidth.Get(0), b.MaxWidth.Get(0), want)
+	if got, want := widths(), []float32{100, 1000 - slack - 150, 50}; !slices.Equal(got, want) {
+		t.Fatalf("wide: %v, want %v", got, want)
 	}
-	tb.width = 100
-	if b := cfg()[1]; b.Width.Get(0) != defaultWidth {
-		t.Fatalf("narrow grid: fill column %v, want its default", b.Width.Get(0))
+	// too narrow: all shrink in proportion, none below minWidth
+	tb.width = 200 + slack
+	got := widths()
+	if got[0] >= 100 || got[1] >= 120 || got[2] != 50 || got[0]+got[1] > 200 {
+		t.Fatalf("narrow: %v", got)
+	}
+	// with the fill column hidden, the last visible one fills
+	tb.width, tb.hidden = 1000, map[string]bool{"b": true}
+	if got := widths(); got[2] != 1000-slack-100 {
+		t.Fatalf("hidden fill: %v", got)
 	}
 }
 

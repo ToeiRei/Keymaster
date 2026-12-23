@@ -84,6 +84,8 @@ type Table[R any] struct {
 	stale   bool
 	// width is the grid's width in the last frame, 0 before the first
 	width float32
+	// hidden are the columns the user hid
+	hidden map[string]bool
 }
 
 // New is a table with the grid ID id; key identifies a record and must be
@@ -217,18 +219,18 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 	if g := t.grouping; g != nil {
 		for i, title := range g.Levels {
 			// narrow: the group headers say the same
-			cols = append(cols, datagrid.GridColumnCfg{ID: groupCol(i), Title: title, Width: gg.SomeF(groupWidth), Filterable: true, Resizable: true})
+			cols = append(cols, datagrid.GridColumnCfg{ID: groupCol(i), Title: title, Width: gg.SomeF(groupWidth), Filterable: true})
 			groupBy = append(groupBy, groupCol(i))
 		}
 	}
 	for _, c := range t.cols {
-		col := datagrid.GridColumnCfg{ID: c.ID, Title: c.Title, Sortable: true, Filterable: true, Resizable: true}
+		col := datagrid.GridColumnCfg{ID: c.ID, Title: c.Title, Sortable: true, Filterable: true}
 		if c.Width > 0 {
 			col.Width = gg.SomeF(c.Width)
 		}
 		cols = append(cols, col)
 	}
-	t.stretch(cols, len(groupBy))
+	t.fit(cols, len(groupBy))
 	off := false
 	sel := t.selection()
 	grid := datagrid.New(w, datagrid.DataGridCfg{
@@ -242,6 +244,9 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 		RangeSelect:            &t.multi,
 		AllowCreate:            &off,
 		AllowDelete:            &off,
+		ShowColumnChooser:      true,
+		HiddenColumnIDs:        t.hidden,
+		OnHiddenColumnsChange:  func(h map[string]bool, _ gg.EventCtx) { t.hidden = h },
 		ShowQuickFilter:        t.filter != "",
 		QuickFilterPlaceholder: t.filter,
 		Sizing:                 gg.FillFill,
@@ -287,28 +292,44 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 // vertical scrollbar.
 const slack = 18
 
-// stretch widens the fill column so the columns fill the grid; it pins
-// that column's width, so only the others resize by hand. The first skip
-// columns are not the table's own.
-func (t *Table[R]) stretch(cols []datagrid.GridColumnCfg, skip int) {
+// minWidth is the narrowest a column gets to fit the grid.
+const minWidth = 56
+
+// fit sizes the visible columns to fill the grid exactly: the fill column
+// takes the room left over, and when there is too little, all of them
+// shrink in proportion. The grid keeps widths it has seen, so fit pins
+// each one. The first skip columns are not the table's own.
+func (t *Table[R]) fit(cols []datagrid.GridColumnCfg, skip int) {
 	if t.width <= 0 || len(cols) == 0 {
 		return
 	}
-	fill := len(cols) - 1
-	for i, c := range t.cols {
-		if c.Fill {
-			fill = skip + i
-		}
-	}
-	used := float32(0)
+	// the fill column is the visible one marked Fill, else the last visible
+	fill, marked := -1, false
+	total := float32(0)
 	for i, c := range cols {
-		if i != fill {
-			used += c.Width.Get(defaultWidth)
+		if t.hidden[c.ID] {
+			continue
+		}
+		total += c.Width.Get(defaultWidth)
+		own := i >= skip && t.cols[i-skip].Fill
+		if own || !marked {
+			fill, marked = i, own
 		}
 	}
-	c := &cols[fill]
-	w := gg.SomeF(max(t.width-used-slack, c.Width.Get(defaultWidth)))
-	c.Width, c.MinWidth, c.MaxWidth = w, w, w
+	if fill < 0 {
+		return
+	}
+	avail := t.width - slack
+	scale := min(float32(1), avail/total)
+	for i := range cols {
+		c := &cols[i]
+		natural := c.Width.Get(defaultWidth)
+		w := max(min(minWidth, natural), natural*scale)
+		if i == fill && scale == 1 {
+			w += avail - total
+		}
+		c.Width, c.MinWidth, c.MaxWidth = gg.SomeF(w), gg.SomeF(w), gg.SomeF(w)
+	}
 }
 
 // rowSep joins a record's key and group path into a row ID.
