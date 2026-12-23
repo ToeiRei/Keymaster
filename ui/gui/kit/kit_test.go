@@ -123,3 +123,11 @@ func TestThemesOfferTheSystemFirst(t *testing.T) {
 	kit.ApplyTheme(w, "light")
 	kit.ApplyTheme(w, "no such theme")
 }
+
+func TestPathBreaksAfterSeparators(t *testing.T) {
+	w := kittest.Window(t, nil, func(*gg.Window) gg.View { return kit.Path("Log", `C:\Users\me/logs\km.log`) })
+	w.TestRender(nil)
+	if s := kittest.Texts(w); !strings.Contains(s, "Log\nC:\\\nUsers\\\nme/\nlogs\\\nkm.log") {
+		t.Fatalf("path parts:\n%q", s)
+	}
+}

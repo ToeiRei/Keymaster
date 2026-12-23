@@ -56,10 +56,22 @@ func Buttons(buttons ...gg.View) gg.View {
 // Wrapped is text that wraps at the width it gets.
 func Wrapped(s string) gg.View { return Styled(s, gg.TextStyle{}) }
 
-// Breakable lets a path wrap after its separators, which plain wrapping
-// never breaks at.
-func Breakable(path string) string {
-	return strings.NewReplacer(`\`, "\\\u200b", "/", "/\u200b").Replace(path)
+// Path is a labelled file path that wraps after its separators, which
+// text wrapping does not break at.
+func Path(label, path string) gg.View {
+	var parts []gg.View
+	for rest := path; rest != ""; {
+		i := strings.IndexAny(rest, `\/`) + 1
+		if i == 0 {
+			i = len(rest)
+		}
+		parts = append(parts, gg.Text(gg.TextCfg{Text: rest[:i], Mode: gg.TextModeSingleLine}))
+		rest = rest[i:]
+	}
+	return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.NoSpacing, Content: []gg.View{
+		Muted(label),
+		gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.NoSpacing, Content: parts}),
+	}})
 }
 
 // Styled is wrapping text in style; the zero style is the theme's default.

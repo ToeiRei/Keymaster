@@ -172,12 +172,12 @@ func (p *Page) View(w *gg.Window) gg.View {
 		))
 	}
 	if p.env.ConfigFile != "" {
-		log := i18n.T("settings.log_off")
+		log := kit.Wrapped(i18n.T("settings.log_off"))
 		if p.env.LogFile != "" {
-			log = i18n.T("settings.log_file", kit.Breakable(p.env.LogFile))
+			log = kit.Path(i18n.T("gui.log_file"), p.env.LogFile)
 		}
 		cards = append(cards, kit.Card(i18n.T("settings.section_files"),
-			kit.Wrapped(i18n.T("settings.config_file", kit.Breakable(p.env.ConfigFile))), kit.Wrapped(log)))
+			kit.Path(i18n.T("gui.config_file"), p.env.ConfigFile), log))
 	}
 	content := []gg.View{kit.Muted(i18n.T("settings.intro")), kit.Cards(cards...)}
 	if p.status != "" {
