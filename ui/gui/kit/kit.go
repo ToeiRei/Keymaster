@@ -67,6 +67,9 @@ func Title(s string) gg.View {
 // Muted is secondary text, such as a hint or an empty list.
 func Muted(s string) gg.View { return Styled(s, gg.CurrentTheme().TextStyleSecondary) }
 
+// scrollGutter keeps content clear of a [Scroll]'s scrollbar.
+const scrollGutter = 16
+
 // Scroll shows content in a column that scrolls once it is taller than the
 // window less chrome, the room needed around it, e.g. by a dialog's title
 // and buttons. id names the scroll state.
@@ -78,9 +81,11 @@ func Scroll(w *gg.Window, id string, chrome float32, content ...gg.View) gg.View
 		ScrollMode: gg.ScrollVerticalOnly,
 		MaxHeight:  max(float32(h)-chrome, 120),
 		Sizing:     gg.FillFit,
-		Padding:    gg.NoPadding,
-		Spacing:    gg.SpacingMedium,
-		Content:    content,
+		// room for the focus ring, and on the right for the scrollbar,
+		// which is drawn over the content
+		Padding: gg.NewPadding(2, scrollGutter, 2, 2),
+		Spacing: gg.SpacingMedium,
+		Content: content,
 	})
 }
 
