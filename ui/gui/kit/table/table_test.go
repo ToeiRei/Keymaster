@@ -12,6 +12,7 @@ import (
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-gui/gui/datagrid"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 )
 
@@ -199,3 +200,26 @@ func TestGroupedViewShowsHeaders(t *testing.T) {
 
 // refreshed is the table after a refresh, for tests.
 func (t *Table[R]) refreshed() *Table[R] { t.refresh(); return t }
+
+func TestLooksFormatTheirCells(t *testing.T) {
+	tb := New("hosts", func(h host) string { return h.name },
+		Column[host]{ID: "name", Text: func(h host) string { return h.name }, Look: func(h host) Look {
+			if h.port == 22 {
+				return Look{Color: "red"}
+			}
+			return Look{Tone: kit.ToneBad}
+		}},
+		Column[host]{ID: "port", Text: func(h host) string { return strconv.Itoa(h.port) }})
+	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}})
+	tb.Visible()
+	red, _ := kit.Hue("red")
+	if f := tb.cellFormat(tb.rows[0], 0, datagrid.GridColumnCfg{ID: "name"}, "", nil); !f.HasBGColor || f.BGColor != red || !f.HasTextColor {
+		t.Fatalf("chip cell %+v", f)
+	}
+	if f := tb.cellFormat(tb.rows[1], 0, datagrid.GridColumnCfg{ID: "name"}, "", nil); f.HasBGColor || !f.HasTextColor {
+		t.Fatalf("tone cell %+v", f)
+	}
+	if f := tb.cellFormat(tb.rows[0], 1, datagrid.GridColumnCfg{ID: "port"}, "", nil); f != (datagrid.GridCellFormat{}) {
+		t.Fatalf("plain cell %+v", f)
+	}
+}

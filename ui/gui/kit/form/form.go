@@ -238,6 +238,8 @@ type Choices struct {
 	hint      string
 	input     string
 	msg       string
+	// color names the color of an option's chip; nil shows checkboxes
+	color func(string) string
 }
 
 // [Choices] implements [Field]
@@ -253,6 +255,9 @@ func (c *Choices) New(normalize func(string) (string, error)) *Choices {
 	c.normalize = normalize
 	return c
 }
+
+// Colors shows the options as chips in the colors fn names, see [kit.Hue].
+func (c *Choices) Colors(fn func(option string) string) *Choices { c.color = fn; return c }
 
 // Placeholder is shown in the empty field for a new option.
 func (c *Choices) Placeholder(s string) *Choices { c.hint = s; return c }
@@ -298,6 +303,10 @@ func (c *Choices) view(*gg.Window) gg.View {
 	options := c.shown()
 	toggles := make([]gg.View, 0, len(options)+1)
 	for i, o := range options {
+		if c.color != nil {
+			toggles = append(toggles, kit.ChipToggle(ChoiceID(c.id, i), o, c.color(o), slices.Contains(*c.value, o), func(*gg.Window) { c.toggle(o) }))
+			continue
+		}
 		toggles = append(toggles, gg.Toggle(gg.ToggleCfg{
 			// by index: an option such as os:debian may contain the ID separator
 			ID:       ChoiceID(c.id, i),

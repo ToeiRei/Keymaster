@@ -40,11 +40,11 @@ type Page struct {
 	table  *table.Table[row]
 	status string
 
-	text, secret, choice string
-	number               int
-	check                bool
-	tags                 []string
-	date                 time.Time
+	text, secret, choice, color string
+	number                      int
+	check                       bool
+	tags                        []string
+	date                        time.Time
 }
 
 // New is the gallery page.
@@ -58,7 +58,9 @@ func New() *Page {
 			return []form.Option{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}, {Value: "c", Label: "Gamma"}}
 		}),
 		form.NewCheck("gallery_check", "Checkbox", &p.check),
-		form.NewChoices("gallery_tags", "Choices", &p.tags, func() []string { return []string{"red", "green", "blue"} }),
+		form.NewChoices("gallery_tags", "Choices", &p.tags, func() []string { return []string{"red", "green", "blue"} }).
+			Colors(func(s string) string { return s }),
+		form.NewColor("gallery_color", "Color", &p.color, "auto", func() string { return "gray" }),
 		form.Date("gallery_date", "Date", &p.date),
 		form.Note(func() string { return "A note under the fields." }),
 	)
@@ -68,10 +70,28 @@ func New() *Page {
 	}
 	p.table = table.New("gallery_table", func(r row) string { return r.name },
 		table.Column[row]{ID: "name", Title: "Name", Text: func(r row) string { return r.name }},
-		table.Column[row]{ID: "size", Title: "Size", Text: func(r row) string { return strconv.Itoa(r.size) }},
+		table.Column[row]{ID: "size", Title: "Size", Text: func(r row) string { return strconv.Itoa(r.size) },
+			Look: func(r row) table.Look {
+				switch {
+				case r.size > 90:
+					return table.Look{Color: "red"}
+				case r.size > 70:
+					return table.Look{Tone: kit.ToneWarn}
+				}
+				return table.Look{}
+			}},
 	).Multi().QuickFilter("search...").MaxHeight(260)
 	p.table.SetItems(rows)
 	return p
+}
+
+// chips shows a chip in every hue.
+func chips() gg.View {
+	views := make([]gg.View, len(kit.Hues))
+	for i, h := range kit.Hues {
+		views[i] = kit.Chip(h, h)
+	}
+	return wrap(views...)
 }
 
 // wrap lines buttons up, wrapping at the width they get.
@@ -123,6 +143,7 @@ func (p *Page) View(w *gg.Window) gg.View {
 			kit.Card("Dialogs", dialogs),
 			kit.Card("Texts", kit.Wrapped("Wrapped text"), kit.Muted("Muted text"),
 				kit.Styled("Warning", gg.CurrentTheme().TextStyleWarning), kit.Styled("Error", gg.CurrentTheme().TextStyleError)),
+			kit.Card("Chips", chips()),
 		),
 		kit.Title("Form"),
 		gg.Column(gg.ContainerCfg{MaxWidth: 640, Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium,

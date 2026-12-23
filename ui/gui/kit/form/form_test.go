@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 )
 
@@ -141,5 +142,35 @@ func TestChoicesToggleWithColon(t *testing.T) {
 	kittest.Click(t, w, ChoiceID("tags", 0))
 	if !slices.Equal(tags, []string{"os:debian"}) {
 		t.Fatalf("tags %v", tags)
+	}
+}
+
+func TestColorPicksChipsAndHex(t *testing.T) {
+	color := "red"
+	normalize := func(s string) (string, error) {
+		if s != "" && !slices.Contains(kit.Hues, s) && (len(s) != 7 || s[0] != '#') {
+			return "", errors.New("bad color")
+		}
+		return strings.ToLower(s), nil
+	}
+	f := New(NewColor("color", "Color", &color, "auto", func() string { return "blue" }).Normalize(normalize))
+	w := kittest.Window(t, nil, f.View)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, ColorChipID("color", "green")) })
+	kittest.Click(t, w, ColorChipID("color", "green"))
+	if color != "green" {
+		t.Fatalf("chip picked %q", color)
+	}
+	kittest.Click(t, w, ColorChipID("color", ""))
+	if color != "" {
+		t.Fatalf("auto chip picked %q", color)
+	}
+	c := f.fields[0].(*Color)
+	color = "#ABCDEF"
+	if !f.Validate() || color != "#abcdef" {
+		t.Fatalf("hex normalized to %q", color)
+	}
+	color = "puce"
+	if f.Validate() || c.msg != "bad color" {
+		t.Fatalf("bad color accepted: %q", c.msg)
 	}
 }

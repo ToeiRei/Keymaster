@@ -21,6 +21,7 @@ import (
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-gui/gui/datagrid"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 )
 
 // defaultWidth is the grid's width for a column without one.
@@ -38,13 +39,23 @@ type Column[R any] struct {
 	// Fill makes this column take the room the others leave; without one
 	// the last column does.
 	Fill bool
+	// Look, if set, makes a record's cell stand out.
+	Look func(R) Look
+}
+
+// Look is how a cell stands out: as a chip in Color, see [kit.Hue], or in
+// the text color of Tone.
+type Look struct {
+	Color string
+	Tone  kit.Tone
 }
 
 // GroupKey is a group on one level: Text names it; Last sorts it after the
-// others, e.g. "untagged".
+// others, e.g. "untagged"; Color shows its cells as chips.
 type GroupKey struct {
-	Text string
-	Last bool
+	Text  string
+	Last  bool
+	Color string
 }
 
 // Grouping groups the records under headers. Levels title the levels,
@@ -78,8 +89,10 @@ type Table[R any] struct {
 	sel datagrid.GridSelection
 	// rows caches what the grid shows for all and query; keyOf is the
 	// record key of each row
-	rows    []datagrid.GridRow
-	keyOf   map[string]string
+	rows  []datagrid.GridRow
+	keyOf map[string]string
+	// looks are the cells that stand out, by row and column
+	looks   map[string]map[string]Look
 	visible []R
 	stale   bool
 	// width is the grid's width in the last frame, 0 before the first
@@ -249,6 +262,7 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 		AllowCreate:            &off,
 		AllowDelete:            &off,
 		ShowColumnChooser:      t.chooser,
+		CellFormat:             t.cellFormat,
 		HiddenColumnIDs:        t.hidden,
 		OnHiddenColumnsChange:  func(h map[string]bool, _ gg.EventCtx) { t.hidden = h },
 		ShowQuickFilter:        t.filter != "",
@@ -290,6 +304,21 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 			}
 		},
 	})
+}
+
+// cellFormat colors the cells that stand out.
+func (t *Table[R]) cellFormat(row datagrid.GridRow, _ int, col datagrid.GridColumnCfg, _ string, _ *gg.Window) datagrid.GridCellFormat {
+	l, ok := t.looks[row.ID][col.ID]
+	if !ok {
+		return datagrid.GridCellFormat{}
+	}
+	if bg, ok := kit.Hue(l.Color); ok {
+		return datagrid.GridCellFormat{HasBGColor: true, BGColor: bg, HasTextColor: true, TextColor: kit.OnColor(bg)}
+	}
+	if c, ok := l.Tone.Color(); ok {
+		return datagrid.GridCellFormat{HasTextColor: true, TextColor: c}
+	}
+	return datagrid.GridCellFormat{}
 }
 
 // slack is the room the grid needs beside its columns: borders and the
@@ -347,10 +376,11 @@ func (t *Table[R]) refresh() {
 	}
 	t.stale = false
 	type entry struct {
-		r    R
-		key  string
-		path []GroupKey
-		row  datagrid.GridRow
+		r     R
+		key   string
+		path  []GroupKey
+		row   datagrid.GridRow
+		looks map[string]Look
 	}
 	var shown []entry
 	for _, r := range t.all {
@@ -361,15 +391,24 @@ func (t *Table[R]) refresh() {
 		}
 		for _, path := range paths {
 			row := datagrid.GridRow{ID: key, Cells: make(map[string]string, len(t.cols)+len(path))}
+			looks := map[string]Look{}
 			for i, gk := range path {
 				row.ID += rowSep + gk.Text
 				row.Cells[groupCol(i)] = gk.Text
+				if gk.Color != "" {
+					looks[groupCol(i)] = Look{Color: gk.Color}
+				}
 			}
 			for _, c := range t.cols {
 				row.Cells[c.ID] = c.Text(r)
+				if c.Look != nil {
+					if l := c.Look(r); l != (Look{}) {
+						looks[c.ID] = l
+					}
+				}
 			}
 			if matches(row, t.query) {
-				shown = append(shown, entry{r, key, path, row})
+				shown = append(shown, entry{r, key, path, row, looks})
 			}
 		}
 	}
@@ -394,9 +433,13 @@ func (t *Table[R]) refresh() {
 	slices.SortStableFunc(shown, func(a, b entry) int { return comparePaths(a.path, b.path) })
 	t.visible, t.rows = nil, make([]datagrid.GridRow, len(shown))
 	t.keyOf = make(map[string]string, len(shown))
+	t.looks = make(map[string]map[string]Look)
 	seen := make(map[string]bool, len(shown))
 	for i, e := range shown {
 		t.rows[i], t.keyOf[e.row.ID] = e.row, e.key
+		if len(e.looks) > 0 {
+			t.looks[e.row.ID] = e.looks
+		}
 		if !seen[e.key] {
 			seen[e.key] = true
 			t.visible = append(t.visible, e.r)
