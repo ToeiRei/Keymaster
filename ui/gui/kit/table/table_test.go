@@ -115,7 +115,12 @@ func TestFitFillsTheGrid(t *testing.T) {
 	if got, want := widths(), []float32{100, 1000 - slack - 150, 50}; !slices.Equal(got, want) {
 		t.Fatalf("wide: %v, want %v", got, want)
 	}
-	// too narrow: all shrink in proportion, none below minWidth
+	// a little narrow: only the fill column gives
+	tb.width = 230 + slack
+	if got, want := widths(), []float32{100, 80, 50}; !slices.Equal(got, want) {
+		t.Fatalf("a little narrow: %v, want %v", got, want)
+	}
+	// too narrow: then all shrink in proportion, none below minWidth
 	tb.width = 200 + slack
 	got := widths()
 	if got[0] >= 100 || got[1] >= 120 || got[2] != 50 || got[0]+got[1] > 200 {

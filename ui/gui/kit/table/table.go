@@ -329,8 +329,8 @@ const slack = 18
 const minWidth = 56
 
 // fit sizes the visible columns to fill the grid exactly: the fill column
-// takes the room left over, and when there is too little, all of them
-// shrink in proportion. The grid keeps widths it has seen, so fit pins
+// takes the room left over; when there is too little, it gives up its room
+// first, then the others shrink in proportion. The grid keeps widths it has seen, so fit pins
 // each one. The first skip columns are not the table's own.
 func (t *Table[R]) fit(cols []datagrid.GridColumnCfg, skip int) {
 	if t.width <= 0 || len(cols) == 0 {
@@ -352,14 +352,21 @@ func (t *Table[R]) fit(cols []datagrid.GridColumnCfg, skip int) {
 	if fill < 0 {
 		return
 	}
+	floor := func(natural float32) float32 { return min(minWidth, natural) }
 	avail := t.width - slack
-	scale := min(float32(1), avail/total)
+	fillNat := cols[fill].Width.Get(defaultWidth)
+	others := total - fillNat
+	fillW := max(floor(fillNat), avail-others)
+	scale := float32(1)
+	if others > 0 {
+		scale = min(1, (avail-fillW)/others)
+	}
 	for i := range cols {
 		c := &cols[i]
 		natural := c.Width.Get(defaultWidth)
-		w := max(min(minWidth, natural), natural*scale)
-		if i == fill && scale == 1 {
-			w += avail - total
+		w := max(floor(natural), natural*scale)
+		if i == fill {
+			w = fillW
 		}
 		c.Width, c.MinWidth, c.MaxWidth = gg.SomeF(w), gg.SomeF(w), gg.SomeF(w)
 	}
