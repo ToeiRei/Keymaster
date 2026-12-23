@@ -124,3 +124,16 @@ func TestMigrateCopiesTheAuditLog(t *testing.T) {
 		t.Fatalf("migrated to %v, audit %v", got, audit)
 	}
 }
+
+func TestRelativePathsStartAtHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if got, want := inHome("b.zst"), filepath.Join(home, "b.zst"); got != want {
+		t.Fatalf("inHome = %q, want %q", got, want)
+	}
+	abs := filepath.Join(t.TempDir(), "b.zst")
+	if got := inHome(abs); got != abs {
+		t.Fatalf("absolute path changed to %q", got)
+	}
+}

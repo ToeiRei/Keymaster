@@ -85,10 +85,10 @@ func New(cl client.Client, migrate Migrate) *Page {
 			}
 			path := form.NewText(PathID, i18n.T("database.path"), &p.path)
 			if p.action == ActionBackup {
-				path.Placeholder(backup.FileName("", time.Now()))
-				return []form.Field{path, form.Note(func() string { return i18n.T("database.path_backup_hint") })}
+				path.Placeholder(inHome(backup.FileName("", time.Now())))
+				return []form.Field{path, form.Note(func() string { return i18n.T("gui.path_backup_hint") })}
 			}
-			return []form.Field{path}
+			return []form.Field{path, form.Note(func() string { return i18n.T("gui.path_hint") })}
 		}),
 		form.Group(func() []form.Field {
 			if p.action == ActionRestore {
@@ -152,12 +152,31 @@ func (p *Page) start(w *gg.Window) {
 	path := strings.TrimSpace(p.path)
 	switch p.action {
 	case ActionBackup:
-		p.backup(w, backup.FileName(path, time.Now()), opts)
+		p.backup(w, inHome(backup.FileName(path, time.Now())), opts)
 	case ActionRestore:
+		if path != "" {
+			path = inHome(path)
+		}
 		p.restore(w, path)
 	case ActionMigrate:
 		p.migrateTo(w, p.dbType, strings.TrimSpace(p.dsn), opts)
 	}
+}
+
+// inHome makes a relative path start in the home folder: the working
+// directory of a program started from a file manager means nothing to its
+// user.
+func inHome(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, path)
+	}
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
 }
 
 // done reports a finished run.
@@ -174,9 +193,6 @@ func done(w *gg.Window, err error, failed, succeeded string, args ...any) {
 }
 
 func (p *Page) backup(w *gg.Window, path string, opts client.ExportOptions) {
-	if abs, err := filepath.Abs(path); err == nil {
-		path = abs
-	}
 	write := func(w *gg.Window) {
 		kit.Busy(w, i18n.T("database.backing_up"), func(ctx context.Context) error { return backup.Save(ctx, p.cl, path, opts) },
 			func(w *gg.Window, err error) { done(w, err, "database.backup_failed", "database.backed_up", path) })
