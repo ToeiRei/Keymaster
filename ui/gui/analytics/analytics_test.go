@@ -98,6 +98,11 @@ func TestCardsExplainAndDeploy(t *testing.T) {
 		}
 	}
 
+	// counting cards show 0, not a blank
+	if !strings.Contains(s, "Later\n0") {
+		t.Errorf("an empty expiry group shows no 0:\n%s", s)
+	}
+
 	i, j := find(t, p, "Dropbear 2025.89")
 	kittest.Click(t, w, RowID(i, j))
 	w.TestRender(nil)

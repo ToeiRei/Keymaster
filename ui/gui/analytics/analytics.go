@@ -10,6 +10,7 @@ package analytics
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -117,9 +118,11 @@ func (p *Page) View(w *gg.Window) gg.View {
 	if p.sections != nil {
 		cards := make([]gg.View, len(p.sections))
 		for i, s := range p.sections {
+			// a card that lists anything counts all its rows, also those at 0
+			counts := slices.ContainsFunc(s.Entries, opens)
 			rows := make([]gg.View, len(s.Entries))
 			for j, e := range s.Entries {
-				rows[j] = p.rowView(i, j, e)
+				rows[j] = p.rowView(i, j, e, counts)
 			}
 			cards[i] = kit.Card(s.Title, rows...)
 		}
@@ -128,13 +131,16 @@ func (p *Page) View(w *gg.Window) gg.View {
 	return kit.Scroll(w, "analytics_scroll", 120, content...)
 }
 
-func (p *Page) rowView(i, j int, e stats.Entry) gg.View {
+// opens tells whether e lists accounts or keys.
+func opens(e stats.Entry) bool { return e.Accounts != nil || e.Keys != nil }
+
+func (p *Page) rowView(i, j int, e stats.Entry, counts bool) gg.View {
 	t := gg.CurrentTheme()
 	label := []gg.View{gg.Text(gg.TextCfg{Text: e.Label, TextStyle: toneStyle(e.Tone), Mode: gg.TextModeWrap, Sizing: gg.FillFit})}
 	if e.Weak > 0 {
 		label = append(label, gg.Text(gg.TextCfg{Text: i18n.T("analytics.weak_note", e.Weak), TextStyle: t.TextStyleWarning}))
 	}
-	if e.Count > 0 || e.Accounts != nil || e.Keys != nil {
+	if e.Count > 0 || counts {
 		label = append(label, gg.Text(gg.TextCfg{Text: strconv.Itoa(e.Count)}))
 	}
 	cfg := gg.ContainerCfg{
@@ -182,7 +188,7 @@ func (p *Page) explanation() gg.View {
 		content = append(content, kit.Wrapped(e.Explain))
 	}
 	content = append(content, kit.Muted(i18n.T("gui.analytics_legend")))
-	if ok && (e.Accounts != nil || e.Keys != nil) {
+	if ok && opens(e) {
 		content = append(content, gg.Row(gg.ContainerCfg{Padding: gg.NoPadding, Content: []gg.View{
 			kit.PrimaryButton(OpenID, i18n.T("gui.analytics_open", e.Label), func(w *gg.Window) { p.open(w, e) }),
 		}}))
