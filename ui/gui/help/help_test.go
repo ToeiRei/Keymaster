@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/util/issuereport"
 )
@@ -45,6 +46,8 @@ func TestOpensTheDocumentation(t *testing.T) {
 	w.TestRender(nil)
 	kittest.Click(t, w, DocsID)
 	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "The page was opened in your browser.") })
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if len(b.opened) != 1 || b.opened[0] != issuereport.DocumentationURL {
 		t.Fatalf("opened %v", b.opened)
 	}
@@ -62,8 +65,12 @@ func TestReportShowsTheLinkWhenNoBrowserOpens(t *testing.T) {
 	w := kittest.Window(t, nil, p.View)
 	w.TestRender(nil)
 	kittest.Click(t, w, BugID)
-	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "no browser") })
+	// "no browser" alone is also in the hint shown while opening
+	failed := i18n.T("link.browser_failed", "no browser")
+	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), failed) })
 	s := kittest.Texts(w)
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if len(b.opened) != 1 || !strings.Contains(s, b.opened[0]) || !strings.Contains(b.opened[0], "2.2.0") {
 		t.Fatalf("draft %v not shown:\n%s", b.opened, s)
 	}
