@@ -1155,12 +1155,7 @@ func (c *Client) runAccounts(ctx context.Context, selectOp func(connector.Connec
 
 	for accountProgress := range accountProgressChan {
 		*progressMap[accountProgress.accountId] = accountProgress.progress
-		snapshot := make(map[client.AccountId]*client.ProgressAccountWithError, len(progressMap))
-		for id, p := range progressMap {
-			copy := *p
-			snapshot[id] = &copy
-		}
-		progress <- client.ProgressAccounts{Accounts: snapshot}
+		progress <- client.ProgressAccounts{Accounts: progressMap}.Clone()
 	}
 	return nil
 }

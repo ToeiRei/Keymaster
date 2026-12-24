@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	stdlog "log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -131,7 +132,7 @@ func TestTUIClientInitializationReturnsError(t *testing.T) {
 	t.Cleanup(func() { appConfig = oldConfig })
 	appConfig.Database.Type = "invalid"
 	cmd := NewRootCmd()
-	if err := cmd.RunE(cmd, nil); err == nil || !strings.Contains(err.Error(), "initialize TUI client") {
+	if err := cmd.RunE(cmd, nil); err == nil || !strings.Contains(err.Error(), "initialize frontend client") {
 		t.Fatalf("TUI initialization error = %v", err)
 	}
 }
@@ -454,7 +455,7 @@ func TestExecuteLogsTUIInitializationFailure(t *testing.T) {
 	if closeErr := writer.Close(); closeErr != nil {
 		t.Fatal(closeErr)
 	}
-	if err == nil || !strings.Contains(err.Error(), "initialize TUI client") {
+	if err == nil || !strings.Contains(err.Error(), "initialize frontend client") {
 		t.Fatalf("TUI initialization error = %v", err)
 	}
 	stderr, readErr := io.ReadAll(reader)
@@ -471,7 +472,7 @@ func TestExecuteLogsTUIInitializationFailure(t *testing.T) {
 	}
 	if !strings.Contains(string(data), `"msg":"command failed"`) ||
 		!strings.Contains(string(data), `"error_category":"other"`) ||
-		!strings.Contains(string(data), "initialize TUI client") {
+		!strings.Contains(string(data), "initialize frontend client") {
 		t.Fatalf("unexpected file log: %s", data)
 	}
 }
@@ -554,5 +555,30 @@ func TestExecuteConfiguresLogging(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("missing command event: %s", data)
+	}
+}
+
+func TestSessionKnowsTheLogFileInUse(t *testing.T) {
+	t.Chdir(t.TempDir())
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	s := &loggingSession{}
+	if err := s.configure(0, "km.log", "info", 1); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.close() })
+	if want, _ := filepath.Abs("km.log"); s.path != want {
+		t.Fatalf("relative path shown as %q, want %q", s.path, want)
+	}
+	// a directory cannot be opened as the log file
+	if err := os.Mkdir("dir.log", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	broken := &loggingSession{}
+	if err := broken.configure(0, "dir.log", "info", 1); err != nil {
+		t.Fatal(err)
+	}
+	if broken.path != "" {
+		t.Fatalf("unopened log file shown as %q", broken.path)
 	}
 }

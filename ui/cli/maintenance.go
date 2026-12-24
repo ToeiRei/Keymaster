@@ -4,7 +4,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -189,13 +188,8 @@ is appended to a given name if missing.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		outputFile := backupFileName(args, time.Now())
 		return withClient(cmd, func(c client.Client) error {
-			var buf bytes.Buffer
-			if err := backup.Write(cmd.Context(), c, &buf, exportOptions(cmd, time.Now())); err != nil {
+			if err := backup.Save(cmd.Context(), c, outputFile, exportOptions(cmd, time.Now())); err != nil {
 				return fmt.Errorf("backup failed: %w", err)
-			}
-			// 0600: the backup contains private keys
-			if err := os.WriteFile(outputFile, buf.Bytes(), 0o600); err != nil {
-				return fmt.Errorf("could not write backup: %w", err)
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Backup written to %s\n", outputFile)
 			return nil

@@ -10,7 +10,6 @@ package tags
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -55,45 +54,13 @@ func Change[R any, ID comparable](cl client.Client, meta *Meta, t Tagger[R, ID],
 		}
 	}
 	save := func(ctx context.Context, rs []R, d changeData) error {
-		if both := slices.DeleteFunc(slices.Clone(d.Add), func(tag string) bool { return !slices.Contains(d.Remove, tag) }); len(both) > 0 {
-			return i18n.NewError("tags.change.both", strings.Join(both, ", "))
+		ids := make([]ID, len(rs))
+		for i, r := range rs {
+			ids[i] = t.Id(r)
 		}
-		return cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-			current, err := t.Current(ctx, cl)
-			if err != nil {
-				return err
-			}
-			for _, r := range rs {
-				id := t.Id(r)
-				have, ok := current[id]
-				if !ok {
-					continue // deleted since the list loaded
-				}
-				tags, err := ChangeTags(have, d.Add, d.Remove)
-				if err != nil {
-					return err
-				}
-				if slices.Equal(tags, have) {
-					continue
-				}
-				if err := t.Set(ctx, cl, id, tags); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
+		return client.ChangeTagsOf(ctx, cl, ids, d.Add, d.Remove, t.Current, t.Set)
 	}
 	return crud.ManyForm(i18n.Text("tags.change.btn"), key.Binding{}, rows, save, done)
-}
-
-// ChangeTags returns have with add added and remove removed, normalized and
-// sorted.
-func ChangeTags(have, add, remove []string) ([]string, error) {
-	tags, err := client.NormalizeTags(append(slices.Clone(have), add...))
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(tags, func(tag string) bool { return slices.Contains(remove, tag) }), nil
 }
 
 // union returns the tags any of the records has, sorted.

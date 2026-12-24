@@ -15,9 +15,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/auditdisplay"
 	"github.com/toeirei/keymaster/v2/client/mock"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
@@ -159,15 +159,15 @@ func checkIDs(t *testing.T, rs []record, from, to int) {
 }
 
 func TestLoadOlderUntilComplete(t *testing.T) {
-	f := &fakeLog{n: window + 1}
+	f := &fakeLog{n: auditdisplay.Window + 1}
 	h, l := startList(t, f)
 	h.Press("o")
-	await(h, l, window+1)
+	await(h, l, auditdisplay.Window+1)
 	windows, lists := f.asked()
 	if !slices.Equal(windows, []string{"0+500", "2+500"}) || lists != 1 {
 		t.Fatalf("windows %v, lists %d", windows, lists)
 	}
-	checkIDs(t, l.Records(), window+1, 1)
+	checkIDs(t, l.Records(), auditdisplay.Window+1, 1)
 	h.Press("o")
 	h.Settle()
 	if windows, _ := f.asked(); len(windows) != 2 || !strings.Contains(screen(h), "All audit entries are loaded.") {

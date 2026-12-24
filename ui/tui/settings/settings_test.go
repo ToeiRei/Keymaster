@@ -44,7 +44,7 @@ func TestSettingsShowSectionsProfilesAndFiles(t *testing.T) {
 	for _, want := range []string{
 		i18n.T("settings.section_appearance"), i18n.T("settings.section_dashboard"),
 		i18n.T("settings.section_profiles"), i18n.T("settings.section_files"),
-		"2 profiles", "default: main", "running: event (postgres)",
+		"Profiles: 2", "default: main", "running: event (postgres)",
 		"/home/u/.config/keymaster/keymaster.yaml", i18n.T("settings.log_off"),
 		i18n.T("settings.manage_profiles"),
 	} {

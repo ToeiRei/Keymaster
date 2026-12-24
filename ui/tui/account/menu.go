@@ -28,7 +28,7 @@ func accounts(rs []record) []client.Account {
 }
 
 // subject names the records in a sentence: the account, or how many.
-func subject(rs []record) string { return deploy.Subject(accounts(rs)) }
+func subject(rs []record) string { return client.NameAccounts(accounts(rs)) }
 
 // runOn deploys to or verifies the records.
 func (s *store) runOn(kind deploy.Kind) func(c *kit.Ctx, rs []record) tea.Cmd {
@@ -52,7 +52,7 @@ func (s *store) rotate(c *kit.Ctx, rs []record) tea.Cmd {
 // The client asks before the test through the run's requester.
 func (s *store) probe(c *kit.Ctx, r record) tea.Cmd {
 	var info []client.HostInfo
-	op := run.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
+	op := client.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
 		var err error
 		info, err = s.cl.ProbeAccount(ctx, ur, pc, id)
 		return err
@@ -60,9 +60,7 @@ func (s *store) probe(c *kit.Ctx, r record) tea.Cmd {
 	run.Open(c, i18n.Text("account.probe.running", r.account.String()), op, []client.Account{r.account}, func(res run.Result) tea.Cmd {
 		if res.Err == nil && !res.Cancelled && len(res.Failed) == 0 {
 			lines := []string{i18n.T("account.probe.done", r.account.String()), ""}
-			for _, i := range info {
-				lines = append(lines, i18n.T("account.form.host_info_line", i.Label, i.Value))
-			}
+			lines = append(lines, client.HostInfoLines(info)...)
 			message.Open(c, message.Info, i18n.RawText(strings.Join(lines, "\n")), nil)
 		}
 		return changed(c)
@@ -126,7 +124,7 @@ func (s *store) confirmDecommission(c *kit.Ctx, rs []record) tea.Cmd {
 }
 
 func (s *store) decommissionMany(c *kit.Ctx, rs []record) tea.Cmd {
-	op := run.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
+	op := client.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
 		return s.cl.DecommissionAccount(ctx, ur, pc, id, false)
 	})
 	run.Open(c, i18n.Text("account.decommission.running_many"), op, accounts(rs), func(res run.Result) tea.Cmd {

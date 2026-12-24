@@ -92,7 +92,7 @@ func TestFailureDetailsThenTabToOk(t *testing.T) {
 	i18n.SetLang("en")
 	closed := false
 	btn := widget.NewButtons(widget.Button{Label: i18n.RawText("go"), Press: func(c *kit.Ctx) tea.Cmd {
-		op := Each(func(context.Context, client.UserRequester, chan<- client.ProgressAccount, client.AccountId) error {
+		op := client.Each(func(context.Context, client.UserRequester, chan<- client.ProgressAccount, client.AccountId) error {
 			return errors.New("no route to host")
 		})
 		Open(c, i18n.RawText("Working"), op, []client.Account{{Id: 1, Username: "root", Host: "alpha"}}, func(Result) tea.Cmd { closed = true; return nil })

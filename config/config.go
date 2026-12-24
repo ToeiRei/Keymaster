@@ -35,6 +35,8 @@ type Config struct {
 	Language             string                   `mapstructure:"language"`
 	Theme                string                   `mapstructure:"theme" yaml:"theme,omitempty"`
 	DashboardAuditFilter string                   `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
+	// GUITheme is the graphical interface's theme; "" follows the system.
+	GUITheme string `mapstructure:"gui_theme" yaml:"gui_theme,omitempty"`
 }
 
 // ConfigLogging is the logging section of the configuration.

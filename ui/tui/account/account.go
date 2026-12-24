@@ -34,10 +34,7 @@ import (
 type record struct {
 	account client.Account
 	dirty   bool
-	// rules naming the account, unexpired and all
-	activeRules, totalRules int
-	// keys that can log in
-	activeKeys, totalKeys int
+	ruleset.Coverage
 }
 
 // store loads and saves accounts. It keeps the connectors of the last load
@@ -135,33 +132,19 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 		return nil, err
 	}
 	s.meta.Set(tagList)
-	data := client.AccessData{pks, rules}
-	// the counts ListAccountKeys gives without and with expired keys
-	now := time.Now()
-	active, total := client.ResolveAccess(data, accounts, now, false), client.ResolveAccess(data, accounts, now, true)
+	coverages := ruleset.Coverages(client.AccessData{pks, rules}, accounts, time.Now())
 	records := make([]record, len(accounts))
 	for i, a := range accounts {
-		activeRules, totalRules := ruleset.Count(rules, now, func(r client.Rule) bool { return r.MatchesAccount(a.Id, a.Tags) })
 		isDirty := slices.ContainsFunc(dirty, func(d client.Account) bool { return d.Id == a.Id })
-		records[i] = record{a, isDirty, activeRules, totalRules, len(active[a.Id]), len(total[a.Id])}
+		records[i] = record{a, isDirty, coverages[a.Id]}
 	}
 	return records, nil
 }
 
 func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (record, error) {
-	var r record
-	err := s.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-		a, err := cl.UpdateAccount(ctx, id, d.Username, d.Host, d.Port, d.Description, d.Connector.Key, d.Connector.Secret)
-		if err != nil {
-			return err
-		}
-		if err := cl.SetAccountTags(ctx, id, d.Tags); err != nil {
-			return err
-		}
-		r = record{a, false, 0, 0, 0, 0} // the list reloads after a change and takes only the id
-		return nil
-	})
-	return r, err
+	a, err := client.EditAccount(ctx, s.cl, id, client.AccountData{d.Username, d.Host, d.Port, d.Description, d.Connector.Key, d.Connector.Secret, d.Tags})
+	// the list reloads after a change and takes only the id
+	return record{a, false, ruleset.Coverage{}}, err
 }
 
 func ratio(active, total int) string { return fmt.Sprintf("%d/%d", active, total) }
@@ -189,9 +172,9 @@ func columns(meta *tags.Meta) []widget.Column[record] {
 		tags.Column(meta, func(r record) []string { return r.account.Tags }),
 		flag("account.col_active", func(r record) bool { return r.account.IsActive }),
 		flag("account.col_dirty", func(r record) bool { return r.dirty }),
-		{i18n.Text("account.col_rules"), layout.Fit().Shrink(), func(r record) string { return ratio(r.activeRules, r.totalRules) },
-			widget.CompareBy(func(r record) int { return r.activeRules }), nil},
-		{i18n.Text("account.col_public_keys"), layout.Fit().Shrink(), func(r record) string { return ratio(r.activeKeys, r.totalKeys) },
-			widget.CompareBy(func(r record) int { return r.activeKeys }), nil},
+		{i18n.Text("account.col_rules"), layout.Fit().Shrink(), func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
+			widget.CompareBy(func(r record) int { return r.ActiveRules }), nil},
+		{i18n.Text("account.col_public_keys"), layout.Fit().Shrink(), func(r record) string { return ratio(r.ActiveKeys, r.TotalKeys) },
+			widget.CompareBy(func(r record) int { return r.ActiveKeys }), nil},
 	}
 }

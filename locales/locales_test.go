@@ -17,7 +17,7 @@ import (
 var managedPrefixes = []string{
 	"errors.", "audit.action.", "keys.", "crud.",
 	"account.", "public_key.", "link.", "popup.", "deploy.op_", "settings.",
-	"client.status.", "connector.status.", "report.", "form.", "analytics.",
+	"client.status.", "connector.status.", "report.", "form.", "analytics.", "gui.",
 }
 
 func loadLocale(t *testing.T, name string) map[string]string {

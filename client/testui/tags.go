@@ -271,11 +271,15 @@ func ruleAudit(r client.Rule) client.AuditLogDetails {
 	default:
 		details = append(details, client.AuditLogDetail{Key: "allAccounts", Value: "true"})
 	}
-	expires := "never"
-	if !r.ExpiresAt.IsZero() {
-		expires = r.ExpiresAt.Format(time.RFC3339)
+	return append(details, client.AuditLogDetail{Key: "expiresAt", Value: auditTime(r.ExpiresAt)})
+}
+
+// auditTime writes a time as the bun client does: UTC, or "never".
+func auditTime(t time.Time) string {
+	if t.IsZero() {
+		return "never"
 	}
-	return append(details, client.AuditLogDetail{Key: "expiresAt", Value: expires})
+	return t.UTC().Format(time.RFC3339)
 }
 
 // ListRules implements [client.Client].

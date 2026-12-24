@@ -1,0 +1,103 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+// Package gui is Keymaster's graphical frontend, built on go-gui. It talks to
+// the client.Client only; the composition root passes settings and callbacks.
+package gui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/settings"
+)
+
+// ErrUnsupported is returned where go-gui has no backend, such as Intel Macs.
+var ErrUnsupported = errors.New("the graphical interface is not available on this platform")
+
+// ErrNoDisplay is returned when there is no display to open a window on.
+var ErrNoDisplay = errors.New("no display found (DISPLAY and WAYLAND_DISPLAY are unset)")
+
+// Prefs are the settings the GUI shows and saves.
+type Prefs = settings.Prefs
+
+// Profile is a database profile.
+type Profile = settings.Profile
+
+// ProfileStore reads and saves the profiles; the frontend validates nothing.
+type ProfileStore = settings.ProfileStore
+
+// Options is what the GUI gets from the composition root.
+type Options struct {
+	Client client.Client
+	// Test adds the developer test entries.
+	Test bool
+	// Version and Database (the type) go into issue reports.
+	Version, Database string
+	// Profile is the database profile, "" without one.
+	Profile string
+	Prefs   Prefs
+	// SavePrefs persists changed settings; nil keeps them for the session.
+	SavePrefs func(Prefs) error
+	// Migrate copies the database into another; nil hides migration.
+	Migrate func(ctx context.Context, dbType, dsn string, opts client.ExportOptions) error
+	// Profiles manages the database profiles in the settings; nil hides them.
+	Profiles *ProfileStore
+	// ConfigFile and LogFile are shown in the settings.
+	ConfigFile, LogFile string
+}
+
+// Available reports why a window cannot open, before anything is set up.
+func Available() error { return available() }
+
+// Run opens the main window and returns when it closes or ctx is done.
+func Run(ctx context.Context, o Options) error {
+	return open(ctx, gg.WindowCfg{
+		State:  newApp(o),
+		Title:  windowTitle(o),
+		Width:  1100,
+		Height: 720,
+		OnInit: func(w *gg.Window) {
+			w.SetLocale(kit.Locale())
+			kit.ApplyTheme(w, o.Prefs.Theme)
+			w.SetView(mainView)
+		},
+	})
+}
+
+// open runs a window until it closes or ctx is done.
+func open(ctx context.Context, cfg gg.WindowCfg) (err error) {
+	if err := available(); err != nil {
+		return err
+	}
+	w := gg.NewWindow(cfg)
+	stop := context.AfterFunc(ctx, func() { w.QueueCommand(func(w *gg.Window) { w.Close() }) })
+	defer stop()
+	defer func() {
+		// a backend that fails past its own error checks panics
+		if r := recover(); r != nil {
+			err = fmt.Errorf("graphical interface: %v", r)
+		}
+	}()
+	err = start(w)
+	// the window's context is done: running operations are cancelled
+	kit.Wait()
+	return err
+}
+
+// windowTitle names the app and, with one, the profile.
+func windowTitle(o Options) string {
+	if o.Profile == "" {
+		return "Keymaster"
+	}
+	return "Keymaster · " + o.Profile
+}
+
+// tr translates a message ID.
+func tr(id string) string { return i18n.T(id) }

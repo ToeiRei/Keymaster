@@ -15,6 +15,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/stats"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
@@ -27,80 +28,26 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
 )
 
-// snapshot is what the account pages group, read in one go.
-type snapshot struct {
-	accounts map[client.AccountId]client.Account
-	health   []client.AccountHealth
-	dirty    map[client.AccountId]bool
-}
-
-func load(ctx context.Context, cl client.Client) (snapshot, error) {
-	accounts, err := cl.ListAccounts(ctx)
-	if err != nil {
-		return snapshot{}, err
-	}
-	health, err := cl.ListAccountHealth(ctx)
-	if err != nil {
-		return snapshot{}, err
-	}
-	dirty, err := cl.ListAccountsDirty(ctx)
-	if err != nil {
-		return snapshot{}, err
-	}
-	s := snapshot{map[client.AccountId]client.Account{}, health, map[client.AccountId]bool{}}
-	for _, a := range accounts {
-		s.accounts[a.Id] = a
-	}
-	for _, a := range dirty {
-		s.dirty[a.Id] = true
-	}
-	return s, nil
-}
-
-// accountRow is one account of a details list; detail is what put it there.
-type accountRow struct {
-	account client.Account
-	health  client.AccountHealth
-	dirty   bool
-	detail  string
-}
-
-// match picks the accounts of a details list and tells why, "" if obvious.
-type match func(client.AccountHealth) (detail string, ok bool)
-
 // openAccounts pushes the accounts match picks, with deploy, rotate and host
 // info; withDetail adds the detail column.
-func openAccounts(c *kit.Ctx, cl client.Client, title string, m match, withDetail bool) tea.Cmd {
+func openAccounts(c *kit.Ctx, cl client.Client, title string, m stats.Match, withDetail bool) tea.Cmd {
 	router, ok := kit.Nearest[*layout.Router](c)
 	if !ok {
 		return nil
 	}
-	list := func(ctx context.Context) ([]accountRow, error) {
-		s, err := load(ctx, cl)
-		if err != nil {
-			return nil, err
-		}
-		var rows []accountRow
-		for _, h := range s.health {
-			a, known := s.accounts[h.Account]
-			if detail, ok := m(h); ok && known {
-				rows = append(rows, accountRow{a, h, s.dirty[a.Id], detail})
-			}
-		}
-		return rows, nil
-	}
+	list := func(ctx context.Context) ([]stats.AccountRow, error) { return stats.Accounts(ctx, cl, m) }
 	l := crud.New(i18n.Text("account.entity_singular"), i18n.Text("analytics.accounts_title", title),
-		func(r accountRow) client.AccountId { return r.account.Id }, list).
+		func(r stats.AccountRow) client.AccountId { return r.Account.Id }, list).
 		Columns(accountColumns(withDetail)...).
 		Search().
 		Multi().
-		Open(func(c *kit.Ctx, r accountRow) tea.Cmd { return showInfo(c, cl, r.account) }).
+		Open(func(c *kit.Ctx, r stats.AccountRow) tea.Cmd { return showInfo(c, cl, r.Account) }).
 		Menu(
-			crud.Many(i18n.Text("analytics.btn_deploy"), key.Binding{}, func(c *kit.Ctx, rs []accountRow) tea.Cmd {
+			crud.Many(i18n.Text("analytics.btn_deploy"), key.Binding{}, func(c *kit.Ctx, rs []stats.AccountRow) tea.Cmd {
 				deploy.Run(c, deploy.Deploy, cl, rowAccounts(rs), func(id client.AccountId) bool { return dirtyIn(rs, id) }, func() tea.Cmd { return crud.Reload(c) })
 				return nil
 			}),
-			crud.Many(i18n.Text("analytics.btn_rotate"), key.Binding{}, func(c *kit.Ctx, rs []accountRow) tea.Cmd {
+			crud.Many(i18n.Text("analytics.btn_rotate"), key.Binding{}, func(c *kit.Ctx, rs []stats.AccountRow) tea.Cmd {
 				deploy.Rotate(c, cl, rowAccounts(rs), func() tea.Cmd { return changed(c) })
 				return nil
 			}),
@@ -113,18 +60,18 @@ func openAccounts(c *kit.Ctx, cl client.Client, title string, m match, withDetai
 // changed reloads the list c belongs to and the dashboard.
 func changed(c *kit.Ctx) tea.Cmd { return tea.Batch(crud.Reload(c), c.Emit(dashboard.Reload{})) }
 
-func rowAccounts(rs []accountRow) []client.Account {
+func rowAccounts(rs []stats.AccountRow) []client.Account {
 	as := make([]client.Account, len(rs))
 	for i, r := range rs {
-		as[i] = r.account
+		as[i] = r.Account
 	}
 	return as
 }
 
-func dirtyIn(rs []accountRow, id client.AccountId) bool {
+func dirtyIn(rs []stats.AccountRow, id client.AccountId) bool {
 	for _, r := range rs {
-		if r.account.Id == id {
-			return r.dirty
+		if r.Account.Id == id {
+			return r.Dirty
 		}
 	}
 	return false
@@ -146,53 +93,51 @@ func showInfo(c *kit.Ctx, cl client.Client, a client.Account) tea.Cmd {
 		case len(info) == 0:
 			lines = append(lines, i18n.T("analytics.info_none"))
 		}
-		for _, i := range info {
-			lines = append(lines, i18n.T("account.form.host_info_line", i.Label, i.Value))
-		}
+		lines = append(lines, client.HostInfoLines(info)...)
 		message.Open(c, message.Info, i18n.RawText(strings.Join(lines, "\n")), nil)
 		return nil
 	})
 	return nil
 }
 
-func accountColumns(withDetail bool) []widget.Column[accountRow] {
-	cols := []widget.Column[accountRow]{
-		widget.TextColumn(i18n.Text("analytics.col_account"), layout.Fit().Shrink(), func(r accountRow) string {
-			return r.account.Address()
+func accountColumns(withDetail bool) []widget.Column[stats.AccountRow] {
+	cols := []widget.Column[stats.AccountRow]{
+		widget.TextColumn(i18n.Text("analytics.col_account"), layout.Fit().Shrink(), func(r stats.AccountRow) string {
+			return r.Account.Address()
 		}),
 	}
 	if withDetail {
-		cols = append(cols, widget.TextColumn(i18n.Text("analytics.col_detail"), layout.Fit().Shrink(), func(r accountRow) string { return r.detail }))
+		cols = append(cols, widget.TextColumn(i18n.Text("analytics.col_detail"), layout.Fit().Shrink(), func(r stats.AccountRow) string { return r.Detail }))
 	}
-	server := widget.TextColumn(i18n.Text("analytics.col_server"), layout.Fit().Shrink(), func(r accountRow) string {
-		return serverName(r.health.Server, r.health.Version)
+	server := widget.TextColumn(i18n.Text("analytics.col_server"), layout.Fit().Shrink(), func(r stats.AccountRow) string {
+		return stats.ServerName(r.Health.Server, r.Health.Version)
 	})
-	server.Cell = func(st *theme.Styles, r accountRow) string {
-		name := serverName(r.health.Server, r.health.Version)
+	server.Cell = func(st *theme.Styles, r stats.AccountRow) string {
+		name := stats.ServerName(r.Health.Server, r.Health.Version)
 		switch {
-		case r.health.Unusual:
+		case r.Health.Unusual:
 			return st.Warning.Render(name)
-		case r.health.Server == "":
+		case r.Health.Server == "":
 			return st.Muted.Render(name)
 		}
 		return name
 	}
-	contact := widget.TextColumn(i18n.Text("analytics.col_last_contact"), layout.Fit().Shrink(), func(r accountRow) string {
-		return when(r.health.LastContact)
+	contact := widget.TextColumn(i18n.Text("analytics.col_last_contact"), layout.Fit().Shrink(), func(r stats.AccountRow) string {
+		return when(r.Health.LastContact)
 	})
-	contact.Compare = widget.CompareBy(func(r accountRow) int64 { return r.health.LastContact.Unix() })
-	failures := widget.CountColumn(i18n.Text("analytics.col_failures"), func(r accountRow) int { return r.health.Failures })
-	failures.Cell = func(st *theme.Styles, r accountRow) string {
-		n := fmt.Sprint(r.health.Failures)
-		if r.health.Failures >= client.FailingAfter {
+	contact.Compare = widget.CompareBy(func(r stats.AccountRow) int64 { return r.Health.LastContact.Unix() })
+	failures := widget.CountColumn(i18n.Text("analytics.col_failures"), func(r stats.AccountRow) int { return r.Health.Failures })
+	failures.Cell = func(st *theme.Styles, r stats.AccountRow) string {
+		n := fmt.Sprint(r.Health.Failures)
+		if r.Health.Failures >= client.FailingAfter {
 			return st.Error.Render(n)
 		}
 		return n
 	}
 	return append(cols,
 		server,
-		widget.TextColumn(i18n.Text("analytics.col_key_type"), layout.Fit().Shrink(), func(r accountRow) string {
-			return orUnknown(r.health.SystemKeyType)
+		widget.TextColumn(i18n.Text("analytics.col_key_type"), layout.Fit().Shrink(), func(r stats.AccountRow) string {
+			return stats.OrUnknown(r.Health.SystemKeyType)
 		}),
 		contact,
 		failures,
@@ -205,19 +150,7 @@ func openKeys(c *kit.Ctx, cl client.Client, title string, pick func(client.Publi
 	if !ok {
 		return nil
 	}
-	list := func(ctx context.Context) ([]client.PublicKey, error) {
-		keys, err := cl.ListPublicKeys(ctx)
-		if err != nil {
-			return nil, err
-		}
-		var picked []client.PublicKey
-		for _, k := range keys {
-			if pick(k) {
-				picked = append(picked, k)
-			}
-		}
-		return picked, nil
-	}
+	list := func(ctx context.Context) ([]client.PublicKey, error) { return stats.Keys(ctx, cl, pick) }
 	expires := widget.TextColumn(i18n.Text("analytics.col_expires"), layout.Fit().Shrink(), func(k client.PublicKey) string {
 		if k.ExpiresAt.IsZero() {
 			return i18n.T("analytics.never")
@@ -242,21 +175,6 @@ func openKeys(c *kit.Ctx, cl client.Client, title string, pick func(client.Publi
 		).
 		Search())
 	return nil
-}
-
-// serverName is "OpenSSH 10.0p2", or "unknown".
-func serverName(name, version string) string {
-	if name == "" {
-		return i18n.T("analytics.unknown")
-	}
-	return strings.TrimSpace(name + " " + version)
-}
-
-func orUnknown(s string) string {
-	if s == "" {
-		return i18n.T("analytics.unknown")
-	}
-	return s
 }
 
 // when is a time for a table, "never" for the zero time.

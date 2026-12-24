@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/user"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -164,7 +165,14 @@ func (c *Client) CreatePublicKey(ctx context.Context, key string, comment string
 	publicKey := client.PublicKey{Id: c.publicKeyIdCounter, Algorithm: algorithm, Data: data, Comment: comment, Description: description, ExpiresAt: expiresAt}
 	c.publicKeys[publicKey.Id] = publicKey
 
-	_ = c.writeAuditLog("public_key.create", client.AuditLogDetails{{Key: "publicKey", Value: fmt.Sprintf("%#v", publicKey)}})
+	_ = c.writeAuditLog("public_key.create", client.AuditLogDetails{
+		{Key: "id", Value: strconv.Itoa(int(publicKey.Id))},
+		{Key: "algorithm", Value: algorithm},
+		{Key: "data", Value: data},
+		{Key: "comment", Value: comment},
+		{Key: "description", Value: description},
+		{Key: "expiresAt", Value: auditTime(expiresAt)},
+	})
 	return publicKey, nil
 }
 
@@ -250,7 +258,12 @@ func (c *Client) UpdatePublicKey(ctx context.Context, id client.PublicKeyId, com
 		publicKey.ExpiresAt = expiresAt
 		c.publicKeys[id] = publicKey
 
-		_ = c.writeAuditLog("public_key.update", client.AuditLogDetails{{Key: "publicKey", Value: fmt.Sprintf("%#v", publicKey)}})
+		_ = c.writeAuditLog("public_key.update", client.AuditLogDetails{
+			{Key: "id", Value: strconv.Itoa(int(id))},
+			{Key: "comment", Value: comment},
+			{Key: "description", Value: description},
+			{Key: "expiresAt", Value: auditTime(expiresAt)},
+		})
 		return publicKey, nil
 	}
 	return client.PublicKey{}, fmt.Errorf("public key with id %v not found", id)
@@ -434,7 +447,7 @@ accountLoop:
 		}
 
 		deployProgress.Accounts[account.Id].Status = i18n.Text("client.status.deploying")
-		progress <- deployProgress
+		progress <- deployProgress.Clone()
 
 		// simulate deplay
 		for _i := range 5 {
@@ -443,7 +456,7 @@ accountLoop:
 				continue accountLoop
 			}
 			deployProgress.Accounts[account.Id].Progress = float64(_i+1) / 10
-			progress <- deployProgress
+			progress <- deployProgress.Clone()
 		}
 
 		// potential error i guess
@@ -452,7 +465,7 @@ accountLoop:
 			deployProgress.Accounts[account.Id].Status = i18n.Text("client.status.error")
 			deployProgress.Accounts[account.Id].Progress = 1
 			deployProgress.Accounts[account.Id].Err = fmt.Errorf("some weird error on account with id %v", account.Id)
-			progress <- deployProgress
+			progress <- deployProgress.Clone()
 			continue
 		}
 
@@ -463,7 +476,7 @@ accountLoop:
 				continue accountLoop
 			}
 			deployProgress.Accounts[account.Id].Progress = float64(_i+6) / 10
-			progress <- deployProgress
+			progress <- deployProgress.Clone()
 		}
 
 		// simulate deploying data to remote
@@ -476,9 +489,9 @@ accountLoop:
 
 		deployProgress.Accounts[account.Id].Status = i18n.Text("client.status.finished")
 		deployProgress.Accounts[account.Id].Progress = 1
-		progress <- deployProgress
+		progress <- deployProgress.Clone()
 	}
-	progress <- deployProgress
+	progress <- deployProgress.Clone()
 
 	return nil
 }
@@ -530,7 +543,7 @@ accountLoop:
 		}
 
 		verifyProgress.Accounts[account.Id].Status = i18n.Text("client.status.verifying")
-		progress <- verifyProgress
+		progress <- verifyProgress.Clone()
 
 		// simulate deplay
 		for _i := range 5 {
@@ -539,7 +552,7 @@ accountLoop:
 				continue accountLoop
 			}
 			verifyProgress.Accounts[account.Id].Progress = float64(_i+1) / 10
-			progress <- verifyProgress
+			progress <- verifyProgress.Clone()
 		}
 
 		ok := true
@@ -547,7 +560,7 @@ accountLoop:
 			verifyProgress.Accounts[account.Id].Status = i18n.Text("client.status.error")
 			verifyProgress.Accounts[account.Id].Progress = 1
 			verifyProgress.Accounts[account.Id].Err = fmt.Errorf("some weird error on account with id %v", account.Id)
-			progress <- verifyProgress
+			progress <- verifyProgress.Clone()
 			continue
 		}
 
@@ -558,7 +571,7 @@ accountLoop:
 				continue accountLoop
 			}
 			verifyProgress.Accounts[account.Id].Progress = float64(_i+6) / 10
-			progress <- verifyProgress
+			progress <- verifyProgress.Clone()
 		}
 
 		// simulate getting remoteState from remote
@@ -577,9 +590,9 @@ accountLoop:
 		_ = c.writeAuditLog("account.verify", client.AuditLogDetails{{Key: "account", Value: fmt.Sprintf("%#v", account)}})
 
 		verifyProgress.Accounts[account.Id].Progress = 1
-		progress <- verifyProgress
+		progress <- verifyProgress.Clone()
 	}
-	progress <- verifyProgress
+	progress <- verifyProgress.Clone()
 
 	return nil
 }
