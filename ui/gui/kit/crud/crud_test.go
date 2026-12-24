@@ -167,3 +167,17 @@ func TestGroupingsInTheToolbar(t *testing.T) {
 		t.Fatal("still grouped")
 	}
 }
+
+func TestChipLinesAndTheirToggle(t *testing.T) {
+	s := &store{names: []string{"alpha", "beta"}}
+	l := names(s).Chips("Chips", func(n string) []table.Chip { return []table.Chip{{Text: "tag-" + n, Color: "blue"}} })
+	w := loaded(t, l)
+	if s := kittest.Texts(w); !strings.Contains(s, "tag-alpha") || !strings.Contains(s, "tag-beta") {
+		t.Fatalf("no chip lines:\n%s", s)
+	}
+	kittest.Click(t, w, ChipsID("names"))
+	w.TestRender(nil)
+	if strings.Contains(kittest.Texts(w), "tag-alpha") {
+		t.Fatal("toggle did not hide the chip lines")
+	}
+}

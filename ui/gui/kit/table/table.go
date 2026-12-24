@@ -100,6 +100,85 @@ type Table[R any] struct {
 	// hidden are the columns the user hid with the column chooser
 	hidden  map[string]bool
 	chooser bool
+	// chips, if set, are shown on a line under each record's row, unless
+	// chipsOff; collapsed are the records whose line the user closed
+	chips     func(R) []Chip
+	chipsOf   map[string][]Chip
+	chipsOff  bool
+	collapsed map[string]bool
+}
+
+// Chip is a marker under a row: Text on Color, see [kit.Hue].
+type Chip struct {
+	Text, Color string
+}
+
+// Chips shows the chips fn gives on a line under each record's row, e.g.
+// its tags; the arrow in the row closes and opens the line.
+func (t *Table[R]) Chips(fn func(R) []Chip) *Table[R] {
+	t.chips, t.collapsed, t.stale = fn, map[string]bool{}, true
+	return t
+}
+
+// ShowChips shows or hides all chip lines.
+func (t *Table[R]) ShowChips(on bool) { t.chipsOff = !on }
+
+// ChipsShown tells whether the chip lines are shown.
+func (t *Table[R]) ChipsShown() bool { return t.chips != nil && !t.chipsOff }
+
+// toggleWidth is the room the grid's arrow takes in the first column.
+const toggleWidth = 16
+
+// chipSlack is how much wider than the columns the grid draws a chip line:
+// its indent and cell padding.
+const chipSlack = 56
+
+// chipLine is the line of chips under a row.
+func (t *Table[R]) chipLine(row datagrid.GridRow, _ *gg.Window) gg.View {
+	chips := t.chipsOf[row.ID]
+	views := make([]gg.View, len(chips))
+	for i, c := range chips {
+		views[i] = kit.Chip(c.Text, c.Color)
+	}
+	return gg.Row(gg.ContainerCfg{Padding: gg.NoPadding, Spacing: gg.SpacingSmall, VAlign: gg.VAlignMiddle, Content: views})
+}
+
+// detailView draws the chip lines, nil while they are not shown.
+func (t *Table[R]) detailView() func(datagrid.GridRow, *gg.Window) gg.View {
+	if !t.ChipsShown() {
+		return nil
+	}
+	return t.chipLine
+}
+
+// expanded are the rows with an open chip line.
+func (t *Table[R]) expanded() map[string]bool {
+	ids := make(map[string]bool, len(t.chipsOf))
+	for id := range t.chipsOf {
+		if !t.collapsed[t.keyOf[id]] {
+			ids[id] = true
+		}
+	}
+	return ids
+}
+
+// toggleChips takes the lines the user opened and closed with the arrows.
+func (t *Table[R]) toggleChips(next map[string]bool, _ gg.EventCtx) {
+	for id := range t.chipsOf {
+		if k := t.keyOf[id]; next[id] {
+			delete(t.collapsed, k)
+		} else {
+			t.collapsed[k] = true
+		}
+	}
+}
+
+// onToggleChips is the arrows' handler, nil while the lines are not shown.
+func (t *Table[R]) onToggleChips() func(map[string]bool, gg.EventCtx) {
+	if !t.ChipsShown() {
+		return nil
+	}
+	return t.toggleChips
 }
 
 // New is a table with the grid ID id; key identifies a record and must be
@@ -247,6 +326,15 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 		}
 		cols = append(cols, col)
 	}
+	if t.ChipsShown() {
+		// the arrows sit in the first visible column
+		for i := range cols {
+			if !t.hidden[cols[i].ID] {
+				cols[i].Width = gg.SomeF(cols[i].Width.Get(defaultWidth) + toggleWidth)
+				break
+			}
+		}
+	}
 	t.fit(cols, len(groupBy))
 	off := false
 	sel := t.selection()
@@ -263,6 +351,9 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 		AllowDelete:            &off,
 		ShowColumnChooser:      t.chooser,
 		CellFormat:             t.cellFormat,
+		DetailRowView:          t.detailView(),
+		DetailExpandedRowIDs:   t.expanded(),
+		OnDetailExpandedChange: t.onToggleChips(),
 		HiddenColumnIDs:        t.hidden,
 		OnHiddenColumnsChange:  func(h map[string]bool, _ gg.EventCtx) { t.hidden = h },
 		ShowQuickFilter:        t.filter != "",
@@ -354,6 +445,9 @@ func (t *Table[R]) fit(cols []datagrid.GridColumnCfg, skip int) {
 	}
 	floor := func(natural float32) float32 { return min(minWidth, natural) }
 	avail := t.width - slack
+	if t.ChipsShown() {
+		avail -= chipSlack
+	}
 	fillNat := cols[fill].Width.Get(defaultWidth)
 	others := total - fillNat
 	fillW := max(floor(fillNat), avail-others)
@@ -441,11 +535,17 @@ func (t *Table[R]) refresh() {
 	t.visible, t.rows = nil, make([]datagrid.GridRow, len(shown))
 	t.keyOf = make(map[string]string, len(shown))
 	t.looks = make(map[string]map[string]Look)
+	t.chipsOf = make(map[string][]Chip)
 	seen := make(map[string]bool, len(shown))
 	for i, e := range shown {
 		t.rows[i], t.keyOf[e.row.ID] = e.row, e.key
 		if len(e.looks) > 0 {
 			t.looks[e.row.ID] = e.looks
+		}
+		if t.chips != nil {
+			if cs := t.chips(e.r); len(cs) > 0 {
+				t.chipsOf[e.row.ID] = cs
+			}
 		}
 		if !seen[e.key] {
 			seen[e.key] = true

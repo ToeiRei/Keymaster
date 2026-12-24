@@ -228,3 +228,37 @@ func TestLooksFormatTheirCells(t *testing.T) {
 		t.Fatalf("plain cell %+v", f)
 	}
 }
+
+func TestChipLinesOpenCloseAndHide(t *testing.T) {
+	tb := hosts()
+	if tb.detailView() != nil || tb.onToggleChips() != nil {
+		t.Fatal("chip lines without chips")
+	}
+	tb.Chips(func(h host) []Chip {
+		if h.port == 22 {
+			return []Chip{{"ssh", "green"}}
+		}
+		return nil
+	})
+	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}})
+	tb.Visible()
+	alpha := tb.rows[slices.IndexFunc(tb.rows, func(r datagrid.GridRow) bool { return tb.keyOf[r.ID] == "alpha" })].ID
+	if got := tb.expanded(); len(got) != 1 || !got[alpha] {
+		t.Fatalf("open lines %v, want only alpha", got)
+	}
+	// the arrow closes alpha's line, and it stays closed after a reload
+	tb.toggleChips(map[string]bool{}, gg.EventCtx{})
+	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}})
+	tb.Visible()
+	if got := tb.expanded(); len(got) != 0 {
+		t.Fatalf("closed line open again: %v", got)
+	}
+	tb.toggleChips(map[string]bool{alpha: true}, gg.EventCtx{})
+	if !tb.expanded()[alpha] {
+		t.Fatal("line did not open again")
+	}
+	tb.ShowChips(false)
+	if tb.ChipsShown() || tb.detailView() != nil || tb.onToggleChips() != nil {
+		t.Fatal("hidden chip lines still drawn")
+	}
+}

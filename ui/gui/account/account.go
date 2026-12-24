@@ -101,6 +101,7 @@ func New(cl client.Client) *Page {
 		Action(one(TransferID, "account.btn_transfer", p.confirmTransfer)).
 		Action(one(AccessID, "account.btn_access", p.showAccess)).
 		Action(one(ProbeID, "account.btn_probe", p.probe))
+	p.list.Chips(i18n.T("gui.tag_chips"), func(r record) []table.Chip { return p.tags.Chips(r.account.Tags) })
 	return p
 }
 

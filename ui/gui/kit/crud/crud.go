@@ -83,6 +83,8 @@ type List[R any] struct {
 	groupings []table.Grouping[R]
 	// group is the index of the shown grouping, -1 for none
 	group int
+	// chips labels the toggle of the table's chip lines, "" for none
+	chips string
 
 	all     []R
 	loaded  bool
@@ -131,6 +133,17 @@ func (l *List[R]) Groupings(gs ...table.Grouping[R]) *List[R] {
 	l.groupings = append(l.groupings, gs...)
 	return l
 }
+
+// Chips shows the chips fn gives on a line under each record, with a
+// toolbar toggle called label that hides them all.
+func (l *List[R]) Chips(label string, fn func(R) []table.Chip) *List[R] {
+	l.chips = label
+	l.table.Chips(fn)
+	return l
+}
+
+// ChipsID is the ID of the chip toggle of the list with the ID id.
+func ChipsID(id string) string { return id + "_chips" }
 
 // GroupID is the ID of the grouping select of the list with the ID id.
 func GroupID(id string) string { return id + "_group" }
@@ -251,6 +264,14 @@ func (l *List[R]) toolbar() gg.View {
 			Label:    f.label,
 			Selected: f.on,
 			OnClick:  func(ctx gg.EventCtx) { f.on = !f.on; l.apply(); ctx.Consume() },
+		}))
+	}
+	if l.chips != "" {
+		buttons = append(buttons, gg.Toggle(gg.ToggleCfg{
+			ID:       ChipsID(l.id),
+			Label:    l.chips,
+			Selected: l.table.ChipsShown(),
+			OnClick:  func(ctx gg.EventCtx) { l.table.ShowChips(!l.table.ChipsShown()); ctx.Consume() },
 		}))
 	}
 	if len(l.groupings) > 0 {

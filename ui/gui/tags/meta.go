@@ -56,3 +56,12 @@ func (m *Meta) Look(tag string) table.Look {
 	}
 	return table.Look{Color: m.Color(tag)}
 }
+
+// Chips are the tags as chips in their colors.
+func (m *Meta) Chips(tags []string) []table.Chip {
+	chips := make([]table.Chip, len(tags))
+	for i, t := range tags {
+		chips[i] = table.Chip{Text: t, Color: m.Color(t)}
+	}
+	return chips
+}

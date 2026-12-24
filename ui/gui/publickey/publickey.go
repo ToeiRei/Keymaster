@@ -80,6 +80,7 @@ func New(cl client.Client) *Page {
 				}
 				return client.ChangeKeyTags(ctx, p.cl, ids, add, remove)
 			}))
+	p.list.Chips(i18n.T("gui.tag_chips"), func(r record) []table.Chip { return p.tags.Chips(r.key.Tags) })
 	return p
 }
 

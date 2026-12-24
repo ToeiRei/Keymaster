@@ -80,7 +80,12 @@ func New() *Page {
 				}
 				return table.Look{}
 			}},
-	).Multi().QuickFilter("search...").MaxHeight(260)
+	).Multi().QuickFilter("search...").MaxHeight(260).Chips(func(r row) []table.Chip {
+		if r.size%3 != 0 {
+			return nil
+		}
+		return []table.Chip{{Text: "third", Color: "cyan"}, {Text: "chip", Color: "#7c3aed"}}
+	})
 	p.table.SetItems(rows)
 	return p
 }
