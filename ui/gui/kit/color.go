@@ -82,6 +82,23 @@ func Chip(text, color string) gg.View {
 	})
 }
 
+// Ring is text in a thin outline in the color called color, see [Hue]: a
+// quieter chip, as [ChipToggle] shows when off.
+func Ring(text, color string) gg.View {
+	t := gg.CurrentTheme()
+	hue, ok := Hue(color)
+	if !ok {
+		hue = t.ColorBorder
+	}
+	return gg.Row(gg.ContainerCfg{
+		ColorBorder: hue,
+		SizeBorder:  gg.BorderPx(1),
+		Radius:      gg.RadiusSmall,
+		Padding:     gg.PaddingTwoFive,
+		Content:     []gg.View{gg.Text(gg.TextCfg{Text: text, TextStyle: t.TextStyleDef, Mode: gg.TextModeSingleLine})},
+	})
+}
+
 // ChipToggle is a chip that turns on and off with a click or Space: filled
 // in its color while on, outlined in it while off.
 func ChipToggle(id, text, color string, on bool, toggle func(*gg.Window)) gg.View {

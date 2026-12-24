@@ -43,15 +43,15 @@ type Column[R any] struct {
 	Look func(R) Look
 }
 
-// Look is how a cell stands out: as a chip in Color, see [kit.Hue], or in
-// the text color of Tone.
+// Look is how a cell stands out: its text in Color, see [kit.Hue], or in
+// the theme's color of Tone.
 type Look struct {
 	Color string
 	Tone  kit.Tone
 }
 
 // GroupKey is a group on one level: Text names it; Last sorts it after the
-// others, e.g. "untagged"; Color shows its cells as chips.
+// others, e.g. "untagged"; Color colors the text of its cells.
 type GroupKey struct {
 	Text  string
 	Last  bool
@@ -138,7 +138,7 @@ func (t *Table[R]) chipLine(row datagrid.GridRow, _ *gg.Window) gg.View {
 	chips := t.chipsOf[row.ID]
 	views := make([]gg.View, len(chips))
 	for i, c := range chips {
-		views[i] = kit.Chip(c.Text, c.Color)
+		views[i] = kit.Ring(c.Text, c.Color)
 	}
 	return gg.Row(gg.ContainerCfg{Padding: gg.NoPadding, Spacing: gg.SpacingSmall, VAlign: gg.VAlignMiddle, Content: views})
 }
@@ -403,8 +403,8 @@ func (t *Table[R]) cellFormat(row datagrid.GridRow, _ int, col datagrid.GridColu
 	if !ok {
 		return datagrid.GridCellFormat{}
 	}
-	if bg, ok := kit.Hue(l.Color); ok {
-		return datagrid.GridCellFormat{HasBGColor: true, BGColor: bg, HasTextColor: true, TextColor: kit.OnColor(bg)}
+	if c, ok := kit.Hue(l.Color); ok {
+		return datagrid.GridCellFormat{HasTextColor: true, TextColor: c}
 	}
 	if c, ok := l.Tone.Color(); ok {
 		return datagrid.GridCellFormat{HasTextColor: true, TextColor: c}

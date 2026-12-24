@@ -218,8 +218,8 @@ func TestLooksFormatTheirCells(t *testing.T) {
 	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}})
 	tb.Visible()
 	red, _ := kit.Hue("red")
-	if f := tb.cellFormat(tb.rows[0], 0, datagrid.GridColumnCfg{ID: "name"}, "", nil); !f.HasBGColor || f.BGColor != red || !f.HasTextColor {
-		t.Fatalf("chip cell %+v", f)
+	if f := tb.cellFormat(tb.rows[0], 0, datagrid.GridColumnCfg{ID: "name"}, "", nil); f.HasBGColor || f.TextColor != red || !f.HasTextColor {
+		t.Fatalf("colored cell %+v", f)
 	}
 	if f := tb.cellFormat(tb.rows[1], 0, datagrid.GridColumnCfg{ID: "name"}, "", nil); f.HasBGColor || !f.HasTextColor {
 		t.Fatalf("tone cell %+v", f)

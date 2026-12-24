@@ -131,3 +131,11 @@ func TestPathBreaksAfterSeparators(t *testing.T) {
 		t.Fatalf("path parts:\n%q", s)
 	}
 }
+
+func TestRingShowsItsText(t *testing.T) {
+	w := kittest.Window(t, nil, func(*gg.Window) gg.View { return kit.Ring("os:debian", "orange") })
+	w.TestRender(nil)
+	if !strings.Contains(kittest.Texts(w), "os:debian") {
+		t.Fatalf("ring text missing:\n%s", kittest.Texts(w))
+	}
+}

@@ -90,13 +90,13 @@ func New() *Page {
 	return p
 }
 
-// chips shows a chip in every hue.
+// chips shows a chip and a ring in every hue.
 func chips() gg.View {
-	views := make([]gg.View, len(kit.Hues))
+	filled, rings := make([]gg.View, len(kit.Hues)), make([]gg.View, len(kit.Hues))
 	for i, h := range kit.Hues {
-		views[i] = kit.Chip(h, h)
+		filled[i], rings[i] = kit.Chip(h, h), kit.Ring(h, h)
 	}
-	return wrap(views...)
+	return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: []gg.View{wrap(filled...), wrap(rings...)}})
 }
 
 // wrap lines buttons up, wrapping at the width they get.
