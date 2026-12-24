@@ -113,8 +113,12 @@ type Chip struct {
 	Text, Color string
 }
 
+// chipsCell is a cell without a column, for the quick filter to find chips.
+const chipsCell = "kit_chips"
+
 // Chips shows the chips fn gives on a line under each record's row, e.g.
-// its tags; the arrow in the row closes and opens the line.
+// its tags; the arrow in the row closes and opens the line. The quick
+// filter finds them too.
 func (t *Table[R]) Chips(fn func(R) []Chip) *Table[R] {
 	t.chips, t.collapsed, t.stale = fn, map[string]bool{}, true
 	return t
@@ -128,10 +132,6 @@ func (t *Table[R]) ChipsShown() bool { return t.chips != nil && !t.chipsOff }
 
 // toggleWidth is the room the grid's arrow takes in the first column.
 const toggleWidth = 16
-
-// chipSlack is how much wider than the columns the grid draws a chip line:
-// its indent and cell padding.
-const chipSlack = 56
 
 // chipLine is the line of chips under a row.
 func (t *Table[R]) chipLine(row datagrid.GridRow, _ *gg.Window) gg.View {
@@ -327,10 +327,12 @@ func (t *Table[R]) View(w *gg.Window) gg.View {
 		cols = append(cols, col)
 	}
 	if t.ChipsShown() {
-		// the arrows sit in the first visible column
+		// the arrows sit in the first visible column; pinned, it keeps the
+		// chip lines from reaching past the columns
 		for i := range cols {
 			if !t.hidden[cols[i].ID] {
 				cols[i].Width = gg.SomeF(cols[i].Width.Get(defaultWidth) + toggleWidth)
+				cols[i].Pin = datagrid.GridColumnPinLeft
 				break
 			}
 		}
@@ -445,9 +447,6 @@ func (t *Table[R]) fit(cols []datagrid.GridColumnCfg, skip int) {
 	}
 	floor := func(natural float32) float32 { return min(minWidth, natural) }
 	avail := t.width - slack
-	if t.ChipsShown() {
-		avail -= chipSlack
-	}
 	fillNat := cols[fill].Width.Get(defaultWidth)
 	others := total - fillNat
 	fillW := max(floor(fillNat), avail-others)
@@ -482,10 +481,15 @@ func (t *Table[R]) refresh() {
 		path  []GroupKey
 		row   datagrid.GridRow
 		looks map[string]Look
+		chips []Chip
 	}
 	var shown []entry
 	for _, r := range t.all {
 		key := t.key(r)
+		var chips []Chip
+		if t.chips != nil {
+			chips = t.chips(r)
+		}
 		paths := [][]GroupKey{nil}
 		if t.grouping != nil {
 			paths = t.grouping.Paths(r)
@@ -508,8 +512,15 @@ func (t *Table[R]) refresh() {
 					}
 				}
 			}
+			if len(chips) > 0 {
+				texts := make([]string, len(chips))
+				for i, c := range chips {
+					texts[i] = c.Text
+				}
+				row.Cells[chipsCell] = strings.Join(texts, "\n")
+			}
 			if matches(row, t.query) {
-				shown = append(shown, entry{r, key, path, row, looks})
+				shown = append(shown, entry{r, key, path, row, looks, chips})
 			}
 		}
 	}
@@ -542,10 +553,8 @@ func (t *Table[R]) refresh() {
 		if len(e.looks) > 0 {
 			t.looks[e.row.ID] = e.looks
 		}
-		if t.chips != nil {
-			if cs := t.chips(e.r); len(cs) > 0 {
-				t.chipsOf[e.row.ID] = cs
-			}
+		if len(e.chips) > 0 {
+			t.chipsOf[e.row.ID] = e.chips
 		}
 		if !seen[e.key] {
 			seen[e.key] = true
@@ -579,7 +588,7 @@ func (t *Table[R]) column(id string) *Column[R] {
 	return nil
 }
 
-// matches reports whether row passes the quick filter (any cell) and every
+// matches reports whether row passes the quick filter (any cell or chip) and every
 // column filter, ignoring case.
 func matches(row datagrid.GridRow, q datagrid.GridQueryState) bool {
 	if q.QuickFilter != "" {

@@ -262,3 +262,17 @@ func TestChipLinesOpenCloseAndHide(t *testing.T) {
 		t.Fatal("hidden chip lines still drawn")
 	}
 }
+
+func TestQuickFilterFindsChips(t *testing.T) {
+	tb := hosts().Chips(func(h host) []Chip {
+		if h.port == 22 {
+			return []Chip{{"os:debian", "green"}, {"lab", "red"}}
+		}
+		return nil
+	})
+	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}})
+	tb.query, tb.stale = datagrid.GridQueryState{QuickFilter: "DEBIAN"}, true
+	if got := names(tb.Visible()); !slices.Equal(got, []string{"alpha"}) {
+		t.Fatalf("filtered by chip: %v", got)
+	}
+}

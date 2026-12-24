@@ -145,7 +145,6 @@ func columns() []table.Column[record] {
 			return cmp.Or(form.FormatTime(r.key.ExpiresAt), i18n.T("crud.never"))
 		}, Compare: compareExpiry, Look: func(r record) table.Look { return table.Look{Tone: expiryTone(r.key)} }},
 		{ID: "algorithm", Title: i18n.T("public_key.col_algorithm"), Text: func(r record) string { return r.key.Algorithm }},
-		{ID: "tags", Title: i18n.T("tags.col"), Width: 140, Text: func(r record) string { return strings.Join(r.key.Tags, ", ") }},
 		{ID: "rules", Title: i18n.T("public_key.col_rules"), Width: 70, Text: func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveRules, b.ActiveRules) }},
 		{ID: "accounts", Title: i18n.T("public_key.col_accounts"), Width: 90, Text: func(r record) string { return ratio(r.ActiveAccounts, r.TotalAccounts) },

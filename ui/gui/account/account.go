@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -187,7 +186,6 @@ func columns() []table.Column[record] {
 		{ID: "description", Title: i18n.T("account.col_description"), Fill: true, Text: func(r record) string { return r.account.Description }},
 		{ID: "connector", Title: i18n.T("account.col_connector"), Width: 110, Text: func(r record) string { return r.account.Connector }},
 		{ID: "server", Title: i18n.T("account.col_server"), Width: 100, Text: func(r record) string { return r.account.UnusualServer }},
-		{ID: "tags", Title: i18n.T("tags.col"), Width: 160, Text: func(r record) string { return strings.Join(r.account.Tags, ", ") }},
 		flag("active", "account.col_active", func(r record) bool { return r.account.IsActive }),
 		dirty,
 		{ID: "rules", Title: i18n.T("account.col_rules"), Width: 80, Text: func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
