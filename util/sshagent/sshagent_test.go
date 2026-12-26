@@ -9,6 +9,7 @@ import (
 	"crypto/rsa"
 	"testing"
 
+	"github.com/toeirei/keymaster/v2/util/sshsig"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 )
@@ -45,5 +46,23 @@ func TestBorrowedKeysSign(t *testing.T) {
 		if err := signers[i].PublicKey().Verify(data, signature); err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+func TestALentAgentSignsNoLoginOnTheServer(t *testing.T) {
+	keyring := agent.NewKeyring()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := keyring.Add(agent.AddedKey{PrivateKey: &key}); err != nil {
+		t.Fatal(err)
+	}
+	signers, err := Signers(Lend(keyring))
+	if err != nil || len(signers) != 1 {
+		t.Fatalf("%d signers, %v", len(signers), err)
+	}
+	if _, err := sshsig.Sign(signers[0], "login@keymaster", []byte("challenge")); err == nil {
+		t.Error("a host that borrows the agent can log in as the device")
 	}
 }
