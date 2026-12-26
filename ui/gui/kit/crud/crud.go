@@ -259,7 +259,7 @@ func (l *List[R]) toolbar() gg.View {
 		}, kit.Disabled(!ok)))
 	}
 	for i, f := range l.filters {
-		buttons = append(buttons, gg.Toggle(gg.ToggleCfg{
+		buttons = append(buttons, gg.Checkbox(gg.CheckboxCfg{
 			ID:       l.id + "_filter_" + string(rune('a'+i)),
 			Label:    f.label,
 			Selected: f.on,
@@ -267,7 +267,7 @@ func (l *List[R]) toolbar() gg.View {
 		}))
 	}
 	if l.chips != "" {
-		buttons = append(buttons, gg.Toggle(gg.ToggleCfg{
+		buttons = append(buttons, gg.Checkbox(gg.CheckboxCfg{
 			ID:       ChipsID(l.id),
 			Label:    l.chips,
 			Selected: l.table.ChipsShown(),

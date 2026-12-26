@@ -142,9 +142,9 @@ func mainView(w *gg.Window) gg.View {
 func navView(w *gg.Window) gg.View {
 	a := gg.State[app](w)
 	nav := a.nav()
-	options := make([]gg.ListBoxOption, len(nav))
+	options := make([]gg.ListboxOption, len(nav))
 	for i, p := range nav {
-		options[i] = gg.NewListBoxOption(p.id, p.name(), p.id)
+		options[i] = gg.NewListboxOption(p.id, p.name(), p.id)
 	}
 	return gg.Column(gg.ContainerCfg{
 		Width:   navWidth,
@@ -153,7 +153,7 @@ func navView(w *gg.Window) gg.View {
 		Padding: gg.PaddingSmall,
 		Content: []gg.View{
 			gg.Text(gg.TextCfg{Text: "Keymaster", TextStyle: gg.CurrentTheme().TextStyleTitle}),
-			gg.ListBox(gg.ListBoxCfg{
+			gg.Listbox(gg.ListboxCfg{
 				ID:          navID,
 				Sizing:      gg.FillFill,
 				SelectedIDs: []string{a.page},
