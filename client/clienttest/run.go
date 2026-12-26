@@ -23,15 +23,24 @@ import (
 // Referer is what scenario clients stamp on the audit log.
 const Referer = "clienttest"
 
-// Factory opens the client under test on a database.
-type Factory func(dbType, dsn, referer string) (client.Client, error)
+// Factory opens the client under test on a database. ctx carries the stub
+// world, for a client whose calls lose their context on the way.
+type Factory func(ctx context.Context, dbType, dsn, referer string) (client.Client, error)
 
-var factory Factory
+// Way is a way to the client under test, such as over HTTP.
+type Way struct {
+	Name string
+	Open Factory
+}
+
+var ways []Way
 
 // Main runs the tests of a package whose scenarios open clients with f, and
-// stops the database containers afterwards. Call it from TestMain.
-func Main(m *testing.M, f Factory) {
-	factory = f
+// stops the database containers afterwards. Call it from TestMain. Scenarios
+// run through the other ways too, on SQLite only: which database is behind
+// makes no difference to them.
+func Main(m *testing.M, f Factory, others ...Way) {
+	ways = append([]Way{{"", f}}, others...)
 	code := m.Run()
 	if err := stopServers(); err != nil {
 		fmt.Fprintln(os.Stderr, "clienttest:", err)
@@ -57,7 +66,7 @@ func Engines() []Engine {
 func Run(t *testing.T, scenario func(t *testing.T, km *Keymaster)) {
 	t.Helper()
 	t.Parallel()
-	if factory == nil {
+	if ways == nil {
 		t.Fatal("clienttest: call clienttest.Main from TestMain")
 	}
 	engines, err := selectedEngines()
@@ -65,11 +74,22 @@ func Run(t *testing.T, scenario func(t *testing.T, km *Keymaster)) {
 		t.Fatal(err)
 	}
 	for _, engine := range engines {
-		t.Run(string(engine), func(t *testing.T) {
-			t.Parallel()
-			takeSlot(t, engine)
-			scenario(t, open(t, engine, newScene(t)))
-		})
+		for _, way := range ways {
+			name := string(engine)
+			if way.Name != "" {
+				if engine != SQLite {
+					continue
+				}
+				name += "-" + way.Name
+			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				takeSlot(t, engine)
+				km := open(t, engine, way.Open, newScene(t))
+				km.way = way.Name
+				scenario(t, km)
+			})
+		}
 	}
 }
 
@@ -97,28 +117,30 @@ func (sc *scene) accountAt(target string) (AccountSpec, bool) {
 }
 
 func newScene(t testing.TB) *scene {
-	world := stub.NewWorld(fmt.Sprintf("clienttest-world-%d", worldCount.Add(1)))
+	world := stub.NewWorld(fmt.Sprint(stub.WorldPrefix, worldCount.Add(1)))
 	t.Cleanup(world.Close)
 	return &scene{world: world, accounts: map[string]AccountSpec{}}
 }
 
 // open connects a Keymaster to a fresh database of engine.
-func open(t testing.TB, engine Engine, sc *scene) *Keymaster {
+func open(t testing.TB, engine Engine, factory Factory, sc *scene) *Keymaster {
 	t.Helper()
 	dsn := newDatabase(t, engine)
-	c, err := factory(string(engine), dsn, Referer)
+	ctx := stub.WithWorld(context.Background(), sc.world)
+	c, err := factory(ctx, string(engine), dsn, Referer)
 	if err != nil {
 		t.Fatalf("open %s client: %v", engine, err)
 	}
 	km := &Keymaster{
-		t:      t,
-		ctx:    stub.WithWorld(context.Background(), sc.world),
-		c:      c,
-		engine: engine,
-		dsn:    dsn,
-		scene:  sc,
-		reg:    newRegistry(),
-		checks: &checks{},
+		t:       t,
+		ctx:     ctx,
+		c:       c,
+		engine:  engine,
+		factory: factory,
+		dsn:     dsn,
+		scene:   sc,
+		reg:     newRegistry(),
+		checks:  &checks{},
 		// a Keymaster opened later sees no calls made before it
 		mark: Mark{calls: len(sc.world.Calls())},
 	}

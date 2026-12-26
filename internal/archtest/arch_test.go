@@ -25,7 +25,7 @@ type rule struct {
 var rules = []rule{
 	{
 		"api, client and connectors have no presentation or persistence deps",
-		[]string{mod + "api", mod + "client/...", mod + "connector/...", mod + "i18n", mod + "locales", mod + "util/..."},
+		[]string{mod + "api/...", mod + "client/...", mod + "connector/...", mod + "i18n", mod + "locales", mod + "util/..."},
 		[]string{mod + "client/clienttest"}, // brings its own databases
 		append([]string{mod + "ui/", mod + "config", mod + "core", "charm.land/", "github.com/charmbracelet/", "github.com/spf13/", "github.com/uptrace/bun"}, drivers...),
 	},
@@ -43,15 +43,33 @@ var rules = []rule{
 	},
 	{
 		"api knows neither side of it",
+		[]string{mod + "api/..."},
+		nil,
+		[]string{mod + "client", mod + "core", mod + "server"},
+	},
+	{
+		"the contract does not depend on its wire format",
 		[]string{mod + "api"},
 		nil,
-		[]string{mod + "client", mod + "core"},
+		[]string{mod + "api/rpc", "connectrpc.com/", "google.golang.org/protobuf"},
+	},
+	{
+		"server knows only the contract",
+		[]string{mod + "server/..."},
+		nil,
+		append([]string{mod + "client", mod + "core", mod + "config", mod + "ui/", "github.com/uptrace/bun"}, drivers...),
+	},
+	{
+		"a client of a server needs no connector",
+		[]string{mod + "client/remote"},
+		nil,
+		[]string{mod + "connector/", mod + "server"},
 	},
 	{
 		"core knows neither clients nor frontends",
 		[]string{mod + "core/..."},
 		nil,
-		[]string{mod + "client", mod + "ui/", "charm.land/", "github.com/charmbracelet/"},
+		[]string{mod + "client", mod + "server", mod + "ui/", "charm.land/", "github.com/charmbracelet/"},
 	},
 	{
 		"errcat depends on the standard library only",
@@ -63,13 +81,13 @@ var rules = []rule{
 		"tui talks to the client interface only",
 		[]string{mod + "ui/tui/..."},
 		[]string{mod + "ui/tui/maintest"},
-		append([]string{mod + "ui/cli", mod + "core", "github.com/uptrace/bun", "github.com/spf13/", "github.com/go-gui-org/"}, drivers...),
+		append([]string{mod + "ui/cli", mod + "core", mod + "server", "github.com/uptrace/bun", "github.com/spf13/", "github.com/go-gui-org/"}, drivers...),
 	},
 	{
 		"gui talks to the client interface only",
 		[]string{mod + "ui/gui/..."},
 		nil,
-		append([]string{mod + "ui/cli", mod + "ui/tui", mod + "core", "github.com/uptrace/bun", "github.com/spf13/", "charm.land/"}, drivers...),
+		append([]string{mod + "ui/cli", mod + "ui/tui", mod + "core", mod + "server", "github.com/uptrace/bun", "github.com/spf13/", "charm.land/"}, drivers...),
 	},
 }
 
@@ -96,6 +114,11 @@ var owned = []ownership{
 		// wires logging up, every other layer logs through log/slog.
 		[]string{"github.com/charmbracelet/log", mod + "internal/logging"},
 		[]string{mod + "internal/logging", mod + "ui/cli"},
+	},
+	{
+		[]string{"connectrpc.com/", "google.golang.org/protobuf", mod + "api/rpc"},
+		// core's tests run the scenarios through client and server
+		[]string{mod + "api/rpc", mod + "server", mod + "client/remote", mod + "core"},
 	},
 	{
 		[]string{"github.com/spf13/pflag", "github.com/spf13/viper"},

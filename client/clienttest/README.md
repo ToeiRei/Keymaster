@@ -57,7 +57,9 @@ KEYMASTER_TEST_DATABASES=postgres go test ./core/ -run TestBulkDeploy
   `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal`.
 
 A package with scenarios calls `clienttest.Main` from its `TestMain`, with a
-factory that opens the client under test (see `core/main_test.go`).
+factory that opens the client under test (see `core/main_test.go`). Further
+ways to it, there through client and server over HTTP/1.1 and HTTP/2, run every
+scenario again on SQLite.
 `clienttest` does not import any client implementation.
 
 ## Anatomy of a scenario

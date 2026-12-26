@@ -275,7 +275,7 @@ func (a Attempt) BootstrapKey(connectorKey string) *Result {
 // Open opens another client on km's database, as a second Keymaster
 // instance would.
 func (a Attempt) Open() *Result {
-	c, err := factory(string(a.km.engine), a.km.dsn, Referer)
+	c, err := a.km.factory(a.km.ctx, string(a.km.engine), a.km.dsn, Referer)
 	if err == nil {
 		second := *a.km
 		second.c = c

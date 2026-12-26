@@ -78,6 +78,7 @@ func TestRotationKeepsBothKeysWhenTheFinalDeployFails(t *testing.T) {
 
 func TestRotationRemovesTheNewKeyWhenItCannotBeStored(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
+		km.OnlyDirect("the guard refuses changes while a rotation runs")
 		web := Account("web")
 		km.Given(web, Deployed(web))
 		// During runs on the client's goroutine, where a test must not stop
