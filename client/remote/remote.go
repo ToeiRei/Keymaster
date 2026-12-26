@@ -26,6 +26,15 @@ import (
 	"github.com/toeirei/keymaster/v2/util/sshagent"
 )
 
+// ErrUnreachable reports that no server answered, or one that is closing.
+var ErrUnreachable = errors.New("server unreachable")
+
+// unreachable is an [ErrUnreachable] with its reason.
+type unreachable struct{ *i18n.LocalizedError }
+
+func (e unreachable) Is(target error) bool { return target == ErrUnreachable }
+func (e unreachable) Unwrap() error        { return e.LocalizedError }
+
 // Options are how a frontend uses a server.
 type Options struct {
 	// Referer names the frontend for the audit log.
@@ -130,7 +139,11 @@ func (c *Client) open(ctx context.Context, ended string) error {
 	}
 	r, err := c.rpc.OpenSession(ctx, &pb.OpenSessionRequest{Referer: c.options.Referer})
 	if err != nil {
-		return failure(ctx, err)
+		if err = failure(ctx, err); errors.Is(err, rpc.ErrSessionUnknown) {
+			// it takes no sessions anymore
+			err = unreachable{i18n.WrapError(err, "errors.client.server_unreachable")}
+		}
+		return err
 	}
 	c.session, c.timeout = r.GetSession(), r.GetTimeout().AsDuration()
 	return nil
@@ -219,5 +232,5 @@ func failure(ctx context.Context, err error) error {
 	if u, ok := errors.AsType[*url.Error](err); ok {
 		err = u.Err
 	}
-	return i18n.WrapError(err, "errors.client.server_unreachable")
+	return unreachable{i18n.WrapError(err, "errors.client.server_unreachable")}
 }

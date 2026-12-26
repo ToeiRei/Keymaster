@@ -40,13 +40,19 @@ type Options struct {
 	// who wait for it. Nil names the user of this process, which fits a server
 	// only that user can reach.
 	Actor func(r *http.Request) api.Actor
+	// Sessions hears how many sessions are open whenever that changes. It must
+	// not call the server.
+	Sessions func(open int)
 }
 
 // Server is an [http.Handler] for the API.
 type Server struct {
-	service api.Service
 	options Options
 	handler http.Handler
+	// ready is closed once service or failed is set.
+	ready   chan struct{}
+	service api.Service
+	failed  error
 
 	mu       sync.Mutex
 	closed   bool
@@ -60,6 +66,14 @@ var _ http.Handler = (*Server)(nil)
 
 // New offers service; package core/guard keeps its callers apart.
 func New(service api.Service, options Options) *Server {
+	s := Start(options)
+	s.Ready(service, nil)
+	return s
+}
+
+// Start is [New] for a service that is still being opened: frontends wait
+// for [Server.Ready] to start their session.
+func Start(options Options) *Server {
 	if options.Actor == nil {
 		self := api.Actor{User: "?"}
 		if u, err := user.Current(); err == nil {
@@ -68,12 +82,19 @@ func New(service api.Service, options Options) *Server {
 		self.Host, _ = os.Hostname()
 		options.Actor = func(*http.Request) api.Actor { return self }
 	}
-	s := &Server{service: service, options: options, sessions: map[string]*session{}}
+	s := &Server{options: options, ready: make(chan struct{}), sessions: map[string]*session{}}
 	mux := http.NewServeMux()
 	mux.Handle(keymasterv1connect.NewKeymasterServiceHandler(&handler{s},
 		connect.WithInterceptors(sessions{s}), connect.WithReadMaxBytes(maxRequest)))
 	s.handler = mux
 	return s
+}
+
+// Ready offers service from now on, or tells all who wait and come why there
+// is none. Call it once.
+func (s *Server) Ready(service api.Service, err error) {
+	s.service, s.failed = service, err
+	close(s.ready)
 }
 
 type actorKey struct{}
@@ -84,6 +105,24 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithValue(r.Context(), actorKey{}, s.options.Actor(r))
 	ctx = context.WithValue(ctx, responseKey{}, http.NewResponseController(w))
 	s.handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// CloseIdle closes the server if it has no session, and tells whether it did.
+func (s *Server) CloseIdle() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closed && len(s.sessions) == 0 {
+		s.closed = true
+		return true
+	}
+	return false
+}
+
+// changed reports the number of sessions; the caller holds mu.
+func (s *Server) changed() {
+	if s.options.Sessions != nil {
+		s.options.Sessions(len(s.sessions))
+	}
 }
 
 // Close ends all sessions with their operations and waits for them. The

@@ -80,6 +80,10 @@ func OpenMemory(referer string) (*Core, error) {
 	}, referer)
 }
 
+// Done is closed when the core lost its database to another instance, and when
+// it is closed: from then on every call fails.
+func (c *Core) Done() <-chan struct{} { return c.lock.Done() }
+
 func (c *Core) Close(ctx context.Context) error {
 	if c.closeDB == nil {
 		// transaction-scoped: nothing to close.

@@ -51,8 +51,8 @@ func fromHostInfos(is []api.HostInfo) *pb.HostInfos {
 
 // --- Sessions ---
 
-func (h *handler) OpenSession(_ context.Context, r *pb.OpenSessionRequest) (*pb.OpenSessionResponse, error) {
-	sess, err := h.s.open(r.GetReferer())
+func (h *handler) OpenSession(ctx context.Context, r *pb.OpenSessionRequest) (*pb.OpenSessionResponse, error) {
+	sess, err := h.s.open(ctx, r.GetReferer())
 	if err != nil {
 		return nil, err
 	}

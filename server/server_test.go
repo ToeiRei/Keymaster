@@ -393,6 +393,44 @@ func TestHostOperationsBorrowTheAgentOfTheClient(t *testing.T) {
 	})
 }
 
+func TestSessionsWaitForTheService(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var open []int
+		dial := func(s *server.Server) (*remote.Client, error) {
+			web, net := &http.Server{Handler: s}, newNetwork()
+			go func() { _ = web.Serve(net) }()
+			transport := &http.Transport{DialContext: net.dial}
+			t.Cleanup(func() { transport.CloseIdleConnections(); _ = web.Close() })
+			return remote.Dial(t.Context(), "http://keymaster", remote.Options{HTTP: &http.Client{Transport: transport}})
+		}
+		s := server.Start(server.Options{Sessions: func(n int) { open = append(open, n) }})
+		time.AfterFunc(time.Minute, func() { s.Ready(guard.Wrap(&mock.Client{}), nil) })
+		begin := time.Now()
+		c, err := dial(s)
+		if err != nil || time.Since(begin) < time.Minute {
+			t.Fatalf("%v after %v", err, time.Since(begin))
+		}
+		if s.CloseIdle() {
+			t.Error("closed in use")
+		}
+		if err := c.Close(t.Context()); err != nil || !slices.Equal(open, []int{1, 0}) {
+			t.Errorf("%v, sessions %v", err, open)
+		}
+		if !s.CloseIdle() || s.CloseIdle() {
+			t.Error("an idle server closes once")
+		}
+		if _, err := dial(s); !errors.Is(err, remote.ErrUnreachable) {
+			t.Errorf("a closed server: %v", err)
+		}
+
+		s = server.Start(server.Options{})
+		s.Ready(nil, fmt.Errorf("%w; try later", api.ErrLocked))
+		if _, err := dial(s); !errors.Is(err, api.ErrLocked) || !strings.HasSuffix(err.Error(), "try later") {
+			t.Errorf("without a service: %v", err)
+		}
+	})
+}
+
 type failingWriter struct{ left int }
 
 var errDiskFull = errors.New("disk full")

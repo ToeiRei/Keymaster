@@ -38,9 +38,17 @@ type sessionKey struct{}
 
 func sessionOf(ctx context.Context) *session { return ctx.Value(sessionKey{}).(*session) }
 
-func (s *Server) open(referer string) (*session, error) {
-	ctx, cancel := context.WithCancel(context.Background())
-	sess := &session{server: s, id: rand.Text() + rand.Text(), referer: referer, ctx: ctx, cancel: cancel,
+func (s *Server) open(ctx context.Context, referer string) (*session, error) {
+	select {
+	case <-s.ready:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if s.failed != nil {
+		return nil, s.failed
+	}
+	life, cancel := context.WithCancel(context.Background())
+	sess := &session{server: s, id: rand.Text() + rand.Text(), referer: referer, ctx: life, cancel: cancel,
 		operations: map[uint64]*operation{}, onboardings: map[api.OnboardingId]bool{}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -50,6 +58,7 @@ func (s *Server) open(referer string) (*session, error) {
 	}
 	s.sessions[sess.id] = sess
 	sess.timer = time.AfterFunc(api.LeaseTTL, sess.end)
+	s.changed()
 	return sess, nil
 }
 
@@ -91,9 +100,6 @@ func (s *session) end() {
 	defer s.server.ending.Done()
 	s.mu.Unlock()
 
-	s.server.mu.Lock()
-	delete(s.server.sessions, s.id)
-	s.server.mu.Unlock()
 	s.timer.Stop()
 	s.cancel()
 	s.calls.Wait()
@@ -103,6 +109,11 @@ func (s *session) end() {
 	if e, ok := s.server.service.(api.SessionEnder); ok {
 		e.EndSession(s.id)
 	}
+	// only now: a server without sessions has nothing left to do
+	s.server.mu.Lock()
+	defer s.server.mu.Unlock()
+	delete(s.server.sessions, s.id)
+	s.server.changed()
 }
 
 func (s *session) keepOnboarding(id api.OnboardingId) {
