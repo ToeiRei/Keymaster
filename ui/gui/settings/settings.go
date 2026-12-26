@@ -118,7 +118,7 @@ func (p *Page) apply(w *gg.Window) {
 	lang := i18n.GetLang()
 	i18n.SetLang(p.prefs.Language)
 	if i18n.GetLang() != lang {
-		w.SetLocale(kit.Locale())
+		gg.SetLocale(kit.Locale())
 		p.build()
 	}
 	kit.ApplyTheme(w, p.prefs.Theme)

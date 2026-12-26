@@ -115,7 +115,7 @@ func NewCheck(id, label string, value *bool) *Check { return &Check{id, label, v
 func (c *Check) ID() string { return c.id }
 
 func (c *Check) view(*gg.Window) gg.View {
-	return gg.Checkbox(gg.ToggleCfg{
+	return gg.Checkbox(gg.CheckboxCfg{
 		ID:       c.id,
 		Label:    c.label,
 		Selected: *c.value,
