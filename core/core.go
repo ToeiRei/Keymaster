@@ -681,6 +681,7 @@ func (c *Core) CreateAccount(ctx context.Context, username string, host string, 
 		Host:            host,
 		Port:            port,
 		Description:     description,
+		Serial:          1,
 		IsActive:        true,
 		IsDirty:         true,
 		Connector:       connectorKey,
@@ -930,10 +931,21 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 		if err != nil {
 			return err
 		}
+		stored := db.AccountModel{ID: int(id)}
+		if err := tx.NewSelect().Model(&stored).Column("serial", "connector", "connector_secret").WherePK().Scan(ctx); err != nil {
+			return err
+		}
+		accountModel.Serial = stored.Serial
+		var newSerial api.AuditLogDetails
+		if replacesKey(stored, accountModel) {
+			accountModel.Serial++
+			newSerial = api.AuditLogDetails{{Key: "serial", Value: strconv.Itoa(accountModel.Serial)}}
+		}
+
 		// update account
 		if _, err := tx.NewUpdate().
 			Model(&accountModel).
-			Column("username", "host", "port", "description", "connector", "connector_secret").
+			Column("username", "host", "port", "description", "serial", "connector", "connector_secret").
 			WherePK().
 			Exec(ctx); db.IsUniqueViolation(err) {
 			return i18n.NewError("errors.client.account_exists", api.Address(username, host, port))
@@ -948,7 +960,7 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 			return err
 		}
 
-		return c.writeChange(ctx, tx, "account.update", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "account.update", append(api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(int(id))},
 			{Key: "username", Value: username},
 			{Key: "host", Value: host},
@@ -956,13 +968,34 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 			{Key: "description", Value: description},
 			{Key: "connector", Value: connectorKey},
 			{Key: "connectorSecret", Value: auditSecret(connectorSecret)},
-		}, watched)
+		}, newSerial...), watched)
 	})
 	if err != nil {
 		return api.Account{}, err
 	}
 
 	return c.GetAccount(ctx, id)
+}
+
+// replacesKey reports whether updated holds another system key than stored.
+func replacesKey(stored, updated db.AccountModel) bool {
+	if stored.Connector != updated.Connector {
+		return true
+	}
+	con, err := connector.Resolve(updated.Connector)
+	if err != nil {
+		return false
+	}
+	now, err := con.ParseSecret(updated.ConnectorSecret)
+	if err != nil {
+		return false
+	}
+	keyed, ok := now.(connector.KeyCompared)
+	if !ok {
+		return false
+	}
+	before, err := con.ParseSecret(stored.ConnectorSecret)
+	return err != nil || !keyed.SameKey(before)
 }
 
 func (c *Core) SetAccountActive(ctx context.Context, id api.AccountId, active bool) (api.Account, error) {

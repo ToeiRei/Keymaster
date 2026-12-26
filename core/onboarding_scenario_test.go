@@ -39,7 +39,7 @@ func TestOnboardingImportsOnlyTheSelectedKeys(t *testing.T) {
 		km.KeysFor(web).ShouldBe(ops, alice, bob, carol)
 		km.Rules().ShouldBe(Rule(ops, AllAccounts), Rule(alice, web), Rule(bob, web), Rule(carol, web))
 		km.Target(web).ShouldHaveReceived(ForAllAccounts(ops), alice, bob, carolNamed)
-		km.Target(web).ShouldHaveSerial(0)
+		km.Target(web).ShouldHaveSerial(1)
 		km.ShouldBeClean(web)
 		km.Audit().ShouldBe(
 			Entry("public_key.create").With("id", alice, "comment", "alice", "expiresAt", Never),

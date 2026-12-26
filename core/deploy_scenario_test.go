@@ -45,7 +45,7 @@ func TestDeployWritesTheKeysRulesGiveWithTheirComments(t *testing.T) {
 		km.Deploy(web)
 
 		km.Target(web).ShouldHaveReceived(alice, ForAllAccounts(ops))
-		km.Target(web).ShouldHaveSerial(0)
+		km.Target(web).ShouldHaveSerial(1)
 		km.Target(web).ShouldHaveSeen(stub.OpDeploy)
 		km.Target(web).LastCall(stub.OpDeploy).ShouldUseGeneration(0)
 		km.Audit().ShouldBe(

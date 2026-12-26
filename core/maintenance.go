@@ -139,11 +139,12 @@ func (c *Core) RotateAccountKey(ctx context.Context, userRequester api.UserReque
 	var localized *i18n.LocalizedError
 	switch {
 	case errors.As(rotateErr, &localized) && localized.MessageID() == "errors.client.rotate_cleanup_pending":
-		details = append(details, api.AuditLogDetail{Key: "result", Value: "partial"}, api.AuditLogDetail{Key: "error", Value: rotateErr.Error()})
+		details = append(details, api.AuditLogDetail{Key: "serial", Value: strconv.Itoa(account.Serial + 1)},
+			api.AuditLogDetail{Key: "result", Value: "partial"}, api.AuditLogDetail{Key: "error", Value: rotateErr.Error()})
 	case rotateErr != nil:
 		details = append(details, api.AuditLogDetail{Key: "result", Value: "error"}, api.AuditLogDetail{Key: "error", Value: rotateErr.Error()})
 	default:
-		details = append(details, api.AuditLogDetail{Key: "result", Value: "success"})
+		details = append(details, api.AuditLogDetail{Key: "serial", Value: strconv.Itoa(account.Serial + 1)}, api.AuditLogDetail{Key: "result", Value: "success"})
 	}
 	if err := c.writeAuditLog(ctx, c.bun, "account.rotate_key", details); err != nil {
 		return errors.Join(rotateErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
@@ -161,13 +162,15 @@ func (c *Core) rotateAndStore(ctx context.Context, con connector.Connector, acco
 		return err
 	}
 	connectionData := accountConnectionData(account)
+	newData := deployData
+	newData.SystemKeySerial++
 
 	var (
 		newSecret connector.Secret
 		newCache  connector.Cache
 	)
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
-		newSecret, newCache, err = con.RotateKey(ctx, deployData, connectionData, keyType, userRequester, connectorProgress)
+		newSecret, newCache, err = con.RotateKey(ctx, newData, connectionData, keyType, userRequester, connectorProgress)
 	})
 	if err != nil {
 		return err
@@ -179,7 +182,7 @@ func (c *Core) rotateAndStore(ctx context.Context, con connector.Connector, acco
 	// secret from being stored, or the cleanup below from running.
 	ctx = context.WithoutCancel(ctx)
 
-	if err := c.storeConnectorState(ctx, account.Id, newSecret, newCache); err != nil {
+	if err := c.storeConnectorState(ctx, account.Id, newSecret, newData.SystemKeySerial, newCache); err != nil {
 		var revertErr error
 		forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
 			_, revertErr = con.Deploy(ctx, deployData, connectionData, userRequester, connectorProgress)
@@ -187,13 +190,13 @@ func (c *Core) rotateAndStore(ctx context.Context, con connector.Connector, acco
 		return errors.Join(i18n.WrapError(err, "errors.client.rotate_store"), revertErr)
 	}
 
-	deployData.Secret, deployData.Cache = newSecret, newCache
+	newData.Secret, newData.Cache = newSecret, newCache
 	var cache connector.Cache
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
-		cache, err = con.Deploy(ctx, deployData, connectionData, userRequester, connectorProgress)
+		cache, err = con.Deploy(ctx, newData, connectionData, userRequester, connectorProgress)
 	})
 	if err == nil {
-		err = c.storeConnectorState(ctx, account.Id, nil, cache)
+		err = c.storeConnectorState(ctx, account.Id, nil, 0, cache)
 	}
 	if err != nil {
 		return i18n.WrapError(err, "errors.client.rotate_cleanup_pending")
@@ -260,7 +263,7 @@ func (c *Core) probeAndStore(ctx context.Context, con connector.Connector, probe
 	// a refused test is not a failed contact, so only success is recorded
 	c.recordContact(ctx, account.Id, nil)
 	// The target is back as it was; keep what the test found.
-	return c.storeConnectorState(context.WithoutCancel(ctx), account.Id, nil, cache)
+	return c.storeConnectorState(context.WithoutCancel(ctx), account.Id, nil, 0, cache)
 }
 
 // recordContact notes a contact with the account's host: success resets the
@@ -284,8 +287,8 @@ func (c *Core) recordContact(ctx context.Context, id api.AccountId, opErr error)
 }
 
 // storeConnectorState writes the account's connector cache and, if given, its
-// secret.
-func (c *Core) storeConnectorState(ctx context.Context, id api.AccountId, secret connector.Secret, cache connector.Cache) error {
+// secret with the serial of the key in it.
+func (c *Core) storeConnectorState(ctx context.Context, id api.AccountId, secret connector.Secret, serial int, cache connector.Cache) error {
 	model := db.AccountModel{ID: int(id)}
 	columns := []string{"connector_cache"}
 	if secret != nil {
@@ -293,8 +296,8 @@ func (c *Core) storeConnectorState(ctx context.Context, id api.AccountId, secret
 		if err != nil {
 			return err
 		}
-		model.ConnectorSecret = serialized
-		columns = append(columns, "connector_secret")
+		model.ConnectorSecret, model.Serial = serialized, serial
+		columns = append(columns, "connector_secret", "serial")
 	}
 	serialized, err := cache.Serialize()
 	if err != nil {

@@ -31,6 +31,12 @@ type HostDescriber interface {
 	Findings(secret Secret) []Finding
 }
 
+// KeyCompared is implemented by secrets that tell whether another one of
+// their connector holds the same key.
+type KeyCompared interface {
+	SameKey(other Secret) bool
+}
+
 // KeyTyped is implemented by secrets that tell the type of their key.
 type KeyTyped interface {
 	// KeyType names the key type ("ed25519", "rsa"), empty if unknown.

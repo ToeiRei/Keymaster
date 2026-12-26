@@ -309,6 +309,7 @@ type Service interface {
 	// fails the new key is removed again; if the final deploy fails the account
 	// stays dirty with both keys working until the next deploy. keyType names
 	// the type of the new key; empty keeps the current type if possible. The
+	// account's Serial goes up by one with the new key. The
 	// caller owns progress and must close it.
 	RotateAccountKey(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, keyType string) error
 
@@ -373,8 +374,10 @@ type Account struct {
 	Port     int
 	// Description is free text saying what the host is, for humans.
 	Description string
-	Serial      int
-	Connector   string // ssh, cisco, ...
+	// Serial is the version of the account's system key: 1 for its first key,
+	// one more with each replacement. Older accounts start at 0.
+	Serial    int
+	Connector string // ssh, cisco, ...
 	// ConnectorSecret is what may be known of the stored secret: Sensitive
 	// fields have no value, only IsSet. It is empty when the secret is missing
 	// or unreadable; operations that need it then fail with the reason.

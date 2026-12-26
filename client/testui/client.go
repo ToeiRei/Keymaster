@@ -283,7 +283,7 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 	}
 
 	c.accountIdCounter++
-	account := client.Account{Id: c.accountIdCounter, Username: username, Host: host, Port: port, Description: description, Connector: connectorKey, ConnectorSecret: connector.StoredFields(secret), IsActive: true}
+	account := client.Account{Id: c.accountIdCounter, Username: username, Host: host, Port: port, Description: description, Serial: 1, Connector: connectorKey, ConnectorSecret: connector.StoredFields(secret), IsActive: true}
 	c.accounts[account.Id], c.secrets[account.Id] = account, secret
 
 	_ = c.writeAuditLog("account.create", client.AuditLogDetails{{Key: "account", Value: auditAccount(account)}})
@@ -673,9 +673,12 @@ func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.U
 }
 
 func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error {
-	if _, ok := c.accounts[id]; !ok {
+	account, ok := c.accounts[id]
+	if !ok {
 		return fmt.Errorf("account with id %v not found", id)
 	}
+	account.Serial++
+	c.accounts[id] = account
 
 	progress <- client.ProgressAccount{Progress: 1, Status: i18n.Text("connector.status.done")}
 	_ = c.writeAuditLog("account.rotate_key", client.AuditLogDetails{{Key: "id", Value: fmt.Sprintf("%#v", id)}})
