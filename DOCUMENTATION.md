@@ -117,15 +117,45 @@ supported; see [database migration](#backups-restore-and-database-migration).
 At startup, Keymaster refuses databases containing applied migrations unknown
 to that client. Upgrade the client to a compatible version before connecting.
 
-Only one Keymaster instance can use a database at a time; another instance
-fails at startup until the first one exits. The lock of a crashed instance
-expires after 60 seconds, by the database server's clock. An instance that
-cannot renew its lock for 40 seconds, e.g. while the database is unreachable,
-or that finds it taken over, stops using the database: every operation fails
-until it is restarted. On Ctrl+C, or when its terminal closes, Keymaster lets
-open database transactions finish for up to 10 seconds and releases its lock;
-a second Ctrl+C quits at once. Versions without this lock do not honor it, so stop
-them before starting a newer version against the same database.
+You can use the TUI, the GUI and commands on the same database at once. The
+first one starts a [background process](#the-background-process) that works on
+the database for all of them.
+
+Only one background process can use a database at a time, so another user or
+another computer cannot use it meanwhile. The lock of a crashed one expires
+after 60 seconds, by the database server's clock. One that cannot renew its
+lock for 40 seconds, e.g. while the database is unreachable or the computer
+sleeps, or that finds it taken over, ends; the next operation starts another.
+Versions without this lock do not honor it, so stop them before starting a
+newer version against the same database.
+
+### The background process
+
+It belongs to you alone: other users of the computer can neither reach it nor
+pose as it. It uses the SSH agent of the window or command you work with. It
+ends by itself a minute after the last window or command closed.
+
+```bash
+# Does it run, and who uses it?
+keymaster server status
+
+# Stop it, if nothing uses it
+keymaster server stop
+```
+
+While you edit something, others cannot change it, and while Keymaster works on
+hosts, nobody can change anything. The others can still look around.
+
+Stop it before you copy a SQLite database file or replace the Keymaster
+program on Windows: until it ends, both are in use. A newer Keymaster replaces
+the background process of an older one by itself, unless something still uses
+it. `keymaster server stop --force` stops it in any case; what still runs, such as a
+deployment, is cancelled first, and windows that are open start a new one with
+their next operation.
+
+If it cannot start, for example because a security policy forbids background
+processes, set the environment variable `KEYMASTER_BACKEND=inprocess`. Then
+each Keymaster opens the database itself, one at a time.
 
 Use `--config <file>` to select a configuration file. Without it, Keymaster
 looks for the user configuration, then the system configuration, then

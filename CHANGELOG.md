@@ -17,6 +17,13 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   its own theme setting (`gui_theme`), which follows your desktop's light or
   dark mode by default. See
   [Graphical interface](DOCUMENTATION.md#graphical-interface).
+- **Use Keymaster in several places at once**: TUI, GUI and commands can work on
+  the same database at the same time, instead of failing because the
+  database is in use. While someone edits an entry or works on hosts, the
+  others can look but not change it. A background process does the work and
+  ends a minute after the last window closed; `keymaster server status` and
+  `keymaster server stop` show and stop it. See
+  [The background process](DOCUMENTATION.md#the-background-process).
 - `keymaster --version` lists the interfaces the binary contains.
 - **Profiles**: one configuration can name several databases, for example
   one per database server you test against, or a throwaway database for an
