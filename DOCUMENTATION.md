@@ -9,6 +9,7 @@ For an explanation of the terminology and scope, see the [FAQ](FAQ.md).
 - [Installation and first run](#installation-and-first-run)
 - [Graphical interface](#graphical-interface)
 - [Configuration](#configuration)
+- [Keymaster on a server](#keymaster-on-a-server)
 - [Onboarding an account](#onboarding-an-account)
 - [Managing accounts and keys](#managing-accounts-and-keys)
 - [Tags and rules](#tags-and-rules)
@@ -122,7 +123,8 @@ first one starts a [background process](#the-background-process) that works on
 the database for all of them.
 
 Only one background process can use a database at a time, so another user or
-another computer cannot use it meanwhile. The lock of a crashed one expires
+another computer cannot use it meanwhile; to share it, run
+[Keymaster on a server](#keymaster-on-a-server). The lock of a crashed one expires
 after 60 seconds, by the database server's clock. One that cannot renew its
 lock for 40 seconds, e.g. while the database is unreachable or the computer
 sleeps, or that finds it taken over, ends; the next operation starts another.
@@ -228,6 +230,8 @@ keymaster profile default main     # --none removes the default
 keymaster profile delete event
 ```
 
+A profile can also name a [server](#keymaster-on-a-server) instead of a database.
+
 `--dsn -` reads the DSN from standard input, so a password does not end up in
 your shell history. The profile commands need no database, so they also work
 when no profile can be selected.
@@ -283,6 +287,105 @@ password from error messages. Still, read a log before you share it.
 A problem with the log never stops Keymaster: an invalid setting falls back to
 its default, and a log file that cannot be written is reported once and left
 aside.
+
+## Keymaster on a server
+
+A server keeps the database at home, and you use it from your laptop or any
+other computer, for example over a VPN such as Tailscale. TUI, GUI and commands
+work as they do with a local database, and hosts only need to be reachable from
+the server.
+
+```bash
+# on the server
+keymaster serve                      # listens on port 8443 until you stop it
+keymaster server password            # needed for critical changes, see below
+
+# on the device; it shows the server's fingerprint and asks if it is right
+keymaster profile add home --server https://keys.example.net:8443 --identity ~/.ssh/id_ed25519
+
+# on the server, with the public key of the device; prints the fingerprint
+keymaster device add laptop "ssh-ed25519 AAAA..."
+
+# on the device
+keymaster --profile home
+```
+
+`keymaster serve` takes the place of the
+[background process](#the-background-process): commands and windows of the same
+user on the server go on working next to it. Other users of that machine connect
+like any device.
+
+**Compare the fingerprint** when you add the profile. From then on, Keymaster
+refuses any other server at that address.
+
+**The key of the device** can be a file, or `agent` for the SSH agent
+(`agent:SHA256:...` if it holds several keys). A key with a passphrase is best
+kept in the agent; on a terminal, Keymaster asks for the passphrase otherwise.
+RSA keys under 2048 bits and DSA keys are refused.
+
+### Critical changes need a password
+
+A stolen laptop should not be enough to give someone access. A paired device can
+look at everything, deploy, verify, rotate keys, add accounts and take access
+away. The server's password or PIN is needed for what cannot be taken back once
+it got out: adding keys and rules, changing the tags of keys and accounts,
+editing or deleting accounts, transfers, backups, and managing devices.
+
+It has at least 6 characters. Keymaster asks for it when needed, and again after
+15 minutes without such a change. After 10 wrong ones in a row the device is
+locked; `keymaster device unlock <name>` on the server lets it in again.
+Until you set a password, devices cannot make these changes at all.
+
+### A lost or stolen device
+
+```bash
+keymaster device list                          # when and from where each was last seen
+keymaster device remove laptop --rollback 24h
+```
+
+This cuts the device off at once and then shows what it changed in the last 24
+hours. If you agree, those changes are undone; what someone else changed since
+stays. Deploy afterwards, as hosts only change then. What the device did on
+hosts cannot be undone from here, such as rotated keys or onboarded hosts; it is
+listed so you can look at it. The **Devices** page of the TUI and the GUI does
+the same.
+
+For this, Keymaster keeps the values before and after each change for 30 days. The
+audit log shows them, with secrets only as changed. They include secrets such
+as old system keys, are stored like the current ones, and never go into
+backups.
+
+### Settings of the server
+
+They are in the `server` section of the configuration file. Each can also come
+from the environment, for example `KEYMASTER_SERVER_LISTEN`; lists are
+separated by commas.
+
+```yaml
+server:
+  listen: ":8443"            # or --listen
+  path: ""                   # for example /keymaster, behind a proxy
+  tls: self                  # self, files or off
+  tls_cert: ""               # for files; read again when they change
+  tls_key: ""
+  second_factor: required    # off: no password needed, for protected networks
+  trusted_networks: []       # paired devices there need no password
+  trusted_proxies: []        # whose X-Forwarded-For counts
+  keep_changes_days: 30      # -1 keeps no values, so nothing can be undone
+```
+
+- **`tls: self`** needs no certificate of yours: the server makes one from its
+  identity, and devices know its fingerprint. With **`files`**, devices check your
+  certificate like a browser does, and the fingerprint as well.
+- **Behind a proxy** such as Nginx, use `tls: off` with a `listen` address that
+  only the proxy reaches, for example `127.0.0.1:8443`, and enter the proxy in
+  `trusted_proxies`. The proxy sees all traffic, passwords and secrets
+  included, so it has to be as trustworthy as the server.
+- **`trusted_networks`**, for example `[192.168.1.0/24]`, lets paired devices at
+  home work without the password. The server decides by the address it sees, so
+  check it with `keymaster device list` first. Behind Docker it can be the gateway
+  of the bridge, and behind a Tailscale subnet router the address of that router,
+  for *every* device. Never trust such an address.
 
 ## Onboarding an account
 
