@@ -12,17 +12,18 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/core"
+	"github.com/toeirei/keymaster/v2/core/guard"
 	"github.com/toeirei/keymaster/v2/core/logged"
 )
 
-// newClient opens a client on the database cfg names, with operational
-// logging. Every client the CLI and the TUI use comes from here.
+// newClient opens a client on the database cfg names, with locks and
+// operational logging. Every client the CLI and the TUI use comes from here.
 func newClient(cfg config.Config) (client.Client, error) {
 	c, err := core.Open(cfg, cliAuditReferrer())
 	if err != nil {
 		return nil, err
 	}
-	return logged.Wrap(c), nil
+	return guard.Wrap(logged.Wrap(c)), nil
 }
 
 // openClient opens the configured Keymaster client for a command. The caller

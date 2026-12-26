@@ -101,6 +101,13 @@ func hostInfo(info []client.HostInfo, err error) string {
 	return strings.Join(lines, "\n")
 }
 
+// hold reserves the account of r for its editor.
+func (p *Page) hold(ctx context.Context, r record) (record, func(), error) {
+	a, release, err := client.HoldAccount(ctx, p.cl, r.account.Id)
+	r.account = a
+	return r, release, err
+}
+
 func (p *Page) editor(r record) *crud.Editor {
 	a := r.account
 	d := &client.AccountData{a.Username, a.Host, a.Port, a.Description, a.Connector, nil, a.Tags, nil}

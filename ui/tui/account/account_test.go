@@ -72,6 +72,9 @@ func (f *fake) calls() []string {
 
 func (f *fake) client() client.Client {
 	return mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
+		GetAccount: func(_ context.Context, id client.AccountId) (client.Account, error) {
+			return f.accounts[slices.IndexFunc(f.accounts, func(a client.Account) bool { return a.Id == id })], nil
+		},
 		ListAccounts:      func(context.Context) ([]client.Account, error) { return f.accounts, nil },
 		ListAccountsDirty: func(context.Context) ([]client.Account, error) { return nil, nil },
 		ListPublicKeys:    func(context.Context) ([]client.PublicKey, error) { return f.keys, nil },

@@ -57,6 +57,11 @@ type ClientOverwrites struct {
 	UpdateRule        func(ctx context.Context, id client.RuleId, expiresAt time.Time) (client.Rule, error)
 	DeleteRule        func(ctx context.Context, id client.RuleId) error
 
+	// --- Leases ---
+	LeaseRecord  func(ctx context.Context, record client.Record) (client.LeaseId, error)
+	RenewLease   func(ctx context.Context, id client.LeaseId) error
+	ReleaseLease func(ctx context.Context, id client.LeaseId)
+
 	// --- Several changes in one transaction ---
 	AddPublicKey      func(ctx context.Context, k client.NewPublicKey) (client.PublicKey, error)
 	EditPublicKey     func(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time, tags []string) (client.PublicKey, error)

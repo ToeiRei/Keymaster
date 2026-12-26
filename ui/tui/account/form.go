@@ -50,6 +50,13 @@ func toUpdate(r record) updateData {
 	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, client.SecretValues(a.ConnectorSecret), storedSecret{a.Connector, client.SecretKept(a.ConnectorSecret)}}, a.Tags}
 }
 
+// hold reserves the account of r for its editor.
+func (s *store) hold(ctx context.Context, r record) (record, func(), error) {
+	a, release, err := client.HoldAccount(ctx, s.cl, r.account.Id)
+	r.account = a
+	return r, release, err
+}
+
 func (s *store) rows() []form.Part {
 	return []form.Part{
 		form.NewText("username", i18n.Text("account.form.username_label")).Required(),

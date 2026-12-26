@@ -13,16 +13,17 @@ import (
 	"sync"
 	"time"
 
+	"github.com/toeirei/keymaster/v2/api"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect"
 )
 
 // ErrLocked reports that another client holds the database lock.
-var ErrLocked = errors.New("database is in use by another Keymaster instance")
+var ErrLocked = api.ErrLocked
 
 // ErrLockLost reports that this client lost the database lock. Every database
 // operation fails from then on.
-var ErrLockLost = errors.New("database lock lost")
+var ErrLockLost = api.ErrLockLost
 
 // canceledError is a cause the lock cancels contexts with. It also is
 // [context.Canceled], as it is their Err.

@@ -65,7 +65,7 @@ func New(cl client.Client) *Page {
 		func(r record) string { return strconv.FormatInt(int64(r.key.Id), 10) }, p.load, columns()...).
 		Groupings(tags.Groupings(&p.tags, func(r record) []string { return r.key.Tags })...).
 		Create(p.createEditor).
-		Edit(p.editEditor).
+		Edit(p.editEditor).Hold(p.hold).
 		Duplicate(p.duplicateEditor).
 		Delete(p.delete).
 		Filter(i18n.T("public_key.col_global"), func(r record) bool { return r.AllAccounts }).
@@ -242,6 +242,13 @@ func (p *Page) newKey(d *data) *crud.Editor {
 			return err
 		},
 	}
+}
+
+// hold reserves the key of r for its editor.
+func (p *Page) hold(ctx context.Context, r record) (record, func(), error) {
+	k, release, err := client.HoldPublicKey(ctx, p.cl, r.key.Id)
+	r.key = k
+	return r, release, err
 }
 
 func (p *Page) editEditor(r record) *crud.Editor {

@@ -39,6 +39,8 @@ import (
 
 // Core implements [api.Service]; one Core at a time can use a database.
 type Core struct {
+	// leases need callers told apart, see package guard
+	api.NoLeases
 	config config.Config
 	bun    bun.IDB
 	// referer names the frontend implementation; it is stamped onto every
@@ -67,7 +69,7 @@ func Open(config config.Config, referer string) (*Core, error) {
 		return nil, err
 	}
 
-	return &Core{config, dbBun, referer, readAuditOrigin(), newOnboardingSessions(), lock, closeDB}, nil
+	return &Core{api.NoLeases{}, config, dbBun, referer, readAuditOrigin(), newOnboardingSessions(), lock, closeDB}, nil
 }
 
 // OpenMemory opens the core on an in-memory database, with the given audit referrer.
@@ -96,7 +98,7 @@ func (c *Core) WithTransaction(ctx context.Context, fn func(ctx context.Context,
 
 // inTx is c working in tx.
 func (c *Core) inTx(tx bun.Tx) *Core {
-	return &Core{c.config, tx, c.referer, c.origin, c.onboarding, c.lock, nil}
+	return &Core{api.NoLeases{}, c.config, tx, c.referer, c.origin, c.onboarding, c.lock, nil}
 }
 
 // readInTx runs fn on a consistent snapshot of the database: one

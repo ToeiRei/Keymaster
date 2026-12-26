@@ -73,6 +73,11 @@ func (f *fake) client() client.Client {
 			f.record("deploy %v", ids)
 			return nil
 		},
+		GetPublicKey: func(_ context.Context, id client.PublicKeyId) (client.PublicKey, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return f.keys[slices.IndexFunc(f.keys, func(k client.PublicKey) bool { return k.Id == id })], nil
+		},
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()

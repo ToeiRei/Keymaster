@@ -64,11 +64,14 @@ func New(cl client.Client) *crud.List[client.Tag, string] {
 	update := func(ctx context.Context, name string, d tagData) (client.Tag, error) {
 		return client.Tag{Name: d.Name}, cl.EditTag(ctx, name, client.Tag{Name: d.Name, Color: d.Color, Description: d.Description})
 	}
+	hold := func(ctx context.Context, t client.Tag) (client.Tag, func(), error) {
+		return client.HoldTag(ctx, cl, t.Name)
+	}
 	toUpdate := func(t client.Tag) tagData { return tagData{t.Name, t.Color, t.Description} }
 	return crud.New(i18n.Text("tags.entity_singular"), i18n.Text("tags.entity_plural"),
 		func(t client.Tag) string { return t.Name }, list).
 		Columns(tagColumns(&like)...).
-		Update(crud.UpdateForm(tagRows, toUpdate, update)).
+		Update(crud.UpdateForm(tagRows, toUpdate, update).Hold(hold)).
 		Multi().
 		Actions(crud.Many(i18n.Text("tags.merge"), key.Binding{}, func(c *kit.Ctx, ts []client.Tag) tea.Cmd { return merge(c, cl, ts) })).
 		Filters(crud.FlagFilter(i18n.Text("tags.filter_similar"), func(t client.Tag) bool { return len(like.of(t.Name)) > 0 })).

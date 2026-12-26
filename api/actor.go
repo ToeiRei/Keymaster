@@ -13,6 +13,18 @@ type Actor struct {
 	Referer string
 }
 
+// String is the actor as others see them: "anna@laptop (keymaster tui)".
+func (a Actor) String() string {
+	s := a.User
+	if a.Host != "" {
+		s += "@" + a.Host
+	}
+	if a.Referer != "" {
+		s += " (" + a.Referer + ")"
+	}
+	return s
+}
+
 type actorKey struct{}
 
 // WithActor returns ctx for calls made on behalf of a.

@@ -294,3 +294,11 @@ func (c calls) ImportData(r io.Reader) error {
 func (c calls) MaintainDatabase() error {
 	return c.km.c.MaintainDatabase(c.km.ctx)
 }
+
+func (c calls) LeaseRecord(r client.Record) (client.LeaseId, error) {
+	return c.km.c.LeaseRecord(c.km.ctx, r)
+}
+
+func (c calls) RenewLease(id client.LeaseId) error { return c.km.c.RenewLease(c.km.ctx, id) }
+
+func (c calls) ReleaseLease(id client.LeaseId) { c.km.c.ReleaseLease(c.km.ctx, id) }

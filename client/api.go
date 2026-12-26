@@ -38,7 +38,9 @@ type (
 	Finding                     = api.Finding
 	HostInfo                    = api.HostInfo
 	HostInspection              = api.HostInspection
+	LeaseId                     = api.LeaseId
 	NewPublicKey                = api.NewPublicKey
+	NoLeases                    = api.NoLeases
 	OnboardingId                = api.OnboardingId
 	OnboardingProbe             = api.OnboardingProbe
 	ProgressAccount             = api.ProgressAccount
@@ -46,6 +48,8 @@ type (
 	ProgressAccounts            = api.ProgressAccounts
 	PublicKey                   = api.PublicKey
 	PublicKeyId                 = api.PublicKeyId
+	Record                      = api.Record
+	RecordKind                  = api.RecordKind
 	Rule                        = api.Rule
 	RuleId                      = api.RuleId
 	SecretChoice                = api.SecretChoice
@@ -70,6 +74,19 @@ const (
 	FindingRotationPending = api.FindingRotationPending
 	MaxTagLength           = api.MaxTagLength
 	TagColorAuto           = api.TagColorAuto
+	LeaseTTL               = api.LeaseTTL
+	PublicKeyRecord        = api.PublicKeyRecord
+	AccountRecord          = api.AccountRecord
+	TagRecord              = api.TagRecord
+	RuleRecord             = api.RuleRecord
+)
+
+// The errors a frontend can tell apart, see package api.
+var (
+	ErrBusy      = api.ErrBusy
+	ErrLeaseLost = api.ErrLeaseLost
+	ErrLocked    = api.ErrLocked
+	ErrLockLost  = api.ErrLockLost
 )
 
 // FindingCodes lists every finding code, most serious first.

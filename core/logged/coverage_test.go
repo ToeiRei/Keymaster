@@ -36,6 +36,10 @@ var passThrough = map[string]bool{
 	"ListAuditLogs":         true,
 	"ListConnectorKeys":     true,
 	"ConnectorSecretFields": true,
+	// they change no data; an editor would log all the time
+	"LeaseRecord":  true,
+	"RenewLease":   true,
+	"ReleaseLease": true,
 	// stores nothing and touches no host; InspectHost, which uses it, is logged
 	"NewBootstrapKey": true,
 }

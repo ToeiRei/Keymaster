@@ -46,7 +46,7 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 		func(r record) client.PublicKeyId { return r.key.Id }, k.list).
 		Columns(columns(&k.meta)...).
 		Create(crud.CreateForm(k.createRows, k.create).Duplicate(duplicate).Confirm(confirmKey)).
-		Update(crud.UpdateForm(k.updateRows, toUpdate, k.update)).
+		Update(crud.UpdateForm(k.updateRows, toUpdate, k.update).Hold(k.hold)).
 		Delete(func(ctx context.Context, id client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, id) }).
 		DeleteMany(func(ctx context.Context, ids []client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, ids...) }).
 		Multi().

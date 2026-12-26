@@ -27,6 +27,8 @@ import (
 // Client is a [client.Client] in memory, for tests and demos; it is not safe
 // for concurrent use.
 type Client struct {
+	client.NoLeases
+
 	// local temporary repository for testing ui features
 	publicKeys   map[client.PublicKeyId]client.PublicKey
 	accounts     map[client.AccountId]client.Account

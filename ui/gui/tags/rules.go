@@ -66,7 +66,7 @@ func NewRules(cl client.Client) *Rules {
 	p.list = crud.New(RulesID, i18n.T("rules.entity_singular"), i18n.T("rules.entity_plural"),
 		func(r ruleRecord) string { return strconv.FormatInt(int64(r.rule.Id), 10) }, p.load, p.columns()...).
 		Create(p.createEditor).
-		Edit(p.expiryEditor).
+		Edit(p.expiryEditor).Hold(p.hold).
 		Delete(p.delete).
 		Filter(i18n.T("rules.expired"), func(r ruleRecord) bool { return client.Expired(r.rule.ExpiresAt, time.Now()) })
 	return p
@@ -237,6 +237,13 @@ func (p *Rules) warn(d ruleData) string {
 		return i18n.T("rules.matches_nothing")
 	}
 	return ""
+}
+
+// hold reserves the rule of r for its editor.
+func (p *Rules) hold(ctx context.Context, r ruleRecord) (ruleRecord, func(), error) {
+	rule, release, err := client.HoldRule(ctx, p.cl, r.rule.Id)
+	r.rule = rule
+	return r, release, err
 }
 
 func (p *Rules) expiryEditor(r ruleRecord) *crud.Editor {

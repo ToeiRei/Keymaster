@@ -53,7 +53,7 @@ func New(cl client.Client) *crud.List[record, client.AccountId] {
 	return crud.New(i18n.Text("account.entity_singular"), i18n.Text("account.entity_plural"),
 		func(r record) client.AccountId { return r.account.Id }, s.list).
 		Columns(columns(&s.meta)...).
-		Update(crud.UpdateForm(s.rows, toUpdate, s.update).Info(s.hostInfo)).
+		Update(crud.UpdateForm(s.rows, toUpdate, s.update).Info(s.hostInfo).Hold(s.hold)).
 		Search().
 		Filters(
 			crud.FlagFilter(i18n.Text("account.col_dirty"), func(r record) bool { return r.dirty }),

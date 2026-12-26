@@ -52,6 +52,9 @@ func New(cl client.Client) *Page {
 		func(t client.Tag) string { return t.Name }, p.load, p.columns()...).
 		Groupings(byPrefix()).
 		Edit(p.editor).
+		Hold(func(ctx context.Context, t client.Tag) (client.Tag, func(), error) {
+			return client.HoldTag(ctx, cl, t.Name)
+		}).
 		Filter(i18n.T("tags.filter_similar"), func(t client.Tag) bool { return len(p.like(t.Name)) > 0 }).
 		Action(crud.Action[client.Tag]{ID: MergeID, Label: i18n.T("tags.merge"), Many: true, Do: p.merge})
 	return p

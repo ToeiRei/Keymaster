@@ -5,6 +5,7 @@ package crud
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -179,5 +180,50 @@ func TestChipLinesAndTheirToggle(t *testing.T) {
 	w.TestRender(nil)
 	if strings.Contains(kittest.Texts(w), "tag-alpha") {
 		t.Fatal("toggle did not hide the chip lines")
+	}
+}
+
+func TestHoldReservesTheRecordWhileItsEditorIsOpen(t *testing.T) {
+	s := &store{names: []string{"alpha"}}
+	var mu sync.Mutex
+	var fail error
+	held := 0
+	l := names(s)
+	l.Edit(func(n string) *Editor {
+		return &Editor{Title: "Edit " + n, Form: form.New(form.NewText("name_field", "Name", &n)), Save: func(context.Context) error { return nil }}
+	}).Hold(func(context.Context, string) (string, func(), error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if fail != nil {
+			return "", nil, fail
+		}
+		held++
+		return "fresh", func() { mu.Lock(); defer mu.Unlock(); held-- }, nil
+	})
+	count := func() int { mu.Lock(); defer mu.Unlock(); return held }
+	w := loaded(t, l)
+	l.Table().Select("alpha")
+	w.TestRender(nil)
+
+	for _, closing := range []string{CancelID, SaveID} {
+		kittest.Click(t, w, "names_edit")
+		kittest.Pump(t, w, func() bool { return kittest.Shown(w, SaveID) })
+		if !strings.Contains(kittest.Texts(w), "Edit fresh") || count() != 1 {
+			t.Fatalf("held %d, shown %q", count(), kittest.Texts(w))
+		}
+		kittest.Click(t, w, closing)
+		kittest.Pump(t, w, func() bool { return !w.DialogIsVisible() })
+		if count() != 0 {
+			t.Fatalf("still held after %s", closing)
+		}
+	}
+
+	mu.Lock()
+	fail = errors.New("anna edits it")
+	mu.Unlock()
+	kittest.Click(t, w, "names_edit")
+	kittest.Pump(t, w, w.DialogIsVisible)
+	if text := kittest.Texts(w); !strings.Contains(text, "anna edits it") || kittest.Shown(w, SaveID) {
+		t.Fatalf("shown %q", text)
 	}
 }

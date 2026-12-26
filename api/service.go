@@ -196,6 +196,24 @@ type Service interface {
 
 	VerifyAccounts(ctx context.Context, userRequester UserRequester, progress chan<- VerifyProgressAccounts, accountIds ...AccountId) error
 
+	// --- Leases ---
+
+	// LeaseRecord reserves a record for an editor: until the lease ends,
+	// writes of other callers to it fail with ErrBusy; reading goes on. It
+	// ends with ReleaseLease, or LeaseTTL after the last RenewLease. It fails
+	// with ErrBusy while another caller has the record. Not audited.
+	//
+	// Operations on hosts and on the whole database make it read-only while
+	// they run: writes and further operations fail with ErrBusy, whoever
+	// calls.
+	LeaseRecord(ctx context.Context, record Record) (LeaseId, error)
+
+	// RenewLease keeps a lease; it fails with ErrLeaseLost if it has ended.
+	RenewLease(ctx context.Context, id LeaseId) error
+
+	// ReleaseLease ends a lease. Unknown ids are ignored.
+	ReleaseLease(ctx context.Context, id LeaseId)
+
 	// --- Other ---
 
 	// ListAuditLogs returns up to limit entries (all for 0), newest first,
