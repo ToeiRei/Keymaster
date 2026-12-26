@@ -4,7 +4,7 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-package transport
+package sshagent
 
 import (
 	"net"
@@ -15,11 +15,11 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 )
 
-// getSSHAgent attempts to connect to a running SSH agent on Windows.
+// Dial attempts to connect to a running SSH agent on Windows.
 // It first tries to connect to Pageant-compatible agents (like PuTTY's). If that
 // fails, it falls back to checking for the OpenSSH agent via named pipes, using
 // the SSH_AUTH_SOCK environment variable or a default pipe name.
-func getSSHAgent() agent.Agent {
+func Dial() agent.Agent {
 	// 1. Try Pageant-like agents (PuTTY, gpg-agent)
 	if pageant.Available() {
 		return pageant.New()

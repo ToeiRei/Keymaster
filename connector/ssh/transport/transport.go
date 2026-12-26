@@ -21,6 +21,7 @@ import (
 	"github.com/pkg/sftp"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/util/security"
+	"github.com/toeirei/keymaster/v2/util/sshagent"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -300,7 +301,7 @@ var closeSSHClient = func(c sshClientIface) error {
 
 // sshAgentGetter is an overrideable hook used to retrieve an SSH agent for
 // authentication. Tests may replace this to return a fake agent.Agent.
-var sshAgentGetter = getSSHAgent
+var sshAgentGetter = sshagent.Dial
 
 // NewDeployerWithConfig connects with privateKey, falling back to the SSH agent
 // when the key is missing or rejected. config.HostKeyCallback is required.
