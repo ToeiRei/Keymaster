@@ -25,8 +25,8 @@ import (
 // rows it touches before and after, in its own transaction; rollback.go
 // applies the differences backwards.
 
-// defaultKeepChanges is how many days changes are kept unless configured.
-const defaultKeepChanges = 30
+// DefaultKeepChanges is how many days changes are kept unless configured.
+const DefaultKeepChanges = 30
 
 // Kinds of recorded rows, parents before what refers to them.
 const (
@@ -240,7 +240,7 @@ type changeKeeper struct {
 }
 
 func newChangeKeeper(days int) *changeKeeper {
-	return &changeKeeper{days: cmp.Or(days, defaultKeepChanges)}
+	return &changeKeeper{days: cmp.Or(days, DefaultKeepChanges)}
 }
 
 // prune deletes the changes that are too old, once an hour.

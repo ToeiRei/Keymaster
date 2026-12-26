@@ -46,6 +46,8 @@ type gate struct {
 	password string
 	failed   int
 	seen     string
+	tries    int       // passwords for the admin UI
+	admin    api.Actor // the last who came there
 }
 
 func newKey(t *testing.T) ed25519.PrivateKey {

@@ -11,8 +11,10 @@ package guard
 import (
 	"cmp"
 	"context"
+	"maps"
 	"os"
 	"os/user"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -47,8 +49,9 @@ type lease struct {
 }
 
 type operation struct {
-	name   string // the i18n id of its name
-	holder string
+	name    string // the i18n id of its name
+	holder  string
+	session string
 }
 
 func (o *operation) busy() error {
@@ -140,7 +143,7 @@ func (s *Service) operate(ctx context.Context, name string, records ...api.Recor
 		s.mu.Unlock()
 		return nil, err
 	}
-	s.running = &operation{name, holderOf(ctx)}
+	s.running = &operation{name, holderOf(ctx), api.SessionOf(ctx)}
 	var idle chan struct{}
 	if s.writes > 0 {
 		idle = make(chan struct{})
@@ -204,6 +207,33 @@ func (s *Service) ReleaseLease(ctx context.Context, id api.LeaseId) {
 	if s.own(ctx, id) != nil {
 		delete(s.leases, id)
 	}
+}
+
+// *[Service] implements [api.LockKeeper]
+var _ api.LockKeeper = (*Service)(nil)
+
+// Locks implements [api.LockKeeper].
+func (s *Service) Locks() []api.Lock {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var locks []api.Lock
+	if o := s.running; o != nil {
+		locks = append(locks, api.Lock{Operation: o.name, Holder: o.holder, Session: o.session})
+	}
+	now := time.Now()
+	for _, id := range slices.Sorted(maps.Keys(s.leases)) {
+		if l := s.leases[id]; now.Before(l.expires) {
+			locks = append(locks, api.Lock{Lease: id, Record: l.record, Holder: l.holder, Session: l.session, Expires: l.expires})
+		}
+	}
+	return locks
+}
+
+// BreakLease implements [api.LockKeeper].
+func (s *Service) BreakLease(id api.LeaseId) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.leases, id)
 }
 
 // *[Service] implements [api.SessionEnder]

@@ -102,4 +102,10 @@ type Gate interface {
 	CheckServerPassword(ctx context.Context, id DeviceId, password string) error
 	// HasServerPassword tells whether one is set.
 	HasServerPassword(ctx context.Context) (bool, error)
+	// CheckAdminPassword is CheckServerPassword for a login to the admin UI,
+	// where no device can be locked: whoever calls it slows down attempts. It
+	// audits server.login or server.login_failed.
+	CheckAdminPassword(ctx context.Context, password string) error
+	// AdminLoggedIn audits server.login for a login with a link.
+	AdminLoggedIn(ctx context.Context) error
 }

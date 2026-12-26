@@ -213,6 +213,9 @@ const (
 	// KeymasterServiceSetServerPasswordProcedure is the fully-qualified name of the KeymasterService's
 	// SetServerPassword RPC.
 	KeymasterServiceSetServerPasswordProcedure = "/keymaster.v1.KeymasterService/SetServerPassword"
+	// KeymasterServiceCreateAdminLinkProcedure is the fully-qualified name of the KeymasterService's
+	// CreateAdminLink RPC.
+	KeymasterServiceCreateAdminLinkProcedure = "/keymaster.v1.KeymasterService/CreateAdminLink"
 	// KeymasterServiceListAuditLogsProcedure is the fully-qualified name of the KeymasterService's
 	// ListAuditLogs RPC.
 	KeymasterServiceListAuditLogsProcedure = "/keymaster.v1.KeymasterService/ListAuditLogs"
@@ -347,6 +350,9 @@ type KeymasterServiceClient interface {
 	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
 	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
+	// CreateAdminLink makes a link that opens the admin UI in a browser. It
+	// works once and for a minute.
+	CreateAdminLink(context.Context, *v1.CreateAdminLinkRequest) (*v1.AdminLink, error)
 	ListAuditLogs(context.Context, *v1.ListAuditLogsRequest) (*v1.ListAuditLogsResponse, error)
 	ListConnectorKeys(context.Context, *v1.ListConnectorKeysRequest) (*v1.ListConnectorKeysResponse, error)
 	ConnectorSecretFields(context.Context, *v1.ConnectorSecretFieldsRequest) (*v1.ConnectorSecretFieldsResponse, error)
@@ -733,6 +739,12 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("SetServerPassword")),
 			connect.WithClientOptions(opts...),
 		),
+		createAdminLink: connect.NewClient[v1.CreateAdminLinkRequest, v1.AdminLink](
+			httpClient,
+			baseURL+KeymasterServiceCreateAdminLinkProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("CreateAdminLink")),
+			connect.WithClientOptions(opts...),
+		),
 		listAuditLogs: connect.NewClient[v1.ListAuditLogsRequest, v1.ListAuditLogsResponse](
 			httpClient,
 			baseURL+KeymasterServiceListAuditLogsProcedure,
@@ -911,6 +923,7 @@ type keymasterServiceClient struct {
 	previewRollback       *connect.Client[v1.RollbackRequest, v1.Rollback]
 	rollbackDevice        *connect.Client[v1.RollbackRequest, v1.Rollback]
 	setServerPassword     *connect.Client[v1.SetServerPasswordRequest, v1.Empty]
+	createAdminLink       *connect.Client[v1.CreateAdminLinkRequest, v1.AdminLink]
 	listAuditLogs         *connect.Client[v1.ListAuditLogsRequest, v1.ListAuditLogsResponse]
 	listConnectorKeys     *connect.Client[v1.ListConnectorKeysRequest, v1.ListConnectorKeysResponse]
 	connectorSecretFields *connect.Client[v1.ConnectorSecretFieldsRequest, v1.ConnectorSecretFieldsResponse]
@@ -1463,6 +1476,15 @@ func (c *keymasterServiceClient) SetServerPassword(ctx context.Context, req *v1.
 	return nil, err
 }
 
+// CreateAdminLink calls keymaster.v1.KeymasterService.CreateAdminLink.
+func (c *keymasterServiceClient) CreateAdminLink(ctx context.Context, req *v1.CreateAdminLinkRequest) (*v1.AdminLink, error) {
+	response, err := c.createAdminLink.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListAuditLogs calls keymaster.v1.KeymasterService.ListAuditLogs.
 func (c *keymasterServiceClient) ListAuditLogs(ctx context.Context, req *v1.ListAuditLogsRequest) (*v1.ListAuditLogsResponse, error) {
 	response, err := c.listAuditLogs.CallUnary(ctx, connect.NewRequest(req))
@@ -1653,6 +1675,9 @@ type KeymasterServiceHandler interface {
 	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
 	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
+	// CreateAdminLink makes a link that opens the admin UI in a browser. It
+	// works once and for a minute.
+	CreateAdminLink(context.Context, *v1.CreateAdminLinkRequest) (*v1.AdminLink, error)
 	ListAuditLogs(context.Context, *v1.ListAuditLogsRequest) (*v1.ListAuditLogsResponse, error)
 	ListConnectorKeys(context.Context, *v1.ListConnectorKeysRequest) (*v1.ListConnectorKeysResponse, error)
 	ConnectorSecretFields(context.Context, *v1.ConnectorSecretFieldsRequest) (*v1.ConnectorSecretFieldsResponse, error)
@@ -2035,6 +2060,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		connect.WithSchema(keymasterServiceMethods.ByName("SetServerPassword")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keymasterServiceCreateAdminLinkHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceCreateAdminLinkProcedure,
+		svc.CreateAdminLink,
+		connect.WithSchema(keymasterServiceMethods.ByName("CreateAdminLink")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keymasterServiceListAuditLogsHandler := connect.NewUnaryHandlerSimple(
 		KeymasterServiceListAuditLogsProcedure,
 		svc.ListAuditLogs,
@@ -2269,6 +2300,8 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceRollbackDeviceHandler.ServeHTTP(w, r)
 		case KeymasterServiceSetServerPasswordProcedure:
 			keymasterServiceSetServerPasswordHandler.ServeHTTP(w, r)
+		case KeymasterServiceCreateAdminLinkProcedure:
+			keymasterServiceCreateAdminLinkHandler.ServeHTTP(w, r)
 		case KeymasterServiceListAuditLogsProcedure:
 			keymasterServiceListAuditLogsHandler.ServeHTTP(w, r)
 		case KeymasterServiceListConnectorKeysProcedure:
@@ -2550,6 +2583,10 @@ func (UnimplementedKeymasterServiceHandler) RollbackDevice(context.Context, *v1.
 
 func (UnimplementedKeymasterServiceHandler) SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.SetServerPassword is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) CreateAdminLink(context.Context, *v1.CreateAdminLinkRequest) (*v1.AdminLink, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.CreateAdminLink is not implemented"))
 }
 
 func (UnimplementedKeymasterServiceHandler) ListAuditLogs(context.Context, *v1.ListAuditLogsRequest) (*v1.ListAuditLogsResponse, error) {
