@@ -11,7 +11,7 @@ import (
 )
 
 // Backdrops are the patterns there are for what is behind a page, first the
-// one that is none.
+// one that is none. [Glyphs] is not among them.
 var Backdrops = []string{"", "grain", "glow", "contour", "dots", "grid", "plus", "weave"}
 
 // backdropTile is how wide and high a pattern is before it repeats; its
@@ -51,6 +51,12 @@ const (
 // says how much is covered.
 func (s *Stage) Backdrop(name string, veil uint8, width, height float32, v gg.View) gg.View {
 	c := Bare(gg.ContainerCfg{Width: width, Height: height, Sizing: gg.FixedFixed, Spacing: gg.NoSpacing, Content: []gg.View{v}})
+	if name == Glyphs {
+		// a press that nothing else has used
+		c.OnMouseDown = func(ctx gg.EventCtx) {
+			Wave(ctx.Window, ctx.Layout.Shape.X+ctx.Event.MouseX, ctx.Layout.Shape.Y+ctx.Event.MouseY)
+		}
+	}
 	under := s.pattern(name, width, height, false)
 	if under == nil {
 		return gg.Column(c)
@@ -73,6 +79,13 @@ func (s *Stage) BackdropPreview(name string, width, height float32) gg.View {
 // pattern is the pattern name over an area, nil for none; a preview is a piece
 // of it.
 func (s *Stage) pattern(name string, width, height float32, preview bool) gg.View {
+	if name == Glyphs {
+		if v := s.glyphs(width, height, preview); v != nil {
+			return v
+		}
+		// the closest there is
+		name = "glow"
+	}
 	tile, w, h := float32(backdropTile), 2*backdropTile, 2*backdropTile
 	switch name {
 	case "contour":

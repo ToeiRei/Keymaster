@@ -4,7 +4,11 @@
 package gui
 
 import (
+	"errors"
+	"unicode"
+
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/sound"
@@ -16,11 +20,32 @@ func shortcuts(e *gg.Event, w *gg.Window) {
 	if e.Type == gg.EventKeyDown {
 		stage.SkipOpening(w)
 	}
+	if e.Type == gg.EventChar && !stage.Typing(w) && !w.DialogIsVisible() {
+		if part, done := stage.Unlocks(w, unicode.ToLower(rune(e.CharCode))); part {
+			e.IsHandled = true
+			if done {
+				gg.State[app](w).unlock(w)
+			}
+			return
+		}
+	}
 	// held down, the keys would start one window after the other
 	if c := kit.CommandOf(e); c != kit.NoCommand && (c != kit.Restart || !e.KeyRepeat) && gg.State[app](w).command(w, c) {
 		e.IsHandled = true
 		w.InvalidateLayout()
 	}
+}
+
+// unlock shows the pattern that was found.
+func (a *app) unlock(w *gg.Window) {
+	stage.Begin(w, stage.Glyphs)
+	stage.UseBackdrop(w, stage.Glyphs)
+	width, height := w.WindowSize()
+	stage.Wave(w, (float32(width)+navSize(w))/2, float32(height)/2)
+	if err := a.settings().Change(w, func(p *Prefs) { p.Unlock(stage.Glyphs) }); err != nil {
+		kit.Error(w, tr("menu.settings"), errors.New(i18n.T("settings.save_failed", err)))
+	}
+	w.InvalidateLayout()
 }
 
 // restart starts the program again, on the database one works on. A page that

@@ -26,7 +26,7 @@ func runGUIFrontend(ctx context.Context, f frontendRun) error {
 	save := func(g gui.Prefs) error {
 		p := f.Prefs
 		p.Language, p.GUITheme, p.Activity = g.Language, g.Theme, g.Activity
-		p.GUIBackground, p.GUIName, p.GUIAvatar, p.GUIHiddenHints = g.Background, g.Person.Name, g.Person.Picture, g.HiddenHints
+		p.GUIBackground, p.GUIName, p.GUIAvatar, p.GUIHiddenHints, p.GUIUnlocked = g.Background, g.Person.Name, g.Person.Picture, g.HiddenHints, g.Unlocked
 		p.GUISound, p.GUISidebar = "", ""
 		if g.Sound {
 			p.GUISound = "on"
@@ -40,7 +40,7 @@ func runGUIFrontend(ctx context.Context, f frontendRun) error {
 		return f.SavePrefs(p)
 	}
 	prefs := gui.Prefs{f.Prefs.Language, f.Prefs.GUITheme, f.Prefs.Activity, f.Prefs.GUIBackground,
-		gui.Person{Name: f.Prefs.GUIName, Picture: f.Prefs.GUIAvatar}, f.Prefs.GUIHiddenHints, f.Prefs.GUISound == "on", strings.Contains(f.Prefs.GUISidebar, "narrow"), strings.Contains(f.Prefs.GUISidebar, "open")}
+		gui.Person{Name: f.Prefs.GUIName, Picture: f.Prefs.GUIAvatar}, f.Prefs.GUIHiddenHints, f.Prefs.GUIUnlocked, f.Prefs.GUISound == "on", strings.Contains(f.Prefs.GUISidebar, "narrow"), strings.Contains(f.Prefs.GUISidebar, "open")}
 	open := func(profile string) (gui.Opened, error) {
 		o, err := f.Open(profile)
 		return gui.Opened(o), err

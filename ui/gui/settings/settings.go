@@ -47,17 +47,36 @@ type Prefs struct {
 	// Theme is a name from [kit.Themes]; "" follows the system.
 	Theme    string
 	Activity client.AuditFilter
-	// Background is one of [stage.Backdrops].
+	// Background is one of [stage.Backdrops], or [stage.Glyphs].
 	Background string
 	Person     person.Person
 	// HiddenHints are the hints that were closed, separated by commas.
 	HiddenHints string
+	// Unlocked are the patterns that were found, separated by commas.
+	Unlocked string
 	// Sound lets the opening of the window sound.
 	Sound bool
 	// NarrowNav shows only the icons of the navigation.
 	NarrowNav bool
 	// OpenNav shows its names even in a window with little room for them.
 	OpenNav bool
+}
+
+// Unlock picks the pattern name, which can be picked from now on.
+func (p *Prefs) Unlock(name string) {
+	p.Background = name
+	if !slices.Contains(p.patterns(), name) {
+		p.Unlocked = strings.TrimPrefix(p.Unlocked+","+name, ",")
+	}
+}
+
+// patterns are those to pick from.
+func (p Prefs) patterns() []string {
+	names := slices.Clone(stage.Backdrops)
+	if slices.Contains(strings.Split(p.Unlocked, ","), stage.Glyphs) {
+		names = append(names, stage.Glyphs)
+	}
+	return names
 }
 
 // Hidden tells whether the hint name was closed.

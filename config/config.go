@@ -50,6 +50,8 @@ type Config struct {
 	GUIAvatar string `mapstructure:"gui_avatar" yaml:"gui_avatar,omitempty"`
 	// GUIHiddenHints are the hints the user has closed, separated by commas.
 	GUIHiddenHints string `mapstructure:"gui_hidden_hints" yaml:"gui_hidden_hints,omitempty"`
+	// GUIUnlocked are the patterns the user has found, separated by commas.
+	GUIUnlocked string `mapstructure:"gui_unlocked" yaml:"gui_unlocked,omitempty"`
 	// GUISound is "on" if its window opens with a sound.
 	GUISound string `mapstructure:"gui_sound" yaml:"gui_sound,omitempty"`
 	// GUISidebar has "narrow" if its navigation shows only icons, and "open"

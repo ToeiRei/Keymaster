@@ -22,6 +22,7 @@ func WatchKeys(w *gg.Window) {
 		_ = w.RegisterCommand(gg.Command{ID: byKeys + strconv.Itoa(i), Shortcut: k, Global: true, Execute: func(*gg.Event, *gg.Window) {},
 			CanExecute: func(w *gg.Window) bool {
 				gg.StateMap[string, bool](w, byKeys, 1).Set(byKeys, true)
+				press(w, watchedArrows[k.Key])
 				return false
 			}})
 	}

@@ -26,7 +26,7 @@ type uiPrefs struct {
 	// GUITheme is the GUI's own theme, apart from the TUI's.
 	GUITheme string
 	// the rest is the GUI's too, as in [config.Config]
-	GUIBackground, GUIName, GUIAvatar, GUIHiddenHints, GUISound, GUISidebar string
+	GUIBackground, GUIName, GUIAvatar, GUIHiddenHints, GUIUnlocked, GUISound, GUISidebar string
 }
 
 // frontendRun is what an interactive frontend gets from the composition root.
@@ -157,7 +157,7 @@ func runTUI(ctx context.Context, session *loggingSession, run func() error) erro
 // currentPrefs are the frontend settings from the configuration.
 func currentPrefs() uiPrefs {
 	return uiPrefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter), appConfig.GUITheme,
-		appConfig.GUIBackground, appConfig.GUIName, appConfig.GUIAvatar, appConfig.GUIHiddenHints, appConfig.GUISound, appConfig.GUISidebar}
+		appConfig.GUIBackground, appConfig.GUIName, appConfig.GUIAvatar, appConfig.GUIHiddenHints, appConfig.GUIUnlocked, appConfig.GUISound, appConfig.GUISidebar}
 }
 
 // savePrefs persists the frontend settings; on failure the configuration
@@ -165,12 +165,12 @@ func currentPrefs() uiPrefs {
 func savePrefs(p uiPrefs) error {
 	configMu.Lock()
 	defer configMu.Unlock()
-	keys := []string{"language", "theme", "dashboard_audit_filter", "gui_theme", "gui_background", "gui_name", "gui_avatar", "gui_hidden_hints", "gui_sound", "gui_sidebar"}
+	keys := []string{"language", "theme", "dashboard_audit_filter", "gui_theme", "gui_background", "gui_name", "gui_avatar", "gui_hidden_hints", "gui_unlocked", "gui_sound", "gui_sidebar"}
 	prev := make([]string, len(keys))
 	for i, k := range keys {
 		prev[i] = viper.GetString(k)
 	}
-	for i, v := range []string{p.Language, p.Theme, string(p.Activity), p.GUITheme, p.GUIBackground, p.GUIName, p.GUIAvatar, p.GUIHiddenHints, p.GUISound, p.GUISidebar} {
+	for i, v := range []string{p.Language, p.Theme, string(p.Activity), p.GUITheme, p.GUIBackground, p.GUIName, p.GUIAvatar, p.GUIHiddenHints, p.GUIUnlocked, p.GUISound, p.GUISidebar} {
 		viper.Set(keys[i], v)
 	}
 	if err := config.Save(); err != nil {

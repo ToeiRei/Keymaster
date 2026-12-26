@@ -16,6 +16,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
+	"github.com/toeirei/keymaster/v2/ui/gui/settings"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
@@ -148,6 +149,50 @@ func TestQuestionMarkShowsTheHelp(t *testing.T) {
 	types(w, '?')
 	if got := gg.State[app](w).page; got != "help" {
 		t.Fatalf("page %q", got)
+	}
+}
+
+func TestTheSecretKeysUnlockAPattern(t *testing.T) {
+	w := onPage(t, "publickeys", keysTable)
+	stage.WatchKeys(w)
+	a := gg.State[app](w)
+	arrows := func(keys ...gg.KeyCode) {
+		for _, k := range keys {
+			presses(w, k, 0)
+		}
+	}
+	rest := []gg.KeyCode{gg.KeyDown, gg.KeyDown, gg.KeyLeft, gg.KeyRight, gg.KeyLeft, gg.KeyRight}
+	// not all of them
+	arrows(gg.KeyUp, gg.KeyUp)
+	arrows(rest[:5]...)
+	types(w, 'b')
+	if a.opts.Prefs.Unlocked != "" {
+		t.Fatal("unlocked too early")
+	}
+	// one too many at the start does not matter
+	arrows(gg.KeyUp, gg.KeyUp, gg.KeyUp)
+	arrows(rest...)
+	types(w, 'b')
+	types(w, 'a')
+	if p := a.opts.Prefs; p.Background != stage.Glyphs || p.Unlocked != stage.Glyphs {
+		t.Fatalf("background %q, unlocked %q", p.Background, p.Unlocked)
+	}
+	if w.DialogIsVisible() {
+		t.Fatal("the last key ran a shortcut")
+	}
+	// it is offered from now on, also after another one was picked
+	a.show(w, "settings")
+	w.TestRender(nil)
+	if err := a.settings().Change(w, func(p *Prefs) { p.Background = "" }); err != nil {
+		t.Fatal(err)
+	}
+	w.TestRender(nil)
+	id := stage.ChoiceID(settings.BackdropID, stage.Glyphs)
+	w.ScrollToView(kittest.ID(t, w, id))
+	w.TestRender(nil)
+	kittest.Click(t, w, id)
+	if a.opts.Prefs.Background != stage.Glyphs {
+		t.Errorf("background %q", a.opts.Prefs.Background)
 	}
 }
 

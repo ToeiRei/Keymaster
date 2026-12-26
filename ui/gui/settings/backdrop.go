@@ -18,7 +18,7 @@ const noBackdrop = "none"
 // backdrops are the patterns to pick from, each shown as it will be.
 func (p *Page) backdrops(s *stage.Stage, width float32) gg.View {
 	const least, height = 132, 72
-	patterns := stage.Backdrops
+	patterns := p.prefs.patterns()
 	per := max(2, min(len(patterns)/2, int((width+tileGap)/(least+tileGap))))
 	each := float32(int((width - float32(per-1)*tileGap) / float32(per)))
 	var rows []gg.View
