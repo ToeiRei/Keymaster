@@ -7,7 +7,12 @@
 // as the listener.
 package ipc
 
-import "errors"
+import (
+	"errors"
+	"io"
+	"net"
+	"slices"
+)
 
 var (
 	// ErrNotRunning reports that nobody listens.
@@ -17,3 +22,8 @@ var (
 	// ErrForeign reports a listener, or a place for one, of another user.
 	ErrForeign = errors.New("belongs to another user")
 )
+
+// HungUp tells whether err means that the other side closed the connection.
+func HungUp(err error) bool {
+	return slices.ContainsFunc(slices.Concat(hungUp, []error{io.EOF, io.ErrUnexpectedEOF, net.ErrClosed}), func(target error) bool { return errors.Is(err, target) })
+}

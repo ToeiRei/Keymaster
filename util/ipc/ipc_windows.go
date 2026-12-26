@@ -13,6 +13,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+var hungUp = []error{windows.ERROR_BROKEN_PIPE, windows.ERROR_NO_DATA, windows.ERROR_PIPE_NOT_CONNECTED}
+
 // Listen listens at name until the listener closes or the process ends.
 func Listen(name string) (net.Listener, error) {
 	user, err := userSID()

@@ -21,6 +21,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var hungUp = []error{unix.ECONNRESET, unix.EPIPE}
+
 // listener is a socket with the lock file that tells a live one from what a
 // crash left behind.
 type listener struct {
@@ -87,6 +89,10 @@ func directory() (string, error) {
 	}
 	bases = append(bases, "/run/user/"+strconv.Itoa(uid))
 	if dir, err := os.UserCacheDir(); err == nil {
+		// a new home may have none yet; later it would move the socket
+		if checkOwner(filepath.Dir(dir)) == nil {
+			_ = os.Mkdir(dir, 0700)
+		}
 		bases = append(bases, dir)
 	}
 	for _, base := range bases {

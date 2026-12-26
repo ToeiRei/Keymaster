@@ -237,7 +237,7 @@ func NewRootCmd() *cobra.Command {
 			detachFromExplorer(cmd, fe)
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
-			client, err := newClient(appConfig)
+			client, err := newClient(cmd.Context(), appConfig)
 			if err != nil {
 				return fmt.Errorf("initialize frontend client: %w", err)
 			}
@@ -332,6 +332,8 @@ func NewRootCmd() *cobra.Command {
 		cobra.MousetrapHelpText = ""
 	}
 
+	// every build can be its own backend
+	cmd.AddCommand(newBackendCmd())
 	registerCLICommands(cmd)
 
 	return cmd

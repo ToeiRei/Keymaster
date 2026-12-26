@@ -154,7 +154,7 @@ func exportOptions(cmd *cobra.Command, now time.Time) client.ExportOptions {
 
 // migrateTo copies source into the database dbType/dsn, see [backup.Copy].
 func migrateTo(ctx context.Context, source client.Client, dbType, dsn string, opts client.ExportOptions) error {
-	target, err := newClient(config.Config{Database: config.ConfigDatabase{Type: dbType, Dsn: dsn}})
+	target, err := openInProcess(ctx, config.Config{Database: config.ConfigDatabase{Type: dbType, Dsn: dsn}})
 	if err != nil {
 		return fmt.Errorf("could not open the target database: %w", err)
 	}
