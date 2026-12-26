@@ -118,6 +118,12 @@ func TestServeOffersTheDatabaseToPairedDevices(t *testing.T) {
 	if s := status(t, b); !s.Serving || s.Closing {
 		t.Errorf("status %+v", s)
 	}
+	check := func() error {
+		return runProfiles(t, "--database.type", cfg.Database.Type, "--database.dsn", cfg.Database.Dsn, "server", "status", "--check")
+	}
+	if err := check(); err != nil {
+		t.Errorf("health check: %v", err)
+	}
 	closed(t, phone)
 	closed(t, local)
 	if stopped, err := b.stop(t.Context(), false); stopped || err != nil {
@@ -125,6 +131,9 @@ func TestServeOffersTheDatabaseToPairedDevices(t *testing.T) {
 	}
 	if err := stop(); err != nil {
 		t.Errorf("stop: %v", err)
+	}
+	if err := check(); err == nil {
+		t.Error("health check of a stopped server")
 	}
 }
 
@@ -193,5 +202,33 @@ func TestAProfileForAServer(t *testing.T) {
 	}
 	if _, err := runProfilesOutput(t, "--config", path, "--profile", "home", "server", "status"); err == nil || !strings.Contains(err.Error(), "elsewhere") {
 		t.Errorf("server status of a server profile: %v", err)
+	}
+}
+
+func TestTheDSNComesFromAFile(t *testing.T) {
+	path, dir := profilesConfig(t, "default_profile: a\n")
+	secret := filepath.Join(dir, "dsn")
+	other := filepath.Join(dir, "other.db")
+	if err := os.WriteFile(secret, []byte(other+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(envDSNFile, secret)
+	if err := runProfiles(t, "--config", path, "account", "list"); err != nil {
+		t.Fatal(err)
+	}
+	if appConfig.Database.Dsn != other || activeProfile != "" {
+		t.Errorf("used %q, profile %q", appConfig.Database.Dsn, activeProfile)
+	}
+	if data, err := os.ReadFile(path); err != nil || strings.Contains(string(data), "other.db") {
+		t.Errorf("saved: %v\n%s", err, data)
+	}
+	t.Setenv("KEYMASTER_DATABASE_DSN", "x.db")
+	if err := runProfiles(t, "--config", path, "account", "list"); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Errorf("both: %v", err)
+	}
+	t.Setenv("KEYMASTER_DATABASE_DSN", "")
+	t.Setenv(envDSNFile, secret+".gone")
+	if err := runProfiles(t, "--config", path, "account", "list"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing file: %v", err)
 	}
 }

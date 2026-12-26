@@ -19,13 +19,19 @@ import (
 var serverStatusCmd = &cobra.Command{
 	Use:   "status",
 	Short: "Show whether the background process runs",
-	Args:  cobra.NoArgs,
+	Long: `Shows whether the background process or 'keymaster serve' runs, and who uses
+it. With --check it fails unless 'keymaster serve' runs, for health checks.`,
+	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		b, err := configuredBackend()
 		if err != nil {
 			return err
 		}
+		check, _ := cmd.Flags().GetBool("check")
 		s, err := b.status(noStart(cmd.Context()))
+		if check && (errors.Is(err, ipc.ErrNotRunning) || err == nil && (!s.Serving || s.Closing)) {
+			return errors.New("not serving")
+		}
 		if errors.Is(err, ipc.ErrNotRunning) {
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "not running")
 			return nil
@@ -101,6 +107,7 @@ func configuredBackend() (*backend, error) {
 func registerLocalCommands(root *cobra.Command) {
 	if serverStopCmd.Flags().Lookup("force") == nil {
 		serverStopCmd.Flags().Bool("force", false, "Stop even if it is in use")
+		serverStatusCmd.Flags().Bool("check", false, "Fail unless 'keymaster serve' runs")
 	}
 	serverCmd.AddCommand(serverStatusCmd, serverStopCmd)
 	registerServeCommand()

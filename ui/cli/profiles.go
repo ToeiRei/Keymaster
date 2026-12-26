@@ -233,7 +233,7 @@ func databaseOverridden(cmd *cobra.Command) bool {
 			return true
 		}
 	}
-	return false
+	return os.Getenv(envDSNFile) != ""
 }
 
 // needsDatabase reports whether c opens the database. The root command does

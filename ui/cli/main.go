@@ -115,6 +115,9 @@ func setupServices(cmd *cobra.Command) error {
 		appConfig.Database.Dsn = defauls["database.dsn"].(string)
 		viper.Set("database.dsn", appConfig.Database.Dsn)
 	}
+	if err := readDSNFile(cmd); err != nil {
+		return err
+	}
 	if appConfig.Language == "" {
 		appConfig.Language = defauls["language"].(string)
 		viper.Set("language", appConfig.Language)
@@ -133,6 +136,31 @@ func setupServices(cmd *cobra.Command) error {
 	// Initialize i18n
 	i18n.Init(appConfig.Language)
 
+	return nil
+}
+
+// envDSNFile names a file with the DSN, as Docker passes secrets.
+const envDSNFile = "KEYMASTER_DATABASE_DSN_FILE"
+
+// readDSNFile takes the DSN from the file the environment names, unless the
+// flag gives one.
+func readDSNFile(cmd *cobra.Command) error {
+	path := os.Getenv(envDSNFile)
+	if f := cmd.Flags().Lookup("database.dsn"); path == "" || f != nil && f.Changed {
+		return nil
+	}
+	if os.Getenv("KEYMASTER_DATABASE_DSN") != "" {
+		return errors.New("set KEYMASTER_DATABASE_DSN or " + envDSNFile + ", not both")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("%s: %w", envDSNFile, err)
+	}
+	dsn := strings.TrimSpace(string(data))
+	if dsn == "" {
+		return errors.New(envDSNFile + ": the file is empty")
+	}
+	appConfig.Database.Dsn = dsn
 	return nil
 }
 
