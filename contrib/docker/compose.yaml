@@ -15,6 +15,8 @@ services:
         required: false
     ports:
       - "${KEYMASTER_PUBLISH:-8443}:8443"
+      # the admin UI, if KEYMASTER_SERVER_ADMIN_LISTEN is set in .env
+      #- "8444:8444"
     volumes:
       - data:/data
     # it finishes open transactions and frees its database
