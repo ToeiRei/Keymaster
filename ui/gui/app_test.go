@@ -117,3 +117,15 @@ func TestTestEntryOnlyWithTest(t *testing.T) {
 		}
 	}
 }
+
+// A page that is shown without a click is drawn at once and not with the next
+// move of the pointer.
+func TestAPageShownFromAQueueIsDrawn(t *testing.T) {
+	w, _ := profileWindow(t)
+	for i := 0; i < 50 && w.FrameFn(); i++ {
+	}
+	w.QueueCommand(func(w *gg.Window) { gg.State[app](w).show(w, "help") })
+	if !w.FrameFn() {
+		t.Error("the page is not drawn")
+	}
+}

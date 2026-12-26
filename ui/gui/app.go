@@ -233,6 +233,8 @@ func (a *app) show(w *gg.Window, id string) {
 	}
 	a.page = id
 	a.refresh(w)
+	// not only a click leads here, which draws the window anyway
+	w.InvalidateLayout()
 }
 
 // goTo is [app.show] with something to show there.
