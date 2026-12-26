@@ -11,6 +11,10 @@ type Actor struct {
 	User, Host string
 	// Referer names the frontend; empty is the one the core was opened with.
 	Referer string
+	// Device is the paired device that calls, 0 for a frontend of this machine.
+	Device DeviceId
+	// Trusted tells that its network took the place of the password.
+	Trusted bool
 }
 
 // String is the actor as others see them: "anna@laptop (keymaster tui)".

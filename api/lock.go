@@ -43,6 +43,7 @@ const (
 	AccountRecord
 	TagRecord
 	RuleRecord
+	DeviceRecord
 )
 
 // Record names a record: tags by Name, all others by Id.
@@ -59,6 +60,7 @@ func (r Record) Label() fmt.Stringer {
 		AccountRecord:   "account.entity_singular",
 		TagRecord:       "tags.entity_singular",
 		RuleRecord:      "rules.entity_singular",
+		DeviceRecord:    "device.entity_singular",
 	}[r.Kind]
 	return i18n.Join(" ", i18n.Text(entity), i18n.RawText(cmp.Or(r.Name, strconv.Itoa(r.Id))))
 }

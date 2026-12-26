@@ -86,6 +86,7 @@ func entryAt(id int) client.AuditLog {
 		"account.deploy",
 		client.AuditLogDetails{{"accountId", "7"}, {"result", "error"}},
 		client.AuditLogMetadata{"host1", "jannes", "cli"},
+		nil,
 	}
 }
 
@@ -273,7 +274,7 @@ func TestEntryLinesStableAtMeasuredWidth(t *testing.T) {
 	i18n.SetLang("en")
 	l := client.AuditLog{1, time.Now(), "account.deploy",
 		client.AuditLogDetails{{"result", "ok"}},
-		client.AuditLogMetadata{"host1", "jannes", "https://example.com/some/long/referrer"}}
+		client.AuditLogMetadata{"host1", "jannes", "https://example.com/some/long/referrer"}, nil}
 	e := &entry{r: record{l, "", auditdisplay.Sections{Outcome: l.Details}}}
 	st := theme.NewStyles(theme.Builtin()[0].Dark)
 	first := e.lines(st, 120)

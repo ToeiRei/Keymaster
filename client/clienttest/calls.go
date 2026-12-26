@@ -302,3 +302,27 @@ func (c calls) LeaseRecord(r client.Record) (client.LeaseId, error) {
 func (c calls) RenewLease(id client.LeaseId) error { return c.km.c.RenewLease(c.km.ctx, id) }
 
 func (c calls) ReleaseLease(id client.LeaseId) { c.km.c.ReleaseLease(c.km.ctx, id) }
+
+func (c calls) ServerFingerprint() (string, error) { return c.km.c.ServerFingerprint(c.km.ctx) }
+
+func (c calls) ListDevices() ([]client.Device, error) { return c.km.c.ListDevices(c.km.ctx) }
+
+func (c calls) AddDevice(name, key string) (client.Device, error) {
+	return c.km.c.AddDevice(c.km.ctx, name, key)
+}
+
+func (c calls) UnlockDevice(id client.DeviceId) error { return c.km.c.UnlockDevice(c.km.ctx, id) }
+
+func (c calls) RemoveDevice(id client.DeviceId) error { return c.km.c.RemoveDevice(c.km.ctx, id) }
+
+func (c calls) PreviewRollback(id client.DeviceId, within time.Duration) (client.Rollback, error) {
+	return c.km.c.PreviewRollback(c.km.ctx, id, within)
+}
+
+func (c calls) RollbackDevice(id client.DeviceId, within time.Duration) (client.Rollback, error) {
+	return c.km.c.RollbackDevice(c.km.ctx, id, within)
+}
+
+func (c calls) SetServerPassword(password string) error {
+	return c.km.c.SetServerPassword(c.km.ctx, password)
+}

@@ -63,6 +63,10 @@ func operate(ctx context.Context, stream *events, fn func(ctx context.Context, o
 		delete(sess.operations, o.id)
 	}()
 
+	if response != nil {
+		// the request is through, and the operation may take long
+		_ = response.SetReadDeadline(time.Time{})
+	}
 	// Nginx would hold events back
 	stream.ResponseHeader().Set("X-Accel-Buffering", "no")
 	o.send(&pb.Event{Kind: &pb.Event_Started{Started: &pb.Started{Operation: o.id}}})

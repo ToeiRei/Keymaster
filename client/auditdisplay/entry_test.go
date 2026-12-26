@@ -59,10 +59,15 @@ func TestWindows(t *testing.T) {
 
 func TestEntry(t *testing.T) {
 	i18n.SetLang("en")
-	l := client.AuditLog{Id: 9, Action: "account.deploy", Details: client.AuditLogDetails{{"result", "success"}}}
+	l := client.AuditLog{Id: 9, Action: "account.deploy", Details: client.AuditLogDetails{{"result", "success"}},
+		Changes: []client.AuditChange{{Record: client.Record{Kind: client.AccountRecord, Id: 3}, Field: "host", Before: "old", After: "new"},
+			{Record: client.Record{Kind: client.AccountRecord, Id: 3}, Field: "secret", Secret: true}}}
 	gs := Entry(l, New(nil, nil).Sections(l))
-	if len(gs) != 5 || gs[0].Heading != "" || gs[2].Rows[0].Value != "success" || gs[4].Rows[0].Key != "result" {
+	if len(gs) != 6 || gs[0].Heading != "" || gs[2].Rows[0].Value != "success" || gs[5].Rows[0].Key != "result" {
 		t.Fatalf("groups %+v", gs)
+	}
+	if c := gs[4].Rows; len(c) != 2 || c[0].Value != "old → new" || c[1].Value != "changed (secret)" {
+		t.Fatalf("changes %+v", c)
 	}
 	if id := gs[0].Rows[len(gs[0].Rows)-1]; id.Value != "9" {
 		t.Fatalf("id row %+v", id)

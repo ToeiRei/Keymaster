@@ -52,7 +52,7 @@ func fromHostInfos(is []api.HostInfo) *pb.HostInfos {
 // --- Sessions ---
 
 func (h *handler) OpenSession(ctx context.Context, r *pb.OpenSessionRequest) (*pb.OpenSessionResponse, error) {
-	sess, err := h.s.open(ctx, r.GetReferer())
+	sess, err := h.s.open(ctx, r.GetReferer(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -484,4 +484,56 @@ func (h *handler) MaintainDatabase(ctx context.Context, _ *pb.MaintainDatabaseRe
 	return operate(ctx, stream, func(ctx context.Context, _ *operation) (*pb.Result, error) {
 		return nil, h.s.service.MaintainDatabase(ctx)
 	})
+}
+
+// --- Devices ---
+
+func (h *handler) ServerFingerprint(ctx context.Context, _ *pb.ServerFingerprintRequest) (*pb.ServerFingerprintResponse, error) {
+	f, err := h.s.service.ServerFingerprint(ctx)
+	return one(f, err, func(f string) *pb.ServerFingerprintResponse { return &pb.ServerFingerprintResponse{Fingerprint: f} })
+}
+
+func (h *handler) ListDevices(ctx context.Context, _ *pb.ListDevicesRequest) (*pb.ListDevicesResponse, error) {
+	ds, err := h.s.service.ListDevices(ctx)
+	return one(ds, err, func(ds []api.Device) *pb.ListDevicesResponse {
+		return &pb.ListDevicesResponse{Devices: rpc.Each(ds, rpc.FromDevice)}
+	})
+}
+
+func (h *handler) AddDevice(ctx context.Context, r *pb.AddDeviceRequest) (*pb.Device, error) {
+	d, err := h.s.service.AddDevice(ctx, r.GetName(), r.GetPublicKey())
+	return one(d, err, rpc.FromDevice)
+}
+
+func (h *handler) UnlockDevice(ctx context.Context, r *pb.UnlockDeviceRequest) (*pb.Empty, error) {
+	return empty(h.s.service.UnlockDevice(ctx, api.DeviceId(r.GetId())))
+}
+
+func (h *handler) RemoveDevice(ctx context.Context, r *pb.RemoveDeviceRequest) (*pb.Empty, error) {
+	if err := h.s.service.RemoveDevice(ctx, api.DeviceId(r.GetId())); err != nil {
+		return nil, err
+	}
+	return empty(h.s.dropRemoved(ctx))
+}
+
+func (h *handler) PreviewRollback(ctx context.Context, r *pb.RollbackRequest) (*pb.Rollback, error) {
+	b, err := h.s.service.PreviewRollback(ctx, api.DeviceId(r.GetId()), r.GetWithin().AsDuration())
+	return one(b, err, rpc.FromRollback)
+}
+
+func (h *handler) RollbackDevice(ctx context.Context, r *pb.RollbackRequest) (*pb.Rollback, error) {
+	b, err := h.s.service.RollbackDevice(ctx, api.DeviceId(r.GetId()), r.GetWithin().AsDuration())
+	if err != nil {
+		return nil, err
+	}
+	// it may have paired others, which are gone now
+	return rpc.FromRollback(b), h.s.dropRemoved(ctx)
+}
+
+func (h *handler) SetServerPassword(ctx context.Context, r *pb.SetServerPasswordRequest) (*pb.Empty, error) {
+	if err := h.s.service.SetServerPassword(ctx, r.GetPassword()); err != nil {
+		return nil, err
+	}
+	h.s.lockAll()
+	return &pb.Empty{}, nil
 }

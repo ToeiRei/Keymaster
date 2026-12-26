@@ -374,3 +374,45 @@ func (c *Service) MaintainDatabase(ctx context.Context) error {
 	done(err)
 	return err
 }
+
+// --- Devices ---
+
+// AddDevice logs the wrapped service's AddDevice.
+func (c *Service) AddDevice(ctx context.Context, name string, publicKey string) (api.Device, error) {
+	done := start(ctx, "device.create")
+	result, err := c.Service.AddDevice(ctx, name, publicKey)
+	done(err)
+	return result, err
+}
+
+// UnlockDevice logs the wrapped service's UnlockDevice.
+func (c *Service) UnlockDevice(ctx context.Context, id api.DeviceId) error {
+	done := start(ctx, "device.unlock", "device_id", id)
+	err := c.Service.UnlockDevice(ctx, id)
+	done(err)
+	return err
+}
+
+// RemoveDevice logs the wrapped service's RemoveDevice.
+func (c *Service) RemoveDevice(ctx context.Context, id api.DeviceId) error {
+	done := start(ctx, "device.delete", "device_id", id)
+	err := c.Service.RemoveDevice(ctx, id)
+	done(err)
+	return err
+}
+
+// RollbackDevice logs the wrapped service's RollbackDevice.
+func (c *Service) RollbackDevice(ctx context.Context, id api.DeviceId, within time.Duration) (api.Rollback, error) {
+	done := start(ctx, "device.rollback", "device_id", id)
+	result, err := c.Service.RollbackDevice(ctx, id, within)
+	done(err)
+	return result, err
+}
+
+// SetServerPassword logs the wrapped service's SetServerPassword.
+func (c *Service) SetServerPassword(ctx context.Context, password string) error {
+	done := start(ctx, "server.password")
+	err := c.Service.SetServerPassword(ctx, password)
+	done(err)
+	return err
+}

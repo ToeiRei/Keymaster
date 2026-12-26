@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/user"
 	"runtime"
+	stdslices "slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -54,6 +55,8 @@ type Core struct {
 	// lock is cancelled with [db.ErrLockLost] when the database lock is lost,
 	// and when it is released; shared with transaction-bound copies.
 	lock context.Context
+	// changes is shared with transaction-bound copies.
+	changes *changeKeeper
 	// closeDB releases the database lock and closes the database; nil on
 	// transaction-bound copies.
 	closeDB func(context.Context) error
@@ -69,7 +72,11 @@ func Open(config config.Config, referer string) (*Core, error) {
 		return nil, err
 	}
 
-	return &Core{api.NoLeases{}, config, dbBun, referer, readAuditOrigin(), newOnboardingSessions(), lock, closeDB}, nil
+	c := &Core{api.NoLeases{}, config, dbBun, referer, readAuditOrigin(), newOnboardingSessions(), lock, newChangeKeeper(config.Server.KeepChangesDays), closeDB}
+	if err := c.changes.prune(context.Background(), dbBun); err != nil {
+		return nil, errors.Join(err, closeDB(context.Background()))
+	}
+	return c, nil
 }
 
 // OpenMemory opens the core on an in-memory database, with the given audit referrer.
@@ -102,7 +109,7 @@ func (c *Core) WithTransaction(ctx context.Context, fn func(ctx context.Context,
 
 // inTx is c working in tx.
 func (c *Core) inTx(tx bun.Tx) *Core {
-	return &Core{api.NoLeases{}, c.config, tx, c.referer, c.origin, c.onboarding, c.lock, nil}
+	return &Core{api.NoLeases{}, c.config, tx, c.referer, c.origin, c.onboarding, c.lock, c.changes, nil}
 }
 
 // readInTx runs fn on a consistent snapshot of the database: one
@@ -165,6 +172,15 @@ func auditSecret(values map[string]string) string {
 	return strings.Join(fields, ",")
 }
 
+// intIds are ids as the database has them.
+func intIds[T ~int](ids []T) []int {
+	ints := make([]int, len(ids))
+	for i, id := range ids {
+		ints[i] = int(id)
+	}
+	return ints
+}
+
 // auditIds renders a list of numeric ids as a comma-separated string.
 func auditIds[T ~int](ids []T) string {
 	strs := make([]string, len(ids))
@@ -221,6 +237,9 @@ func (c *Core) newAuditLog(ctx context.Context, action string, details api.Audit
 	case actor.User == "":
 		return db.AuditLogModel{}, errors.New("the caller has no name for the audit log")
 	}
+	if actor.Trusted {
+		details = append(stdslices.Clone(details), api.AuditLogDetail{Key: "secondFactor", Value: "trusted network"})
+	}
 	return db.AuditLogModel{
 		Timestamp: time.Now(),
 		Username:  actor.User,
@@ -228,6 +247,7 @@ func (c *Core) newAuditLog(ctx context.Context, action string, details api.Audit
 		Referrer:  nullString(cmp.Or(actor.Referer, c.referer)),
 		Action:    action,
 		Details:   details,
+		DeviceId:  sql.NullInt64{Int64: int64(actor.Device), Valid: actor.Device != 0},
 	}, nil
 }
 
@@ -320,14 +340,14 @@ func (c *Core) CreatePublicKey(ctx context.Context, key string, comment string, 
 			Exec(ctx); err != nil {
 			return err
 		}
-		return c.writeAuditLog(ctx, tx, "public_key.create", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "public_key.create", api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(publicKeyModel.ID)},
 			{Key: "algorithm", Value: alg},
 			{Key: "data", Value: data},
 			{Key: "comment", Value: comment},
 			{Key: "description", Value: description},
 			{Key: "expiresAt", Value: auditTime(expiresAt)},
-		})
+		}, watch{touched: touched{keys: []int{publicKeyModel.ID}}})
 	})
 	if err != nil {
 		return api.PublicKey{}, err
@@ -395,6 +415,10 @@ func (c *Core) UpdatePublicKey(ctx context.Context, id api.PublicKeyId, comment 
 		} else if !exists {
 			return i18n.NewError("errors.client.public_key_not_found", id)
 		}
+		watched, err := newWatch(ctx, tx, touched{keys: []int{int(id)}})
+		if err != nil {
+			return err
+		}
 		if _, err := tx.NewUpdate().
 			Model(&publicKeyModel).
 			Column("comment", "description", "expires_at").
@@ -403,12 +427,12 @@ func (c *Core) UpdatePublicKey(ctx context.Context, id api.PublicKeyId, comment 
 			return err
 		}
 
-		return c.writeAuditLog(ctx, tx, "public_key.update", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "public_key.update", api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(int(id))},
 			{Key: "comment", Value: comment},
 			{Key: "description", Value: description},
 			{Key: "expiresAt", Value: auditTime(expiresAt)},
-		})
+		}, watched)
 	})
 	if err != nil {
 		return api.PublicKey{}, err
@@ -419,6 +443,10 @@ func (c *Core) UpdatePublicKey(ctx context.Context, id api.PublicKeyId, comment 
 
 func (c *Core) DeletePublicKeys(ctx context.Context, ids ...api.PublicKeyId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		watched, err := newWatch(ctx, tx, touched{keys: intIds(ids), keyTags: intIds(ids), keyRules: intIds(ids)})
+		if err != nil {
+			return err
+		}
 		// the foreign keys would cascade too, but the audit entry names the rules
 		rules, err := deleteRulesOf(ctx, tx, "public_key_id", ids)
 		if err != nil {
@@ -443,10 +471,10 @@ func (c *Core) DeletePublicKeys(ctx context.Context, ids ...api.PublicKeyId) err
 			return i18n.NewError("errors.client.public_keys_delete_missing", unaffectedRows)
 		}
 
-		return c.writeAuditLog(ctx, tx, "public_key.delete", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "public_key.delete", api.AuditLogDetails{
 			{Key: "ids", Value: auditIds(ids)},
 			{Key: "rules", Value: auditIds(rules)},
-		})
+		}, watched)
 	})
 }
 
@@ -667,7 +695,7 @@ func (c *Core) CreateAccount(ctx context.Context, username string, host string, 
 		} else if err != nil {
 			return err
 		}
-		return c.writeAuditLog(ctx, tx, "account.create", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "account.create", api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(accountModel.ID)},
 			{Key: "username", Value: username},
 			{Key: "host", Value: host},
@@ -675,7 +703,7 @@ func (c *Core) CreateAccount(ctx context.Context, username string, host string, 
 			{Key: "description", Value: description},
 			{Key: "connector", Value: connectorKey},
 			{Key: "connectorSecret", Value: auditSecret(connectorSecret)},
-		})
+		}, watch{touched: touched{accounts: []int{accountModel.ID}}})
 	})
 	if err != nil {
 		return api.Account{}, err
@@ -898,6 +926,10 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 	}
 
 	err = c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		watched, err := newWatch(ctx, tx, touched{accounts: []int{int(id)}})
+		if err != nil {
+			return err
+		}
 		// update account
 		if _, err := tx.NewUpdate().
 			Model(&accountModel).
@@ -916,7 +948,7 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 			return err
 		}
 
-		return c.writeAuditLog(ctx, tx, "account.update", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "account.update", api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(int(id))},
 			{Key: "username", Value: username},
 			{Key: "host", Value: host},
@@ -924,7 +956,7 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 			{Key: "description", Value: description},
 			{Key: "connector", Value: connectorKey},
 			{Key: "connectorSecret", Value: auditSecret(connectorSecret)},
-		})
+		}, watched)
 	})
 	if err != nil {
 		return api.Account{}, err
@@ -937,6 +969,10 @@ func (c *Core) SetAccountActive(ctx context.Context, id api.AccountId, active bo
 	accountModel := db.AccountModel{ID: int(id)}
 
 	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		watched, err := newWatch(ctx, tx, touched{accounts: []int{int(id)}})
+		if err != nil {
+			return err
+		}
 		res, err := tx.NewUpdate().
 			Model((*db.AccountModel)(nil)).
 			Set("is_active = ?", active).
@@ -957,10 +993,10 @@ func (c *Core) SetAccountActive(ctx context.Context, id api.AccountId, active bo
 			return err
 		}
 
-		return c.writeAuditLog(ctx, tx, "account.set_active", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "account.set_active", api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(int(id))},
 			{Key: "active", Value: strconv.FormatBool(active)},
-		})
+		}, watched)
 	})
 	if err != nil {
 		return api.Account{}, err
@@ -970,7 +1006,18 @@ func (c *Core) SetAccountActive(ctx context.Context, id api.AccountId, active bo
 }
 
 func (c *Core) DeleteAccounts(ctx context.Context, ids ...api.AccountId) error {
+	return c.deleteAccounts(ctx, false, ids...)
+}
+
+// deleteAccounts deletes accounts; onHost if their hosts were cleaned up, so
+// that bringing the accounts back would not help.
+func (c *Core) deleteAccounts(ctx context.Context, onHost bool, ids ...api.AccountId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		watched, err := newWatch(ctx, tx, touched{accounts: intIds(ids), accountTags: intIds(ids), accountRules: intIds(ids)})
+		if err != nil {
+			return err
+		}
+		watched.onHost = onHost
 		// the foreign keys would cascade too, but the audit entry names the rules
 		rules, err := deleteRulesOf(ctx, tx, "account_id", ids)
 		if err != nil {
@@ -995,10 +1042,10 @@ func (c *Core) DeleteAccounts(ctx context.Context, ids ...api.AccountId) error {
 			return i18n.NewError("errors.client.accounts_delete_missing", unaffectedRows)
 		}
 
-		return c.writeAuditLog(ctx, tx, "account.delete", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "account.delete", api.AuditLogDetails{
 			{Key: "ids", Value: auditIds(ids)},
 			{Key: "rules", Value: auditIds(rules)},
-		})
+		}, watched)
 	})
 }
 
@@ -1352,9 +1399,10 @@ func (c *Core) ListAuditLogs(ctx context.Context, after api.AuditLogId, limit in
 		return nil, err
 	}
 
-	return slices.Map(auditLogModels, func(auditLogModel *db.AuditLogModel) api.AuditLog {
+	entries := slices.Map(auditLogModels, func(auditLogModel *db.AuditLogModel) api.AuditLog {
 		return modelToClientAuditLog(*auditLogModel)
-	}), nil
+	})
+	return entries, c.withChanges(ctx, entries)
 }
 
 func (c *Core) ListConnectorKeys(ctx context.Context) ([]string, error) {
@@ -1409,7 +1457,7 @@ func (c *Core) DecommissionAccount(ctx context.Context, userRequester api.UserRe
 		}
 	}
 
-	return c.DeleteAccounts(ctx, id)
+	return c.deleteAccounts(ctx, true, id)
 }
 
 // decommissionTarget runs the connector's Decommission for an account and

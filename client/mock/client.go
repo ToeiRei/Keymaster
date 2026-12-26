@@ -18,6 +18,16 @@ type Client struct {
 }
 
 type ClientOverwrites struct {
+	// --- Devices ---
+	ServerFingerprint func(ctx context.Context) (string, error)
+	ListDevices       func(ctx context.Context) ([]client.Device, error)
+	AddDevice         func(ctx context.Context, name string, publicKey string) (client.Device, error)
+	UnlockDevice      func(ctx context.Context, id client.DeviceId) error
+	RemoveDevice      func(ctx context.Context, id client.DeviceId) error
+	PreviewRollback   func(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error)
+	RollbackDevice    func(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error)
+	SetServerPassword func(ctx context.Context, password string) error
+
 	// --- Lifecycle & Initialization ---
 	Close func(ctx context.Context) error
 

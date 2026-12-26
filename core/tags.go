@@ -85,6 +85,14 @@ func (c *Core) setTags(ctx context.Context, o tagOwner, id int, tags []string) e
 		if len(added) == 0 && len(removed) == 0 {
 			return nil
 		}
+		owner := touched{keyTags: []int{id}}
+		if o.column == "account_id" {
+			owner = touched{accountTags: []int{id}}
+		}
+		watched, err := newWatch(ctx, tx, owner)
+		if err != nil {
+			return err
+		}
 		if len(removed) > 0 {
 			if _, err := tx.NewDelete().Model(o.model).Where("? = ?", bun.Ident(o.column), id).
 				Where("tag IN (?)", bun.List(removed)).Exec(ctx); err != nil {
@@ -96,11 +104,11 @@ func (c *Core) setTags(ctx context.Context, o tagOwner, id int, tags []string) e
 				return err
 			}
 		}
-		return c.writeAuditLog(ctx, tx, o.action, api.AuditLogDetails{
+		return c.writeChange(ctx, tx, o.action, api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(id)},
 			{Key: "added", Value: strings.Join(added, ", ")},
 			{Key: "removed", Value: strings.Join(removed, ", ")},
-		})
+		}, watched)
 	})
 }
 
@@ -177,14 +185,18 @@ func (c *Core) UpdateTag(ctx context.Context, name string, color string, descrip
 		if old.Color == color && old.Description == description {
 			return nil
 		}
+		watched, err := newWatch(ctx, tx, touched{tags: []string{name}})
+		if err != nil {
+			return err
+		}
 		if err := putTagMetadata(ctx, tx, db.TagModel{Name: name, Color: color, Description: description}); err != nil {
 			return err
 		}
-		return c.writeAuditLog(ctx, tx, "tag.update", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "tag.update", api.AuditLogDetails{
 			{Key: "name", Value: name},
 			{Key: "color", Value: color},
 			{Key: "description", Value: description},
-		})
+		}, watched)
 	})
 }
 
@@ -214,6 +226,10 @@ func (c *Core) RenameTag(ctx context.Context, oldName string, newName string) er
 		return nil
 	}
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		watched, err := newWatch(ctx, tx, touched{tags: []string{oldName, newName}})
+		if err != nil {
+			return err
+		}
 		used := false
 		for _, side := range []struct {
 			model  any
@@ -272,11 +288,11 @@ func (c *Core) RenameTag(ctx context.Context, oldName string, newName string) er
 			return err
 		}
 
-		return c.writeAuditLog(ctx, tx, "tag.rename", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "tag.rename", api.AuditLogDetails{
 			{Key: "from", Value: oldName},
 			{Key: "to", Value: newName},
 			{Key: "mergedRules", Value: auditIds(merged)},
-		})
+		}, watched)
 	})
 }
 

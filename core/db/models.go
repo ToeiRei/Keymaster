@@ -97,4 +97,47 @@ type AuditLogModel struct {
 	Referrer   sql.NullString      `bun:"referrer"`
 	Action     string              `bun:"action"`
 	Details    api.AuditLogDetails `bun:"details,type:text"`
+	// DeviceId is the paired device that made the change. Backups leave it
+	// out: devices are not in them.
+	DeviceId sql.NullInt64 `bun:"device_id" json:"-"`
+}
+
+// AuditChangeModel is a row an audit entry changed; see package core. The
+// values are JSON objects by field, secrets included: never log or return
+// them as they are.
+type AuditChangeModel struct {
+	bun.BaseModel `bun:"table:audit_changes"`
+
+	ID        int            `bun:"id,pk,autoincrement"`
+	AuditId   int            `bun:"audit_id"`
+	CreatedAt int64          `bun:"created_at"`
+	Kind      string         `bun:"kind"`
+	Record    string         `bun:"record"`
+	OnHost    bool           `bun:"on_host"`
+	OldValues sql.NullString `bun:"old_values"`
+	NewValues sql.NullString `bun:"new_values"`
+}
+
+// DeviceModel is a paired device; removed ones are inactive. Times are Unix
+// seconds, 0 for never.
+type DeviceModel struct {
+	bun.BaseModel `bun:"table:devices"`
+
+	ID            int    `bun:"id,pk,autoincrement"`
+	Name          string `bun:"name"`
+	PublicKey     string `bun:"public_key"`
+	IsActive      bool   `bun:"is_active"`
+	FailedUnlocks int    `bun:"failed_unlocks"`
+	CreatedAt     int64  `bun:"created_at"`
+	LastSeenAt    int64  `bun:"last_seen_at"`
+	LastAddress   string `bun:"last_address"`
+}
+
+// ServerSettingModel is something the server keeps for itself: its identity
+// key or the hash of its password.
+type ServerSettingModel struct {
+	bun.BaseModel `bun:"table:server_settings"`
+
+	Name  string `bun:"name,pk"`
+	Value string `bun:"value"`
 }

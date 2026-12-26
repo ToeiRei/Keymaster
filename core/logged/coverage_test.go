@@ -36,6 +36,9 @@ var passThrough = map[string]bool{
 	"ListAuditLogs":         true,
 	"ListConnectorKeys":     true,
 	"ConnectorSecretFields": true,
+	"ServerFingerprint":     true,
+	"ListDevices":           true,
+	"PreviewRollback":       true,
 	// they change no data; an editor would log all the time
 	"LeaseRecord":  true,
 	"RenewLease":   true,

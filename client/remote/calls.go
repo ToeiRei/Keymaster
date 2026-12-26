@@ -374,3 +374,45 @@ func (c *Client) MaintainDatabase(ctx context.Context) error {
 	_, err := operate(ctx, c, c.rpc.MaintainDatabase, &pb.MaintainDatabaseRequest{}, side{})
 	return err
 }
+
+// --- Devices ---
+
+func (c *Client) ServerFingerprint(ctx context.Context) (string, error) {
+	r, err := call(ctx, c, c.rpc.ServerFingerprint, &pb.ServerFingerprintRequest{})
+	return r.GetFingerprint(), err
+}
+
+func (c *Client) ListDevices(ctx context.Context) ([]client.Device, error) {
+	r, err := call(ctx, c, c.rpc.ListDevices, &pb.ListDevicesRequest{})
+	return each(r.GetDevices(), err, rpc.ToDevice)
+}
+
+func (c *Client) AddDevice(ctx context.Context, name string, publicKey string) (client.Device, error) {
+	r, err := call(ctx, c, c.rpc.AddDevice, &pb.AddDeviceRequest{Name: name, PublicKey: publicKey})
+	return one(r, err, rpc.ToDevice)
+}
+
+func (c *Client) UnlockDevice(ctx context.Context, id client.DeviceId) error {
+	_, err := call(ctx, c, c.rpc.UnlockDevice, &pb.UnlockDeviceRequest{Id: int64(id)})
+	return err
+}
+
+func (c *Client) RemoveDevice(ctx context.Context, id client.DeviceId) error {
+	_, err := call(ctx, c, c.rpc.RemoveDevice, &pb.RemoveDeviceRequest{Id: int64(id)})
+	return err
+}
+
+func (c *Client) PreviewRollback(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error) {
+	r, err := call(ctx, c, c.rpc.PreviewRollback, &pb.RollbackRequest{Id: int64(id), Within: durationpb.New(within)})
+	return one(r, err, rpc.ToRollback)
+}
+
+func (c *Client) RollbackDevice(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error) {
+	r, err := call(ctx, c, c.rpc.RollbackDevice, &pb.RollbackRequest{Id: int64(id), Within: durationpb.New(within)})
+	return one(r, err, rpc.ToRollback)
+}
+
+func (c *Client) SetServerPassword(ctx context.Context, password string) error {
+	_, err := call(ctx, c, c.rpc.SetServerPassword, &pb.SetServerPasswordRequest{Password: password})
+	return err
+}

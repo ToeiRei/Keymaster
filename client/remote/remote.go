@@ -44,6 +44,8 @@ type Options struct {
 	// Agent finds the user's SSH agent for logins on hosts, nil if there is none.
 	// The zero value looks for it the usual way.
 	Agent func() connector.Agent
+	// Login is for a server elsewhere; nil for the backend of this user.
+	Login *Login
 }
 
 // Client calls a server. Its session lives until Close; if the server drops
@@ -58,6 +60,11 @@ type Client struct {
 	session string
 	timeout time.Duration
 	closed  bool
+	ask     client.AskPassword
+	// unlocked counts the passwords the server took; asking lets one call at a
+	// time ask for it.
+	unlocked int
+	asking   chan struct{}
 }
 
 // *[Client] implements [client.Client]
@@ -65,6 +72,22 @@ var _ client.Client = (*Client)(nil)
 
 // Dial starts a session with the server at baseURL, which may have a path.
 func Dial(ctx context.Context, baseURL string, options Options) (*Client, error) {
+	if options.Login != nil {
+		var err error
+		if baseURL, err = CheckURL(baseURL); err != nil {
+			return nil, err
+		}
+		if options.HTTP == nil {
+			if options.HTTP, err = connection(baseURL, func(fingerprint string) error {
+				if fingerprint != options.Login.Server {
+					return errServerChanged(fingerprint, options.Login.Server)
+				}
+				return nil
+			}); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if options.HTTP == nil {
 		transport := http.DefaultTransport.(*http.Transport).Clone()
 		transport.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
@@ -78,7 +101,7 @@ func Dial(ctx context.Context, baseURL string, options Options) (*Client, error)
 			return nil
 		}
 	}
-	c := &Client{options: options}
+	c := &Client{options: options, asking: make(chan struct{}, 1)}
 	c.rpc = keymasterv1connect.NewKeymasterServiceClient(options.HTTP, strings.TrimSuffix(baseURL, "/"), connect.WithInterceptors(header{c}))
 	if err := c.open(ctx, ""); err != nil {
 		return nil, err
@@ -137,30 +160,50 @@ func (c *Client) open(ctx context.Context, ended string) error {
 	if c.session != ended {
 		return nil
 	}
-	r, err := c.rpc.OpenSession(ctx, &pb.OpenSessionRequest{Referer: c.options.Referer})
+	session, timeout, err := c.start(ctx)
 	if err != nil {
-		if err = failure(ctx, err); errors.Is(err, rpc.ErrSessionUnknown) {
+		if errors.Is(err, rpc.ErrSessionUnknown) {
 			// it takes no sessions anymore
 			err = unreachable{i18n.WrapError(err, "errors.client.server_unreachable")}
 		}
 		return err
 	}
-	c.session, c.timeout = r.GetSession(), r.GetTimeout().AsDuration()
+	c.session, c.timeout = session, timeout
 	return nil
 }
 
-// inSession runs fn in the session; if the server does not know the session
-// anymore, it did nothing, so fn runs again in a new one.
+func (c *Client) start(ctx context.Context) (session string, timeout time.Duration, err error) {
+	if c.options.Login != nil {
+		return c.login(ctx)
+	}
+	r, err := c.rpc.OpenSession(ctx, &pb.OpenSessionRequest{Referer: c.options.Referer})
+	return r.GetSession(), r.GetTimeout().AsDuration(), failure(ctx, err)
+}
+
+// inSession runs fn in the session. If the server does not know the session
+// anymore, or wants the password first, it did nothing, so fn runs again once
+// that is settled.
 func (c *Client) inSession(ctx context.Context, fn func(ctx context.Context) error) error {
-	session := c.current()
-	err := fn(context.WithValue(ctx, sessionKey{}, session))
-	if !errors.Is(err, rpc.ErrSessionUnknown) {
-		return err
+	for tries := 0; ; tries++ {
+		c.mu.Lock()
+		session, unlocked := c.session, c.unlocked
+		c.mu.Unlock()
+		err := fn(context.WithValue(ctx, sessionKey{}, session))
+		if tries >= 3 {
+			return err
+		}
+		switch {
+		case errors.Is(err, rpc.ErrSessionUnknown):
+			err = c.open(ctx, session)
+		case errors.Is(err, client.ErrPasswordNeeded):
+			err = c.unlock(ctx, unlocked)
+		default:
+			return err
+		}
+		if err != nil {
+			return err
+		}
 	}
-	if err := c.open(ctx, session); err != nil {
-		return err
-	}
-	return fn(context.WithValue(ctx, sessionKey{}, c.current()))
 }
 
 func (c *Client) keepAlive(ctx context.Context) {
@@ -221,6 +264,9 @@ func failure(ctx context.Context, err error) error {
 				}
 			}
 		}
+	}
+	if changed, ok := errors.AsType[serverChanged](err); ok {
+		return changed
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()

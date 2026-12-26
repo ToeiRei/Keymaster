@@ -25,6 +25,19 @@ table accounts
   index CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
   index CREATE UNIQUE INDEX accounts_username_host_port ON public.accounts USING btree (username, host, port)
   constraint accounts_pkey PRIMARY KEY (id)
+table audit_changes
+  column id bigint not null default nextval('audit_changes_id_seq'::regclass)
+  column audit_id bigint not null
+  column created_at bigint not null
+  column kind character varying(32) not null
+  column record character varying(191) not null
+  column on_host boolean not null default false
+  column old_values text
+  column new_values text
+  index CREATE UNIQUE INDEX audit_changes_pkey ON public.audit_changes USING btree (id)
+  index CREATE INDEX idx_audit_changes_audit_id ON public.audit_changes USING btree (audit_id)
+  index CREATE INDEX idx_audit_changes_created_at ON public.audit_changes USING btree (created_at)
+  constraint audit_changes_pkey PRIMARY KEY (id)
 table audit_log
   column id integer not null identity d
   column timestamp timestamp with time zone not null default CURRENT_TIMESTAMP
@@ -34,6 +47,7 @@ table audit_log
   column hostname text
   column client_impl text
   column referrer text
+  column device_id bigint
   index CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)
   constraint audit_log_pkey PRIMARY KEY (id)
 table bun_migration_locks
@@ -50,6 +64,17 @@ table bun_migrations
   column migrated_at timestamp with time zone not null default CURRENT_TIMESTAMP
   index CREATE UNIQUE INDEX bun_migrations_pkey ON public.bun_migrations USING btree (id)
   constraint bun_migrations_pkey PRIMARY KEY (id)
+table devices
+  column id bigint not null default nextval('devices_id_seq'::regclass)
+  column name character varying(64) not null
+  column public_key text not null
+  column is_active boolean not null default true
+  column failed_unlocks bigint not null default 0
+  column created_at bigint not null
+  column last_seen_at bigint not null default 0
+  column last_address character varying(64) not null default ''::character varying
+  index CREATE UNIQUE INDEX devices_pkey ON public.devices USING btree (id)
+  constraint devices_pkey PRIMARY KEY (id)
 table keymaster_lock
   column id bigint not null
   column owner character varying not null
@@ -85,6 +110,11 @@ table rules
   constraint fk_rules_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
   constraint fk_rules_public_key FOREIGN KEY (public_key_id) REFERENCES public_keys(id) ON DELETE CASCADE
   constraint rules_pkey PRIMARY KEY (id)
+table server_settings
+  column name character varying(64) not null
+  column value text not null
+  index CREATE UNIQUE INDEX server_settings_pkey ON public.server_settings USING btree (name)
+  constraint server_settings_pkey PRIMARY KEY (name)
 table tags
   column name character varying(64) not null
   column color character varying(16) not null default ''::character varying

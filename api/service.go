@@ -214,6 +214,40 @@ type Service interface {
 	// ReleaseLease ends a lease. Unknown ids are ignored.
 	ReleaseLease(ctx context.Context, id LeaseId)
 
+	// --- Devices ---
+	//
+	// They matter to a server that devices elsewhere reach. Each change
+	// writes an audit entry.
+
+	// ServerFingerprint identifies the server to devices, as SHA256:...
+	ServerFingerprint(ctx context.Context) (string, error)
+
+	// ListDevices returns the paired devices by name, then the removed ones.
+	ListDevices(ctx context.Context) ([]Device, error)
+
+	// AddDevice pairs a device by its public key, an authorized_keys line.
+	// Names and keys are unique among the devices that are not removed.
+	AddDevice(ctx context.Context, name string, publicKey string) (Device, error)
+
+	// UnlockDevice forgets the wrong passwords of a device.
+	UnlockDevice(ctx context.Context, id DeviceId) error
+
+	// RemoveDevice keeps a device from using the server; its sessions end at
+	// once, with what they run. Removing it again does nothing.
+	RemoveDevice(ctx context.Context, id DeviceId) error
+
+	// PreviewRollback tells what RollbackDevice would do now.
+	PreviewRollback(ctx context.Context, id DeviceId, within time.Duration) (Rollback, error)
+
+	// RollbackDevice undoes what the device, removed or not, changed within
+	// the given time, in one transaction with one audit entry. A value that
+	// someone else changed since stays. Nothing happens on hosts.
+	RollbackDevice(ctx context.Context, id DeviceId, within time.Duration) (Rollback, error)
+
+	// SetServerPassword sets the password or PIN that devices need for
+	// critical calls (see MinServerPassword); an empty one removes it.
+	SetServerPassword(ctx context.Context, password string) error
+
 	// --- Other ---
 
 	// ListAuditLogs returns up to limit entries (all for 0), newest first,
@@ -492,6 +526,8 @@ type AuditLog struct {
 	Action    string
 	Details   AuditLogDetails
 	Metadata  AuditLogMetadata
+	// Changes are the values the entry changed, as long as they are kept.
+	Changes []AuditChange
 }
 type AuditLogDetail struct {
 	Key   string `json:"key"`

@@ -36,6 +36,7 @@ type Client struct {
 	rules        map[client.RuleId]client.Rule
 	tagMetadata  map[string]client.Tag
 	auditLogs    []client.AuditLog
+	devices      []client.Device
 	remoteStates map[client.AccountId]string
 	deployCaches map[client.AccountId]string
 

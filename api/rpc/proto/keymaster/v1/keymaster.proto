@@ -19,10 +19,20 @@ service KeymasterService {
   // OpenSession starts the session every other call names in its
   // Keymaster-Session header. The session owns its running operations, its
   // inspected hosts and its leases.
+  // Devices elsewhere cannot use it, they log in.
   rpc OpenSession(OpenSessionRequest) returns (OpenSessionResponse);
   // KeepAlive keeps a session without other calls.
   rpc KeepAlive(KeepAliveRequest) returns (Empty);
   rpc CloseSession(CloseSessionRequest) returns (Empty);
+  // StartLogin begins the login of a paired device: it returns the challenge
+  // to sign. Needs no session.
+  rpc StartLogin(StartLoginRequest) returns (StartLoginResponse);
+  // Login starts a session like OpenSession. Each challenge works once and
+  // for a minute.
+  rpc Login(LoginRequest) returns (LoginResponse);
+  // Unlock gives the server's password or PIN, so the session may make
+  // critical calls until it made none for 15 minutes.
+  rpc Unlock(UnlockRequest) returns (Empty);
 
   // --- Running operations ---
 
@@ -86,6 +96,17 @@ service KeymasterService {
   rpc LeaseRecord(LeaseRecordRequest) returns (LeaseRecordResponse);
   rpc RenewLease(RenewLeaseRequest) returns (Empty);
   rpc ReleaseLease(ReleaseLeaseRequest) returns (Empty);
+
+  // --- Devices ---
+
+  rpc ServerFingerprint(ServerFingerprintRequest) returns (ServerFingerprintResponse);
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  rpc AddDevice(AddDeviceRequest) returns (Device);
+  rpc UnlockDevice(UnlockDeviceRequest) returns (Empty);
+  rpc RemoveDevice(RemoveDeviceRequest) returns (Empty);
+  rpc PreviewRollback(RollbackRequest) returns (Rollback);
+  rpc RollbackDevice(RollbackRequest) returns (Rollback);
+  rpc SetServerPassword(SetServerPasswordRequest) returns (Empty);
 
   // --- Other ---
 
@@ -297,6 +318,36 @@ message AuditLog {
   string hostname = 5;
   string hostuser = 6;
   string referer = 7;
+  repeated AuditChange changes = 8;
+}
+
+message AuditChange {
+  RecordKind kind = 1;
+  int64 id = 2;
+  string name = 3;
+  string field = 4;
+  string before = 5;
+  string after = 6;
+  bool secret = 7;
+}
+
+message Device {
+  int64 id = 1;
+  string name = 2;
+  string public_key = 3;
+  string fingerprint = 4;
+  google.protobuf.Timestamp added = 5;
+  google.protobuf.Timestamp last_seen = 6;
+  string last_address = 7;
+  bool locked = 8;
+  bool removed = 9;
+}
+
+message Rollback {
+  repeated AuditChange undone = 1;
+  repeated AuditChange kept = 2;
+  repeated AuditLog on_hosts = 3;
+  repeated int64 accounts = 4;
 }
 
 message AuditLogDetail {
@@ -332,6 +383,38 @@ message OpenSessionResponse {
   // included: a caller that vanished must not keep others out.
   google.protobuf.Duration timeout = 2;
 }
+
+message StartLoginRequest {}
+message StartLoginResponse {
+  bytes challenge = 1;
+  // server_key is the server's identity in SSH wire format. Compare it with
+  // the pinned one before signing.
+  bytes server_key = 2;
+}
+
+message LoginRequest {
+  bytes challenge = 1;
+  // nonce is random, chosen by the device.
+  bytes nonce = 2;
+  // device_key is the device's public key in SSH wire format.
+  bytes device_key = 3;
+  // signature is in SSH wire format, over the data ssh-keygen -Y sign would
+  // sign (SSHSIG, sha512) for the namespace "login@keymaster" and the message
+  // string challenge, string nonce, string server_key, string device_key.
+  bytes signature = 4;
+  string referer = 5;
+}
+
+message LoginResponse {
+  // session and timeout are as in OpenSessionResponse.
+  string session = 1;
+  google.protobuf.Duration timeout = 2;
+  // signature proves the server: as in LoginRequest, for the namespace
+  // "welcome@keymaster" and the same message followed by string session.
+  bytes signature = 3;
+}
+
+message UnlockRequest { string password = 1; }
 
 message KeepAliveRequest {}
 message CloseSessionRequest {}
@@ -577,6 +660,7 @@ enum RecordKind {
   RECORD_KIND_ACCOUNT = 2;
   RECORD_KIND_TAG = 3;
   RECORD_KIND_RULE = 4;
+  RECORD_KIND_DEVICE = 5;
 }
 message LeaseRecordRequest {
   RecordKind kind = 1;
@@ -586,6 +670,22 @@ message LeaseRecordRequest {
 message LeaseRecordResponse { int64 id = 1; }
 message RenewLeaseRequest { int64 id = 1; }
 message ReleaseLeaseRequest { int64 id = 1; }
+
+message ServerFingerprintRequest {}
+message ServerFingerprintResponse { string fingerprint = 1; }
+message ListDevicesRequest {}
+message ListDevicesResponse { repeated Device devices = 1; }
+message AddDeviceRequest {
+  string name = 1;
+  string public_key = 2;
+}
+message UnlockDeviceRequest { int64 id = 1; }
+message RemoveDeviceRequest { int64 id = 1; }
+message RollbackRequest {
+  int64 id = 1;
+  google.protobuf.Duration within = 2;
+}
+message SetServerPasswordRequest { string password = 1; }
 
 message ListAuditLogsRequest {
   int64 after = 1;

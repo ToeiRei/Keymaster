@@ -23,6 +23,18 @@ table accounts
   column last_failure_category varchar(64) not null default 
   index accounts_username_host_port unique=true (username, host, port)
   index PRIMARY unique=true (id)
+table audit_changes
+  column id bigint not null pk auto_increment
+  column audit_id bigint not null
+  column created_at bigint not null
+  column kind varchar(32) not null
+  column record varchar(191) not null
+  column on_host tinyint(1) not null default 0
+  column old_values mediumtext
+  column new_values mediumtext
+  index idx_audit_changes_audit_id unique=false (audit_id)
+  index idx_audit_changes_created_at unique=false (created_at)
+  index PRIMARY unique=true (id)
 table audit_log
   column id bigint not null pk auto_increment
   column timestamp datetime not null default CURRENT_TIMESTAMP DEFAULT_GENERATED
@@ -32,6 +44,7 @@ table audit_log
   column referrer varchar(255)
   column action varchar(255) not null
   column details text
+  column device_id bigint
   index PRIMARY unique=true (id)
 table bun_migration_locks
   column id bigint not null pk auto_increment
@@ -43,6 +56,16 @@ table bun_migrations
   column name varchar(255)
   column group_id bigint
   column migrated_at datetime not null default CURRENT_TIMESTAMP DEFAULT_GENERATED
+  index PRIMARY unique=true (id)
+table devices
+  column id bigint not null pk auto_increment
+  column name varchar(64) not null
+  column public_key text not null
+  column is_active tinyint(1) not null default 1
+  column failed_unlocks bigint not null default 0
+  column created_at bigint not null
+  column last_seen_at bigint not null default 0
+  column last_address varchar(64) not null default 
   index PRIMARY unique=true (id)
 table keymaster_lock
   column id bigint not null pk
@@ -75,6 +98,10 @@ table rules
   index PRIMARY unique=true (id)
   fk fk_rules_account (account_id) -> accounts(id) on delete CASCADE
   fk fk_rules_public_key (public_key_id) -> public_keys(id) on delete CASCADE
+table server_settings
+  column name varchar(64) not null pk
+  column value text not null
+  index PRIMARY unique=true (name)
 table tags
   column name varchar(64) not null pk
   column color varchar(16) not null default 

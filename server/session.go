@@ -19,6 +19,8 @@ type session struct {
 	server  *Server
 	id      string
 	referer string
+	// device is the paired device that logged in, nil for a local frontend.
+	device *api.Device
 	// ctx is done when the session ends.
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -32,13 +34,15 @@ type session struct {
 	next        uint64
 	operations  map[uint64]*operation
 	onboardings map[api.OnboardingId]bool
+	// unlocked is until when critical calls need no password.
+	unlocked time.Time
 }
 
 type sessionKey struct{}
 
 func sessionOf(ctx context.Context) *session { return ctx.Value(sessionKey{}).(*session) }
 
-func (s *Server) open(ctx context.Context, referer string) (*session, error) {
+func (s *Server) open(ctx context.Context, referer string, device *api.Device) (*session, error) {
 	select {
 	case <-s.ready:
 	case <-ctx.Done():
@@ -48,7 +52,7 @@ func (s *Server) open(ctx context.Context, referer string) (*session, error) {
 		return nil, s.failed
 	}
 	life, cancel := context.WithCancel(context.Background())
-	sess := &session{server: s, id: rand.Text() + rand.Text(), referer: referer, ctx: life, cancel: cancel,
+	sess := &session{server: s, id: rand.Text() + rand.Text(), referer: referer, device: device, ctx: life, cancel: cancel,
 		operations: map[uint64]*operation{}, onboardings: map[api.OnboardingId]bool{}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -63,7 +67,7 @@ func (s *Server) open(ctx context.Context, referer string) (*session, error) {
 }
 
 // enter admits a call and returns its context; call leave after it.
-func (s *session) enter(ctx context.Context) (_ context.Context, leave func(), err error) {
+func (s *session) enter(ctx context.Context, trusted bool) (_ context.Context, leave func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ended {
@@ -73,6 +77,9 @@ func (s *session) enter(ctx context.Context) (_ context.Context, leave func(), e
 	s.calls.Add(1)
 
 	actor, _ := ctx.Value(actorKey{}).(api.Actor)
+	if s.device != nil {
+		actor = api.Actor{User: s.device.Name, Host: callerOf(ctx).address, Device: s.device.Id, Trusted: trusted}
+	}
 	actor.Referer = s.referer
 	ctx, cancel := context.WithCancel(s.owned(api.WithActor(ctx, actor)))
 	stop := context.AfterFunc(s.ctx, cancel)

@@ -45,6 +45,13 @@ var (
 		{"lock_lost", api.ErrLockLost},
 		{"transfer_refused", api.ErrTransferRefused},
 		{"session_unknown", ErrSessionUnknown},
+		{"device_unknown", api.ErrDeviceUnknown},
+		{"device_locked", api.ErrDeviceLocked},
+		{"password_needed", api.ErrPasswordNeeded},
+		{"password_wrong", api.ErrPasswordWrong},
+		{"no_password", api.ErrNoPassword},
+		{"login_needed", api.ErrLoginNeeded},
+		{"login_invalid", api.ErrLoginInvalid},
 		// the categories of package errcat
 		{"permission_denied", fs.ErrPermission},
 		{"not_found", fs.ErrNotExist},

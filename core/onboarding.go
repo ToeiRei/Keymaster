@@ -388,13 +388,13 @@ func (c *Core) OnboardAccount(ctx context.Context, progress chan<- api.ProgressA
 				if _, err := tx.NewInsert().Model(&given[i].model).Exec(ctx); err != nil {
 					return err
 				}
-				if err := c.writeAuditLog(ctx, tx, "public_key.create", api.AuditLogDetails{
+				if err := c.writeChange(ctx, tx, "public_key.create", api.AuditLogDetails{
 					{Key: "id", Value: strconv.Itoa(given[i].model.ID)},
 					{Key: "algorithm", Value: given[i].model.Algorithm},
 					{Key: "data", Value: given[i].model.Data},
 					{Key: "comment", Value: given[i].model.Comment},
 					{Key: "expiresAt", Value: auditTime(time.Time{})},
-				}); err != nil {
+				}, watch{touched{keys: []int{given[i].model.ID}}, nil, true}); err != nil {
 					return err
 				}
 			}
@@ -402,12 +402,12 @@ func (c *Core) OnboardAccount(ctx context.Context, progress chan<- api.ProgressA
 			if _, err := tx.NewInsert().Model(&rule).Exec(ctx); err != nil {
 				return err
 			}
-			if err := c.writeAuditLog(ctx, tx, "rule.create", ruleAudit(modelToClientRule(rule))); err != nil {
+			if err := c.writeChange(ctx, tx, "rule.create", ruleAudit(modelToClientRule(rule)), watch{touched{rules: []int{rule.ID}}, nil, true}); err != nil {
 				return err
 			}
 			keyIds = append(keyIds, api.PublicKeyId(given[i].model.ID))
 		}
-		return c.writeAuditLog(ctx, tx, "account.onboard", api.AuditLogDetails{
+		return c.writeChange(ctx, tx, "account.onboard", api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(accountModel.ID)},
 			{Key: "username", Value: entry.username},
 			{Key: "host", Value: entry.host},
@@ -417,7 +417,7 @@ func (c *Core) OnboardAccount(ctx context.Context, progress chan<- api.ProgressA
 			{Key: "tags", Value: strings.Join(tags, ", ")},
 			{Key: "importedKeys", Value: auditIds(keyIds)},
 			{Key: "skippedLines", Value: strconv.Itoa(len(entry.session.Skipped()))},
-		})
+		}, watch{touched{accounts: []int{accountModel.ID}, accountTags: []int{accountModel.ID}}, nil, true})
 	})
 	if err != nil {
 		return api.Account{}, i18n.WrapError(err, "errors.client.onboarding_commit")

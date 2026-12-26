@@ -49,6 +49,13 @@ const (
 	// KeymasterServiceCloseSessionProcedure is the fully-qualified name of the KeymasterService's
 	// CloseSession RPC.
 	KeymasterServiceCloseSessionProcedure = "/keymaster.v1.KeymasterService/CloseSession"
+	// KeymasterServiceStartLoginProcedure is the fully-qualified name of the KeymasterService's
+	// StartLogin RPC.
+	KeymasterServiceStartLoginProcedure = "/keymaster.v1.KeymasterService/StartLogin"
+	// KeymasterServiceLoginProcedure is the fully-qualified name of the KeymasterService's Login RPC.
+	KeymasterServiceLoginProcedure = "/keymaster.v1.KeymasterService/Login"
+	// KeymasterServiceUnlockProcedure is the fully-qualified name of the KeymasterService's Unlock RPC.
+	KeymasterServiceUnlockProcedure = "/keymaster.v1.KeymasterService/Unlock"
 	// KeymasterServiceAnswerProcedure is the fully-qualified name of the KeymasterService's Answer RPC.
 	KeymasterServiceAnswerProcedure = "/keymaster.v1.KeymasterService/Answer"
 	// KeymasterServiceCancelProcedure is the fully-qualified name of the KeymasterService's Cancel RPC.
@@ -182,6 +189,30 @@ const (
 	// KeymasterServiceReleaseLeaseProcedure is the fully-qualified name of the KeymasterService's
 	// ReleaseLease RPC.
 	KeymasterServiceReleaseLeaseProcedure = "/keymaster.v1.KeymasterService/ReleaseLease"
+	// KeymasterServiceServerFingerprintProcedure is the fully-qualified name of the KeymasterService's
+	// ServerFingerprint RPC.
+	KeymasterServiceServerFingerprintProcedure = "/keymaster.v1.KeymasterService/ServerFingerprint"
+	// KeymasterServiceListDevicesProcedure is the fully-qualified name of the KeymasterService's
+	// ListDevices RPC.
+	KeymasterServiceListDevicesProcedure = "/keymaster.v1.KeymasterService/ListDevices"
+	// KeymasterServiceAddDeviceProcedure is the fully-qualified name of the KeymasterService's
+	// AddDevice RPC.
+	KeymasterServiceAddDeviceProcedure = "/keymaster.v1.KeymasterService/AddDevice"
+	// KeymasterServiceUnlockDeviceProcedure is the fully-qualified name of the KeymasterService's
+	// UnlockDevice RPC.
+	KeymasterServiceUnlockDeviceProcedure = "/keymaster.v1.KeymasterService/UnlockDevice"
+	// KeymasterServiceRemoveDeviceProcedure is the fully-qualified name of the KeymasterService's
+	// RemoveDevice RPC.
+	KeymasterServiceRemoveDeviceProcedure = "/keymaster.v1.KeymasterService/RemoveDevice"
+	// KeymasterServicePreviewRollbackProcedure is the fully-qualified name of the KeymasterService's
+	// PreviewRollback RPC.
+	KeymasterServicePreviewRollbackProcedure = "/keymaster.v1.KeymasterService/PreviewRollback"
+	// KeymasterServiceRollbackDeviceProcedure is the fully-qualified name of the KeymasterService's
+	// RollbackDevice RPC.
+	KeymasterServiceRollbackDeviceProcedure = "/keymaster.v1.KeymasterService/RollbackDevice"
+	// KeymasterServiceSetServerPasswordProcedure is the fully-qualified name of the KeymasterService's
+	// SetServerPassword RPC.
+	KeymasterServiceSetServerPasswordProcedure = "/keymaster.v1.KeymasterService/SetServerPassword"
 	// KeymasterServiceListAuditLogsProcedure is the fully-qualified name of the KeymasterService's
 	// ListAuditLogs RPC.
 	KeymasterServiceListAuditLogsProcedure = "/keymaster.v1.KeymasterService/ListAuditLogs"
@@ -246,10 +277,20 @@ type KeymasterServiceClient interface {
 	// OpenSession starts the session every other call names in its
 	// Keymaster-Session header. The session owns its running operations, its
 	// inspected hosts and its leases.
+	// Devices elsewhere cannot use it, they log in.
 	OpenSession(context.Context, *v1.OpenSessionRequest) (*v1.OpenSessionResponse, error)
 	// KeepAlive keeps a session without other calls.
 	KeepAlive(context.Context, *v1.KeepAliveRequest) (*v1.Empty, error)
 	CloseSession(context.Context, *v1.CloseSessionRequest) (*v1.Empty, error)
+	// StartLogin begins the login of a paired device: it returns the challenge
+	// to sign. Needs no session.
+	StartLogin(context.Context, *v1.StartLoginRequest) (*v1.StartLoginResponse, error)
+	// Login starts a session like OpenSession. Each challenge works once and
+	// for a minute.
+	Login(context.Context, *v1.LoginRequest) (*v1.LoginResponse, error)
+	// Unlock gives the server's password or PIN, so the session may make
+	// critical calls until it made none for 15 minutes.
+	Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error)
 	// Answer replies to an event of a running operation that asks for it.
 	Answer(context.Context, *v1.AnswerRequest) (*v1.Empty, error)
 	// Cancel asks a running operation to stop. Its stream goes on until it has
@@ -298,6 +339,14 @@ type KeymasterServiceClient interface {
 	LeaseRecord(context.Context, *v1.LeaseRecordRequest) (*v1.LeaseRecordResponse, error)
 	RenewLease(context.Context, *v1.RenewLeaseRequest) (*v1.Empty, error)
 	ReleaseLease(context.Context, *v1.ReleaseLeaseRequest) (*v1.Empty, error)
+	ServerFingerprint(context.Context, *v1.ServerFingerprintRequest) (*v1.ServerFingerprintResponse, error)
+	ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error)
+	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
+	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
+	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
+	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
 	ListAuditLogs(context.Context, *v1.ListAuditLogsRequest) (*v1.ListAuditLogsResponse, error)
 	ListConnectorKeys(context.Context, *v1.ListConnectorKeysRequest) (*v1.ListConnectorKeysResponse, error)
 	ConnectorSecretFields(context.Context, *v1.ConnectorSecretFieldsRequest) (*v1.ConnectorSecretFieldsResponse, error)
@@ -346,6 +395,24 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			httpClient,
 			baseURL+KeymasterServiceCloseSessionProcedure,
 			connect.WithSchema(keymasterServiceMethods.ByName("CloseSession")),
+			connect.WithClientOptions(opts...),
+		),
+		startLogin: connect.NewClient[v1.StartLoginRequest, v1.StartLoginResponse](
+			httpClient,
+			baseURL+KeymasterServiceStartLoginProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("StartLogin")),
+			connect.WithClientOptions(opts...),
+		),
+		login: connect.NewClient[v1.LoginRequest, v1.LoginResponse](
+			httpClient,
+			baseURL+KeymasterServiceLoginProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("Login")),
+			connect.WithClientOptions(opts...),
+		),
+		unlock: connect.NewClient[v1.UnlockRequest, v1.Empty](
+			httpClient,
+			baseURL+KeymasterServiceUnlockProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("Unlock")),
 			connect.WithClientOptions(opts...),
 		),
 		answer: connect.NewClient[v1.AnswerRequest, v1.Empty](
@@ -618,6 +685,54 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("ReleaseLease")),
 			connect.WithClientOptions(opts...),
 		),
+		serverFingerprint: connect.NewClient[v1.ServerFingerprintRequest, v1.ServerFingerprintResponse](
+			httpClient,
+			baseURL+KeymasterServiceServerFingerprintProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("ServerFingerprint")),
+			connect.WithClientOptions(opts...),
+		),
+		listDevices: connect.NewClient[v1.ListDevicesRequest, v1.ListDevicesResponse](
+			httpClient,
+			baseURL+KeymasterServiceListDevicesProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("ListDevices")),
+			connect.WithClientOptions(opts...),
+		),
+		addDevice: connect.NewClient[v1.AddDeviceRequest, v1.Device](
+			httpClient,
+			baseURL+KeymasterServiceAddDeviceProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("AddDevice")),
+			connect.WithClientOptions(opts...),
+		),
+		unlockDevice: connect.NewClient[v1.UnlockDeviceRequest, v1.Empty](
+			httpClient,
+			baseURL+KeymasterServiceUnlockDeviceProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("UnlockDevice")),
+			connect.WithClientOptions(opts...),
+		),
+		removeDevice: connect.NewClient[v1.RemoveDeviceRequest, v1.Empty](
+			httpClient,
+			baseURL+KeymasterServiceRemoveDeviceProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("RemoveDevice")),
+			connect.WithClientOptions(opts...),
+		),
+		previewRollback: connect.NewClient[v1.RollbackRequest, v1.Rollback](
+			httpClient,
+			baseURL+KeymasterServicePreviewRollbackProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("PreviewRollback")),
+			connect.WithClientOptions(opts...),
+		),
+		rollbackDevice: connect.NewClient[v1.RollbackRequest, v1.Rollback](
+			httpClient,
+			baseURL+KeymasterServiceRollbackDeviceProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("RollbackDevice")),
+			connect.WithClientOptions(opts...),
+		),
+		setServerPassword: connect.NewClient[v1.SetServerPasswordRequest, v1.Empty](
+			httpClient,
+			baseURL+KeymasterServiceSetServerPasswordProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("SetServerPassword")),
+			connect.WithClientOptions(opts...),
+		),
 		listAuditLogs: connect.NewClient[v1.ListAuditLogsRequest, v1.ListAuditLogsResponse](
 			httpClient,
 			baseURL+KeymasterServiceListAuditLogsProcedure,
@@ -740,6 +855,9 @@ type keymasterServiceClient struct {
 	openSession           *connect.Client[v1.OpenSessionRequest, v1.OpenSessionResponse]
 	keepAlive             *connect.Client[v1.KeepAliveRequest, v1.Empty]
 	closeSession          *connect.Client[v1.CloseSessionRequest, v1.Empty]
+	startLogin            *connect.Client[v1.StartLoginRequest, v1.StartLoginResponse]
+	login                 *connect.Client[v1.LoginRequest, v1.LoginResponse]
+	unlock                *connect.Client[v1.UnlockRequest, v1.Empty]
 	answer                *connect.Client[v1.AnswerRequest, v1.Empty]
 	cancel                *connect.Client[v1.CancelRequest, v1.Empty]
 	createPublicKey       *connect.Client[v1.CreatePublicKeyRequest, v1.PublicKey]
@@ -785,6 +903,14 @@ type keymasterServiceClient struct {
 	leaseRecord           *connect.Client[v1.LeaseRecordRequest, v1.LeaseRecordResponse]
 	renewLease            *connect.Client[v1.RenewLeaseRequest, v1.Empty]
 	releaseLease          *connect.Client[v1.ReleaseLeaseRequest, v1.Empty]
+	serverFingerprint     *connect.Client[v1.ServerFingerprintRequest, v1.ServerFingerprintResponse]
+	listDevices           *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
+	addDevice             *connect.Client[v1.AddDeviceRequest, v1.Device]
+	unlockDevice          *connect.Client[v1.UnlockDeviceRequest, v1.Empty]
+	removeDevice          *connect.Client[v1.RemoveDeviceRequest, v1.Empty]
+	previewRollback       *connect.Client[v1.RollbackRequest, v1.Rollback]
+	rollbackDevice        *connect.Client[v1.RollbackRequest, v1.Rollback]
+	setServerPassword     *connect.Client[v1.SetServerPasswordRequest, v1.Empty]
 	listAuditLogs         *connect.Client[v1.ListAuditLogsRequest, v1.ListAuditLogsResponse]
 	listConnectorKeys     *connect.Client[v1.ListConnectorKeysRequest, v1.ListConnectorKeysResponse]
 	connectorSecretFields *connect.Client[v1.ConnectorSecretFieldsRequest, v1.ConnectorSecretFieldsResponse]
@@ -827,6 +953,33 @@ func (c *keymasterServiceClient) KeepAlive(ctx context.Context, req *v1.KeepAliv
 // CloseSession calls keymaster.v1.KeymasterService.CloseSession.
 func (c *keymasterServiceClient) CloseSession(ctx context.Context, req *v1.CloseSessionRequest) (*v1.Empty, error) {
 	response, err := c.closeSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// StartLogin calls keymaster.v1.KeymasterService.StartLogin.
+func (c *keymasterServiceClient) StartLogin(ctx context.Context, req *v1.StartLoginRequest) (*v1.StartLoginResponse, error) {
+	response, err := c.startLogin.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// Login calls keymaster.v1.KeymasterService.Login.
+func (c *keymasterServiceClient) Login(ctx context.Context, req *v1.LoginRequest) (*v1.LoginResponse, error) {
+	response, err := c.login.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// Unlock calls keymaster.v1.KeymasterService.Unlock.
+func (c *keymasterServiceClient) Unlock(ctx context.Context, req *v1.UnlockRequest) (*v1.Empty, error) {
+	response, err := c.unlock.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1238,6 +1391,78 @@ func (c *keymasterServiceClient) ReleaseLease(ctx context.Context, req *v1.Relea
 	return nil, err
 }
 
+// ServerFingerprint calls keymaster.v1.KeymasterService.ServerFingerprint.
+func (c *keymasterServiceClient) ServerFingerprint(ctx context.Context, req *v1.ServerFingerprintRequest) (*v1.ServerFingerprintResponse, error) {
+	response, err := c.serverFingerprint.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListDevices calls keymaster.v1.KeymasterService.ListDevices.
+func (c *keymasterServiceClient) ListDevices(ctx context.Context, req *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error) {
+	response, err := c.listDevices.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// AddDevice calls keymaster.v1.KeymasterService.AddDevice.
+func (c *keymasterServiceClient) AddDevice(ctx context.Context, req *v1.AddDeviceRequest) (*v1.Device, error) {
+	response, err := c.addDevice.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// UnlockDevice calls keymaster.v1.KeymasterService.UnlockDevice.
+func (c *keymasterServiceClient) UnlockDevice(ctx context.Context, req *v1.UnlockDeviceRequest) (*v1.Empty, error) {
+	response, err := c.unlockDevice.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RemoveDevice calls keymaster.v1.KeymasterService.RemoveDevice.
+func (c *keymasterServiceClient) RemoveDevice(ctx context.Context, req *v1.RemoveDeviceRequest) (*v1.Empty, error) {
+	response, err := c.removeDevice.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// PreviewRollback calls keymaster.v1.KeymasterService.PreviewRollback.
+func (c *keymasterServiceClient) PreviewRollback(ctx context.Context, req *v1.RollbackRequest) (*v1.Rollback, error) {
+	response, err := c.previewRollback.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RollbackDevice calls keymaster.v1.KeymasterService.RollbackDevice.
+func (c *keymasterServiceClient) RollbackDevice(ctx context.Context, req *v1.RollbackRequest) (*v1.Rollback, error) {
+	response, err := c.rollbackDevice.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetServerPassword calls keymaster.v1.KeymasterService.SetServerPassword.
+func (c *keymasterServiceClient) SetServerPassword(ctx context.Context, req *v1.SetServerPasswordRequest) (*v1.Empty, error) {
+	response, err := c.setServerPassword.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListAuditLogs calls keymaster.v1.KeymasterService.ListAuditLogs.
 func (c *keymasterServiceClient) ListAuditLogs(ctx context.Context, req *v1.ListAuditLogsRequest) (*v1.ListAuditLogsResponse, error) {
 	response, err := c.listAuditLogs.CallUnary(ctx, connect.NewRequest(req))
@@ -1358,10 +1583,20 @@ type KeymasterServiceHandler interface {
 	// OpenSession starts the session every other call names in its
 	// Keymaster-Session header. The session owns its running operations, its
 	// inspected hosts and its leases.
+	// Devices elsewhere cannot use it, they log in.
 	OpenSession(context.Context, *v1.OpenSessionRequest) (*v1.OpenSessionResponse, error)
 	// KeepAlive keeps a session without other calls.
 	KeepAlive(context.Context, *v1.KeepAliveRequest) (*v1.Empty, error)
 	CloseSession(context.Context, *v1.CloseSessionRequest) (*v1.Empty, error)
+	// StartLogin begins the login of a paired device: it returns the challenge
+	// to sign. Needs no session.
+	StartLogin(context.Context, *v1.StartLoginRequest) (*v1.StartLoginResponse, error)
+	// Login starts a session like OpenSession. Each challenge works once and
+	// for a minute.
+	Login(context.Context, *v1.LoginRequest) (*v1.LoginResponse, error)
+	// Unlock gives the server's password or PIN, so the session may make
+	// critical calls until it made none for 15 minutes.
+	Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error)
 	// Answer replies to an event of a running operation that asks for it.
 	Answer(context.Context, *v1.AnswerRequest) (*v1.Empty, error)
 	// Cancel asks a running operation to stop. Its stream goes on until it has
@@ -1410,6 +1645,14 @@ type KeymasterServiceHandler interface {
 	LeaseRecord(context.Context, *v1.LeaseRecordRequest) (*v1.LeaseRecordResponse, error)
 	RenewLease(context.Context, *v1.RenewLeaseRequest) (*v1.Empty, error)
 	ReleaseLease(context.Context, *v1.ReleaseLeaseRequest) (*v1.Empty, error)
+	ServerFingerprint(context.Context, *v1.ServerFingerprintRequest) (*v1.ServerFingerprintResponse, error)
+	ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error)
+	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
+	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
+	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
+	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
 	ListAuditLogs(context.Context, *v1.ListAuditLogsRequest) (*v1.ListAuditLogsResponse, error)
 	ListConnectorKeys(context.Context, *v1.ListConnectorKeysRequest) (*v1.ListConnectorKeysResponse, error)
 	ConnectorSecretFields(context.Context, *v1.ConnectorSecretFieldsRequest) (*v1.ConnectorSecretFieldsResponse, error)
@@ -1454,6 +1697,24 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		KeymasterServiceCloseSessionProcedure,
 		svc.CloseSession,
 		connect.WithSchema(keymasterServiceMethods.ByName("CloseSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceStartLoginHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceStartLoginProcedure,
+		svc.StartLogin,
+		connect.WithSchema(keymasterServiceMethods.ByName("StartLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceLoginHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceLoginProcedure,
+		svc.Login,
+		connect.WithSchema(keymasterServiceMethods.ByName("Login")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceUnlockHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceUnlockProcedure,
+		svc.Unlock,
+		connect.WithSchema(keymasterServiceMethods.ByName("Unlock")),
 		connect.WithHandlerOptions(opts...),
 	)
 	keymasterServiceAnswerHandler := connect.NewUnaryHandlerSimple(
@@ -1726,6 +1987,54 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		connect.WithSchema(keymasterServiceMethods.ByName("ReleaseLease")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keymasterServiceServerFingerprintHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceServerFingerprintProcedure,
+		svc.ServerFingerprint,
+		connect.WithSchema(keymasterServiceMethods.ByName("ServerFingerprint")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceListDevicesHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceListDevicesProcedure,
+		svc.ListDevices,
+		connect.WithSchema(keymasterServiceMethods.ByName("ListDevices")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceAddDeviceHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceAddDeviceProcedure,
+		svc.AddDevice,
+		connect.WithSchema(keymasterServiceMethods.ByName("AddDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceUnlockDeviceHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceUnlockDeviceProcedure,
+		svc.UnlockDevice,
+		connect.WithSchema(keymasterServiceMethods.ByName("UnlockDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceRemoveDeviceHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceRemoveDeviceProcedure,
+		svc.RemoveDevice,
+		connect.WithSchema(keymasterServiceMethods.ByName("RemoveDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServicePreviewRollbackHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServicePreviewRollbackProcedure,
+		svc.PreviewRollback,
+		connect.WithSchema(keymasterServiceMethods.ByName("PreviewRollback")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceRollbackDeviceHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceRollbackDeviceProcedure,
+		svc.RollbackDevice,
+		connect.WithSchema(keymasterServiceMethods.ByName("RollbackDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceSetServerPasswordHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceSetServerPasswordProcedure,
+		svc.SetServerPassword,
+		connect.WithSchema(keymasterServiceMethods.ByName("SetServerPassword")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keymasterServiceListAuditLogsHandler := connect.NewUnaryHandlerSimple(
 		KeymasterServiceListAuditLogsProcedure,
 		svc.ListAuditLogs,
@@ -1848,6 +2157,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceKeepAliveHandler.ServeHTTP(w, r)
 		case KeymasterServiceCloseSessionProcedure:
 			keymasterServiceCloseSessionHandler.ServeHTTP(w, r)
+		case KeymasterServiceStartLoginProcedure:
+			keymasterServiceStartLoginHandler.ServeHTTP(w, r)
+		case KeymasterServiceLoginProcedure:
+			keymasterServiceLoginHandler.ServeHTTP(w, r)
+		case KeymasterServiceUnlockProcedure:
+			keymasterServiceUnlockHandler.ServeHTTP(w, r)
 		case KeymasterServiceAnswerProcedure:
 			keymasterServiceAnswerHandler.ServeHTTP(w, r)
 		case KeymasterServiceCancelProcedure:
@@ -1938,6 +2253,22 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceRenewLeaseHandler.ServeHTTP(w, r)
 		case KeymasterServiceReleaseLeaseProcedure:
 			keymasterServiceReleaseLeaseHandler.ServeHTTP(w, r)
+		case KeymasterServiceServerFingerprintProcedure:
+			keymasterServiceServerFingerprintHandler.ServeHTTP(w, r)
+		case KeymasterServiceListDevicesProcedure:
+			keymasterServiceListDevicesHandler.ServeHTTP(w, r)
+		case KeymasterServiceAddDeviceProcedure:
+			keymasterServiceAddDeviceHandler.ServeHTTP(w, r)
+		case KeymasterServiceUnlockDeviceProcedure:
+			keymasterServiceUnlockDeviceHandler.ServeHTTP(w, r)
+		case KeymasterServiceRemoveDeviceProcedure:
+			keymasterServiceRemoveDeviceHandler.ServeHTTP(w, r)
+		case KeymasterServicePreviewRollbackProcedure:
+			keymasterServicePreviewRollbackHandler.ServeHTTP(w, r)
+		case KeymasterServiceRollbackDeviceProcedure:
+			keymasterServiceRollbackDeviceHandler.ServeHTTP(w, r)
+		case KeymasterServiceSetServerPasswordProcedure:
+			keymasterServiceSetServerPasswordHandler.ServeHTTP(w, r)
 		case KeymasterServiceListAuditLogsProcedure:
 			keymasterServiceListAuditLogsHandler.ServeHTTP(w, r)
 		case KeymasterServiceListConnectorKeysProcedure:
@@ -1995,6 +2326,18 @@ func (UnimplementedKeymasterServiceHandler) KeepAlive(context.Context, *v1.KeepA
 
 func (UnimplementedKeymasterServiceHandler) CloseSession(context.Context, *v1.CloseSessionRequest) (*v1.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.CloseSession is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) StartLogin(context.Context, *v1.StartLoginRequest) (*v1.StartLoginResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.StartLogin is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) Login(context.Context, *v1.LoginRequest) (*v1.LoginResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.Login is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.Unlock is not implemented"))
 }
 
 func (UnimplementedKeymasterServiceHandler) Answer(context.Context, *v1.AnswerRequest) (*v1.Empty, error) {
@@ -2175,6 +2518,38 @@ func (UnimplementedKeymasterServiceHandler) RenewLease(context.Context, *v1.Rene
 
 func (UnimplementedKeymasterServiceHandler) ReleaseLease(context.Context, *v1.ReleaseLeaseRequest) (*v1.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.ReleaseLease is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) ServerFingerprint(context.Context, *v1.ServerFingerprintRequest) (*v1.ServerFingerprintResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.ServerFingerprint is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.ListDevices is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.AddDevice is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.UnlockDevice is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.RemoveDevice is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.PreviewRollback is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.RollbackDevice is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.SetServerPassword is not implemented"))
 }
 
 func (UnimplementedKeymasterServiceHandler) ListAuditLogs(context.Context, *v1.ListAuditLogsRequest) (*v1.ListAuditLogsResponse, error) {

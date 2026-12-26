@@ -123,7 +123,7 @@ func (c *Core) CreateRule(ctx context.Context, rule api.Rule) (api.Rule, error) 
 			return err
 		}
 		rule.Id = api.RuleId(model.ID)
-		return c.writeAuditLog(ctx, tx, "rule.create", ruleAudit(rule))
+		return c.writeChange(ctx, tx, "rule.create", ruleAudit(rule), watch{touched: touched{rules: []int{model.ID}}})
 	})
 	if err != nil {
 		return api.Rule{}, err
@@ -167,12 +167,16 @@ func (c *Core) UpdateRule(ctx context.Context, id api.RuleId, expiresAt time.Tim
 		if rule.ExpiresAt.Equal(expiresAt) {
 			return nil
 		}
+		watched, err := newWatch(ctx, tx, touched{rules: []int{int(id)}})
+		if err != nil {
+			return err
+		}
 		if _, err := tx.NewUpdate().Model((*db.RuleModel)(nil)).Set("expires_at = ?", nullTime(expiresAt)).
 			Where("id = ?", int(id)).Exec(ctx); err != nil {
 			return err
 		}
 		rule.ExpiresAt = expiresAt
-		return c.writeAuditLog(ctx, tx, "rule.update", ruleAudit(rule))
+		return c.writeChange(ctx, tx, "rule.update", ruleAudit(rule), watched)
 	})
 	if err != nil {
 		return api.Rule{}, err
@@ -187,10 +191,14 @@ func (c *Core) DeleteRule(ctx context.Context, id api.RuleId) error {
 		if err != nil {
 			return err
 		}
+		watched, err := newWatch(ctx, tx, touched{rules: []int{int(id)}})
+		if err != nil {
+			return err
+		}
 		if _, err := tx.NewDelete().Model((*db.RuleModel)(nil)).Where("id = ?", int(id)).Exec(ctx); err != nil {
 			return err
 		}
-		return c.writeAuditLog(ctx, tx, "rule.delete", ruleAudit(rule))
+		return c.writeChange(ctx, tx, "rule.delete", ruleAudit(rule), watched)
 	})
 }
 

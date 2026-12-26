@@ -24,6 +24,7 @@ type (
 	AccountData                 = api.AccountData
 	AccountHealth               = api.AccountHealth
 	AccountId                   = api.AccountId
+	AuditChange                 = api.AuditChange
 	AuditLog                    = api.AuditLog
 	AuditLogDetail              = api.AuditLogDetail
 	AuditLogDetails             = api.AuditLogDetails
@@ -34,6 +35,8 @@ type (
 	DecommissionProgressAccount = api.DecommissionProgressAccount
 	DeployProgressAccount       = api.DeployProgressAccount
 	DeployProgressAccounts      = api.DeployProgressAccounts
+	Device                      = api.Device
+	DeviceId                    = api.DeviceId
 	ExportOptions               = api.ExportOptions
 	Finding                     = api.Finding
 	HostInfo                    = api.HostInfo
@@ -50,6 +53,7 @@ type (
 	PublicKeyId                 = api.PublicKeyId
 	Record                      = api.Record
 	RecordKind                  = api.RecordKind
+	Rollback                    = api.Rollback
 	Rule                        = api.Rule
 	RuleId                      = api.RuleId
 	SecretChoice                = api.SecretChoice
@@ -79,6 +83,8 @@ const (
 	AccountRecord          = api.AccountRecord
 	TagRecord              = api.TagRecord
 	RuleRecord             = api.RuleRecord
+	DeviceRecord           = api.DeviceRecord
+	MinServerPassword      = api.MinServerPassword
 )
 
 // The errors a frontend can tell apart, see package api.
@@ -87,6 +93,12 @@ var (
 	ErrLeaseLost = api.ErrLeaseLost
 	ErrLocked    = api.ErrLocked
 	ErrLockLost  = api.ErrLockLost
+
+	ErrDeviceUnknown  = api.ErrDeviceUnknown
+	ErrDeviceLocked   = api.ErrDeviceLocked
+	ErrPasswordNeeded = api.ErrPasswordNeeded
+	ErrPasswordWrong  = api.ErrPasswordWrong
+	ErrNoPassword     = api.ErrNoPassword
 )
 
 // FindingCodes lists every finding code, most serious first.

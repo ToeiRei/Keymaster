@@ -3,12 +3,14 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package server is the API: it offers an [api.Service] to clients over HTTP,
-// the other end of package client/remote. It does not listen itself and does
-// not check who calls, so whatever serves its handler has to.
+// the other end of package client/remote. It does not listen itself. The
+// [Server] as a handler does not check who calls, so whatever serves it has
+// to; [Server.Remote] is the handler for everyone else.
 package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"os/user"
@@ -149,20 +151,35 @@ type sessions struct{ s *Server }
 var _ connect.Interceptor = sessions{}
 
 func (i sessions) enter(ctx context.Context, spec connect.Spec, header http.Header) (context.Context, func(), error) {
-	if spec.Procedure == keymasterv1connect.KeymasterServiceOpenSessionProcedure {
+	caller := callerOf(ctx)
+	switch spec.Procedure {
+	case keymasterv1connect.KeymasterServiceOpenSessionProcedure:
+		if caller != nil {
+			return nil, nil, api.ErrLoginNeeded
+		}
+		return ctx, func() {}, nil
+	case keymasterv1connect.KeymasterServiceStartLoginProcedure, keymasterv1connect.KeymasterServiceLoginProcedure:
 		return ctx, func() {}, nil
 	}
 	i.s.mu.Lock()
 	sess := i.s.sessions[header.Get(rpc.SessionHeader)]
 	i.s.mu.Unlock()
-	if sess == nil {
+	// one session cannot come both ways
+	if sess == nil || (sess.device != nil) != (caller != nil) {
 		return nil, nil, rpc.ErrSessionUnknown
 	}
 	if spec.Procedure == keymasterv1connect.KeymasterServiceCloseSessionProcedure {
 		// it waits for the session's calls, so it is none of them
 		return sess.owned(ctx), func() {}, nil
 	}
-	return sess.enter(ctx)
+	trusted := false
+	if caller != nil {
+		var err error
+		if trusted, err = caller.admit(ctx, sess, spec.Procedure); err != nil {
+			return nil, nil, err
+		}
+	}
+	return sess.enter(ctx, trusted)
 }
 
 func (i sessions) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
@@ -172,6 +189,10 @@ func (i sessions) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 			return nil, failure(err)
 		}
 		defer leave()
+		if response, _ := ctx.Value(responseKey{}).(*http.ResponseController); response != nil {
+			// the request is through, see readTimeout
+			_ = response.SetReadDeadline(time.Time{})
+		}
 		res, err := next(ctx, r)
 		return res, failure(err)
 	}
@@ -199,7 +220,10 @@ func failure(err error) error {
 		return nil
 	}
 	code := connect.CodeUnknown
-	if err == rpc.ErrSessionUnknown {
+	if errors.Is(err, api.ErrPasswordNeeded) || errors.Is(err, api.ErrNoPassword) || errors.Is(err, api.ErrDeviceLocked) || errors.Is(err, api.ErrPasswordWrong) {
+		code = connect.CodePermissionDenied
+	}
+	if errors.Is(err, rpc.ErrSessionUnknown) || errors.Is(err, api.ErrLoginNeeded) || errors.Is(err, api.ErrLoginInvalid) || errors.Is(err, api.ErrDeviceUnknown) {
 		code = connect.CodeUnauthenticated
 	} else if c, ok := map[string]connect.Code{
 		"canceled": connect.CodeCanceled, "timeout": connect.CodeDeadlineExceeded, "not_found": connect.CodeNotFound,

@@ -22,6 +22,17 @@ table accounts
   column last_failure_at TIMESTAMP
   column last_failure_category VARCHAR(64) not null default ''
   index accounts_username_host_port unique=true (username, host, port)
+table audit_changes
+  column id INTEGER not null pk
+  column audit_id INTEGER not null
+  column created_at INTEGER not null
+  column kind VARCHAR(32) not null
+  column record VARCHAR(191) not null
+  column on_host BOOLEAN not null default false
+  column old_values TEXT
+  column new_values TEXT
+  index idx_audit_changes_audit_id unique=false (audit_id)
+  index idx_audit_changes_created_at unique=false (created_at)
 table audit_log
   column id INTEGER not null pk
   column timestamp TIMESTAMP not null default current_timestamp
@@ -31,6 +42,7 @@ table audit_log
   column referrer VARCHAR
   column action VARCHAR not null
   column details TEXT
+  column device_id BIGINT
 table bun_migration_locks
   column id INTEGER not null pk
   column table_name VARCHAR
@@ -40,6 +52,15 @@ table bun_migrations
   column name VARCHAR
   column group_id INTEGER
   column migrated_at TIMESTAMP not null default current_timestamp
+table devices
+  column id INTEGER not null pk
+  column name VARCHAR(64) not null
+  column public_key TEXT not null
+  column is_active BOOLEAN not null default true
+  column failed_unlocks INTEGER not null default 0
+  column created_at INTEGER not null
+  column last_seen_at INTEGER not null default 0
+  column last_address VARCHAR(64) not null default ''
 table keymaster_lock
   column id INTEGER not null pk
   column owner VARCHAR not null
@@ -68,6 +89,10 @@ table rules
   index idx_rules_public_key_id unique=false (public_key_id)
   fk (account_id) -> accounts(id) on delete CASCADE
   fk (public_key_id) -> public_keys(id) on delete CASCADE
+table server_settings
+  column name VARCHAR(64) not null pk
+  column value TEXT not null
+  index (constraint) unique=true (name)
 table tags
   column name VARCHAR(64) not null pk
   column color VARCHAR(16) not null default ''

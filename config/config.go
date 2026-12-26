@@ -33,6 +33,7 @@ type Config struct {
 	Profiles             map[string]ConfigProfile `mapstructure:"profiles" yaml:"profiles,omitempty"`
 	Logging              ConfigLogging            `mapstructure:"logging"`
 	Language             string                   `mapstructure:"language"`
+	Server               ConfigServer             `mapstructure:"server" yaml:"server,omitempty"`
 	Theme                string                   `mapstructure:"theme" yaml:"theme,omitempty"`
 	DashboardAuditFilter string                   `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 	// GUITheme is the graphical interface's theme; "" follows the system.
@@ -48,6 +49,32 @@ type ConfigLogging struct {
 	Level         string  `mapstructure:"level" yaml:"level"`
 	RetentionDays int     `mapstructure:"retention_days" yaml:"retention_days"`
 }
+
+// ConfigServer is the server section: how "keymaster serve" offers the
+// database to other devices.
+type ConfigServer struct {
+	// Listen is the address, such as ":8443".
+	Listen string `mapstructure:"listen" yaml:"listen,omitempty"`
+	// Path is a prefix of all addresses, for a proxy that keeps it.
+	Path string `mapstructure:"path" yaml:"path,omitempty"`
+	// TLS is self, files or off, see [TLSModes].
+	TLS     string `mapstructure:"tls" yaml:"tls,omitempty"`
+	TLSCert string `mapstructure:"tls_cert" yaml:"tls_cert,omitempty"`
+	TLSKey  string `mapstructure:"tls_key" yaml:"tls_key,omitempty"`
+	// SecondFactor is required or off.
+	SecondFactor string `mapstructure:"second_factor" yaml:"second_factor,omitempty"`
+	// TrustedNetworks need no second factor; TrustedProxies are believed in
+	// X-Forwarded-For.
+	TrustedNetworks []string `mapstructure:"trusted_networks" yaml:"trusted_networks,omitempty"`
+	TrustedProxies  []string `mapstructure:"trusted_proxies" yaml:"trusted_proxies,omitempty"`
+	// KeepChangesDays is how long the audit log keeps old values: 0 for the
+	// default of 30 days, negative for not at all.
+	KeepChangesDays int `mapstructure:"keep_changes_days" yaml:"keep_changes_days,omitempty"`
+}
+
+// TLSModes are how the server encrypts: with a certificate made from its own
+// identity, with given files, or not, for a proxy that does.
+var TLSModes = []string{"self", "files", "off"}
 
 // ConfigDatabase is the database section of the configuration.
 type ConfigDatabase struct {
@@ -401,6 +428,26 @@ func WriteConfigFile[T any](c *T, system bool) error {
 	return writeFile(path, c)
 }
 
+// serverInFile is the server section as the config file has it: what the
+// environment changes for one start, such as switching the second factor off,
+// must not stay.
+func serverInFile() (s ConfigServer, err error) {
+	used := viper.ConfigFileUsed()
+	if used == "" {
+		return s, nil
+	}
+	file := viper.New()
+	file.SetConfigFile(used)
+	file.SetConfigType("yaml")
+	if err := file.ReadInConfig(); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return s, nil
+		}
+		return s, fmt.Errorf("failed to read the current config for saving: %w", err)
+	}
+	return s, file.UnmarshalKey("server", &s)
+}
+
 // SavePath is the file [Save] writes: the config file in use, else the
 // user configuration.
 func SavePath() (string, error) {
@@ -448,6 +495,11 @@ func Save() error {
 		return fmt.Errorf("failed to unmarshal profiles for saving: %w", err)
 	}
 	currentConfig.Profiles = profiles
+	server, err := serverInFile()
+	if err != nil {
+		return err
+	}
+	currentConfig.Server = server
 	path, err := SavePath()
 	if err != nil {
 		return err

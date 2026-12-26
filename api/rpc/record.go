@@ -187,6 +187,7 @@ func FromAuditLog(l api.AuditLog) *pb.AuditLog {
 			return &pb.AuditLogDetail{Key: valid(d.Key), Value: valid(d.Value)}
 		}),
 		Hostname: valid(l.Metadata.Hostname), Hostuser: valid(l.Metadata.Hostuser), Referer: valid(l.Metadata.Referer),
+		Changes: Each(l.Changes, fromAuditChange),
 	}
 }
 
@@ -194,7 +195,46 @@ func FromAuditLog(l api.AuditLog) *pb.AuditLog {
 func ToAuditLog(l *pb.AuditLog) api.AuditLog {
 	return api.AuditLog{api.AuditLogId(l.GetId()), ToTime(l.GetTimestamp()), l.GetAction(),
 		Each(l.GetDetails(), func(d *pb.AuditLogDetail) api.AuditLogDetail { return api.AuditLogDetail{d.GetKey(), d.GetValue()} }),
-		api.AuditLogMetadata{l.GetHostname(), l.GetHostuser(), l.GetReferer()}}
+		api.AuditLogMetadata{l.GetHostname(), l.GetHostuser(), l.GetReferer()}, Each(l.GetChanges(), toAuditChange)}
+}
+
+func fromAuditChange(c api.AuditChange) *pb.AuditChange {
+	return &pb.AuditChange{
+		Kind: pb.RecordKind(c.Record.Kind), Id: int64(c.Record.Id), Name: valid(c.Record.Name),
+		Field: c.Field, Before: valid(c.Before), After: valid(c.After), Secret: c.Secret,
+	}
+}
+
+func toAuditChange(c *pb.AuditChange) api.AuditChange {
+	return api.AuditChange{api.Record{api.RecordKind(c.GetKind()), int(c.GetId()), c.GetName()}, c.GetField(), c.GetBefore(), c.GetAfter(), c.GetSecret()}
+}
+
+// FromDevice converts a paired device.
+func FromDevice(d api.Device) *pb.Device {
+	return &pb.Device{
+		Id: int64(d.Id), Name: valid(d.Name), PublicKey: d.PublicKey, Fingerprint: d.Fingerprint, Added: FromTime(d.Added),
+		LastSeen: FromTime(d.LastSeen), LastAddress: d.LastAddress, Locked: d.Locked, Removed: d.Removed,
+	}
+}
+
+// ToDevice is the way back of [FromDevice].
+func ToDevice(d *pb.Device) api.Device {
+	return api.Device{api.DeviceId(d.GetId()), d.GetName(), d.GetPublicKey(), d.GetFingerprint(), ToTime(d.GetAdded()),
+		ToTime(d.GetLastSeen()), d.GetLastAddress(), d.GetLocked(), d.GetRemoved()}
+}
+
+// FromRollback converts what a rollback does.
+func FromRollback(r api.Rollback) *pb.Rollback {
+	return &pb.Rollback{
+		Undone: Each(r.Undone, fromAuditChange), Kept: Each(r.Kept, fromAuditChange),
+		OnHosts: Each(r.OnHosts, FromAuditLog), Accounts: FromIds(r.Accounts),
+	}
+}
+
+// ToRollback is the way back of [FromRollback].
+func ToRollback(r *pb.Rollback) api.Rollback {
+	return api.Rollback{Each(r.GetUndone(), toAuditChange), Each(r.GetKept(), toAuditChange),
+		Each(r.GetOnHosts(), ToAuditLog), ToIds[api.AccountId](r.GetAccounts())}
 }
 
 // FromHostInspection converts what was found on a new host.

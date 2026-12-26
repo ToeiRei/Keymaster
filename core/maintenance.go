@@ -550,6 +550,8 @@ func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 	models := []any{
 		(*db.PublicKeyTagModel)(nil), (*db.AccountTagModel)(nil), (*db.RuleModel)(nil), (*db.TagModel)(nil),
 		(*db.AccountModel)(nil), (*db.PublicKeyModel)(nil),
+		// they are about the records that go
+		(*db.AuditChangeModel)(nil),
 	}
 	if snap.Audit {
 		models = append(models, (*db.AuditLogModel)(nil))
@@ -622,7 +624,7 @@ func (c *Core) MaintainDatabase(ctx context.Context) error {
 	case dialect.PG:
 		statements = []string{"VACUUM (ANALYZE)"}
 	case dialect.MySQL:
-		statements = []string{"OPTIMIZE TABLE accounts, public_keys, public_key_tags, account_tags, rules, tags, audit_log"}
+		statements = []string{"OPTIMIZE TABLE accounts, public_keys, public_key_tags, account_tags, rules, tags, audit_log, audit_changes, devices"}
 	default:
 		return fmt.Errorf("unsupported database dialect: %s", c.bun.Dialect().Name())
 	}

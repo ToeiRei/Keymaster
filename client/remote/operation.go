@@ -77,7 +77,7 @@ func operate[Req any](ctx context.Context, c *Client, method func(context.Contex
 		defer hangUp()
 		o := &run{side: s, c: c, ctx: streamCtx, hangUp: hangUp, sent: map[client.AccountId]*client.ProgressAccountWithError{}}
 		result, err = follow(ctx, o, func() (*connect.ServerStreamForClient[pb.Event], error) { return method(streamCtx, r) })
-		if errors.Is(err, rpc.ErrSessionUnknown) && o.operation == 0 {
+		if refusedAtOnce(err) && o.operation == 0 {
 			return err
 		}
 		return nil
