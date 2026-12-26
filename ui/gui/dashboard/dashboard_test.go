@@ -93,7 +93,7 @@ func TestShowsTheOverview(t *testing.T) {
 	p := New(sample().client(), func() client.AuditFilter { asked = client.AuditAll; return asked })
 	w := kittest.Window(t, nil, kittest.Page(p))
 	kittest.Pump(t, w, func() bool { return p.data != nil })
-	has(t, w, "2 accounts", "Current", 
+	has(t, w, "2 accounts", "Current",
 		"1 account waits for a deploy", "1 of them not reached lately: db", "Deploy 1 account",
 		"1 host was not reached lately", "db, never reached", "1 key is weak", "museum (ssh-dss)",
 		"Activity per week", "1 deployed, 0 verified", "Recent Activity", "root@web", "Failed")
