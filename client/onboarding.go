@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -100,14 +99,4 @@ func KeyLabel(k PublicKey) string {
 		tail = tail[len(tail)-8:]
 	}
 	return strings.TrimSpace(fmt.Sprintf("%s …%s %s", k.Algorithm, tail, k.Comment))
-}
-
-// KeptByDefault tells for each key found whether it stays unless the user
-// drops it: all but the doubtful ones.
-func (in HostInspection) KeptByDefault() []bool {
-	kept := make([]bool, len(in.Keys))
-	for i := range kept {
-		kept[i] = !slices.Contains(in.Doubtful, i)
-	}
-	return kept
 }

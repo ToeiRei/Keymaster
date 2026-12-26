@@ -10,15 +10,15 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
-	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
-	"github.com/toeirei/keymaster/v2/client/logged"
 	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/core"
+	"github.com/toeirei/keymaster/v2/core/logged"
 )
 
 // newClient opens a client on the database cfg names, with operational
 // logging. Every client the CLI and the TUI use comes from here.
 func newClient(cfg config.Config) (client.Client, error) {
-	c, err := bun.NewBunClient(cfg, cliAuditReferrer())
+	c, err := core.Open(cfg, cliAuditReferrer())
 	if err != nil {
 		return nil, err
 	}

@@ -29,16 +29,16 @@ decommissioning, backups and the audit log. The connector is not under test:
 how an SSH connector writes `authorized_keys` is the connector's job, so the
 stub only records what the client hands to it.
 
-Some tests need the internals of `bunrewrite`, such as statement counts, SQL
+Some tests need the internals of `core`, such as statement counts, SQL
 fault injection, legacy schemas or unexported functions. They stay white-box
-tests in `package bunrewrite`, next to the scenarios.
+tests in `package core`, next to the scenarios.
 
 ## Running
 
 ```sh
-go test ./client/bunrewrite/                                  # sqlite, postgres and mysql
-KEYMASTER_TEST_DATABASES=sqlite go test ./client/bunrewrite/  # without Docker
-KEYMASTER_TEST_DATABASES=postgres go test ./client/bunrewrite/ -run TestBulkDeploy
+go test ./core/                                  # sqlite, postgres and mysql
+KEYMASTER_TEST_DATABASES=sqlite go test ./core/  # without Docker
+KEYMASTER_TEST_DATABASES=postgres go test ./core/ -run TestBulkDeploy
 ```
 
 - **Locally**, scenarios run on all three engines. Postgres and MySQL start once
@@ -57,7 +57,7 @@ KEYMASTER_TEST_DATABASES=postgres go test ./client/bunrewrite/ -run TestBulkDepl
   `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal`.
 
 A package with scenarios calls `clienttest.Main` from its `TestMain`, with a
-factory that opens the client under test (see `client/bunrewrite/main_test.go`).
+factory that opens the client under test (see `core/main_test.go`).
 `clienttest` does not import any client implementation.
 
 ## Anatomy of a scenario

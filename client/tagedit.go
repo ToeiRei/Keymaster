@@ -150,9 +150,6 @@ func MergeTags(ctx context.Context, cl Client, others []string, keep string) err
 	})
 }
 
-// Uses is how often the tag is in use.
-func (t Tag) Uses() int { return t.PublicKeys + t.Accounts + t.Rules }
-
 // LookAlikes are the look-alikes of each tag that has any, see
 // [SimilarTags].
 func LookAlikes(tags []Tag) map[string][]string {

@@ -57,7 +57,7 @@ func (c *Client) SetAccountTags(ctx context.Context, id client.AccountId, tags [
 	return nil
 }
 
-// tagsAudit details a tag change as bunrewrite does: the added and removed
+// tagsAudit details a tag change as the core does: the added and removed
 // tags.
 func tagsAudit(id int, old, tags []string) client.AuditLogDetails {
 	var added, removed []string
@@ -78,7 +78,7 @@ func tagsAudit(id int, old, tags []string) client.AuditLogDetails {
 	}
 }
 
-// nilIfEmpty keeps "no tags" nil, as bunrewrite reads them.
+// nilIfEmpty keeps "no tags" nil, as the core reads them.
 func nilIfEmpty(tags []string) []string {
 	if len(tags) == 0 {
 		return nil
@@ -252,7 +252,7 @@ func (c *Client) CreateRule(ctx context.Context, rule client.Rule) (client.Rule,
 	return rule, nil
 }
 
-// ruleAudit details a rule as bunrewrite does.
+// ruleAudit details a rule as the core does.
 func ruleAudit(r client.Rule) client.AuditLogDetails {
 	details := client.AuditLogDetails{{Key: "id", Value: fmt.Sprint(r.Id)}}
 	switch {

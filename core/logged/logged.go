@@ -1,0 +1,306 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+// Package logged records the operational log of a [api.Service]: when an
+// operation that changes data or touches a host starts and how it ends. It
+// wraps any implementation, so the implementations stay free of it. Records
+// carry ids, counts and flags only, never inputs such as key material,
+// secrets or host names, and never error text; a failure is logged with its
+// category (see [errcat.Of]). Opening the database happens before there is a
+// client to wrap; the implementation logs that itself.
+package logged
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/toeirei/keymaster/v2/api"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
+)
+
+// Service logs the operations of the service it wraps; reads pass through.
+type Service struct {
+	api.Service
+}
+
+// *[Service] implements [api.Service]
+var _ api.Service = (*Service)(nil)
+
+// Wrap returns c with operational logging. Clients handed to a
+// WithTransaction callback are wrapped as well.
+func Wrap(c api.Service) api.Service {
+	return &Service{c}
+}
+
+// start logs that an operation started and returns the function that logs
+// how it ended.
+func start(ctx context.Context, operation string, attrs ...any) func(error) {
+	logger := slog.With("operation", operation).With(attrs...)
+	logger.InfoContext(ctx, "operation started")
+	return func(err error) {
+		if err != nil {
+			logger.ErrorContext(ctx, "operation failed", "error_category", errcat.Of(err))
+		} else {
+			logger.InfoContext(ctx, "operation completed")
+		}
+	}
+}
+
+// --- Lifecycle ---
+
+// WithTransaction hands fn a logged client bound to the transaction.
+func (c *Service) WithTransaction(ctx context.Context, fn func(ctx context.Context, c api.Service) error) error {
+	return c.Service.WithTransaction(ctx, func(ctx context.Context, tx api.Service) error {
+		return fn(ctx, Wrap(tx))
+	})
+}
+
+// --- PublicKey Management ---
+
+// CreatePublicKey logs the wrapped service's CreatePublicKey.
+func (c *Service) CreatePublicKey(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (api.PublicKey, error) {
+	done := start(ctx, "public_key.create")
+	created, err := c.Service.CreatePublicKey(ctx, key, comment, description, expiresAt)
+	done(err)
+	return created, err
+}
+
+// UpdatePublicKey logs the wrapped service's UpdatePublicKey.
+func (c *Service) UpdatePublicKey(ctx context.Context, id api.PublicKeyId, comment string, description string, expiresAt time.Time) (api.PublicKey, error) {
+	done := start(ctx, "public_key.update", "key_id", id)
+	updated, err := c.Service.UpdatePublicKey(ctx, id, comment, description, expiresAt)
+	done(err)
+	return updated, err
+}
+
+// SetPublicKeyTags logs the wrapped service's SetPublicKeyTags.
+func (c *Service) SetPublicKeyTags(ctx context.Context, id api.PublicKeyId, tags []string) error {
+	done := start(ctx, "public_key.set_tags", "key_id", id, "count", len(tags))
+	err := c.Service.SetPublicKeyTags(ctx, id, tags)
+	done(err)
+	return err
+}
+
+// DeletePublicKeys logs the wrapped service's DeletePublicKeys.
+func (c *Service) DeletePublicKeys(ctx context.Context, ids ...api.PublicKeyId) error {
+	done := start(ctx, "public_key.delete", "count", len(ids))
+	err := c.Service.DeletePublicKeys(ctx, ids...)
+	done(err)
+	return err
+}
+
+// --- Account Management ---
+
+// CreateAccount logs the wrapped service's CreateAccount.
+func (c *Service) CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (api.Account, error) {
+	done := start(ctx, "account.create", "connector", connectorKey)
+	created, err := c.Service.CreateAccount(ctx, username, host, port, description, connectorKey, connectorSecret)
+	done(err)
+	return created, err
+}
+
+// UpdateAccount logs the wrapped service's UpdateAccount.
+func (c *Service) UpdateAccount(ctx context.Context, id api.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (api.Account, error) {
+	done := start(ctx, "account.update", "account_id", id, "connector", connectorKey)
+	updated, err := c.Service.UpdateAccount(ctx, id, username, host, port, description, connectorKey, connectorSecret)
+	done(err)
+	return updated, err
+}
+
+// SetAccountTags logs the wrapped service's SetAccountTags.
+func (c *Service) SetAccountTags(ctx context.Context, id api.AccountId, tags []string) error {
+	done := start(ctx, "account.set_tags", "account_id", id, "count", len(tags))
+	err := c.Service.SetAccountTags(ctx, id, tags)
+	done(err)
+	return err
+}
+
+// SetAccountActive logs the wrapped service's SetAccountActive.
+func (c *Service) SetAccountActive(ctx context.Context, id api.AccountId, active bool) (api.Account, error) {
+	done := start(ctx, "account.set_active", "account_id", id, "active", active)
+	updated, err := c.Service.SetAccountActive(ctx, id, active)
+	done(err)
+	return updated, err
+}
+
+// DeleteAccounts logs the wrapped service's DeleteAccounts.
+func (c *Service) DeleteAccounts(ctx context.Context, ids ...api.AccountId) error {
+	done := start(ctx, "account.delete", "count", len(ids))
+	err := c.Service.DeleteAccounts(ctx, ids...)
+	done(err)
+	return err
+}
+
+// --- Tags and rules ---
+
+// UpdateTag logs the wrapped service's UpdateTag; the tag's name and
+// description are inputs and stay out.
+func (c *Service) UpdateTag(ctx context.Context, name string, color string, description string) error {
+	done := start(ctx, "tag.update")
+	err := c.Service.UpdateTag(ctx, name, color, description)
+	done(err)
+	return err
+}
+
+// RenameTag logs the wrapped service's RenameTag.
+func (c *Service) RenameTag(ctx context.Context, oldName string, newName string) error {
+	done := start(ctx, "tag.rename")
+	err := c.Service.RenameTag(ctx, oldName, newName)
+	done(err)
+	return err
+}
+
+// CreateRule logs the wrapped service's CreateRule: which kind each side
+// is, not the tags it names.
+func (c *Service) CreateRule(ctx context.Context, rule api.Rule) (api.Rule, error) {
+	done := start(ctx, "rule.create", "key_id", rule.PublicKeyId, "key_tag", rule.PublicKeyTag != "",
+		"account_id", rule.AccountId, "account_tag", rule.AccountTag != "", "expires", !rule.ExpiresAt.IsZero())
+	created, err := c.Service.CreateRule(ctx, rule)
+	done(err)
+	return created, err
+}
+
+// UpdateRule logs the wrapped service's UpdateRule.
+func (c *Service) UpdateRule(ctx context.Context, id api.RuleId, expiresAt time.Time) (api.Rule, error) {
+	done := start(ctx, "rule.update", "rule_id", id, "expires", !expiresAt.IsZero())
+	updated, err := c.Service.UpdateRule(ctx, id, expiresAt)
+	done(err)
+	return updated, err
+}
+
+// DeleteRule logs the wrapped service's DeleteRule.
+func (c *Service) DeleteRule(ctx context.Context, id api.RuleId) error {
+	done := start(ctx, "rule.delete", "rule_id", id)
+	err := c.Service.DeleteRule(ctx, id)
+	done(err)
+	return err
+}
+
+// --- Deploy & Verify ---
+
+// DeployAccount logs the wrapped service's DeployAccount.
+func (c *Service) DeployAccount(ctx context.Context, userRequester api.UserRequester, progress chan<- api.DeployProgressAccount, accountId api.AccountId) error {
+	done := start(ctx, "account.deploy", "account_id", accountId)
+	err := c.Service.DeployAccount(ctx, userRequester, progress, accountId)
+	done(err)
+	return err
+}
+
+// DeployAccounts logs the wrapped service's DeployAccounts.
+func (c *Service) DeployAccounts(ctx context.Context, userRequester api.UserRequester, progress chan<- api.DeployProgressAccounts, accountIds ...api.AccountId) error {
+	done := start(ctx, "account.deploy", "count", len(accountIds))
+	err := c.Service.DeployAccounts(ctx, userRequester, progress, accountIds...)
+	done(err)
+	return err
+}
+
+// VerifyAccount logs the wrapped service's VerifyAccount.
+func (c *Service) VerifyAccount(ctx context.Context, userRequester api.UserRequester, progress chan<- api.VerifyProgressAccount, accountId api.AccountId) error {
+	done := start(ctx, "account.verify", "account_id", accountId)
+	err := c.Service.VerifyAccount(ctx, userRequester, progress, accountId)
+	done(err)
+	return err
+}
+
+// VerifyAccounts logs the wrapped service's VerifyAccounts.
+func (c *Service) VerifyAccounts(ctx context.Context, userRequester api.UserRequester, progress chan<- api.VerifyProgressAccounts, accountIds ...api.AccountId) error {
+	done := start(ctx, "account.verify", "count", len(accountIds))
+	err := c.Service.VerifyAccounts(ctx, userRequester, progress, accountIds...)
+	done(err)
+	return err
+}
+
+// --- Onboarding and account lifecycle ---
+
+// InspectHost logs the wrapped service's InspectHost.
+func (c *Service) InspectHost(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccount, connectorKey string, host string, port int, username string, credentials *api.BootstrapCredentials) (api.HostInspection, error) {
+	done := start(ctx, "account.inspect", "connector", connectorKey)
+	inspection, err := c.Service.InspectHost(ctx, userRequester, progress, connectorKey, host, port, username, credentials)
+	done(err)
+	return inspection, err
+}
+
+// OnboardAccount logs the wrapped service's OnboardAccount.
+func (c *Service) OnboardAccount(ctx context.Context, progress chan<- api.ProgressAccount, id api.OnboardingId, description string, tags []string, selectedKeys []int) (api.Account, error) {
+	done := start(ctx, "account.onboard", "selected_count", len(selectedKeys), "tag_count", len(tags))
+	account, err := c.Service.OnboardAccount(ctx, progress, id, description, tags, selectedKeys)
+	done(err)
+	return account, err
+}
+
+// CancelOnboarding logs the wrapped service's CancelOnboarding.
+func (c *Service) CancelOnboarding(id api.OnboardingId) {
+	// it has no context and cannot fail; it ends what InspectHost started
+	done := start(context.Background(), "account.onboard_cancel")
+	c.Service.CancelOnboarding(id)
+	done(nil)
+}
+
+// DecommissionAccount logs the wrapped service's DecommissionAccount.
+func (c *Service) DecommissionAccount(ctx context.Context, userRequester api.UserRequester, progress chan<- api.DecommissionProgressAccount, id api.AccountId, force bool) error {
+	done := start(ctx, "account.decommission", "account_id", id, "force", force)
+	err := c.Service.DecommissionAccount(ctx, userRequester, progress, id, force)
+	done(err)
+	return err
+}
+
+// RotateAccountKey logs the wrapped service's RotateAccountKey.
+func (c *Service) RotateAccountKey(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccount, id api.AccountId, keyType string) error {
+	done := start(ctx, "account.rotate_key", "account_id", id, "key_type", keyType)
+	err := c.Service.RotateAccountKey(ctx, userRequester, progress, id, keyType)
+	done(err)
+	return err
+}
+
+// ProbeOnboarding logs the wrapped service's ProbeOnboarding.
+func (c *Service) ProbeOnboarding(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccount, id api.OnboardingId) (api.OnboardingProbe, error) {
+	done := start(ctx, "account.probe", "onboarding_id", id)
+	info, err := c.Service.ProbeOnboarding(ctx, userRequester, progress, id)
+	done(err)
+	return info, err
+}
+
+// ProbeAccount logs the wrapped service's ProbeAccount.
+func (c *Service) ProbeAccount(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccount, id api.AccountId) ([]api.HostInfo, error) {
+	done := start(ctx, "account.probe", "account_id", id)
+	info, err := c.Service.ProbeAccount(ctx, userRequester, progress, id)
+	done(err)
+	return info, err
+}
+
+// CreateAccountTransfer logs the wrapped service's CreateAccountTransfer.
+func (c *Service) CreateAccountTransfer(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccount, id api.AccountId, ttl time.Duration, w io.Writer) error {
+	done := start(ctx, "account.transfer", "account_id", id, "ttl", ttl)
+	err := c.Service.CreateAccountTransfer(ctx, userRequester, progress, id, ttl, w)
+	done(err)
+	return err
+}
+
+// --- Data ---
+
+// ExportData logs the wrapped service's ExportData.
+func (c *Service) ExportData(ctx context.Context, w io.Writer, opts api.ExportOptions) error {
+	done := start(ctx, "database.export")
+	err := c.Service.ExportData(ctx, w, opts)
+	done(err)
+	return err
+}
+
+// ImportData logs the wrapped service's ImportData.
+func (c *Service) ImportData(ctx context.Context, r io.Reader) error {
+	done := start(ctx, "database.import")
+	err := c.Service.ImportData(ctx, r)
+	done(err)
+	return err
+}
+
+// MaintainDatabase logs the wrapped service's MaintainDatabase.
+func (c *Service) MaintainDatabase(ctx context.Context) error {
+	done := start(ctx, "database.maintain")
+	err := c.Service.MaintainDatabase(ctx)
+	done(err)
+	return err
+}
