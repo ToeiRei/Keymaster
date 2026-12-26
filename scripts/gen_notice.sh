@@ -63,6 +63,14 @@ if [[ -n "$save_dir" ]]; then
   done
 fi
 
+# The admin UI in the browser: its build writes down the npm packages in it.
+# Some leave out the texts, which are in web/licenses.
+web_licenses=web/admin/dist/licenses.md
+if [[ -n "$save_dir" ]]; then
+  mkdir -p "$save_dir/web"
+  cp "$web_licenses" web/licenses/*.txt "$save_dir/web/"
+fi
+
 for entry in ${readme_licensed[@]+"${readme_licensed[@]}"}; do
   mod=${entry%%,*}
   read -r version dir < <(go list -m -f '{{.Version}} {{.Dir}}' "$mod")
@@ -119,4 +127,11 @@ EOF
         print "| " name " | " lic[p] " |"
       }
     }' "$tmp/sorted.csv"
+
+  echo
+  echo "## npm packages in the admin UI"
+  echo
+  echo "| Package | License |"
+  echo "| ------- | ------- |"
+  tr -d '\r' <"$web_licenses" | sed -nE 's#^\#\# (.+) - [^ ]+ \((.*)\)$#| [`\1`](https://www.npmjs.com/package/\1) | \2 |#p' | sed -E 's/\| \((.*)\) \|$/| \1 |/' | LC_ALL=C sort
 } >NOTICE.md

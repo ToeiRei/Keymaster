@@ -1,0 +1,14 @@
+{
+  "name": "@keymaster/admin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@keymaster/shared": "*",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.7"
+  }
+}

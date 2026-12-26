@@ -1,2 +1,4 @@
 # They run on Linux, also when a container image is built on Windows.
 *.sh text eol=lf
+# The same on every system, or the built admin UI would differ.
+web/** text eol=lf

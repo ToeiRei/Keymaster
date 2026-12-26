@@ -1,0 +1,53 @@
+/* Only what makes the pages usable; the design is still to come. */
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+body {
+  margin: 0;
+}
+header,
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+header {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid;
+}
+nav {
+  flex: 1;
+}
+.router-link-exact-active {
+  font-weight: bold;
+}
+main {
+  padding: 1rem;
+  overflow-x: auto;
+}
+form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 30rem;
+}
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+th,
+td {
+  padding: 0.25rem 1rem 0.25rem 0;
+  text-align: start;
+  vertical-align: top;
+}
+code {
+  overflow-wrap: anywhere;
+}
+.detail {
+  margin-inline-end: 1rem;
+}
+.error {
+  color: light-dark(#b00020, #ff8a80);
+}

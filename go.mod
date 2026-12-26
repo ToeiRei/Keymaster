@@ -2,6 +2,9 @@ module github.com/toeirei/keymaster/v2
 
 go 1.27.5
 
+// npm packages can hold Go files
+ignore ./web/node_modules
+
 require (
 	charm.land/bubbles/v2 v2.2.2
 	charm.land/bubbletea/v2 v2.4.1
