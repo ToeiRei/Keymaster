@@ -2,7 +2,7 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// Package server is the API: it offers a [api.Service] to clients over HTTP,
+// Package server is the API: it offers an [api.Service] to clients over HTTP,
 // the other end of package client/remote. It does not listen itself and does
 // not check who calls, so whatever serves its handler has to.
 package server

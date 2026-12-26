@@ -86,6 +86,9 @@ vulnerability checks, and tests. The analyzers are declared separately in
 project, rather than relying on globally installed binaries. Dependabot tracks
 their releases. A new Go release can still require updated analyzer support.
 
+After changing a proto file in `api/rpc/proto`, run `make proto` and commit the
+generated code with it; CI fails if they differ.
+
 ### Documentation
 
 This is a big one for us! We take pride in having a well-documented codebase.
