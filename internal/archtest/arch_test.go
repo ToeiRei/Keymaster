@@ -162,9 +162,11 @@ var tagBuilds = []tagBuild{
 	// without the GUI the binary is static again: no purego
 	{"nogui", []string{mod + "ui/gui", "github.com/go-gui-org/", "github.com/ebitengine/purego"}},
 	{"notui,nogui", []string{mod + "ui/tui", "charm.land/", mod + "ui/gui", "github.com/go-gui-org/", "github.com/ebitengine/purego"}},
+	// a client of servers opens no database and reaches no host
+	{"noserver", append([]string{mod + "core", mod + "server", mod + "connector/", "github.com/uptrace/bun"}, drivers...)},
 }
 
-func TestFrontendTags(t *testing.T) {
+func TestBuildTags(t *testing.T) {
 	root := strings.TrimSuffix(mod, "/")
 	for _, b := range tagBuilds {
 		t.Run(b.tags, func(t *testing.T) {
