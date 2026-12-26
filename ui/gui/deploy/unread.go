@@ -158,7 +158,7 @@ func (f *flow) problemView(s *stage.Stage, width float32, card string, p problem
 		if f.toggled[more] {
 			label = i18n.T("gui.flow.show_less")
 		}
-		parts = append(parts, s.Button(stage.Button{ID: more, Label: label, Kind: stage.Link, Do: f.toggle(more)}))
+		parts = append(parts, s.Button(stage.Button{ID: more, Label: label, Kind: stage.Link, FlushLeft: true, Do: f.toggle(more)}))
 	}
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadAll(stage.Pad), Spacing: gg.SpacingPx(16), Content: parts}))
 }

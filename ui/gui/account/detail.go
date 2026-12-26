@@ -288,7 +288,7 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 	if more := len(all) - cardSources; more > 0 {
 		parts = append(parts, line(s.Text(i18n.T("account.card.more_sources", more), s.Muted, stage.SizeText, false)))
 	}
-	parts = append(parts, line(s.Button(stage.Button{ID: CardDetailsID, Label: i18n.T("account.card.details"), Kind: stage.Link, Do: func(w *gg.Window) { p.showDetails(w, r.account.Id) }})))
+	parts = append(parts, line(s.Button(stage.Button{ID: CardDetailsID, Label: i18n.T("account.card.details"), Kind: stage.Link, FlushLeft: true, Do: func(w *gg.Window) { p.showDetails(w, r.account.Id) }})))
 
 	// as high as its content, scrolling where the window is lower
 	_, height := s.W.WindowSize()
@@ -336,7 +336,7 @@ func (p *Page) detailsHeader(w *gg.Window, r record) gg.View {
 		line = stage.Column(room, 12, head, buttons)
 	}
 	return stage.Column(room, 8,
-		s.Button(stage.Button{ID: BackToListID, Label: i18n.T("account.entity_plural"), Kind: stage.Link, Icon: stage.IconLeft, Do: p.back, OnEscape: p.back}),
+		s.Button(stage.Button{ID: BackToListID, Label: i18n.T("account.entity_plural"), Kind: stage.Link, FlushLeft: true, Icon: stage.IconLeft, Do: p.back, OnEscape: p.back}),
 		line)
 }
 

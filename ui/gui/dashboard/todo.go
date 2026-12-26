@@ -30,7 +30,7 @@ type todo struct {
 
 // view is a link to the place that shows the matter.
 func view(id string, place kit.Place) stage.Button {
-	return stage.Button{ID: id + "_open", Label: i18n.T("dashboard.view"), Kind: stage.Link,
+	return stage.Button{ID: id + "_open", Label: i18n.T("dashboard.view"), Kind: stage.Link, Flush: true,
 		Do: func(w *gg.Window) { kit.GoTo(w, place) }}
 }
 

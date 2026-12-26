@@ -43,11 +43,15 @@ type Button struct {
 	Tip string
 	// items are the menu of a [Stage.MenuButton]
 	items []Item
-	// Flush ends a [Link] in line with what is below it at the right.
-	Flush bool
+	// Flush and FlushLeft put the text of a [Link], not its area, in line with
+	// what is above and below it at the right or left.
+	Flush, FlushLeft bool
 }
 
 const controlHeight = 32
+
+// linkPad is the room between the text of a [Link] and the end of its area.
+const linkPad = 8
 
 // ButtonWidth is the width of a button without an icon.
 func (s *Stage) ButtonWidth(label string) float32 {
@@ -98,11 +102,12 @@ func (s *Stage) Button(b Button) gg.View {
 			}
 		}
 		if b.Kind == Link {
-			c.Height, c.Padding, c.Spacing, c.Radius = 24, gg.PadVH(0, 4), gg.SpacingPx(4), gg.RadiusPx(5)
-			if b.Flush {
-				// the arrow has room of its own in its square
-				c.Padding = gg.NewPadding(0, -5, 0, 4)
+			// symbols have room of their own in their square
+			left, right := float32(linkPad), float32(linkPad-5)
+			if b.Icon != "" {
+				left, right = linkPad-2, linkPad
 			}
+			c.Height, c.Padding, c.Spacing, c.Radius = 24, gg.NewPadding(0, right, 0, left), gg.SpacingPx(4), gg.RadiusPx(5)
 		}
 		if b.Danger {
 			fg = s.Bad
@@ -173,6 +178,11 @@ func (s *Stage) Button(b Button) gg.View {
 			} else {
 				s.Ring(&c)
 			}
+		}
+		if b.Kind == Link && (b.Flush || b.FlushLeft) {
+			// the area reaches past its place, so it has the same room on all sides
+			over := map[bool]float32{true: -linkPad}
+			return gg.Row(Bare(gg.ContainerCfg{Padding: gg.NewPadding(0, over[b.Flush], 0, over[b.FlushLeft]), Content: []gg.View{gg.Row(c)}}))
 		}
 		return gg.Row(c)
 	})
