@@ -108,7 +108,6 @@ type far struct {
 	*served
 	gate  *gate
 	core  *mock.Client
-	rules server.Remote
 	phone ssh.Signer
 	// from is the address the next connections come from, and forwarded what
 	// they claim.

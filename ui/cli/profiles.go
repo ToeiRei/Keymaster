@@ -83,6 +83,15 @@ func databaseLabel(db config.ConfigDatabase, r config.ConfigRemote) string {
 	return db.Type
 }
 
+// databaseType is the type of what the active profile uses. It goes into
+// issue reports, so it never names the server.
+func databaseType() string {
+	if appConfig.Remote != (config.ConfigRemote{}) {
+		return serverType
+	}
+	return appConfig.Database.Type
+}
+
 func entryOf(name string, p config.ConfigProfile) profileEntry {
 	e := profileEntry{Name: name, Type: p.Database.Type, DSN: p.Database.Dsn}
 	if p.Server != (config.ConfigRemote{}) {
