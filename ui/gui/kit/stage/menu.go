@@ -117,10 +117,14 @@ func (s *Stage) sheet(width, pad float32, views ...gg.View) gg.ContainerCfg {
 		Padding: gg.PadAll(pad), Spacing: gg.NoSpacing, Content: views,
 		// nothing gets through to what is under it, nor does the wheel once
 		// its list is at the end
-		OnClick: func(ctx gg.EventCtx) { ctx.Consume() }, OnMouseDown: func(ctx gg.EventCtx) { ctx.Consume() }, OnMouseScroll: func(ctx gg.EventCtx) { ctx.Consume() }}
+		OnClick: func(ctx gg.EventCtx) { ctx.Consume() }, OnMouseDown: func(ctx gg.EventCtx) { ctx.Consume() }, OnMouseScroll: func(ctx gg.EventCtx) { ctx.Consume() }, OnHover: keepHover}
 	Enter(&c, Move(s.W, unfolded, 1, Quick), -5, 1)
 	return c
 }
+
+// keepHover ends the search for what the pointer is on: go-gui looks under any
+// surface that has no OnHover, and would light up what lies there.
+func keepHover(gg.EventCtx) {}
 
 // shield is under what opened below a control and over all else: a press
 // beside the list only closes it, the wheel closes it and scrolls on. The
@@ -128,7 +132,7 @@ func (s *Stage) sheet(width, pad float32, views ...gg.View) gg.ContainerCfg {
 func shield(w *gg.Window) gg.View {
 	width, height := w.WindowSize()
 	// around its control, wherever that is
-	return gg.Row(Bare(gg.ContainerCfg{Float: true, FloatAnchor: gg.FloatMiddleCenter, FloatTieOff: gg.FloatMiddleCenter, Width: 3 * float32(width), Height: 3 * float32(height), Sizing: gg.FixedFixed, Radius: gg.NoRadius,
+	return gg.Row(Bare(gg.ContainerCfg{Float: true, FloatAnchor: gg.FloatMiddleCenter, FloatTieOff: gg.FloatMiddleCenter, Width: 3 * float32(width), Height: 3 * float32(height), Sizing: gg.FixedFixed, Radius: gg.NoRadius, OnHover: keepHover,
 		OnMouseDown: func(ctx gg.EventCtx) {
 			ClosePopups(ctx.Window)
 			if ctx.Event.MouseButton != gg.MouseRight {
@@ -705,7 +709,7 @@ func WithMenu(w *gg.Window, v gg.View) gg.View {
 			}
 		}
 		return gg.Row(Bare(gg.ContainerCfg{Float: true, FloatAnchor: gg.FloatTopLeft, FloatTieOff: gg.FloatTopLeft, Width: ww, Height: wh, Sizing: gg.FixedFixed, Radius: gg.NoRadius,
-			OnMouseDown: shut, OnMouseScroll: shut, Content: views}))
+			OnMouseDown: shut, OnMouseScroll: shut, OnHover: keepHover, Content: views}))
 	})
 	return gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Radius: gg.NoRadius, Content: []gg.View{v, layer}}))
 }

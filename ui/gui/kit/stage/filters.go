@@ -456,7 +456,7 @@ func (s *Stage) displayMenu(o *popup, ww, wh float32) gg.View {
 		tall += 16 + 8 + float32(rows)*(chipHeight+chipGap) - chipGap
 	}
 	if d.Reset != nil {
-		views = append(views, Outset(inner, displayPad, s.Line()), s.Button(Button{ID: "reset", Label: d.ResetLabel, Kind: Link, Icon: IconReload, Do: func(w *gg.Window) { d.Reset(w); w.SetFocus(o.path) }}))
+		views = append(views, Outset(inner, displayPad, s.Line()), s.Button(Button{ID: "reset", Label: d.ResetLabel, Kind: Link, FlushLeft: true, Icon: IconReload, Do: func(w *gg.Window) { d.Reset(w); w.SetFocus(o.path) }}))
 		tall += 1 + 24 + 2*12
 	}
 	x, y := o.place(displayWidth, tall, ww, wh)

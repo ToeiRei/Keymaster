@@ -74,6 +74,7 @@ func New(cl client.Client) *Page {
 	p.list = crud.New(ID, i18n.T("auditlog.entry_singular"), i18n.T("auditlog.entry_plural"),
 		func(r record) string { return strconv.FormatInt(int64(r.entry.Id), 10) }, p.load, p.columns()...).
 		Headed().
+		OwnOptions().
 		FilterBy(showFilter, stage.IconEye, i18n.T("crud.show"), filters, func(r record, values []string) bool {
 			return slices.ContainsFunc(values, func(v string) bool { return client.AuditFilter(v).Matches(r.entry) })
 		}).
@@ -185,7 +186,7 @@ func (p *Page) columns() []table.Column[record] {
 				return table.Look{Tone: tone, Pill: tone != kit.ToneMuted}
 			}},
 		// hidden, but the search looks through it
-		{ID: "more", Title: i18n.T("auditlog.section_other"), Width: 320, Rank: 3, Hidden: true, Text: func(r record) string { return r.details }},
+		{ID: "more", Title: i18n.T("auditlog.col_more"), Width: 320, Rank: 3, Hidden: true, Text: func(r record) string { return r.details }},
 	}
 }
 
