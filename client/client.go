@@ -481,8 +481,25 @@ type ProgressAccountWithError struct {
 	Err error
 }
 
+// ProgressAccounts is the progress of every account of an operation. A value
+// sent on a progress channel belongs to the receiver, which may keep it: the
+// sender sends a [ProgressAccounts.Clone] and never changes it afterwards.
 type ProgressAccounts struct {
 	Accounts map[AccountId]*ProgressAccountWithError
+}
+
+// Clone is a copy that shares nothing with dp.
+func (dp ProgressAccounts) Clone() ProgressAccounts {
+	accounts := make(map[AccountId]*ProgressAccountWithError, len(dp.Accounts))
+	for id, p := range dp.Accounts {
+		if p == nil {
+			accounts[id] = nil
+			continue
+		}
+		c := *p
+		accounts[id] = &c
+	}
+	return ProgressAccounts{accounts}
 }
 
 func (dp ProgressAccounts) Progress() float64 {

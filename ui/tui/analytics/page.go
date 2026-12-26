@@ -6,13 +6,13 @@ package analytics
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/stats"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
@@ -26,7 +26,7 @@ import (
 // the selected row, and the box below explains it.
 type Page struct {
 	cl       client.Client
-	sections []section
+	sections []stats.Section
 	err      error
 	loading  bool
 	spinner  *widget.Spinner
@@ -57,36 +57,8 @@ func New(cl client.Client) *Page {
 	return &Page{cl: cl, spinner: widget.NewSpinner(spinner.Points)}
 }
 
-// tone colors an entry: kinds of findings, unusual or unknown values.
-type tone int
-
-const (
-	plain tone = iota
-	good
-	muted
-	warn
-	bad
-)
-
-// entry is one row of a tile; open lists what it counts.
-type entry struct {
-	label string
-	tone  tone
-	count int
-	// weak counts weak keys among them
-	weak    int
-	explain string
-	open    func(c *kit.Ctx, cl client.Client) tea.Cmd
-}
-
-// section is one tile.
-type section struct {
-	title   string
-	entries []entry
-}
-
 type loaded struct {
-	sections []section
+	sections []stats.Section
 	err      error
 }
 
@@ -100,7 +72,7 @@ func (p *Page) reload(c *kit.Ctx) tea.Cmd {
 	}
 	p.loading = true
 	return c.Go(func(ctx context.Context) tea.Msg {
-		s, err := loadSections(ctx, p.cl)
+		s, err := stats.LoadSections(ctx, p.cl, timeNow())
 		return loaded{s, err}
 	})
 }
@@ -136,7 +108,7 @@ func (p *Page) clamp() {
 		return
 	}
 	p.sec = min(max(p.sec, 0), len(p.sections)-1)
-	p.row = min(max(p.row, 0), len(p.sections[p.sec].entries)-1)
+	p.row = min(max(p.row, 0), len(p.sections[p.sec].Entries)-1)
 }
 
 // move steps the selection by one row, crossing into the next or previous tile.
@@ -148,8 +120,8 @@ func (p *Page) move(d int) {
 	switch {
 	case p.row < 0 && p.sec > 0:
 		p.sec--
-		p.row = len(p.sections[p.sec].entries) - 1
-	case p.row >= len(p.sections[p.sec].entries) && p.sec < len(p.sections)-1:
+		p.row = len(p.sections[p.sec].Entries) - 1
+	case p.row >= len(p.sections[p.sec].Entries) && p.sec < len(p.sections)-1:
 		p.sec++
 		p.row = 0
 	}
@@ -165,11 +137,11 @@ func (p *Page) jump(d int) {
 	p.row = 0
 }
 
-func (p *Page) selected() (entry, bool) {
-	if p.sec >= len(p.sections) || p.row >= len(p.sections[p.sec].entries) || p.row < 0 {
-		return entry{}, false
+func (p *Page) selected() (stats.Entry, bool) {
+	if p.sec >= len(p.sections) || p.row >= len(p.sections[p.sec].Entries) || p.row < 0 {
+		return stats.Entry{}, false
 	}
-	return p.sections[p.sec].entries[p.row], true
+	return p.sections[p.sec].Entries[p.row], true
 }
 
 func (p *Page) Bindings(c *kit.Ctx) []kit.Binding {
@@ -179,8 +151,8 @@ func (p *Page) Bindings(c *kit.Ctx) []kit.Binding {
 		{Key: keys.NextInRow(), Do: func(*kit.Ctx) tea.Cmd { p.jump(1); return nil }},
 		{Key: keys.PrevInRow(), Do: func(*kit.Ctx) tea.Cmd { p.jump(-1); return nil }},
 		{Key: keys.Details(), Do: func(c *kit.Ctx) tea.Cmd {
-			if e, ok := p.selected(); ok && e.open != nil {
-				return e.open(c, p.cl)
+			if e, ok := p.selected(); ok && opener(e) != nil {
+				return opener(e)(c, p.cl)
 			}
 			return nil
 		}},
@@ -205,7 +177,7 @@ func (p *Page) render(st *theme.Styles, w, h int) string {
 	explain := p.explanation(st, w, h >= legendFrom)
 	ts := make([]tiles.Tile, len(p.sections))
 	for i, s := range p.sections {
-		ts[i] = tiles.Tile{Title: s.title, Lines: func(w int, _ bool) []string { return p.lines(st, i, w) }}
+		ts[i] = tiles.Tile{Title: s.Title, Lines: func(w int, _ bool) []string { return p.lines(st, i, w) }}
 	}
 	grid, tops := tiles.Arrange(st, ts, w, tiles.Columns(w, len(ts)), true)
 	room := h - len(explain)
@@ -237,41 +209,41 @@ func (p *Page) render(st *theme.Styles, w, h int) string {
 func (p *Page) lines(st *theme.Styles, i, w int) []string {
 	s := p.sections[i]
 	labelW, countW, most := 0, 0, 0
-	for _, e := range s.entries {
-		labelW = max(labelW, lipgloss.Width(e.label))
-		countW = max(countW, len(fmt.Sprint(e.count)))
-		most = max(most, e.count)
+	for _, e := range s.Entries {
+		labelW = max(labelW, lipgloss.Width(e.Label))
+		countW = max(countW, len(fmt.Sprint(e.Count)))
+		most = max(most, e.Count)
 	}
 	labelW = min(labelW, max(1, w/2))
 	barW := min(barWidth, w-labelW-countW-2)
-	out := make([]string, len(s.entries))
-	for j, e := range s.entries {
-		count := fmt.Sprintf("%*d", countW, e.count)
+	out := make([]string, len(s.Entries))
+	for j, e := range s.Entries {
+		count := fmt.Sprintf("%*d", countW, e.Count)
 		note := ""
-		if e.weak > 0 {
-			note = i18n.T("analytics.weak_note", e.weak)
+		if e.Weak > 0 {
+			note = i18n.T("analytics.weak_note", e.Weak)
 		}
-		if e.open == nil && e.count == 0 {
+		if opener(e) == nil && e.Count == 0 {
 			count = ""
 		}
 		if i == p.sec && j == p.row {
 			bar := strings.Repeat("█", max(0, barW))
-			if e.count == 0 || barW <= 0 {
+			if e.Count == 0 || barW <= 0 {
 				bar = strings.Repeat(" ", max(0, barW))
 			}
-			out[j] = st.Selected.Render(tiles.Fit(strings.TrimRight(tiles.Fit(e.label, labelW)+" "+bar+" "+count+" "+note, " "), w))
+			out[j] = st.Selected.Render(tiles.Fit(strings.TrimRight(tiles.Fit(e.Label, labelW)+" "+bar+" "+count+" "+note, " "), w))
 			continue
 		}
 		bar := ""
-		if e.count > 0 {
-			bar = tiles.Bar(st, e.count, most, barW)
+		if e.Count > 0 {
+			bar = tiles.Bar(st, e.Count, most, barW)
 		} else {
 			bar = strings.Repeat(" ", max(0, barW))
 		}
 		if note != "" {
 			note = " " + st.Warning.Render(note)
 		}
-		out[j] = toneStyle(st, e.tone).Render(tiles.Fit(e.label, labelW)) + " " + bar + " " + count + note
+		out[j] = toneStyle(st, e.Tone).Render(tiles.Fit(e.Label, labelW)) + " " + bar + " " + count + note
 	}
 	return out
 }
@@ -279,15 +251,15 @@ func (p *Page) lines(st *theme.Styles, i, w int) []string {
 // barWidth caps the bars.
 const barWidth = 12
 
-func toneStyle(st *theme.Styles, t tone) lipgloss.Style {
+func toneStyle(st *theme.Styles, t stats.Tone) lipgloss.Style {
 	switch t {
-	case good:
+	case stats.Good:
 		return st.Success
-	case muted:
+	case stats.Muted:
 		return st.Muted
-	case warn:
+	case stats.Warn:
 		return st.Warning
-	case bad:
+	case stats.Bad:
 		return st.Error
 	}
 	return st.Text
@@ -301,8 +273,8 @@ const legendFrom = 30
 func (p *Page) explanation(st *theme.Styles, w int, legend bool) []string {
 	e, _ := p.selected()
 	var lines []string
-	if e.explain != "" {
-		lines = append(lines, tiles.Wrap(e.explain, w-4)...)
+	if e.Explain != "" {
+		lines = append(lines, tiles.Wrap(e.Explain, w-4)...)
 	}
 	if legend {
 		lines = append(lines, "")
@@ -311,37 +283,4 @@ func (p *Page) explanation(st *theme.Styles, w int, legend bool) []string {
 		}
 	}
 	return strings.Split(tiles.Frame(st, i18n.T("analytics.explain_title"), lines, w), "\n")
-}
-
-// loadSections reads what the tiles show.
-func loadSections(ctx context.Context, cl client.Client) ([]section, error) {
-	s, err := load(ctx, cl)
-	if err != nil {
-		return nil, err
-	}
-	servers, err := cl.ListServers(ctx)
-	if err != nil {
-		return nil, err
-	}
-	keys, err := cl.ListPublicKeys(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return buildSections(s.health, servers, keys, timeNow()), nil
-}
-
-// sortEntries puts the largest counts first, muted ones last.
-func sortEntries(es []entry) {
-	slices.SortStableFunc(es, func(a, b entry) int {
-		if (a.tone == muted) != (b.tone == muted) {
-			if a.tone == muted {
-				return 1
-			}
-			return -1
-		}
-		if a.count != b.count {
-			return b.count - a.count
-		}
-		return strings.Compare(strings.ToLower(a.label), strings.ToLower(b.label))
-	})
 }

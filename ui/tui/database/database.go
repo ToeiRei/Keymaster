@@ -7,7 +7,6 @@
 package database
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -207,14 +206,7 @@ func (p *Page) backup(d data, path string, opts client.ExportOptions) {
 		path = abs
 	}
 	write := func() tea.Cmd {
-		work := func(ctx context.Context, _ progress.Report) error {
-			var buf bytes.Buffer
-			if err := backup.Write(ctx, p.cl, &buf, opts); err != nil {
-				return err
-			}
-			// 0600: the backup holds private keys
-			return os.WriteFile(path, buf.Bytes(), 0o600)
-		}
+		work := func(ctx context.Context, _ progress.Report) error { return backup.Save(ctx, p.cl, path, opts) }
 		progress.New(progress.Spinner, i18n.Text("database.backing_up"), work).Cancellable().Open(c, func(err error) tea.Cmd {
 			return p.done(d, err, "database.backup_failed", "database.backed_up", path)
 		})
@@ -237,14 +229,7 @@ func (p *Page) restore(d data, path string) {
 		return
 	}
 	run := func() tea.Cmd {
-		work := func(ctx context.Context, _ progress.Report) error {
-			f, err := os.Open(path)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = f.Close() }()
-			return backup.Read(ctx, p.cl, f)
-		}
+		work := func(ctx context.Context, _ progress.Report) error { return backup.Load(ctx, p.cl, path) }
 		progress.New(progress.Spinner, i18n.Text("database.restoring"), work).Cancellable().Open(c, func(err error) tea.Cmd {
 			return tea.Batch(p.done(d, err, "database.restore_failed", "database.restored"), c.Emit(dashboard.Reload{}))
 		})

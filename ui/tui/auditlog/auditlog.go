@@ -15,8 +15,8 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/auditdisplay"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
@@ -24,9 +24,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/message"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
 )
-
-// window is how many entries a load adds; the log has no retention.
-const window = 500
 
 type record struct {
 	entry    client.AuditLog
@@ -89,23 +86,9 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
-	var logs []client.AuditLog
-	var after client.AuditLogId
-	complete := false
-	for {
-		page, err := s.cl.ListAuditLogs(ctx, after, window)
-		if err != nil {
-			return nil, err
-		}
-		logs = append(logs, page...)
-		complete = len(page) < window
-		if complete {
-			break
-		}
-		after = page[len(page)-1].Id
-		if after <= reach || reach == 0 {
-			break
-		}
+	logs, complete, err := auditdisplay.Newest(ctx, s.cl, reach)
+	if err != nil {
+		return nil, err
 	}
 	f := auditdisplay.New(accounts, keys)
 	records := make([]record, len(logs))
@@ -122,7 +105,7 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 
 // older is loaded and the window below it, and whether that window ends the log.
 func (s *store) older(ctx context.Context, loaded []record, f auditdisplay.Formatter) olderLoad {
-	logs, err := s.cl.ListAuditLogs(ctx, loaded[len(loaded)-1].entry.Id, window)
+	logs, complete, err := auditdisplay.Older(ctx, s.cl, loaded[len(loaded)-1].entry.Id)
 	if err != nil {
 		return olderLoad{err: err}
 	}
@@ -130,7 +113,7 @@ func (s *store) older(ctx context.Context, loaded []record, f auditdisplay.Forma
 	for _, l := range logs {
 		records = append(records, newRecord(l, f))
 	}
-	return olderLoad{records, len(logs) < window, ctx.Err()}
+	return olderLoad{records, complete, ctx.Err()}
 }
 
 // olderLoad is what loadOlder's popup returns.

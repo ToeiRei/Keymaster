@@ -27,14 +27,7 @@ import (
 
 type record struct {
 	key client.PublicKey
-	// an unexpired rule gives the key to all accounts
-	allAccounts bool
-	// rules naming the key, unexpired and all
-	activeRules, totalRules int
-	// accounts the key gives access to through rules
-	activeAccounts, totalAccounts int
-	// reached are the accounts the key gives access to, expired ones included
-	reached []client.AccountId
+	ruleset.Reach
 }
 
 // store loads and saves public keys. It keeps the accounts of the last load
@@ -58,7 +51,7 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 		DeleteMany(func(ctx context.Context, ids []client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, ids...) }).
 		Multi().
 		Search().
-		Filters(crud.FlagFilter(i18n.Text("public_key.col_global"), func(r record) bool { return r.allAccounts })).
+		Filters(crud.FlagFilter(i18n.Text("public_key.col_global"), func(r record) bool { return r.AllAccounts })).
 		Groupings(tags.Groupings(&k.meta, func(r record) []string { return r.key.Tags })...).
 		Menu(
 			crud.Many(i18n.Text("public_key.btn_deploy"), key.Binding{}, k.runOn(deploy.Deploy)),
@@ -110,71 +103,27 @@ func (k *store) list(ctx context.Context) ([]record, error) {
 		return nil, err
 	}
 	k.meta.Set(tagList)
-	now := time.Now()
-	active, reached := reach(client.AccessData{pks, rules}, accounts, now)
+	reaches := ruleset.Reaches(client.AccessData{pks, rules}, accounts, time.Now())
 	records := make([]record, len(pks))
 	for i, pk := range pks {
-		activeRules, totalRules := ruleset.Count(rules, now, func(r client.Rule) bool { return r.MatchesKey(pk) })
-		records[i] = record{pk, ruleset.AllAccounts(rules, pk, now), activeRules, totalRules, active[pk.Id], len(reached[pk.Id]), reached[pk.Id]}
+		records[i] = record{pk, reaches[pk.Id]}
 	}
 	return records, nil
 }
 
-// reach resolves which accounts each key gives access to, as
-// ListKeyAccounts does: active counts them without expired keys
-// and rules, reached lists them with.
-func reach(data client.AccessData, accounts []client.Account, now time.Time) (map[client.PublicKeyId]int, map[client.PublicKeyId][]client.AccountId) {
-	active := map[client.PublicKeyId]int{}
-	for _, access := range client.ResolveAccess(data, accounts, now, false) {
-		for _, a := range access {
-			active[a.PublicKey.Id]++
-		}
-	}
-	reached := map[client.PublicKeyId][]client.AccountId{}
-	all := client.ResolveAccess(data, accounts, now, true)
-	for _, acc := range accounts {
-		for _, a := range all[acc.Id] {
-			reached[a.PublicKey.Id] = append(reached[a.PublicKey.Id], acc.Id)
-		}
-	}
-	return active, reached
-}
 func (k *store) create(ctx context.Context, d createData) (record, error) {
 	comment := d.Comment
 	if comment == "" {
 		comment = d.Key.Comment
 	}
-	var r record
-	err := k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-		pk, err := cl.CreatePublicKey(ctx, d.Key.Algorithm+" "+d.Key.Data, comment, d.Description, d.ExpiresAt)
-		if err != nil {
-			return err
-		}
-		if len(d.Tags) > 0 {
-			if err := cl.SetPublicKeyTags(ctx, pk.Id, d.Tags); err != nil {
-				return err
-			}
-		}
-		r = record{pk, false, 0, 0, 0, 0, nil} // the list reloads after a change and takes only the id
-		return nil
-	})
-	return r, err
+	pk, err := client.AddPublicKey(ctx, k.cl, client.NewPublicKey{d.Key.Algorithm, d.Key.Data, comment, d.Description, d.ExpiresAt, d.Tags, false})
+	// the list reloads after a change and takes only the id
+	return record{pk, ruleset.Reach{}}, err
 }
 
 func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData) (record, error) {
-	var r record
-	err := k.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-		pk, err := cl.UpdatePublicKey(ctx, id, d.Comment, d.Description, d.ExpiresAt)
-		if err != nil {
-			return err
-		}
-		if err := cl.SetPublicKeyTags(ctx, id, d.Tags); err != nil {
-			return err
-		}
-		r = record{pk, false, 0, 0, 0, 0, nil} // the list reloads after a change and takes only the id
-		return nil
-	})
-	return r, err
+	pk, err := client.EditPublicKey(ctx, k.cl, id, d.Comment, d.Description, d.ExpiresAt, d.Tags)
+	return record{pk, ruleset.Reach{}}, err
 }
 
 func ratio(active, total int) string { return fmt.Sprintf("%d/%d", active, total) }
@@ -188,7 +137,7 @@ func AlgorithmColumn[R any](algorithm func(R) string) widget.Column[R] {
 
 func columns(meta *tags.Meta) []widget.Column[record] {
 	allAccounts := func(r record) string {
-		if r.allAccounts {
+		if r.AllAccounts {
 			return "✓"
 		}
 		return ""
@@ -196,14 +145,14 @@ func columns(meta *tags.Meta) []widget.Column[record] {
 	return []widget.Column[record]{
 		widget.TextColumn(i18n.Text("public_key.col_comment"), widget.AutoWidth(), func(r record) string { return r.key.Comment }),
 		widget.TextColumn(i18n.Text("public_key.col_description"), widget.AutoWidth(), func(r record) string { return r.key.Description }),
-		{i18n.Text("public_key.col_global"), layout.Fit().Shrink(), allAccounts, widget.CompareBool(func(r record) bool { return r.allAccounts }), nil},
+		{i18n.Text("public_key.col_global"), layout.Fit().Shrink(), allAccounts, widget.CompareBool(func(r record) bool { return r.AllAccounts }), nil},
 		{i18n.Text("public_key.col_expires_at"), layout.Fit(), func(r record) string { return widget.FormatTime(r.key.ExpiresAt) }, compareExpiry, nil},
 		AlgorithmColumn(func(r record) string { return r.key.Algorithm }),
 		tags.Column(meta, func(r record) []string { return r.key.Tags }),
-		{i18n.Text("public_key.col_rules"), layout.Fit().Shrink(), func(r record) string { return ratio(r.activeRules, r.totalRules) },
-			widget.CompareBy(func(r record) int { return r.activeRules }), nil},
-		{i18n.Text("public_key.col_accounts"), layout.Fit().Shrink(), func(r record) string { return ratio(r.activeAccounts, r.totalAccounts) },
-			widget.CompareBy(func(r record) int { return r.activeAccounts }), nil},
+		{i18n.Text("public_key.col_rules"), layout.Fit().Shrink(), func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
+			widget.CompareBy(func(r record) int { return r.ActiveRules }), nil},
+		{i18n.Text("public_key.col_accounts"), layout.Fit().Shrink(), func(r record) string { return ratio(r.ActiveAccounts, r.TotalAccounts) },
+			widget.CompareBy(func(r record) int { return r.ActiveAccounts }), nil},
 	}
 }
 

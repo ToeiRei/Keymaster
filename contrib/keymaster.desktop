@@ -1,0 +1,14 @@
+# Desktop entry for Keymaster's graphical interface on Linux.
+# Copy it to ~/.local/share/applications/ (or /usr/share/applications/) and
+# adjust Exec if keymaster is not on the PATH. Launchers start it in your home
+# directory, so give the database an absolute path in the configuration.
+[Desktop Entry]
+Type=Application
+Name=Keymaster
+GenericName=SSH Key Manager
+Comment=Manage SSH keys in authorized_keys files
+Exec=keymaster --graphical
+Icon=dialog-password
+Terminal=false
+Categories=System;Security;Network;
+Keywords=ssh;keys;authorized_keys;

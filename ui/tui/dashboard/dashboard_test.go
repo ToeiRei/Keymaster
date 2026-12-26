@@ -4,31 +4,31 @@
 package dashboard
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/auditdisplay"
+	"github.com/toeirei/keymaster/v2/client/stats"
 	"github.com/toeirei/keymaster/v2/i18n"
-	"github.com/toeirei/keymaster/v2/ui/tui/auditdisplay"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/theme"
 	"github.com/toeirei/keymaster/v2/ui/tui/tiles"
 )
 
 func styles() *theme.Styles { return theme.NewStyles(theme.Builtin()[0].Palette(true)) }
 
-func sample() *Data {
+func sample() *stats.Overview {
 	logs := make([]client.AuditLog, 25)
 	for i := range logs {
 		logs[i] = client.AuditLog{Timestamp: time.Date(2026, 12, 1, 10, i, 0, 0, time.UTC), Action: "account.deploy"}
 	}
-	return &Data{
+	return &stats.Overview{
 		Accounts: 42, ActiveAccounts: 38, PublicKeys: 17, AllAccountsKeys: 3,
 		ExpiredKeys: 1, ExpiringKeys: 2, WeakKeys: 1, UpToDate: 36, Outdated: 6,
-		Findings: []Count{{client.FindingFailing, 2}, {client.FindingStale, 1}, {"unusual_server", 3}},
-		Releases: []Release{
+		Findings: []stats.Count{{client.FindingFailing, 2}, {client.FindingStale, 1}, {"unusual_server", 3}},
+		Releases: []stats.Release{
 			{"OpenSSH", "10.0p2", false, 30}, {"OpenSSH", "9.2p1", false, 6}, {"Dropbear", "2025.89", true, 2},
 			{"TinySSH", "", true, 1}, {"wolfSSH", "1.4.12", true, 1}, {"OpenSSH", "8.4p1", false, 1},
 		},
@@ -75,14 +75,6 @@ func TestRenderFits(t *testing.T) {
 	}
 }
 
-// Activity shows the newest entries, oldest of them first.
-func TestActivityShowsTheNewest(t *testing.T) {
-	logs := []client.AuditLog{{Action: "c"}, {Action: "b"}, {Action: "a"}}
-	if got := fmt.Sprint(recent(logs, 2)); got != fmt.Sprint([]client.AuditLog{{Action: "b"}, {Action: "c"}}) {
-		t.Errorf("recent() = %v", got)
-	}
-}
-
 func TestBar(t *testing.T) {
 	st := styles()
 	for _, tc := range []struct{ n, total, width, filled int }{
@@ -92,17 +84,5 @@ func TestBar(t *testing.T) {
 		if strings.Count(got, "█") != tc.filled || ansi.StringWidth(got) != tc.width {
 			t.Errorf("bar(%d, %d, %d) = %q, want %d filled", tc.n, tc.total, tc.width, got, tc.filled)
 		}
-	}
-}
-
-func TestCountFindings(t *testing.T) {
-	health := []client.AccountHealth{
-		{Findings: []client.Finding{{"unusual_server", ""}, {client.FindingFailing, ""}}},
-		{Findings: []client.Finding{{"unusual_server", ""}}},
-		{},
-	}
-	want := []Count{{client.FindingFailing, 1}, {"unusual_server", 2}}
-	if got := countFindings(health); fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Errorf("countFindings() = %v, want %v", got, want)
 	}
 }

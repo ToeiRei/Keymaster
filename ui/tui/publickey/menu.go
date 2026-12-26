@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
@@ -28,23 +29,13 @@ func subject(rs []record) string {
 	return fmt.Sprintf("%d %s", len(rs), i18n.T("public_key.entity_plural"))
 }
 
-// reached are the active accounts the records give access to through rules,
-// expired ones included, so a run also removes keys that expired.
+// reached are the active accounts the records reach, see [ruleset.Targets].
 func (k *store) reached(rs []record) []client.Account {
-	all := k.knownAccounts()
-	in := map[client.AccountId]bool{}
-	for _, r := range rs {
-		for _, id := range r.reached {
-			in[id] = true
-		}
+	reaches := make([]ruleset.Reach, len(rs))
+	for i, r := range rs {
+		reaches[i] = r.Reach
 	}
-	var out []client.Account
-	for _, a := range all {
-		if a.IsActive && in[a.Id] {
-			out = append(out, a)
-		}
-	}
-	return out
+	return ruleset.Targets(k.knownAccounts(), reaches...)
 }
 
 // runOn deploys to or verifies the accounts the records reach.

@@ -24,6 +24,9 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
 
 - **Modern Interactive TUI:** A beautiful and responsive terminal UI built with
     `lipgloss` that makes key management intuitive and efficient.
+- **Graphical Interface:** `keymaster -g` opens the same features in a window
+    on Windows, Linux and Apple-silicon Macs; on Windows, a double-click is
+    enough.
 - **Agentless Deployment:** Uses standard SSH/SFTP to connect to hosts and manage
     `authorized_keys` files. No remote agents required.
 - **Automatic System Key Hardening:** Adds SFTP-only restrictions to its own
@@ -90,6 +93,9 @@ recorded details. Scroll with the arrow keys or `j`/`k`, and close with Esc.
 Press `f` to filter activity. The dashboard's activity filter is configurable
 under **Settings**; filtering does not delete audit entries.
 
+Prefer a window? `keymaster --graphical` (or `-g`) opens the
+[graphical interface](DOCUMENTATION.md#graphical-interface) with the same pages.
+
 ## Quickstart
 
 1. **Install:** download a prebuilt binary from the
@@ -102,14 +108,15 @@ under **Settings**; filtering does not delete audit entries.
 2. **Start Keymaster:**
 
    ```sh
-   keymaster
+   keymaster       # terminal interface
+   keymaster -g    # graphical interface
    ```
 
    The default SQLite database is `keymaster.db` in the **current working
    directory**. See [configuration](DOCUMENTATION.md#configuration) to choose
    a persistent location.
 
-3. **Add your first account:** In the TUI, open **Accounts** and add an
+3. **Add your first account:** Open **Accounts** and add an
    existing remote login, host, port, and optional description. Choose a
    one-time login method, verify the host key, and select the existing keys
    you want to keep. Keymaster installs and verifies its system key.
@@ -119,7 +126,7 @@ under **Settings**; filtering does not delete audit entries.
    access. See [onboarding](DOCUMENTATION.md#onboarding-an-account) for details.
 
 4. **Manage access:** Add or import public keys, give them to accounts with rules, and
-   deploy changes from the TUI. For CLI commands, backups, transfers, and
+   deploy changes from the TUI or the GUI. For CLI commands, backups, transfers, and
    troubleshooting, see the [documentation](DOCUMENTATION.md).
 
 ### A Note on Security & The System Key

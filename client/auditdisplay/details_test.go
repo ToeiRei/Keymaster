@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -133,6 +134,17 @@ func TestDetailsLeavesBulkyDataOut(t *testing.T) {
 		{Key: "force", Value: "true"}, {Key: "comment", Value: ""},
 	}})
 	if want := "error · failed · force yes"; got != want {
+		t.Fatalf("Details() = %q, want %q", got, want)
+	}
+}
+
+func TestDetailsShowTimesLocally(t *testing.T) {
+	i18n.SetLang("en")
+	at := time.Date(2026, 12, 25, 23, 33, 38, 0, time.UTC)
+	got := New(nil, nil).Details(client.AuditLog{Details: client.AuditLogDetails{
+		{Key: "expiresAt", Value: at.Format(time.RFC3339)}, {Key: "note", Value: "2026"},
+	}})
+	if want := "expires " + at.Local().Format("2006-01-02 15:04") + " · note 2026"; got != want {
 		t.Fatalf("Details() = %q, want %q", got, want)
 	}
 }

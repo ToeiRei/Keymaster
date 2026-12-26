@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 )
 
 // tagCmd is the root command for tags.
@@ -314,14 +315,10 @@ func tagFlag(cmd *cobra.Command) ([]string, error) {
 
 // withTags returns tags with change added or removed, sorted.
 func withTags(tags, change []string, add bool) ([]string, error) {
-	change, err := client.NormalizeTags(change)
-	if err != nil {
-		return nil, err
-	}
 	if add {
-		return client.NormalizeTags(append(slices.Clone(tags), change...))
+		return client.ChangeTags(tags, change, nil)
 	}
-	return slices.DeleteFunc(slices.Clone(tags), func(t string) bool { return slices.Contains(change, t) }), nil
+	return client.ChangeTags(tags, nil, change)
 }
 
 func editKeyTags(cmd *cobra.Command, args []string, add bool) error {
@@ -386,13 +383,10 @@ func warnUnmatchedRule(ctx context.Context, c client.Client, w io.Writer, r clie
 	if err != nil {
 		return err
 	}
-	now := time.Now()
-	key := slices.ContainsFunc(keys, func(k client.PublicKey) bool { return r.MatchesKey(k) && !client.Expired(k.ExpiresAt, now) })
-	account := slices.ContainsFunc(accounts, func(a client.Account) bool { return a.IsActive && r.MatchesAccount(a.Id, a.Tags) })
 	switch {
-	case !key:
+	case ruleset.MatchedKeys(keys, r, time.Now()) == 0:
 		_, err = fmt.Fprintln(w, "Warning: the rule matches no unexpired key yet.")
-	case !account:
+	case ruleset.MatchedAccounts(accounts, r) == 0:
 		_, err = fmt.Fprintln(w, "Warning: the rule matches no active account yet.")
 	}
 	return err
@@ -427,14 +421,7 @@ func findTag(ctx context.Context, c client.Client, name string) (client.Tag, err
 	if err != nil {
 		return client.Tag{}, err
 	}
-	tags, err := c.ListTags(ctx)
-	if err != nil {
-		return client.Tag{}, err
-	}
-	if i := slices.IndexFunc(tags, func(t client.Tag) bool { return t.Name == name }); i >= 0 {
-		return tags[i], nil
-	}
-	return client.Tag{Name: name}, nil
+	return client.FindTag(ctx, c, name)
 }
 
 func showTag(ctx context.Context, c client.Client, out io.Writer, name string) error {

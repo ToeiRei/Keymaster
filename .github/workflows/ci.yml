@@ -99,6 +99,8 @@ jobs:
             echo "gofmt found unformatted files:" && echo "$UNFORMATTED"
             exit 1
           fi
+      - name: Build the frontend tag combinations
+        run: make tags
       - name: Run golangci-lint
         run: go tool -modfile=tools/analyzers/go.mod golangci-lint run ./...
       - name: Run govulncheck

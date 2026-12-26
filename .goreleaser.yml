@@ -49,6 +49,7 @@ archives:
       - NOTICE.md
       - README.md
       - CHANGELOG.md
+      - contrib/keymaster.desktop
       - third_party_licenses/**/*
 
 checksum:

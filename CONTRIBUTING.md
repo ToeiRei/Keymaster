@@ -24,6 +24,27 @@ This document outlines the development process and conventions we follow. Please
     ```sh
     go run .
     ```
+    Add `--graphical` (`-g`) for the GUI.
+
+### Build profiles
+
+A plain `go build` contains all three interfaces: CLI, TUI and GUI. The build
+tags `nocli`, `notui` and `nogui` leave one out; `nogui` also makes Linux
+binaries static again, since the GUI needs glibc. `build/profiles.yaml` names
+the usual combinations:
+
+| Profile | Contains |
+|---|---|
+| `full` (default, what releases ship) | CLI, TUI, GUI |
+| `tui` | CLI, TUI |
+| `cli` | CLI |
+
+```sh
+make build PROFILE=tui
+go build -tags "$(go run ./tools/buildtags tui)" .   # without make
+```
+
+`make housekeeping` builds every tag combination.
 
 ## How to Contribute
 
@@ -71,6 +92,15 @@ The TUI is built with the Bubble Tea framework, following the Model-View-Update 
 *   **Internationalization (i18n)**: All user-facing strings **must** use the i18n system.
     *   Use `i18n.T("message.id")` to get a translated string.
     *   Add new string IDs to `internal/i18n/locales/en.yaml`. If you speak another language, feel free to add it to the corresponding file!
+
+### Graphical User Interface (GUI)
+
+The GUI in `ui/gui` is built on [go-gui](https://github.com/go-gui-org/go-gui)
+without CGO. Pages are in `ui/gui/<page>` and use the widgets in `ui/gui/kit`;
+read [ui/gui/kit/README.md](ui/gui/kit/README.md) first. Like the TUI, it talks
+only to `client.Client`, and all its text goes through i18n (GUI-only texts use
+`gui.*` keys). `keymaster -g --test` adds a **Test** page that shows every kit
+widget.
 
 ### Database
 

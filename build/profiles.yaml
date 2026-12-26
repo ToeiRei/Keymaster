@@ -1,0 +1,5 @@
+# Build profiles: the frontends each build contains.
+# make build PROFILE=cli, or go build -tags "$(go run ./tools/buildtags cli)" .
+full: [cli, tui, gui] # default, what releases ship
+tui: [cli, tui]       # static, no purego
+cli: [cli]            # static

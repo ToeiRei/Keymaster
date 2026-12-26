@@ -36,6 +36,9 @@ func TestParseSecret_RoundTrip(t *testing.T) {
 	if fields[1].Multiline || !fields[1].Masked {
 		t.Fatal("expected the passphrase field to be single-line and masked")
 	}
+	if !fields[0].Sensitive || !fields[1].Sensitive || fields[2].Sensitive {
+		t.Fatal("expected only the private key and passphrase to be sensitive")
+	}
 	if fields[2].Key != "omit_passphrase" || fields[2].Value != "false" {
 		t.Fatalf("expected a blank secret to default to storing the passphrase, got %+v", fields[2])
 	}

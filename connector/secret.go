@@ -21,6 +21,9 @@ type SecretField struct {
 	Value     string
 	Multiline bool
 	Masked    bool
+	// Sensitive marks a credential: once stored, editors never show it
+	// again, and leaving it empty keeps the stored value.
+	Sensitive bool
 	// Choices, if any, are the only values the field takes; a UI offers them
 	// instead of free text.
 	Choices []SecretChoice

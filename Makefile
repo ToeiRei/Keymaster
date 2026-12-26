@@ -1,4 +1,4 @@
-.PHONY: fmt vet lint test check staticcheck vulncheck fix housekeeping notice build release install clean
+.PHONY: fmt vet lint test check staticcheck vulncheck fix housekeeping notice build release install clean tags
 
 # Versioning
 VERSION ?= dev
@@ -42,19 +42,32 @@ fix:
 notice:
 	bash scripts/gen_notice.sh
 
-housekeeping: fmt fix vet lint staticcheck vulncheck test
+# Build and vet the frontend tag combinations (the default build has them all)
+FRONTEND_TAGS=nocli notui nogui notui,nogui nocli,notui nocli,nogui
+tags:
+	@for t in $(FRONTEND_TAGS); do \
+		echo "tags $$t"; \
+		go build -tags "$$t" -o /dev/null . && go vet -composites=false -tags "$$t" ./ui/cli/ || exit 1; \
+	done
+
+housekeeping: fmt fix vet lint staticcheck vulncheck tags test
 	@echo "Housekeeping complete."
 
 check: fmt vet lint test
 
+# Build profile from build/profiles.yaml: full (default), tui or cli.
+# The recipes stop if the profile does not resolve.
+PROFILE ?= full
+BUILD_TAGS=tags=$$(go run ./tools/buildtags $(PROFILE)) &&
+
 # Build (debug/dev)
 build:
-	$(GO_BUILD) -o $(BIN_NAME) .
+	$(BUILD_TAGS) $(GO_BUILD) -tags "$$tags" -o $(BIN_NAME) .
 
 # Release (stripped, versioned)
 release:
 	@mkdir -p dist
-	$(GO_BUILD) -ldflags "-s -w $(VERSION_LDFLAGS)" -o $(RELEASE_BIN) .
+	$(BUILD_TAGS) $(GO_BUILD) -tags "$$tags" -ldflags "-s -w $(VERSION_LDFLAGS)" -o $(RELEASE_BIN) .
 
 # Install to $GOBIN, $GOPATH/bin, or /usr/local/bin
 install: build

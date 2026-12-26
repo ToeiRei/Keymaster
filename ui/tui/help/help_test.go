@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/util/issuereport"
 )
 
 // opener opens the help popup on "h".
@@ -46,8 +47,8 @@ func TestHelpLinks(t *testing.T) {
 		url, title   string
 		status, deny string
 	}{
-		{"documentation", 0, DocumentationURL, "help.docs", "page was opened", "draft"},
-		{"faq", 1, FAQURL, "help.faq", "page was opened", "draft"},
+		{"documentation", 0, issuereport.DocumentationURL, "help.docs", "page was opened", "draft"},
+		{"faq", 1, issuereport.FAQURL, "help.faq", "page was opened", "draft"},
 		{"feature", 3, "template=feature_request.md", "report.title", "issue draft was opened", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

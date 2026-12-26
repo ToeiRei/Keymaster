@@ -46,8 +46,8 @@ func (s *secret) Serialize() (string, error) {
 
 func (s *secret) Fields() []connector.SecretField {
 	return []connector.SecretField{
-		{Key: "private_key", Label: i18n.Text("connector.ssh.secret.private_key"), Value: s.PrivateKey, Multiline: true, Masked: false},
-		{Key: "passphrase", Label: i18n.Text("connector.ssh.secret.passphrase"), Value: s.Passphrase, Multiline: false, Masked: true},
+		{Key: "private_key", Label: i18n.Text("connector.ssh.secret.private_key"), Value: s.PrivateKey, Multiline: true, Masked: false, Sensitive: true},
+		{Key: "passphrase", Label: i18n.Text("connector.ssh.secret.passphrase"), Value: s.Passphrase, Multiline: false, Masked: true, Sensitive: true},
 		{Key: "omit_passphrase", Label: i18n.Text("connector.ssh.secret.omit_passphrase"), Value: strconv.FormatBool(s.OmitPassphrase), Multiline: false, Masked: false},
 		{Key: "key_line", Label: i18n.Text("connector.ssh.secret.key_line"), Value: s.Hardening.profile(), Choices: hardeningChoices()},
 		{Key: "sftp_server_path", Label: i18n.Text("connector.ssh.secret.sftp_server_path"), Value: s.Hardening.SFTPServerPath},

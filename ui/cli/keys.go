@@ -322,23 +322,7 @@ func showKey(ctx context.Context, c client.Client, out io.Writer, id client.Publ
 // addKey stores a new public key with its tags, with allAccounts a rule
 // giving it to all accounts; either all of it is stored or nothing.
 func addKey(ctx context.Context, c client.Client, out io.Writer, algorithm, keyData, comment, description string, allAccounts bool, expiresAt time.Time, tags ...string) error {
-	var key client.PublicKey
-	err := c.WithTransaction(ctx, func(ctx context.Context, c client.Client) error {
-		var err error
-		if key, err = c.CreatePublicKey(ctx, algorithm+" "+keyData, comment, description, expiresAt); err != nil {
-			return err
-		}
-		if len(tags) > 0 {
-			if err := c.SetPublicKeyTags(ctx, key.Id, tags); err != nil {
-				return err
-			}
-		}
-		if allAccounts {
-			_, err := c.CreateRule(ctx, client.Rule{PublicKeyId: key.Id})
-			return err
-		}
-		return nil
-	})
+	key, err := client.AddPublicKey(ctx, c, client.NewPublicKey{algorithm, keyData, comment, description, expiresAt, tags, allAccounts})
 	if err != nil {
 		return fmt.Errorf("failed to add key: %w", err)
 	}

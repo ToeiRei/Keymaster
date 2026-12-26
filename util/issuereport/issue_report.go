@@ -11,6 +11,12 @@ import (
 // RepoURL is Keymaster's GitHub repository.
 const RepoURL = "https://github.com/ToeiRei/Keymaster"
 
+// Pages the frontends' help links to.
+const (
+	DocumentationURL = RepoURL + "/blob/main/DOCUMENTATION.md"
+	FAQURL           = RepoURL + "/blob/main/FAQ.md"
+)
+
 // URL builds a GitHub issue draft containing only the supplied
 // version, platform and database type. It does not submit the issue.
 func URL(kind, version, platform, database string) (string, error) {

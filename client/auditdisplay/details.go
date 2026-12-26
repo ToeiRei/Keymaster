@@ -8,6 +8,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -222,7 +223,8 @@ func (s Sections) Summary() string {
 }
 
 // labeled is "label value" for a detail: the label translated where the
-// locale has one, booleans as yes or no; "" for an empty value.
+// locale has one, booleans as yes or no, times in local time to the
+// minute; "" for an empty value.
 func labeled(d client.AuditLogDetail) string {
 	value := strings.TrimSpace(d.Value)
 	switch value {
@@ -232,6 +234,10 @@ func labeled(d client.AuditLogDetail) string {
 		value = i18n.T("auditlog.yes")
 	case "false":
 		value = i18n.T("auditlog.no")
+	default:
+		if t, err := time.Parse(time.RFC3339, value); err == nil {
+			value = t.Local().Format("2006-01-02 15:04")
+		}
 	}
 	label := d.Key
 	if id := "auditlog.detail." + d.Key; i18n.T(id) != id {

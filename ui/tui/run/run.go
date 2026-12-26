@@ -10,9 +10,7 @@ package run
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
-	"maps"
 	"slices"
 
 	"charm.land/bubbles/v2/key"
@@ -33,10 +31,10 @@ import (
 const runWidth = 80
 
 // Operation runs over accounts, e.g. client.DeployAccounts.
-type Operation = func(context.Context, client.UserRequester, chan<- client.ProgressAccounts, ...client.AccountId) error
+type Operation = client.Operation
 
 // Single runs on one target, e.g. client.DecommissionAccount.
-type Single = func(context.Context, client.UserRequester, chan<- client.ProgressAccount) error
+type Single = client.SingleOperation
 
 // Result is how a run ended. Cancelled is only set if the cancel took effect:
 // an operation past its point of no return still succeeds. Failed are the
@@ -152,70 +150,11 @@ func Open(c *kit.Ctx, title fmt.Stringer, op Operation, accounts []client.Accoun
 	return kit.OpenFor(c, run, onDone)
 }
 
-// Each turns an operation on one account, e.g. client.RotateAccountKey, into
-// one over many: the accounts run one after another, a failed one does not
-// stop the others, cancelling does.
-func Each(op func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error) Operation {
-	return func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccounts, ids ...client.AccountId) error {
-		state := make(map[client.AccountId]client.ProgressAccountWithError, len(ids))
-		for _, id := range ids {
-			state[id] = client.ProgressAccountWithError{}
-		}
-		send := func() {
-			snap := make(map[client.AccountId]*client.ProgressAccountWithError, len(state))
-			for id, p := range maps.All(state) {
-				snap[id] = &p
-			}
-			select {
-			case pc <- client.ProgressAccounts{Accounts: snap}:
-			case <-ctx.Done():
-			}
-		}
-		send()
-		for _, id := range ids {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			one := make(chan client.ProgressAccount)
-			forwarded := make(chan struct{})
-			go func() {
-				defer close(forwarded)
-				for p := range one {
-					state[id] = client.ProgressAccountWithError{ProgressAccount: p}
-					send()
-				}
-			}()
-			err := op(ctx, ur, one, id)
-			close(one)
-			<-forwarded
-			p := state[id]
-			p.Err, p.Progress = err, 1
-			state[id] = p
-			send()
-		}
-		// a cancel during the last account must not read as success
-		return ctx.Err()
-	}
-}
-
 // OpenSingle runs op on the target called name in a popup that closes when
 // the run ends; onDone then decides what follows.
 func OpenSingle(c *kit.Ctx, title fmt.Stringer, name string, op Single, onDone func(Result) tea.Cmd) kit.LayerID {
-	multi := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccounts, _ ...client.AccountId) error {
-		one := make(chan client.ProgressAccount)
-		forwarded := make(chan struct{})
-		go func() {
-			defer close(forwarded)
-			for p := range one {
-				pc <- client.ProgressAccounts{Accounts: map[client.AccountId]*client.ProgressAccountWithError{0: {p, nil}}}
-			}
-		}()
-		err := op(ctx, ur, one)
-		close(one)
-		<-forwarded
-		return err
-	}
-	r := newRun(title, multi, []target{{0, name, widget.GroupKey{}}})
+	r := newRun(title, client.AsOperation(op), []target{{0, name, widget.GroupKey{}}})
+
 	r.single = true
 	return kit.OpenFor(c, r, onDone)
 }
@@ -245,36 +184,13 @@ func newRun(title fmt.Stringer, op Operation, targets []target) *Run {
 
 func (r *Run) Title() string { return r.title.String() }
 
-func (r *Run) result() Result { return Result{r.err, r.aborted(), r.failedIDs()} }
-
-// failedIDs are the targets that ended with an error, by id; a target
-// stopped by a cancel did not fail.
-func (r *Run) failedIDs() []client.AccountId {
-	var ids []client.AccountId
-	for id, p := range r.last.Accounts {
-		if p != nil && p.Err != nil && !errors.Is(p.Err, context.Canceled) {
-			ids = append(ids, id)
-		}
-	}
-	slices.Sort(ids)
-	return ids
-}
+func (r *Run) result() Result { return Result{r.err, r.aborted(), r.last.Failed()} }
 
 // failed counts the targets that ended with an error, a cancel included.
-func (r *Run) failed() int {
-	n := 0
-	for _, p := range r.last.Accounts {
-		if p != nil && p.Err != nil {
-			n++
-		}
-	}
-	return n
-}
+func (r *Run) failed() int { return r.last.Errors() }
 
 // aborted reports whether cancelling kept the run from completing.
-func (r *Run) aborted() bool {
-	return errors.Is(r.err, context.Canceled) || r.cancelled && (r.err != nil || r.failed() > 0)
-}
+func (r *Run) aborted() bool { return client.Aborted(r.err, r.cancelled, r.last) }
 
 func (r *Run) Mount(c *kit.Ctx) tea.Cmd {
 	ctx, cancel := context.WithCancel(c.Context())

@@ -6,7 +6,6 @@ package account
 import (
 	"cmp"
 	"context"
-	"maps"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -39,13 +38,7 @@ type updateData struct {
 
 func toUpdate(r record) updateData {
 	a := r.account
-	secret := map[string]string{}
-	if a.ConnectorSecret != nil {
-		for _, f := range a.ConnectorSecret.Fields() {
-			secret[f.Key] = f.Value
-		}
-	}
-	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, secret}, a.Tags}
+	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, client.SecretValues(a.ConnectorSecret)}, a.Tags}
 }
 
 func (s *store) rows() []form.Part {
@@ -96,6 +89,11 @@ func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func
 		message.Open(c, message.Error, i18n.Text("errors.account.connector_secret_fields", k, err), nil)
 		return nil
 	}
+	var stored map[string]string
+	if k == current.Key {
+		stored = current.Secret
+	}
+	kept := func(f client.SecretField) bool { return client.SecretKept(f, stored) }
 	parts := make([]form.Part, 0, len(fields)+1)
 	for _, f := range fields {
 		switch {
@@ -107,11 +105,20 @@ func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func
 			}
 			parts = append(parts, form.NewSelect(f.Key, f.Label, values, func(v string) string { return labels[v] }))
 		case f.Multiline:
-			parts = append(parts, form.NewTextArea(f.Key, f.Label).Lines(3, 10))
-		case f.Masked:
-			parts = append(parts, form.NewText(f.Key, f.Label).Password())
+			area := form.NewTextArea(f.Key, f.Label).Lines(3, 10)
+			if kept(f) {
+				area.Placeholder(i18n.Text("account.form.secret_kept"))
+			}
+			parts = append(parts, area)
 		default:
-			parts = append(parts, form.NewText(f.Key, f.Label))
+			text := form.NewText(f.Key, f.Label)
+			if f.Masked {
+				text.Password()
+			}
+			if kept(f) {
+				text.Placeholder(i18n.Text("account.form.secret_kept"))
+			}
+			parts = append(parts, text)
 		}
 	}
 	parts = append(parts, form.Row(
@@ -128,26 +135,18 @@ func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func
 				return nil
 			}
 			c.Close()
-			return set(connectorData{k, secret})
+			// the stored credentials stay in memory, never in the form
+			return set(connectorData{k, client.KeepSecret(fields, stored, secret)})
 		})
 	c.Open(f)
 	return nil
 }
 
-// secretValues opens the secret form: the connector's template, overlaid
-// with the current values if the connector stays. A field the connector has
-// added keeps its default; one it no longer declares is dropped.
+// secretValues opens the secret form: the connector's template, with the
+// current values if the connector stays.
 func secretValues(fields []client.SecretField, k string, current connectorData) map[string]string {
-	values := make(map[string]string, len(fields))
-	for _, f := range fields {
-		values[f.Key] = f.Value
+	if k != current.Key {
+		return client.SecretTemplate(fields, nil)
 	}
-	if k == current.Key {
-		for key := range maps.Keys(values) {
-			if v, ok := current.Secret[key]; ok {
-				values[key] = v
-			}
-		}
-	}
-	return values
+	return client.SecretTemplate(fields, current.Secret)
 }

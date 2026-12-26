@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
@@ -112,62 +113,19 @@ func (s *ruleStore) list(ctx context.Context) ([]ruleRecord, error) {
 	s.meta.Set(tags)
 	records := make([]ruleRecord, len(rules))
 	for i, r := range rules {
-		records[i] = ruleRecord{r, matchedKeys(pks, r), matchedAccounts(accounts, r)}
+		records[i] = ruleRecord{r, ruleset.MatchedKeys(pks, r, time.Now()), ruleset.MatchedAccounts(accounts, r)}
 	}
 	return records, nil
 }
 
-// matchedKeys counts the unexpired keys a rule names, as deploys see them.
-func matchedKeys(pks []client.PublicKey, r client.Rule) int {
-	n, now := 0, time.Now()
-	for _, k := range pks {
-		if client.Expired(k.ExpiresAt, now) {
-			continue
-		}
-		if r.MatchesKey(k) {
-			n++
-		}
-	}
-	return n
-}
-
-// matchedAccounts counts the active accounts a rule names.
-func matchedAccounts(accounts []client.Account, r client.Rule) int {
-	n := 0
-	for _, a := range accounts {
-		if a.IsActive && r.MatchesAccount(a.Id, a.Tags) {
-			n++
-		}
-	}
-	return n
-}
-
 func (s *ruleStore) keyText(r client.Rule) string {
-	switch {
-	case r.AllKeys():
-		return i18n.T("rules.all_keys")
-	case r.PublicKeyTag != "":
-		return i18n.T("rules.tag", r.PublicKeyTag)
-	}
 	pks, _, _ := s.cached()
-	if i := slices.IndexFunc(pks, func(k client.PublicKey) bool { return k.Id == r.PublicKeyId }); i >= 0 {
-		return pks[i].String()
-	}
-	return fmt.Sprintf("#%d", r.PublicKeyId)
+	return ruleset.KeyText(r, pks)
 }
 
 func (s *ruleStore) accountText(r client.Rule) string {
-	switch {
-	case r.AllAccounts():
-		return i18n.T("rules.all_accounts")
-	case r.AccountTag != "":
-		return i18n.T("rules.tag", r.AccountTag)
-	}
 	_, accounts, _ := s.cached()
-	if i := slices.IndexFunc(accounts, func(a client.Account) bool { return a.Id == r.AccountId }); i >= 0 {
-		return accounts[i].String()
-	}
-	return fmt.Sprintf("#%d", r.AccountId)
+	return ruleset.AccountText(r, accounts)
 }
 
 func (s *ruleStore) columns() []widget.Column[ruleRecord] {
@@ -284,7 +242,7 @@ func (s *ruleStore) keyCount(k keySide) string {
 		return ""
 	}
 	pks, _, _ := s.cached()
-	return fmt.Sprint(matchedKeys(pks, k.rule()))
+	return fmt.Sprint(ruleset.MatchedKeys(pks, k.rule(), time.Now()))
 }
 
 // accountCount is how many active accounts all accounts or a tag names.
@@ -293,7 +251,7 @@ func (s *ruleStore) accountCount(a accountSide) string {
 		return ""
 	}
 	_, accounts, _ := s.cached()
-	return fmt.Sprint(matchedAccounts(accounts, a.rule()))
+	return fmt.Sprint(ruleset.MatchedAccounts(accounts, a.rule()))
 }
 
 // side is how the picker of one rule side shows its options.
@@ -360,7 +318,7 @@ func (d ruleData) rule() client.Rule {
 // confirm warns about a rule that reaches nobody now.
 func (s *ruleStore) confirm(d ruleData) fmt.Stringer {
 	pks, accounts, _ := s.cached()
-	if r := d.rule(); matchedKeys(pks, r) == 0 || matchedAccounts(accounts, r) == 0 {
+	if r := d.rule(); ruleset.MatchedKeys(pks, r, time.Now()) == 0 || ruleset.MatchedAccounts(accounts, r) == 0 {
 		return i18n.Text("rules.matches_nothing")
 	}
 	return nil
