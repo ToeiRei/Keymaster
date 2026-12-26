@@ -375,6 +375,17 @@ func (h *handler) VerifyAccounts(ctx context.Context, r *pb.VerifyAccountsReques
 	})
 }
 
+func (h *handler) CompareAccounts(ctx context.Context, r *pb.CompareAccountsRequest, stream *connect.ServerStream[pb.Event]) error {
+	return operate(ctx, stream, func(ctx context.Context, o *operation) (*pb.Result, error) {
+		var differences []api.Difference
+		err := o.accountsProgress(func(p chan<- api.ProgressAccounts) (err error) {
+			differences, err = h.s.service.CompareAccounts(ctx, o, p, rpc.ToIds[api.AccountId](r.GetIds())...)
+			return err
+		})
+		return &pb.Result{Value: &pb.Result_Differences{Differences: &pb.Differences{Differences: rpc.Each(differences, rpc.FromDifference)}}}, err
+	})
+}
+
 func (h *handler) InspectHost(ctx context.Context, r *pb.InspectHostRequest, stream *connect.ServerStream[pb.Event]) error {
 	sess := sessionOf(ctx)
 	return operate(ctx, stream, func(ctx context.Context, o *operation) (*pb.Result, error) {

@@ -307,6 +307,12 @@ func (c *Client) VerifyAccounts(ctx context.Context, userRequester client.UserRe
 	return err
 }
 
+// CompareAccounts implements [client.Client].
+func (c *Client) CompareAccounts(ctx context.Context, userRequester client.UserRequester, progress chan<- client.VerifyProgressAccounts, accountIds ...client.AccountId) ([]client.Difference, error) {
+	result, err := operate(ctx, c, c.rpc.CompareAccounts, &pb.CompareAccountsRequest{Ids: rpc.FromIds(accountIds)}, side{requester: userRequester, accounts: progress})
+	return each(result.GetDifferences().GetDifferences(), err, rpc.ToDifference)
+}
+
 // InspectHost logs in with the SSH agent of this side, not the server's.
 func (c *Client) InspectHost(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (client.HostInspection, error) {
 	r := &pb.InspectHostRequest{Connector: connectorKey, Host: host, Port: int64(port), Username: username}

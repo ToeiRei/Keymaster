@@ -1,0 +1,312 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+package api
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/toeirei/keymaster/v2/i18n"
+)
+
+// Difference is what sets an account's host apart from Keymaster, and so what
+// a deploy would change there; see Service.CompareAccounts. It is plain data:
+// a frontend shows it without knowing hosts, files or connectors.
+type Difference struct {
+	Account AccountId
+	// InSync is set if a deploy would change nothing.
+	InSync bool
+	// Detailed is unset if the connector can only tell whether the host
+	// matches; Keys and Lines are empty then.
+	Detailed bool
+	// Keys are the keys of either side, by comment.
+	Keys []KeyDifference
+	// Lines are the host's file with the changes a deploy would make.
+	Lines []LineDifference
+}
+
+// Changed are the keys a deploy would add, remove or change.
+func (d Difference) Changed() []KeyDifference {
+	return slices.DeleteFunc(slices.Clone(d.Keys), func(k KeyDifference) bool { return k.Change == Unchanged })
+}
+
+// OutOfSync reports whether err says that a host does not match, as an
+// account's progress does after a verify or compare that did read it.
+func OutOfSync(err error) bool {
+	var l *i18n.LocalizedError
+	return errors.As(err, &l) && l.MessageID() == "errors.client.out_of_sync"
+}
+
+// Change is what a deploy does to a key or a line of a host.
+type Change int
+
+// The changes, from the host's point of view.
+const (
+	Unchanged Change = iota
+	// Added is on Keymaster's side only.
+	Added
+	// Removed is on the host only.
+	Removed
+	// Changed is on both sides, but not alike. Lines are never Changed.
+	Changed
+)
+
+// ChangeReason is why a key differs.
+type ChangeReason int
+
+const (
+	// ReasonNone is for unchanged keys.
+	ReasonNone ChangeReason = iota
+	// ReasonRule: the rules in Via give an added key.
+	ReasonRule
+	// ReasonNoRule: no rule gives a removed key.
+	ReasonNoRule
+	// ReasonExpired: a removed key, or every rule giving it, has expired.
+	ReasonExpired
+	// ReasonUnknown: Keymaster does not have a removed key.
+	ReasonUnknown
+	// ReasonExpiry: a changed key stops working at another time.
+	ReasonExpiry
+	// ReasonText: a changed key has another comment or other options.
+	ReasonText
+	// ReasonSystem: the key is Keymaster's own.
+	ReasonSystem
+)
+
+// KeyDifference is a key of an account's host, of Keymaster, or of both.
+type KeyDifference struct {
+	Change Change
+	Reason ChangeReason
+	// PublicKey is the key in Keymaster, 0 if it has none such.
+	PublicKey PublicKeyId
+	Algorithm string
+	Data      string
+	// Comment is Keymaster's, or the host's if only that has the key.
+	Comment string
+	// HostComment and HostOptions are what the host has beside the key.
+	HostComment, HostOptions string
+	// System is set for the keys Keymaster logs in with.
+	System bool
+	// HostExpiresAt and ExpiresAt are when the host stops accepting the key
+	// now and after a deploy; zero never. Only the side that has the key
+	// counts.
+	HostExpiresAt, ExpiresAt time.Time
+	// Via are the rules an added, changed or unchanged key comes through.
+	Via []AccessSource
+}
+
+// LineDifference is a line of a host's file; Change is not Changed.
+type LineDifference struct {
+	Change Change
+	Text   string
+}
+
+// Comparison is what a connector read from a host and what a deploy would
+// write; the texts are not sanitized yet.
+type Comparison struct {
+	// InSync is set if a deploy would change nothing.
+	InSync bool
+	// Held and Wanted are the keys now and after a deploy, in file order.
+	Held, Wanted []HostKey
+	// HeldFile and WantedFile are the files they come from.
+	HeldFile, WantedFile string
+}
+
+// HostKey is a key a host lets in.
+type HostKey struct {
+	Algorithm string
+	Data      string
+	Comment   string
+	// Options restrict the key, without its expiry.
+	Options string
+	// ExpiresAt is when the host stops accepting it; zero never.
+	ExpiresAt time.Time
+	// System is set for the keys Keymaster logs in with.
+	System bool
+}
+
+// CompareData is what [Compare] needs besides the comparison: the access the
+// account has now, what it would have if nothing expired, and all keys.
+type CompareData struct {
+	Access  []Access
+	Expired []Access
+	Keys    []PublicKey
+}
+
+// Compare works out the difference of account from what its connector read.
+// Texts from the host lose characters that are not printable.
+func Compare(account AccountId, c Comparison, data CompareData) Difference {
+	type id struct{ algorithm, data string }
+	idOf := func(k HostKey) id { return id{k.Algorithm, k.Data} }
+
+	known := make(map[id]PublicKeyId, len(data.Keys))
+	for _, k := range data.Keys {
+		known[id{k.Algorithm, k.Data}] = k.Id
+	}
+	access := make(map[PublicKeyId]Access, len(data.Access))
+	for _, a := range data.Access {
+		access[a.PublicKey.Id] = a
+	}
+	held := map[id][]HostKey{}
+	for _, k := range c.Held {
+		held[idOf(k)] = append(held[idOf(k)], k)
+	}
+
+	d := Difference{Account: account, InSync: c.InSync, Detailed: true, Lines: compareLines(c.HeldFile, c.WantedFile)}
+	entry := func(k HostKey) KeyDifference {
+		return KeyDifference{PublicKey: known[idOf(k)], Algorithm: printable(k.Algorithm), Data: k.Data, Comment: printable(k.Comment), System: k.System}
+	}
+	wanted := map[id]bool{}
+	for _, k := range c.Wanted {
+		if wanted[idOf(k)] {
+			continue
+		}
+		wanted[idOf(k)] = true
+		e := entry(k)
+		e.ExpiresAt, e.Via = k.ExpiresAt, access[e.PublicKey].Via
+		on := held[idOf(k)]
+		if len(on) == 0 {
+			e.Change, e.Reason = Added, ReasonRule
+		} else {
+			// a key may be there twice; a line that differs is the news
+			h := on[0]
+			for _, o := range on {
+				if !o.ExpiresAt.Equal(k.ExpiresAt) || o.Comment != k.Comment || o.Options != k.Options {
+					h = o
+					break
+				}
+			}
+			e.HostExpiresAt, e.HostComment, e.HostOptions = h.ExpiresAt, printable(h.Comment), printable(h.Options)
+			switch {
+			case !h.ExpiresAt.Equal(k.ExpiresAt):
+				e.Change, e.Reason = Changed, ReasonExpiry
+			case h.Comment != k.Comment || h.Options != k.Options:
+				e.Change, e.Reason = Changed, ReasonText
+			}
+		}
+		if e.System && e.Change != Unchanged {
+			e.Reason = ReasonSystem
+		}
+		d.Keys = append(d.Keys, e)
+	}
+	gone := map[id]bool{}
+	for _, k := range c.Held {
+		if wanted[idOf(k)] || gone[idOf(k)] {
+			continue
+		}
+		gone[idOf(k)] = true
+		e := entry(k)
+		e.Change, e.HostExpiresAt, e.HostComment, e.HostOptions = Removed, k.ExpiresAt, e.Comment, printable(k.Options)
+		expired := slices.ContainsFunc(data.Expired, func(a Access) bool { return a.PublicKey.Id == e.PublicKey })
+		switch {
+		case e.System:
+			e.Reason = ReasonSystem
+		case e.PublicKey == 0:
+			e.Reason = ReasonUnknown
+		case expired:
+			e.Reason = ReasonExpired
+		default:
+			e.Reason = ReasonNoRule
+		}
+		d.Keys = append(d.Keys, e)
+	}
+	slices.SortStableFunc(d.Keys, func(a, b KeyDifference) int {
+		return strings.Compare(strings.ToLower(a.Comment), strings.ToLower(b.Comment))
+	})
+	return d
+}
+
+// compareLines turns the lines of old into those of new with as few changes
+// as possible. Line endings and trailing blanks do not count, as they do not
+// for a connector.
+func compareLines(old, new string) []LineDifference {
+	a, b := fileLines(old), fileLines(new)
+	var out []LineDifference
+	add := func(c Change, lines ...string) {
+		for _, l := range lines {
+			out = append(out, LineDifference{c, printable(l)})
+		}
+	}
+	start := 0
+	for start < len(a) && start < len(b) && a[start] == b[start] {
+		start++
+	}
+	end := 0
+	for end < len(a)-start && end < len(b)-start && a[len(a)-1-end] == b[len(b)-1-end] {
+		end++
+	}
+	add(Unchanged, a[:start]...)
+	tail := a[len(a)-end:]
+	a, b = a[start:len(a)-end], b[start:len(b)-end]
+	if len(a)*len(b) > maxLineTable {
+		add(Removed, a...)
+		add(Added, b...)
+		add(Unchanged, tail...)
+		return out
+	}
+
+	// common[i][j] is how many lines a[i:] and b[j:] can keep.
+	common := make([][]int32, len(a)+1)
+	for i := range common {
+		common[i] = make([]int32, len(b)+1)
+	}
+	for i := len(a) - 1; i >= 0; i-- {
+		for j := len(b) - 1; j >= 0; j-- {
+			if a[i] == b[j] {
+				common[i][j] = common[i+1][j+1] + 1
+			} else {
+				common[i][j] = max(common[i+1][j], common[i][j+1])
+			}
+		}
+	}
+	i, j := 0, 0
+	for i < len(a) || j < len(b) {
+		switch {
+		case i < len(a) && j < len(b) && a[i] == b[j]:
+			add(Unchanged, a[i])
+			i, j = i+1, j+1
+		case j == len(b) || i < len(a) && common[i+1][j] >= common[i][j+1]:
+			add(Removed, a[i])
+			i++
+		default:
+			add(Added, b[j])
+			j++
+		}
+	}
+	add(Unchanged, tail...)
+	return out
+}
+
+// maxLineTable bounds the work on files that have little in common.
+const maxLineTable = 4_000_000
+
+func fileLines(content string) []string {
+	content = strings.TrimRight(strings.ReplaceAll(content, "\r\n", "\n"), " \t\n")
+	if content == "" {
+		return nil
+	}
+	lines := strings.Split(content, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " \t")
+	}
+	return lines
+}
+
+// printable replaces what could disguise a text from a host, such as control
+// characters and marks that turn the writing direction.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t':
+			return ' '
+		case !unicode.IsPrint(r):
+			return unicode.ReplacementChar
+		}
+		return r
+	}, s)
+}

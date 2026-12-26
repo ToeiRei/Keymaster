@@ -122,6 +122,7 @@ service KeymasterService {
   rpc DeployAccounts(DeployAccountsRequest) returns (stream Event);
   rpc VerifyAccount(VerifyAccountRequest) returns (stream Event);
   rpc VerifyAccounts(VerifyAccountsRequest) returns (stream Event);
+  rpc CompareAccounts(CompareAccountsRequest) returns (stream Event);
   rpc InspectHost(InspectHostRequest) returns (stream Event);
   rpc ProbeOnboarding(ProbeOnboardingRequest) returns (stream Event);
   rpc OnboardAccount(OnboardAccountRequest) returns (stream Event);
@@ -258,6 +259,57 @@ message Access {
 message AccessSource {
   int64 rule = 1;
   google.protobuf.Timestamp expires_at = 2;
+}
+
+message Differences { repeated Difference differences = 1; }
+
+message Difference {
+  int64 account = 1;
+  bool in_sync = 2;
+  bool detailed = 3;
+  repeated KeyDifference keys = 4;
+  repeated LineDifference lines = 5;
+}
+
+// Change is what a deploy does to a key or a line of a host.
+enum Change {
+  // unspecified is a key or line that stays as it is.
+  CHANGE_UNSPECIFIED = 0;
+  CHANGE_ADDED = 1;
+  CHANGE_REMOVED = 2;
+  CHANGE_CHANGED = 3;
+}
+
+enum ChangeReason {
+  CHANGE_REASON_UNSPECIFIED = 0;
+  CHANGE_REASON_RULE = 1;
+  CHANGE_REASON_NO_RULE = 2;
+  CHANGE_REASON_EXPIRED = 3;
+  CHANGE_REASON_UNKNOWN = 4;
+  CHANGE_REASON_EXPIRY = 5;
+  CHANGE_REASON_TEXT = 6;
+  CHANGE_REASON_SYSTEM = 7;
+}
+
+message KeyDifference {
+  Change change = 1;
+  ChangeReason reason = 2;
+  // public_key is 0 for a key Keymaster does not have.
+  int64 public_key = 3;
+  string algorithm = 4;
+  string data = 5;
+  string comment = 6;
+  string host_comment = 7;
+  string host_options = 8;
+  bool system = 9;
+  google.protobuf.Timestamp host_expires_at = 10;
+  google.protobuf.Timestamp expires_at = 11;
+  repeated AccessSource via = 12;
+}
+
+message LineDifference {
+  Change change = 1;
+  string text = 2;
 }
 
 message HostInfo {
@@ -466,6 +518,7 @@ message Result {
     HostInspection inspection = 3;
     OnboardingProbe probe = 4;
     HostInfos host_infos = 5;
+    Differences differences = 6;
   }
 }
 
@@ -707,6 +760,8 @@ message DeployAccountRequest { int64 id = 1; }
 message DeployAccountsRequest { repeated int64 ids = 1; }
 message VerifyAccountRequest { int64 id = 1; }
 message VerifyAccountsRequest { repeated int64 ids = 1; }
+
+message CompareAccountsRequest { repeated int64 ids = 1; }
 message InspectHostRequest {
   string connector = 1;
   string host = 2;

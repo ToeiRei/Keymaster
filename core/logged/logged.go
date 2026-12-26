@@ -283,6 +283,14 @@ func (c *Service) VerifyAccounts(ctx context.Context, userRequester api.UserRequ
 	return err
 }
 
+// CompareAccounts logs the wrapped service's CompareAccounts.
+func (c *Service) CompareAccounts(ctx context.Context, userRequester api.UserRequester, progress chan<- api.VerifyProgressAccounts, accountIds ...api.AccountId) ([]api.Difference, error) {
+	done := start(ctx, "account.compare", "count", len(accountIds))
+	differences, err := c.Service.CompareAccounts(ctx, userRequester, progress, accountIds...)
+	done(err)
+	return differences, err
+}
+
 // --- Onboarding and account lifecycle ---
 
 // InspectHost logs the wrapped service's InspectHost.

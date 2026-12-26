@@ -196,6 +196,11 @@ type Service interface {
 
 	VerifyAccounts(ctx context.Context, userRequester UserRequester, progress chan<- VerifyProgressAccounts, accountIds ...AccountId) error
 
+	// CompareAccounts is VerifyAccounts that also tells what differs, in the
+	// order of accountIds. Nothing on the hosts changes. Accounts that could
+	// not be read are left out; progress has their errors.
+	CompareAccounts(ctx context.Context, userRequester UserRequester, progress chan<- VerifyProgressAccounts, accountIds ...AccountId) ([]Difference, error)
+
 	// --- Leases ---
 
 	// LeaseRecord reserves a record for an editor: until the lease ends,

@@ -195,6 +195,15 @@ func (c calls) VerifyAccounts(ids ...client.AccountId) (*ProgressLog, error) {
 	})
 }
 
+func (c calls) CompareAccounts(ids ...client.AccountId) (differences []client.Difference, log *ProgressLog, err error) {
+	log, err = collectAccounts(func(p chan<- client.ProgressAccounts) error {
+		var err error
+		differences, err = c.km.c.CompareAccounts(c.km.ctx, c.km.answers, p, ids...)
+		return err
+	})
+	return differences, log, err
+}
+
 func (c calls) ListAuditLogs(after client.AuditLogId, limit int) ([]client.AuditLog, error) {
 	return c.km.c.ListAuditLogs(c.km.ctx, after, limit)
 }
