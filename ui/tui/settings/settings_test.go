@@ -22,7 +22,7 @@ func store() *profiles.Store {
 	return &profiles.Store{
 		Types: []string{"sqlite"},
 		List: func() ([]profiles.Profile, error) {
-			return []profiles.Profile{{"main", "sqlite", "./secret.db", true, false}, {"event", "postgres", "x", false, true}}, nil
+			return []profiles.Profile{{Name: "main", Type: "sqlite", DSN: "./secret.db", Default: true}, {Name: "event", Type: "postgres", DSN: "x", Running: true}}, nil
 		},
 	}
 }

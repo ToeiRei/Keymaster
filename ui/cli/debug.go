@@ -106,7 +106,7 @@ var debugCmd = &cobra.Command{
 		case profileProblem != nil:
 			log.Errorf("Profile problem: %v", profileProblem)
 		case activeProfile != "":
-			log.Infof("Profile: %s (%s)", activeProfile, appConfig.Database.Type)
+			log.Infof("Profile: %s (%s)", activeProfile, databaseLabel(appConfig.Database, appConfig.Remote))
 		case profileAmbiguous:
 			log.Infof("Profile: none selected (profiles: %s)", strings.Join(appConfig.ProfileNames(), ", "))
 		default:

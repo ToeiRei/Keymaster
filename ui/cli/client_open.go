@@ -21,8 +21,11 @@ import (
 )
 
 // newClient connects to the backend of the database cfg names and starts it if
-// there is none. Every client of the frontends comes from here.
+// there is none, or logs in to the server of the profile. Every client of the frontends comes from here.
 func newClient(ctx context.Context, cfg config.Config) (client.Client, error) {
+	if cfg.Remote != (config.ConfigRemote{}) {
+		return connectServer(ctx, cfg.Remote)
+	}
 	at, err := endpointOf(cfg.Database)
 	if err != nil {
 		return nil, err
@@ -55,6 +58,9 @@ func openInProcess(ctx context.Context, cfg config.Config) (client.Client, error
 // openCore opens the database cfg names, with locks and operational logging.
 func openCore(cfg config.Config) (*core.Core, client.Client, error) {
 	c, err := core.Open(cfg, cliAuditReferrer())
+	if errors.Is(err, client.ErrLocked) {
+		err = fmt.Errorf("%w. To share it, run 'keymaster serve' where it is in use and connect with a server profile", err)
+	}
 	if err != nil {
 		return nil, nil, err
 	}

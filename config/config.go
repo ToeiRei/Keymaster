@@ -28,7 +28,9 @@ const RuntimeOS = runtime.GOOS
 type Config struct {
 	// Database comes from the database flags and environment, which override
 	// the profiles, else from the selected profile; it is never saved.
-	Database             ConfigDatabase           `mapstructure:"database" yaml:"database,omitempty"`
+	Database ConfigDatabase `mapstructure:"database" yaml:"database,omitempty"`
+	// Remote is the server of the selected profile, in place of a database.
+	Remote               ConfigRemote             `mapstructure:"-" yaml:"-"`
 	DefaultProfile       string                   `mapstructure:"default_profile" yaml:"default_profile,omitempty"`
 	Profiles             map[string]ConfigProfile `mapstructure:"profiles" yaml:"profiles,omitempty"`
 	Logging              ConfigLogging            `mapstructure:"logging"`
@@ -82,9 +84,20 @@ type ConfigDatabase struct {
 	Dsn  string `mapstructure:"dsn"`
 }
 
-// ConfigProfile is a named database, selected with --profile.
+// ConfigProfile is a named database, or a server that has one, selected with
+// --profile.
 type ConfigProfile struct {
-	Database ConfigDatabase `mapstructure:"database"`
+	Database ConfigDatabase `mapstructure:"database" yaml:"database,omitempty"`
+	Server   ConfigRemote   `mapstructure:"server" yaml:"server,omitempty"`
+}
+
+// ConfigRemote is a server elsewhere and how this device logs in there.
+type ConfigRemote struct {
+	URL string `mapstructure:"url" yaml:"url"`
+	// Fingerprint is the server's identity, pinned when pairing.
+	Fingerprint string `mapstructure:"fingerprint" yaml:"fingerprint"`
+	// Identity is the file of this device's SSH key, or "agent".
+	Identity string `mapstructure:"identity" yaml:"identity"`
 }
 
 // DatabaseTypes are the database types a profile can use.
@@ -95,11 +108,24 @@ func ValidateProfile(name string, p ConfigProfile) error {
 	if !ValidProfileName(name) {
 		return fmt.Errorf("invalid profile name %q: use lowercase letters, digits, '-' and '_'", name)
 	}
+	if p.Server != (ConfigRemote{}) {
+		return checkRemote(name, p)
+	}
 	if !slices.Contains(DatabaseTypes, p.Database.Type) {
 		return fmt.Errorf("unknown database type %q (one of %s)", p.Database.Type, strings.Join(DatabaseTypes, ", "))
 	}
 	if strings.TrimSpace(p.Database.Dsn) == "" {
 		return fmt.Errorf("profile %q needs a dsn", name)
+	}
+	return nil
+}
+
+func checkRemote(name string, p ConfigProfile) error {
+	switch {
+	case p.Database != (ConfigDatabase{}):
+		return fmt.Errorf("profile %q has both a database and a server", name)
+	case p.Server.URL == "" || p.Server.Fingerprint == "" || p.Server.Identity == "":
+		return fmt.Errorf("profile %q needs the url, fingerprint and identity of its server", name)
 	}
 	return nil
 }
@@ -164,6 +190,10 @@ func (c Config) SetDefaultProfile(name string) (Config, error) {
 func SaveProfiles(c Config) error {
 	profiles := make(map[string]any, len(c.Profiles))
 	for name, p := range c.Profiles {
+		if p.Server != (ConfigRemote{}) {
+			profiles[name] = map[string]any{"server": map[string]any{"url": p.Server.URL, "fingerprint": p.Server.Fingerprint, "identity": p.Server.Identity}}
+			continue
+		}
 		profiles[name] = map[string]any{"database": map[string]any{"type": p.Database.Type, "dsn": p.Database.Dsn}}
 	}
 	prevProfiles, prevDefault := viper.Get("profiles"), viper.Get("default_profile")
@@ -223,6 +253,12 @@ func (c Config) ResolveProfile(requested string) (name string, ambiguous bool, e
 	p, ok := c.Profiles[name]
 	if !ok {
 		return "", false, fmt.Errorf("unknown profile %q (profiles: %s)", name, strings.Join(names, ", "))
+	}
+	if p.Server != (ConfigRemote{}) {
+		if err := checkRemote(name, p); err != nil {
+			return "", false, err
+		}
+		return name, false, nil
 	}
 	if p.Database.Type == "" || p.Database.Dsn == "" {
 		return "", false, fmt.Errorf("profile %q needs a database type and dsn", name)
@@ -370,8 +406,15 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 	// TODO: consider whether flag/env parsing should run earlier for special
 	// cases (e.g., test harnesses or explicit pre-processing). Current flow
 	// binds CLI flags here and then unmarshals into the config object.
-	if err := viper.BindPFlags(flags); err != nil {
-		return c, err
+	var bindErr error
+	flags.VisitAll(func(f *pflag.Flag) {
+		// "profile add --server" is an address, not the section
+		if f.Name != "server" && bindErr == nil {
+			bindErr = viper.BindPFlag(f.Name, f)
+		}
+	})
+	if bindErr != nil {
+		return c, bindErr
 	}
 
 	// parse config

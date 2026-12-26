@@ -9,6 +9,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -59,6 +60,11 @@ func setupServices(cmd *cobra.Command) error {
 		"language":               "en",
 		"dashboard_audit_filter": "notable",
 	}
+	// the environment sets only what is known
+	for _, key := range []string{"listen", "path", "tls", "tls_cert", "tls_key", "second_factor"} {
+		defauls["server."+key] = ""
+	}
+	defauls["server.trusted_networks"], defauls["server.trusted_proxies"], defauls["server.keep_changes_days"] = []string{}, []string{}, 0
 
 	appConfig, err = config.LoadConfig[config.Config](cmd.Flags(), defauls, optionalConfigPath)
 	// A "file not found" error is expected on first run, so we handle it specifically.
@@ -253,7 +259,7 @@ func NewRootCmd() *cobra.Command {
 			migrate := func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
 				return migrateTo(ctx, client, dbType, dsn, opts)
 			}
-			err = fe.run(cmd.Context(), frontendRun{client, test, cmd.Version, appConfig.Database.Type, activeProfile,
+			err = fe.run(cmd.Context(), frontendRun{client, test, cmd.Version, databaseLabel(appConfig.Database, appConfig.Remote), activeProfile,
 				currentPrefs(), savePrefs, migrate, profileStore(), configFile, logFile(cmd.Context())})
 			closed = true
 			if closeErr := closeClient(cmd, client); closeErr != nil {
@@ -308,7 +314,7 @@ func NewRootCmd() *cobra.Command {
 			if err := session.configure(verbose, path, appConfig.Logging.Level, appConfig.Logging.RetentionDays); err != nil {
 				return fmt.Errorf("configure logging: %w", err)
 			}
-			slog.Info("command started", "command", c.CommandPath(), "profile", activeProfile, "db_type", appConfig.Database.Type)
+			slog.Info("command started", "command", c.CommandPath(), "profile", activeProfile, "db_type", cmp.Or(appConfig.Database.Type, serverType))
 			slog.Debug("logging initialized")
 		}
 		return nil

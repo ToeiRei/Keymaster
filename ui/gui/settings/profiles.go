@@ -22,12 +22,17 @@ const (
 	NameID        = "profile_name"
 	TypeID        = "profile_type"
 	DSNID         = "profile_dsn"
+	IdentityID    = "profile_identity"
+	FingerprintID = "profile_fingerprint"
 )
 
 // Profile is a database profile.
 type Profile struct {
-	Name, Type, DSN  string
-	Default, Running bool
+	// Type is a database type, or "server" with the address as DSN.
+	Name, Type, DSN string
+	// Identity and Fingerprint are of a server.
+	Identity, Fingerprint string
+	Default, Running      bool
 }
 
 // ProfileStore reads and saves the profiles; the frontend validates nothing.
@@ -119,6 +124,10 @@ func editor(s *ProfileStore, p Profile, old, title string) *crud.Editor {
 		form.NewSelect(TypeID, i18n.T("profiles.type"), &p.Type, func() []form.Option { return types }).Required(),
 		form.NewText(DSNID, i18n.T("profiles.dsn"), &p.DSN).Required(),
 		form.Note(func() string { return i18n.T("profiles.dsn_hint") }),
+		form.NewText(IdentityID, i18n.T("profiles.identity"), &p.Identity),
+		form.Note(func() string { return i18n.T("profiles.identity_hint") }),
+		form.NewText(FingerprintID, i18n.T("profiles.fingerprint"), &p.Fingerprint),
+		form.Note(func() string { return i18n.T("profiles.fingerprint_hint") }),
 	}
 	if p.Running {
 		fields = append(fields, form.Note(func() string { return i18n.T("profiles.running_info") }))
@@ -127,7 +136,7 @@ func editor(s *ProfileStore, p Profile, old, title string) *crud.Editor {
 		Title: title,
 		Form:  form.New(fields...),
 		Save: func(context.Context) error {
-			if err := s.Put(old, Profile{Name: p.Name, Type: p.Type, DSN: p.DSN}); err != nil {
+			if err := s.Put(old, Profile{Name: p.Name, Type: p.Type, DSN: p.DSN, Identity: p.Identity, Fingerprint: p.Fingerprint}); err != nil {
 				return errSaving(err)
 			}
 			return nil

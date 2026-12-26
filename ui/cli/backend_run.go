@@ -20,6 +20,7 @@ import (
 	"github.com/toeirei/keymaster/v2/api"
 	"github.com/toeirei/keymaster/v2/buildvars"
 	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/core"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/internal/errcat"
 	"github.com/toeirei/keymaster/v2/server"
@@ -39,10 +40,11 @@ var backendIdle = 60 * time.Second
 
 // backendStart is what a frontend tells the backend it starts.
 type backendStart struct {
-	Endpoint string                `json:"endpoint"`
-	Database config.ConfigDatabase `json:"database"`
-	Language string                `json:"language"`
-	Log      logSettings           `json:"log"`
+	Endpoint        string                `json:"endpoint"`
+	Database        config.ConfigDatabase `json:"database"`
+	KeepChangesDays int                   `json:"keep_changes_days"`
+	Language        string                `json:"language"`
+	Log             logSettings           `json:"log"`
 }
 
 type logSettings struct {
@@ -69,7 +71,7 @@ func newBackendCmd() *cobra.Command {
 			if err := json.NewDecoder(cmd.InOrStdin()).Decode(&start); err != nil {
 				return fmt.Errorf("the backend is started by the other commands: %w", err)
 			}
-			appConfig = config.Config{Database: start.Database, Language: start.Language}
+			appConfig = config.Config{Database: start.Database, Language: start.Language, Server: config.ConfigServer{KeepChangesDays: start.KeepChangesDays}}
 			i18n.Init(start.Language)
 			// before anything can replace the file
 			build := buildID()
@@ -78,7 +80,7 @@ func newBackendCmd() *cobra.Command {
 					return fmt.Errorf("configure logging: %w", err)
 				}
 			}
-			return runBackend(cmd.Context(), start, build)
+			return runBackend(cmd.Context(), start.Endpoint, build, nil)
 		},
 	}
 }
@@ -98,15 +100,21 @@ type backendServer struct {
 	toldOnce sync.Once
 }
 
-// runBackend serves the database until ctx is done, nobody needs it anymore,
-// it is told to stop, or the database is lost.
-func runBackend(ctx context.Context, start backendStart, build string) error {
+// entrance is a further way in to a backend, for "keymaster serve".
+type entrance interface {
+	open(ctx context.Context, c *core.Core, api *server.Server, failed func()) (stop func(), err error)
+}
+
+// runBackend serves the database of appConfig until ctx is done, it is told
+// to stop, or the database is lost; without a further entrance also until
+// nobody needs it anymore.
+func runBackend(ctx context.Context, at, build string, further entrance) error {
 	// first of all: whoever has the endpoint is the backend
-	listener, err := ipc.Listen(start.Endpoint)
+	listener, err := ipc.Listen(at)
 	if err != nil {
 		return err
 	}
-	b := &backendServer{status: backendStatus{Version: buildvars.Full, Build: build, PID: os.Getpid(), Since: time.Now()},
+	b := &backendServer{status: backendStatus{Version: buildvars.Full, Build: build, PID: os.Getpid(), Since: time.Now(), Serving: further != nil},
 		stop: make(chan struct{}), told: make(chan struct{})}
 	b.api = server.Start(server.Options{Sessions: b.sessions})
 	web := &http.Server{Handler: b.handler(), ReadHeaderTimeout: 10 * time.Second}
@@ -124,9 +132,13 @@ func runBackend(ctx context.Context, start backendStart, build string) error {
 		_ = web.Close()
 	}()
 
-	core, service, err := openCore(appConfig)
+	c, service, err := openCore(appConfig)
 	if err != nil {
 		b.api.Ready(nil, err)
+		if further != nil {
+			b.closing()
+			return err
+		}
 		select {
 		case <-b.told:
 		case <-ctx.Done():
@@ -138,12 +150,21 @@ func runBackend(ctx context.Context, start backendStart, build string) error {
 	b.sessions(0)
 	b.api.Ready(service, nil)
 	slog.Info("backend started", "version", buildvars.Full)
+	if further != nil {
+		stop, err := further.open(ctx, c, b.api, b.end)
+		if err != nil {
+			b.closing()
+			b.api.Close()
+			return errors.Join(err, service.Close(context.WithoutCancel(ctx)))
+		}
+		defer stop()
+	}
 	why := "idle or told to"
 	select {
 	case <-b.stop:
 	case <-ctx.Done():
 		why = "terminated"
-	case <-core.Done():
+	case <-c.Done():
 		// the next backend may get it back
 		why = "database lock lost"
 	}
@@ -151,7 +172,7 @@ func runBackend(ctx context.Context, start backendStart, build string) error {
 	b.api.Close()
 	err = service.Close(context.WithoutCancel(ctx))
 	slog.Info("backend stopped", "reason", why)
-	if errors.Is(err, api.ErrLockLost) {
+	if errors.Is(err, api.ErrLockLost) && further == nil {
 		return nil
 	}
 	return err
@@ -167,7 +188,7 @@ func (b *backendServer) handler() http.Handler {
 		_ = json.NewEncoder(w).Encode(status)
 	})
 	mux.HandleFunc("POST "+stopPath, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("force") == "" && !b.ending() && !b.api.CloseIdle() {
+		if r.URL.Query().Get("force") == "" && !b.ending() && (b.status.Serving || !b.api.CloseIdle()) {
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
@@ -214,7 +235,7 @@ func (b *backendServer) sessions(open int) {
 		b.idle.Stop()
 	}
 	b.status.Sessions = open
-	if open == 0 && !b.status.Closing {
+	if open == 0 && !b.status.Closing && !b.status.Serving {
 		b.idle = time.AfterFunc(backendIdle, func() {
 			if b.api.CloseIdle() {
 				b.end()

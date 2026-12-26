@@ -5,17 +5,26 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/remote"
 	"github.com/toeirei/keymaster/v2/config"
+	"golang.org/x/crypto/ssh"
 )
 
 // annotationNoDatabase marks commands that run without a database, and so
@@ -37,6 +46,7 @@ var profileProblem error
 // Only appConfig changes, never viper: config.Save writes viper's state.
 func selectProfile(cmd *cobra.Command) error {
 	activeProfile, profileAmbiguous = "", false
+	appConfig.Remote = config.ConfigRemote{}
 	if databaseOverridden(cmd) {
 		return nil
 	}
@@ -54,8 +64,41 @@ func selectProfile(cmd *cobra.Command) error {
 
 // profileEntry is a database profile as the frontends manage it.
 type profileEntry struct {
-	Name, Type, DSN  string
-	Default, Running bool
+	// Type is a database type, or serverType with the address as DSN.
+	Name, Type, DSN string
+	// Identity and Fingerprint are of a server.
+	Identity, Fingerprint string
+	Default, Running      bool
+}
+
+// serverType is the type of the profiles that use a server elsewhere.
+const serverType = "server"
+
+// databaseLabel names where the data is: the type of the database, or the
+// host of the server.
+func databaseLabel(db config.ConfigDatabase, r config.ConfigRemote) string {
+	if u, err := url.Parse(r.URL); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return db.Type
+}
+
+func entryOf(name string, p config.ConfigProfile) profileEntry {
+	e := profileEntry{Name: name, Type: p.Database.Type, DSN: p.Database.Dsn}
+	if p.Server != (config.ConfigRemote{}) {
+		e.Type, e.DSN, e.Identity, e.Fingerprint = serverType, p.Server.URL, p.Server.Identity, p.Server.Fingerprint
+	}
+	return e
+}
+
+// profile is the way back of entryOf; it asks a server without fingerprint
+// for it.
+func (e profileEntry) profile(ctx context.Context) (config.ConfigProfile, error) {
+	if e.Type != serverType {
+		return config.ConfigProfile{Database: config.ConfigDatabase{e.Type, e.DSN}}, nil
+	}
+	r, err := checkServer(ctx, config.ConfigRemote{e.DSN, strings.TrimSpace(e.Fingerprint), cmp.Or(strings.TrimSpace(e.Identity), agentIdentity)})
+	return config.ConfigProfile{Server: r}, err
 }
 
 // profileOps reads and saves the profiles for a frontend; each frontend
@@ -79,7 +122,7 @@ type profileChoice struct {
 var pickProfile = func(cmd *cobra.Command) error {
 	choices := make([]profileChoice, 0, len(appConfig.Profiles))
 	for _, name := range appConfig.ProfileNames() {
-		choices = append(choices, profileChoice{name, appConfig.Profiles[name].Database.Type})
+		choices = append(choices, profileChoice{name, databaseLabel(appConfig.Profiles[name].Database, appConfig.Profiles[name].Server)})
 	}
 	fe := rootFrontend(cmd)
 	if fe == nil {
@@ -120,21 +163,28 @@ func profileStore() profileOps {
 		return nil
 	}
 	return profileOps{
-		Types: config.DatabaseTypes,
+		Types: append(slices.Clone(config.DatabaseTypes), serverType),
 		List: func() ([]profileEntry, error) {
 			configMu.Lock()
 			defer configMu.Unlock()
 			var ps []profileEntry
 			for _, name := range appConfig.ProfileNames() {
-				db := appConfig.Profiles[name].Database
-				ps = append(ps, profileEntry{name, db.Type, db.Dsn, name == appConfig.DefaultProfile, name == activeProfile})
+				p := entryOf(name, appConfig.Profiles[name])
+				p.Default, p.Running = name == appConfig.DefaultProfile, name == activeProfile
+				ps = append(ps, p)
 			}
 			return ps, nil
 		},
 		Put: func(old string, p profileEntry) error {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			profile, err := p.profile(ctx)
+			if err != nil {
+				return err
+			}
 			configMu.Lock()
 			defer configMu.Unlock()
-			return save(appConfig.PutProfile(old, p.Name, config.ConfigProfile{config.ConfigDatabase{p.Type, p.DSN}}, activeProfile))
+			return save(appConfig.PutProfile(old, p.Name, profile, activeProfile))
 		},
 		Delete: func(name string) error {
 			configMu.Lock()
@@ -152,7 +202,7 @@ func profileStore() profileOps {
 // useProfile makes name the active profile.
 func useProfile(name string) {
 	activeProfile = name
-	appConfig.Database = appConfig.Profiles[name].Database
+	appConfig.Database, appConfig.Remote = appConfig.Profiles[name].Database, appConfig.Profiles[name].Server
 }
 
 // databaseOverridden reports whether the database flags or environment name
@@ -193,7 +243,8 @@ var noDatabase = map[string]string{annotationNoDatabase: "true"}
 var profileCmd = &cobra.Command{
 	Use:   "profile",
 	Short: "Manage the database profiles of the config (list, add, set, rename, delete, default)",
-	Long: `Each profile in the config names a database. Commands use the one given
+	Long: `Each profile in the config names a database, or a server started with
+'keymaster serve' on another machine. Commands use the one given
 with --profile or KEYMASTER_PROFILE, else default_profile, else the only one;
 the interactive frontend asks when several are left.
 
@@ -214,18 +265,32 @@ var profileListCmd = &cobra.Command{
 }
 
 var profileAddCmd = &cobra.Command{
-	Use:         "add <name> --type <type> --dsn <dsn>",
-	Short:       "Add a profile",
+	Use:   "add <name> (--type <type> --dsn <dsn> | --server <url>)",
+	Short: "Add a profile",
+	Long: `Adds a profile for a database, or for a server on another machine.
+
+For a server, --identity names the SSH key this device logs in with: a key
+file, or 'agent' for the only key of the SSH agent, or agent:SHA256:... for
+one of several. The server has to know its public key ('keymaster device add'
+there). The command shows the server's fingerprint and asks whether it is the
+right one; --fingerprint gives it without asking.`,
+	Example:     `  keymaster profile add home --server https://keys.example.net:8443 --identity ~/.ssh/id_ed25519`,
 	Args:        cobra.ExactArgs(1),
 	Annotations: noDatabase,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("server") {
+			return addServerProfile(cmd, args[0])
+		}
+		if !cmd.Flags().Changed("type") || !cmd.Flags().Changed("dsn") {
+			return errors.New("give --type and --dsn, or --server")
+		}
 		dbType, _ := cmd.Flags().GetString("type")
 		dsn, err := profileDSN(cmd)
 		if err != nil {
 			return err
 		}
 		return editProfiles(cmd, "Profile "+args[0]+" added", func(c config.Config) (config.Config, error) {
-			return c.PutProfile("", args[0], config.ConfigProfile{config.ConfigDatabase{dbType, dsn}}, "")
+			return c.PutProfile("", args[0], config.ConfigProfile{Database: config.ConfigDatabase{dbType, dsn}}, "")
 		})
 	},
 }
@@ -243,6 +308,9 @@ var profileSetCmd = &cobra.Command{
 		p, ok := appConfig.Profiles[args[0]]
 		if !ok {
 			return fmt.Errorf("unknown profile %q", args[0])
+		}
+		if p.Server != (config.ConfigRemote{}) {
+			return errors.New("the profile uses a server; delete it and add it again to change that")
 		}
 		if cmd.Flags().Changed("type") {
 			p.Database.Type, _ = cmd.Flags().GetString("type")
@@ -318,11 +386,64 @@ func registerProfileCommands() {
 			c.Flags().String("dsn", "", "Database connection string; - reads it from standard input")
 		}
 	}
-	_ = profileAddCmd.MarkFlagRequired("type")
-	_ = profileAddCmd.MarkFlagRequired("dsn")
+	if f := profileAddCmd.Flags(); f.Lookup("server") == nil {
+		f.String("server", "", "Address of a server, https://host[:port][/path]")
+		f.String("identity", agentIdentity, "SSH key of this device: a file, agent, or agent:<fingerprint>")
+		f.String("fingerprint", "", "Fingerprint of the server, to skip the question")
+		profileAddCmd.MarkFlagsMutuallyExclusive("server", "type")
+		profileAddCmd.MarkFlagsMutuallyExclusive("server", "dsn")
+	}
 	if profileDefaultCmd.Flags().Lookup("none") == nil {
 		profileDefaultCmd.Flags().Bool("none", false, "Remove the default profile")
 	}
+}
+
+// addServerProfile adds a profile for a server and tells whether it knows
+// this device.
+func addServerProfile(cmd *cobra.Command, name string) error {
+	out, ctx := cmd.OutOrStdout(), cmd.Context()
+	var r config.ConfigRemote
+	r.URL, _ = cmd.Flags().GetString("server")
+	r.Fingerprint, _ = cmd.Flags().GetString("fingerprint")
+	r.Identity, _ = cmd.Flags().GetString("identity")
+	device, err := deviceKey(r.Identity)
+	if err != nil {
+		return fmt.Errorf("the key of this device: %w", err)
+	}
+	if signer, ok := device.(agentSigner); ok && r.Identity == agentIdentity {
+		// another key in the agent must not change who this is
+		r.Identity += ":" + ssh.FingerprintSHA256(signer.public)
+	} else if !strings.HasPrefix(r.Identity, agentIdentity+":") && !strings.HasPrefix(r.Identity, "~/") {
+		if r.Identity, err = filepath.Abs(r.Identity); err != nil {
+			return err
+		}
+	}
+	r, err = checkServer(ctx, r)
+	if found, ok := errors.AsType[unconfirmed](err); ok {
+		_, _ = fmt.Fprintf(out, "The server's fingerprint is %s\nIs that what 'keymaster device add' or 'keymaster serve' shows on the server? Type yes: ", found.fingerprint)
+		if !strings.EqualFold(newTerminalRequester(ctx, cmd.InOrStdin(), out).readLine(), "yes") {
+			return errors.New("not confirmed; no profile was added")
+		}
+		r.Fingerprint, err = found.fingerprint, nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := editProfiles(cmd, "Profile "+name+" added", func(c config.Config) (config.Config, error) {
+		return c.PutProfile("", name, config.ConfigProfile{Server: r}, "")
+	}); err != nil {
+		return err
+	}
+	c, err := remote.Dial(ctx, r.URL, remote.Options{Referer: cliAuditReferrer(), Login: &remote.Login{Device: device, Server: r.Fingerprint}})
+	if errors.Is(err, client.ErrDeviceUnknown) {
+		_, err = fmt.Fprintf(out, "The server does not know this device yet. Run there:\n  keymaster device add <name> \"%s\"\n", strings.TrimSpace(string(ssh.MarshalAuthorizedKey(device.PublicKey()))))
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("the profile is saved, but logging in failed: %w", err)
+	}
+	_, _ = fmt.Fprintln(out, "The server knows this device")
+	return c.Close(ctx)
 }
 
 // profileDSN is the --dsn flag, read from standard input for "-".
@@ -370,7 +491,7 @@ func listProfiles(out io.Writer) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "NAME\tTYPE\tDEFAULT\tSELECTED")
 	for _, name := range names {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", name, appConfig.Profiles[name].Database.Type,
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", name, entryOf(name, appConfig.Profiles[name]).Type,
 			mark(name == appConfig.DefaultProfile), mark(name == activeProfile))
 	}
 	return w.Flush()

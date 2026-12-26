@@ -12,15 +12,17 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/toeirei/keymaster/v2/config"
 	"github.com/toeirei/keymaster/v2/util/ipc"
 )
 
 var serverCmd = &cobra.Command{
 	Use:   "server",
-	Short: "Show or stop the background process that works on the database",
+	Short: "Show or stop the process that works on the database, set its password",
 	Long: `Keymaster starts a background process for the database it works on, so that
 several windows and commands can use it at once. It ends by itself a minute
-after the last one closed.`,
+after the last one closed. 'keymaster serve' takes its place and stays, for
+devices elsewhere, too.`,
 }
 
 var serverStatusCmd = &cobra.Command{
@@ -41,6 +43,9 @@ var serverStatusCmd = &cobra.Command{
 			return err
 		}
 		state := "running"
+		if s.Serving {
+			state = "serving"
+		}
 		if s.Closing {
 			state = "closing"
 		}
@@ -70,6 +75,9 @@ case: what still runs, such as a deployment, is cancelled first.`,
 			return err
 		}
 		if !stopped {
+			if s, err := b.status(noStart(cmd.Context())); err == nil && s.Serving {
+				return errors.New("it was started with 'keymaster serve'; end it there, or use --force")
+			}
 			return errors.New("still in use; close the other windows and commands, or use --force")
 		}
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "stopped")
@@ -77,14 +85,23 @@ case: what still runs, such as a deployment, is cancelled first.`,
 	},
 }
 
+// configuredEndpoint is where the backend of the configured database listens.
+func configuredEndpoint() (endpoint, error) {
+	if appConfig.Remote != (config.ConfigRemote{}) {
+		return endpoint{}, errors.New("this profile uses a server elsewhere; run this there, or choose another --profile")
+	}
+	at, err := endpointOf(appConfig.Database)
+	if err == nil && at.name == "" {
+		err = errors.New("this database has no background process")
+	}
+	return at, err
+}
+
 // configuredBackend is the way to the backend of the configured database.
 func configuredBackend() (*backend, error) {
-	at, err := endpointOf(appConfig.Database)
+	at, err := configuredEndpoint()
 	if err != nil {
 		return nil, err
-	}
-	if at.name == "" {
-		return nil, errors.New("this database has no background process")
 	}
 	return newBackend(appConfig, at), nil
 }
@@ -93,7 +110,7 @@ func registerServerCommands() {
 	if serverStopCmd.Flags().Lookup("force") == nil {
 		serverStopCmd.Flags().Bool("force", false, "Stop even if it is in use")
 	}
-	serverCmd.AddCommand(serverStatusCmd, serverStopCmd)
+	serverCmd.AddCommand(serverStatusCmd, serverStopCmd, serverPasswordCmd)
 	for _, c := range serverCmd.Commands() {
 		applyDefaultFlags(c)
 	}

@@ -106,6 +106,7 @@ is included in `third_party_licenses/` of every release archive.
 | [`golang.org/x/mod`](https://cs.opensource.google/go/x/mod/+/v0.44.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sync`](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sys`](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE) | BSD-3-Clause |
+| [`golang.org/x/term`](https://cs.opensource.google/go/x/term/+/v0.49.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/text`](https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE) | BSD-3-Clause |
 | [`google.golang.org/protobuf`](https://github.com/protocolbuffers/protobuf-go/blob/v1.36.12/LICENSE) | BSD-3-Clause |
 | [`gopkg.in/yaml.v3`](https://github.com/go-yaml/yaml/blob/v3.0.1/LICENSE) | MIT |

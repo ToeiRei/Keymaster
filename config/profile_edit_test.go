@@ -12,7 +12,9 @@ import (
 	cfg "github.com/toeirei/keymaster/v2/config"
 )
 
-func db(t, dsn string) cfg.ConfigProfile { return cfg.ConfigProfile{cfg.ConfigDatabase{t, dsn}} }
+func db(t, dsn string) cfg.ConfigProfile {
+	return cfg.ConfigProfile{Database: cfg.ConfigDatabase{t, dsn}}
+}
 
 func TestValidateProfile(t *testing.T) {
 	for _, tt := range []struct {

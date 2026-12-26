@@ -23,8 +23,10 @@ func registerCLICommands(root *cobra.Command) {
 	registerProfileCommands()
 	root.AddCommand(profileCmd)
 
+	registerDeviceCommands()
 	registerServerCommands()
-	root.AddCommand(serverCmd)
+	registerServeCommand()
+	root.AddCommand(serverCmd, serveCmd, deviceCmd)
 
 	root.AddCommand(showKeysCmd, importCmd, exportSSHConfigCmd)
 

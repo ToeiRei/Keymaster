@@ -138,6 +138,8 @@ type backendStatus struct {
 	Since   time.Time `json:"since"`
 	// Sessions are the open frontends.
 	Sessions int `json:"sessions"`
+	// Serving backends are run by "keymaster serve", which does not end them.
+	Serving bool `json:"serving"`
 	// Closing backends take no more sessions.
 	Closing bool `json:"closing"`
 }
@@ -158,7 +160,7 @@ func newBackend(cfg config.Config, at endpoint) *backend {
 	if abs, err := filepath.Abs(log); err == nil && log != "" {
 		log = abs
 	}
-	b := &backend{at: at, start: backendStart{at.name, at.database, cfg.Language, logSettings{log, cfg.Logging.Level, cfg.Logging.RetentionDays}}}
+	b := &backend{at: at, start: backendStart{at.name, at.database, cfg.Server.KeepChangesDays, cfg.Language, logSettings{log, cfg.Logging.Level, cfg.Logging.RetentionDays}}}
 	b.http = &http.Client{Transport: &http.Transport{DialContext: b.dial, MaxIdleConnsPerHost: 8, IdleConnTimeout: 30 * time.Second}}
 	return b
 }
