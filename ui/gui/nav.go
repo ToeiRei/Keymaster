@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/buildvars"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
@@ -42,11 +43,11 @@ func navView(w *gg.Window) gg.View {
 		}
 		logo := []gg.View{stage.Cell(20, s.Icon(stage.IconKey, 18, s.Accent))}
 		if !full {
-			logo[0] = stage.Cell(28, s.Icon(stage.IconKey, 18, s.Accent))
+			logo[0] = s.Hint("nav_version", "Keymaster "+buildvars.Version, stage.Cell(28, s.Icon(stage.IconKey, 18, s.Accent)))
 		} else {
-			logo = append(logo, s.Text("Keymaster", s.Colors.Text, 16, true))
+			logo = append(logo, stage.Column(0, 0, s.Text("Keymaster", s.Colors.Text, 16, true), s.Text(buildvars.Version, s.Muted, stage.SizeSmall, false)))
 		}
-		views := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Height: 32, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: logo}))}
+		views := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Height: 36, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: logo}))}
 		// beside the entries; the lines between the groups go from edge to edge
 		pad := float32(10)
 		if !full {
