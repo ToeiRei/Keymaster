@@ -625,10 +625,7 @@ func (l *List[R]) toolbar(s *stage.Stage, room float32) gg.View {
 		// the button is with the notice that nothing matches
 		clear = stage.Row(0, 0)
 	}
-	if chips := s.FilterChips(room, l.pickers, clear); chips != nil {
-		return stage.Column(room, 10, bar, chips)
-	}
-	return bar
+	return s.WithChips(l.id, room, bar, l.pickers, clear)
 }
 
 func (l *List[R]) reloadButton() gg.View {

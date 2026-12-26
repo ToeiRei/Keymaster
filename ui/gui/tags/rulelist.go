@@ -152,10 +152,7 @@ func (p *Rules) toolbar(s *stage.Stage, room float32, shown int) gg.View {
 	if narrow {
 		bar = stage.Column(room, 10, bar, segment)
 	}
-	if chips := s.FilterChips(room, p.pickers); chips != nil {
-		return stage.Column(room, 10, bar, chips)
-	}
-	return bar
+	return s.WithChips(RulesID, room, bar, p.pickers)
 }
 
 // cellOf is a part of a line width wide, as high as v.

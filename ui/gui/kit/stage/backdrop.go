@@ -39,14 +39,25 @@ func BackdropOf(w *gg.Window) string {
 	return ""
 }
 
-// Backdrop is v, width by height, in front of the pattern name.
-func (s *Stage) Backdrop(name string, width, height float32, v gg.View) gg.View {
+// How much of the pattern is covered, of 255, so that it stays behind: less on
+// a page, whose content is on cards, than in a [Frame], where much of it is on
+// the ground itself.
+const (
+	PageVeil  = 84
+	frameVeil = 212
+)
+
+// Backdrop is v, width by height, in front of the pattern name, of which veil
+// says how much is covered.
+func (s *Stage) Backdrop(name string, veil uint8, width, height float32, v gg.View) gg.View {
 	c := Bare(gg.ContainerCfg{Width: width, Height: height, Sizing: gg.FixedFixed, Spacing: gg.NoSpacing, Content: []gg.View{v}})
-	over := gg.Column(c)
 	under := s.pattern(name, width, height, false)
 	if under == nil {
-		return over
+		return gg.Column(c)
 	}
+	c.Color, c.Radius = s.Back, gg.NoRadius
+	c.Color.A = veil
+	over := gg.Column(c)
 	return gg.Canvas(Bare(gg.ContainerCfg{Width: width, Height: height, Sizing: gg.FixedFixed, Clip: true, Radius: gg.NoRadius, Content: []gg.View{under, At(0, 0, over)}}))
 }
 

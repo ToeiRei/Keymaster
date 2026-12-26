@@ -258,7 +258,7 @@ func (s *Stage) Frame(f Frame) gg.View {
 	}
 	if name := BackdropOf(s.W); name != "" {
 		ww, wh := s.W.WindowSize()
-		views = []gg.View{s.Backdrop(name, float32(ww), float32(wh), gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Content: views})))}
+		views = []gg.View{s.Backdrop(name, frameVeil, float32(ww), float32(wh), gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Content: views})))}
 	}
 	return gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Color: s.Back, Radius: gg.NoRadius, Spacing: gg.NoSpacing, Content: views,
 		OnClick: func(ctx gg.EventCtx) {

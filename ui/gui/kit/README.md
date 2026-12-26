@@ -94,7 +94,7 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
 - **Fingerprints are drawn with `Stage.Fingerprint`**, in groups one can
   compare.
 - **Patterns stay behind.** `Stage.Backdrop` is only for the ground of a page,
-  never for a card or a control.
+  never for a card or a control. On a page that covers the window it is weaker.
 - **A page that scrolls reaches the bottom of the window.** `kit.PageScroll`
   fades out there, from edge to edge and as high as the end of the navigation
   beside it (`Stage.FadeBelow`).

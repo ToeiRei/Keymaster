@@ -121,26 +121,107 @@ func escape(path string, ctx gg.EventCtx) bool {
 	return true
 }
 
-// FilterChips are the filters that are set, each to change and to end, with
-// more behind them, or nil if none is set.
-func (s *Stage) FilterChips(width float32, filters func() []Picker, more ...gg.View) gg.View {
-	var chips []gg.View
-	for _, p := range filters() {
+// chipLine is what [Stage.WithChips] remembers of its second line, to move it.
+type chipLine struct {
+	// set are the filters that were set last, and of each filter how it was
+	// then, to be drawn while it leaves
+	set  []Picker
+	last map[string]Picker
+	// widths are those of the chips, height is that of all
+	widths map[string]float32
+	height float32
+}
+
+const chipLines = "stage.chips"
+
+// WithChips is bar and below it a line with the filters that are set, each to
+// change and to end, and more behind them. The line makes room for itself when
+// the first one is set and closes after the last one, and a chip does so
+// between the others.
+func (s *Stage) WithChips(id string, width float32, bar gg.View, filters func() []Picker, more ...gg.View) gg.View {
+	all := gg.StateMap[string, *chipLine](s.W, chipLines, 0)
+	line, ok := all.Get(id)
+	if !ok {
+		line = &chipLine{last: map[string]Picker{}, widths: map[string]float32{}, height: chipHeight}
+		all.Set(id, line)
+	}
+	now := filters()
+	var set []Picker
+	for _, p := range now {
 		if p.set() {
-			chips = append(chips, s.filterChip(p, min(width, mostFitting), func() []Picker {
-				for _, now := range filters() {
-					if now.ID == p.ID {
-						return []Picker{now}
-					}
-				}
-				return nil
-			}))
+			set, line.last[p.ID] = append(set, p), p
 		}
 	}
-	if len(chips) == 0 {
+	if len(set) > 0 {
+		line.set = set
+	}
+	to := func(on bool) float32 {
+		if on {
+			return 1
+		}
+		return 0
+	}
+	open := Move(s.W, id+":chips", to(len(set) > 0), Swift)
+	chip := func(p Picker) gg.View {
+		return s.filterChip(p, min(width, mostFitting), func() []Picker {
+			for _, now := range filters() {
+				if now.ID == p.ID {
+					return []Picker{now}
+				}
+			}
+			return nil
+		})
+	}
+	var chips []gg.View
+	for _, p := range now {
+		share := Move(s.W, id+":chip:"+p.ID, to(p.set()), Swift)
+		if last, known := line.last[p.ID]; open == 1 && known {
+			if v := line.moving(last, chip(last), share); v != nil {
+				chips = append(chips, v)
+			}
+		}
+	}
+	if open == 0 {
+		return bar
+	}
+	if open < 1 {
+		// all come and go with the line
+		for _, p := range line.set {
+			chips = append(chips, chip(p))
+		}
+	}
+	const above = 10
+	c := Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(above, 0, 0, 0), Radius: gg.NoRadius, Content: []gg.View{Flow(width, 8, append(chips, more...)...)}})
+	c.AmendLayout = func(ctx gg.EventCtx) {
+		if len(ctx.Layout.Children) > 0 {
+			line.height = ctx.Layout.Children[0].Shape.Height
+		}
+	}
+	if open < 1 {
+		c.Height, c.Sizing, c.Clip = (above+line.height)*open, gg.FixedFixed, true
+		Fade(&c, open)
+	}
+	return Column(width, 0, bar, gg.Column(c))
+}
+
+// moving is the chip v of p as far as share says it is there, nil while there
+// is nothing to see of it. The gap beside it opens and closes with it.
+func (l *chipLine) moving(p Picker, v gg.View, share float32) gg.View {
+	wide := (l.widths[p.ID]+8)*share - 8
+	if share <= 0 || share < 1 && l.widths[p.ID] > 0 && wide <= 0 {
 		return nil
 	}
-	return Flow(width, 8, append(chips, more...)...)
+	c := Bare(gg.ContainerCfg{Sizing: gg.FitFit, Content: []gg.View{v}})
+	c.AmendLayout = func(ctx gg.EventCtx) {
+		if len(ctx.Layout.Children) > 0 {
+			l.widths[p.ID] = ctx.Layout.Children[0].Shape.Width
+		}
+	}
+	if share < 1 {
+		c.Width, c.Height, c.Sizing, c.Clip, c.Radius = max(1, wide), chipHeight, gg.FixedFixed, true, gg.NoRadius
+		Fade(&c, share)
+	}
+	return gg.Row(c)
 }
 
 func (s *Stage) filterChip(p Picker, most float32, now func() []Picker) gg.View {
