@@ -75,6 +75,28 @@ func (s *secret) KeyType() string {
 	return cleanKeyType(algorithm)
 }
 
+// *[secret] implements [connector.KeyCompared]
+var _ connector.KeyCompared = (*secret)(nil)
+
+// SameKey implements [connector.KeyCompared]. The private key itself decides
+// only if a public one is missing: it can be written in several ways.
+func (s *secret) SameKey(other connector.Secret) bool {
+	o, ok := other.(*secret)
+	if !ok {
+		return false
+	}
+	if s.PublicKey == "" || o.PublicKey == "" {
+		return strings.TrimSpace(s.PrivateKey) == strings.TrimSpace(o.PrivateKey)
+	}
+	return keyOf(s.PublicKey) == keyOf(o.PublicKey)
+}
+
+// keyOf is publicKey without its comment.
+func keyOf(publicKey string) string {
+	fields := strings.Fields(publicKey)
+	return strings.Join(fields[:min(2, len(fields))], " ")
+}
+
 func (s *secret) String() string { return "[SECRET]" }
 
 func (s *secret) Format(f fmt.State, c rune) {

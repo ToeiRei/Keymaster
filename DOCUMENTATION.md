@@ -562,7 +562,8 @@ sandbox:** SFTP can access files allowed by the remote account's permissions,
 including potentially `authorized_keys`. A compromised system key is still
 dangerous.
 
-The managed file contains a header with the serial, key fingerprint, payload
+The managed file contains a header with the serial (the
+[version of the system key](#rotating-the-system-key)), key fingerprint, payload
 hash, and a one-line shell command to check the hash. This example is schematic;
 the actual header contains the full command and key:
 
@@ -700,6 +701,14 @@ With every deploy, audit, rotation and onboarding Keymaster records with the
 account what the host said about itself: the server's identification string
 (for example `SSH-2.0-OpenSSH_9.6`), when it was seen and the type of the
 system key that logged in.
+
+Each account counts the versions of its system key: the first is 1, and every
+rotation, or a key you replace by hand, adds one. So after replacing a
+compromised version 3, the account is at version 4. You find it as `Serial` in
+`keymaster account show`, on the edit page in the TUI, in the header of
+`authorized_keys` on the host, and in the audit log of the rotation. Accounts
+from releases that did not count yet show the old number, usually 0, until their
+next rotation.
 
 Rotation installs and tests a new key before removing the old one. If final
 cleanup fails, both keys may remain authorized; investigate and retry

@@ -27,8 +27,35 @@ func TestRotationReplacesTheSystemKey(t *testing.T) {
 		km.ShouldBeClean(web)
 		km.Audit().ShouldBe(
 			Entry("account.rotate_key.requested").Exactly("accountId", web),
-			Entry("account.rotate_key").Exactly("accountId", web, "connection", "root@web.example:22", "connector", stub.Key, "result", "success"),
+			Entry("account.rotate_key").Exactly("accountId", web, "connection", "root@web.example:22", "connector", stub.Key, "serial", 2, "result", "success"),
 		)
+	})
+}
+
+func TestEveryNewSystemKeyIsANewVersion(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		alice, web := Key("alice"), Account("web")
+		km.Given(alice, web, Deployed(web))
+		km.ShouldHaveKeyVersion(web, 1)
+		km.Target(web).ShouldHaveSerial(1)
+
+		km.Rotate(web, "")
+		km.Rotate(web, "")
+		km.ShouldHaveKeyVersion(web, 3)
+		km.Target(web).ShouldHaveSerial(3)
+		km.ShouldBeClean(web)
+
+		// other changes keep the key, and so its version
+		km.Create(Rule(alice, web))
+		km.Update(web.Described("edited"))
+		km.Deploy(web)
+		km.ShouldHaveKeyVersion(web, 3)
+		km.Target(web).ShouldHaveSerial(3)
+
+		km.ReplaceSecret(web, 7)
+		km.ShouldHaveKeyVersion(web, 4)
+		km.ShouldBeDirty(web)
+		km.Audit().ShouldContain(Entry("account.update").With("id", web, "serial", 4))
 	})
 }
 
@@ -41,6 +68,7 @@ func TestAFailedRotationKeepsTheSecret(t *testing.T) {
 		km.Try().Rotate(web, "").ShouldFailWith(stub.ErrScripted)
 
 		km.ShouldUseSecretGeneration(web, 0)
+		km.ShouldHaveKeyVersion(web, 1)
 		km.Target(web).ShouldHaveSeen(stub.OpRotate)
 		km.Target(web).ShouldAcceptSystemKeys(0)
 		km.ShouldBeClean(web)
@@ -63,10 +91,12 @@ func TestRotationKeepsBothKeysWhenTheFinalDeployFails(t *testing.T) {
 		km.Target(web).ShouldHaveSeen(stub.OpRotate, stub.OpDeploy)
 		km.Target(web).LastCall(stub.OpDeploy).ShouldUseGeneration(1)
 		km.Target(web).ShouldAcceptSystemKeys(0, 1)
+		km.ShouldHaveKeyVersion(web, 2)
+		km.Target(web).ShouldHaveSerial(2)
 		km.ShouldBeDirty(web)
 		km.Audit().ShouldBe(
 			Entry("account.rotate_key.requested").Exactly("accountId", web),
-			Entry("account.rotate_key").With("accountId", web, "result", "partial"),
+			Entry("account.rotate_key").With("accountId", web, "serial", 2, "result", "partial"),
 		)
 
 		km.Deploy(web)
@@ -88,6 +118,7 @@ func TestRotationRemovesTheNewKeyWhenItCannotBeStored(t *testing.T) {
 		km.Target(web).ShouldHaveSeen(stub.OpRotate, stub.OpDeploy)
 		km.Target(web).LastCall(stub.OpDeploy).ShouldUseGeneration(0)
 		km.Target(web).ShouldAcceptSystemKeys(0)
+		km.Target(web).ShouldHaveSerial(1)
 		km.ShouldNotHave(web)
 		km.Audit().ShouldContain(
 			Entry("account.rotate_key.requested").Exactly("accountId", web),

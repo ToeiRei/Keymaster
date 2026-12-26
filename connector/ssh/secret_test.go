@@ -323,3 +323,22 @@ type foreignSecret struct{}
 func (foreignSecret) Serialize() (string, error)      { return "", nil }
 func (foreignSecret) Fields() []connector.SecretField { return nil }
 func (foreignSecret) String() string                  { return "[SECRET]" }
+
+func TestSameKeyIgnoresHowTheKeyIsStored(t *testing.T) {
+	stored := &secret{"PEM", "", false, "ssh-ed25519 AAAAone", hardening{}}
+	for _, test := range []struct {
+		name  string
+		other connector.Secret
+		want  bool
+	}{
+		{"encrypted and restricted otherwise", &secret{"OTHER PEM", "hunter2", false, "ssh-ed25519 AAAAone comment", hardening{Profile: "plain"}}, true},
+		{"another key", &secret{"PEM", "", false, "ssh-ed25519 AAAAtwo", hardening{}}, false},
+		{"no public key, same private one", &secret{"PEM\n", "", false, "", hardening{}}, true},
+		{"no public key, another private one", &secret{"OTHER PEM", "", false, "", hardening{}}, false},
+		{"another connector", foreignSecret{}, false},
+	} {
+		if got := stored.SameKey(test.other); got != test.want {
+			t.Errorf("%s: %v, want %v", test.name, got, test.want)
+		}
+	}
+}
