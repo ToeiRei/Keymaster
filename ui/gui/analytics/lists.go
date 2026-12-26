@@ -30,7 +30,7 @@ const (
 	InfoID     = "analytics_info"
 )
 
-// sublist is a list under a title with a way back to the cards.
+// sublist is a list with a title and a way back to the analysis.
 type sublist[R any] struct {
 	title string
 	list  *crud.List[R]
@@ -40,13 +40,10 @@ type sublist[R any] struct {
 // *[sublist] implements [kit.Refresher]
 var _ kit.Refresher = (*sublist[client.PublicKey])(nil)
 
-func (s *sublist[R]) View(w *gg.Window) gg.View {
-	head := gg.Row(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, VAlign: gg.VAlignMiddle, Content: []gg.View{
-		kit.Button(BackID, i18n.T("gui.back"), s.back),
-		kit.Title(s.title),
-	}})
-	return gg.Column(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: []gg.View{head, s.list.View(w)}})
-}
+// View is the list; its title and way back are the page's header.
+func (s *sublist[R]) View(w *gg.Window) gg.View { return s.list.View(w) }
+
+func (s *sublist[R]) head() (string, func(*gg.Window)) { return s.title, s.back }
 
 func (s *sublist[R]) Refresh(w *gg.Window) { s.list.Reload(w) }
 
@@ -59,11 +56,7 @@ func newAccounts(cl client.Client, e stats.Entry, back, changed func(*gg.Window)
 	done := func(w *gg.Window) { s.list.Reload(w); changed(w) }
 	s.list = crud.New(AccountsID, i18n.T("account.entity_singular"), i18n.T("account.entity_plural"), accountKey, load, accountColumns(e.Detail)...).
 		Action(crud.Action[stats.AccountRow]{ID: DeployID, Label: i18n.T("analytics.btn_deploy"), Many: true, Do: func(w *gg.Window, rs []stats.AccountRow) {
-			dirty := map[client.AccountId]bool{}
-			for _, r := range rs {
-				dirty[r.Account.Id] = r.Dirty
-			}
-			deploy.Run(w, deploy.Deploy, cl, accounts(rs), func(id client.AccountId) bool { return dirty[id] }, done)
+			deploy.Run(w, deploy.Deploy, cl, accounts(rs), done)
 		}}).
 		Action(crud.Action[stats.AccountRow]{ID: RotateID, Label: i18n.T("analytics.btn_rotate"), Many: true, Do: func(w *gg.Window, rs []stats.AccountRow) {
 			deploy.Rotate(w, cl, accounts(rs), done)
@@ -85,21 +78,21 @@ func accounts(rs []stats.AccountRow) []client.Account {
 
 func accountColumns(withDetail bool) []table.Column[stats.AccountRow] {
 	cols := []table.Column[stats.AccountRow]{
-		{ID: "account", Title: i18n.T("analytics.col_account"), Width: 220, Text: func(r stats.AccountRow) string { return r.Account.Address() }},
+		{ID: "account", Title: i18n.T("analytics.col_account"), Width: 260, Fill: true, Text: func(r stats.AccountRow) string { return r.Account.Address() }},
 	}
 	if withDetail {
-		cols = append(cols, table.Column[stats.AccountRow]{ID: "detail", Title: i18n.T("analytics.col_detail"), Width: 180,
+		cols = append(cols, table.Column[stats.AccountRow]{ID: "detail", Title: i18n.T("analytics.col_detail"), Width: 120,
 			Text: func(r stats.AccountRow) string { return r.Detail }})
 	}
 	return append(cols,
-		table.Column[stats.AccountRow]{ID: "server", Title: i18n.T("analytics.col_server"), Width: 160,
+		table.Column[stats.AccountRow]{ID: "server", Title: i18n.T("analytics.col_server"), Width: 160, Rank: 2,
 			Text: func(r stats.AccountRow) string { return stats.ServerName(r.Health.Server, r.Health.Version) }},
-		table.Column[stats.AccountRow]{ID: "key_type", Title: i18n.T("analytics.col_key_type"),
+		table.Column[stats.AccountRow]{ID: "key_type", Title: i18n.T("analytics.col_key_type"), Width: 120, Rank: 4,
 			Text: func(r stats.AccountRow) string { return stats.OrUnknown(r.Health.SystemKeyType) }},
-		table.Column[stats.AccountRow]{ID: "contact", Title: i18n.T("analytics.col_last_contact"), Width: 150,
+		table.Column[stats.AccountRow]{ID: "contact", Title: i18n.T("analytics.col_last_contact"), Width: 170, Rank: 1,
 			Text:    func(r stats.AccountRow) string { return when(r.Health.LastContact) },
 			Compare: func(a, b stats.AccountRow) int { return a.Health.LastContact.Compare(b.Health.LastContact) }},
-		table.Column[stats.AccountRow]{ID: "failures", Title: i18n.T("analytics.col_failures"),
+		table.Column[stats.AccountRow]{ID: "failures", Title: i18n.T("analytics.col_failures"), Width: 120, Rank: 3,
 			Text:    func(r stats.AccountRow) string { return strconv.Itoa(r.Health.Failures) },
 			Compare: func(a, b stats.AccountRow) int { return cmp.Compare(a.Health.Failures, b.Health.Failures) }},
 	)

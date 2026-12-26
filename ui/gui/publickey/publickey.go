@@ -2,16 +2,17 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// Package publickey is the public key page: create from an authorized_keys
-// line, edit with its tags, duplicate and delete, deploy to or verify the
-// accounts the keys reach, and show the keys to copy them.
+// Package publickey is the public key page: the keys with their tags, expiry
+// and reach, filtered by expiry and tag, the details of one beside them;
+// create from an authorized_keys line, edit, duplicate and delete, deploy to
+// or verify the accounts the keys reach, and show the keys to copy them.
 package publickey
 
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,27 +25,45 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
-	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
-	"github.com/toeirei/keymaster/v2/util/sshkey"
 )
 
 // IDs of the page's own controls.
 const (
-	ID       = "publickeys"
-	DeployID = "publickeys_deploy"
-	VerifyID = "publickeys_verify"
-	ShowID   = "publickeys_show"
-	TagsID   = "publickeys_tags"
-	KeyID    = "publickey_key"
-	CopyID   = "publickey_copy"
-	CloseID  = "publickey_close"
+	ID         = "publickeys"
+	DeployID   = "publickeys_deploy"
+	VerifyID   = "publickeys_verify"
+	ShowID     = "publickeys_show"
+	TagsID     = "publickeys_tags"
+	AccountsID = "publickeys_accounts"
+	KeyID      = "publickey_key"
+	CopyID     = "publickey_copy"
+	CloseID    = "publickey_close"
+)
+
+// values of the expiry filter, as [kit.Place] names them
+const (
+	expired = "expired"
+	soon    = "soon"
+	later   = "later"
+	never   = "never"
 )
 
 type record struct {
 	key client.PublicKey
 	ruleset.Reach
+	// reached are the accounts the key reaches now, rules naming those that
+	// name the key
+	reached []client.Account
+	rules   []ruleLine
+}
+
+// ruleLine is a rule as the details of a key show it.
+type ruleLine struct {
+	rule           client.Rule
+	keys, accounts string
 }
 
 // Page is the public key list.
@@ -62,16 +81,26 @@ type Page struct {
 func New(cl client.Client) *Page {
 	p := &Page{cl: cl}
 	p.list = crud.New(ID, i18n.T("public_key.entity_singular"), i18n.T("public_key.entity_plural"),
-		func(r record) string { return strconv.FormatInt(int64(r.key.Id), 10) }, p.load, columns()...).
+		func(r record) string { return strconv.FormatInt(int64(r.key.Id), 10) }, p.load, p.columns()...).
+		Headed().
+		FilterBy("expiry", stage.IconDate, i18n.T("public_key.col_expires_at"), expiryOptions, func(r record, vs []string) bool {
+			return slices.Contains(vs, expiryValue(r.key))
+		}).
+		FilterBy("tag", stage.IconTag, i18n.T("tags.entity_singular"), p.tagOptions, func(r record, vs []string) bool {
+			return slices.ContainsFunc(r.key.Tags, func(t string) bool { return slices.Contains(vs, t) })
+		}).
 		Groupings(tags.Groupings(&p.tags, func(r record) []string { return r.key.Tags })...).
 		Create(p.createEditor).
 		Edit(p.editEditor).Hold(p.hold).
 		Duplicate(p.duplicateEditor).
 		Delete(p.delete).
 		Filter(i18n.T("public_key.col_global"), func(r record) bool { return r.AllAccounts }).
-		Action(crud.Action[record]{ID: DeployID, Label: i18n.T("public_key.btn_deploy"), Many: true, Do: p.runOn(deploy.Deploy)}).
-		Action(crud.Action[record]{ID: VerifyID, Label: i18n.T("public_key.btn_verify"), Many: true, Do: p.runOn(deploy.Verify)}).
-		Action(crud.Action[record]{ID: ShowID, Label: i18n.T("public_key.btn_show"), Many: true, Do: p.show}).
+		Detail(p.detail).
+		Blank(crud.Blank{Picture: blankPicture, Title: i18n.T("public_key.blank_title"), Text: i18n.T("public_key.blank_text")}).
+		Action(crud.Action[record]{ID: DeployID, Label: i18n.T("menu.deploy"), Icon: stage.IconUpload, Main: true, Many: true, Do: p.runOn(deploy.Deploy)}).
+		Action(crud.Action[record]{ID: VerifyID, Label: i18n.T("menu.verify"), Icon: stage.IconVerify, Main: true, Many: true, Do: p.runOn(deploy.Verify)}).
+		Action(crud.Action[record]{ID: AccountsID, Label: i18n.T("public_key.btn_accounts"), Icon: stage.IconAccount, Do: p.showAccounts}).
+		Action(crud.Action[record]{ID: ShowID, Label: i18n.T("public_key.btn_show"), Icon: stage.IconEye, Many: true, Do: p.show}).
 		Action(tags.Change(TagsID, &p.tags, func(r record) []string { return r.key.Tags },
 			func(ctx context.Context, rs []record, add, remove []string) error {
 				ids := make([]client.PublicKeyId, len(rs))
@@ -80,18 +109,41 @@ func New(cl client.Client) *Page {
 				}
 				return p.cl.ChangeKeyTags(ctx, ids, add, remove)
 			}))
-	p.list.Chips(i18n.T("gui.tag_chips"), func(r record) []table.Chip { return p.tags.Chips(r.key.Tags) })
 	return p
 }
 
 // View is the page.
-func (p *Page) View(w *gg.Window) gg.View { return p.list.View(w) }
+func (p *Page) View(w *gg.Window) gg.View {
+	// the one button of an empty page says what it adds
+	label := i18n.T("public_key.add")
+	if p.blank() {
+		label = i18n.T("public_key.add_key")
+	}
+	p.list.CreateLabel(label)
+	return p.list.View(w)
+}
+
+func (p *Page) blank() bool { return p.list.Loaded() && len(p.list.All()) == 0 }
+
+// Actions are the buttons beside the title; an empty page has its own.
+func (p *Page) Actions(w *gg.Window) []gg.View {
+	if p.blank() {
+		return nil
+	}
+	return p.list.Actions(w)
+}
+
+// Place shows the keys pl asks for.
+func (p *Page) Place(w *gg.Window, pl kit.Place) { p.list.Place(w, pl) }
 
 // Refresh loads the list again.
 func (p *Page) Refresh(w *gg.Window) { p.list.Reload(w) }
 
-// *[Page] implements [kit.Refresher]
-var _ kit.Refresher = (*Page)(nil)
+var (
+	_ kit.Refresher = (*Page)(nil)
+	_ kit.Headed    = (*Page)(nil)
+	_ kit.Placed    = (*Page)(nil)
+)
 
 func (p *Page) load(ctx context.Context) ([]record, error) {
 	accounts, err := p.cl.ListAccounts(ctx)
@@ -106,18 +158,31 @@ func (p *Page) load(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
-	tags, err := p.cl.ListTags(ctx)
+	ts, err := p.cl.ListTags(ctx)
 	if err != nil {
 		return nil, err
 	}
-	p.tags.Set(tags)
+	p.tags.Set(ts)
 	p.mu.Lock()
 	p.accounts = accounts
 	p.mu.Unlock()
-	reaches := ruleset.Reaches(client.AccessData{pks, rules}, accounts, time.Now())
+	now, data := time.Now(), client.AccessData{Keys: pks, Rules: rules}
+	reaches := ruleset.Reaches(data, accounts, now)
+	reached := map[client.PublicKeyId][]client.Account{}
+	access := client.ResolveAccess(data, accounts, now, false)
+	for _, a := range accounts {
+		for _, x := range access[a.Id] {
+			reached[x.PublicKey.Id] = append(reached[x.PublicKey.Id], a)
+		}
+	}
 	records := make([]record, len(pks))
 	for i, pk := range pks {
-		records[i] = record{pk, reaches[pk.Id]}
+		records[i] = record{key: pk, Reach: reaches[pk.Id], reached: reached[pk.Id]}
+		for _, r := range rules {
+			if r.MatchesKey(pk) {
+				records[i].rules = append(records[i].rules, ruleLine{r, tags.KeySide(r, pks), tags.AccountSide(r, accounts)})
+			}
+		}
 	}
 	return records, nil
 }
@@ -130,37 +195,73 @@ func (p *Page) knownAccounts() []client.Account {
 	return p.accounts
 }
 
-func columns() []table.Column[record] {
-	ratio := func(a, b int) string { return fmt.Sprintf("%d/%d", a, b) }
+func expiryOptions() []stage.Option {
+	var opts []stage.Option
+	for _, v := range []string{expired, soon, later, never} {
+		opts = append(opts, stage.Option{Value: v, Label: i18n.T("public_key.expiry." + v)})
+	}
+	return opts
+}
+
+func expiryValue(k client.PublicKey) string {
+	switch client.KeyExpiry(k, time.Now()) {
+	case client.ExpiryPast:
+		return expired
+	case client.ExpirySoon:
+		return soon
+	case client.ExpiryLater:
+		return later
+	}
+	return never
+}
+
+// tagOptions are the tags some key has.
+func (p *Page) tagOptions() []stage.Option {
+	var names []string
+	for _, r := range p.list.All() {
+		names = append(names, r.key.Tags...)
+	}
+	slices.Sort(names)
+	var opts []stage.Option
+	for _, name := range slices.Compact(names) {
+		hue, _ := kit.Hue(p.tags.Color(name))
+		opts = append(opts, stage.Option{Value: name, Label: name, Color: hue})
+	}
+	return opts
+}
+
+func description(k client.PublicKey) string {
+	return cmp.Or(k.Description, i18n.T("public_key.no_description"))
+}
+
+func (p *Page) columns() []table.Column[record] {
+	muted := func(record) table.Look { return table.Look{Tone: kit.ToneMuted} }
 	return []table.Column[record]{
-		{ID: "comment", Title: i18n.T("public_key.col_comment"), Width: 180, Text: func(r record) string { return r.key.Comment }},
-		{ID: "description", Title: i18n.T("public_key.col_description"), Fill: true, Text: func(r record) string { return r.key.Description }},
-		{ID: "global", Title: i18n.T("public_key.col_global"), Width: 110, Text: func(r record) string {
+		{ID: "comment", Title: i18n.T("public_key.col_comment"), Fill: true, Text: func(r record) string { return r.key.Comment },
+			Sub: func(r record) string { return description(r.key) }},
+		{ID: "tags", Title: i18n.T("tags.col"), Width: 164, Rank: 3, Text: func(r record) string { return strings.Join(r.key.Tags, " ") },
+			Tags: func(r record) []table.Chip { return p.tags.Chips(r.key.Tags) }},
+		{ID: "algorithm", Title: i18n.T("public_key.col_algorithm"), Width: 130, Rank: 4, Look: muted,
+			Text: func(r record) string { return r.key.Algorithm }},
+		{ID: "expires", Title: i18n.T("public_key.col_expires_at"), Width: 84, Rank: 1, Compare: compareExpiry,
+			Text: func(r record) string { text, _, _ := tags.ExpiryText(r.key.ExpiresAt); return text },
+			Look: func(r record) table.Look {
+				_, tone, pill := tags.ExpiryText(r.key.ExpiresAt)
+				return table.Look{Tone: tone, Pill: pill}
+			}},
+		{ID: "accounts", Title: i18n.T("public_key.col_accounts"), Width: 56, Rank: 2,
+			Text:    func(r record) string { return strconv.Itoa(r.ActiveAccounts) },
+			Compare: func(a, b record) int { return cmp.Compare(a.ActiveAccounts, b.ActiveAccounts) }},
+		{ID: "rules", Title: i18n.T("public_key.col_rules"), Width: 70, Rank: 5, Hidden: true,
+			Text:    func(r record) string { return fmt.Sprintf("%d/%d", r.ActiveRules, r.TotalRules) },
+			Compare: func(a, b record) int { return cmp.Compare(a.ActiveRules, b.ActiveRules) }},
+		{ID: "global", Title: i18n.T("public_key.col_global"), Width: 100, Rank: 6, Hidden: true, Text: func(r record) string {
 			if r.AllAccounts {
 				return "✓"
 			}
 			return ""
 		}},
-		{ID: "expires", Title: i18n.T("public_key.col_expires_at"), Width: 150, Text: func(r record) string {
-			return cmp.Or(form.FormatTime(r.key.ExpiresAt), i18n.T("crud.never"))
-		}, Compare: compareExpiry, Look: func(r record) table.Look { return table.Look{Tone: expiryTone(r.key)} }},
-		{ID: "algorithm", Title: i18n.T("public_key.col_algorithm"), Text: func(r record) string { return r.key.Algorithm }},
-		{ID: "rules", Title: i18n.T("public_key.col_rules"), Width: 70, Text: func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
-			Compare: func(a, b record) int { return cmp.Compare(a.ActiveRules, b.ActiveRules) }},
-		{ID: "accounts", Title: i18n.T("public_key.col_accounts"), Width: 90, Text: func(r record) string { return ratio(r.ActiveAccounts, r.TotalAccounts) },
-			Compare: func(a, b record) int { return cmp.Compare(a.ActiveAccounts, b.ActiveAccounts) }},
 	}
-}
-
-// expiryTone marks expired keys and those expiring soon.
-func expiryTone(k client.PublicKey) kit.Tone {
-	switch client.KeyExpiry(k, time.Now()) {
-	case client.ExpiryPast:
-		return kit.ToneBad
-	case client.ExpirySoon:
-		return kit.ToneWarn
-	}
-	return kit.ToneNone
 }
 
 // compareExpiry sorts keys that never expire last.
@@ -175,98 +276,6 @@ func compareExpiry(a, b record) int {
 		return -1
 	}
 	return ta.Compare(tb)
-}
-
-// data is what the editors edit.
-type data struct {
-	Line, Comment, Description string
-	ExpiresAt                  time.Time
-	Tags                       []string
-}
-
-func checkKey(line string) error {
-	if _, _, _, _, err := sshkey.Parse(line); err != nil {
-		return errors.New(i18n.T("public_key.parse_error"))
-	}
-	return nil
-}
-
-// warning is what sshkey warns about line, "" for nothing.
-func warning(line string) string {
-	_, _, _, w, _ := sshkey.Parse(line)
-	switch {
-	case errors.Is(w, sshkey.ErrCertificate):
-		return i18n.T("public_key.warning.certificate")
-	case errors.Is(w, sshkey.ErrWeakRSA):
-		return i18n.T("public_key.warning.weak_rsa")
-	case w != nil:
-		return w.Error()
-	}
-	return ""
-}
-
-func (p *Page) shared(d *data) []form.Field {
-	return []form.Field{
-		form.NewText("publickey_description", i18n.T("public_key.form.description_label"), &d.Description).
-			Placeholder(i18n.T("public_key.form.description_placeholder")),
-		form.Date("publickey_expires", i18n.T("public_key.form.expires_at_label"), &d.ExpiresAt),
-		form.NewChoices("publickey_tags", i18n.T("tags.form.label"), &d.Tags, p.knownTags).Colors(p.tags.Color).
-			New(client.NormalizeTag).Placeholder(i18n.T("tags.form.placeholder")),
-	}
-}
-
-func (p *Page) createEditor() *crud.Editor { return p.newKey(&data{}) }
-
-func (p *Page) duplicateEditor(r record) *crud.Editor {
-	k := r.key
-	return p.newKey(&data{k.Algorithm + " " + k.Data, k.Comment, k.Description, k.ExpiresAt, k.Tags})
-}
-
-func (p *Page) newKey(d *data) *crud.Editor {
-	fields := append([]form.Field{
-		form.NewText(KeyID, i18n.T("public_key.form.key_label"), &d.Line).
-			Placeholder(i18n.T("public_key.form.key_placeholder")).Required().Check(checkKey),
-		form.NewText("publickey_comment", i18n.T("public_key.form.comment_label"), &d.Comment).
-			Placeholder(i18n.T("public_key.form.comment_from_key")),
-	}, p.shared(d)...)
-	return &crud.Editor{
-		Title: i18n.T("crud.btn_create") + " · " + i18n.T("public_key.entity_singular"),
-		Form:  form.New(fields...),
-		Warn:  func() string { return warning(d.Line) },
-		Save: func(ctx context.Context) error {
-			algorithm, keyData, comment, _, err := sshkey.Parse(d.Line)
-			if err != nil {
-				return err
-			}
-			_, err = p.cl.AddPublicKey(ctx, client.NewPublicKey{algorithm, keyData, cmp.Or(d.Comment, comment), d.Description, d.ExpiresAt, d.Tags, false})
-			return err
-		},
-	}
-}
-
-// hold reserves the key of r for its editor.
-func (p *Page) hold(ctx context.Context, r record) (record, func(), error) {
-	k, release, err := client.HoldPublicKey(ctx, p.cl, r.key.Id)
-	r.key = k
-	return r, release, err
-}
-
-func (p *Page) editEditor(r record) *crud.Editor {
-	k := r.key
-	d := &data{k.Algorithm + " " + k.Data, k.Comment, k.Description, k.ExpiresAt, k.Tags}
-	fields := append([]form.Field{
-		form.NewText(KeyID, i18n.T("public_key.form.key_label"), &d.Line).ReadOnly(),
-		form.NewText("publickey_comment", i18n.T("public_key.form.comment_label"), &d.Comment).
-			Placeholder(i18n.T("public_key.form.comment_placeholder")),
-	}, p.shared(d)...)
-	return &crud.Editor{
-		Title: i18n.T("crud.btn_edit") + " · " + subject([]record{r}),
-		Form:  form.New(fields...),
-		Save: func(ctx context.Context) error {
-			_, err := p.cl.EditPublicKey(ctx, k.Id, d.Comment, d.Description, d.ExpiresAt, d.Tags)
-			return err
-		},
-	}
 }
 
 func (p *Page) delete(ctx context.Context, rs []record) error {
@@ -297,53 +306,6 @@ func (p *Page) runOn(kind deploy.Kind) func(*gg.Window, []record) {
 			kit.Message(w, i18n.T("public_key.entity_plural"), i18n.T("public_key.no_accounts_reached", subject(rs)))
 			return
 		}
-		kit.Load(w, p.cl.ListAccountsDirty, func(w *gg.Window, ds []client.Account, err error) {
-			if err != nil {
-				kit.Error(w, i18n.T("public_key.entity_plural"), errors.New(i18n.T("deploy.op_list_accounts_failed", err)))
-				return
-			}
-			dirty := make(map[client.AccountId]bool, len(ds))
-			for _, a := range ds {
-				dirty[a.Id] = true
-			}
-			deploy.Run(w, kind, p.cl, accounts, func(id client.AccountId) bool { return dirty[id] }, p.list.Reload)
-		})
+		deploy.Run(w, kind, p.cl, accounts, p.list.Reload)
 	}
-}
-
-// show lists the keys as authorized_keys lines, to read or copy.
-func (p *Page) show(w *gg.Window, rs []record) {
-	lines := make([]string, len(rs))
-	for i, r := range rs {
-		lines[i] = strings.TrimSpace(strings.Join([]string{r.key.Algorithm, r.key.Data, r.key.Comment}, " "))
-	}
-	text := strings.Join(lines, "\n\n")
-	status := ""
-	kit.Dialog(w, gg.DialogCfg{
-		DialogType: gg.DialogCustom,
-		Title:      subject(rs),
-		Width:      720,
-		FocusID:    CloseID,
-		CustomView: func(*gg.Window) gg.View {
-			content := []gg.View{gg.Input(gg.InputCfg{
-				ID:        "publickey_lines",
-				Text:      text,
-				ReadOnly:  true,
-				Mode:      gg.InputMultiline,
-				Sizing:    gg.FillFit,
-				MaxHeight: 360,
-			})}
-			if status != "" {
-				content = append(content, kit.Muted(status))
-			}
-			content = append(content, kit.Buttons(
-				kit.Button(CopyID, i18n.T("public_key.btn_copy"), func(w *gg.Window) {
-					w.SetClipboard(text)
-					status = i18n.T("public_key.copied")
-				}),
-				kit.PrimaryButton(CloseID, i18n.T("popup.ok"), func(w *gg.Window) { w.DialogDismiss() }),
-			))
-			return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, Content: content})
-		},
-	})
 }

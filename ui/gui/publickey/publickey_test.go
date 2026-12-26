@@ -5,13 +5,18 @@ package publickey
 
 import (
 	"context"
+	"encoding/base64"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	gg "github.com/go-gui-org/go-gui/gui"
+	"golang.org/x/crypto/ssh"
+
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 )
@@ -19,7 +24,7 @@ import (
 func page(t *testing.T, cl client.Client) (*Page, *gg.Window) {
 	t.Helper()
 	p := New(cl)
-	w := kittest.Window(t, nil, p.View)
+	w := kittest.Window(t, nil, kittest.Page(p))
 	kittest.Pump(t, w, func() bool { return len(p.list.Table().Items()) > 0 || strings.Contains(kittest.Texts(w), "Error") })
 	return p, w
 }
@@ -71,5 +76,94 @@ func TestShowOffersTheLines(t *testing.T) {
 	kittest.Click(t, w, CloseID)
 	if w.DialogIsVisible() {
 		t.Fatal("dialog still open")
+	}
+}
+
+func TestPlaceNarrowsByExpiryAndTag(t *testing.T) {
+	cl := testui.NewClient()
+	testui.AccessFixture(t, cl)
+	p, w := page(t, cl)
+	all := len(p.list.Table().Items())
+	for _, want := range []string{expired, soon, later, never} {
+		p.Place(w, kit.Place{Filters: map[string][]string{"expiry": {want}}})
+		w.TestRender(nil)
+		rows := p.list.Table().Visible()
+		if len(rows) == all {
+			t.Fatalf("%s narrows nothing", want)
+		}
+		for _, r := range rows {
+			if got := expiryValue(r.key); got != want {
+				t.Fatalf("%s shows a key that is %s", want, got)
+			}
+		}
+	}
+	tagged := slices.IndexFunc(p.list.Table().Items(), func(r record) bool { return len(r.key.Tags) > 0 })
+	if tagged < 0 {
+		t.Fatal("fixture has no tagged key")
+	}
+	tag := p.list.Table().Items()[tagged].key.Tags[0]
+	p.Place(w, kit.Place{Filters: map[string][]string{"tag": {tag}}})
+	w.TestRender(nil)
+	rows := p.list.Table().Visible()
+	if len(rows) == 0 || len(rows) == all {
+		t.Fatalf("%d of %d rows for the tag", len(rows), all)
+	}
+	for _, r := range rows {
+		if !slices.Contains(r.key.Tags, tag) {
+			t.Fatalf("shows %+v", r.key)
+		}
+	}
+}
+
+func TestDetailShowsTheKeyAndLeadsOn(t *testing.T) {
+	cl := testui.NewClient()
+	testui.AccessFixture(t, cl)
+	p, w := page(t, cl)
+	var went []kit.Place
+	kit.OnGoTo(w, func(_ *gg.Window, pl kit.Place) { went = append(went, pl) })
+	i := slices.IndexFunc(p.list.Table().Items(), func(r record) bool { return len(r.reached) > 1 && len(r.rules) > 0 })
+	if i < 0 {
+		t.Fatal("fixture has no key with several accounts")
+	}
+	r := p.list.Table().Items()[i]
+	p.Place(w, kit.Place{Key: fmt.Sprint(r.key.Id)})
+	w.TestRender(nil)
+	w.TestRender(nil)
+	texts := kittest.Texts(w)
+	for _, want := range []string{r.key.Algorithm, fingerprint(r.key)[:30]} {
+		if !strings.Contains(texts, want) {
+			t.Fatalf("detail lacks %q:\n%s", want, texts)
+		}
+	}
+	// the details scroll, so a row may be below what shows
+	for _, leaf := range []string{accountID(r.reached[0]), ruleID(r.rules[0].rule)} {
+		w.ScrollToView(kittest.ID(t, w, leaf))
+		w.TestRender(nil)
+		kittest.Click(t, w, leaf)
+	}
+	if len(went) != 2 || went[0].Page != "accounts" || went[0].Key != fmt.Sprint(r.reached[0].Id) || went[1].Page != "rules" {
+		t.Fatalf("went to %+v", went)
+	}
+
+	// several accounts are offered in a dialog, over the details
+	p.showAccounts(w, []record{r})
+	w.TestRender(nil)
+	if !w.DialogIsVisible() || !kittest.Shown(w, CloseID) {
+		t.Fatal("no dialog with the accounts")
+	}
+	kittest.Click(t, w, CloseID)
+}
+
+func TestFingerprintIsThatOfSSH(t *testing.T) {
+	authorized, _ := testui.NewKey(t)
+	k, _, _, _, err := ssh.ParseAuthorizedKey([]byte(authorized))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fingerprint(client.PublicKey{Data: base64.StdEncoding.EncodeToString(k.Marshal())}), ssh.FingerprintSHA256(k); got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+	if got := fingerprint(client.PublicKey{Data: "no base64!"}); got != "" {
+		t.Fatalf("got %q for unreadable data", got)
 	}
 }

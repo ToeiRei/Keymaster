@@ -5,51 +5,80 @@
 // Package kit holds the building blocks of the graphical frontend on top of
 // go-gui: buttons and texts, background work, dialogs and the locale. It
 // knows nothing of Keymaster's records; pages in ui/gui put them together.
+// The parts themselves are drawn by kit/stage.
 package kit
 
 import (
 	"strings"
 
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
+// Margin is what a page leaves free around it.
+const Margin = stage.Margin
+
+// onStage draws a view with the stage of the frame.
+func onStage(draw func(*stage.Stage) gg.View) gg.View {
+	return gg.ViewFunc(func(w *gg.Window) gg.View { return draw(stage.New(w)) })
+}
+
 // ButtonOption changes a button.
-type ButtonOption func(*gg.ButtonCfg)
+type ButtonOption func(*stage.Button)
 
 // Disabled greys the button out when off is true.
-func Disabled(off bool) ButtonOption { return func(c *gg.ButtonCfg) { c.Disabled = off } }
+func Disabled(off bool) ButtonOption {
+	return func(b *stage.Button) {
+		if off {
+			b.Do = nil
+		}
+	}
+}
+
+// Icon puts one of the stage's icons before the label.
+func Icon(icon string) ButtonOption { return func(b *stage.Button) { b.Icon = icon } }
+
+// Danger marks a button that destroys something.
+func Danger() ButtonOption { return func(b *stage.Button) { b.Danger = true } }
+
+// Tip shows a tooltip on the button.
+func Tip(text string) ButtonOption { return func(b *stage.Button) { b.Tip = text } }
+
+// Spinning turns a spinner in the button while on is true; clicks do nothing.
+func Spinning(on bool) ButtonOption { return func(b *stage.Button) { b.Busy = on } }
 
 // Button is a button with the text label; do runs on click, Enter or Space.
 func Button(id, label string, do func(*gg.Window), opts ...ButtonOption) gg.View {
-	return button(id, label, gg.ButtonVariant(0), do, opts)
+	return button(stage.Button{ID: id, Label: label, Do: do}, opts)
 }
 
 // PrimaryButton is the one button of a surface that does its main thing.
 func PrimaryButton(id, label string, do func(*gg.Window), opts ...ButtonOption) gg.View {
-	return button(id, label, gg.ButtonPrimary, do, opts)
+	return button(stage.Button{ID: id, Label: label, Kind: stage.Primary, Do: do}, opts)
 }
 
-func button(id, label string, variant gg.ButtonVariant, do func(*gg.Window), opts []ButtonOption) gg.View {
-	cfg := gg.ButtonCfg{
-		ID:      id,
-		Label:   label,
-		Variant: variant,
-		OnClick: func(ctx gg.EventCtx) { do(ctx.Window); ctx.Consume() },
-	}
+// SymbolButton shows only its icon, and the label as a tooltip.
+func SymbolButton(id, icon, label string, do func(*gg.Window), opts ...ButtonOption) gg.View {
+	return button(stage.Button{ID: id, Label: label, Kind: stage.Symbol, Icon: icon, Do: do}, opts)
+}
+
+func button(b stage.Button, opts []ButtonOption) gg.View {
 	for _, o := range opts {
-		o(&cfg)
+		o(&b)
 	}
-	return gg.Button(cfg)
+	return onStage(func(s *stage.Stage) gg.View { return s.Button(b) })
 }
 
 // Buttons lines buttons up at the right end of a row.
 func Buttons(buttons ...gg.View) gg.View {
 	return gg.Row(gg.ContainerCfg{
-		Sizing:  gg.FillFit,
-		HAlign:  gg.HAlignEnd,
-		Padding: gg.NoPadding,
-		Spacing: gg.SpacingSmall,
-		Content: buttons,
+		Sizing:     gg.FillFit,
+		HAlign:     gg.HAlignEnd,
+		VAlign:     gg.VAlignMiddle,
+		SizeBorder: gg.NoBorder,
+		Padding:    gg.NoPadding,
+		Spacing:    gg.SpacingPx(8),
+		Content:    buttons,
 	})
 }
 
@@ -68,9 +97,9 @@ func Path(label, path string) gg.View {
 		parts = append(parts, gg.Text(gg.TextCfg{Text: rest[:i], Mode: gg.TextModeSingleLine}))
 		rest = rest[i:]
 	}
-	return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.NoSpacing, Content: []gg.View{
+	return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, SizeBorder: gg.NoBorder, Padding: gg.NoPadding, Spacing: gg.SpacingPx(2), Content: []gg.View{
 		Muted(label),
-		gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.NoSpacing, Content: parts}),
+		gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, SizeBorder: gg.NoBorder, Padding: gg.NoPadding, Spacing: gg.NoSpacing, Content: parts}),
 	}})
 }
 
@@ -81,14 +110,15 @@ func Styled(s string, style gg.TextStyle) gg.View {
 
 // Title is the heading of a page or a section.
 func Title(s string) gg.View {
-	return gg.Text(gg.TextCfg{Text: s, TextStyle: gg.CurrentTheme().TextStyleTitle})
+	return onStage(func(st *stage.Stage) gg.View { return st.Text(s, st.Colors.Text, stage.SizeTitle, true) })
 }
 
 // Muted is secondary text, such as a hint or an empty list.
 func Muted(s string) gg.View { return Styled(s, gg.CurrentTheme().TextStyleSecondary) }
 
-// scrollGutter keeps content clear of a [Scroll]'s scrollbar.
-const scrollGutter = 16
+// ScrollRoom is what a [Scroll] takes of [Room]; its scrollbar is in the
+// dialog's margin.
+const ScrollRoom = 2
 
 // Scroll shows content in a column that scrolls once it is taller than the
 // window less chrome, the room needed around it, e.g. by a dialog's title
@@ -96,20 +126,62 @@ const scrollGutter = 16
 func Scroll(w *gg.Window, id string, chrome float32, content ...gg.View) gg.View {
 	_, h := w.WindowSize()
 	return gg.Column(gg.ContainerCfg{
-		ID:         id,
-		Scrollable: true,
-		ScrollMode: gg.ScrollVerticalOnly,
-		MaxHeight:  max(float32(h)-chrome, 120),
-		Sizing:     gg.FillFit,
-		// room for the focus ring, and on the right for the scrollbar,
-		// which is drawn over the content
-		Padding: gg.NewPadding(2, scrollGutter, 2, 2),
-		Spacing: gg.SpacingMedium,
+		ID:            id,
+		Scrollable:    true,
+		ScrollMode:    gg.ScrollVerticalOnly,
+		ScrollbarCfgY: stage.New(w).Scrollbar(),
+		Width:         Room(w) + scrollBeside,
+		MaxHeight:     max(float32(h)-chrome, 120),
+		Sizing:        gg.FixedFit,
+		SizeBorder:    gg.NoBorder,
+		// room for the focus ring
+		Padding: gg.NewPadding(2, scrollBeside, 2, ScrollRoom),
+		Spacing: gg.SpacingPx(16),
 		Content: content,
 	})
 }
 
-// Page is a page of the window.
+// PageScroll shows the content of a page, as wide as [Room], and scrolls it
+// in the height that is left; its scrollbar is in the page's margin.
+func PageScroll(w *gg.Window, id string, content ...gg.View) gg.View {
+	// what is right of the content, for the scrollbar, and left of it, for
+	// the focus
+	const beside, before = 18, 4
+	inner := gg.Column(gg.ContainerCfg{
+		ID:            id,
+		Scrollable:    true,
+		ScrollMode:    gg.ScrollVerticalOnly,
+		ScrollbarCfgY: stage.New(w).Scrollbar(),
+		Width:         Room(w) + beside + before,
+		Sizing:        gg.FixedFill,
+		SizeBorder:    gg.NoBorder,
+		Padding:       gg.NewPadding(2, beside, 2, before),
+		Spacing:       gg.SpacingPx(16),
+		Content:       content,
+	})
+	// a scrollbar is cut at the edges of all that is around it
+	return gg.Column(stage.Bare(gg.ContainerCfg{Width: Room(w) + beside, Sizing: gg.FixedFill, Padding: gg.NewPadding(0, 0, 0, -before), Content: []gg.View{inner}}))
+}
+
+// Focuser focuses a control once it is shown, also inside a [Scroll],
+// where a dialog's FocusID does not reach.
+type Focuser struct {
+	done string
+}
+
+// Focus focuses the control called leaf if it is shown and was not the
+// last one focused this way.
+func (f *Focuser) Focus(w *gg.Window, leaf string) {
+	if leaf == "" || f.done == leaf {
+		return
+	}
+	if ids := w.ResolveID(leaf); len(ids) == 1 {
+		f.done = leaf
+		w.QueueCommand(func(w *gg.Window) { w.SetFocus(ids[0]) })
+	}
+}
+
+// Page is a page of the window. Its View is as wide as [Room].
 type Page interface {
 	View(w *gg.Window) gg.View
 }
@@ -120,17 +192,23 @@ type Headed interface {
 	Actions(w *gg.Window) []gg.View
 }
 
+// Subtitled is a page with a sentence under its title.
+type Subtitled interface {
+	Subtitle() string
+}
+
 // Header is a page's title with actions at the right end of its row.
-func Header(title string, actions ...gg.View) gg.View {
-	if len(actions) == 0 {
-		return Title(title)
+func Header(title string, actions ...gg.View) gg.View { return HeaderWith(title, "", actions...) }
+
+// HeaderWith is a [Header] with a sentence under the title.
+func HeaderWith(title, subtitle string, actions ...gg.View) gg.View {
+	texts := []gg.View{Title(title)}
+	if subtitle != "" {
+		texts = append(texts, Muted(subtitle))
 	}
-	return gg.Row(gg.ContainerCfg{
-		Sizing:  gg.FillFit,
-		VAlign:  gg.VAlignMiddle,
-		Padding: gg.NoPadding,
-		Content: []gg.View{Title(title), Buttons(actions...)},
-	})
+	row := gg.ContainerCfg{Sizing: gg.FillFit, MinHeight: 32, VAlign: gg.VAlignMiddle, SizeBorder: gg.NoBorder, Padding: gg.NoPadding, Spacing: gg.SpacingPx(8),
+		Content: append([]gg.View{gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, SizeBorder: gg.NoBorder, Padding: gg.NoPadding, Spacing: gg.SpacingPx(6), Content: texts})}, actions...)}
+	return gg.Row(row)
 }
 
 // Refresher is a page that loads its data again when it is shown again,

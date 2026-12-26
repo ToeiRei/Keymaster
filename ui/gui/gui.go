@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/settings"
 )
 
@@ -67,6 +68,7 @@ func Run(ctx context.Context, o Options) error {
 			gg.SetLocale(kit.Locale())
 			kit.ApplyTheme(w, o.Prefs.Theme)
 			w.SetView(mainView)
+			stage.WatchKeys(w)
 			client.OnPassword(o.Client, askPassword(w))
 		},
 	})
@@ -79,7 +81,7 @@ func askPassword(w *gg.Window) client.AskPassword {
 		if wrong != nil {
 			problem = wrong.Error()
 		}
-		password, err := kit.AskSecret(ctx, w, tr("password.prompt"), problem)
+		password, err := kit.AskSecret(ctx, w, tr("password.title"), tr("password.prompt"), problem)
 		if errors.Is(err, kit.ErrNoAnswer) {
 			err = client.ErrPasswordNeeded
 		}

@@ -26,6 +26,13 @@ type fake struct {
 
 func (f *fake) client() client.Client {
 	return mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
+		ListAccounts:   func(context.Context) ([]client.Account, error) { return make([]client.Account, 3), nil },
+		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) { return make([]client.PublicKey, 2), nil },
+		ListRules:      func(context.Context, bool) ([]client.Rule, error) { return nil, nil },
+		ListTags:       func(context.Context) ([]client.Tag, error) { return nil, nil },
+		ListAuditLogs: func(context.Context, client.AuditLogId, int) ([]client.AuditLog, error) {
+			return make([]client.AuditLog, 7), nil
+		},
 		ExportData: func(ctx context.Context, w io.Writer, _ client.ExportOptions) error {
 			if f.block {
 				<-ctx.Done()
@@ -66,13 +73,19 @@ func TestBackupThenRestore(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "Backup written") })
 
 	w.DialogDismiss()
-	p.action = ActionRestore
-	p.changed(ActionRestore)
+	kittest.Click(t, w, ActionID+"_"+ActionRestore)
+	w.TestRender(nil)
+	if p.action != ActionRestore || !strings.Contains(kittest.Texts(w), "replaces your data") {
+		t.Fatalf("no warning before restoring:\n%s", kittest.Texts(w))
+	}
 	p.path = path + ".zst"
 	w.TestRender(nil)
 	kittest.Click(t, w, StartID)
-	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.ChooseID(0)) })
-	kittest.Click(t, w, kit.ChooseID(0))
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.YesID) })
+	if f.imported != "" {
+		t.Fatal("restored without asking")
+	}
+	kittest.Click(t, w, kit.YesID)
 	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "Restore completed.") })
 	if f.imported != "snapshot" {
 		t.Fatalf("imported %q", f.imported)
@@ -135,5 +148,17 @@ func TestRelativePathsStartAtHome(t *testing.T) {
 	abs := filepath.Join(t.TempDir(), "b.zst")
 	if got := inHome(abs); got != abs {
 		t.Fatalf("absolute path changed to %q", got)
+	}
+}
+
+func TestCountsTheDatabase(t *testing.T) {
+	p := New((&fake{}).client(), nil)
+	w := kittest.Window(t, nil, p.View)
+	kittest.Pump(t, w, func() bool { return p.counts != nil })
+	if c := *p.counts; c.err != nil || c.accounts != 3 || c.keys != 2 || c.audit != 7 || c.more {
+		t.Fatalf("counted %+v", c)
+	}
+	if s := kittest.Texts(w); !strings.Contains(s, "In this database") || !strings.Contains(s, "7") {
+		t.Fatalf("counts not shown:\n%s", s)
 	}
 }

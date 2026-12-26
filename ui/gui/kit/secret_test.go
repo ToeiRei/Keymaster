@@ -23,7 +23,7 @@ type secretAnswer struct {
 func askSecret(ctx context.Context, w *gg.Window, problem string) chan secretAnswer {
 	got := make(chan secretAnswer, 1)
 	kit.Go(w, func(context.Context) error {
-		s, err := kit.AskSecret(ctx, w, "Password?", problem)
+		s, err := kit.AskSecret(ctx, w, "Server", "Password?", problem)
 		got <- secretAnswer{s, err}
 		return nil
 	}, nil)

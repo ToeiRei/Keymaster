@@ -5,9 +5,11 @@ package account
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
@@ -22,9 +24,40 @@ import (
 func page(t *testing.T, cl client.Client) (*Page, *gg.Window) {
 	t.Helper()
 	p := New(cl)
-	w := kittest.Window(t, nil, p.View)
-	kittest.Pump(t, w, func() bool { return len(p.list.Table().Items()) > 0 || strings.Contains(kittest.Texts(w), "Error") })
+	w := kittest.Window(t, nil, view(p))
+	kittest.Pump(t, w, p.list.Loaded)
 	return p, w
+}
+
+// view is p as the window shows it: whatever covers it, else its head and
+// its body.
+func view(p *Page) func(*gg.Window) gg.View {
+	return func(w *gg.Window) gg.View {
+		if c := kit.Covered(w); c != nil {
+			return c.View(w)
+		}
+		ww, _ := w.WindowSize()
+		var head, body gg.View
+		kit.Within(w, float32(ww)-2*kit.Margin, func() gg.View {
+			body = p.View(w)
+			if head = p.Header(w); head == nil {
+				head = kit.Header("", p.Actions(w)...)
+			}
+			return nil
+		})
+		return gg.Column(gg.ContainerCfg{Sizing: gg.FillFill, SizeBorder: gg.NoBorder, Padding: gg.PadAll(kit.Margin), Content: []gg.View{head, body}})
+	}
+}
+
+// act runs the action id on the selection, from the menu if it has no
+// button.
+func act(t *testing.T, w *gg.Window, id string) {
+	t.Helper()
+	if kittest.Shown(w, id) {
+		kittest.Click(t, w, id)
+		return
+	}
+	kittest.Menu(t, w, crud.MoreID(ID), id)
 }
 
 // pick selects the account a and renders, so the toolbar follows.
@@ -88,7 +121,7 @@ func TestEditRefusesABadPort(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, PortID) })
 	kittest.Type(t, w, PortID, "99999")
 	kittest.Click(t, w, crud.SaveID)
-	if !strings.Contains(kittest.Texts(w), "must be between 1 and 65535") {
+	if !strings.Contains(strings.Join(strings.Fields(kittest.Texts(w)), " "), "must be between 1 and 65535") {
 		t.Fatal("no range message")
 	}
 }
@@ -99,7 +132,7 @@ func TestDeactivateThenNothingToChange(t *testing.T) {
 	p, w := page(t, cl)
 	a := f.Accounts["a1"]
 	pick(w, p, a)
-	kittest.Click(t, w, DeactivateID)
+	act(t, w, DeactivateID)
 	shownInactive := func() bool {
 		for _, r := range p.list.Table().Items() {
 			if r.account.Id == a.Id {
@@ -110,7 +143,7 @@ func TestDeactivateThenNothingToChange(t *testing.T) {
 	}
 	kittest.Pump(t, w, shownInactive)
 	pick(w, p, a)
-	kittest.Click(t, w, DeactivateID)
+	act(t, w, DeactivateID)
 	if !strings.Contains(kittest.Texts(w), "Nothing to change.") {
 		t.Fatal("no nothing-to-change message")
 	}
@@ -122,7 +155,7 @@ func TestDecommissionDeletes(t *testing.T) {
 	p, w := page(t, cl)
 	a := f.Accounts["a1"]
 	pick(w, p, a)
-	kittest.Click(t, w, DeleteID)
+	act(t, w, DeleteID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.ChooseID(0)) })
 	kittest.Click(t, w, kit.ChooseID(0))
 	kittest.Pump(t, w, func() bool {
@@ -142,10 +175,134 @@ func TestAccessListsTheKeys(t *testing.T) {
 		t.Fatalf("fixture gives a1 no keys: %v", err)
 	}
 	pick(w, p, a)
-	kittest.Click(t, w, AccessID)
-	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), want[0].PublicKey.Comment) })
-	kittest.Click(t, w, AccessCloseID)
-	if w.DialogIsVisible() {
-		t.Fatal("dialog still open")
+	act(t, w, ID+"_open")
+	kittest.Pump(t, w, func() bool {
+		return kittest.Shown(w, BackToListID) && strings.Contains(kittest.Texts(w), want[0].PublicKey.Comment)
+	})
+	if dups := w.TestDuplicateIDs(); len(dups) > 0 {
+		t.Fatalf("duplicate IDs: %v", dups)
+	}
+	for tab, text := range map[string]string{
+		tabRules:   i18n.T("account.rule_this"),
+		tabHistory: i18n.TAuditAction("rule.create"),
+		tabHost:    i18n.T("account.system_key"),
+	} {
+		kittest.Click(t, w, TabsID+"_"+tab)
+		if texts := kittest.Texts(w); !strings.Contains(strings.Join(strings.Fields(texts), " "), text) {
+			t.Errorf("tab %s lacks %q:\n%s", tab, text, texts)
+		}
+	}
+	kittest.Click(t, w, BackToListID)
+	w.TestRender(nil)
+	if sel := p.list.Table().Selected(); len(sel) != 1 || sel[0].account.Id != a.Id {
+		t.Fatalf("selection lost: %v", sel)
+	}
+}
+
+func TestPlaceFiltersByStateAndTag(t *testing.T) {
+	cl := testui.NewClient()
+	f := testui.AccessFixture(t, cl)
+	p, w := page(t, cl)
+	shown := func(filters map[string][]string) []client.AccountId {
+		p.Place(w, kit.Place{Page: "accounts", Filters: filters})
+		w.TestRender(nil)
+		var ids []client.AccountId
+		for _, r := range p.list.Table().Visible() {
+			ids = append(ids, r.account.Id)
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	if got := shown(map[string][]string{"state": {stateInactive}}); !slices.Equal(got, []client.AccountId{f.Accounts["off"].Id}) {
+		t.Fatalf("inactive: %v", got)
+	}
+	want := []client.AccountId{f.Accounts["a1"].Id, f.Accounts["off"].Id}
+	slices.Sort(want)
+	if got := shown(map[string][]string{"tag": {"site:berlin"}}); !slices.Equal(got, want) {
+		t.Fatalf("tag: %v", got)
+	}
+	p.Place(w, kit.Place{Page: "accounts", Key: accountKey(f.Accounts["a2"].Id)})
+	if sel := p.list.Table().Selected(); len(sel) != 1 || sel[0].account.Id != f.Accounts["a2"].Id {
+		t.Fatalf("selected %v", sel)
+	}
+}
+
+func TestStateStaysWhenTheHostDoesNotAnswer(t *testing.T) {
+	finding := func(code string) client.AccountHealth {
+		h := client.AccountHealth{Findings: []client.Finding{{Code: code}}}
+		if code != client.FindingNeverReached {
+			h.LastContact = time.Now()
+		}
+		return h
+	}
+	on := client.Account{IsActive: true}
+	for _, c := range []struct {
+		r    record
+		want string
+	}{
+		{record{account: on}, stateOK},
+		{record{account: client.Account{}, dirty: true}, stateInactive},
+		{record{account: on, dirty: true}, stateDirty},
+		{record{account: on, dirty: true, health: finding(client.FindingFailing)}, stateDirty},
+		{record{account: on, health: finding(client.FindingFailing)}, stateOK},
+		{record{account: on, health: finding(client.FindingStale)}, stateOK},
+		{record{account: on, dirty: true, health: finding(client.FindingNeverReached)}, stateDirty},
+		{record{account: on, health: finding(client.FindingNeverReached)}, stateNever},
+	} {
+		if got := c.r.state(); got != c.want {
+			t.Errorf("%+v: %s, want %s", c.r, got, c.want)
+		}
+	}
+}
+
+func TestHistoryKeepsTheAccountsEntries(t *testing.T) {
+	entry := func(id int, action, key, value string) client.AuditLog {
+		return client.AuditLog{Id: client.AuditLogId(id), Action: action, Details: []client.AuditLogDetail{{Key: key, Value: value}}}
+	}
+	got := concerning([]client.AuditLog{
+		entry(1, "account.deploy", "accountId", "3"),
+		entry(2, "account.deploy.requested", "accountId", "3"),
+		entry(3, "account.delete", "ids", "1, 3"),
+		entry(4, "public_key.create", "id", "3"),
+		entry(5, "account.update", "id", "33"),
+		entry(6, "rule.create", "accountId", "3"),
+	}, 3)
+	var ids []client.AuditLogId
+	for _, l := range got {
+		ids = append(ids, l.Id)
+	}
+	if !slices.Equal(ids, []client.AuditLogId{1, 3, 6}) {
+		t.Fatalf("entries %v", ids)
+	}
+}
+
+func TestEditSwitchesAYesNoSecret(t *testing.T) {
+	cl := testui.NewClient()
+	f := testui.AccessFixture(t, cl)
+	p, w := page(t, cl)
+	a := f.Accounts["a1"]
+	pick(w, p, a)
+	kittest.Click(t, w, ID+"_edit")
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, SecretID("omit_passphrase")) })
+	if texts := kittest.Texts(w); strings.Contains(texts, "true/false") {
+		t.Fatalf("yes or no asked as text:\n%s", texts)
+	}
+	kittest.Click(t, w, SecretID("omit_passphrase"))
+	kittest.Click(t, w, crud.SaveID)
+	kittest.Pump(t, w, func() bool {
+		return client.SecretValues(get(t, cl, a.Id).ConnectorSecret)["omit_passphrase"] == "true"
+	})
+}
+
+func TestEscLeavesTheDetails(t *testing.T) {
+	cl := testui.NewClient()
+	f := testui.AccessFixture(t, cl)
+	p, w := page(t, cl)
+	pick(w, p, f.Accounts["a1"])
+	act(t, w, ID+"_open")
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, detailTitleID) })
+	kittest.Key(t, w, detailTitleID, gg.KeyEscape)
+	if p.open != nil {
+		t.Fatal("still on the details")
 	}
 }

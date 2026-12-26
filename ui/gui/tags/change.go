@@ -14,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 // IDs of the change editor's fields.
@@ -28,7 +29,7 @@ const (
 // that changes them.
 func Change[R any](id string, meta *Meta, tagsOf func(R) []string,
 	save func(ctx context.Context, rs []R, add, remove []string) error) crud.Action[R] {
-	return crud.Action[R]{ID: id, Label: i18n.T("tags.change.btn"), Many: true, Editor: func(rs []R) *crud.Editor {
+	return crud.Action[R]{ID: id, Label: i18n.T("tags.change.btn"), Icon: stage.IconTag, Many: true, Editor: func(rs []R) *crud.Editor {
 		var add, remove []string
 		var have []string
 		for _, r := range rs {

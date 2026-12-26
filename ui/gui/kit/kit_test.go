@@ -45,20 +45,7 @@ func TestConfirmRunsYes(t *testing.T) {
 	yes := false
 	kit.Confirm(w, "Delete?", "Really?", func(*gg.Window) { yes = true })
 	w.TestRender(nil)
-	// go-gui gives Yes the dialog's focus ID with ":1"
-	ids := w.EffectiveIDs()
-	var yesID string
-	for _, id := range ids {
-		if strings.HasSuffix(id, ":1") {
-			yesID = id
-		}
-	}
-	if yesID == "" {
-		t.Fatalf("no Yes button in %v", ids)
-	}
-	if err := w.TestClick(yesID); err != nil {
-		t.Fatal(err)
-	}
+	kittest.Click(t, w, kit.YesID)
 	if !yes {
 		t.Fatal("yes did not run")
 	}
@@ -132,10 +119,17 @@ func TestPathBreaksAfterSeparators(t *testing.T) {
 	}
 }
 
-func TestRingShowsItsText(t *testing.T) {
-	w := kittest.Window(t, nil, func(*gg.Window) gg.View { return kit.Ring("os:debian", "orange") })
-	w.TestRender(nil)
+func TestChipShowsItsText(t *testing.T) {
+	w := kittest.Window(t, nil, func(*gg.Window) gg.View { return kit.Chip("os:debian", "orange") })
 	if !strings.Contains(kittest.Texts(w), "os:debian") {
-		t.Fatalf("ring text missing:\n%s", kittest.Texts(w))
+		t.Fatalf("chip text missing:\n%s", kittest.Texts(w))
+	}
+}
+
+func TestOldThemeNamesBecomeLightOrDark(t *testing.T) {
+	for name, want := range map[string]string{"": kit.SystemTheme, "system": kit.SystemTheme, "gnome-dark": kit.DarkTheme, "gnome": kit.LightTheme, "nonsense": kit.SystemTheme} {
+		if got := kit.ThemeName(name); got != want {
+			t.Errorf("%q is %q, want %q", name, got, want)
+		}
 	}
 }

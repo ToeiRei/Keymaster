@@ -12,6 +12,7 @@ import (
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 // IDs of the question of [AskSecret].
@@ -27,7 +28,7 @@ var ErrNoAnswer = errors.New("cancelled")
 // slot is the dialog of a window. A question asked while it is open takes
 // its place until it is answered. Only the frame thread may use it.
 type slot struct {
-	// cfg is the dialog shown last, nil if it is not from [Dialog].
+	// cfg is the dialog shown last, nil for a [note].
 	cfg *gg.DialogCfg
 	// own is a dialog that is there for the question only.
 	own bool
@@ -35,9 +36,9 @@ type slot struct {
 }
 
 type secret struct {
-	label, problem string
-	text           string
-	reply          chan bool
+	title, label, problem string
+	text                  string
+	reply                 chan bool
 }
 
 var slots sync.Map // *gg.Window -> *slot
@@ -47,23 +48,16 @@ func slotOf(w *gg.Window) *slot {
 	return s.(*slot)
 }
 
-// Dialog opens a dialog with a CustomView, which [AskSecret] can interrupt.
-func Dialog(w *gg.Window, cfg gg.DialogCfg) {
-	s := slotOf(w)
-	s.cfg, s.own = &cfg, false
-	s.open(w)
-}
-
 // open opens the dialog, or again to move the focus.
 func (s *slot) open(w *gg.Window) {
 	cfg := *s.cfg
 	view, cancel := cfg.CustomView, cfg.OnCancelNo
 	if s.ask != nil {
-		cfg.FocusID = SecretID
+		cfg.Title, cfg.Width, cfg.FocusID = s.ask.title, askWidth, SecretID
 	}
 	cfg.CustomView = func(w *gg.Window) gg.View {
 		if s.ask != nil {
-			return s.askView()
+			return s.askView(w)
 		}
 		return view(w)
 	}
@@ -75,14 +69,14 @@ func (s *slot) open(w *gg.Window) {
 			cancel(w)
 		}
 	}
-	w.Dialog(cfg)
+	dress(w, cfg)
 }
 
 // show makes the question visible: in the open dialog, or in its own.
 func (s *slot) show(w *gg.Window) {
 	switch {
 	case !w.DialogIsVisible():
-		s.cfg, s.own = &gg.DialogCfg{DialogType: gg.DialogCustom, Width: 460, CustomView: func(*gg.Window) gg.View { return gg.Column(gg.ContainerCfg{}) }}, true
+		s.cfg, s.own = &gg.DialogCfg{CustomView: func(*gg.Window) gg.View { return gg.Column(gg.ContainerCfg{}) }}, true
 	case s.cfg == nil:
 		// a message; the question follows once it is closed
 		return
@@ -108,33 +102,26 @@ func (s *slot) answer(w *gg.Window, ok bool) {
 	}
 }
 
-func (s *slot) askView() gg.View {
-	a := s.ask
+func (s *slot) askView(w *gg.Window) gg.View {
+	a, st, room := s.ask, stage.New(w), Room(w)
 	done := func(w *gg.Window) { s.answer(w, true) }
-	content := []gg.View{Wrapped(a.label)}
-	if a.problem != "" {
-		content = append(content, Styled(a.problem, gg.CurrentTheme().TextStyleError))
-	}
-	content = append(content, gg.Input(gg.InputCfg{
-		ID:            SecretID,
-		Text:          a.text,
-		IsPassword:    true,
-		Sizing:        gg.FillFit,
-		A11YCfg:       gg.A11YCfg{A11YLabel: a.label},
-		OnTextChanged: func(t string, _ gg.EventCtx) { a.text = t },
-		OnEnter:       func(ctx gg.EventCtx) { done(ctx.Window) },
-	}), Buttons(
-		Button(SecretCancelID, i18n.T("crud.btn_cancel"), func(w *gg.Window) { s.answer(w, false) }),
-		PrimaryButton(SecretOKID, i18n.T("popup.ok"), done),
-	))
-	return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, Content: content})
+	field := st.Input(stage.Input{ID: SecretID, Value: a.text, Label: a.title, Masked: true, Bad: a.problem != "",
+		Change: func(_ *gg.Window, v string) { a.text, a.problem = v, "" }, Enter: done})
+	return DialogBody(w,
+		st.Paragraph(a.label, st.Muted, stage.SizeText, false, room),
+		st.Labelled("", field, "", a.problem, room),
+		Buttons(
+			Button(SecretCancelID, i18n.T("crud.btn_cancel"), func(w *gg.Window) { s.answer(w, false) }),
+			PrimaryButton(SecretOKID, i18n.T("password.submit"), done),
+		))
 }
 
 // AskSecret asks for a password in the middle of background work, above an
-// open dialog, and waits for the answer; problem says why it asks again.
+// open dialog, and waits for the answer; label says what for, problem why it
+// asks again.
 // Never call it on the frame thread.
-func AskSecret(ctx context.Context, w *gg.Window, label, problem string) (string, error) {
-	a := &secret{label: label, problem: problem, reply: make(chan bool, 1)}
+func AskSecret(ctx context.Context, w *gg.Window, title, label, problem string) (string, error) {
+	a := &secret{title: title, label: label, problem: problem, reply: make(chan bool, 1)}
 	w.QueueCommand(func(w *gg.Window) {
 		s := slotOf(w)
 		s.ask = a

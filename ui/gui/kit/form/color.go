@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 // Color picks a color: "" for the automatic one, one of [kit.Hues] as a
@@ -53,26 +55,30 @@ func (c *Color) pick(name string) {
 	*c.value, c.input, c.msg = name, "", ""
 }
 
-func (c *Color) view(*gg.Window) gg.View {
-	chips := []gg.View{kit.ChipToggle(ColorChipID(c.id, ""), c.autoLabel, c.auto(), *c.value == "", func(*gg.Window) { c.pick("") })}
-	for _, h := range kit.Hues {
-		chips = append(chips, kit.ChipToggle(ColorChipID(c.id, h), h, h, *c.value == h, func(*gg.Window) { c.pick(h) }))
+func (c *Color) view(s *stage.Stage, width float32) gg.View {
+	swatch := func(name, label, color string) gg.View {
+		hue, _ := kit.Hue(color)
+		return s.Swatch(ColorChipID(c.id, name), label, hue, *c.value == name, name == "", func(*gg.Window) { c.pick(name) })
 	}
-	input := gg.Input(gg.InputCfg{
+	chips := []gg.View{swatch("", c.autoLabel, c.auto())}
+	for _, h := range kit.Hues {
+		chips = append(chips, swatch(h, i18n.T("gui.hue."+h), h))
+	}
+	chips = append(chips, s.Input(stage.Input{
 		ID:          c.id,
-		Text:        c.input,
+		Value:       c.input,
 		Placeholder: "#rrggbb",
-		Width:       140,
-		A11YCfg:     gg.A11YCfg{A11YLabel: c.label},
-		OnTextChanged: func(s string, _ gg.EventCtx) {
-			c.input, c.msg = s, ""
-			if s != "" {
-				*c.value = strings.TrimSpace(s)
+		Label:       c.label,
+		Width:       120,
+		Bad:         c.msg != "",
+		Change: func(_ *gg.Window, v string) {
+			c.input, c.msg = v, ""
+			if v != "" {
+				*c.value = strings.TrimSpace(v)
 			}
 		},
-	})
-	row := gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, VAlign: gg.VAlignMiddle, Content: append(chips, input)})
-	return labelled(c.label, row, c.msg)
+	}))
+	return s.Labelled(c.label, stage.Flow(width, 8, chips...), "", c.msg, width)
 }
 
 func (c *Color) validate() string {

@@ -77,3 +77,28 @@ func TestReportShowsTheLinkWhenNoBrowserOpens(t *testing.T) {
 	kittest.Click(t, w, CopyID)
 	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "Link copied") })
 }
+
+func TestAnswersOpenAndTheDocsLinkIsCopied(t *testing.T) {
+	p := New("1.2.3", "sqlite")
+	w := kittest.Window(t, nil, p.View)
+	w.TestRender(nil)
+	texts := func() string {
+		w.TestRender(nil)
+		return strings.Join(strings.Fields(kittest.Texts(w)), " ")
+	}
+	if s := texts(); !strings.Contains(s, "authorized_keys") || strings.Contains(s, "It changes nothing.") || !strings.Contains(s, "Keymaster 1.2.3") {
+		t.Fatalf("page:\n%s", s)
+	}
+	kittest.Click(t, w, QuestionPrefix+"verify")
+	if s := texts(); !strings.Contains(s, "It changes nothing.") {
+		t.Fatalf("answer not shown:\n%s", s)
+	}
+	kittest.Click(t, w, QuestionPrefix+"verify")
+	if s := texts(); strings.Contains(s, "It changes nothing.") {
+		t.Fatalf("answer not hidden:\n%s", s)
+	}
+	kittest.Click(t, w, CopyDocsID)
+	if s := texts(); !p.copied || !strings.Contains(s, "Link copied") {
+		t.Fatalf("link not copied:\n%s", s)
+	}
+}

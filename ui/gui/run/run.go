@@ -10,7 +10,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -49,8 +48,8 @@ type Result struct {
 
 // target is a row of the dialog.
 type target struct {
-	id          client.AccountId
-	name, group string
+	id   client.AccountId
+	name string
 }
 
 // run is one open dialog; only the frame thread touches it.
@@ -69,53 +68,15 @@ type run struct {
 	asking    *request
 	answer    string
 	oldFocus  string
-}
-
-// Option changes how [Open] shows the targets.
-type Option func(*options)
-
-type options struct {
-	group func(client.Account) string
-	order func(a, b client.Account) int
-}
-
-// ByDirty groups the targets by whether they had pending changes before
-// the run, those with changes first.
-func ByDirty(dirty func(client.AccountId) bool) Option {
-	return func(o *options) {
-		o.group = func(a client.Account) string {
-			if dirty(a.Id) {
-				return i18n.T("run.group_dirty")
-			}
-			return i18n.T("run.group_clean")
-		}
-		o.order = func(a, b client.Account) int {
-			if dirty(a.Id) == dirty(b.Id) {
-				return 0
-			}
-			if dirty(a.Id) {
-				return -1
-			}
-			return 1
-		}
-	}
+	// onProgress is set for a run in the [Background].
+	onProgress func(*gg.Window, client.ProgressAccounts)
 }
 
 // Open runs op over accounts in a dialog; onDone runs once the user closed it.
-func Open(w *gg.Window, title string, op client.Operation, accounts []client.Account, onDone func(*gg.Window, Result), opts ...Option) {
-	var o options
-	for _, opt := range opts {
-		opt(&o)
-	}
-	if o.order != nil {
-		accounts = slices.SortedStableFunc(slices.Values(accounts), o.order)
-	}
+func Open(w *gg.Window, title string, op client.Operation, accounts []client.Account, onDone func(*gg.Window, Result)) {
 	targets := make([]target, len(accounts))
 	for i, a := range accounts {
-		targets[i] = target{a.Id, a.String(), ""}
-		if o.group != nil {
-			targets[i].group = o.group(a)
-		}
+		targets[i] = target{a.Id, a.String()}
 	}
 	start(w, &run{title: title, targets: targets, op: op, onDone: onDone})
 }
@@ -123,7 +84,19 @@ func Open(w *gg.Window, title string, op client.Operation, accounts []client.Acc
 // OpenSingle runs op on the target called name in a dialog that closes
 // when the run ends; onDone then decides what follows.
 func OpenSingle(w *gg.Window, title, name string, op client.SingleOperation, onDone func(*gg.Window, Result)) {
-	start(w, &run{title: title, targets: []target{{0, name, ""}}, op: client.AsOperation(op), single: true, onDone: onDone})
+	start(w, &run{title: title, targets: []target{{0, name}}, op: client.AsOperation(op), single: true, onDone: onDone})
+}
+
+// Background runs op over accounts for a page that shows the progress
+// itself; only the connector's questions open a dialog, called title. done
+// runs at the end, and the returned function cancels.
+func Background(w *gg.Window, title string, op client.Operation, accounts []client.AccountId, progress func(*gg.Window, client.ProgressAccounts), done func(*gg.Window, Result)) (cancel func()) {
+	r := &run{title: title, op: op, onProgress: progress, onDone: done}
+	for _, id := range accounts {
+		r.targets = append(r.targets, target{id: id})
+	}
+	start(w, r)
+	return r.stop
 }
 
 // start runs the operation and opens the dialog.
@@ -147,7 +120,13 @@ func start(w *gg.Window, r *run) {
 	go func() {
 		defer close(forwarded)
 		for p := range pc {
-			w.QueueCommand(func(w *gg.Window) { r.last = p; w.InvalidateLayout() })
+			w.QueueCommand(func(w *gg.Window) {
+				r.last = p
+				if r.onProgress != nil {
+					r.onProgress(w, p)
+				}
+				w.InvalidateLayout()
+			})
 		}
 	}()
 	kit.Go(w, func(context.Context) error {
@@ -156,14 +135,15 @@ func start(w *gg.Window, r *run) {
 		<-forwarded
 		return err
 	}, r.finish)
-	r.show(w, CancelID)
+	if r.onProgress == nil {
+		r.show(w, CancelID)
+	}
 }
 
 // show opens the dialog, again if it is open, to move the focus to the
 // control focus names.
 func (r *run) show(w *gg.Window, focus string) {
 	kit.Dialog(w, gg.DialogCfg{
-		DialogType: gg.DialogCustom,
 		Title:      r.title,
 		Width:      dialogWidth,
 		FocusID:    focus,
@@ -176,6 +156,9 @@ func (r *run) ask(w *gg.Window, q request) {
 	if r.done {
 		return
 	}
+	if r.onProgress != nil {
+		r.oldFocus = w.FocusID()
+	}
 	r.asking, r.answer = &q, ""
 	focus := AnswerID
 	if q.choices != nil {
@@ -187,6 +170,11 @@ func (r *run) ask(w *gg.Window, q request) {
 func (r *run) reply(w *gg.Window, v any) {
 	r.asking = nil
 	r.req.reply(v)
+	if r.onProgress != nil {
+		w.DialogDismiss()
+		w.SetFocus(r.oldFocus)
+		return
+	}
 	r.show(w, CancelID)
 }
 
@@ -196,8 +184,16 @@ func (r *run) stop() {
 }
 
 func (r *run) finish(w *gg.Window, err error) {
+	asked := r.asking != nil
 	r.done, r.err, r.asking = true, err, nil
 	r.cancel()
+	if r.onProgress != nil {
+		if asked {
+			w.DialogDismiss()
+		}
+		r.onDone(w, r.result())
+		return
+	}
 	if r.single {
 		r.close(w)
 		return
@@ -241,6 +237,13 @@ func (r *run) result() Result {
 }
 
 func (r *run) view(w *gg.Window) gg.View {
+	if r.onProgress != nil {
+		var question []gg.View
+		if r.asking != nil {
+			question = r.questionView()
+		}
+		return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, Content: question})
+	}
 	content := []gg.View{
 		gg.ProgressBar(gg.ProgressBarCfg{ID: barID, Percent: r.percent(), Sizing: gg.FillFit, TextShow: true}),
 		r.rowsView(),
@@ -268,16 +271,10 @@ func (r *run) percent() float32 {
 	return float32(r.last.Progress())
 }
 
-// rowsView lists the targets with their state, under group headings.
+// rowsView lists the targets with their state.
 func (r *run) rowsView() gg.View {
-	t := gg.CurrentTheme()
 	rows := make([]gg.View, 0, len(r.targets))
-	group := ""
 	for _, tg := range r.targets {
-		if tg.group != group {
-			group = tg.group
-			rows = append(rows, gg.Text(gg.TextCfg{Text: group, TextStyle: t.TextStyleTitleSmall}))
-		}
 		status, style := r.status(tg)
 		rows = append(rows, gg.Row(gg.ContainerCfg{
 			Sizing:  gg.FillFit,

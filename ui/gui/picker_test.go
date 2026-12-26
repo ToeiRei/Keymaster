@@ -57,3 +57,29 @@ func TestPickerQuitChoosesNothing(t *testing.T) {
 		t.Fatalf("chosen %q, closing %v", p.chosen, w.CloseRequested())
 	}
 }
+
+func TestPickerClickSelectsAndKeysStayInTheList(t *testing.T) {
+	w, p := pickerWindow(t)
+	kittest.Click(t, w, PickRowPrefix+"event")
+	w.TestRender(nil)
+	if p.selected != "event" || p.chosen != "" {
+		t.Fatalf("selected %q, chosen %q", p.selected, p.chosen)
+	}
+	kittest.Key(t, w, PickListID, gg.KeyDown)
+	if p.selected != "event" {
+		t.Fatalf("moved past the end to %q", p.selected)
+	}
+	kittest.Key(t, w, PickListID, gg.KeyUp)
+	if p.selected != "main" {
+		t.Fatalf("Up selected %q", p.selected)
+	}
+}
+
+func TestPickerWithoutProfilesOnlyQuits(t *testing.T) {
+	p := newPicker(nil)
+	w := kittest.Window(t, p, pickerView)
+	w.TestRender(nil)
+	if kittest.Shown(w, PickStartID) || !kittest.Shown(w, "pick_copy") {
+		t.Fatalf("showing %v", w.EffectiveIDs())
+	}
+}

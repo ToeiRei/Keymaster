@@ -6,11 +6,15 @@ views, focus, dialogs); kit adds what every page needs the same way, so
 pages stay short and look and behave alike. Like the TUI's kit it knows
 nothing of Keymaster's records: no `client` import.
 
-| Package         | Contents                                                              |
-| --------------- | --------------------------------------------------------------------- |
-| `kit`           | buttons and texts, `Load`/`Go`/`Wait` for background work, `Message`/`Error`/`Confirm`/`Dialog`, `AskSecret`, `Locale` |
-| `kit/table`     | `Table[R]`: typed records on go-gui's data grid; sort, filters, selection, activation |
-| `kit/kittest`   | test helpers: `Window`, `Pump`, `Click`, `Type`, `Key`, `Texts`        |
+| Package       | Contents                                                              |
+| ------------- | --------------------------------------------------------------------- |
+| `kit`         | a page's frame (`Page`, `Header`, `PageScroll`, `Cover`), buttons and texts, `Load`/`Go`/`Busy` for background work, `Dialog`/`Message`/`Error`/`Confirm`, `AskSecret`, `GoTo` |
+| `kit/stage`   | what everything is drawn with: colors, themes, cards, fields, menus, tags, banners, icons, pictures |
+| `kit/table`   | `Table[R]`: typed rows with sort, groups, selection, columns that give way when it gets narrow |
+| `kit/crud`    | `List[R]`: a page of records with search, filters, actions, editors that can reserve their record (`Hold`), details beside the table |
+| `kit/form`    | the fields of a dialog and their checks                               |
+| `kit/gallery` | all of it on one page                                                 |
+| `kit/kittest` | test helpers: `Window`, `Pump`, `Click`, `Pick`, `Menu`, `Type`, `Key`, `Texts` |
 
 The operation dialog for connector runs is in `ui/gui/run`; it needs
 `client` and builds on kit.
@@ -32,6 +36,39 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   containers between a control and the dialog free of IDs, or the dialog
   cannot focus the control by its plain ID.
 - **Text** comes from i18n; kit takes finished strings, callers translate.
+
+## Drawing
+
+- **`stage.New(w)` has the colors and the parts.** Never write a color into a
+  page. `stage.Themes` gives go-gui the same colors, for what it draws itself.
+- **Start containers from `stage.Bare`**: go-gui's own have a border, a padding
+  and a spacing.
+- **Widths are explicit.** `kit.Room(w)` is the width there is: read it in the
+  view itself, not in a `gui.ViewFunc`, which runs later. Pass a part of it on
+  with `kit.Within`. Shorten a text with `Stage.Short`, and show all of it in a
+  tooltip.
+- **Tooltips**: `Stage.Hint` explains a control or shows a cut text, after a
+  moment. `Stage.Details` tells the numbers behind a mark of a chart at once.
+- **Focus is marked for the keyboard only**, as in a browser: ask
+  `stage.Focused`, not `w.IsFocus`. Fields to type in are always marked. A
+  window needs `stage.WatchKeys` for it.
+- **Menus are drawn over the window** by `stage.WithMenu` at its root, so no
+  card cuts them. What narrows a list belongs behind `Stage.FilterButton`, what
+  changes its look behind `Stage.DisplayButton`; `crud.List` has both.
+- **Place parts of a picture with `gui.Canvas` and `stage.At`**, not with
+  floats: a float is not cut where the page scrolls.
+- **Nothing jumps.** Loading shows only when it takes a while, and what is on
+  screen stays until there is something to replace it.
+
+## Pages
+
+A page is a `kit.Page`. What else it has, it says by implementing `Headed`
+(buttons beside the title), `Subtitled`, `Backed` (a header of its own, for a
+page under a page), `Refresher`, `Focuser` or `Placed`. `kit.GoTo` opens another
+page at a `kit.Place`: filtered, at a record or with its editor open.
+
+What needs the user's whole attention, such as a deploy, takes the whole window
+with `kit.Cover`.
 
 ## Testing
 

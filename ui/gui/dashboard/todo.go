@@ -1,0 +1,233 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package dashboard
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/client/stats"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/analytics/insight"
+	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+)
+
+// todo is a thing that needs attention, with the way to deal with it.
+type todo struct {
+	id, icon   string
+	tone       stage.Tone
+	title, sub string
+	button     stage.Button
+}
+
+// view is a link to the place that shows the matter.
+func view(id string, place kit.Place) stage.Button {
+	return stage.Button{ID: id + "_open", Label: i18n.T("dashboard.view"), Kind: stage.Link,
+		Do: func(w *gg.Window) { kit.GoTo(w, place) }}
+}
+
+func filtered(page, filter, value string) kit.Place {
+	return kit.Place{Page: page, Filters: map[string][]string{filter: {value}}}
+}
+
+// todos are the things to do, most urgent first.
+func (p *Page) todos(d *data, now time.Time) []todo {
+	byID := map[client.AccountId]client.Account{}
+	for _, a := range d.accounts {
+		byID[a.Id] = a
+	}
+	// the accounts and their health per finding, of the active ones
+	found := map[string][]client.AccountHealth{}
+	for _, h := range d.health {
+		if a, ok := byID[h.Account]; !ok || !a.IsActive {
+			continue
+		}
+		for _, f := range h.Findings {
+			found[f.Code] = append(found[f.Code], h)
+		}
+	}
+	accounts := func(hs []client.AccountHealth) []client.Account {
+		as := make([]client.Account, len(hs))
+		for i, h := range hs {
+			as[i] = byID[h.Account]
+		}
+		return as
+	}
+	var out []todo
+
+	var waiting []client.Account
+	quiet := map[client.AccountId]bool{}
+	for _, h := range found[client.FindingFailing] {
+		quiet[h.Account] = true
+	}
+	silent := 0
+	for _, a := range d.dirty {
+		if account, ok := byID[a.Id]; ok && account.IsActive {
+			waiting = append(waiting, account)
+			if quiet[a.Id] {
+				silent++
+			}
+		}
+	}
+	if n := len(waiting); n > 0 {
+		sub := strings.Join(hosts(waiting), ", ")
+		if silent > 0 {
+			sub = i18n.T("dashboard.of_these_not_reached", silent) + ": " + sub
+		}
+		out = append(out, todo{"todo_dirty", stage.IconUpload, stage.ToneWarn, insight.Count("dashboard.dirty", n), sub,
+			stage.Button{ID: DeployID, Label: insight.Count("dashboard.deploy", n), Kind: stage.Primary,
+				Do: func(w *gg.Window) { deploy.Run(w, deploy.Deploy, p.cl, waiting, p.Refresh) }}})
+	}
+
+	reached := func(hs []client.AccountHealth, key string) string {
+		var last time.Time
+		for _, h := range hs {
+			if h.LastContact.After(last) {
+				last = h.LastContact
+			}
+		}
+		names := strings.Join(hosts(accounts(hs)), ", ")
+		if last.IsZero() {
+			return i18n.T("dashboard.never_reached", names)
+		}
+		return i18n.T(key, names, insight.Day(last))
+	}
+	// the other serious findings, each on its own
+	for _, code := range client.FindingCodes[:client.SeriousFindings] {
+		if hs := found[code]; code != client.FindingFailing && len(hs) > 0 {
+			id := "todo_" + code
+			out = append(out, todo{id, stage.IconWarn, stage.ToneBad,
+				i18n.T("dashboard.finding", stats.FindingName(code), insight.Count("insight.accounts", len(hs))), strings.Join(hosts(accounts(hs)), ", "),
+				view(id, kit.Place{Page: "analytics", Key: code})})
+		}
+	}
+
+	var expired, soon, weak []client.PublicKey
+	for _, k := range d.keys {
+		switch client.KeyExpiry(k, now) {
+		case client.ExpiryPast:
+			expired = append(expired, k)
+		case client.ExpirySoon:
+			soon = append(soon, k)
+		}
+		if client.WeakKey(k) {
+			weak = append(weak, k)
+		}
+	}
+	byExpiry := func(a, b client.PublicKey) int { return a.ExpiresAt.Compare(b.ExpiresAt) }
+	slices.SortStableFunc(expired, byExpiry)
+	slices.SortStableFunc(soon, byExpiry)
+	if len(expired) > 0 {
+		subs := make([]string, len(expired))
+		for i, k := range expired {
+			subs[i] = i18n.T("dashboard.expired_since", keyName(k), insight.Day(k.ExpiresAt))
+		}
+		out = append(out, todo{"todo_expired", stage.IconKey, stage.ToneBad, insight.Count("dashboard.expired", len(expired)), strings.Join(subs, ", "),
+			view("todo_expired", filtered("publickeys", "expiry", "expired"))})
+	}
+	if len(soon) > 0 {
+		out = append(out, todo{"todo_soon", stage.IconDate, stage.ToneWarn, insight.Count("dashboard.soon", len(soon)),
+			i18n.T("dashboard.soon_next", insight.Day(soon[0].ExpiresAt), keyName(soon[0])),
+			view("todo_soon", filtered("publickeys", "expiry", "soon"))})
+	}
+
+	// it may just be behind a VPN, so this comes after what needs work
+	if hs := found[client.FindingFailing]; len(hs) > 0 {
+		out = append(out, todo{"todo_not_reached", stage.IconOff, stage.ToneMuted,
+			insight.Count("dashboard.not_reached", len(hosts(accounts(hs)))), reached(hs, "dashboard.last_reached"),
+			view("todo_not_reached", filtered("accounts", "contact", insight.ContactFailing))})
+	}
+	// a failing host is told already; only those merely quiet for long here
+	var stale []client.AccountHealth
+	for _, h := range found[client.FindingStale] {
+		if !insight.Has(h, client.FindingFailing) {
+			stale = append(stale, h)
+		}
+	}
+	if len(stale) > 0 {
+		out = append(out, todo{"todo_stale", stage.IconVerify, stage.ToneWarn,
+			insight.Count("dashboard.stale", len(hosts(accounts(stale)))), reached(stale, "dashboard.last_reached"),
+			view("todo_stale", filtered("accounts", "contact", insight.ContactStale))})
+	}
+	if len(weak) > 0 {
+		names := make([]string, len(weak))
+		for i, k := range weak {
+			names[i] = keyName(k) + " (" + k.Algorithm + ")"
+		}
+		place := kit.Place{Page: "publickeys"}
+		if len(weak) == 1 {
+			place.Key = strconv.FormatInt(int64(weak[0].Id), 10)
+		}
+		out = append(out, todo{"todo_weak", stage.IconWarn, stage.ToneWarn, insight.Count("dashboard.weak", len(weak)), strings.Join(names, ", "),
+			view("todo_weak", place)})
+	}
+
+	n, names := 0, []string{}
+	for _, code := range client.FindingCodes[client.SeriousFindings:] {
+		if c := len(found[code]); c > 0 && code != client.FindingStale {
+			n += c
+			names = append(names, stats.FindingName(code)+" ("+strconv.Itoa(c)+")")
+		}
+	}
+	if n > 0 {
+		out = append(out, todo{"todo_hints", stage.IconInfo, stage.ToneMuted, insight.Count("dashboard.hints", n), strings.Join(names, " · "),
+			view("todo_hints", kit.Place{Page: "analytics"})})
+	}
+	return out
+}
+
+// hosts are the hosts of accounts, each once.
+func hosts(accounts []client.Account) []string {
+	var out []string
+	for _, a := range accounts {
+		if !slices.Contains(out, a.Host) {
+			out = append(out, a.Host)
+		}
+	}
+	return out
+}
+
+func keyName(k client.PublicKey) string { return cmp.Or(k.Comment, k.Description, k.Algorithm) }
+
+// todoList is the section of things to do, or that there is nothing.
+func (p *Page) todoList(s *stage.Stage, width float32, d *data) gg.View {
+	todos := p.todos(d, timeNow())
+	views := []gg.View{stage.Column(width, 12, s.Section(i18n.T("dashboard.tile_attention")))}
+	if len(todos) == 0 {
+		return stage.Column(width, 12, append(views, s.Banner(width, stage.ToneGood, stage.IconCheck, i18n.T("dashboard.quiet_title"), i18n.T("dashboard.quiet_text"),
+			s.Button(stage.Button{ID: VerifyID, Label: i18n.T("menu.verify"), Icon: stage.IconVerify, Do: p.verify})))...)
+	}
+	rows := []gg.View{s.Line()}
+	for _, t := range todos {
+		rows = append(rows, todoRow(s, width, t), s.Line())
+	}
+	return stage.Column(width, 12, append(views, stage.Column(width, 0, rows...))...)
+}
+
+// todoRow is a symbol, what is the matter and, at the right end, the action.
+func todoRow(s *stage.Stage, width float32, t todo) gg.View {
+	const side, icon, between = 8, 20, 16
+	fg, _ := s.Tone(t.tone)
+	button := s.ButtonWidth(t.button.Label)
+	if t.button.Kind == stage.Link {
+		button = s.TextWidth(t.button.Label, stage.SizeText, true) + 8 + 4 + 14
+	}
+	room := width - side - icon - 3*between - button
+	title := s.Short(t.title, stage.SizeText, true, room)
+	sub := s.Short(t.sub, stage.SizeSmall, false, room)
+	texts := stage.Column(room, 4, s.Text(title, s.Colors.Text, stage.SizeText, true), s.Text(sub, s.Muted, stage.SizeSmall, false))
+	if title != t.title || sub != t.sub {
+		texts = insight.Hover(s, t.id+"_tip", t.title+"\n"+t.sub, texts)
+	}
+	return gg.Row(stage.Bare(gg.ContainerCfg{ID: t.id, Width: width, Sizing: gg.FixedFit, MinHeight: 64, Padding: gg.NewPadding(10, 0, 10, side), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: []gg.View{
+		s.Icon(t.icon, icon, fg), texts, stage.Gap(), s.Button(t.button),
+	}}))
+}

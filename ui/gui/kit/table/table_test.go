@@ -11,9 +11,8 @@ import (
 	"testing"
 
 	gg "github.com/go-gui-org/go-gui/gui"
-	"github.com/go-gui-org/go-gui/gui/datagrid"
-	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 type host struct {
@@ -40,23 +39,30 @@ func names(hs []host) []string {
 func TestSortUsesCompare(t *testing.T) {
 	tb := hosts()
 	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}, {"gamma", 222}})
-	tb.query, tb.stale = datagrid.GridQueryState{Sorts: []datagrid.GridSort{{"port", datagrid.GridSortDesc}}}, true
+	tb.SortBy("port", true)
 	// by text "222" would come before "2222"
 	if got := names(tb.Visible()); !slices.Equal(got, []string{"beta", "gamma", "alpha"}) {
 		t.Fatalf("order %v", got)
 	}
 }
 
-func TestFiltersIgnoreCase(t *testing.T) {
-	tb := hosts()
+func TestSearchIgnoresCaseAndFindsTags(t *testing.T) {
+	tb := New("hosts", func(h host) string { return h.name },
+		Column[host]{ID: "name", Text: func(h host) string { return h.name }},
+		Column[host]{ID: "tags", Tags: func(h host) []Chip {
+			if h.port == 22 {
+				return []Chip{{"os:debian", "green"}, {"lab", "red"}}
+			}
+			return nil
+		}})
 	tb.SetItems([]host{{"Alpha", 22}, {"beta", 2222}, {"alphabet", 222}})
-	tb.query, tb.stale = datagrid.GridQueryState{QuickFilter: "ALPHA"}, true
+	tb.Search("ALPHA")
 	if got := names(tb.Visible()); !slices.Equal(got, []string{"Alpha", "alphabet"}) {
-		t.Fatalf("quick filter %v", got)
+		t.Fatalf("by name %v", got)
 	}
-	tb.query, tb.stale = datagrid.GridQueryState{Filters: []datagrid.GridFilter{{"port", "starts_with", "222"}}}, true
-	if got := names(tb.Visible()); !slices.Equal(got, []string{"beta", "alphabet"}) {
-		t.Fatalf("column filter %v", got)
+	tb.Search("DEBIAN")
+	if got := names(tb.Visible()); !slices.Equal(got, []string{"Alpha"}) {
+		t.Fatalf("by tag %v", got)
 	}
 }
 
@@ -71,7 +77,7 @@ func TestSetItemsKeepsSelectionOfThoseLeft(t *testing.T) {
 }
 
 func TestViewRendersRows(t *testing.T) {
-	tb := hosts().QuickFilter("search…")
+	tb := hosts()
 	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}})
 	w := kittest.Window(t, nil, tb.View)
 	if s := kittest.Texts(w); !containsAll(s, "Name", "alpha", "beta", "2222") {
@@ -91,45 +97,32 @@ func containsAll(s string, parts ...string) bool {
 	return true
 }
 
-func TestFitFillsTheGrid(t *testing.T) {
+func TestFitFillsTheRoom(t *testing.T) {
 	text := func(host) string { return "" }
 	tb := New("t", func(h host) string { return h.name },
 		Column[host]{ID: "a", Text: text, Width: 100},
-		Column[host]{ID: "b", Text: text, Fill: true},
-		Column[host]{ID: "c", Text: text, Width: 50})
-	widths := func() []float32 {
-		cols := []datagrid.GridColumnCfg{{ID: "a"}, {ID: "b"}, {ID: "c"}}
-		cols[0].Width = gg.SomeF(100)
-		cols[2].Width = gg.SomeF(50)
-		tb.fit(cols, 0)
-		out := make([]float32, len(cols))
-		for i, c := range cols {
-			if c.MinWidth.Get(-1) != c.Width.Get(-2) || c.MaxWidth.Get(-1) != c.Width.Get(-2) {
-				t.Fatalf("column %s not pinned", c.ID)
-			}
-			out[i] = c.Width.Get(0)
+		Column[host]{ID: "b", Text: text, Width: 200, Fill: true},
+		Column[host]{ID: "c", Text: text, Width: 100, Rank: 1},
+		Column[host]{ID: "d", Text: text, Width: 100, Rank: 2})
+	fit := func(room float32) []slot { return tb.fit(room, func(c Column[host]) float32 { return c.Width }) }
+	for _, c := range []struct {
+		room float32
+		want []slot
+	}{
+		{1000, []slot{{0, 100}, {1, 1000 - 300 - 3*between}, {2, 100}, {3, 100}}},
+		// the highest rank goes first
+		{500, []slot{{0, 100}, {1, 500 - 200 - 2*between}, {2, 100}}},
+		{350, []slot{{0, 100}, {1, 350 - 100 - between}}},
+		// what stays shrinks alike
+		{166, []slot{{0, 50}, {1, 100}}},
+	} {
+		if got := fit(c.room); !slices.Equal(got, c.want) {
+			t.Errorf("%v: %v, want %v", c.room, got, c.want)
 		}
-		return out
 	}
-	tb.width = 1000
-	if got, want := widths(), []float32{100, 1000 - slack - 150, 50}; !slices.Equal(got, want) {
-		t.Fatalf("wide: %v, want %v", got, want)
-	}
-	// a little narrow: only the fill column gives
-	tb.width = 230 + slack
-	if got, want := widths(), []float32{100, 80, 50}; !slices.Equal(got, want) {
-		t.Fatalf("a little narrow: %v, want %v", got, want)
-	}
-	// too narrow: then all shrink in proportion, none below minWidth
-	tb.width = 200 + slack
-	got := widths()
-	if got[0] >= 100 || got[1] >= 120 || got[2] != 50 || got[0]+got[1] > 200 {
-		t.Fatalf("narrow: %v", got)
-	}
-	// with the fill column hidden, the last visible one fills
-	tb.width, tb.hidden = 1000, map[string]bool{"b": true}
-	if got := widths(); got[2] != 1000-slack-100 {
-		t.Fatalf("hidden fill: %v", got)
+	tb.hidden["b"] = true
+	if got := fit(1000); got[0] != (slot{0, 1000 - 200 - 2*between}) {
+		t.Errorf("without the filling column the first fills: %v", got)
 	}
 }
 
@@ -142,9 +135,10 @@ var byPort = Grouping[host]{Label: "Port", Levels: []string{"Port"}, Paths: func
 }}
 
 func rowIDs(tb *Table[host]) []string {
-	ids := make([]string, len(tb.rows))
-	for i, r := range tb.rows {
-		ids[i] = strings.ReplaceAll(r.ID, rowSep, "/")
+	tb.refresh()
+	ids := make([]string, len(tb.lines))
+	for i, l := range tb.lines {
+		ids[i] = strings.ReplaceAll(l.id(), rowSep, "/")
 	}
 	return ids
 }
@@ -153,16 +147,35 @@ func TestGroupingShowsARecordInEachGroup(t *testing.T) {
 	tb := hosts()
 	tb.SetItems([]host{{"beta", 22}, {"alpha", 0}, {"gamma", 2222}})
 	tb.GroupBy(&byPort)
-	want := []string{"beta/22", "gamma/2222", "beta/any", "gamma/any", "alpha/none"}
-	if got := rowIDs(tb.refreshed()); !slices.Equal(got, want) {
+	want := []string{"/22", "beta/22", "/2222", "gamma/2222", "/any", "beta/any", "gamma/any", "/none", "alpha/none"}
+	if got := rowIDs(tb); !slices.Equal(got, want) {
 		t.Fatalf("rows %v, want %v", got, want)
 	}
 	if got := names(tb.Visible()); !slices.Equal(got, []string{"beta", "gamma", "alpha"}) {
 		t.Fatalf("visible %v", got)
 	}
+	tb.toggleGroup([]GroupKey{{Text: "any"}})
+	if got := rowIDs(tb); !slices.Equal(got, []string{"/22", "beta/22", "/2222", "gamma/2222", "/any", "/none", "alpha/none"}) {
+		t.Fatalf("closed rows %v", got)
+	}
 	tb.GroupBy(nil)
-	if got := rowIDs(tb.refreshed()); !slices.Equal(got, []string{"beta", "alpha", "gamma"}) {
+	if got := rowIDs(tb); !slices.Equal(got, []string{"beta", "alpha", "gamma"}) {
 		t.Fatalf("ungrouped rows %v", got)
+	}
+}
+
+func TestNestedGroups(t *testing.T) {
+	tb := hosts()
+	tb.SetItems([]host{{"beta", 22}, {"gamma", 2222}})
+	tb.GroupBy(&Grouping[host]{Levels: []string{"All", "Port"}, Paths: func(h host) [][]GroupKey {
+		return [][]GroupKey{{{Text: "all"}, {Text: strconv.Itoa(h.port)}}}
+	}})
+	if got := rowIDs(tb); !slices.Equal(got, []string{"/all", "/all/22", "beta/all/22", "/all/2222", "gamma/all/2222"}) {
+		t.Fatalf("rows %v", got)
+	}
+	tb.toggleGroup([]GroupKey{{Text: "all"}})
+	if got := rowIDs(tb); !slices.Equal(got, []string{"/all"}) {
+		t.Fatalf("closed rows %v", got)
 	}
 }
 
@@ -170,109 +183,81 @@ func TestGroupedSelectionFollowsTheRecord(t *testing.T) {
 	tb := hosts()
 	tb.SetItems([]host{{"beta", 22}, {"gamma", 2222}})
 	tb.GroupBy(&byPort)
-	tb.refresh()
-	prev := tb.selection()
-	next := datagrid.GridSelection{SelectedRowIDs: map[string]bool{"beta" + rowSep + "any": true}}
-	tb.changeSelection(prev, next)
+	w := kittest.Window(t, nil, tb.View)
+	w.TestRender(nil)
+	// beta in the group "any"; its other line shows as selected too
+	kittest.Click(t, w, RowID(slices.Index(rowIDs(tb), "beta/any")))
 	if got := names(tb.Selected()); !slices.Equal(got, []string{"beta"}) {
 		t.Fatalf("selected %v", got)
 	}
-	// both rows of beta show as selected
-	if s := tb.selection(); !s.SelectedRowIDs["beta"+rowSep+"22"] || len(s.SelectedRowIDs) != 2 {
-		t.Fatalf("grid selection %v", s.SelectedRowIDs)
-	}
-	// unselecting one of its rows unselects the record
-	prev = tb.selection()
-	next = datagrid.GridSelection{SelectedRowIDs: map[string]bool{"beta" + rowSep + "22": true}}
-	tb.changeSelection(prev, next)
+	w.TestRender(nil)
+	kittest.Click(t, w, RowID(slices.Index(rowIDs(tb), "beta/22"))+"_check")
 	if got := tb.Selected(); len(got) != 0 {
 		t.Fatalf("still selected %v", got)
 	}
 }
 
-func TestGroupedViewShowsHeaders(t *testing.T) {
+func TestKeysMoveAndSelect(t *testing.T) {
 	tb := hosts()
-	tb.SetItems([]host{{"beta", 22}, {"alpha", 0}})
-	tb.GroupBy(&byPort)
+	var opened string
+	tb.OnActivate(func(_ *gg.Window, h host) { opened = h.name })
+	tb.SetItems([]host{{"alpha", 22}, {"beta", 22}, {"gamma", 22}})
 	w := kittest.Window(t, nil, tb.View)
-	if s := kittest.Texts(w); !containsAll(s, "Port: 22", "Port: none", "beta", "alpha") {
-		t.Fatalf("texts:\n%s", s)
+	w.TestRender(nil)
+	kittest.Key(t, w, "hosts", gg.KeyDown)
+	kittest.Key(t, w, "hosts", gg.KeyDown)
+	kittest.Key(t, w, "hosts", gg.KeyEnter)
+	if opened != "beta" || !slices.Equal(names(tb.Selected()), []string{"beta"}) {
+		t.Fatalf("opened %q, selected %v", opened, names(tb.Selected()))
 	}
-	if dups := w.TestDuplicateIDs(); len(dups) > 0 {
-		t.Fatalf("duplicate IDs: %v", dups)
+	if err := w.TestKey(kittest.ID(t, w, "hosts"), gg.KeyDown, gg.ModShift); err != nil {
+		t.Fatal(err)
 	}
-}
-
-// refreshed is the table after a refresh, for tests.
-func (t *Table[R]) refreshed() *Table[R] { t.refresh(); return t }
-
-func TestLooksFormatTheirCells(t *testing.T) {
-	tb := New("hosts", func(h host) string { return h.name },
-		Column[host]{ID: "name", Text: func(h host) string { return h.name }, Look: func(h host) Look {
-			if h.port == 22 {
-				return Look{Color: "red"}
-			}
-			return Look{Tone: kit.ToneBad}
-		}},
-		Column[host]{ID: "port", Text: func(h host) string { return strconv.Itoa(h.port) }})
-	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}})
-	tb.Visible()
-	red, _ := kit.Hue("red")
-	if f := tb.cellFormat(tb.rows[0], 0, datagrid.GridColumnCfg{ID: "name"}, "", nil); f.HasBGColor || f.TextColor != red || !f.HasTextColor {
-		t.Fatalf("colored cell %+v", f)
+	if got := names(tb.Selected()); !slices.Equal(got, []string{"beta", "gamma"}) {
+		t.Fatalf("extended to %v", got)
 	}
-	if f := tb.cellFormat(tb.rows[1], 0, datagrid.GridColumnCfg{ID: "name"}, "", nil); f.HasBGColor || !f.HasTextColor {
-		t.Fatalf("tone cell %+v", f)
-	}
-	if f := tb.cellFormat(tb.rows[0], 1, datagrid.GridColumnCfg{ID: "port"}, "", nil); f != (datagrid.GridCellFormat{}) {
-		t.Fatalf("plain cell %+v", f)
+	kittest.Key(t, w, "hosts", gg.KeyEscape)
+	if len(tb.Selected()) != 0 {
+		t.Fatal("Escape kept the selection")
 	}
 }
 
-func TestChipLinesOpenCloseAndHide(t *testing.T) {
+func TestMenuOfARow(t *testing.T) {
 	tb := hosts()
-	if tb.detailView() != nil || tb.onToggleChips() != nil {
-		t.Fatal("chip lines without chips")
-	}
-	tb.Chips(func(h host) []Chip {
-		if h.port == 22 {
-			return []Chip{{"ssh", "green"}}
-		}
-		return nil
+	var got []string
+	tb.Menu(func(hs []host) []stage.Item {
+		return []stage.Item{{ID: "ping", Label: "Ping", Do: func(*gg.Window) { got = names(hs) }}}
 	})
-	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}})
-	tb.Visible()
-	alpha := tb.rows[slices.IndexFunc(tb.rows, func(r datagrid.GridRow) bool { return tb.keyOf[r.ID] == "alpha" })].ID
-	if got := tb.expanded(); len(got) != 1 || !got[alpha] {
-		t.Fatalf("open lines %v, want only alpha", got)
+	tb.SetItems([]host{{"alpha", 22}, {"beta", 22}})
+	w := kittest.Window(t, nil, tb.View)
+	w.TestRender(nil)
+	kittest.Click(t, w, RowID(1)+"_more")
+	w.TestRender(nil)
+	kittest.Click(t, w, "ping")
+	if !slices.Equal(got, []string{"beta"}) {
+		t.Fatalf("menu ran on %v", got)
 	}
-	// the arrow closes alpha's line, and it stays closed after a reload
-	tb.toggleChips(map[string]bool{}, gg.EventCtx{})
-	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}})
-	tb.Visible()
-	if got := tb.expanded(); len(got) != 0 {
-		t.Fatalf("closed line open again: %v", got)
+	if len(tb.Selected()) != 0 {
+		t.Fatalf("opening the menu selected %v", names(tb.Selected()))
 	}
-	tb.toggleChips(map[string]bool{alpha: true}, gg.EventCtx{})
-	if !tb.expanded()[alpha] {
-		t.Fatal("line did not open again")
-	}
-	tb.ShowChips(false)
-	if tb.ChipsShown() || tb.detailView() != nil || tb.onToggleChips() != nil {
-		t.Fatal("hidden chip lines still drawn")
+	// one of a selection has the menu for all of it
+	tb.Select("alpha", "beta")
+	kittest.Click(t, w, RowID(0)+"_more")
+	kittest.Click(t, w, "ping")
+	if !slices.Equal(got, []string{"alpha", "beta"}) {
+		t.Fatalf("menu ran on %v, not on the selection", got)
 	}
 }
 
-func TestQuickFilterFindsChips(t *testing.T) {
-	tb := hosts().Chips(func(h host) []Chip {
-		if h.port == 22 {
-			return []Chip{{"os:debian", "green"}, {"lab", "red"}}
-		}
-		return nil
-	})
-	tb.SetItems([]host{{"alpha", 22}, {"beta", 2222}})
-	tb.query, tb.stale = datagrid.GridQueryState{QuickFilter: "DEBIAN"}, true
-	if got := names(tb.Visible()); !slices.Equal(got, []string{"alpha"}) {
-		t.Fatalf("filtered by chip: %v", got)
+func TestHiddenColumns(t *testing.T) {
+	tb := hosts()
+	tb.SetItems([]host{{"alpha", 4711}})
+	w := kittest.Window(t, nil, tb.View)
+	if !strings.Contains(kittest.Texts(w), "4711") {
+		t.Fatal("no port")
+	}
+	tb.Columns("Columns").Pick(w, nil)
+	if strings.Contains(kittest.Texts(w), "4711") {
+		t.Fatal("hidden column shown")
 	}
 }

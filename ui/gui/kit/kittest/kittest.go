@@ -12,8 +12,10 @@ import (
 	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/svg"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 // Window is a test window of the app's default size showing view, in English, with state as its
@@ -23,7 +25,12 @@ func Window(t *testing.T, state any, view func(*gg.Window) gg.View) *gg.Window {
 	i18n.SetLang("en")
 	// cleanups run last first: the window's cleanup cancels the work
 	t.Cleanup(kit.Wait)
-	return gg.NewTestWindow(t, gg.WindowCfg{State: state, Width: 1100, Height: 720, OnInit: func(w *gg.Window) { w.SetView(view) }})
+	return gg.NewTestWindow(t, gg.WindowCfg{State: state, Width: 1100, Height: 720, OnInit: func(w *gg.Window) {
+		// without one, pictures are replaced by their long source
+		w.SetSvgParser(svg.New())
+		w.SetView(func(w *gg.Window) gg.View { return stage.WithMenu(w, view(w)) })
+		stage.WatchKeys(w)
+	}})
 }
 
 // Pump runs frames until cond holds, and fails after five seconds.
@@ -58,6 +65,38 @@ func Click(t *testing.T, w *gg.Window, leaf string) {
 	if err := w.TestClick(ID(t, w, leaf)); err != nil {
 		t.Fatalf("click %s: %v", leaf, err)
 	}
+}
+
+// Pick opens the picker called leaf and picks its option i.
+func Pick(t *testing.T, w *gg.Window, leaf string, i int) {
+	t.Helper()
+	Click(t, w, leaf)
+	w.TestRender(nil)
+	Click(t, w, stage.OptionID(i))
+	stage.ClosePopups(w)
+	w.TestRender(nil)
+}
+
+// Choose opens the menu of the button called leaf, clicks entries in it one
+// after the other and closes it.
+func Choose(t *testing.T, w *gg.Window, leaf string, entries ...string) {
+	t.Helper()
+	Click(t, w, leaf)
+	for _, e := range entries {
+		w.TestRender(nil)
+		Click(t, w, e)
+	}
+	stage.ClosePopups(w)
+	w.TestRender(nil)
+}
+
+// Menu opens the menu of the button called leaf and runs its entry item.
+func Menu(t *testing.T, w *gg.Window, leaf, item string) {
+	t.Helper()
+	Click(t, w, leaf)
+	w.TestRender(nil)
+	Click(t, w, item)
+	w.TestRender(nil)
 }
 
 // Type types text into the control called leaf.
@@ -97,11 +136,12 @@ func Texts(w *gg.Window) string {
 // above it, if it has any.
 func Page(p kit.Page) func(*gg.Window) gg.View {
 	return func(w *gg.Window) gg.View {
-		body := p.View(w)
+		ww, _ := w.WindowSize()
+		body := kit.Within(w, float32(ww)-2*kit.Margin, func() gg.View { return p.View(w) })
 		var actions []gg.View
 		if h, ok := p.(kit.Headed); ok {
 			actions = h.Actions(w)
 		}
-		return gg.Column(gg.ContainerCfg{Sizing: gg.FillFill, Content: []gg.View{kit.Header("", actions...), body}})
+		return gg.Column(gg.ContainerCfg{Sizing: gg.FillFill, SizeBorder: gg.NoBorder, Padding: gg.PadAll(kit.Margin), Content: []gg.View{kit.Header("", actions...), body}})
 	}
 }

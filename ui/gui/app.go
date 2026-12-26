@@ -18,24 +18,22 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/help"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/gallery"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
 	"github.com/toeirei/keymaster/v2/ui/gui/settings"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
-const (
-	navID    = "nav"
-	pageID   = "page"
-	navWidth = 220
-)
+const pageID = "page"
 
-// page is an entry of the navigation, with the TUI menu's IDs and texts.
+// page is an entry of the navigation, with the TUI menu's IDs and texts, its
+// icon and the title of its group, "" for none.
 type page struct {
-	id, title string
+	id, title, icon, group string
 }
 
 // testPage is the developer entry behind --test, untranslated like the TUI's.
-var testPage = page{"test", ""}
+var testPage = page{"test", "", stage.IconSliders, "menu.group_system"}
 
 // name is the entry's text.
 func (p page) name() string {
@@ -55,25 +53,31 @@ func (a *app) nav() []page {
 
 // pages are the navigation entries in menu order.
 var pages = []page{
-	{"dashboard", "menu.dashboard"},
-	{"publickeys", "menu.public_keys"},
-	{"accounts", "menu.accounts"},
-	{"analytics", "menu.analytics"},
-	{"tags", "menu.tags"},
-	{"rules", "menu.rules"},
-	{"verify", "menu.verify"},
-	{"deploy", "menu.deploy"},
-	{"auditlog", "menu.auditlog"},
-	{"database", "menu.database"},
-	{"devices", "menu.devices"},
-	{"settings", "menu.settings"},
-	{"help", "menu.help"},
+	{"dashboard", "menu.dashboard", stage.IconHome, ""},
+	{"accounts", "menu.accounts", stage.IconAccount, "menu.group_access"},
+	{"publickeys", "menu.public_keys", stage.IconKey, "menu.group_access"},
+	{"rules", "menu.rules", stage.IconRule, "menu.group_access"},
+	{"tags", "menu.tags", stage.IconTag, "menu.group_access"},
+	{"deploy", "menu.deploy", stage.IconUpload, "menu.group_work"},
+	{"verify", "menu.verify", stage.IconVerify, "menu.group_work"},
+	{"analytics", "menu.analytics", stage.IconChart, "menu.group_work"},
+	{"auditlog", "menu.auditlog", stage.IconLog, "menu.group_work"},
+	{"database", "menu.database", stage.IconData, "menu.group_system"},
+	{"devices", "menu.devices", stage.IconDevice, "menu.group_system"},
+	{"settings", "menu.settings", stage.IconSliders, "menu.group_system"},
+	{"help", "menu.help", stage.IconHelp, "menu.group_system"},
 }
+
+// flows are the entries that cover the window instead of being a page: one
+// comes back from them to the page one left.
+var flows = map[string]deploy.Kind{"verify": deploy.Verify, "deploy": deploy.Deploy}
 
 // app is the window state.
 type app struct {
 	opts Options
 	page string
+	// cursor is the navigation entry the keyboard is on
+	cursor string
 	// pages are the pages built so far, by id
 	pages map[string]kit.Page
 	// seen are the pages shown before; showing one again refreshes it
@@ -99,8 +103,6 @@ func (a *app) build() {
 		"analytics":  analytics.New(o.Client),
 		"tags":       tags.New(o.Client),
 		"rules":      tags.NewRules(o.Client),
-		"verify":     deploy.NewPage(deploy.Verify, o.Client),
-		"deploy":     deploy.NewPage(deploy.Deploy, o.Client),
 		"auditlog":   auditlog.New(o.Client),
 		"database":   database.New(o.Client, o.Migrate),
 		"devices":    devices.New(o.Client),
@@ -132,79 +134,50 @@ func (a *app) activity() client.AuditFilter {
 	return client.AuditAll
 }
 
-// mainView is the navigation beside the current page.
+// mainView is the navigation beside the current page, or what covers them.
 func mainView(w *gg.Window) gg.View {
-	return gg.Row(gg.ContainerCfg{
-		Sizing:  gg.FillFill,
-		Padding: gg.NoPadding,
-		Spacing: gg.NoSpacing,
-		Content: []gg.View{navView(w), pageView(w)},
-	})
+	if p := kit.Covered(w); p != nil {
+		return p.View(w)
+	}
+	kit.OnGoTo(w, gg.State[app](w).goTo)
+	return stage.WithMenu(w, gg.Row(gg.ContainerCfg{
+		Sizing:     gg.FillFill,
+		SizeBorder: gg.NoBorder,
+		Padding:    gg.NoPadding,
+		Spacing:    gg.NoSpacing,
+		Content:    []gg.View{navView(w), pageView(w)},
+	}))
 }
 
-func navView(w *gg.Window) gg.View {
-	a := gg.State[app](w)
-	nav := a.nav()
-	options := make([]gg.ListboxOption, len(nav))
-	for i, p := range nav {
-		options[i] = gg.NewListboxOption(p.id, p.name(), p.id)
-	}
-	return gg.Column(gg.ContainerCfg{
-		Width:   navWidth,
-		Sizing:  gg.FixedFill,
-		Color:   gg.CurrentTheme().ColorPanel,
-		Padding: gg.PaddingSmall,
-		Content: []gg.View{
-			gg.Text(gg.TextCfg{Text: "Keymaster", TextStyle: gg.CurrentTheme().TextStyleTitle}),
-			gg.Listbox(gg.ListboxCfg{
-				ID:          navID,
-				Sizing:      gg.FillFill,
-				SelectedIDs: []string{a.page},
-				Data:        options,
-				A11YCfg:     gg.A11YCfg{A11YLabel: tr("menu.window_title")},
-				OnSelect: func(ids []string, ctx gg.EventCtx) {
-					if len(ids) == 1 {
-						gg.State[app](ctx.Window).show(ctx.Window, ids[0])
-					}
-				},
-			}),
-		},
-	})
-}
-
-func pageView(w *gg.Window) gg.View {
-	a := gg.State[app](w)
-	title := a.page
-	for _, p := range a.nav() {
-		if p.id == a.page {
-			title = p.name()
-		}
-	}
-	body := kit.Muted(tr("gui.pending"))
-	var actions []gg.View
-	if p := a.pages[a.page]; p != nil {
-		a.seen[a.page] = true
-		body = p.View(w)
-		if h, ok := p.(kit.Headed); ok {
-			actions = h.Actions(w)
-		}
-	}
-	return gg.Column(gg.ContainerCfg{
-		ID:      pageID,
-		Sizing:  gg.FillFill,
-		Padding: gg.PaddingLarge,
-		Spacing: gg.SpacingMedium,
-		Content: []gg.View{kit.Header(title, actions...), body},
-	})
-}
-
-// show switches to page id, refreshing it if it was shown before.
+// show switches to page id, refreshing it if it was shown before, or opens
+// the flow id over the page.
 func (a *app) show(w *gg.Window, id string) {
+	if kind, ok := flows[id]; ok {
+		focus := w.FocusID()
+		deploy.Open(w, kind, a.opts.Client, func(w *gg.Window) {
+			w.SetFocus(focus)
+			a.refresh(w)
+		})
+		return
+	}
 	if id == a.page {
 		return
 	}
 	a.page = id
-	if r, ok := a.pages[id].(kit.Refresher); ok && a.seen[id] {
+	a.refresh(w)
+}
+
+// goTo is [app.show] with something to show there.
+func (a *app) goTo(w *gg.Window, p kit.Place) {
+	a.show(w, p.Page)
+	if placed, ok := a.pages[a.page].(kit.Placed); ok && a.page == p.Page {
+		placed.Place(w, p)
+	}
+}
+
+// refresh loads the page again if it was shown before.
+func (a *app) refresh(w *gg.Window) {
+	if r, ok := a.pages[a.page].(kit.Refresher); ok && a.seen[a.page] {
 		r.Refresh(w)
 	}
 }

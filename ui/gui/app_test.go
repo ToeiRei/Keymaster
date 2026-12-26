@@ -30,15 +30,22 @@ func TestNavigationSwitchesPages(t *testing.T) {
 	if len(ids) != 1 {
 		t.Fatalf("nav IDs: %v", ids)
 	}
-	// Down moves the cursor, Space picks the entry; not TestKey for Space,
-	// focusing again puts the cursor back on the selection
+	// Down moves the cursor, Space picks the entry
 	if err := w.TestKey(ids[0], gg.KeyDown, 0); err != nil {
 		t.Fatal(err)
 	}
 	w.EventFn(&gg.Event{Type: gg.EventKeyDown, KeyCode: gg.KeySpace})
 	w.TestRender(mainView)
-	if got := gg.State[app](w).page; got != "publickeys" {
+	if got := gg.State[app](w).page; got != "accounts" {
 		t.Fatalf("page after Down, Space = %q", got)
+	}
+}
+
+func TestGoToShowsAPageAndTellsIt(t *testing.T) {
+	w := testWindow(t)
+	kit.GoTo(w, kit.Place{Page: "tags"})
+	if got := gg.State[app](w).page; got != "tags" {
+		t.Fatalf("page %q", got)
 	}
 }
 
@@ -105,7 +112,7 @@ func TestTestEntryOnlyWithTest(t *testing.T) {
 		t.Fatal("no test entry with --test")
 	}
 	for _, p := range pages {
-		if a.pages[p.id] == nil {
+		if _, ok := flows[p.id]; !ok && a.pages[p.id] == nil {
 			t.Errorf("no page for %s", p.id)
 		}
 	}

@@ -1,0 +1,310 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package stage
+
+import (
+	"math"
+
+	gg "github.com/go-gui-org/go-gui/gui"
+)
+
+// Kind is how much a button stands out.
+type Kind int
+
+// The kinds of buttons.
+const (
+	// Plain is any button, Primary the one that goes on.
+	Plain Kind = iota
+	Primary
+	// Quiet is text only until the pointer is on it.
+	Quiet
+	// Symbol shows only the icon, and the label as a tooltip.
+	Symbol
+	// Link is text only and as high as text, to lead somewhere.
+	Link
+)
+
+// Button is a button. A nil Do disables it.
+type Button struct {
+	ID, Label string
+	Kind      Kind
+	Icon      string
+	Do        func(*gg.Window)
+	// OnEscape runs on Esc while the button has the focus.
+	OnEscape func(*gg.Window)
+	// Expanded is set for a [Symbol] that opened something.
+	Expanded bool
+	// Busy disables the button and turns a spinner in it.
+	Busy bool
+	// Danger is for what cannot be undone.
+	Danger bool
+	// Tip is a tooltip, e.g. for why the button is disabled.
+	Tip string
+	// items are the menu of a [Stage.MenuButton]
+	items []Item
+}
+
+const controlHeight = 32
+
+// ButtonWidth is the width of a button without an icon.
+func (s *Stage) ButtonWidth(label string) float32 {
+	return s.TextWidth(label, SizeText, true) + 2*14 + 1
+}
+
+// ring is the focus ring of a control.
+func (s *Stage) ring(spread float32) *gg.BoxShadow {
+	return &gg.BoxShadow{Color: s.Accent, Spread: spread}
+}
+
+// lift is the shadow under a button.
+func (s *Stage) lift() *gg.BoxShadow {
+	return &gg.BoxShadow{Color: s.Lift, OffsetY: 1, BlurRadius: 2}
+}
+
+// Button draws b.
+func (s *Stage) Button(b Button) gg.View {
+	view := gg.ViewFunc(func(w *gg.Window) gg.View {
+		fg := s.Colors.Text
+		c := gg.ContainerCfg{ID: b.ID, Height: controlHeight, Sizing: gg.FitFixed, Padding: gg.PadVH(0, 14), Spacing: gg.SpacingPx(8),
+			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(6), Shadow: s.lift(), VAlign: gg.VAlignMiddle, HAlign: gg.HAlignCenter,
+			Hover: gg.HoverStyle{Color: s.Hover}, A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: b.Label}}
+		switch b.Kind {
+		case Primary:
+			fg = white
+			c.Color, c.ColorBorder, c.Hover = s.Fill, s.Fill, gg.HoverStyle{Color: over(gg.RGBA(0, 0, 0, 24), s.Fill)}
+		case Quiet, Symbol, Link:
+			c.Color, c.ColorBorder, c.Shadow = gg.ColorTransparent, gg.ColorTransparent, nil
+			fg = s.Accent
+		}
+		if b.Kind == Symbol {
+			fg = s.Muted
+			c.Width, c.Sizing, c.Padding = controlHeight, gg.FixedFixed, gg.NoPadding
+			if b.Expanded {
+				c.A11YState = gg.AccessStateExpanded
+			}
+		}
+		if b.Kind == Link {
+			c.Height, c.Padding, c.Spacing, c.Radius = 24, gg.PadVH(0, 4), gg.SpacingPx(4), gg.RadiusPx(5)
+		}
+		if b.Danger {
+			fg = s.Bad
+			if b.Kind == Primary {
+				fg, c.Color, c.ColorBorder = white, dangerFill, dangerFill
+				c.Hover = gg.HoverStyle{Color: over(gg.RGBA(0, 0, 0, 24), dangerFill)}
+			}
+		}
+		path := w.EffID(b.ID)
+		if len(b.items) > 0 {
+			b.Expanded = openAt(w, path) != nil
+			if b.Expanded && b.Kind != Primary {
+				c.Color = s.Hover
+			}
+		}
+		if b.Busy {
+			// it keeps the focus, which else would go to some other button
+			fg = s.Muted
+			c.Focusable, c.Hover, c.A11YState = true, gg.HoverStyle{}, gg.AccessStateBusy
+			c.OnClick = func(ctx gg.EventCtx) { ctx.Consume() }
+			c.Content = append(c.Content, gg.SvgSpinner(gg.SvgSpinnerCfg{Kind: gg.SvgSpinner90Ring, Width: 14, Height: 14, Color: fg}))
+		} else if b.Do == nil {
+			c.Opacity, c.Hover, c.Disabled = gg.Some[float32](.5), gg.HoverStyle{}, true
+		} else {
+			c.Focusable, c.ClickOnEnter, c.ClickOnSpace = true, true, true
+			c.OnClick = func(ctx gg.EventCtx) {
+				if len(b.items) > 0 {
+					OpenMenu(ctx.Window, path, SpotOf(ctx), b.items)
+				} else {
+					b.Do(ctx.Window)
+				}
+				ctx.Consume()
+			}
+		}
+		if b.OnEscape != nil || len(b.items) > 0 {
+			c.OnKeyDown = func(ctx gg.EventCtx) {
+				if menuKeys(path, b.items, ctx) {
+					return
+				}
+				if len(b.items) > 0 && ctx.Event.KeyCode == gg.KeyDown {
+					OpenMenu(ctx.Window, path, SpotOf(ctx), b.items)
+					ctx.Consume()
+					return
+				}
+				if b.OnEscape != nil && ctx.Event.KeyCode == gg.KeyEscape {
+					b.OnEscape(ctx.Window)
+					ctx.Consume()
+				}
+			}
+		}
+		if Focused(w, w.EffID(b.ID)) {
+			c.Shadow = s.ring(2)
+		}
+		if b.Icon != "" && !b.Busy {
+			c.Content = append(c.Content, s.Icon(b.Icon, 16, fg))
+		}
+		if b.Kind != Symbol {
+			c.Content = append(c.Content, s.Text(b.Label, fg, SizeText, true))
+			if len(b.items) > 0 {
+				c.Content = append(c.Content, s.Icon(IconDown, 16, fg))
+			} else if b.Kind == Link && b.Icon == "" {
+				c.Content = append(c.Content, s.Icon(IconRight, 14, fg))
+			}
+		}
+		return gg.Row(c)
+	})
+	if b.Kind == Symbol && b.Tip == "" {
+		b.Tip = b.Label
+	}
+	if b.Tip != "" {
+		return s.Hint(b.ID+"_tip", b.Tip, view)
+	}
+	return view
+}
+
+// dangerFill is behind white text in light and dark.
+var dangerFill = rgb(0xb3261e)
+
+// Option is a choice of a [Stage.Segment], [Picker] or
+// [Stage.Choices]. Only lists show Color and Note, at the right end; they and
+// the cards show Hint, below the label, and Icon.
+type Option struct {
+	Value, Label     string
+	Hint, Icon, Note string
+	Color            gg.Color
+}
+
+// SegmentID is the ID of the segment called id for value.
+func SegmentID(id, value string) string { return id + "_" + value }
+
+func (s *Stage) segmentWidth(label string) float32 {
+	return float32(math.Ceil(float64(s.TextWidth(label, SizeText, true)))) + 28
+}
+
+// segmentInset is the track seen around the segments.
+const segmentInset = 3
+
+// SegmentWidth is the width of a [Stage.Segment].
+func (s *Stage) SegmentWidth(options []Option) float32 {
+	w := float32(2 * segmentInset)
+	for _, o := range options {
+		w += s.segmentWidth(o.Label)
+	}
+	return w
+}
+
+// Segment chooses one of a few options that are all in sight. If it does not
+// fit width, the segments share it.
+func (s *Stage) Segment(id string, options []Option, value string, width float32, pick func(*gg.Window, string)) gg.View {
+	return gg.ViewFunc(func(w *gg.Window) gg.View {
+		each := float32(0)
+		if s.SegmentWidth(options) > width {
+			each = (width - 2*segmentInset) / float32(len(options))
+		}
+		var views []gg.View
+		for _, o := range options {
+			on := o.Value == value
+			fg, wide := s.Muted, s.segmentWidth(o.Label)
+			label := o.Label
+			if on {
+				fg = s.Accent
+			}
+			if each > 0 {
+				wide = each
+				label = s.Short(label, SizeText, on, each-8)
+			}
+			c := Bare(gg.ContainerCfg{ID: SegmentID(id, o.Value), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: wide, Height: controlHeight + 2 - 2*segmentInset, Sizing: gg.FixedFixed,
+				Radius: gg.RadiusPx(6), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: o.Label},
+				Hover: gg.HoverStyle{Color: over(gg.RGBA(127, 135, 150, 36), s.Track)}, OnClick: func(ctx gg.EventCtx) { pick(ctx.Window, o.Value); ctx.Consume() },
+				Content: []gg.View{s.Text(label, fg, SizeText, on)}})
+			if on {
+				c.Color, c.ColorBorder, c.SizeBorder, c.Shadow = s.Colors.Card, s.Colors.Line, gg.BorderPx(.5), s.lift()
+				if s.Dark {
+					c.Color = s.Selected
+				}
+				c.Hover, c.A11YState = gg.HoverStyle{}, gg.AccessStateSelected
+			}
+			if Focused(w, w.EffID(c.ID)) {
+				c.Shadow = s.ring(1.5)
+			}
+			views = append(views, gg.Row(c))
+		}
+		return gg.Row(gg.ContainerCfg{Height: controlHeight + 2, Sizing: gg.FitFixed, Color: s.Track, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(8), VAlign: gg.VAlignMiddle,
+			Padding: gg.PadAll(segmentInset), Spacing: gg.NoSpacing, A11YRole: gg.AccessRoleRadioGroup, Content: views})
+	})
+}
+
+// box is the square of a checkbox.
+func (s *Stage) box(on bool) gg.View {
+	c := gg.ContainerCfg{Width: 16, Height: 16, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(4), Padding: gg.NoPadding, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
+		Color: s.Colors.Card, ColorBorder: s.Control, SizeBorder: gg.BorderPx(1)}
+	if on {
+		c.Color, c.ColorBorder = s.Fill, s.Fill
+		c.Content = []gg.View{s.icon(IconCheck, 12, 3, white)}
+	}
+	return gg.Row(c)
+}
+
+// Checkbox is a checkbox without a visible label; label names it.
+func (s *Stage) Checkbox(id, label string, on bool, toggle func(*gg.Window)) gg.View {
+	return gg.ViewFunc(func(w *gg.Window) gg.View {
+		c := Bare(gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, A11YRole: gg.AccessRoleCheckbox, A11YCfg: gg.A11YCfg{A11YLabel: label}, Width: 24, Height: 24, Sizing: gg.FixedFixed,
+			HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Radius: gg.RadiusPx(6), Content: []gg.View{s.box(on)},
+			OnClick: func(ctx gg.EventCtx) { toggle(ctx.Window); ctx.Consume() }})
+		if on {
+			c.A11YState = gg.AccessStateChecked
+		}
+		if Focused(w, w.EffID(id)) {
+			c.SizeBorder, c.ColorBorder = gg.BorderPx(2), s.Accent
+		}
+		return gg.Row(c)
+	})
+}
+
+// Disclosure is a row that opens and closes what follows it. Icon may be
+// empty; the row then is smaller and quieter.
+func (s *Stage) Disclosure(id, icon, label string, width float32, open bool, toggle func(*gg.Window)) gg.View {
+	return gg.ViewFunc(func(w *gg.Window) gg.View {
+		arrow := IconDown
+		if open {
+			arrow = IconUp
+		}
+		c := Bare(gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true, A11YRole: gg.AccessRoleDisclosure, A11YCfg: gg.A11YCfg{A11YLabel: label}, Width: width, Height: 36, Sizing: gg.FixedFixed,
+			Radius: gg.NoRadius, Padding: gg.PadVH(0, 16), Spacing: gg.SpacingPx(4), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
+			OnClick: func(ctx gg.EventCtx) { toggle(ctx.Window); ctx.Consume() }})
+		if icon == "" {
+			c.Content = []gg.View{s.Text(s.Short(label, SizeSmall, false, width-56), s.Muted, SizeSmall, false), s.Icon(arrow, 16, s.Muted)}
+		} else {
+			c.Height, c.Radius, c.Spacing = 44, gg.RadiusPx(10), gg.SpacingPx(12)
+			c.Content = []gg.View{s.Icon(icon, 18, s.Good), s.Text(s.Short(label, SizeText, true, width-90), s.Colors.Text, SizeText, true), Gap(), s.Icon(arrow, 16, s.Muted)}
+		}
+		if open {
+			c.A11YState = gg.AccessStateExpanded
+		}
+		if Focused(w, w.EffID(id)) {
+			c.SizeBorder, c.ColorBorder = gg.BorderPx(2), s.Accent
+			if icon == "" {
+				c.Radius = gg.RadiusPx(8)
+			}
+		}
+		return gg.Row(c)
+	})
+}
+
+// Pill is a short count or state in color on area, with a tooltip.
+func (s *Stage) Pill(id, text, tip string, c, area gg.Color) gg.View {
+	return s.Hint(id, tip,
+		gg.Row(Bare(gg.ContainerCfg{Height: 22, Sizing: gg.FitFixed, Color: area, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(text, c, SizeSmall, true)}})))
+}
+
+// Label is a quiet pill, for a name among others.
+func (s *Stage) Label(text string) gg.View {
+	return gg.Row(Bare(gg.ContainerCfg{Height: 24, Sizing: gg.FitFixed, Color: s.Soft, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(text, s.Colors.Text, SizeSmall, false)}}))
+}
+
+// PillWidth is the width of a [Stage.Pill].
+func (s *Stage) PillWidth(text string) float32 { return s.TextWidth(text, SizeSmall, true) + 16 }
+
+// Scrollbar is the thin scrollbar of everything that scrolls.
+func (s *Stage) Scrollbar() *gg.ScrollbarCfg {
+	return &gg.ScrollbarCfg{Size: 4, ColorThumb: s.Control, ColorBackground: gg.ColorTransparent}
+}

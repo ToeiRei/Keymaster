@@ -12,8 +12,10 @@ import (
 	"testing"
 
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
 )
 
@@ -104,15 +106,7 @@ func TestDeleteAsksFirst(t *testing.T) {
 	w.TestRender(nil)
 	kittest.Click(t, w, "names_delete")
 	w.TestRender(nil)
-	var yes string
-	for _, id := range w.EffectiveIDs() {
-		if strings.HasSuffix(id, ":1") {
-			yes = id
-		}
-	}
-	if err := w.TestClick(yes); err != nil {
-		t.Fatal(err)
-	}
+	kittest.Click(t, w, kit.YesID)
 	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 1 })
 	if !slices.Equal(s.get(), []string{"alpha"}) {
 		t.Fatalf("left %v", s.get())
@@ -123,13 +117,57 @@ func TestFilterToggles(t *testing.T) {
 	s := &store{names: []string{"alpha", "beta"}}
 	l := names(s)
 	w := loaded(t, l)
-	kittest.Click(t, w, "names_filter_a")
+	kittest.Choose(t, w, FilterID("names"), stage.ChoiceID(ShowID("names"), "0"))
 	if got := l.Table().Items(); !slices.Equal(got, []string{"beta"}) {
 		t.Fatalf("filtered %v", got)
 	}
-	kittest.Click(t, w, "names_filter_a")
+	if s := kittest.Texts(w); !strings.Contains(s, "1 of 2 names") {
+		t.Fatalf("no count:\n%s", s)
+	}
+	kittest.Click(t, w, ClearID("names"))
 	if len(l.Table().Items()) != 2 {
 		t.Fatal("filter did not turn off")
+	}
+}
+
+func TestSearchWithoutMatchesOffersAWayBack(t *testing.T) {
+	l := names(&store{names: []string{"alpha", "beta"}})
+	w := loaded(t, l)
+	kittest.Type(t, w, SearchID("names"), "zzz")
+	if s := kittest.Texts(w); !strings.Contains(s, "No matches") {
+		t.Fatalf("texts:\n%s", s)
+	}
+	kittest.Click(t, w, ClearID("names"))
+	if n := len(l.Table().Visible()); n != 2 {
+		t.Fatalf("%d after clearing", n)
+	}
+}
+
+func TestEmptyListOffersToCreate(t *testing.T) {
+	l := names(&store{})
+	w := loaded(t, l)
+	if s := kittest.Texts(w); !strings.Contains(s, "No names yet") || !kittest.Shown(w, "names_create") {
+		t.Fatalf("texts:\n%s", s)
+	}
+}
+
+func TestMoreActionsThanFitAreInAMenu(t *testing.T) {
+	l := names(&store{names: []string{"alpha"}})
+	ran := ""
+	for _, id := range []string{"a", "b", "c", "d", "e", "f"} {
+		l.Action(Action[string]{ID: "names_" + id, Label: "Do " + id, Many: true, Do: func(*gg.Window, []string) { ran = id }})
+	}
+	w := loaded(t, l)
+	l.Table().Select("alpha")
+	w.TestRender(nil)
+	if kittest.Shown(w, "names_f") {
+		t.Fatal("too many buttons")
+	}
+	kittest.Click(t, w, MoreID("names"))
+	w.TestRender(nil)
+	kittest.Click(t, w, "names_f")
+	if ran != "f" {
+		t.Fatalf("ran %q", ran)
 	}
 }
 
@@ -157,32 +195,17 @@ func TestGroupingsInTheToolbar(t *testing.T) {
 	initial := func(n string) [][]table.GroupKey { return [][]table.GroupKey{{{Text: n[:1]}}} }
 	l := names(s).Groupings(table.Grouping[string]{Label: "Initial", Levels: []string{"Initial"}, Paths: initial})
 	w := loaded(t, l)
-	if !kittest.Shown(w, GroupID("names")) || strings.Contains(kittest.Texts(w), "Initial: a") {
+	if !kittest.Shown(w, DisplayID("names")) || l.group >= 0 {
 		t.Fatalf("select or headers before grouping:\n%s", kittest.Texts(w))
 	}
-	l.SetGroup(0)
-	w.TestRender(nil)
-	if s := kittest.Texts(w); !strings.Contains(s, "Initial: a (2)") || !strings.Contains(s, "Initial: b (1)") {
+	kittest.Choose(t, w, DisplayID("names"), stage.ChoiceID(GroupID("names"), "0"))
+	if s := kittest.Texts(w); !strings.Contains(s, "a\n2\n") || !strings.Contains(s, "b\n1\n") {
 		t.Fatalf("grouped:\n%s", s)
 	}
 	l.SetGroup(-1)
 	w.TestRender(nil)
-	if strings.Contains(kittest.Texts(w), "Initial: a") {
+	if strings.Contains(kittest.Texts(w), "a\n2\n") {
 		t.Fatal("still grouped")
-	}
-}
-
-func TestChipLinesAndTheirToggle(t *testing.T) {
-	s := &store{names: []string{"alpha", "beta"}}
-	l := names(s).Chips("Chips", func(n string) []table.Chip { return []table.Chip{{Text: "tag-" + n, Color: "blue"}} })
-	w := loaded(t, l)
-	if s := kittest.Texts(w); !strings.Contains(s, "tag-alpha") || !strings.Contains(s, "tag-beta") {
-		t.Fatalf("no chip lines:\n%s", s)
-	}
-	kittest.Click(t, w, ChipsID("names"))
-	w.TestRender(nil)
-	if strings.Contains(kittest.Texts(w), "tag-alpha") {
-		t.Fatal("toggle did not hide the chip lines")
 	}
 }
 

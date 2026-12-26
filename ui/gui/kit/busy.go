@@ -21,17 +21,16 @@ func Busy(w *gg.Window, title string, work func(context.Context) error, done fun
 	cancelling := false
 	stop := func() { cancelling = true; cancel() }
 	Dialog(w, gg.DialogCfg{
-		DialogType: gg.DialogCustom,
 		Title:      title,
 		Width:      420,
 		FocusID:    BusyCancelID,
 		OnCancelNo: func(*gg.Window) { stop() },
 		CustomView: func(*gg.Window) gg.View {
-			return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, Content: []gg.View{
+			return DialogBody(w,
 				gg.ProgressBar(gg.ProgressBarCfg{ID: "kit_busy_bar", Indefinite: true, Sizing: gg.FillFixed, Height: 6,
 					A11YCfg: gg.A11YCfg{A11YLabel: title}}),
 				Buttons(Button(BusyCancelID, i18n.T("crud.btn_cancel"), func(*gg.Window) { stop() }, Disabled(cancelling))),
-			}})
+			)
 		},
 	})
 	Go(w, func(context.Context) error { return work(ctx) }, func(w *gg.Window, err error) {

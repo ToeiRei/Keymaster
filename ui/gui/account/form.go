@@ -6,6 +6,7 @@ package account
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -20,13 +21,15 @@ import (
 // at runtime, so the values are kept by field key.
 type secret struct {
 	values map[string]*string
+	// the yes/no fields, shown as checks
+	flags  map[string]*bool
 	fields []form.Field
 }
 
 // newSecret is the secret form of connector k, filled from what is known of the
 // stored secret where the connector declares the field.
 func (p *Page) newSecret(k string, stored []client.SecretField) *secret {
-	s := &secret{values: map[string]*string{}}
+	s := &secret{values: map[string]*string{}, flags: map[string]*bool{}}
 	if k == "" {
 		return s
 	}
@@ -38,11 +41,18 @@ func (p *Page) newSecret(k string, stored []client.SecretField) *secret {
 	}
 	initial := client.SecretTemplate(fields, client.SecretValues(stored))
 	kept := client.SecretKept(stored)
+	if len(fields) > 0 {
+		s.fields = append(s.fields, form.Note(func() string { return i18n.T("account.form.login") }))
+	}
 	for _, f := range fields {
 		v := initial[f.Key]
 		s.values[f.Key] = &v
 		id, label := SecretID(f.Key), f.Label.String()
 		switch {
+		case yesNo(f):
+			on := v == "true"
+			s.flags[f.Key] = &on
+			s.fields = append(s.fields, form.NewCheck(id, strings.TrimSuffix(label, " (true/false)"), &on))
 		case len(f.Choices) > 0:
 			options := make([]form.Option, len(f.Choices))
 			for i, c := range f.Choices {
@@ -65,10 +75,19 @@ func (p *Page) newSecret(k string, stored []client.SecretField) *secret {
 	return s
 }
 
+// yesNo tells a field whose default is "true" or "false"; connectors have no
+// kind of their own for it.
+func yesNo(f client.SecretField) bool {
+	return len(f.Choices) == 0 && !f.Masked && !f.Multiline && !f.Sensitive && (f.Value == "true" || f.Value == "false")
+}
+
 func (s *secret) collect() map[string]string {
 	out := make(map[string]string, len(s.values))
 	for k, v := range s.values {
 		out[k] = *v
+	}
+	for k, on := range s.flags {
+		out[k] = strconv.FormatBool(*on)
 	}
 	return out
 }
@@ -114,12 +133,14 @@ func (p *Page) editor(r record) *crud.Editor {
 	sec := p.newSecret(a.Connector, a.ConnectorSecret)
 	info := ""
 	f := form.New(
-		form.NewText("account_username", i18n.T("account.form.username_label"), &d.Username).Required(),
-		form.NewText("account_host", i18n.T("account.form.host_label"), &d.Host).
-			Placeholder(i18n.T("account.form.host_placeholder")).Required(),
-		form.Number(PortID, i18n.T("account.form.port_label"), &d.Port, 1, 65535).Required(),
-		form.NewText("account_description", i18n.T("account.form.description_label"), &d.Description).
-			Placeholder(i18n.T("account.form.description_placeholder")),
+		form.Pair(
+			form.NewText("account_username", i18n.T("account.form.username_label"), &d.Username).Required(),
+			form.NewText("account_host", i18n.T("account.form.host_label"), &d.Host).
+				Placeholder(i18n.T("account.form.host_placeholder")).Required(), .35),
+		form.Pair(
+			form.Number(PortID, i18n.T("account.form.port_label"), &d.Port, 1, 65535).Required(),
+			form.NewText("account_description", i18n.T("account.form.description_label"), &d.Description).
+				Placeholder(i18n.T("account.form.description_placeholder")), .3),
 		form.NewSelect(ConnectorID, i18n.T("account.form.connector_label"), &d.Connector, p.connectorOptions(a.Connector)).
 			Placeholder(i18n.T("account.select_connector")).Required().
 			OnChange(func(k string) {
