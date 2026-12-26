@@ -5,6 +5,7 @@ package tags
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -313,6 +314,11 @@ func TestRulesAreGroupedByTheSideTheyShare(t *testing.T) {
 		t.Fatal("the checkbox does not take back")
 	}
 	kittest.Click(t, w, ruleRowID(id))
+	edit := fmt.Sprintf("%s_whom_%d_edit", RulesID, id)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, edit) })
+	w.ScrollToView(kittest.ID(t, w, edit))
+	w.TestRender(nil)
+	kittest.Click(t, w, edit)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, ExpiresID) })
 	kittest.Click(t, w, crud.CancelID)
 	w.TestRender(nil)
@@ -322,5 +328,46 @@ func TestRulesAreGroupedByTheSideTheyShare(t *testing.T) {
 	kittest.Click(t, w, RulesID+"_group_"+g.id+"_add")
 	if n, ok := kit.Covered(w).(*newRule); !ok || n.keys != g.id || n.accounts != "" {
 		t.Fatalf("new rule %+v for %s", n, g.id)
+	}
+}
+
+func TestTagPageAddsAndDeletes(t *testing.T) {
+	ctx := context.Background()
+	cl := testui.NewClient()
+	p := New(cl)
+	w := show(t, p.View, func() bool { return p.list.Loaded() })
+	kittest.Click(t, w, ID+"_create_first")
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, NameID) })
+	kittest.Type(t, w, NameID, "site:berlin")
+	kittest.Click(t, w, crud.SaveID)
+	kittest.Pump(t, w, func() bool { return len(p.list.Table().Items()) == 1 })
+	p.list.Table().Select("site:berlin")
+	w.TestRender(nil)
+	if !kittest.Shown(w, ID+"_delete") {
+		kittest.Click(t, w, crud.MoreID(ID))
+		w.TestRender(nil)
+	}
+	kittest.Click(t, w, ID+"_delete")
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.YesID) })
+	kittest.Click(t, w, kit.YesID)
+	kittest.Pump(t, w, func() bool { return len(p.list.All()) == 0 })
+	if tags, err := cl.ListTags(ctx); len(tags) != 0 || err != nil {
+		t.Fatalf("tags %+v, %v", tags, err)
+	}
+}
+
+func TestDeletingATagTellsWhatGoesWithIt(t *testing.T) {
+	i18n.SetLang("en")
+	for _, c := range []struct {
+		tag  client.Tag
+		want string
+	}{
+		{client.Tag{Name: "a", Rules: 1}, "loses it with the next deploy"},
+		{client.Tag{Name: "a", Accounts: 1}, "They stay."},
+		{client.Tag{Name: "a"}, "Delete the tag a?"},
+	} {
+		if got := removeQuestion([]client.Tag{c.tag}); !strings.Contains(got, c.want) {
+			t.Errorf("%+v: %q", c.tag, got)
+		}
 	}
 }

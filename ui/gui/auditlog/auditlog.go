@@ -167,7 +167,7 @@ func (p *Page) columns() []table.Column[record] {
 		{ID: "time", Title: i18n.T("auditlog.col_time"), Width: 104,
 			Text:    func(r record) string { return when(r.entry.Timestamp) },
 			Compare: func(a, b record) int { return a.entry.Timestamp.Compare(b.entry.Timestamp) }},
-		{ID: "user", Title: i18n.T("auditlog.col_user"), Width: 120, Rank: 2, Text: func(r record) string { return r.entry.Metadata.Hostuser }},
+		{ID: "user", Title: i18n.T("auditlog.col_user"), Width: 160, Rank: 2, Text: func(r record) string { return r.entry.Metadata.Hostuser }},
 		{ID: "action", Title: i18n.T("auditlog.col_action"), Width: 180,
 			Text: func(r record) string { return actionName(r.entry) },
 			Look: func(r record) table.Look {

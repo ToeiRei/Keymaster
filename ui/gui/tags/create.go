@@ -262,7 +262,7 @@ func (n *newRule) View(w *gg.Window) gg.View {
 		badge = i18n.T("rules.preview_until", Day(d.expiresAt))
 	}
 	title := gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, Spacing: gg.SpacingPx(4), Content: []gg.View{
-		s.Text(i18n.T("rules.add_rule"), s.Colors.Text, stage.SizeTitle, true), n.sentence(s, keys, accounts)}}))
+		s.Text(i18n.T("rules.add_rule"), s.Colors.Text, stage.SizeTitle, true), n.sentence(s, width)}}))
 
 	narrow := width < 560
 	wide := [3]float32{width, width, width}
@@ -322,6 +322,8 @@ func (n *newRule) View(w *gg.Window) gg.View {
 	case nothing:
 		note = gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 44, Sizing: gg.FixedFixed, Color: s.WarnArea, Radius: gg.RadiusPx(8), Padding: gg.PadVH(0, 16), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle,
 			Content: []gg.View{s.Icon(stage.IconWarn, 18, s.Warn), s.Text(i18n.T("rules.nothing"), s.Warn, stage.SizeText, true)}}))
+	case n.covered() != "":
+		note = s.Banner(width, stage.ToneMuted, stage.IconInfo, n.covered(), "")
 	default:
 		note = gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 44, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
 			Content: []gg.View{s.Text(s.Short(i18n.T("rules.effect"), stage.SizeSmall, false, width), s.Muted, stage.SizeSmall, false)}}))
@@ -331,23 +333,23 @@ func (n *newRule) View(w *gg.Window) gg.View {
 	return s.Frame(f)
 }
 
-// sentence says how many keys come to how many accounts.
-func (n *newRule) sentence(s *stage.Stage, keys, accounts []string) gg.View {
-	if n.keys == "" || n.accounts == "" {
-		return s.Text(i18n.T("rules.preview_pick"), s.Muted, stage.SizeText, false)
-	}
-	of := func(n int, one, many string) string {
-		if n == 1 {
-			return i18n.T(one, n)
+// sentence says in words what the picks allow.
+func (n *newRule) sentence(s *stage.Stage, width float32) gg.View {
+	text := i18n.T("rules.preview_pick")
+	if d, _ := n.data(); n.keys != "" && n.accounts != "" {
+		if r, err := d.rule(); err == nil {
+			text = Sentence(r, KeySide(r, n.p.keys), AccountSide(r, n.p.accounts))
 		}
-		return i18n.T(many, n)
 	}
-	verb := i18n.T("rules.preview_many")
-	if len(keys) == 1 {
-		verb = i18n.T("rules.preview_one")
+	return s.Centered(text, s.Muted, stage.SizeText, false, width)
+}
+
+// covered says which rule already allows what the picks do, "" if none does.
+func (n *newRule) covered() string {
+	d, dated := n.data()
+	r, err := d.rule()
+	if n.keys == "" || n.accounts == "" || !dated || err != nil {
+		return ""
 	}
-	return stage.Row(0, 4,
-		s.Text(of(len(keys), "rules.keys_one", "rules.keys_many"), s.Colors.Text, stage.SizeText, true),
-		s.Text(verb, s.Muted, stage.SizeText, false),
-		s.Text(of(len(accounts), "rules.accounts_one", "rules.accounts_many"), s.Colors.Text, stage.SizeText, true))
+	return n.p.covered(r)
 }

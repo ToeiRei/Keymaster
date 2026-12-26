@@ -242,7 +242,7 @@ func NewRootCmd() *cobra.Command {
 			detachFromExplorer(cmd, fe)
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
-			client, err := newClient(cmd.Context(), appConfig)
+			clients, err := openClients(cmd)
 			if err != nil {
 				return fmt.Errorf("initialize frontend client: %w", err)
 			}
@@ -250,18 +250,18 @@ func NewRootCmd() *cobra.Command {
 			defer func() {
 				if !closed {
 					// the frontend panicked
-					_ = closeClient(cmd, client)
+					_ = clients.close()
 				}
 			}()
 			test, _ := cmd.Flags().GetBool("test")
 			configFile, _ := config.SavePath()
 			migrate := func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
-				return migrateTo(ctx, client, dbType, dsn, opts)
+				return migrateTo(ctx, clients.current(), dbType, dsn, opts)
 			}
-			err = fe.run(cmd.Context(), frontendRun{client, test, cmd.Version, databaseType(), activeProfile,
-				currentPrefs(), savePrefs, migrate, profileStore(), configFile, logFile(cmd.Context())})
+			err = fe.run(cmd.Context(), frontendRun{clients.current(), test, cmd.Version, databaseType(), activeProfile,
+				currentPrefs(), savePrefs, clients.open, migrate, profileStore(), configFile, logFile(cmd.Context())})
 			closed = true
-			if closeErr := closeClient(cmd, client); closeErr != nil {
+			if closeErr := clients.close(); closeErr != nil {
 				err = errors.Join(err, fmt.Errorf("close frontend client: %w", closeErr))
 			}
 			return err

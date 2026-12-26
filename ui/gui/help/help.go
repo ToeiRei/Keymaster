@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 	"github.com/toeirei/keymaster/v2/util/issuereport"
 )
 
@@ -72,7 +73,7 @@ func (p *Page) View(w *gg.Window) gg.View {
 		right = room - 16 - left
 	}
 	parts := []gg.View{
-		stage.Column(left, 16, p.answers(s, left), p.shortcuts(s, left)),
+		stage.Column(left, 16, p.answers(s, left), tags.Intro(s, left, nil), p.shortcuts(s, left)),
 		stage.Column(right, 16, p.links(s, right), p.about(s, right)),
 	}
 	content := stage.Column(room, 16, parts...)

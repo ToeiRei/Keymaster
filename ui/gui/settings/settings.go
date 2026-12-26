@@ -2,8 +2,8 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// Package settings is the settings page: language, theme, the dashboard
-// activity, the database profiles and where Keymaster keeps its files.
+// Package settings is the settings page: who uses it, language, theme, the
+// pattern behind the pages, the dashboard activity, the database profiles and where Keymaster keeps its files.
 // Every change applies and saves at once.
 package settings
 
@@ -11,23 +11,31 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
+	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/person"
 )
 
 // IDs of the page's controls. The tile of a theme is
-// stage.ChoiceID(ThemeID, name); the Copy IDs copy a file's path.
+// stage.ChoiceID(ThemeID, name), that of a pattern stage.ChoiceID(BackdropID,
+// name) with "none" for none; the Copy IDs copy a file's path, the Show IDs
+// show it in its folder.
 const (
 	LanguageID   = "settings_language"
 	ThemeID      = "settings_theme"
+	BackdropID   = "settings_backdrop"
 	ActivityID   = "settings_activity"
 	ProfilesID   = "settings_profiles"
 	ConfigCopyID = "settings_config_copy"
 	LogCopyID    = "settings_log_copy"
+	ConfigShowID = "settings_config_show"
+	LogShowID    = "settings_log_show"
 )
 
 // cardGap is between the cards of the page, which are under each other.
@@ -39,6 +47,16 @@ type Prefs struct {
 	// Theme is a name from [kit.Themes]; "" follows the system.
 	Theme    string
 	Activity client.AuditFilter
+	// Background is one of [stage.Backdrops].
+	Background string
+	Person     person.Person
+	// HiddenHints are the hints that were closed, separated by commas.
+	HiddenHints string
+}
+
+// Hidden tells whether the hint name was closed.
+func (p Prefs) Hidden(name string) bool {
+	return slices.Contains(strings.Split(p.HiddenHints, ","), name)
 }
 
 // Env is what the page shows besides the prefs; zero values hide it.
@@ -57,6 +75,8 @@ type Page struct {
 	env     Env
 	status  string
 	failed  bool
+	// told is set while the header tells that a change is saved
+	told bool
 	// changed is set by the controls; the next view applies the prefs
 	changed bool
 	// copied is the ID of the path copied last
@@ -90,9 +110,33 @@ func New(prefs Prefs, save func(Prefs) error, applied func(*gg.Window, Prefs), e
 // Subtitle tells that there is nothing to save.
 func (p *Page) Subtitle() string { return i18n.T("settings.intro") }
 
+// Prefs are the settings as they are now.
+func (p *Page) Prefs() Prefs { return p.prefs }
+
+// Change applies and saves what fn does to the settings, for changes that are
+// made elsewhere. On an error the change stays for the session.
+func (p *Page) Change(w *gg.Window, fn func(*Prefs)) error {
+	fn(&p.prefs)
+	return p.apply(w)
+}
+
+// Refresh loads an open profile list again.
+func (p *Page) Refresh(w *gg.Window) {
+	if p.profiles != nil {
+		p.profiles.list.Reload(w)
+	}
+}
+
+// OpenProfiles shows the list of the profiles.
+func (p *Page) OpenProfiles(w *gg.Window) {
+	if p.env.Profiles != nil && p.profiles == nil {
+		p.openProfiles(w)
+	}
+}
+
 // apply shows the language and theme and saves the prefs; on failure they
 // stay active for the session.
-func (p *Page) apply(w *gg.Window) {
+func (p *Page) apply(w *gg.Window) error {
 	lang := i18n.GetLang()
 	i18n.SetLang(p.prefs.Language)
 	if i18n.GetLang() != lang {
@@ -103,19 +147,50 @@ func (p *Page) apply(w *gg.Window) {
 	if saved.Theme == kit.SystemTheme {
 		saved.Theme = ""
 	}
-	switch err := p.saveOrNot(saved); {
+	err := p.saveOrNot(saved)
+	switch {
 	case p.save == nil:
 		p.status, p.failed = i18n.T("settings.applied_session"), false
 	case err != nil:
 		p.status, p.failed = i18n.T("settings.save_failed", err), true
-	case p.env.ConfigFile != "":
-		p.status, p.failed = i18n.T("settings.saved_to", p.env.ConfigFile), false
 	default:
 		p.status, p.failed = i18n.T("settings.saved"), false
 	}
+	p.tell(w)
 	if p.applied != nil {
 		p.applied(w, saved)
 	}
+	return err
+}
+
+// toldFor is how long the header tells that a change is saved.
+const toldFor = 2500 * time.Millisecond
+
+// tell shows for a moment how a change went; an error stays in the page.
+func (p *Page) tell(w *gg.Window) {
+	const told = "settings_told"
+	p.told = !p.failed
+	w.AnimationRemove(told)
+	if p.told {
+		w.AnimationAdd(&gg.Animate{AnimID: told, Delay: toldFor, Callback: func(*gg.Animate, *gg.Window) { p.told = false }})
+	}
+}
+
+// saved is what [Page.tell] shows, in the header.
+func (p *Page) saved(w *gg.Window) []gg.View {
+	to := float32(0)
+	if p.told {
+		to = 1
+	}
+	share := stage.Move(w, "settings_saved", to, stage.Swift)
+	if share == 0 {
+		return nil
+	}
+	s := stage.New(w)
+	c := stage.Bare(gg.ContainerCfg{Sizing: gg.FitFit, Spacing: gg.SpacingPx(6), VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleGroup, A11YCfg: gg.A11YCfg{A11YLabel: p.status},
+		Content: []gg.View{s.Icon(stage.IconCheck, 16, s.Good), s.Text(p.status, s.Muted, stage.SizeSmall, false)}})
+	stage.Fade(&c, share)
+	return []gg.View{gg.Row(c)}
 }
 
 // saveOrNot saves prefs if the page has a way to.
@@ -131,17 +206,45 @@ func (p *Page) saveOrNot(prefs Prefs) error {
 func (p *Page) View(w *gg.Window) gg.View {
 	if p.changed {
 		p.changed = false
-		w.QueueCommand(p.apply)
+		// the page itself tells how it went
+		w.QueueCommand(func(w *gg.Window) { _ = p.apply(w) })
 	}
 	if p.profiles != nil {
 		return p.profiles.View(w)
 	}
 	s, width := stage.New(w), kit.Room(w)
-	parts := []gg.View{p.choices(s, width)}
+	var parts []gg.View
+	if p.failed {
+		parts = append(parts, s.Banner(width, stage.ToneBad, stage.IconWarn, p.status, ""))
+	}
+	if st := person.Of(w); st != nil {
+		parts = append(parts, p.personCard(s, st, width))
+	}
+	parts = append(parts, p.choices(s, width))
 	for _, card := range p.cards(s) {
 		parts = append(parts, card(width))
 	}
 	return kit.PageScroll(w, "settings_scroll", stage.Column(width, cardGap, parts...))
+}
+
+// personCard is the name and the picture of who uses Keymaster here.
+func (p *Page) personCard(s *stage.Stage, st *person.Store, width float32) gg.View {
+	const control = 240
+	inner := width - 2*stage.Pad
+	head := func(width float32, title, hint string) gg.View {
+		return stage.Column(width, 2, s.Text(title, s.Colors.Text, stage.SizeText, true), s.Paragraph(hint, s.Muted, stage.SizeSmall, false, width))
+	}
+	const face = 56
+	text := inner - face - 16
+	var name gg.View
+	if beside := text - control - 16; beside >= 160 {
+		name = stage.Row(inner, 16, s.Avatar(st.Avatar(), face), head(beside, i18n.T("person.name"), i18n.T("person.name_hint")), st.NameField(s, control))
+	} else {
+		name = stage.Row(inner, 16, s.Avatar(st.Avatar(), face), stage.Column(text, 8, head(text, i18n.T("person.name"), i18n.T("person.name_hint")), st.NameField(s, text)))
+	}
+	return gg.Column(s.Sheet(width, i18n.T("person.title"), nil,
+		stage.Inset(width, 0, name),
+		stage.Inset(width, stage.Rest, head(inner, i18n.T("person.picture"), i18n.T("person.picture_hint")), st.Pictures(s, inner))))
 }
 
 // choices are the controls of the prefs, width wide.
@@ -168,17 +271,13 @@ func (p *Page) choices(s *stage.Stage, width float32) gg.View {
 				picker(LanguageID, language, p.prefs.Language, languages, func(v string) { p.prefs.Language = v }), control),
 			stage.Inset(width, stage.Rest,
 				stage.Column(inner, 2, s.Text(i18n.T("menu.theme"), s.Colors.Text, stage.SizeText, true), s.Paragraph(i18n.T("gui.theme_hint"), s.Muted, stage.SizeSmall, false, inner)),
-				p.tiles(s, inner)))),
+				p.tiles(s, inner)),
+			stage.Inset(width, stage.Rest,
+				stage.Column(inner, 2, s.Text(i18n.T("gui.backdrop"), s.Colors.Text, stage.SizeText, true), s.Paragraph(i18n.T("gui.backdrop_hint"), s.Muted, stage.SizeSmall, false, inner)),
+				p.backdrops(s, inner)))),
 		gg.Column(s.Sheet(width, i18n.T("menu.dashboard"), nil,
 			s.Setting(width, stage.IconLog, activity, i18n.T("settings.dashboard_activity.hint"),
 				picker(ActivityID, activity, string(p.prefs.Activity), filters, func(v string) { p.prefs.Activity = client.AuditFilter(v) }), control))),
-	}
-	switch {
-	case p.status == "":
-	case p.failed:
-		views = append(views, s.Banner(width, stage.ToneBad, stage.IconWarn, p.status, ""))
-	default:
-		views = append(views, stage.Row(width, 8, s.Icon(stage.IconCheck, 16, s.Good), s.Paragraph(p.status, s.Muted, stage.SizeSmall, false, width-24)))
 	}
 	return stage.Column(width, cardGap, views...)
 }
@@ -192,8 +291,8 @@ func (p *Page) cards(s *stage.Stage) []func(float32) gg.View {
 	if p.env.ConfigFile != "" {
 		cards = append(cards, func(width float32) gg.View {
 			return gg.Column(s.Sheet(width, i18n.T("settings.section_files"), nil,
-				p.path(s, ConfigCopyID, stage.IconFile, i18n.T("gui.config_file"), p.env.ConfigFile, width),
-				p.path(s, LogCopyID, stage.IconLog, i18n.T("gui.log_file"), p.env.LogFile, width)))
+				p.path(s, ConfigCopyID, ConfigShowID, stage.IconFile, i18n.T("gui.config_file"), p.env.ConfigFile, width),
+				p.path(s, LogCopyID, LogShowID, stage.IconLog, i18n.T("gui.log_file"), p.env.LogFile, width)))
 		})
 	}
 	return cards
@@ -235,10 +334,13 @@ func (p *Page) profileCard(s *stage.Stage, width float32) gg.View {
 	return gg.Column(s.Sheet(width, title, manage, stage.Inset(width, 0, active), stage.ListLine(width, 44, s.Paragraph(count, s.Muted, stage.SizeSmall, false, inner))))
 }
 
-// path is a file with its place, to copy; "" is one that is off.
-func (p *Page) path(s *stage.Stage, id, icon, label, path string, width float32) gg.View {
+// path is a file with its place, to copy and to show in its folder; "" is one that is off.
+func (p *Page) path(s *stage.Stage, id, show, icon, label, path string, width float32) gg.View {
 	const tile, button = 36, 32
 	room := width - 2*stage.Pad - tile - button - 3*12
+	if canReveal {
+		room -= button + 4
+	}
 	short := i18n.T("settings.off")
 	if path != "" {
 		short = middle(s, path, room)
@@ -255,11 +357,15 @@ func (p *Page) path(s *stage.Stage, id, icon, label, path string, width float32)
 	if p.copied == id {
 		copied = stage.IconCheck
 	}
-	return stage.ListLine(width, 64, append(line,
-		s.Button(stage.Button{ID: id, Label: i18n.T("settings.copy_path"), Kind: stage.Symbol, Icon: copied, Do: func(w *gg.Window) {
-			w.SetClipboard(path)
-			p.copied = id
-		}}))...)
+	var buttons []gg.View
+	if canReveal {
+		buttons = append(buttons, s.Button(stage.Button{ID: show, Label: i18n.T("settings.show_file"), Kind: stage.Symbol, Icon: stage.IconFolder, Do: reveal(path)}))
+	}
+	buttons = append(buttons, s.Button(stage.Button{ID: id, Label: i18n.T("settings.copy_path"), Kind: stage.Symbol, Icon: copied, Do: func(w *gg.Window) {
+		w.SetClipboard(path)
+		p.copied = id
+	}}))
+	return stage.ListLine(width, 64, append(line, stage.Row(0, 4, buttons...))...)
 }
 
 // middle cuts the middle of text to fit width: of a path, the start and the

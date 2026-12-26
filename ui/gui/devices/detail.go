@@ -13,7 +13,6 @@ import (
 	"github.com/toeirei/keymaster/v2/client/auditdisplay"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
-	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
 // detail is the device beside the list.
@@ -29,8 +28,7 @@ func (p *Page) detail(s *stage.Stage, d client.Device, width float32) gg.View {
 		[2]string{i18n.T("devices.col_last_seen"), when(d.LastSeen)},
 		[2]string{i18n.T("devices.col_address"), cmp.Or(d.LastAddress, "–")},
 		[2]string{i18n.T("gui.devices.added"), when(d.Added)})
-	below := []gg.View{s.Labelled(i18n.T("devices.col_fingerprint"), s.Input(stage.Input{ID: "device_fingerprint", Label: i18n.T("devices.col_fingerprint"), Value: d.Fingerprint, Width: inner,
-		ReadOnly: true, Mono: true, Copy: i18n.T("gui.flow.copy")}), "", "", inner)}
+	below := []gg.View{s.Fingerprint(stage.Fingerprint{ID: "device_fingerprint", Value: d.Fingerprint, Label: i18n.T("devices.col_fingerprint"), Copy: i18n.T("gui.copy_fingerprint"), Copied: i18n.T("gui.flow.copied")}, inner)}
 	var buttons []gg.View
 	if state(d) == locked {
 		buttons = append(buttons, s.Button(stage.Button{ID: UnlockID + "_detail", Label: i18n.T("devices.unlock"), Icon: stage.IconVerify, Kind: stage.Primary,
@@ -46,7 +44,7 @@ func (p *Page) detail(s *stage.Stage, d client.Device, width float32) gg.View {
 
 // picture shows a laptop and a phone that reach the server.
 func picture(s *stage.Stage) gg.View {
-	return tags.Sketch(s, stage.IconDevice, func(ink tags.Ink) string {
+	return s.Sketch(stage.IconDevice, func(ink stage.Ink) string {
 		var b strings.Builder
 		line := `stroke="` + ink.Line + `" stroke-width="1.5"`
 		mark := `stroke="` + ink.Mark + `" stroke-width="1.5"`
@@ -67,5 +65,5 @@ func picture(s *stage.Stage) gg.View {
 			b.WriteString(ink.Rect(224, y+8, 30, 6, 3, ink.Line, ""))
 		}
 		return b.String()
-	})
+	}, 320)
 }

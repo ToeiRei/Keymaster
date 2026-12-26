@@ -89,10 +89,11 @@ func (p *Page) Header(w *gg.Window) gg.View {
 	return gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, MinHeight: 32, Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Content: views}))
 }
 
-// Actions are the buttons of the profile list; the settings have none.
+// Actions are the buttons of the profile list; the settings tell there that a
+// change is saved.
 func (p *Page) Actions(w *gg.Window) []gg.View {
 	if p.profiles == nil {
-		return nil
+		return p.saved(w)
 	}
 	return p.profiles.list.Actions(w)
 }

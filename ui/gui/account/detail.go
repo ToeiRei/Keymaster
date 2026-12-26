@@ -23,6 +23,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
+	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
 // IDs of the card beside the list and of the details page. The tabs are
@@ -68,8 +69,10 @@ type details struct {
 	tab   string
 	keys  *table.Table[client.Access]
 	named *snapshot
-	find  string
-	focus kit.Focuser
+	// account is the account as last read
+	account client.Account
+	find    string
+	focus   kit.Focuser
 
 	// what is read for this page alone, as of the load numbered load
 	load     int64
@@ -105,7 +108,7 @@ func (p *Page) readDetails(w *gg.Window, d *details, r record) {
 	if d.load == r.data.load {
 		return
 	}
-	d.load, d.named = r.data.load, r.data
+	d.load, d.named, d.account = r.data.load, r.data, r.account
 	if !d.accessed {
 		d.keys.SetItems(r.access)
 	}
@@ -425,24 +428,6 @@ func (p *Page) banners(s *stage.Stage, r record, width float32) []gg.View {
 	return out
 }
 
-// ruleText is rule as seen from the account: where its keys come from and
-// whom it gives them to.
-func ruleText(rule client.Rule, keys []client.PublicKey) string {
-	from := ruleset.KeyText(rule, keys)
-	if rule.PublicKeyId != 0 {
-		from = i18n.T("account.rule_direct")
-	}
-	return from + " → " + accountSide(rule)
-}
-
-// accountSide names whom rule gives keys to, seen from an account it names.
-func accountSide(rule client.Rule) string {
-	if rule.AccountId != 0 {
-		return i18n.T("account.rule_this")
-	}
-	return ruleset.AccountText(rule, nil)
-}
-
 func expiry(a client.Access) string {
 	return cmp.Or(form.FormatTime(a.ExpiresAt), i18n.T("crud.never"))
 }
@@ -450,18 +435,26 @@ func expiry(a client.Access) string {
 // keyTable lists the keys that reach the account of d, with the rule that
 // gives each.
 func keyTable(d *details) *table.Table[client.Access] {
-	via := func(a client.Access) string {
-		if d.named == nil || len(a.Via) == 0 {
-			return ""
+	behind := func(a client.Access) []client.Rule {
+		if d.named == nil {
+			return nil
 		}
-		text := i18n.T("account.via_rule", a.Via[0].Rule)
-		if i := slices.IndexFunc(d.named.rules, func(r client.Rule) bool { return r.Id == a.Via[0].Rule }); i >= 0 {
-			text = ruleText(d.named.rules[i], d.named.keys)
+		return tags.Behind(a, d.named.rules)
+	}
+	// why the first rule is about the key, and why about the account
+	via := func(a client.Access) (string, string) {
+		rules := behind(a)
+		if len(rules) == 0 {
+			return "", ""
 		}
-		if len(a.Via) > 1 {
-			text += " (+" + strconv.Itoa(len(a.Via)-1) + ")"
+		key, account := tags.Because(rules[0])
+		if len(rules) > 1 {
+			key += " (+" + strconv.Itoa(len(rules)-1) + ")"
 		}
-		return text
+		return key, account
+	}
+	open := func(w *gg.Window, a client.Access) {
+		kit.GoTo(w, kit.Place{Page: "publickeys", Key: strconv.Itoa(int(a.PublicKey.Id))})
 	}
 	return table.New(KeysID, func(a client.Access) string { return strconv.Itoa(int(a.PublicKey.Id)) },
 		table.Column[client.Access]{ID: "key", Title: i18n.T("account.col_key"), Fill: true, Width: 200,
@@ -471,11 +464,21 @@ func keyTable(d *details) *table.Table[client.Access] {
 			}},
 		table.Column[client.Access]{ID: "algorithm", Title: i18n.T("analytics.col_algorithm"), Width: 160, Rank: 2,
 			Text: func(a client.Access) string { return a.PublicKey.Algorithm }},
-		table.Column[client.Access]{ID: "via", Title: i18n.T("account.col_rule"), Width: 250, Rank: 1, Text: via},
+		table.Column[client.Access]{ID: "via", Title: i18n.T("account.col_why"), Width: 250, Rank: 1,
+			Text: func(a client.Access) string { key, _ := via(a); return key },
+			Sub:  func(a client.Access) string { _, account := via(a); return account }},
 		table.Column[client.Access]{ID: "expires", Title: i18n.T("analytics.col_expires"), Width: 140, Rank: 3, Text: expiry,
 			Compare: func(a, b client.Access) int { return a.ExpiresAt.Compare(b.ExpiresAt) }},
-	).MaxHeight(1 << 20).Empty(i18n.T("account.card.no_keys")).OnActivate(func(w *gg.Window, a client.Access) {
-		kit.GoTo(w, kit.Place{Page: "publickeys", Key: strconv.Itoa(int(a.PublicKey.Id))})
+	).MaxHeight(1 << 20).Empty(i18n.T("account.card.no_keys")).OnActivate(open).Menu(func(as []client.Access) []stage.Item {
+		if len(as) != 1 {
+			return nil
+		}
+		a := as[0]
+		var items []stage.Item
+		if rules := behind(a); len(rules) > 0 {
+			items = append(items, stage.Item{ID: KeysID + "_why", Label: i18n.T("why.title"), Icon: stage.IconHelp, Do: func(w *gg.Window) { tags.Why(w, a.PublicKey, d.account, rules) }})
+		}
+		return append(items, stage.Item{ID: KeysID + "_open", Label: i18n.T("why.open_key"), Icon: stage.IconKey, Do: func(w *gg.Window) { open(w, a) }})
 	})
 }
 
@@ -506,11 +509,7 @@ func (p *Page) rulesTab(s *stage.Stage, r record, width float32) gg.View {
 		}
 		id := strconv.Itoa(int(rule.Id))
 		expires := i18n.T("account.expires", cmp.Or(form.FormatTime(rule.ExpiresAt), i18n.T("crud.never")))
-		from := ruleKeys(rule, r.data.keys)
-		if rule.PublicKeyTag != "" {
-			from = ruleset.KeyText(rule, r.data.keys)
-		}
-		text := from + " → " + accountSide(rule)
+		text := tags.Sentence(rule, ruleKeys(rule, r.data.keys), i18n.T("account.rule_this"))
 		views := []gg.View{short(s, "accounts_rule_text_"+id, text, s.Colors.Text, stage.SizeText, false, width-280), stage.Gap()}
 		if !rule.ExpiresAt.IsZero() && client.Expired(rule.ExpiresAt, time.Now()) {
 			views = append(views, s.Badge(i18n.T("rules.expired"), stage.ToneMuted))

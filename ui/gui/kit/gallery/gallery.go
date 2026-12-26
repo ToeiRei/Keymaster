@@ -15,6 +15,7 @@ import (
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
@@ -111,6 +112,24 @@ func wrap(buttons ...gg.View) gg.View {
 	return gg.Wrap(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Spacing: gg.SpacingPx(8), Content: buttons}))
 }
 
+// avatars shows the initials and the built-in pictures.
+func avatars(s *stage.Stage) gg.View {
+	views := []gg.View{s.Avatar(stage.Avatar{Name: "Key Master"}, 40)}
+	for _, m := range stage.Motifs {
+		views = append(views, s.Avatar(stage.Avatar{Motif: m}, 40))
+	}
+	return wrap(views...)
+}
+
+// backdrops shows the patterns behind the pages.
+func backdrops(s *stage.Stage) gg.View {
+	var views []gg.View
+	for _, name := range stage.Backdrops {
+		views = append(views, s.BackdropPreview(name, 120, 64))
+	}
+	return wrap(views...)
+}
+
 // View shows every building block once.
 func (p *Page) View(w *gg.Window) gg.View {
 	say := func(s string) func(*gg.Window) { return func(*gg.Window) { p.status = s } }
@@ -161,6 +180,8 @@ func (p *Page) View(w *gg.Window) gg.View {
 	s, room := stage.New(w), kit.Room(w)
 	fields := kit.Within(w, min(room, 640), func() gg.View { return p.form.View(w) })
 	rows := kit.Within(w, room, func() gg.View { return p.table.View(w) })
+	nothing := crud.NoMatches(s, "gallery_none", room, "query", false, say("cleared"))
+	nothing.Height, nothing.Sizing = 360, gg.FixedFixed
 	content := []gg.View{
 		kit.Muted("Status: " + p.status),
 		s.Banner(room, stage.ToneNone, stage.IconInfo, "Banner", "Something about the whole page.", kit.Button("gallery_banner", "Look", say("banner"))),
@@ -184,6 +205,12 @@ func (p *Page) View(w *gg.Window) gg.View {
 				s.MoreButton("gallery_more", "More", []stage.Item{{ID: "gallery_more_entry", Label: "Entry", Do: say("entry")}}, nil),
 				s.MenuButton(stage.Button{ID: "gallery_menu", Label: "Menu"}, []stage.Item{{ID: "gallery_entry", Label: "Entry", Do: say("entry")}})),
 		),
+		s.Section("Parts"),
+		s.Fingerprint(stage.Fingerprint{ID: "gallery_print", Value: "SHA256:O0l1Iabcdefghijklmnopqrstuvwxyz0123456789+/", Label: "Fingerprint", Copy: "Copy", Copied: "Copied"}, min(room, 480)),
+		s.Switcher("gallery_switcher", "Switcher", 220, 48, func() []stage.Item { return []stage.Item{{ID: "gallery_other", Label: "Other", Do: say("other")}} },
+			s.Tile(stage.IconData, 28, s.Accent, s.Selected), kit.Muted("Switcher")),
+		avatars(s), backdrops(s),
+		gg.Column(nothing),
 		s.Section("Form"), fields, validate,
 		s.Section("Table"), rows,
 	}

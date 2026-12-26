@@ -25,10 +25,16 @@ func runGUIFrontend(ctx context.Context, f frontendRun) error {
 	save := func(g gui.Prefs) error {
 		p := f.Prefs
 		p.Language, p.GUITheme, p.Activity = g.Language, g.Theme, g.Activity
+		p.GUIBackground, p.GUIName, p.GUIAvatar, p.GUIHiddenHints = g.Background, g.Person.Name, g.Person.Picture, g.HiddenHints
 		return f.SavePrefs(p)
 	}
-	prefs := gui.Prefs{f.Prefs.Language, f.Prefs.GUITheme, f.Prefs.Activity}
-	return gui.Run(ctx, gui.Options{f.Client, f.Test, f.Version, f.Database, f.Profile, prefs, save,
+	prefs := gui.Prefs{f.Prefs.Language, f.Prefs.GUITheme, f.Prefs.Activity, f.Prefs.GUIBackground,
+		gui.Person{Name: f.Prefs.GUIName, Picture: f.Prefs.GUIAvatar}, f.Prefs.GUIHiddenHints}
+	open := func(profile string) (gui.Opened, error) {
+		o, err := f.Open(profile)
+		return gui.Opened(o), err
+	}
+	return gui.Run(ctx, gui.Options{f.Client, f.Test, f.Version, f.Database, f.Profile, prefs, save, open,
 		f.Migrate, guiProfileStore(f.Profiles), f.ConfigFile, f.LogFile})
 }
 

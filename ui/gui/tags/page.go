@@ -45,8 +45,8 @@ const (
 )
 
 // Page is the tag list: rename a tag, set its color and description, find
-// look-alike tags and merge them. Tags come into being by use, so there is
-// no create.
+// look-alike tags and merge them, add and delete tags. Typing a new one at a
+// key or an account makes it too.
 type Page struct {
 	cl   client.Client
 	list *crud.List[client.Tag]
@@ -74,7 +74,9 @@ func New(cl client.Client) *Page {
 		Headed().
 		Detail(p.detail).DetailFrom(detailRoom).
 		Groupings(byPrefix()).
+		Create(p.creator).CreateLabel(i18n.T("tags.add")).
 		Edit(p.editor).
+		Delete(p.remove).Ask(removeQuestion).
 		Hold(func(ctx context.Context, t client.Tag) (client.Tag, func(), error) {
 			return client.HoldTag(ctx, cl, t.Name)
 		}).
@@ -162,8 +164,8 @@ func (p *Page) like(name string) []string {
 	return p.similar[name]
 }
 
-func count(id, title string, n func(client.Tag) int) table.Column[client.Tag] {
-	return table.Column[client.Tag]{ID: id, Title: i18n.T(title), Width: 72, Text: func(t client.Tag) string { return strconv.Itoa(n(t)) },
+func count(id, title string, rank int, n func(client.Tag) int) table.Column[client.Tag] {
+	return table.Column[client.Tag]{ID: id, Title: i18n.T(title), Width: 72, Rank: rank, Text: func(t client.Tag) string { return strconv.Itoa(n(t)) },
 		Compare: func(a, b client.Tag) int { return cmp.Compare(n(a), n(b)) },
 		Look: func(t client.Tag) table.Look {
 			if n(t) == 0 {
@@ -182,12 +184,12 @@ func (p *Page) columns() []table.Column[client.Tag] {
 	return []table.Column[client.Tag]{
 		{ID: "name", Title: i18n.T("tags.col_name"), Width: 140, Text: func(t client.Tag) string { return t.Name }, Look: look},
 		{ID: "color", Title: i18n.T("tags.col_color"), Width: 96, Hidden: true, Text: func(t client.Tag) string { return client.TagColorText(t.Name, t.Color) }, Look: color},
-		{ID: "description", Title: i18n.T("tags.col_description"), Width: 160, Fill: true, Rank: 1,
+		{ID: "description", Title: i18n.T("tags.col_description"), Width: 160, Fill: true, Rank: 4,
 			Text: func(t client.Tag) string { return cmp.Or(t.Description, "–") },
 			Look: func(client.Tag) table.Look { return table.Look{Tone: kit.ToneMuted} }},
-		count("keys", "tags.col_keys", func(t client.Tag) int { return t.PublicKeys }),
-		count("accounts", "tags.col_accounts", func(t client.Tag) int { return t.Accounts }),
-		count("rules", "tags.col_rules", func(t client.Tag) int { return t.Rules }),
+		count("keys", "tags.col_keys", 1, func(t client.Tag) int { return t.PublicKeys }),
+		count("accounts", "tags.col_accounts", 2, func(t client.Tag) int { return t.Accounts }),
+		count("rules", "tags.col_rules", 3, func(t client.Tag) int { return t.Rules }),
 		{ID: "similar", Title: i18n.T("tags.col_similar"), Width: 140, Hidden: true, Text: func(t client.Tag) string { return strings.Join(p.like(t.Name), ", ") }},
 	}
 }
@@ -226,26 +228,83 @@ func (p *Page) detail(s *stage.Stage, t client.Tag, width float32) gg.View {
 	if like := p.like(t.Name); len(like) > 0 {
 		below = append(below, s.Paragraph(i18n.T("tags.col_similar")+": "+strings.Join(like, ", "), s.Warn, stage.SizeSmall, false, inner))
 	}
+	if t.Uses() == 0 {
+		below = append(below, s.Paragraph(i18n.T("tags.unused"), s.Muted, stage.SizeSmall, false, inner))
+	}
 	below = append(below, s.Button(stage.Button{ID: EditID, Label: i18n.T("crud.btn_edit"), Icon: stage.IconEdit, Do: func(w *gg.Window) { p.list.StartEdit(w, t) }}))
 	c := s.Sheet(width, "", nil, append(parts, stage.Inset(width, stage.Rest, below...))...)
 	c.Sizing = gg.FixedFill
 	return gg.Column(c)
 }
 
+// remove deletes tags with all that needs them.
+func (p *Page) remove(ctx context.Context, ts []client.Tag) error {
+	for _, t := range ts {
+		if err := client.DeleteTag(ctx, p.cl, t.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// removeQuestion tells what goes with the tags.
+func removeQuestion(ts []client.Tag) string {
+	question := i18n.T("tags.delete_one", ts[0].Name)
+	if len(ts) > 1 {
+		question = i18n.T("tags.delete_many", len(ts))
+	}
+	used, rules := 0, 0
+	for _, t := range ts {
+		used += t.PublicKeys + t.Accounts
+		rules = max(rules, t.Rules)
+	}
+	switch {
+	case rules > 0:
+		return question + "\n\n" + i18n.T("tags.delete_rules")
+	case used > 0:
+		return question + "\n\n" + i18n.T("tags.delete_used")
+	}
+	return question
+}
+
+func (p *Page) creator() *crud.Editor {
+	d := client.Tag{}
+	return &crud.Editor{
+		Title:     i18n.T("tags.add"),
+		SaveLabel: i18n.T("tags.add"),
+		Form:      form.New(append([]form.Field{form.NewParsed(NameID, i18n.T("tags.form.name_label"), &d.Name, client.NormalizeTag, same).Placeholder(i18n.T("tags.form.name_placeholder")).Required()}, looks(&d)...)...),
+		Save:      func(ctx context.Context) error { return client.CreateTag(ctx, p.cl, d) },
+	}
+}
+
+func same(s string) string { return s }
+
+// looks are the fields for the color and the description of d.
+func looks(d *client.Tag) []form.Field {
+	return []form.Field{
+		form.NewColor(ColorID, i18n.T("tags.form.color_label"), &d.Color, client.TagColorAuto,
+			func() string { return client.TagColor(d.Name, "") }).Normalize(client.ParseTagColor),
+		form.NewText("tag_description", i18n.T("tags.form.description_label"), &d.Description).
+			Placeholder(i18n.T("tags.form.description_placeholder")),
+	}
+}
+
 func (p *Page) editor(t client.Tag) *crud.Editor {
 	d := t
-	same := func(s string) string { return s }
 	return &crud.Editor{
 		Title: i18n.T("crud.btn_edit") + " · " + t.Name,
-		Form: form.New(
+		Form: form.New(append([]form.Field{
 			form.NewParsed(NameID, i18n.T("tags.form.name_label"), &d.Name, client.NormalizeTag, same).Required(),
 			form.Note(func() string { return i18n.T("tags.form.name_hint") }),
-			form.NewColor(ColorID, i18n.T("tags.form.color_label"), &d.Color, client.TagColorAuto,
-				func() string { return client.TagColor(d.Name, "") }).Normalize(client.ParseTagColor),
-			form.NewText("tag_description", i18n.T("tags.form.description_label"), &d.Description).
-				Placeholder(i18n.T("tags.form.description_placeholder")),
-		),
-		Save: func(ctx context.Context) error { return p.cl.EditTag(ctx, t.Name, d) },
+		}, looks(&d)...)...),
+		Save: func(ctx context.Context) error {
+			d := d
+			if t.Uses() == 0 {
+				// it would be gone
+				d = client.PinTag(d)
+			}
+			return p.cl.EditTag(ctx, t.Name, d)
+		},
 	}
 }
 

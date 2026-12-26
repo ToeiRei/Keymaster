@@ -48,6 +48,8 @@ type ruleRecord struct {
 	// the keys and the active accounts the rule matches now, and the expired
 	// keys it names
 	keys, expiredKeys, accounts int
+	// why it lets nobody in and which rule allows the same, see hint
+	idleText, coveredText string
 }
 
 // ruleSet is what a load of the rule page reads.
@@ -58,6 +60,7 @@ type ruleSet struct {
 	tags     []client.Tag
 	// how many there are that a rule can reach
 	validKeys, activeAccounts int
+	covers                    covers
 }
 
 // Rules is the rule list: which keys (one, by tag, or all) go to which
@@ -91,6 +94,11 @@ type Rules struct {
 	// the selection, and the rule the keyboard is on
 	selected map[client.RuleId]bool
 	active   client.RuleId
+	// open are the rules that show whom they let in where, layout what the
+	// heights of the list were last, want the rule another page asked for
+	open   map[client.RuleId]*whom
+	layout [2]float32
+	want   client.RuleId
 	// the rule whose context menu is open
 	menuAt client.RuleId
 }
@@ -104,7 +112,7 @@ var (
 
 // NewRules is the rule page.
 func NewRules(cl client.Client) *Rules {
-	return &Rules{cl: cl, selected: map[client.RuleId]bool{}}
+	return &Rules{cl: cl, selected: map[client.RuleId]bool{}, open: map[client.RuleId]*whom{}}
 }
 
 // Subtitle says what a rule is.
@@ -122,10 +130,13 @@ func (p *Rules) Actions(*gg.Window) []gg.View {
 	}
 }
 
-// Place shows the rules of a tag, or starts a new rule.
+// Place shows the rules of a tag, opens the rule Key or starts a new one.
 func (p *Rules) Place(w *gg.Window, pl kit.Place) {
 	p.search, p.expired, p.tag = "", nil, slices.Clone(pl.Filters["tag"])
 	clear(p.selected)
+	if id, err := strconv.Atoi(pl.Key); err == nil {
+		p.want = client.RuleId(id)
+	}
 	if pl.New {
 		p.create(w)
 	}
@@ -147,6 +158,7 @@ func (p *Rules) Refresh(w *gg.Window) {
 		p.leave(w, set.records)
 		p.ruleSet = set
 		p.meta.Set(set.tags)
+		p.reopen()
 		// the selection keeps what is still there
 		for id := range p.selected {
 			if !slices.ContainsFunc(p.records, func(r ruleRecord) bool { return r.rule.Id == id }) {
@@ -249,6 +261,7 @@ func (p *Rules) load(ctx context.Context) (ruleSet, error) {
 			set.activeAccounts++
 		}
 	}
+	set.covers = newCovers(rules, set.keys, set.accounts, now)
 	set.records = make([]ruleRecord, len(rules))
 	for i, r := range rules {
 		rec := ruleRecord{rule: r, keyName: KeySide(r, set.keys), accountName: AccountSide(r, set.accounts),
@@ -257,6 +270,9 @@ func (p *Rules) load(ctx context.Context) (ruleSet, error) {
 			if client.Expired(k.ExpiresAt, now) && r.MatchesKey(k) {
 				rec.expiredKeys++
 			}
+		}
+		if rec.idleText = rec.idle(now); rec.idleText == "" && !client.Expired(r.ExpiresAt, now) {
+			rec.coveredText = set.covered(r)
 		}
 		set.records[i] = rec
 	}
@@ -466,7 +482,7 @@ func (p *Rules) editHeld(w *gg.Window, r ruleRecord, release func()) {
 	ed.form = form.New(form.Expiry(ExpiresID, i18n.T("rules.form.expires_at_label"), &ed.expiresAt))
 	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("rules.edit_expiry"), Width: 480, OnCancelNo: func(*gg.Window) { ed.close() }, CustomView: func(w *gg.Window) gg.View {
 		s, room := stage.New(w), kit.Room(w)
-		parts := []gg.View{s.Paragraph(ed.r.keyName+" → "+ed.r.accountName, s.Muted, stage.SizeText, false, room), ed.form.View(w)}
+		parts := []gg.View{s.Paragraph(ed.r.sentence(), s.Muted, stage.SizeText, false, room), ed.form.View(w)}
 		if ed.err != "" {
 			parts = append(parts, s.Banner(room, stage.ToneBad, stage.IconWarn, ed.err, ""))
 		}

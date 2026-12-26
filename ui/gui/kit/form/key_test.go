@@ -29,7 +29,9 @@ func newKey(t *testing.T) (private, line, fingerprint string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(pem.EncodeToMemory(block)), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(public))), ssh.FingerprintSHA256(public)
+	return string(pem.EncodeToMemory(block)), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(public))),
+		// as it is on screen: after its kind
+		strings.TrimPrefix(ssh.FingerprintSHA256(public), "SHA256:")
 }
 
 // shown is the text on screen without its line breaks.

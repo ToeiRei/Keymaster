@@ -5,7 +5,6 @@ package tags
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -47,42 +46,6 @@ func ExpiryView(s *stage.Stage, at time.Time) gg.View {
 		return s.Badge(text, tone)
 	}
 	return s.Text(text, s.Muted, stage.SizeText, false)
-}
-
-// Sketch is the picture of a page that has nothing to show yet: a small
-// window with the page's icon, and in it drawing, which uses the colors of
-// ink. It is 320 by 208 units.
-func Sketch(s *stage.Stage, icon string, drawing func(ink Ink) string) gg.View {
-	ink := Ink{
-		Card: s.Hex(s.Colors.Card), Line: s.Hex(s.Colors.Line), Control: s.Hex(s.Control),
-		Mark: s.Hex(s.Mark), Selected: s.Hex(s.Selected),
-	}
-	var b strings.Builder
-	b.WriteString(ink.Rect(16, 48, 288, 112, 56, ink.Selected, ""))
-	b.WriteString(ink.Rect(40, 20, 240, 168, 12, ink.Card, `stroke="`+ink.Control+`" stroke-width="1.5"`))
-	fmt.Fprintf(&b, `<path d="M88 20V188" stroke="%s" stroke-width="1.5"/><circle cx="58" cy="36" r="4" fill="%s"/>`, ink.Line, ink.Mark)
-	for i := range 5 {
-		c := ink.Line
-		if i == 0 {
-			c = ink.Mark
-		}
-		b.WriteString(ink.Rect(52, 52+float32(i)*16, 24, 6, 3, c, ""))
-	}
-	b.WriteString(ink.Rect(104, 40, 56, 8, 4, ink.Control, ""))
-	b.WriteString(drawing(ink))
-	fmt.Fprintf(&b, `<circle cx="272" cy="160" r="26" fill="%s"/><circle cx="272" cy="160" r="22" fill="%s"/>`, ink.Card, s.Hex(s.Fill))
-	fmt.Fprintf(&b, `<g transform="translate(261 149) scale(.917)"><path d="%s" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`, icon)
-	return stage.Picture(b.String(), 320, 208, 320)
-}
-
-// Ink are the colors of a [Sketch], as SVG writes them.
-type Ink struct {
-	Card, Line, Control, Mark, Selected string
-}
-
-// Rect is a rounded rectangle; extra are more attributes.
-func (Ink) Rect(x, y, w, h, r float32, fill, extra string) string {
-	return fmt.Sprintf(`<rect x="%g" y="%g" width="%g" height="%g" rx="%g" fill="%s" %s/>`, x, y, w, h, r, fill, extra)
 }
 
 // KeySide names the key side of r for people: all keys, a tag or the key's

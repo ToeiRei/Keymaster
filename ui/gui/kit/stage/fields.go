@@ -120,7 +120,10 @@ func (s *Stage) Tool(id, icon, label string, do func(*gg.Window)) gg.View {
 // MoreTool is the [Stage.Tool] with the dots that opens a menu; open gets
 // where the button is.
 func (s *Stage) MoreTool(id string, open func(*gg.Window, Spot)) gg.View {
-	return s.tool(id, IconMore, "", func(ctx gg.EventCtx) { open(ctx.Window, SpotOf(ctx)) })
+	return gg.ViewFunc(func(w *gg.Window) gg.View {
+		opens(w, w.EffID(id))
+		return s.tool(id, IconMore, "", func(ctx gg.EventCtx) { open(ctx.Window, SpotOf(ctx)) })
+	})
 }
 
 func (s *Stage) tool(id, icon, label string, do func(gg.EventCtx)) gg.View {
@@ -204,7 +207,7 @@ func (s *Stage) Input(in Input) gg.View {
 			c.AmendLayout = func(ctx gg.EventCtx) { unread(ctx.Layout) }
 		}
 		if pop != nil {
-			c.Content = append(c.Content, shield(w), s.calendar(in, pop, path))
+			c.Content = append(c.Content, shield(w, path), s.calendar(in, pop, path))
 		}
 		return gg.Row(thick(c))
 	})
@@ -221,13 +224,13 @@ func unread(l *gg.Layout) {
 	}
 }
 
-// Boxed is a frame like that of a field around something that is only shown;
-// the last view keeps to the right edge.
+// Boxed is a frame like that of a field around parts that are only shown, one
+// under the other from edge to edge.
 func (s *Stage) Boxed(width float32, views ...gg.View) gg.View {
 	c := s.field(false, false, false, false)
 	c.Width, c.Height, c.Sizing, c.Shadow = width, 0, gg.FixedFit, nil
-	c.Padding, c.Spacing, c.Content = gg.PadVH(10, 12), gg.SpacingPx(10), views
-	return gg.Row(c)
+	c.Padding, c.Spacing, c.Content = gg.NoPadding, gg.NoSpacing, views
+	return gg.Column(c)
 }
 
 func first32(a, b float32) float32 {

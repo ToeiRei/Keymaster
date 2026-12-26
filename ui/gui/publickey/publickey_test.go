@@ -130,8 +130,10 @@ func TestDetailShowsTheKeyAndLeadsOn(t *testing.T) {
 	w.TestRender(nil)
 	w.TestRender(nil)
 	texts := kittest.Texts(w)
-	for _, want := range []string{r.key.Algorithm, fingerprint(r.key)[:30]} {
-		if !strings.Contains(texts, want) {
+	// the fingerprint is in groups of a text each
+	joined := strings.ReplaceAll(strings.ReplaceAll(texts, "\n", ""), " ", "")
+	for _, want := range []string{r.key.Algorithm, strings.TrimPrefix(fingerprint(r.key), "SHA256:")} {
+		if !strings.Contains(joined, want) {
 			t.Fatalf("detail lacks %q:\n%s", want, texts)
 		}
 	}

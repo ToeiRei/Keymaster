@@ -126,16 +126,49 @@ func (s *Stage) sheet(width, pad float32, views ...gg.View) gg.ContainerCfg {
 // surface that has no OnHover, and would light up what lies there.
 func keepHover(gg.EventCtx) {}
 
+// openers are the paths of the controls that open something.
+const openers = "stage.openers"
+
+// opens notes that the control path opens something: a press on it goes
+// through what another one has open.
+func opens(w *gg.Window, path string) {
+	gg.StateMap[string, bool](w, openers, 512).Set(path, true)
+}
+
+// onOpener tells whether the press of ctx, which is on what is over the
+// window, is on a control that opens something, other than own.
+func onOpener(ctx gg.EventCtx, own string) bool {
+	m := gg.StateMapRead[string, bool](ctx.Window, openers)
+	if m == nil {
+		return false
+	}
+	root := ctx.Layout
+	for root.Parent != nil {
+		root = root.Parent
+	}
+	x, y := ctx.Layout.Shape.X+ctx.Event.MouseX, ctx.Layout.Shape.Y+ctx.Event.MouseY
+	_, on := root.FindLayout(func(l gg.Layout) bool {
+		at := l.Shape
+		if at == nil || at.ID == "" || at.ID == own || x < at.X || y < at.Y || x > at.X+at.Width || y > at.Y+at.Height {
+			return false
+		}
+		opener, _ := m.Get(at.ID)
+		return opener
+	})
+	return on
+}
+
 // shield is under what opened below a control and over all else: a press
-// beside the list only closes it, the wheel closes it and scrolls on. The
-// right button goes through, to open another menu.
-func shield(w *gg.Window) gg.View {
+// beside the list of the control path only closes it, the wheel closes it and
+// scrolls on. The right button goes through, to open another menu, and so
+// does a press on another control that opens something.
+func shield(w *gg.Window, path string) gg.View {
 	width, height := w.WindowSize()
 	// around its control, wherever that is
 	return gg.Row(Bare(gg.ContainerCfg{Float: true, FloatAnchor: gg.FloatMiddleCenter, FloatTieOff: gg.FloatMiddleCenter, Width: 3 * float32(width), Height: 3 * float32(height), Sizing: gg.FixedFixed, Radius: gg.NoRadius, OnHover: keepHover,
 		OnMouseDown: func(ctx gg.EventCtx) {
 			ClosePopups(ctx.Window)
-			if ctx.Event.MouseButton != gg.MouseRight {
+			if ctx.Event.MouseButton != gg.MouseRight && !onOpener(ctx, path) {
 				ctx.Consume()
 			}
 		},
@@ -333,6 +366,9 @@ func (p Picker) value() (text string, colors []gg.Color, icon string) {
 func (s *Stage) Picker(p Picker) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		path := w.EffID(p.ID)
+		if !p.Disabled {
+			opens(w, path)
+		}
 		o := openAt(w, path)
 		if o == nil && w.FocusID() == path+":"+searchID {
 			w.SetFocus(path)
@@ -395,7 +431,7 @@ func (s *Stage) Picker(p Picker) gg.View {
 			}
 		}
 		if o != nil {
-			c.Content = append(c.Content, shield(w), s.options(p, o, path, width))
+			c.Content = append(c.Content, shield(w, path), s.options(p, o, path, width))
 		}
 		return gg.Row(thick(c))
 	})
@@ -699,11 +735,12 @@ func WithMenu(w *gg.Window, v gg.View) gg.View {
 		}
 		// like the shield of a list: a press beside it only closes it, the
 		// wheel closes it and scrolls on; its own button closes it with the
-		// click, and the right button opens another menu
+		// click, the right button opens another menu, and another control
+		// what it has
 		shut := func(ctx gg.EventCtx) {
 			if e, at := ctx.Event, o.spot; at.Height == 0 || e.MouseX < at.X || e.MouseY < at.Y || e.MouseX > at.X+at.Width || e.MouseY > at.Y+at.Height {
 				ClosePopups(ctx.Window)
-				if e.Type == gg.EventMouseDown && e.MouseButton != gg.MouseRight {
+				if e.Type == gg.EventMouseDown && e.MouseButton != gg.MouseRight && !onOpener(ctx, o.path) {
 					ctx.Consume()
 				}
 			}

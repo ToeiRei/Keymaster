@@ -120,6 +120,7 @@ func (s *Stage) Button(b Button) gg.View {
 		}
 		path := w.EffID(b.ID)
 		if len(b.items) > 0 {
+			opens(w, path)
 			b.Expanded = openAt(w, path) != nil
 			if b.Expanded && b.Kind != Primary {
 				c.Color = s.Hover

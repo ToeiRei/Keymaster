@@ -64,7 +64,15 @@ func ID(t *testing.T, w *gg.Window, leaf string) string {
 // Click clicks the control called leaf.
 func Click(t *testing.T, w *gg.Window, leaf string) {
 	t.Helper()
-	if err := w.TestClick(ID(t, w, leaf)); err != nil {
+	id := ID(t, w, leaf)
+	err := w.TestClick(id)
+	if err != nil {
+		// it may be scrolled out of sight
+		w.ScrollToView(id)
+		w.TestRender(nil)
+		err = w.TestClick(id)
+	}
+	if err != nil {
 		t.Fatalf("click %s: %v", leaf, err)
 	}
 }

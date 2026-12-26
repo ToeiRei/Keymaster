@@ -44,6 +44,7 @@ const (
 func (s *Stage) face(id, icon, label string, on bool, toggle func(gg.EventCtx, string), keys func(string, gg.EventCtx) bool) gg.View {
 	return s.Hint(id+"_tip", label, gg.ViewFunc(func(w *gg.Window) gg.View {
 		path := w.EffID(id)
+		opens(w, path)
 		c := gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: controlHeight, Height: controlHeight, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Padding: gg.NoPadding,
 			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Shadow: s.lift(), Hover: gg.HoverStyle{Color: s.Hover},
 			A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: label},
@@ -146,6 +147,7 @@ func (s *Stage) filterChip(p Picker, most float32, now func() []Picker) gg.View 
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		id := FilterChipID(p.ID)
 		path := w.EffID(id)
+		opens(w, path)
 		text, colors, _ := p.value()
 		named := first(p.Prefix, p.Label) + ":"
 		beside := s.TextWidth(named, SizeSmall, false) + 5 + 10 + 24 + 4

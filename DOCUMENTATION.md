@@ -71,6 +71,21 @@ filter with the TUI. The GUI has its own theme, saved as `gui_theme`:
 choose **Light** or **Dark**. An older setting that names another theme uses the
 one of the two that is closest.
 
+The end of the navigation shows your user name as the audit log has it. In the
+settings you can add a friendly name and a picture (`gui_name`, `gui_avatar`),
+which only this window shows, and a subtle pattern behind the
+pages (`gui_background`: `grain`, `glow`, `contour`, `dots`, `grid`, `plus` or
+`weave`). A picture of your own is copied next to the configuration. The files
+Keymaster uses can be shown in their folder.
+
+The database in use is at the top of the navigation. Click it to change to that
+of another [profile](#profiles) without a restart; the log stays in the file of
+the profile you started with.
+
+**Tags** can be added and deleted on their own page. Deleting one takes it off
+all keys and accounts and deletes the rules that use it; Keymaster tells you
+before.
+
 In lists, click a row to open it and right-click it for a menu. Click its left
 end to select it, one or several, and work on all of them. The two
 buttons at the end of the search line open the filters and the display: how the
@@ -356,7 +371,7 @@ This cuts the device off at once and then shows what it changed in the last 24
 hours. If you agree, those changes are undone; what someone else changed since
 stays. Deploy afterwards, as hosts only change then. What the device did on
 hosts cannot be undone from here, such as rotated keys or onboarded hosts; it is
-listed so you can look at it. The **Devices** page of the TUI and the GUI does
+listed so you can look at it. The **Clients** page of the TUI and the GUI does
 the same.
 
 For this, Keymaster keeps the values before and after each change for 30 days. The

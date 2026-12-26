@@ -59,7 +59,7 @@ func (s *slot) open(w *gg.Window) {
 	}
 	cfg.CustomView = func(w *gg.Window) gg.View {
 		if s.ask != nil {
-			return s.askView(w)
+			return s.ask.view(w, s)
 		}
 		return view(w)
 	}
@@ -78,7 +78,9 @@ func (s *slot) open(w *gg.Window) {
 func (s *slot) show(w *gg.Window) {
 	switch {
 	case !w.DialogIsVisible():
-		s.cfg, s.leave, s.own = &gg.DialogCfg{CustomView: func(*gg.Window) gg.View { return gg.Column(gg.ContainerCfg{}) }}, nil, true
+		// answered, it still shows the question while it fades out
+		a := s.ask
+		s.cfg, s.leave, s.own = &gg.DialogCfg{CustomView: func(w *gg.Window) gg.View { return a.view(w, s) }}, nil, true
 	case s.cfg == nil:
 		// a message; the question follows once it is closed
 		return
@@ -104,8 +106,8 @@ func (s *slot) answer(w *gg.Window, ok bool) {
 	}
 }
 
-func (s *slot) askView(w *gg.Window) gg.View {
-	a, st, room := s.ask, stage.New(w), Room(w)
+func (a *secret) view(w *gg.Window, s *slot) gg.View {
+	st, room := stage.New(w), Room(w)
 	done := func(w *gg.Window) { s.answer(w, true) }
 	field := st.Input(stage.Input{ID: SecretID, Value: a.text, Label: a.title, Masked: true, Bad: a.problem != "",
 		Change: func(_ *gg.Window, v string) { a.text, a.problem = v, "" }, Enter: done})

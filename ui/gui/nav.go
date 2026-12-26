@@ -9,6 +9,7 @@ import (
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/buildvars"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
@@ -85,7 +86,8 @@ func navView(w *gg.Window) gg.View {
 		}
 		views = []gg.View{
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad), Content: views})),
-			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NewPadding(22, 0, 0, 0), Content: []gg.View{a.navScroll(s, width, high, append(mark, stage.At(0, 0, stage.Column(width, 0, entries...))))}})),
+			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(16, 0, 0, 0), HAlign: gg.HAlignCenter, Content: []gg.View{a.navDatabase(s, width-2*(pad+2), full)}})),
+			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NewPadding(12, 0, 0, 0), Content: []gg.View{a.navScroll(s, width, high, append(mark, stage.At(0, 0, stage.Column(width, 0, entries...))))}})),
 			s.Line(), a.navFoot(s, width, full)}
 		return gg.Column(stage.Bare(gg.ContainerCfg{ID: navID, Focusable: true, Width: width, Sizing: gg.FixedFill, Color: s.Side, Radius: gg.NoRadius, Padding: gg.NewPadding(24, 0, 0, 0), Spacing: gg.NoSpacing,
 			A11YRole: gg.AccessRoleList, A11YCfg: gg.A11YCfg{A11YLabel: tr("menu.window_title")}, OnKeyDown: a.navKeys, Content: views}))
@@ -129,35 +131,99 @@ func (a *app) navScroll(s *stage.Stage, width, high float32, content []gg.View) 
 		Content: []gg.View{gg.Canvas(stage.Bare(gg.ContainerCfg{Width: width, Height: high, Sizing: gg.FixedFixed, Content: content}))}}))
 }
 
-// NavDatabaseID is the ID of the foot of the navigation.
-const NavDatabaseID = "nav_connection"
+// IDs of what is above and below the entries of the navigation.
+const (
+	// NavDatabaseID is the ID of the database one works on.
+	NavDatabaseID = "nav_connection"
+	// NavPersonID is the ID of who uses Keymaster.
+	NavPersonID = "nav_person"
+)
 
 // databaseNames are the types of databases as one writes them.
-var databaseNames = map[string]string{"sqlite": "SQLite", "postgres": "PostgreSQL", "mysql": "MySQL"}
+var databaseNames = map[string]string{"sqlite": "SQLite", "postgres": "PostgreSQL", "mysql": "MySQL", "server": "Server"}
 
-// navFoot tells which database one works on, and leads to it.
+func databaseName(kind string) string {
+	return cmp.Or(databaseNames[kind], kind, tr("gui.connected"))
+}
+
+// databaseHeight is how high the switch of the database is.
+const databaseHeight = 48
+
+// navDatabase tells which database one works on, and changes to that of
+// another profile.
+func (a *app) navDatabase(s *stage.Stage, width float32, full bool) gg.View {
+	kind, name := databaseName(a.opts.Database), cmp.Or(a.opts.Profile, tr("menu.database"))
+	dot := s.Good
+	if a.opening != "" {
+		name, kind, dot = a.opening, tr("gui.profile_opening"), s.Control
+	}
+	label := i18n.T("gui.profile_switch", name)
+	if !full {
+		const side = 44
+		return s.Hint(NavDatabaseID+"_tip", name+"\n"+kind, s.Switcher(NavDatabaseID, label, side, side, a.databases, stage.Cell(side-16, s.Icon(stage.IconData, 18, s.Accent))))
+	}
+	const tile = 28
+	text := width - 2*8 - tile - 2*10 - 16
+	return s.Switcher(NavDatabaseID, label, width, databaseHeight, a.databases, s.Tile(stage.IconData, tile, s.Accent, s.Selected),
+		stage.Column(text, 1,
+			s.Text(s.Short(name, stage.SizeText, true, text), s.Colors.Text, stage.SizeText, true),
+			stage.Row(text, 6, stage.Dot(dot), s.Text(s.Short(kind, stage.SizeSmall, false, text-14), s.Muted, stage.SizeSmall, false))),
+		s.Icon(stage.IconDown, 16, s.Muted))
+}
+
+// databases is the menu of the profiles, and what else there is to do.
+func (a *app) databases() []stage.Item {
+	var items []stage.Item
+	if a.opts.Open != nil && a.opts.Profiles != nil {
+		// an unreadable list tells why where one manages it
+		ps, _ := a.opts.Profiles.List()
+		for _, p := range ps {
+			icon := stage.IconData
+			if p.Name == a.opts.Profile {
+				icon = stage.IconCheck
+			}
+			items = append(items, stage.Item{ID: NavDatabaseID + "_" + p.Name, Icon: icon, Label: p.Name, Note: databaseName(p.Type), Do: func(w *gg.Window) { a.change(w, p.Name) }})
+		}
+	}
+	items = append(items, stage.Item{ID: NavDatabaseID + "_show", Icon: stage.IconInfo, Label: tr("gui.database_show"), Line: len(items) > 0, Do: func(w *gg.Window) { a.show(w, "database") }})
+	if a.opts.Profiles != nil {
+		items = append(items, stage.Item{ID: NavDatabaseID + "_manage", Icon: stage.IconSliders, Label: tr("settings.manage_profiles"), Do: func(w *gg.Window) {
+			a.settings().OpenProfiles(w)
+			a.show(w, "settings")
+		}})
+	}
+	return items
+}
+
+// navFoot is who uses Keymaster, and leads to where one changes that.
 func (a *app) navFoot(s *stage.Stage, width float32, full bool) gg.View {
-	const side, tile = 8, 32
+	const side, face = 8, 32
 	pad := float32(8)
 	if !full {
-		// a row as wide as its symbol
-		pad = (width - tile - 2*side) / 2
+		// a row as wide as the picture
+		pad = (width - face - 2*side) / 2
 	}
-	kind := cmp.Or(databaseNames[a.opts.Database], a.opts.Database, tr("gui.connected"))
-	name := cmp.Or(a.opts.Profile, tr("menu.database"))
-	row := width - 2*pad
-	content := []gg.View{s.Tile(stage.IconData, tile, s.Accent, s.Selected)}
+	name, user, row := cmp.Or(a.person.Name(), tr("person.title")), a.person.User(), width-2*pad
+	about := name
+	if user != "" && user != name {
+		about += "\n" + i18n.T("person.user", user)
+	}
+	content := []gg.View{s.Avatar(a.person.Avatar(), face)}
 	if full {
-		text := row - 2*side - tile - 2*12 - 16
-		content = append(content, stage.Column(text, 2,
-			s.Text(s.Short(name, stage.SizeText, true, text), s.Colors.Text, stage.SizeText, true),
-			stage.Row(text, 6, stage.Dot(s.Good), s.Text(s.Short(kind, stage.SizeSmall, false, text-14), s.Muted, stage.SizeSmall, false))),
-			s.Icon(stage.IconRight, 16, s.Muted))
+		text := row - 2*side - face - 2*12 - 16
+		lines := []gg.View{s.Text(s.Short(name, stage.SizeText, true, text), s.Colors.Text, stage.SizeText, true)}
+		if user != "" && user != name {
+			lines = append(lines, s.Text(s.Short(user, stage.SizeSmall, false, text), s.Muted, stage.SizeSmall, false))
+		}
+		content = append(content, stage.Column(text, 1, lines...), s.Icon(stage.IconRight, 16, s.Muted))
 	}
-	open := func(w *gg.Window) { a.cursor = "database"; a.show(w, "database") }
-	button := s.RowButton(NavDatabaseID, tr("menu.database")+": "+name+", "+kind, row, 48, false, open, content...)
+	button := s.RowButton(NavPersonID, name, row, 48, false, func(w *gg.Window) {
+		a.cursor = "settings"
+		a.show(w, "settings")
+		w.ScrollVerticalTo("settings_scroll", 0)
+	}, content...)
 	if !full {
-		button = s.Hint(NavDatabaseID+"_tip", name+"\n"+kind, button)
+		button = s.Hint(NavPersonID+"_tip", about, button)
 	}
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(8, pad), Content: []gg.View{button}}))
 }
@@ -185,7 +251,8 @@ func (a *app) navKeys(ctx gg.EventCtx) {
 
 func pageView(w *gg.Window) gg.View {
 	a := gg.State[app](w)
-	ww, _ := w.WindowSize()
+	s := stage.New(w)
+	ww, wh := w.WindowSize()
 	room := float32(ww) - navSize(w) - 2*kit.Margin
 	return kit.Within(w, room, func() gg.View {
 		title := a.page
@@ -196,9 +263,13 @@ func pageView(w *gg.Window) gg.View {
 		}
 		body := kit.Muted(tr("gui.pending"))
 		var head gg.View
+		below := float32(kit.Margin)
 		if p := a.pages[a.page]; p != nil {
 			a.seen[a.page] = true
-			body = p.View(w)
+			var reached bool
+			if body, reached = kit.Reaches(w, func() gg.View { return p.View(w) }); reached {
+				below = 0
+			}
 			var actions []gg.View
 			if h, ok := p.(kit.Headed); ok {
 				actions = h.Actions(w)
@@ -218,13 +289,13 @@ func pageView(w *gg.Window) gg.View {
 		}
 		// not as wide as the body, which has its scrollbar beside the room
 		head = gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, Content: []gg.View{head}}))
-		return gg.Column(gg.ContainerCfg{
+		return s.Backdrop(a.opts.Prefs.Background, float32(ww)-navSize(w), float32(wh), gg.Column(gg.ContainerCfg{
 			ID:         pageID,
 			Sizing:     gg.FillFill,
 			SizeBorder: gg.NoBorder,
-			Padding:    gg.PadAll(kit.Margin),
+			Padding:    gg.NewPadding(kit.Margin, kit.Margin, below, kit.Margin),
 			Spacing:    gg.SpacingPx(20),
 			Content:    []gg.View{head, body},
-		})
+		}))
 	})
 }

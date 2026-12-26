@@ -88,6 +88,16 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
 - **Nothing jumps.** Loading shows only when it takes a while, and what is on
   screen stays until there is something to replace it.
 
+- **What has nothing to show has a picture.** `Stage.Sketch` draws the small
+  window all of them have in common, `Stage.Empty` puts it over the text and the
+  button. A search or filter without a match is `crud.NoMatches`.
+- **Fingerprints are drawn with `Stage.Fingerprint`**, in groups one can
+  compare.
+- **Patterns stay behind.** `Stage.Backdrop` is only for the ground of a page,
+  never for a card or a control.
+- **A page that scrolls reaches the bottom of the window.** `kit.PageScroll`
+  fades out there, as high as the end of the navigation beside it
+  (`Stage.FadeBelow`).
 - **Motion explains.** `stage.Move`, `Grow` and `Enter` show where something
   came from or went, in 120 to 500 ms. A click takes effect at once, nothing
   bounces, whole pages and rows do not fly in, and nothing moves when the system
@@ -114,6 +124,13 @@ runs behind a menu, a dialog or a covering page, or while one types: ask
 `stage.Typing`. Name it where one looks: `Item.Note` in menus, `kit.Shortcut` in
 the tooltip of a symbol, and the list on the help page. `kit.Saves` marks the
 button Ctrl/Cmd+S presses.
+
+What covers the window comes and goes with `kit.Arriving` and `kit.Leaving` at
+its root; a page does nothing for that. A hint the user can close for good asks
+`kit.HintHidden` and calls `kit.HideHint`.
+
+That something is saved shows for a moment in the header, an error stays in the
+page.
 
 ## Testing
 

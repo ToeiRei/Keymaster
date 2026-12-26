@@ -16,6 +16,8 @@ import (
 	"github.com/toeirei/keymaster/v2/client/testui"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/person"
 )
 
 // hosts fakes the onboarding calls the in-memory client lacks: every host
@@ -205,4 +207,22 @@ func TestEscFromAFieldLeavesTheSetup(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, HostID) })
 	kittest.Key(t, w, HostID, gg.KeyEscape)
 	kittest.Pump(t, w, func() bool { return kit.Covered(w) == nil })
+}
+
+func TestSetupAsksWhoUsesKeymaster(t *testing.T) {
+	var saved person.Person
+	st := person.New(t.TempDir(), func() person.Person { return saved }, func(_ *gg.Window, p person.Person) error { saved = p; return nil })
+	p := New(testui.NewClient())
+	shown := view(p)
+	w := kittest.Window(t, nil, func(w *gg.Window) gg.View { person.Use(w, st); return shown(w) })
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, StartID) })
+	kittest.Click(t, w, StartID)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, person.NameID) })
+	kittest.Type(t, w, person.NameID, "Ada")
+	kittest.Click(t, w, stage.ChoiceID(person.PictureID, "waves"))
+	kittest.Click(t, w, PersonNextID)
+	kittest.Pump(t, w, func() bool { return !kittest.Shown(w, person.NameID) })
+	if !strings.Contains(saved.Name, "Ada") || saved.Picture != "waves" {
+		t.Errorf("saved %+v", saved)
+	}
 }

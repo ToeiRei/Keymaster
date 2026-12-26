@@ -28,7 +28,13 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   attention, analytics shows activity over time, and the first start
   leads through the setup. Esc goes a step back in deploy, verify, the setup
   and a new rule. Rules are grouped by who gets access, or by where to, with
-  how much each one reaches.
+  how much each one reaches. Each rule tells in a sentence whom it lets in,
+  and an account or a key tells why it has access. Tags can be added and deleted
+  on their page. The database is changed at the top of the navigation, and the
+  settings have an optional friendly name, a picture and a pattern for the
+  background.
+- **Clients**: the page for paired laptops and phones has this name now, in the
+  TUI and the GUI. The command is still `keymaster device`.
 - **Use Keymaster in several places at once**: TUI, GUI and commands can work on
   the same database at the same time, instead of failing because the
   database is in use. While someone edits an entry or works on hosts, the

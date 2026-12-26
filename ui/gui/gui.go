@@ -16,6 +16,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/person"
 	"github.com/toeirei/keymaster/v2/ui/gui/settings"
 )
 
@@ -30,6 +31,16 @@ type Prefs = settings.Prefs
 
 // Profile is a database profile.
 type Profile = settings.Profile
+
+// Person is who uses the GUI, as it is saved.
+type Person = person.Person
+
+// Opened is a database the GUI has changed to.
+type Opened struct {
+	Client client.Client
+	// Database is the type, Profile the name, as in [Options].
+	Database, Profile string
+}
 
 // ProfileStore reads and saves the profiles; the frontend validates nothing.
 type ProfileStore = settings.ProfileStore
@@ -46,6 +57,9 @@ type Options struct {
 	Prefs   Prefs
 	// SavePrefs persists changed settings; nil keeps them for the session.
 	SavePrefs func(Prefs) error
+	// Open opens the database of another profile; the client before stays
+	// usable for work under way. Nil shows no profiles to change to.
+	Open func(profile string) (Opened, error)
 	// Migrate copies the database into another; nil hides migration.
 	Migrate func(ctx context.Context, dbType, dsn string, opts client.ExportOptions) error
 	// Profiles manages the database profiles in the settings; nil hides them.

@@ -40,6 +40,14 @@ type Config struct {
 	DashboardAuditFilter string                   `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 	// GUITheme is the graphical interface's theme; "" follows the system.
 	GUITheme string `mapstructure:"gui_theme" yaml:"gui_theme,omitempty"`
+	// GUIBackground is the pattern behind its pages, "" for none.
+	GUIBackground string `mapstructure:"gui_background" yaml:"gui_background,omitempty"`
+	// GUIName and GUIAvatar are the name and picture it shows for the user:
+	// a built-in one or a file beside the configuration; "" for initials.
+	GUIName   string `mapstructure:"gui_name" yaml:"gui_name,omitempty"`
+	GUIAvatar string `mapstructure:"gui_avatar" yaml:"gui_avatar,omitempty"`
+	// GUIHiddenHints are the hints the user has closed, separated by commas.
+	GUIHiddenHints string `mapstructure:"gui_hidden_hints" yaml:"gui_hidden_hints,omitempty"`
 }
 
 // ConfigLogging is the logging section of the configuration.

@@ -247,7 +247,7 @@ func (p *Page) fingerprint(w *gg.Window) {
 			s, room := stage.New(w), kit.Room(w)
 			return kit.DialogBody(w,
 				s.Paragraph(i18n.T("gui.devices.fingerprint_text"), s.Muted, stage.SizeText, false, room),
-				s.Input(stage.Input{ID: FingerprintID + "_value", Label: title, Value: f, Width: room, ReadOnly: true, Mono: true, Copy: i18n.T("gui.flow.copy")}),
+				s.Fingerprint(stage.Fingerprint{ID: FingerprintID + "_value", Value: f, Label: i18n.T("devices.col_fingerprint"), Copy: i18n.T("gui.copy_fingerprint"), Copied: i18n.T("gui.flow.copied")}, room),
 				kit.Buttons(kit.PrimaryButton(CloseID, i18n.T("crud.close"), func(w *gg.Window) { w.DialogDismiss() })))
 		}}, kit.ClickAway)
 	})

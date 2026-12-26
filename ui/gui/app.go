@@ -4,10 +4,15 @@
 package gui
 
 import (
+	"context"
+	"errors"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/account"
 	"github.com/toeirei/keymaster/v2/ui/gui/analytics"
 	"github.com/toeirei/keymaster/v2/ui/gui/auditlog"
@@ -19,6 +24,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/gallery"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/person"
 	"github.com/toeirei/keymaster/v2/ui/gui/publickey"
 	"github.com/toeirei/keymaster/v2/ui/gui/settings"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
@@ -82,6 +88,10 @@ type app struct {
 	pages map[string]kit.Page
 	// seen are the pages shown before; showing one again refreshes it
 	seen map[string]bool
+	// person is who uses it
+	person *person.Store
+	// opening is the profile that is being opened, "" for none
+	opening string
 }
 
 func newApp(o Options) *app {
@@ -89,7 +99,51 @@ func newApp(o Options) *app {
 	a.build()
 	a.pages["settings"] = settings.New(o.Prefs, o.SavePrefs, a.applied,
 		settings.Env{Profiles: o.Profiles, ConfigFile: o.ConfigFile, LogFile: o.LogFile})
+	dir := ""
+	if o.ConfigFile != "" {
+		dir = filepath.Dir(o.ConfigFile)
+	}
+	a.person = person.New(dir, func() person.Person { return a.settings().Prefs().Person }, func(w *gg.Window, p person.Person) error {
+		return a.settings().Change(w, func(prefs *Prefs) { prefs.Person = p })
+	})
 	return a
+}
+
+func (a *app) settings() *settings.Page { return a.pages["settings"].(*settings.Page) }
+
+// hints keeps the closed hints with the settings.
+func (a *app) hints() kit.Hints {
+	return kit.Hints{Hidden: func(name string) bool { return a.settings().Prefs().Hidden(name) }, Hide: func(w *gg.Window, name string) {
+		err := a.settings().Change(w, func(p *Prefs) {
+			if !p.Hidden(name) {
+				p.HiddenHints = strings.TrimPrefix(p.HiddenHints+","+name, ",")
+			}
+		})
+		if err != nil {
+			kit.Error(w, tr("menu.settings"), errors.New(i18n.T("settings.save_failed", err)))
+		}
+	}}
+}
+
+// change works on the database of the profile name from now on. What was
+// begun on the one before goes on there.
+func (a *app) change(w *gg.Window, name string) {
+	if a.opening != "" || name == a.opts.Profile {
+		return
+	}
+	a.opening = name
+	kit.Load(w, func(context.Context) (Opened, error) { return a.opts.Open(name) }, func(w *gg.Window, o Opened, err error) {
+		a.opening = ""
+		if err != nil {
+			kit.Error(w, i18n.T("gui.profile_failed", name), err)
+			return
+		}
+		a.opts.Client, a.opts.Database, a.opts.Profile = o.Client, o.Database, o.Profile
+		client.OnPassword(o.Client, askPassword(w))
+		w.SetTitle(windowTitle(a.opts))
+		a.build()
+		a.settings().Refresh(w)
+	})
 }
 
 // build makes the pages but the settings, in the language set now.
@@ -137,17 +191,21 @@ func (a *app) activity() client.AuditFilter {
 // mainView is the navigation beside the current page, or what covers them.
 func mainView(w *gg.Window) gg.View {
 	stage.FreshSave(w)
+	a := gg.State[app](w)
+	stage.UseBackdrop(w, a.opts.Prefs.Background)
+	person.Use(w, a.person)
+	kit.UseHints(w, a.hints())
 	if p := kit.Covered(w); p != nil {
-		return p.View(w)
+		return kit.Leaving(w, kit.Arriving(w, p.View(w)))
 	}
-	kit.OnGoTo(w, gg.State[app](w).goTo)
-	return stage.WithMenu(w, gg.Row(gg.ContainerCfg{
+	kit.OnGoTo(w, a.goTo)
+	return kit.Leaving(w, stage.WithMenu(w, kit.Arriving(w, gg.Row(gg.ContainerCfg{
 		Sizing:     gg.FillFill,
 		SizeBorder: gg.NoBorder,
 		Padding:    gg.NoPadding,
 		Spacing:    gg.NoSpacing,
 		Content:    []gg.View{navView(w), pageView(w)},
-	}))
+	}))))
 }
 
 // show switches to page id, refreshing it if it was shown before, or opens

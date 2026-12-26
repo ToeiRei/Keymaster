@@ -13,7 +13,7 @@ import (
 
 // rulePicture shows tags that lead to hosts.
 func rulePicture(s *stage.Stage) gg.View {
-	return Sketch(s, stage.IconRule, func(ink Ink) string {
+	return s.Sketch(stage.IconRule, func(ink stage.Ink) string {
 		var b strings.Builder
 		for _, c := range [][2]int{{82, 72}, {82, 108}, {132, 144}} {
 			fmt.Fprintf(&b, `<path d="M156 %[1]dC180 %[1]d 184 %[2]d 208 %[2]d" fill="none" stroke="%[3]s" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 5"/>`, c[0], c[1], ink.Mark)
@@ -28,12 +28,12 @@ func rulePicture(s *stage.Stage) gg.View {
 			b.WriteString(ink.Rect(218, y+9, 30, 6, 3, ink.Line, ""))
 		}
 		return b.String()
-	})
+	}, 320)
 }
 
 // tagPicture shows a few tags and the place of the next one.
 func tagPicture(s *stage.Stage) gg.View {
-	return Sketch(s, stage.IconTag, func(ink Ink) string {
+	return s.Sketch(stage.IconTag, func(ink stage.Ink) string {
 		var b strings.Builder
 		chip := func(x, y, w float32) {
 			b.WriteString(ink.Rect(x, y, w, 22, 11, ink.Card, `stroke="`+ink.Line+`" stroke-width="1.5"`))
@@ -49,5 +49,5 @@ func tagPicture(s *stage.Stage) gg.View {
 		b.WriteString(ink.Rect(152, 96, 64, 22, 11, ink.Selected, `stroke="`+ink.Mark+`" stroke-width="1.5" stroke-dasharray="5 4"`))
 		fmt.Fprintf(&b, `<path d="M180 107H188M184 103V111" fill="none" stroke="%s" stroke-width="2" stroke-linecap="round"/>`, ink.Mark)
 		return b.String()
-	})
+	}, 320)
 }

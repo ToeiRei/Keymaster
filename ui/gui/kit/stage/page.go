@@ -154,6 +154,30 @@ func (s *Stage) ScrollList(c gg.ContainerCfg, id string, height float32) gg.Cont
 	return c
 }
 
+// Below is the height in which a page fades out at the bottom of the window,
+// that of the end of the navigation beside it.
+const Below = 65
+
+// FadeBelow covers the last [Below] points of the list called id above it, as
+// far as more of the list is below: what is cut there fades out.
+func (s *Stage) FadeBelow(id string, width float32) gg.View {
+	ground := gg.CurrentTheme().ColorBackground
+	clear := ground
+	clear.A = 0
+	c := Bare(gg.ContainerCfg{Width: width, Height: Below, Sizing: gg.FixedFixed, Radius: gg.NoRadius,
+		Gradient: &gg.GradientDef{Direction: gg.GradientToBottom, Stops: []gg.GradientStop{{Color: clear, Pos: 0}, {Color: ground, Pos: 1}}}})
+	c.AmendLayout = func(ctx gg.EventCtx) {
+		ids, more := ctx.Window.ResolveID(id), float32(0)
+		if len(ids) == 1 {
+			if over, ok := ctx.Window.ScrollOverflowY(ids[0]); ok {
+				more = over + ctx.Window.ScrollVerticalOffset(ids[0])
+			}
+		}
+		ctx.Layout.Shape.Opacity *= max(0, min(1, more/Margin))
+	}
+	return gg.Row(c)
+}
+
 // footWidth is the width of what is in a [Stage.Foot]: the same in every
 // step, so the buttons stay in place.
 const footWidth = 760
@@ -230,6 +254,10 @@ func (s *Stage) Frame(f Frame) gg.View {
 		Content: inside}))}
 	if f.Foot != nil {
 		views = append(views, f.Foot)
+	}
+	if name := BackdropOf(s.W); name != "" {
+		ww, wh := s.W.WindowSize()
+		views = []gg.View{s.Backdrop(name, float32(ww), float32(wh), gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Content: views})))}
 	}
 	return gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Color: s.Back, Radius: gg.NoRadius, Spacing: gg.NoSpacing, Content: views,
 		OnClick: func(ctx gg.EventCtx) {

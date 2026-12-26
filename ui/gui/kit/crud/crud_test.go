@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
@@ -314,5 +315,29 @@ func TestDetailsShowOnlyForOneRecord(t *testing.T) {
 	want("closed", "")
 	if n := len(l.table.Selected()); n != 0 {
 		t.Fatalf("%d still selected", n)
+	}
+}
+
+func TestNoMatchesNamesWhatNarrows(t *testing.T) {
+	i18n.SetLang("en")
+	for _, c := range []struct {
+		query    string
+		filtered bool
+		want     []string
+	}{
+		{"zzz", false, []string{"No matches for “zzz”", "Clear search"}},
+		{"zzz", true, []string{"No matches for “zzz”", "Reset search and filters"}},
+		{" ", true, []string{"No matches", "Reset filters"}},
+	} {
+		w := kittest.Window(t, nil, func(w *gg.Window) gg.View {
+			return gg.Column(NoMatches(stage.New(w), "x", 600, c.query, c.filtered, func(*gg.Window) {}))
+		})
+		w.TestRender(nil)
+		s := kittest.Texts(w)
+		for _, want := range c.want {
+			if !strings.Contains(s, want) {
+				t.Errorf("%q, filtered %v: no %q in\n%s", c.query, c.filtered, want, s)
+			}
+		}
 	}
 }

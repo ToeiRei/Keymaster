@@ -89,3 +89,41 @@ func TestAListKeepsThePointerFromThePage(t *testing.T) {
 		t.Fatal("open after the window changed")
 	}
 }
+
+func TestAPressOnAnotherOpenerSwitches(t *testing.T) {
+	options := []stage.Option{{Value: "a", Label: "a"}, {Value: "b", Label: "b"}}
+	picker := func(id string) stage.Picker {
+		return stage.Picker{ID: id, Label: id, Options: options, Width: 200, Pick: func(*gg.Window, []string) {}}
+	}
+	items := []stage.Item{{ID: "item", Label: "Item", Do: func(*gg.Window) {}}}
+	w := kittest.Window(t, nil, func(w *gg.Window) gg.View {
+		s := stage.New(w)
+		return stage.WithMenu(w, stage.Row(0, 60,
+			s.Picker(picker("pick")),
+			s.FilterButton("filters", "Filters", func() []stage.Picker { return []stage.Picker{picker("one"), picker("two")} }),
+			s.DisplayButton("display", "Display", func() stage.Display { return stage.Display{Sections: []stage.Picker{picker("group")}} }),
+			s.MoreButton("more", "More", items, nil)))
+	})
+	press := func(id string) {
+		at := shapeOf(t, w, id)
+		for _, kind := range []gg.EventType{gg.EventMouseDown, gg.EventMouseUp} {
+			w.EventFn(&gg.Event{Type: kind, MouseX: at.X + at.Width/2, MouseY: at.Y + at.Height/2})
+		}
+		w.TestRender(nil)
+	}
+	w.TestRender(nil)
+	for _, id := range []string{"pick", "filters", "display", "more", "pick", "display", "filters", "more", "display"} {
+		press(id)
+		if !stage.MenuOpen(w, kittest.ID(t, w, id)) {
+			t.Fatalf("one press on %s does not open it", id)
+		}
+	}
+	for _, id := range []string{"display", "pick"} {
+		if !stage.MenuOpen(w, kittest.ID(t, w, id)) {
+			press(id)
+		}
+		if press(id); stage.PopupOpen(w) {
+			t.Fatalf("a second press on %s does not close it", id)
+		}
+	}
+}

@@ -23,6 +23,8 @@ type uiPrefs struct {
 	Activity kmclient.AuditFilter
 	// GUITheme is the GUI's own theme, apart from the TUI's.
 	GUITheme string
+	// the rest is the GUI's too, as in [config.Config]
+	GUIBackground, GUIName, GUIAvatar, GUIHiddenHints string
 }
 
 // frontendRun is what an interactive frontend gets from the composition root.
@@ -36,8 +38,10 @@ type frontendRun struct {
 	Profile   string
 	Prefs     uiPrefs
 	SavePrefs func(uiPrefs) error
-	Migrate   func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error
-	Profiles  profileOps
+	// Open opens the database of another profile in place of Client.
+	Open     func(profile string) (opened, error)
+	Migrate  func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error
+	Profiles profileOps
 	// ConfigFile and LogFile are shown in the settings.
 	ConfigFile, LogFile string
 }
@@ -143,7 +147,8 @@ func runTUI(ctx context.Context, session *loggingSession, run func() error) erro
 
 // currentPrefs are the frontend settings from the configuration.
 func currentPrefs() uiPrefs {
-	return uiPrefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter), appConfig.GUITheme}
+	return uiPrefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter), appConfig.GUITheme,
+		appConfig.GUIBackground, appConfig.GUIName, appConfig.GUIAvatar, appConfig.GUIHiddenHints}
 }
 
 // savePrefs persists the frontend settings; on failure the configuration
@@ -151,12 +156,12 @@ func currentPrefs() uiPrefs {
 func savePrefs(p uiPrefs) error {
 	configMu.Lock()
 	defer configMu.Unlock()
-	keys := []string{"language", "theme", "dashboard_audit_filter", "gui_theme"}
+	keys := []string{"language", "theme", "dashboard_audit_filter", "gui_theme", "gui_background", "gui_name", "gui_avatar", "gui_hidden_hints"}
 	prev := make([]string, len(keys))
 	for i, k := range keys {
 		prev[i] = viper.GetString(k)
 	}
-	for i, v := range []string{p.Language, p.Theme, string(p.Activity), p.GUITheme} {
+	for i, v := range []string{p.Language, p.Theme, string(p.Activity), p.GUITheme, p.GUIBackground, p.GUIName, p.GUIAvatar, p.GUIHiddenHints} {
 		viper.Set(keys[i], v)
 	}
 	if err := config.Save(); err != nil {

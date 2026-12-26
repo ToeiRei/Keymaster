@@ -29,6 +29,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
+	"github.com/toeirei/keymaster/v2/ui/gui/person"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
@@ -249,6 +250,8 @@ func (p *Page) welcome(w *gg.Window) {
 	w.QueueCommand(func(w *gg.Window) {
 		ob := p.newOnboarding()
 		ob.first, ob.step = true, welcomeStep
+		st := person.Of(w)
+		ob.personal = st != nil && !st.Chosen()
 		ob.show(w)
 	})
 }

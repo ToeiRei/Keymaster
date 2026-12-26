@@ -14,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/person"
 )
 
 // setupWidth is the width of a step's content, where the window allows it.
@@ -23,6 +24,7 @@ const setupWidth = 560
 // top.
 var frameIDs = map[step]string{
 	welcomeStep: "onboard_frame_welcome",
+	personStep:  "onboard_frame_person",
 	hostStep:    "onboard_frame_host",
 	manualStep:  "onboard_frame_manual",
 	reviewStep:  "onboard_frame_review",
@@ -50,6 +52,9 @@ func (ob *onboarding) View(w *gg.Window) gg.View {
 		}
 	case ob.step == welcomeStep:
 		content, focus = ob.welcomeContent(w, s, width), StartID
+	case ob.step == personStep:
+		content, foot = ob.personContent(w, s, width)
+		focus = person.NameID
 	case ob.step == manualStep:
 		content, foot = ob.manualContent(s, width)
 		focus = CopyLineID
@@ -69,7 +74,7 @@ func (ob *onboarding) View(w *gg.Window) gg.View {
 	ob.focus.Focus(w, focus)
 
 	frame := stage.Frame{ID: frameIDs[ob.step], Title: "Keymaster", Step: at, Width: width, Spacing: 24, Content: content, Foot: foot, OnClick: stage.ClosePopups}
-	if ob.step != welcomeStep {
+	if ob.step != welcomeStep && ob.step != personStep {
 		frame.Steps = []string{i18n.T("onboarding.step_connect"), i18n.T("onboarding.step_keys"), i18n.T("onboarding.step_done")}
 	}
 	if ob.running != writing && ob.running != adding {
@@ -91,8 +96,8 @@ func (ob *onboarding) Escape(w *gg.Window) {
 		if ob.stop != nil {
 			ob.stop()
 		}
-	case ob.step == hostStep && ob.first:
-		ob.enter(w, welcomeStep)
+	case ob.step == hostStep && ob.first || ob.step == personStep:
+		ob.before(w)
 	case ob.step == manualStep || ob.step == reviewStep || ob.step == failedStep:
 		ob.toFields(w)
 	default:
@@ -134,12 +139,46 @@ func (ob *onboarding) welcomeContent(w *gg.Window, s *stage.Stage, width float32
 				Width: width, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, Content: []gg.View{s.Centered(i18n.T("onboarding.welcome_title"), s.Colors.Text, 28, true, width)}})),
 			centered(width, s.Centered(i18n.T("onboarding.welcome_text"), s.Muted, stage.SizeText, false, min(width, 460)))),
 		stage.Column(width, 8,
-			centered(width, s.Button(stage.Button{ID: StartID, Label: i18n.T("onboarding.welcome_start"), Kind: stage.Primary, Do: func(w *gg.Window) { ob.enter(w, hostStep) }})),
+			centered(width, s.Button(stage.Button{ID: StartID, Label: i18n.T("onboarding.welcome_start"), Kind: stage.Primary, Do: ob.setOut})),
 			centered(width, s.Button(stage.Button{ID: RestoreID, Label: i18n.T("onboarding.welcome_restore"), Kind: stage.Quiet, Do: func(w *gg.Window) {
 				ob.close(w)
 				kit.GoTo(w, kit.Place{Page: "database"})
 			}}))),
 	}
+}
+
+// setOut leaves the welcome.
+func (ob *onboarding) setOut(w *gg.Window) {
+	if ob.personal {
+		ob.enter(w, personStep)
+	} else {
+		ob.enter(w, hostStep)
+	}
+}
+
+// before goes to the step before the current one, on the way in.
+func (ob *onboarding) before(w *gg.Window) {
+	if ob.step == hostStep && ob.personal {
+		ob.enter(w, personStep)
+	} else {
+		ob.enter(w, welcomeStep)
+	}
+}
+
+// personContent asks for a name and a picture; both can be left as they are.
+func (ob *onboarding) personContent(w *gg.Window, s *stage.Stage, width float32) (content []gg.View, foot gg.View) {
+	st := person.Of(w)
+	next := func(w *gg.Window) {
+		st.Commit(w)
+		ob.enter(w, hostStep)
+	}
+	content = []gg.View{
+		s.Heading(width, s.Avatar(st.Avatar(), 96), i18n.T("person.setup_title"), i18n.T("person.setup_text")),
+		s.Labelled(i18n.T("person.name"), st.NameField(s, width), "", "", width),
+		s.Labelled(i18n.T("person.picture"), st.Pictures(s, width), "", "", width),
+	}
+	return content, s.Foot(s.Button(stage.Button{ID: BackID, Label: i18n.T("onboarding.btn_back"), Do: ob.before}), "",
+		s.Button(stage.Button{ID: PersonNextID, Label: i18n.T("onboarding.person_next"), Kind: stage.Primary, Do: next}))
 }
 
 func (ob *onboarding) hostContent(w *gg.Window, s *stage.Stage, width float32) (content []gg.View, foot gg.View) {
@@ -208,7 +247,7 @@ func (ob *onboarding) hostContent(w *gg.Window, s *stage.Stage, width float32) (
 	}
 	leave := stage.Button{ID: OnboardCancelID, Label: i18n.T("crud.btn_cancel"), Do: ob.close}
 	if ob.first {
-		leave = stage.Button{ID: BackID, Label: i18n.T("onboarding.btn_back"), Do: func(w *gg.Window) { ob.enter(w, welcomeStep) }}
+		leave = stage.Button{ID: BackID, Label: i18n.T("onboarding.btn_back"), Do: ob.before}
 	}
 	return append(content, centered(width, s.Button(link))),
 		s.Foot(s.Button(leave), "", s.Button(stage.Button{ID: NextID, Label: submit, Kind: stage.Primary, Busy: busy, Do: ob.next}))

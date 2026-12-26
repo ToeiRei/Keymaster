@@ -64,7 +64,7 @@ func TestChangesApplyAndSave(t *testing.T) {
 	var applied Prefs
 	p := New(Prefs{Language: "en"}, func(p Prefs) error { saved = append(saved, p); return nil },
 		func(_ *gg.Window, p Prefs) { applied = p }, Env{ConfigFile: "/etc/km.yaml"})
-	w := kittest.Window(t, nil, p.View)
+	w := kittest.Window(t, nil, withHeader(p))
 	t.Cleanup(func() { i18n.SetLang("en") })
 	w.TestRender(nil)
 	if dups := w.TestDuplicateIDs(); len(dups) > 0 {
@@ -77,12 +77,14 @@ func TestChangesApplyAndSave(t *testing.T) {
 	p.prefs.Language, p.prefs.Activity, p.changed = "de", client.AuditNotable, true
 	w.TestRender(nil)
 	kittest.Pump(t, w, func() bool { return len(saved) == 1 })
-	if want := (Prefs{"de", "", client.AuditNotable}); saved[0] != want || applied != want {
+	if want := (Prefs{Language: "de", Activity: client.AuditNotable}); saved[0] != want || applied != want {
 		t.Fatalf("saved %+v, applied %+v, want %+v", saved[0], applied, want)
 	}
-	if i18n.GetLang() != "de" || !strings.Contains(kittest.Texts(w), "Gespeichert in /etc/km.yaml") {
+	if i18n.GetLang() != "de" || !strings.Contains(kittest.Texts(w), "Gespeichert.") {
 		t.Fatalf("language %s:\n%s", i18n.GetLang(), kittest.Texts(w))
 	}
+	// only for a moment
+	kittest.Pump(t, w, func() bool { w.TestStep(toldFor); return !strings.Contains(kittest.Texts(w), "Gespeichert.") })
 }
 
 func TestUnsetLanguageShowsTheActiveOne(t *testing.T) {
@@ -154,7 +156,7 @@ func withHeader(p *Page) func(*gg.Window) gg.View {
 		body := p.View(w)
 		head := p.Header(w)
 		if head == nil {
-			return body
+			head = stage.Row(0, 0, p.Actions(w)...)
 		}
 		return gg.Column(gg.ContainerCfg{Sizing: gg.FillFill, Content: []gg.View{head, body}})
 	}

@@ -6,6 +6,7 @@ package publickey
 import (
 	"fmt"
 	"strconv"
+	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
@@ -23,6 +24,8 @@ const (
 	DetailVerifyID = "publickeys_detail_verify"
 	DetailEditID   = "publickeys_detail_edit"
 	detailID       = "publickeys_detail"
+	// FingerprintID is the fingerprint, with "_copy" its button.
+	FingerprintID = "publickeys_detail_fingerprint"
 )
 
 // accountID and ruleID are the rows of the details and of the accounts dialog.
@@ -67,7 +70,7 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 		fact(i18n.T("public_key.col_algorithm"), s.Paragraph(k.Algorithm, s.Colors.Text, stage.SizeText, false, inner)),
 	}
 	if f := fingerprint(k); f != "" {
-		content = append(content, fact(i18n.T("public_key.fingerprint"), mono(s, f)))
+		content = append(content, s.Fingerprint(stage.Fingerprint{ID: FingerprintID, Value: f, Label: i18n.T("public_key.fingerprint"), Copy: i18n.T("gui.copy_fingerprint"), Copied: i18n.T("gui.flow.copied")}, inner))
 	}
 	if len(k.Tags) > 0 {
 		chips := p.tags.Chips(k.Tags)
@@ -86,14 +89,16 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 		parts = append(parts, none(i18n.T("public_key.reached_none")))
 	}
 	for _, a := range r.reached {
-		parts = append(parts, accountRow(s, a, room, func(w *gg.Window) { goToAccount(w, a) }))
+		row := accountRow(s, a, room, r.behind(a), func(w *gg.Window) { goToAccount(w, a) },
+			s.Button(stage.Button{ID: whyID(a), Label: i18n.T("why.title"), Icon: stage.IconHelp, Kind: stage.Symbol, Do: func(w *gg.Window) { tags.Why(w, k, a, r.behind(a)) }}))
+		parts = append(parts, row)
 	}
 	parts = append(parts, heading(i18n.T("public_key.col_rules"), len(r.rules)))
 	if len(r.rules) == 0 {
 		parts = append(parts, none(i18n.T("public_key.no_rules")))
 	}
 	for _, x := range r.rules {
-		label := x.keys + " → " + x.accounts
+		label := tags.Sentence(x.rule, i18n.T("public_key.rule_this"), x.accounts)
 		text := s.Paragraph(label, s.Colors.Text, stage.SizeText, false, inner)
 		if !x.rule.ExpiresAt.IsZero() {
 			text = stage.Column(inner, 4, text, tags.ExpiryView(s, x.rule.ExpiresAt))
@@ -107,25 +112,40 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 	return gg.Column(c)
 }
 
-// mono breaks a word such as a fingerprint into lines of the fixed font.
-func mono(s *stage.Stage, text string) gg.View {
-	const line = 30
-	st := gg.CurrentTheme().TextStyleDef
-	st.Family, st.Size, st.Color = gg.CurrentTheme().Cfg.MonoFontFamily, stage.SizeSmall, s.Colors.Text
-	var lines []gg.View
-	for len(text) > 0 {
-		n := min(line, len(text))
-		lines = append(lines, gg.Text(gg.TextCfg{Text: text[:n], TextStyle: st, Mode: gg.TextModeSingleLine}))
-		text = text[n:]
+// whyID is the ID of the button that tells why the key reaches a.
+func whyID(a client.Account) string { return accountID(a) + "_why" }
+
+// behind are the rules that let the key of r in to a.
+func (r record) behind(a client.Account) []client.Rule {
+	var out []client.Rule
+	for _, x := range r.rules {
+		if !client.Expired(x.rule.ExpiresAt, time.Now()) && x.rule.MatchesAccount(a.Id, a.Tags) {
+			out = append(out, x.rule)
+		}
 	}
-	return stage.Column(0, 2, lines...)
+	return out
 }
 
-func accountRow(s *stage.Stage, a client.Account, width float32, do func(*gg.Window)) gg.View {
+// accountRow is an account the key reaches over rules, with more, such as a
+// button, at its end.
+func accountRow(s *stage.Stage, a client.Account, width float32, rules []client.Rule, do func(*gg.Window), more ...gg.View) gg.View {
 	// what padding, icons and spacing leave
-	name := s.Short(a.Address(), stage.SizeText, false, width-88)
-	row := s.ListRow(accountID(a), a.Address(), width, 44, do,
-		s.Icon(stage.IconAccount, 14, s.Muted), s.Text(name, s.Colors.Text, stage.SizeText, false), stage.Gap(), s.Icon(stage.IconRight, 14, s.Muted))
+	room := width - 2*stage.Pad - 2*14 - 3*12
+	if len(more) > 0 {
+		room -= 32 + 12
+	}
+	name := s.Short(a.Address(), stage.SizeText, false, room)
+	words := []gg.View{s.Text(name, s.Colors.Text, stage.SizeText, false)}
+	if len(rules) > 0 {
+		key, account := tags.Because(rules[0])
+		why := key + " → " + account
+		if len(rules) > 1 {
+			why += " (+" + strconv.Itoa(len(rules)-1) + ")"
+		}
+		words = append(words, s.Text(s.Short(why, stage.SizeSmall, false, room), s.Muted, stage.SizeSmall, false))
+	}
+	views := append([]gg.View{s.Icon(stage.IconAccount, 14, s.Muted), stage.Column(room, 1, words...), stage.Gap()}, more...)
+	row := s.ListRow(accountID(a), a.Address(), width, 44, do, append(views, s.Icon(stage.IconRight, 14, s.Muted))...)
 	if name != a.Address() {
 		return s.Hint(accountID(a)+"_tip", a.Address(), row)
 	}
@@ -164,7 +184,7 @@ func (p *Page) showAccounts(w *gg.Window, rs []record) {
 		s, room := stage.New(w), kit.Room(w)
 		var rows []gg.View
 		for _, a := range r.reached {
-			rows = append(rows, accountRow(s, a, room-kit.ScrollRoom, func(w *gg.Window) { w.DialogDismiss(); goToAccount(w, a) }))
+			rows = append(rows, accountRow(s, a, room-kit.ScrollRoom, r.behind(a), func(w *gg.Window) { w.DialogDismiss(); goToAccount(w, a) }))
 		}
 		return kit.DialogBody(w,
 			kit.Scroll(w, "publickeys_reached", 220, gg.Column(s.Sheet(room-kit.ScrollRoom, "", nil, rows...))),

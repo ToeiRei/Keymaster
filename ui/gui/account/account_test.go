@@ -104,7 +104,7 @@ func TestEditKeepsTheSecret(t *testing.T) {
 		return kittest.Shown(w, PortID) && kittest.Shown(w, form.ReplaceID(SecretID("private_key")))
 	})
 	// the stored system key is never shown, only which one it is
-	if s := kittest.Texts(w); strings.Contains(s, "PRIVATE KEY") || !strings.Contains(s, "SHA256:") {
+	if s := kittest.Texts(w); strings.Contains(s, "PRIVATE KEY") || !strings.Contains(s, "SHA256") {
 		t.Fatalf("editor shows:\n%s", s)
 	}
 	kittest.Type(t, w, PortID, "2") // 22 becomes 222

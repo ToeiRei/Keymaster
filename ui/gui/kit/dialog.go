@@ -69,15 +69,12 @@ func dress(w *gg.Window, cfg gg.DialogCfg, leave Leave) {
 		}
 		nudge(ctx.Window)
 	}
-	cfg.CustomView = func(w *gg.Window) gg.View {
-		stage.FreshSave(w)
+	draw := func(w *gg.Window, p float32) gg.View {
 		s := stage.New(w)
 		ww, wh := w.WindowSize()
 		// both follow a window that is resized
 		wide := min(width, float32(ww)-32)
 		room := wide - 2*dialogPad
-		title := gg.CurrentTheme().TextStyleDef.Bold()
-		title.Size = 18
 		card := gg.ContainerCfg{Width: wide, Sizing: gg.FixedFit, Padding: gg.NewPadding(dialogPad, dialogPad-scrollBeside, dialogPad, dialogPad), Spacing: gg.SpacingPx(14),
 			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(12), Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 70), OffsetY: 12, BlurRadius: 36},
 			A11YCfg: gg.A11YCfg{A11YLabel: name},
@@ -87,15 +84,20 @@ func dress(w *gg.Window, cfg gg.DialogCfg, leave Leave) {
 			card.ColorBorder, card.SizeBorder = s.Accent, gg.BorderPx(1.5)
 		}
 		if name != "" {
-			card.Content = append(card.Content, gg.Text(gg.TextCfg{Text: name, TextStyle: title}))
+			card.Content = append(card.Content, s.Paragraph(name, s.Colors.Text, 18, true, room))
 		}
 		card.Content = append(card.Content, gg.Column(stage.Bare(gg.ContainerCfg{Width: room + scrollBeside, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, scrollBeside, 0, 0),
 			Content: []gg.View{Within(w, room, func() gg.View { return view(w) })}})))
 		// it steps forward while the window behind it goes dark
-		p := stage.Move(w, entered, 1, stage.Swift)
 		stage.Enter(&card, p, 8, .97)
 		return stage.Pointed(w, gg.Column(stage.Bare(gg.ContainerCfg{Width: float32(ww), Height: float32(wh), Sizing: gg.FixedFixed, Color: s.Dim.WithOpacity(p), Radius: gg.NoRadius,
 			HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, OnClick: beside, Content: []gg.View{gg.Column(card)}})))
+	}
+	cfg.CustomView = func(w *gg.Window) gg.View {
+		stage.FreshSave(w)
+		// see [Leaving]
+		leavingOf(w).Set(leaving, draw)
+		return draw(w, stage.Move(w, entered, 1, stage.Swift))
 	}
 	stage.ClosePopups(w)
 	if !w.DialogIsVisible() {

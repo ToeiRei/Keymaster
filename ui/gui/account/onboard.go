@@ -27,6 +27,7 @@ const (
 	LoginKeyID      = "onboard_login_key"
 	OnboardCancelID = "onboard_cancel"
 	CloseSetupID    = "onboard_close"
+	PersonNextID    = "onboard_person_next"
 	StartID         = "onboard_start"
 	RestoreID       = "onboard_restore"
 	MoreSetupID     = "onboard_more"
@@ -52,6 +53,8 @@ type step int
 const (
 	// welcomeStep greets on a start without accounts
 	welcomeStep step = iota + 1
+	// personStep asks who uses Keymaster, once
+	personStep
 	hostStep
 	// manualStep shows the line to add to the host by hand
 	manualStep
@@ -96,6 +99,8 @@ type onboarding struct {
 	step                           step
 	// first is set when it opened as there are no accounts yet
 	first bool
+	// personal is set when the setup asks who uses Keymaster
+	personal bool
 
 	// the throwaway key of the manual method, kept for retries
 	bootstrap *client.BootstrapKey

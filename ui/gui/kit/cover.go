@@ -59,3 +59,20 @@ func Covered(w *gg.Window) Page {
 	p, _ := m.Get(covers)
 	return p
 }
+
+// arrived tells how far the window has come from its pages to what covers
+// them.
+const arrived = "kit.cover.arrived"
+
+// Arriving is v, the whole of the window, on its way in when a page was
+// covered or uncovered: what covers it comes forward, and the page behind
+// it settles back into its place.
+func Arriving(w *gg.Window, v gg.View) gg.View {
+	c := stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Radius: gg.NoRadius, Content: []gg.View{v}})
+	if Covered(w) != nil {
+		stage.Enter(&c, stage.Move(w, arrived, 1, stage.Gone), 12, .98)
+	} else {
+		stage.Enter(&c, 1-stage.Move(w, arrived, 0, stage.Gone), 0, 1.02)
+	}
+	return gg.Row(c)
+}

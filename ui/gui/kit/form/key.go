@@ -62,6 +62,9 @@ func ReplaceID(id string) string { return id + "_replace" }
 // RemoveID is described at [ReplaceID].
 func RemoveID(id string) string { return id + "_remove" }
 
+// FingerprintID is the ID of the fingerprint a [PrivateKey] shows.
+func FingerprintID(id string) string { return id + "_fingerprint" }
+
 // parsed tells whether the value is a private key.
 func (k *PrivateKey) parsed() bool {
 	if k.read != *k.value {
@@ -98,23 +101,29 @@ func (k *PrivateKey) draw(s *stage.Stage, width float32) gg.View {
 		Do: func(*gg.Window) { *k.value, k.msg, k.replacing = "", "", false }}))
 }
 
-// card tells which key it is: its type and serial number, the fingerprint
-// below.
+// card tells which key it is: its type and serial number, and the
+// fingerprint below, to compare it.
 func (k *PrivateKey) card(s *stage.Stage, key StoredKey, width float32, do stage.Button) gg.View {
 	kind, data, _ := strings.Cut(key.Public, " ")
 	data, _, _ = strings.Cut(data, " ")
 	if kind == "" {
 		kind = i18n.T("form.key_unknown")
 	}
-	if key.Serial != "" {
-		kind += " · " + i18n.T("form.key_serial", key.Serial)
-	}
-	text := width - 2*12 - 20 - 2*10 - s.ButtonWidth(do.Label)
+	const pad = 14
+	inner := width - 2*pad
+	text := inner - 36 - 2*12 - s.ButtonWidth(do.Label)
 	lines := []gg.View{s.Paragraph(kind, s.Colors.Text, stage.SizeText, true, text)}
-	if f := sshkey.Fingerprint(data); f != "" {
-		lines = append(lines, s.Paragraph(f, s.Muted, stage.SizeSmall, false, text))
+	if key.Serial != "" {
+		lines = append(lines, s.Text(i18n.T("form.key_serial", key.Serial), s.Muted, stage.SizeSmall, false))
 	}
-	return s.Boxed(width, s.Icon(stage.IconKey, 20, s.Muted), stage.Column(text, 2, lines...), s.Button(do))
+	inset := func(v gg.View) gg.View {
+		return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(12, pad), Content: []gg.View{v}}))
+	}
+	parts := []gg.View{inset(stage.Row(inner, 12, s.Tile(stage.IconKey, 36, s.Accent, s.Selected), stage.Column(text, 2, lines...), s.Button(do)))}
+	if f := sshkey.Fingerprint(data); f != "" {
+		parts = append(parts, s.Line(), inset(s.Fingerprint(stage.Fingerprint{ID: FingerprintID(k.id), Value: f, Label: i18n.T("public_key.fingerprint"), Copy: i18n.T("gui.copy_fingerprint"), Copied: i18n.T("gui.flow.copied")}, inner)))
+	}
+	return s.Boxed(width, parts...)
 }
 
 func (k *PrivateKey) state() string { return *k.value }

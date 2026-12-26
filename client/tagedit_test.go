@@ -63,3 +63,51 @@ func TestLookAlikes(t *testing.T) {
 		t.Fatalf("look-alikes %v", got)
 	}
 }
+
+func TestATagIsCreatedBeforeItIsUsed(t *testing.T) {
+	ctx := context.Background()
+	cl := testui.NewClient()
+	if err := client.CreateTag(ctx, cl, client.Tag{Name: " Site:Berlin "}); err != nil {
+		t.Fatal(err)
+	}
+	tags, err := cl.ListTags(ctx)
+	if err != nil || len(tags) != 1 || tags[0].Name != "site:berlin" || tags[0].Color != client.TagColor("site:berlin", "") {
+		t.Fatalf("tags %+v, %v", tags, err)
+	}
+	if err := client.CreateTag(ctx, cl, client.Tag{Name: "site:berlin", Color: "red"}); err == nil {
+		t.Fatal("created twice")
+	}
+	if err := client.DeleteTag(ctx, cl, "site:berlin"); err != nil {
+		t.Fatal(err)
+	}
+	if tags, _ := cl.ListTags(ctx); len(tags) != 0 {
+		t.Fatalf("still there: %+v", tags)
+	}
+}
+
+func TestDeleteTagTakesItsRulesAlong(t *testing.T) {
+	ctx := context.Background()
+	cl := testui.NewClient()
+	testui.AccessFixture(t, cl)
+	tags, _ := cl.ListTags(ctx)
+	i := slices.IndexFunc(tags, func(t client.Tag) bool { return t.Rules > 0 && t.PublicKeys+t.Accounts > 0 })
+	if i < 0 {
+		t.Fatal("the fixture has no tag with a rule")
+	}
+	name := tags[i].Name
+	before, _ := cl.ListRules(ctx, true)
+	keys, _ := cl.ListPublicKeys(ctx)
+	if err := client.DeleteTag(ctx, cl, name); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := client.FindTag(ctx, cl, name); got != (client.Tag{Name: name}) {
+		t.Errorf("left: %+v", got)
+	}
+	after, _ := cl.ListRules(ctx, true)
+	if len(after) != len(before)-tags[i].Rules {
+		t.Errorf("%d rules of %d left, want %d fewer", len(after), len(before), tags[i].Rules)
+	}
+	if left, _ := cl.ListPublicKeys(ctx); len(left) != len(keys) {
+		t.Error("keys are gone")
+	}
+}

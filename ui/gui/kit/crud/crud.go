@@ -18,6 +18,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -138,6 +139,7 @@ type List[R any] struct {
 	openDo    func(*gg.Window, R)
 	duplicate func(R) *Editor
 	del       func(context.Context, []R) error
+	ask       func([]R) string
 	actions   []Action[R]
 	// toggles are the [List.Filter]s, shown together in one picker
 	toggles   []string
@@ -217,6 +219,10 @@ func (l *List[R]) Duplicate(fn func(R) *Editor) *List[R] { l.duplicate = fn; ret
 
 // Delete adds a button that deletes the selected records with fn, after asking.
 func (l *List[R]) Delete(fn func(context.Context, []R) error) *List[R] { l.del = fn; return l }
+
+// Ask replaces the question before a [List.Delete], for records with more to
+// tell than their name.
+func (l *List[R]) Ask(question func([]R) string) *List[R] { l.ask = question; return l }
 
 // Action adds an own action.
 func (l *List[R]) Action(a Action[R]) *List[R] { l.actions = append(l.actions, a); return l }
@@ -383,6 +389,29 @@ outer:
 	l.table.SetItems(shown)
 }
 
+// NoMatches is the card, room wide, of the list called id in place of its
+// records when the search for query lets none through, or the filters do not,
+// with a button that runs clear.
+func NoMatches(s *stage.Stage, id string, room float32, query string, filtered bool, clear func(*gg.Window)) gg.ContainerCfg {
+	title, hint, reset := i18n.T("gui.no_matches"), i18n.T("crud.no_matches_hint"), i18n.T("crud.clear_filters")
+	query = strings.TrimSpace(query)
+	if query != "" {
+		title = i18n.T("crud.no_matches_for", s.Short(query, 17, true, min(room-200, 240)))
+	}
+	switch {
+	case !filtered:
+		hint, reset = i18n.T("crud.no_matches_search"), i18n.T("crud.clear_search")
+	case query == "":
+		hint, reset = i18n.T("crud.no_matches_filter"), i18n.T("crud.clear_filter")
+	}
+	c := s.Card(room, s.Empty(room-2, s.NothingFound(id, query, min(288, room-48)), title, hint,
+		s.Button(stage.Button{ID: ClearID(id), Label: reset, Do: clear})))
+	// a low window has no room for all of it
+	c.ID, c.Sizing = id+"_nothing", gg.FixedFill
+	c.Scrollable, c.ScrollMode, c.ScrollbarCfgY = true, gg.ScrollVerticalOnly, s.Scrollbar()
+	return c
+}
+
 // clear ends the search and all filters.
 func (l *List[R]) clear(*gg.Window) {
 	l.search, l.on = "", nil
@@ -424,9 +453,7 @@ func (l *List[R]) View(w *gg.Window) gg.View {
 		content = append(content, skeleton(s, room, l.slow))
 	case l.err != nil && len(l.all) == 0:
 	case len(l.table.Visible()) == 0:
-		c := s.Card(room, s.Empty(room-2, gg.Row(stage.Bare(gg.ContainerCfg{Content: []gg.View{s.Icon(stage.IconSearch, 28, s.Muted)}})), i18n.T("gui.no_matches"), i18n.T("crud.no_matches_hint"),
-			s.Button(stage.Button{ID: ClearID(l.id), Label: i18n.T("crud.clear_filters"), Do: l.clear})))
-		c.Sizing = gg.FixedFill
+		c := NoMatches(s, l.id, room, l.search, len(l.on) > 0 || slices.ContainsFunc(l.filters, func(f *filter[R]) bool { return len(f.values) > 0 }), l.clear)
 		content = append(content, gg.Column(c))
 	default:
 		content = append(content, l.body(w, s, room))
@@ -784,6 +811,9 @@ func (l *List[R]) confirmDelete(w *gg.Window, rs []R) {
 	question := i18n.T("gui.confirm_delete", l.table.Name(rs[0]))
 	if len(rs) > 1 {
 		question = i18n.T("gui.confirm_delete_many", len(rs), l.plural)
+	}
+	if l.ask != nil {
+		question = l.ask(rs)
 	}
 	kit.ConfirmDanger(w, i18n.T("crud.delete"), question, i18n.T("crud.delete"), func(w *gg.Window) {
 		kit.Go(w, func(ctx context.Context) error { return l.del(ctx, rs) }, func(w *gg.Window, err error) {

@@ -41,30 +41,45 @@ func (p *Page) tile(s *stage.Stage, name string, width float32) gg.View {
 	}
 	pw := min(width-2*tilePad, pictureMost)
 	ph := pw * pictureH / pictureW
-	id := stage.ChoiceID(ThemeID, name)
+	return p.choice(s, choice{id: stage.ChoiceID(ThemeID, name), label: label, icon: icon, on: p.prefs.Theme == name,
+		picture: preview(name, pw), width: width, height: ph, pick: func() { p.prefs.Theme = name }})
+}
+
+// choice is a tile to pick: a picture, height high, over its name.
+type choice struct {
+	id, label, icon string
+	on              bool
+	picture         gg.View
+	width, height   float32
+	pick            func()
+}
+
+func (p *Page) choice(s *stage.Stage, t choice) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
-		on := p.prefs.Theme == name
-		c := gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: label},
-			Width: width, Height: ph + 2*tilePad + 8 + 20, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(10),
+		c := gg.ContainerCfg{ID: t.id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: t.label},
+			Width: t.width, Height: t.height + 2*tilePad + 8 + 20, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(10),
 			Padding: gg.PadAll(tilePad - 1), Spacing: gg.SpacingPx(8), HAlign: gg.HAlignCenter, Hover: gg.HoverStyle{Color: s.Hover},
 			OnClick: func(ctx gg.EventCtx) {
 				ctx.Consume()
-				if p.prefs.Theme != name {
-					p.prefs.Theme, p.changed = name, true
+				if !t.on {
+					t.pick()
+					p.changed = true
 				}
 			}}
 		fg := s.Colors.Text
-		if on {
+		if t.on {
 			c.Color, c.ColorBorder, c.Hover, c.A11YState = s.Selected, s.Accent, gg.HoverStyle{}, gg.AccessStateChecked
 			fg = s.Accent
 		}
-		if stage.Focused(w, w.EffID(id)) {
+		if stage.Focused(w, w.EffID(t.id)) {
 			s.Ring(&c)
 		}
-		c.Content = []gg.View{
-			preview(name, pw),
-			stage.Row(0, 6, s.Icon(icon, 16, fg), s.Text(s.Short(label, stage.SizeText, on, width-2*tilePad-22), fg, stage.SizeText, on)),
+		name, room := []gg.View(nil), t.width-2*tilePad
+		if t.icon != "" {
+			name = append(name, s.Icon(t.icon, 16, fg))
+			room -= 22
 		}
+		c.Content = []gg.View{t.picture, stage.Row(0, 6, append(name, s.Text(s.Short(t.label, stage.SizeText, t.on, room), fg, stage.SizeText, t.on))...)}
 		return gg.Column(c)
 	})
 }

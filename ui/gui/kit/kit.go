@@ -142,25 +142,43 @@ func Scroll(w *gg.Window, id string, chrome float32, content ...gg.View) gg.View
 }
 
 // PageScroll shows the content of a page, as wide as [Room], and scrolls it
-// in the height that is left; its scrollbar is in the page's margin.
+// in the height that is left; its scrollbar is in the page's margin. It
+// reaches the bottom of the window, see [Reaches], where it fades out.
 func PageScroll(w *gg.Window, id string, content ...gg.View) gg.View {
 	// what is right of the content, for the scrollbar, and left of it, for
 	// the focus
 	const beside, before = 18, 4
+	gg.StateMap[string, bool](w, reaches, 1).Set(reaches, true)
+	s := stage.New(w)
+	// a margin that scrolls; with a padding the content would be cut above it
+	content = append(content[:len(content):len(content)], gg.Row(stage.Bare(gg.ContainerCfg{Width: 1, Height: Margin - 16, Sizing: gg.FixedFixed})))
 	inner := gg.Column(gg.ContainerCfg{
 		ID:            id,
 		Scrollable:    true,
 		ScrollMode:    gg.ScrollVerticalOnly,
-		ScrollbarCfgY: stage.New(w).Scrollbar(),
+		ScrollbarCfgY: s.Scrollbar(),
 		Width:         Room(w) + beside + before,
 		Sizing:        gg.FixedFill,
 		SizeBorder:    gg.NoBorder,
-		Padding:       gg.NewPadding(2, beside, 2, before),
+		Padding:       gg.NewPadding(2, beside, 0, before),
 		Spacing:       gg.SpacingPx(16),
 		Content:       content,
 	})
 	// a scrollbar is cut at the edges of all that is around it
-	return gg.Column(stage.Bare(gg.ContainerCfg{Width: Room(w) + beside, Sizing: gg.FixedFill, Padding: gg.NewPadding(0, 0, 0, -before), Content: []gg.View{inner}}))
+	return gg.Column(stage.Bare(gg.ContainerCfg{Width: Room(w) + beside, Sizing: gg.FixedFill, Padding: gg.NewPadding(0, 0, 0, -before), Spacing: gg.SpacingPx(-stage.Below), Content: []gg.View{inner,
+		s.FadeBelow(id, Room(w)+before)}}))
+}
+
+const reaches = "kit.reaches"
+
+// Reaches builds a page and tells whether it is a [PageScroll], so that there
+// is to be no margin below it.
+func Reaches(w *gg.Window, build func() gg.View) (v gg.View, reached bool) {
+	m := gg.StateMap[string, bool](w, reaches, 1)
+	m.Delete(reaches)
+	v = build()
+	reached, _ = m.Get(reaches)
+	return v, reached
 }
 
 // Focuser focuses a control once it is shown, also inside a [Scroll],
