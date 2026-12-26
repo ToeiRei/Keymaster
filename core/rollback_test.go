@@ -188,7 +188,7 @@ func TestRollbackLeavesHostsAlone(t *testing.T) {
 	web, old := s.account(ctx, "web"), s.account(ctx, "old")
 	must(s.UpdateAccount(phone, web.Id, "root", "web", 22, "new text", "ssh", map[string]string{"private_key": testPrivateKeyPEM(t)}))(s)
 	// a rotation stores the secret without a change
-	_, err := s.bun.NewUpdate().Model((*db.AccountModel)(nil)).Set("connector_secret = ?", "rotated").Where("id = ?", int(web.Id)).Exec(ctx)
+	_, err := s.bun.NewUpdate().Model((*db.AccountModel)(nil)).Set("connector_secret = ?, serial = 3", "rotated").Where("id = ?", int(web.Id)).Exec(ctx)
 	s.ok(err)
 	s.ok(s.writeAuditLog(phone, s.bun, "account.rotate_key", api.AuditLogDetails{{"accountId", "1"}}))
 	s.ok(s.deleteAccounts(phone, true, old.Id))
@@ -198,7 +198,7 @@ func TestRollbackLeavesHostsAlone(t *testing.T) {
 	r := s.rollback()
 	var m db.AccountModel
 	s.ok(s.bun.NewSelect().Model(&m).Where("id = ?", int(web.Id)).Scan(ctx))
-	if m.ConnectorSecret != "rotated" || m.Description != "" {
+	if m.ConnectorSecret != "rotated" || m.Serial != 3 || m.Description != "" {
 		t.Errorf("web is %+v", m)
 	}
 	if _, err := s.GetAccount(ctx, old.Id); err == nil {

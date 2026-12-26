@@ -62,6 +62,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Fixed - Unreleased
 
+- The serial of an account tells which version of Keymaster's key is on the
+  host: it goes up with every rotation instead of staying 0. The TUI shows it on
+  the edit page, and the audit log with each rotation. Existing accounts start
+  counting at their next rotation; no host has to be deployed again. See
+  [Rotating the system key](DOCUMENTATION.md#rotating-the-system-key).
 - Settings changed in the TUI are saved to the configuration file Keymaster
   was started with (`--config`, or `keymaster.yaml` in the working
   directory) instead of always to your user configuration, where they seemed

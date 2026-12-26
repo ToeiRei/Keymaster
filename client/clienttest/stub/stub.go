@@ -240,12 +240,13 @@ func (c *Connector) RotateKey(ctx context.Context, data connector.DeployData, co
 		return nil, nil, t.refuse(Call{Op: OpRotate, KeyType: keyType}, err)
 	}
 	var rotated *secret
-	err = t.do(ctx, Call{Op: OpRotate, Gen: s.Gen, KeyType: keyType}, requester, progress, func() error {
+	err = t.do(ctx, Call{Op: OpRotate, Gen: s.Gen, KeyType: keyType, Serial: data.SystemKeySerial}, requester, progress, func() error {
 		if err := t.login(s.Gen); err != nil {
 			return err
 		}
 		gen := slices.Max(slices.Collect(maps.Keys(t.systemKeys))) + 1
 		t.systemKeys[gen] = true
+		t.serial = data.SystemKeySerial
 		rotated = &secret{s.World, s.Target, gen}
 		return nil
 	})

@@ -257,6 +257,9 @@ func (u *undo) update(ctx context.Context, ch change, now values) error {
 	if ch.old[cacheField] != nil && slices.ContainsFunc(addressFields, func(f string) bool { return restored[f] != nil }) {
 		restored[cacheField] = ch.old[cacheField]
 	}
+	if restored[secretField] != nil && ch.old[serialField] != nil {
+		restored[serialField] = ch.old[serialField]
+	}
 	for field, value := range now {
 		if restored[field] == nil {
 			restored[field] = value
