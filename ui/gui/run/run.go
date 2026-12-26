@@ -162,7 +162,7 @@ func start(w *gg.Window, r *run) {
 // show opens the dialog, again if it is open, to move the focus to the
 // control focus names.
 func (r *run) show(w *gg.Window, focus string) {
-	w.Dialog(gg.DialogCfg{
+	kit.Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      r.title,
 		Width:      dialogWidth,

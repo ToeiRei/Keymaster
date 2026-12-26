@@ -54,7 +54,7 @@ const (
 // than the window; fields without a value are left out.
 func Details(w *gg.Window, title string, groups []Group) {
 	ww, _ := w.WindowSize()
-	w.Dialog(gg.DialogCfg{
+	Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      title,
 		Width:      min(detailsWidth, float32(ww)-40),

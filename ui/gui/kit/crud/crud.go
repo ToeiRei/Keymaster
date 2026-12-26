@@ -400,7 +400,7 @@ func (l *List[R]) open(w *gg.Window, e *Editor) {
 // show opens the dialog with the focus on the button called focus, or on the
 // first field if it is "".
 func (l *List[R]) show(w *gg.Window, ed *editing, focus string) {
-	w.Dialog(gg.DialogCfg{
+	kit.Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      ed.e.Title,
 		Width:      editorWidth,

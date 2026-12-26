@@ -119,7 +119,7 @@ func (ob *onboarding) hostForm() *form.Form {
 // show opens the dialog at the current step.
 func (ob *onboarding) show(w *gg.Window) {
 	ob.away, ob.busy = false, false
-	w.Dialog(gg.DialogCfg{
+	kit.Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      i18n.T("onboarding.title"),
 		Width:      onboardWidth,
@@ -385,7 +385,7 @@ func (ob *onboarding) addLater(w *gg.Window, o client.Onboarding) {
 func showLoginLine(w *gg.Window, a client.Account, o client.Onboarding, line string) {
 	text := strings.TrimSpace(i18n.T("onboarding.added_later_key", a.String(), o.User, ""))
 	status := ""
-	w.Dialog(gg.DialogCfg{
+	kit.Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      i18n.T("onboarding.title"),
 		Width:      onboardWidth,

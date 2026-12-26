@@ -201,7 +201,7 @@ func (p *Page) showAccess(w *gg.Window, r record) {
 	status := i18n.T("crud.loading", i18n.T("public_key.entity_plural"))
 	ww, _ := w.WindowSize()
 	width := min(860, float32(ww)-40)
-	w.Dialog(gg.DialogCfg{
+	kit.Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      i18n.T("account.access_title", r.account.String()),
 		Width:      width,

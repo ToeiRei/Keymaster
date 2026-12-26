@@ -319,7 +319,7 @@ func (p *Page) show(w *gg.Window, rs []record) {
 	}
 	text := strings.Join(lines, "\n\n")
 	status := ""
-	w.Dialog(gg.DialogCfg{
+	kit.Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      subject(rs),
 		Width:      720,
