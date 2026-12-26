@@ -304,14 +304,21 @@ func (f *flow) hostsView(s *stage.Stage, width float32) gg.View {
 	for i, a := range hosts {
 		st := f.state(a)
 		c := s.Colors.Text
+		// how it ended comes in once it did
+		ended := float32(0)
+		if st == succeeded || st == broken {
+			ended = 1
+		}
+		ended = stage.Move(s.W, fmt.Sprintf("flow_%p_%d_%d", f, f.step, a.Id), ended, stage.Swift)
 		var sign gg.View
 		switch st {
 		case succeeded:
-			sign = s.Icon(stage.IconCheck, 18, s.Good)
+			sign = entering(ended, s.Icon(stage.IconCheck, 18, s.Good))
 		case broken:
-			sign = s.Icon(stage.IconWarn, 18, s.Warn)
+			sign = entering(ended, s.Icon(stage.IconWarn, 18, s.Warn))
 		case busy:
-			sign = s.Spinner(fmt.Sprintf("%s_%d", spinnerID, a.Id), f.phase)
+			phase, _ := f.dots.Pass(0)
+			sign = s.Spinner(fmt.Sprintf("%s_%d", spinnerID, a.Id), phase)
 		default:
 			sign, c = stage.Dot(s.Control), s.Muted
 		}
@@ -323,6 +330,13 @@ func (f *flow) hostsView(s *stage.Stage, width float32) gg.View {
 	}
 	half := (len(rows) + 1) / 2
 	return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(24), Content: []gg.View{stage.Column(wide, 0, rows[:half]...), stage.Column(wide, 0, rows[half:]...)}}))
+}
+
+// entering is the sign v of how a host ended, as far as it has come in.
+func entering(p float32, v gg.View) gg.View {
+	c := stage.Bare(gg.ContainerCfg{Content: []gg.View{v}})
+	stage.Enter(&c, p, 0, .6)
+	return gg.Row(c)
 }
 
 // attempted are the accounts of the last deploy and those done before it; rest are

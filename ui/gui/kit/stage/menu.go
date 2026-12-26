@@ -58,9 +58,13 @@ func SpotAt(ctx gg.EventCtx) Spot {
 	return Spot{X: at.X + ctx.Event.MouseX, Y: at.Y + ctx.Event.MouseY}
 }
 
+// unfolded is how far the open popup has come.
+const unfolded = "stage.popup"
+
 func openPopup(w *gg.Window, p popup) {
 	p.width, p.height = w.WindowSize()
 	gg.StateMap[string, *popup](w, popups, 1).Set(popups, &p)
+	Begin(w, unfolded)
 	w.SetFocus(p.path)
 	w.InvalidateLayout()
 }
@@ -108,12 +112,14 @@ func ClosePopups(w *gg.Window) {
 
 // sheet is a surface floating under its parent, in front of everything.
 func (s *Stage) sheet(width, pad float32, views ...gg.View) gg.ContainerCfg {
-	return gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: gg.FloatBottomLeft, FloatTieOff: gg.FloatTopLeft, FloatOffsetY: 4, Width: width, Sizing: gg.FixedFit,
+	c := gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: gg.FloatBottomLeft, FloatTieOff: gg.FloatTopLeft, FloatOffsetY: 4, Width: width, Sizing: gg.FixedFit,
 		Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(10), Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 46), OffsetY: 6, BlurRadius: 20},
 		Padding: gg.PadAll(pad), Spacing: gg.NoSpacing, Content: views,
 		// nothing gets through to what is under it, nor does the wheel once
 		// its list is at the end
 		OnClick: func(ctx gg.EventCtx) { ctx.Consume() }, OnMouseDown: func(ctx gg.EventCtx) { ctx.Consume() }, OnMouseScroll: func(ctx gg.EventCtx) { ctx.Consume() }}
+	Enter(&c, Move(s.W, unfolded, 1, Quick), -5, 1)
+	return c
 }
 
 // shield is under what opened below a control and over all else: a press

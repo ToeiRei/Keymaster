@@ -89,8 +89,8 @@ func (p *Page) perAccount(s *stage.Stage, width float32, d *data, ops []insight.
 	lists := make([]gg.View, columns)
 	for c := range lists {
 		var views []gg.View
-		for _, r := range rows[min(c*half, len(rows)):min((c+1)*half, len(rows))] {
-			views = append(views, p.perAccountRow(s, each+2*perPad, name, r, most, bar))
+		for i, r := range rows[min(c*half, len(rows)):min((c+1)*half, len(rows))] {
+			views = append(views, p.perAccountRow(s, each+2*perPad, name, r, most, bar, stage.Grow(s.W, "per_account", i)))
 		}
 		lists[c] = stage.Outset(each, perPad, stage.Column(each+2*perPad, 0, views...))
 	}
@@ -109,7 +109,8 @@ const (
 	leastBar                               = 40
 )
 
-func (p *Page) perAccountRow(s *stage.Stage, width, name float32, r perRow, most int, bar gg.Color) gg.View {
+// grown is how much of the bar is there yet.
+func (p *Page) perAccountRow(s *stage.Stage, width, name float32, r perRow, most int, bar gg.Color, grown float32) gg.View {
 	room := width - 2*perPad - 3*perSpacing - name - perMark - perNumber
 	text := s.Colors.Text
 	if r.n == 0 {
@@ -117,11 +118,13 @@ func (p *Page) perAccountRow(s *stage.Stage, width, name float32, r perRow, most
 	}
 	short := s.Short(r.name, stage.SizeText, false, name)
 	cell := func(w float32, align gg.HorizontalAlign, views ...gg.View) gg.View {
-		return gg.Row(stage.Bare(gg.ContainerCfg{Width: w, Height: 16, Sizing: gg.FixedFixed, HAlign: align, VAlign: gg.VAlignMiddle, Content: views}))
+		c := stage.Bare(gg.ContainerCfg{Width: w, Height: 16, Sizing: gg.FixedFixed, HAlign: align, VAlign: gg.VAlignMiddle, Content: views})
+		stage.Seen(&c, "per_account")
+		return gg.Row(c)
 	}
 	var fill []gg.View
 	if r.n > 0 {
-		fill = append(fill, gg.Row(stage.Bare(gg.ContainerCfg{Width: max(4, room*float32(r.n)/float32(most)), Height: 8, Sizing: gg.FixedFixed, Color: bar, Radius: gg.RadiusPx(3)})))
+		fill = append(fill, gg.Row(stage.Bare(gg.ContainerCfg{Width: max(4, room*grown*float32(r.n)/float32(most)), Height: 8, Sizing: gg.FixedFixed, Color: bar, Radius: gg.RadiusPx(3)})))
 	}
 	var sign []gg.View
 	if r.hint != "" {

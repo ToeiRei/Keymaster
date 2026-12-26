@@ -4,8 +4,6 @@
 package publickey
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
 	"fmt"
 	"strconv"
 
@@ -16,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
+	"github.com/toeirei/keymaster/v2/util/sshkey"
 )
 
 // IDs of the controls of the details.
@@ -34,12 +33,7 @@ func ruleID(r client.Rule) string { return "publickeys_rule_" + strconv.Itoa(int
 // fingerprint is that of the key as ssh-keygen writes it, "" if the data
 // cannot be read.
 func fingerprint(k client.PublicKey) string {
-	blob, err := base64.StdEncoding.DecodeString(k.Data)
-	if err != nil || len(blob) == 0 {
-		return ""
-	}
-	sum := sha256.Sum256(blob)
-	return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
+	return sshkey.Fingerprint(k.Data)
 }
 
 // detail is the card beside the table for one key. It fills the height and

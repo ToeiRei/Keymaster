@@ -60,10 +60,11 @@ func Available() error { return available() }
 // Run opens the main window and returns when it closes or ctx is done.
 func Run(ctx context.Context, o Options) error {
 	return open(ctx, gg.WindowCfg{
-		State:  newApp(o),
-		Title:  windowTitle(o),
-		Width:  1100,
-		Height: 720,
+		State:   newApp(o),
+		Title:   windowTitle(o),
+		Width:   1100,
+		Height:  720,
+		OnEvent: shortcuts,
 		OnInit: func(w *gg.Window) {
 			gg.SetLocale(kit.Locale())
 			kit.ApplyTheme(w, o.Prefs.Theme)

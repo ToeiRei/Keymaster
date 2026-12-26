@@ -20,6 +20,10 @@ func rect(x, y, w, h, r float32, fill, extra string) string {
 
 func outline(color string) string { return `stroke="` + color + `" stroke-width="1.5"` }
 
+// dotDelay is how much later, in rounds, the dot of a line starts than that of
+// the line before.
+const dotDelay = .22
+
 // startPicture shows Keymaster and three hosts, with keys on their way: to
 // the hosts for a deploy, back from them while reading.
 func (f *flow) startPicture(s *stage.Stage) gg.View {
@@ -53,17 +57,29 @@ func (f *flow) startPicture(s *stage.Stage) gg.View {
 	}
 
 	width := min(360, s.Width-48)
-	k, phase, color := width/vw, f.phase, s.Mark
-	direction := uint64(0)
+	k, color := width/vw, s.Mark
+	version := uint64(width)<<40 ^ uint64(color.B)<<32
+	var at [len(hosts)]float32
+	for i := range at {
+		t, on := f.dots.Pass(float32(i) * dotDelay)
+		if !on {
+			t = -1
+		}
+		at[i] = t
+		version = version*31 + uint64(math.Float32bits(t))
+	}
 	if toHosts {
-		direction = 1
+		version++
 	}
 	flow := gg.DrawCanvas(gg.DrawCanvasCfg{ID: "flow_picture", Width: width, Height: vh * k, Sizing: gg.FixedFixed, Color: gg.ColorTransparent,
-		Version: uint64(math.Float32bits(phase)) ^ uint64(width)<<40 ^ direction<<63 ^ uint64(color.B)<<32,
+		Version: version,
 		OnDraw: func(dc *gg.DrawContext) {
 			for i, y := range hosts {
 				dc.CubicBezier(161*k, 72*k, 208*k, 72*k, 208*k, y*k, 255*k, y*k, color, 2*k)
-				t := float32(math.Mod(float64(phase)+float64(i)*.22, 1))
+				t := at[i]
+				if t < 0 {
+					continue
+				}
 				if !toHosts {
 					t = 1 - t
 				}

@@ -69,8 +69,8 @@ type flow struct {
 	runErr    error
 	cancel    func()
 	cancelled bool
-	// phase of the animations, 0 to 1
-	phase float32
+	// dots are those on the lines of the picture
+	dots stage.Rounds
 
 	// what the hosts read last hold, by account; unread ones failed
 	read        []client.Account
@@ -119,21 +119,16 @@ const animation = "deploy_flow"
 // animate moves the pictures: as long as something runs, else for a short
 // while only, to not wake the machine for decoration.
 func (f *flow) animate(w *gg.Window) {
-	const tick, round = 33 * time.Millisecond, 3 * time.Second
-	at, left := f.step, int(3*round/tick)
-	if at == reviewing || at == finished {
-		w.AnimationRemove(animation)
+	const round, few = 3 * time.Second, 3
+	at, most := f.step, 0
+	f.dots.Stop(w, animation)
+	switch at {
+	case reviewing, finished:
 		return
+	case choosing:
+		most = few
 	}
-	w.AnimationAdd(&gg.Animate{AnimID: animation, Repeat: true, Delay: tick, Callback: func(_ *gg.Animate, w *gg.Window) {
-		if left--; f.step != at || kit.Covered(w) != kit.Page(f) || at == choosing && left <= 0 {
-			w.AnimationRemove(animation)
-			return
-		}
-		if f.phase += float32(tick) / float32(round); f.phase >= 1 {
-			f.phase--
-		}
-	}})
+	f.dots.Start(w, animation, round, most, 2*dotDelay, func(w *gg.Window) bool { return f.step == at && kit.Covered(w) == kit.Page(f) })
 }
 
 // close ends the task; a read under way is cancelled.
@@ -272,7 +267,7 @@ var atLeast = 700 * time.Millisecond
 func (f *flow) start(w *gg.Window, op client.Operation, accounts []client.Account, done func(*gg.Window, run.Result)) {
 	f.run++
 	current := f.run
-	f.targets, f.last, f.cancelled, f.phase = accounts, client.ProgressAccounts{}, false, 0
+	f.targets, f.last, f.cancelled = accounts, client.ProgressAccounts{}, false
 	ids := make([]client.AccountId, len(accounts))
 	for i, a := range accounts {
 		ids[i] = a.Id

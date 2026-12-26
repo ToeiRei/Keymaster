@@ -139,6 +139,9 @@ func (p *Page) Place(w *gg.Window, pl kit.Place) { p.list.Place(w, pl) }
 // Refresh loads the list again.
 func (p *Page) Refresh(w *gg.Window) { p.list.Reload(w) }
 
+// Command does what a shortcut asks of the list.
+func (p *Page) Command(w *gg.Window, c kit.Command) bool { return p.list.Command(w, c) }
+
 var (
 	_ kit.Refresher = (*Page)(nil)
 	_ kit.Headed    = (*Page)(nil)

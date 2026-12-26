@@ -24,7 +24,7 @@ const (
 
 // preview shows who comes where: the keys on the left, the accounts on the
 // right and lines between them that flow; badge is when the rule ends.
-func preview(s *stage.Stage, width float32, keys, accounts []string, phase float32, badge string) gg.View {
+func preview(s *stage.Stage, width float32, keys, accounts []string, light *stage.Rounds, badge string) gg.View {
 	inner := width - 48
 	middle := max(56, float32(int(inner*.22)))
 	tile := float32(int((inner - middle) / 2))
@@ -32,12 +32,19 @@ func preview(s *stage.Stage, width float32, keys, accounts []string, phase float
 	right, nr := tiles(s, "rule_preview_accounts", stage.IconAccount, accounts, tile)
 
 	line, flow := s.Control, s.Fill
+	phase, moves := light.Pass(0)
+	if !moves {
+		phase = -1
+	}
 	version := uint64(math.Float32bits(phase)) ^ uint64(nl*7+nr*31)<<32 ^ uint64(middle)<<44 ^ uint64(flow.B)<<24
 	lines := gg.DrawCanvas(gg.DrawCanvasCfg{ID: "rule_preview_lines", Width: middle, Height: previewHeight, Sizing: gg.FixedFixed, Color: gg.ColorTransparent, Version: version,
 		OnDraw: func(dc *gg.DrawContext) {
 			curve := func(x0, y0, x1, y1 float32) {
 				c1, c2 := x0+(x1-x0)*.56, x0+(x1-x0)*.44
 				dc.CubicBezier(x0, y0, c1, y0, c2, y1, x1, y1, line, 1.5)
+				if !moves {
+					return
+				}
 				var points []float32
 				for i := range 9 {
 					t := min(1, phase+float32(i)*.018)

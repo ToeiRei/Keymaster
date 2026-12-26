@@ -104,14 +104,59 @@ func (t *Table[R]) tall() bool {
 	return false
 }
 
-func (t *Table[R]) height(i int) float32 {
+func (t *Table[R]) height(l line[R]) float32 {
 	switch {
-	case t.lines[i].group:
+	case l.group:
 		return groupHeight
 	case t.tall():
 		return tallHeight
 	}
 	return rowHeight
+}
+
+// item is a line as it is drawn: the one with the index at, or one that is on
+// its way out, with -1.
+type item[R any] struct {
+	line[R]
+	at   int
+	high float32
+}
+
+// rowID is the ID of the row of x.
+func (x item[R]) rowID() string {
+	if x.at < 0 {
+		return "gone_" + x.id()
+	}
+	return RowID(x.at)
+}
+
+// drawn are the lines with those on their way out.
+// ended is set when the last of these have just closed.
+func (t *Table[R]) drawn(w *gg.Window, path string) (items []item[R], ended bool) {
+	left := float32(0)
+	if len(t.leaving) > 0 {
+		id := path + ":leaving"
+		if !t.closing {
+			t.closing = true
+			stage.Begin(w, id)
+		}
+		if left = 1 - stage.Move(w, id, 1, stage.Gone); left <= 0 {
+			t.leaving, ended = nil, true
+		}
+		// the list asks for heights only when their number changes
+		w.InvalidateListHeights(path + ":" + rowsID)
+	}
+	out := t.leaving
+	items = make([]item[R], 0, len(t.lines)+len(t.leaving))
+	for i := range len(t.lines) + 1 {
+		for ; len(out) > 0 && out[0].before == i; out = out[1:] {
+			items = append(items, item[R]{out[0].line, -1, max(1, t.height(out[0].line)*left)})
+		}
+		if i < len(t.lines) {
+			items = append(items, item[R]{t.lines[i], i, t.height(t.lines[i])})
+		}
+	}
+	return items, ended
 }
 
 // View is the table, as wide as [kit.Room]. It fills the height there is.
@@ -149,26 +194,39 @@ func (t *Table[R]) draw(s *stage.Stage, width float32) gg.View {
 		}
 	} else {
 		tr := gg.ColorTransparent
-		list := gg.VirtualListCfg{ID: rowsID, ItemCount: len(t.lines), Sizing: gg.FillFill, FocusDisabled: true, Padding: gg.NoPadding, SizeBorder: gg.NoBorder, Radius: gg.NoRadius,
+		items, ended := t.drawn(w, path)
+		list := gg.VirtualListCfg{ID: rowsID, ItemCount: len(items), Sizing: gg.FillFill, FocusDisabled: true, Padding: gg.NoPadding, SizeBorder: gg.NoBorder, Radius: gg.NoRadius,
 			Colors:     gg.ColorSet{Base: tr, Border: tr, BorderFocus: tr, Hover: tr, Focus: tr, Click: tr},
-			ItemKey:    func(i int) string { return t.lines[i].id() },
-			ItemHeight: func(i int, _ float32) float32 { return t.height(i) },
+			ItemKey:    func(i int) string { return items[i].id() },
+			ItemHeight: func(i int, _ float32) float32 { return items[i].high },
 			ItemView: func(i int, _ float32) gg.View {
-				if t.lines[i].group {
-					return t.groupRow(s, i, focused)
+				x := items[i]
+				var v gg.View
+				if x.group {
+					v = t.groupRow(s, x, focused)
+				} else {
+					v = t.row(s, x, slots, path, focused)
 				}
-				return t.row(s, i, slots, path, focused)
+				if x.at >= 0 {
+					return v
+				}
+				closing := stage.Bare(gg.ContainerCfg{Height: x.high, Sizing: gg.FillFixed, Radius: gg.NoRadius, Clip: true, Disabled: true, Content: []gg.View{v}})
+				stage.Fade(&closing, x.high/t.height(x.line))
+				return gg.Column(closing)
 			}}
 		if t.maxHeight > 0 {
 			tall := float32(0)
-			for i := range t.lines {
-				if tall += t.height(i); tall > t.maxHeight {
+			for _, x := range items {
+				if tall += x.high; tall > t.maxHeight {
 					break
 				}
 			}
 			list.Sizing, list.Height = gg.FillFixed, min(tall, t.maxHeight-headHeight-1)
 		}
 		views = append(views, gg.VirtualList(list))
+		if ended {
+			views = append(views, stage.StayScrolled(w, path+":"+rowsID))
+		}
 	}
 	c := s.Card(width, views...)
 	if t.maxHeight == 0 {
@@ -253,8 +311,8 @@ func (t *Table[R]) frame(s *stage.Stage, c gg.ContainerCfg) gg.View {
 	return gg.Column(stage.Bare(gg.ContainerCfg{Height: tall, Sizing: gg.FillFixed, Radius: gg.NoRadius, Spacing: gg.NoSpacing, Content: []gg.View{gg.Row(c), s.Line()}}))
 }
 
-func (t *Table[R]) groupRow(s *stage.Stage, i int, focused bool) gg.View {
-	l := t.lines[i]
+func (t *Table[R]) groupRow(s *stage.Stage, x item[R], focused bool) gg.View {
+	l := x.line
 	g := l.path[len(l.path)-1]
 	icon := stage.IconDown
 	closed := t.closed[pathID(l.path)]
@@ -266,7 +324,7 @@ func (t *Table[R]) groupRow(s *stage.Stage, i int, focused bool) gg.View {
 		content = append(content, stage.Dot(hue))
 	}
 	content = append(content, s.Text(g.Text, s.Colors.Text, stage.SizeSmall, true), s.Text(strconv.Itoa(l.count), s.Muted, stage.SizeSmall, false))
-	c := stage.Bare(gg.ContainerCfg{ID: RowID(i), Height: groupHeight, Color: s.Soft, Radius: gg.NoRadius, Padding: gg.NewPadding(0, side, 0, 12+20*float32(len(l.path)-1)), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle,
+	c := stage.Bare(gg.ContainerCfg{ID: x.rowID(), Height: groupHeight, Color: s.Soft, Radius: gg.NoRadius, Padding: gg.NewPadding(0, side, 0, 12+20*float32(len(l.path)-1)), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle,
 		A11YRole: gg.AccessRoleDisclosure, A11YCfg: gg.A11YCfg{A11YLabel: g.Text}, Hover: gg.HoverStyle{Color: s.Track}, Content: content,
 		OnClick: func(ctx gg.EventCtx) {
 			ctx.Window.SetFocus(ctx.Window.EffID(t.id))
@@ -283,8 +341,8 @@ func (t *Table[R]) groupRow(s *stage.Stage, i int, focused bool) gg.View {
 	return t.frame(s, c)
 }
 
-func (t *Table[R]) row(s *stage.Stage, i int, slots []slot, path string, focused bool) gg.View {
-	l := t.lines[i]
+func (t *Table[R]) row(s *stage.Stage, x item[R], slots []slot, path string, focused bool) gg.View {
+	l, i, id := x.line, x.at, x.rowID()
 	on, under := t.selected[l.key], focused && t.active == l.id() || t.opened == l.key
 	if stage.MenuOpen(s.W, path) {
 		// the menu may be for a row that is not the active one
@@ -303,20 +361,20 @@ func (t *Table[R]) row(s *stage.Stage, i int, slots []slot, path string, focused
 	if t.multi {
 		left = 0
 		// all of the row's left end selects, not only the box
-		views = []gg.View{s.CheckZone(RowID(i)+"_check", t.Name(l.r), on, lineWidth+checkWidth, checkWidth-between, func(ctx gg.EventCtx) {
+		views = []gg.View{s.CheckZone(id+"_check", t.Name(l.r), on, lineWidth+checkWidth, checkWidth-between, func(ctx gg.EventCtx) {
 			stage.ClosePopups(ctx.Window)
 			ctx.Window.SetFocus(path)
 			t.pick(ctx.Window, i, true, ctx.Event.Modifiers&gg.ModShift != 0)
 		}, views...)}
 	}
 	for _, sl := range slots {
-		cells = append(cells, gg.Row(stage.Bare(gg.ContainerCfg{Width: float32(sl.width), Sizing: gg.FixedFit, VAlign: gg.VAlignMiddle, Content: []gg.View{t.cell(s, i, t.cols[sl.col], l.r, float32(sl.width))}})))
+		cells = append(cells, gg.Row(stage.Bare(gg.ContainerCfg{Width: float32(sl.width), Sizing: gg.FixedFit, VAlign: gg.VAlignMiddle, Content: []gg.View{t.cell(s, id, t.cols[sl.col], l.r, float32(sl.width))}})))
 	}
 	if t.menu != nil {
-		cells = append(cells, s.MoreTool(RowID(i)+"_more", func(w *gg.Window, at stage.Spot) { t.openMenu(w, path, i, at) }))
+		cells = append(cells, s.MoreTool(id+"_more", func(w *gg.Window, at stage.Spot) { t.openMenu(w, path, i, at) }))
 	}
 	views = append(views, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(0, side, 0, left), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: cells})))
-	c := stage.Bare(gg.ContainerCfg{ID: RowID(i), Height: t.height(i), Radius: gg.NoRadius, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover}, A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: t.Name(l.r)},
+	c := stage.Bare(gg.ContainerCfg{ID: id, Height: t.height(l), Radius: gg.NoRadius, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover}, A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: t.Name(l.r)},
 		OnMouseDown: func(ctx gg.EventCtx) {
 			if ctx.Event.MouseButton == gg.MouseRight && t.menu != nil {
 				t.openMenu(ctx.Window, path, i, stage.SpotAt(ctx))
@@ -397,33 +455,22 @@ func (t *Table[R]) keys(path string, ctx gg.EventCtx) {
 	}
 	i := t.at(t.active)
 	extend := e.Modifiers&gg.ModShift != 0
-	move := func(to int) {
-		to = max(0, min(to, len(t.lines)-1))
-		if t.lines[to].group && !extend {
-			t.active = t.lines[to].id()
-		} else {
-			t.pick(w, to, false, extend)
-		}
-		w.ScrollIndexIntoView(path+":"+rowsID, to)
-	}
+	move := func(to int) { t.moveTo(w, path, to, extend) }
 	switch k := e.KeyCode; {
 	case k == gg.KeyDown:
 		move(i + 1)
 	case k == gg.KeyUp:
 		move(i - 1)
 	case k == gg.KeyPageDown:
-		move(i + 10)
+		move(i + aPage)
 	case k == gg.KeyPageUp:
-		move(i - 10)
+		move(i - aPage)
 	case k == gg.KeyHome:
 		move(0)
 	case k == gg.KeyEnd:
 		move(len(t.lines) - 1)
 	case k == gg.KeyA && t.multi && e.Modifiers&(gg.ModCtrl|gg.ModSuper) != 0:
-		for _, r := range t.visible {
-			t.selected[t.key(r)] = true
-		}
-		t.changed(w)
+		t.selectAll(w)
 	case k == gg.KeyEscape && (len(t.selected) > 0 || t.opened != ""):
 		t.selected, t.opened = map[string]bool{}, ""
 		t.changed(w)
@@ -443,9 +490,9 @@ func (t *Table[R]) keys(path string, ctx gg.EventCtx) {
 	ctx.Consume()
 }
 
-// cell draws the cell of column c of line i.
-func (t *Table[R]) cell(s *stage.Stage, i int, c Column[R], r R, width float32) gg.View {
-	id := RowID(i) + "_" + c.ID
+// cell draws the cell of column c of the row called row.
+func (t *Table[R]) cell(s *stage.Stage, row string, c Column[R], r R, width float32) gg.View {
+	id := row + "_" + c.ID
 	if c.Tags != nil {
 		var tags []stage.Tag
 		for _, chip := range c.Tags(r) {

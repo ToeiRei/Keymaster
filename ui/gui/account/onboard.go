@@ -14,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/run"
 )
 
@@ -108,8 +109,8 @@ type onboarding struct {
 	running work
 	slow    bool
 	stop    func()
-	// phase of the animation while connecting, 0 to 1
-	phase  float32
+	// dots are on their way to the host while connecting
+	dots   stage.Rounds
 	closed bool
 
 	optional, skipped bool
@@ -138,9 +139,9 @@ func (p *Page) newOnboarding() *onboarding {
 func (ob *onboarding) forms() {
 	o := &ob.o
 	password := form.NewText(PasswordID, i18n.T("onboarding.password_label"), &o.Password).Masked().Required()
-	privateKey := form.NewText("onboard_private_key", i18n.T("onboarding.private_key_label"), &o.PrivateKey).Multiline().Required()
+	loginWith := form.NewPrivateKey("onboard_private_key", i18n.T("onboarding.private_key_label"), &o.PrivateKey).Required()
 	passphrase := form.NewText("onboard_passphrase", i18n.T("onboarding.passphrase_label"), &o.Passphrase).Masked()
-	loginKey := form.NewText(LoginKeyID, i18n.T("onboarding.login_key_label"), &o.LoginKey).Multiline()
+	loginKey := form.NewPrivateKey(LoginKeyID, i18n.T("onboarding.login_key_label"), &o.LoginKey)
 	loginPass := form.NewText("onboard_login_passphrase", i18n.T("onboarding.login_passphrase_label"), &o.LoginPassphrase).Masked()
 
 	ob.host = form.New(form.NewText(HostID, i18n.T("account.form.host_label"), &o.Host).Placeholder(i18n.T("account.form.host_placeholder")).Required())
@@ -151,7 +152,7 @@ func (ob *onboarding) forms() {
 		case client.OnboardPassword:
 			return []form.Field{password}
 		case client.OnboardKey:
-			return []form.Field{privateKey, passphrase}
+			return []form.Field{loginWith, passphrase}
 		}
 		return nil
 	}))
@@ -276,16 +277,8 @@ func (ob *onboarding) patience(w *gg.Window) {
 
 // animate moves the picture while connecting.
 func (ob *onboarding) animate(w *gg.Window) {
-	const tick, round = 100 * time.Millisecond, 1200 * time.Millisecond
-	w.AnimationAdd(&gg.Animate{AnimID: connectAnim, Repeat: true, Delay: tick, Callback: func(_ *gg.Animate, w *gg.Window) {
-		if ob.running == idle || ob.closed {
-			w.AnimationRemove(connectAnim)
-			return
-		}
-		if ob.phase += float32(tick) / float32(round); ob.phase >= 1 {
-			ob.phase--
-		}
-	}})
+	const round = 1200 * time.Millisecond
+	ob.dots.Start(w, connectAnim, round, 0, 0, func(*gg.Window) bool { return ob.running != idle && !ob.closed })
 }
 
 func (ob *onboarding) finished(w *gg.Window) {

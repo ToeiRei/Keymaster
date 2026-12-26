@@ -63,6 +63,12 @@ type ruleSet struct {
 // Rules is the rule list: which keys (one, by tag, or all) go to which
 // accounts (one, by tag, or all).
 type Rules struct {
+	// held are the rules with those that close because they are gone, fresh is
+	// the rule just created and drawing the one whose line is being drawn
+	held           []ruleRecord
+	closing        map[client.RuleId]bool
+	fresh, drawing client.RuleId
+
 	cl client.Client
 
 	// the rest is state of the frame thread
@@ -111,8 +117,8 @@ func (p *Rules) Actions(*gg.Window) []gg.View {
 		return nil
 	}
 	return []gg.View{
-		kit.SymbolButton(RulesID+"_reload", stage.IconReload, i18n.T("crud.reload"), p.Refresh),
-		kit.PrimaryButton(RulesID+"_create", i18n.T("rules.add"), p.create, kit.Icon(stage.IconPlus)),
+		kit.SymbolButton(RulesID+"_reload", stage.IconReload, i18n.T("crud.reload"), p.Refresh, kit.Shortcut(kit.Reload)),
+		kit.PrimaryButton(RulesID+"_create", i18n.T("rules.add"), p.create, kit.Icon(stage.IconPlus), kit.Tip(kit.ShortcutOf(kit.New))),
 	}
 }
 
@@ -138,6 +144,7 @@ func (p *Rules) Refresh(w *gg.Window) {
 		if err != nil {
 			return
 		}
+		p.leave(w, set.records)
 		p.ruleSet = set
 		p.meta.Set(set.tags)
 		// the selection keeps what is still there
@@ -147,6 +154,71 @@ func (p *Rules) Refresh(w *gg.Window) {
 			}
 		}
 	})
+}
+
+// The motions of the list: rules that close because they are gone, and the
+// line to a rule that is new.
+const (
+	rulesLeaving = "rules:leaving"
+	ruleDrawn    = "rules:drawn"
+)
+
+// leave lets the rules that are not among now close softly, and draws the line
+// to the one that was just created.
+func (p *Rules) leave(w *gg.Window, now []ruleRecord) {
+	const most = 12
+	p.closing, p.held = map[client.RuleId]bool{}, slices.Clone(now)
+	at := make(map[client.RuleId]bool, len(now))
+	for _, r := range now {
+		at[r.rule.Id] = true
+	}
+	after := client.RuleId(0)
+	for _, r := range p.records {
+		if !at[r.rule.Id] {
+			// where it was: behind the one before it
+			i := slices.IndexFunc(p.held, func(x ruleRecord) bool { return x.rule.Id == after })
+			p.held = slices.Insert(p.held, i+1, r)
+			p.closing[r.rule.Id] = true
+			if len(p.closing) > most {
+				p.closing = nil
+				break
+			}
+		}
+		after = r.rule.Id
+	}
+	stage.Begin(w, rulesLeaving)
+	if p.fresh != 0 && at[p.fresh] {
+		p.drawing, p.fresh = p.fresh, 0
+		stage.Begin(w, ruleDrawn)
+	}
+}
+
+// drawn are the rules the list draws, and how much of each is there: those
+// shown, and those on their way out.
+func (p *Rules) drawn(w *gg.Window, rules []ruleRecord) ([]ruleRecord, func(ruleRecord) (tall, line float32)) {
+	left := float32(0)
+	if len(p.closing) > 0 {
+		if left = 1 - stage.Move(w, rulesLeaving, 1, stage.Gone); left > 0 {
+			rules = p.arranged(p.held)
+		} else {
+			p.closing = nil
+		}
+	}
+	line := float32(1)
+	if p.drawing != 0 {
+		if line = stage.Move(w, ruleDrawn, 1, stage.Drawn); line >= 1 {
+			p.drawing = 0
+		}
+	}
+	return rules, func(r ruleRecord) (float32, float32) {
+		switch {
+		case p.closing[r.rule.Id]:
+			return left, left
+		case r.rule.Id == p.drawing:
+			return 1, line
+		}
+		return 1, 1
+	}
 }
 
 // load runs off the frame thread.
@@ -201,8 +273,12 @@ func (p *Rules) clearFilters(*gg.Window) { p.search, p.tag, p.expired = "", nil,
 
 // shown are the records the search and the filters let through, sorted, and
 // those that share a side together.
-func (p *Rules) shown() []ruleRecord {
-	rules := p.sorted()
+func (p *Rules) shown() []ruleRecord { return p.arranged(p.records) }
+
+// arranged are those of records that the filters let through, in the order of
+// the list.
+func (p *Rules) arranged(records []ruleRecord) []ruleRecord {
+	rules := p.sorted(records)
 	first := map[string]int{}
 	for i, r := range rules {
 		if _, ok := first[p.share(r)]; !ok {
@@ -213,10 +289,10 @@ func (p *Rules) shown() []ruleRecord {
 	return rules
 }
 
-func (p *Rules) sorted() []ruleRecord {
+func (p *Rules) sorted(records []ruleRecord) []ruleRecord {
 	now, query := time.Now(), strings.ToLower(strings.TrimSpace(p.search))
 	var out []ruleRecord
-	for _, r := range p.records {
+	for _, r := range records {
 		if len(p.expired) > 0 && !client.Expired(r.rule.ExpiresAt, now) {
 			continue
 		}
@@ -396,7 +472,7 @@ func (p *Rules) editHeld(w *gg.Window, r ruleRecord, release func()) {
 		}
 		parts = append(parts, kit.Buttons(
 			kit.Button(crud.CancelID, i18n.T("crud.btn_cancel"), func(w *gg.Window) { ed.close(); w.DialogDismiss() }),
-			kit.PrimaryButton(crud.SaveID, i18n.T("crud.btn_save"), func(w *gg.Window) { p.save(w, ed) }, kit.Spinning(ed.saving))))
+			kit.PrimaryButton(crud.SaveID, i18n.T("crud.btn_save"), func(w *gg.Window) { p.save(w, ed) }, kit.Spinning(ed.saving), kit.Saves())))
 		return kit.DialogBody(w, parts...)
 	}}, func() bool { return !ed.saving && !ed.form.Changed() })
 }

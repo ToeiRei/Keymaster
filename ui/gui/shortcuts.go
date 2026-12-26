@@ -1,0 +1,51 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+package gui
+
+import (
+	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+)
+
+// shortcuts gets the events no control has used, so a letter typed into a field
+// never comes here.
+func shortcuts(e *gg.Event, w *gg.Window) {
+	if c := kit.CommandOf(e); c != kit.NoCommand && gg.State[app](w).command(w, c) {
+		e.IsHandled = true
+		w.InvalidateLayout()
+	}
+}
+
+// command does c in the window and reports whether there was something to do.
+func (a *app) command(w *gg.Window, c kit.Command) bool {
+	switch {
+	case stage.PopupOpen(w):
+		return false
+	case c == kit.Save:
+		// also in a dialog and on a page that covers the window
+		return stage.PressSave(w)
+	case w.DialogIsVisible() || kit.Covered(w) != nil || stage.Typing(w) && c != kit.New:
+		return false
+	case c == kit.Help:
+		a.show(w, "help")
+		return true
+	case c == kit.Quit:
+		// a letter typed by mistake must not close the window: as in the
+		// terminal interface it does so in the menu only
+		if !w.IsFocus(navID) {
+			return false
+		}
+		w.Close()
+		return true
+	}
+	if p, ok := a.pages[a.page].(kit.Commander); ok && p.Command(w, c) {
+		return true
+	}
+	if p, ok := a.pages[a.page].(kit.Refresher); ok && c == kit.Reload {
+		p.Refresh(w)
+		return true
+	}
+	return false
+}

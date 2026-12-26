@@ -152,13 +152,15 @@ func weekChart(s *stage.Stage, width, height float32, list []week, most int) gg.
 	}
 	for i, x := range list {
 		left := axis + slot*float32(i) + (slot-bar)/2
-		bottom := base
+		// drawn is the top of the column so far, bottom where it will be
+		bottom, drawn, grown := base, base, stage.Grow(s.W, "weeks", i)
 		part := func(n int, c gg.Color) {
 			if n == 0 {
 				return
 			}
 			h := max(3, (base-top)*float32(n)/float32(limit))
-			fmt.Fprintf(&b, `<rect x="%g" y="%g" width="%g" height="%g" rx="%g" fill="%s"/>`, left, bottom-h, bar, h, min(3, h/2), s.Hex(c))
+			fmt.Fprintf(&b, `<rect x="%g" y="%g" width="%g" height="%g" rx="%g" fill="%s"/>`, left, drawn-h*grown, bar, h*grown, min(3, h*grown/2), s.Hex(c))
+			drawn -= h*grown + between
 			bottom -= h + between
 		}
 		part(x.deploys, colors.Series1)
@@ -178,7 +180,9 @@ func weekChart(s *stage.Stage, width, height float32, list []week, most int) gg.
 		}
 		labels[i] = gg.Row(stage.Bare(gg.ContainerCfg{Width: slot, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, Content: []gg.View{s.Text(label, s.Muted, stage.SizeSmall, false)}}))
 	}
-	chart := gg.Canvas(stage.Bare(gg.ContainerCfg{Width: width, Height: height, Sizing: gg.FixedFixed, Content: append([]gg.View{stage.Picture(b.String(), width, height, width)}, over...)}))
+	canvas := stage.Bare(gg.ContainerCfg{Width: width, Height: height, Sizing: gg.FixedFixed, Content: append([]gg.View{stage.Picture(b.String(), width, height, width)}, over...)})
+	stage.Seen(&canvas, "weeks")
+	chart := gg.Canvas(canvas)
 	return stage.Column(width, 6, chart, stage.Row(width, 0, gg.Row(stage.Bare(gg.ContainerCfg{Width: axis, Height: 1, Sizing: gg.FixedFixed})), stage.Row(plot, 0, labels...)))
 }
 

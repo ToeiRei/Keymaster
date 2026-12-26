@@ -217,11 +217,15 @@ func (ob *onboarding) hostContent(w *gg.Window, s *stage.Stage, width float32) (
 // runningContent stands in for the step while a slow run goes on.
 func (ob *onboarding) runningContent(s *stage.Stage, width float32) []gg.View {
 	target := ob.o.Trimmed().Target()
+	phase, moves := ob.dots.Pass(0)
+	if !moves {
+		phase = -1
+	}
 	title, text := i18n.T("onboarding.inspecting", target), i18n.T("onboarding.inspecting_text")
 	if ob.running == writing {
 		title, text = i18n.T("onboarding.finishing"), i18n.T("onboarding.finishing_text", target)
 	}
-	return []gg.View{s.Heading(width, connectPicture(s, min(320, width), ob.phase), title, text)}
+	return []gg.View{s.Heading(width, connectPicture(s, min(320, width), phase), title, text)}
 }
 
 // stopButton ends what runs.

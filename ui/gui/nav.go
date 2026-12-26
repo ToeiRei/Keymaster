@@ -54,31 +54,49 @@ func navView(w *gg.Window) gg.View {
 		}
 		group := "-"
 		var entries []gg.View
+		// where the entries begin, for the mark behind the current one
+		at, high, tops := float32(-1), float32(0), []float32(nil)
 		for _, p := range a.nav() {
 			if p.group != group {
 				group = p.group
 				switch {
 				case full && group != "":
 					entries = append(entries, gg.Row(stage.Bare(gg.ContainerCfg{Height: 32, Sizing: gg.FillFixed, Padding: gg.NewPadding(12, pad+14, 4, pad+14), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(tr(group), s.Muted, stage.SizeSmall, false)}})))
+					high += 32
 				case group != "":
 					entries = append(entries, gg.Column(stage.Bare(gg.ContainerCfg{Height: 17, Sizing: gg.FillFixed, Padding: gg.PadVH(8, 0), Content: []gg.View{s.Line()}})))
+					high += 17
 				}
 			}
+			if a.page == p.id {
+				at = float32(len(tops))
+			}
+			tops = append(tops, high)
+			high += navEntryHeight
 			entries = append(entries, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad+2), Content: []gg.View{
 				a.navEntry(s, p, full, stage.Focused(w, navID) && a.cursor == p.id)}})))
 		}
+		var mark []gg.View
+		if at >= 0 {
+			// it glides to the page that is opened
+			y, _ := stage.Between(append(tops, high), stage.Move(w, navID+":mark", at, stage.Swift))
+			mark = []gg.View{stage.At(pad+2, y, gg.Row(stage.Bare(gg.ContainerCfg{Width: width - 2*(pad+2), Height: navEntryHeight, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(6)})))}
+		}
 		views = []gg.View{
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad), Content: views})),
-			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NewPadding(22, 0, 0, 0), Content: []gg.View{a.navScroll(s, width, entries)}})),
+			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NewPadding(22, 0, 0, 0), Content: []gg.View{a.navScroll(s, width, high, append(mark, stage.At(0, 0, stage.Column(width, 0, entries...))))}})),
 			s.Line(), a.navFoot(s, width, full)}
 		return gg.Column(stage.Bare(gg.ContainerCfg{ID: navID, Focusable: true, Width: width, Sizing: gg.FixedFill, Color: s.Side, Radius: gg.NoRadius, Padding: gg.NewPadding(24, 0, 0, 0), Spacing: gg.NoSpacing,
 			A11YRole: gg.AccessRoleList, A11YCfg: gg.A11YCfg{A11YLabel: tr("menu.window_title")}, OnKeyDown: a.navKeys, Content: views}))
 	})
 }
 
+// navEntryHeight is how high an entry is.
+const navEntryHeight = 32
+
 func (a *app) navEntry(s *stage.Stage, p page, full, under bool) gg.View {
 	fg, on := s.Colors.Text, a.page == p.id
-	c := gg.ContainerCfg{ID: navItemID(p.id), Height: 32, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(6), Hover: gg.HoverStyle{Color: s.Track},
+	c := gg.ContainerCfg{ID: navItemID(p.id), Height: navEntryHeight, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(6), Hover: gg.HoverStyle{Color: s.Track},
 		A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: p.name()},
 		OnClick: func(ctx gg.EventCtx) {
 			a.cursor = p.id
@@ -86,7 +104,7 @@ func (a *app) navEntry(s *stage.Stage, p page, full, under bool) gg.View {
 			ctx.Consume()
 		}}
 	if on {
-		c.Color, c.Hover, c.A11YState = s.Selected, gg.HoverStyle{}, gg.AccessStateSelected
+		c.Hover, c.A11YState = gg.HoverStyle{}, gg.AccessStateSelected
 		fg = s.Accent
 	}
 	if under {
@@ -104,9 +122,10 @@ func (a *app) navEntry(s *stage.Stage, p page, full, under bool) gg.View {
 
 // navScroll is the list of the pages. Its scrollbar is in the space beside
 // the entries, not over them.
-func (a *app) navScroll(s *stage.Stage, width float32, entries []gg.View) gg.View {
+func (a *app) navScroll(s *stage.Stage, width, high float32, content []gg.View) gg.View {
 	return gg.Column(stage.Bare(gg.ContainerCfg{ID: "nav_scroll", Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(),
-		Width: width, Sizing: gg.FixedFill, Padding: gg.PadVH(2, 0), Spacing: gg.NoSpacing, Content: entries}))
+		Width: width, Sizing: gg.FixedFill, Padding: gg.PadVH(2, 0), Spacing: gg.NoSpacing,
+		Content: []gg.View{gg.Canvas(stage.Bare(gg.ContainerCfg{Width: width, Height: high, Sizing: gg.FixedFixed, Content: content}))}}))
 }
 
 // NavDatabaseID is the ID of the foot of the navigation.

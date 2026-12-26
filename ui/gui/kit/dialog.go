@@ -70,6 +70,7 @@ func dress(w *gg.Window, cfg gg.DialogCfg, leave Leave) {
 		nudge(ctx.Window)
 	}
 	cfg.CustomView = func(w *gg.Window) gg.View {
+		stage.FreshSave(w)
 		s := stage.New(w)
 		ww, wh := w.WindowSize()
 		// both follow a window that is resized
@@ -90,12 +91,21 @@ func dress(w *gg.Window, cfg gg.DialogCfg, leave Leave) {
 		}
 		card.Content = append(card.Content, gg.Column(stage.Bare(gg.ContainerCfg{Width: room + scrollBeside, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, scrollBeside, 0, 0),
 			Content: []gg.View{Within(w, room, func() gg.View { return view(w) })}})))
-		return stage.Pointed(w, gg.Column(stage.Bare(gg.ContainerCfg{Width: float32(ww), Height: float32(wh), Sizing: gg.FixedFixed, Color: s.Dim, Radius: gg.NoRadius,
+		// it steps forward while the window behind it goes dark
+		p := stage.Move(w, entered, 1, stage.Swift)
+		stage.Enter(&card, p, 8, .97)
+		return stage.Pointed(w, gg.Column(stage.Bare(gg.ContainerCfg{Width: float32(ww), Height: float32(wh), Sizing: gg.FixedFixed, Color: s.Dim.WithOpacity(p), Radius: gg.NoRadius,
 			HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, OnClick: beside, Content: []gg.View{gg.Column(card)}})))
 	}
 	stage.ClosePopups(w)
+	if !w.DialogIsVisible() {
+		stage.Begin(w, entered)
+	}
 	w.Dialog(cfg)
 }
+
+// entered is how far the open dialog has come.
+const entered = "kit.dialog"
 
 // nudge points at the open dialog for a moment.
 func nudge(w *gg.Window) {

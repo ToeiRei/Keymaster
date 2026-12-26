@@ -42,11 +42,11 @@ type Page struct {
 	table  *table.Table[row]
 	status string
 
-	text, secret, choice, color string
-	number                      int
-	check                       bool
-	tags                        []string
-	date                        time.Time
+	text, secret, key, choice, color string
+	number                           int
+	check                            bool
+	tags                             []string
+	date                             time.Time
 }
 
 // New is the gallery page.
@@ -55,6 +55,7 @@ func New() *Page {
 	p.form = form.New(
 		form.NewText("gallery_text", "Text (required)", &p.text).Required(),
 		form.NewText("gallery_secret", "Masked text", &p.secret).Masked(),
+		form.NewPrivateKey("gallery_key", "Private key, never shown", &p.key),
 		form.Number("gallery_number", "Number 1-10", &p.number, 1, 10),
 		form.NewSelect("gallery_select", "Select", &p.choice, func() []form.Option {
 			return []form.Option{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}, {Value: "c", Label: "Gamma"}}

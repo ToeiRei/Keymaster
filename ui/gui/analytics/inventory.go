@@ -176,10 +176,13 @@ func bars(s *stage.Stage, width float32, list []bar) []gg.View {
 		}
 		var fill []gg.View
 		if b.n > 0 {
-			fill = append(fill, gg.Row(stage.Bare(gg.ContainerCfg{Width: max(4, room*float32(b.n)/float32(most)), Height: 8, Sizing: gg.FixedFixed, Color: b.color, Radius: gg.RadiusPx(3)})))
+			grown := stage.Grow(s.W, list[0].id, i)
+			fill = append(fill, gg.Row(stage.Bare(gg.ContainerCfg{Width: max(4, room*grown*float32(b.n)/float32(most)), Height: 8, Sizing: gg.FixedFixed, Color: b.color, Radius: gg.RadiusPx(3)})))
 		}
 		cell := func(w float32, align gg.HorizontalAlign, content ...gg.View) gg.View {
-			return gg.Row(stage.Bare(gg.ContainerCfg{Width: w, Height: 16, Sizing: gg.FixedFixed, HAlign: align, VAlign: gg.VAlignMiddle, Content: content}))
+			c := stage.Bare(gg.ContainerCfg{Width: w, Height: 16, Sizing: gg.FixedFixed, HAlign: align, VAlign: gg.VAlignMiddle, Content: content})
+			stage.Seen(&c, list[0].id)
+			return gg.Row(c)
 		}
 		content := []gg.View{cell(label, gg.HAlignLeft, s.Text(short, s.Colors.Text, stage.SizeText, false)), cell(room, gg.HAlignLeft, fill...),
 			cell(number, gg.HAlignRight, s.Text(strconv.Itoa(b.n), s.Colors.Text, stage.SizeText, false))}

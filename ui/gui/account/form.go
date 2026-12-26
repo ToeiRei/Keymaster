@@ -27,8 +27,9 @@ type secret struct {
 }
 
 // newSecret is the secret form of connector k, filled from what is known of the
-// stored secret where the connector declares the field.
-func (p *Page) newSecret(k string, stored []client.SecretField) *secret {
+// stored secret where the connector declares the field. serial is that of the
+// stored key.
+func (p *Page) newSecret(k string, stored []client.SecretField, serial int) *secret {
 	s := &secret{values: map[string]*string{}, flags: map[string]*bool{}}
 	if k == "" {
 		return s
@@ -59,6 +60,13 @@ func (p *Page) newSecret(k string, stored []client.SecretField) *secret {
 				options[i] = form.Option{Value: c.Value, Label: c.Label.String()}
 			}
 			s.fields = append(s.fields, form.NewSelect(id, label, &v, func() []form.Option { return options }))
+		case f.Key == privateKey:
+			// whatever happens, it is never shown
+			t := form.NewPrivateKey(id, label, &v)
+			if kept[f.Key] {
+				t.Stored(form.StoredKey{Public: publicHalf(stored), Serial: strconv.Itoa(serial)})
+			}
+			s.fields = append(s.fields, t)
 		default:
 			t := form.NewText(id, label, &v)
 			if f.Multiline {
@@ -73,6 +81,19 @@ func (p *Page) newSecret(k string, stored []client.SecretField) *secret {
 		}
 	}
 	return s
+}
+
+// privateKey is the key of the secret field with a private key.
+const privateKey = "private_key"
+
+// publicHalf is that of the stored private key, "" if it is not known.
+func publicHalf(stored []client.SecretField) string {
+	for _, f := range stored {
+		if f.Key == privateKey {
+			return f.Public
+		}
+	}
+	return ""
 }
 
 // yesNo tells a field whose default is "true" or "false"; connectors have no
@@ -130,7 +151,7 @@ func (p *Page) hold(ctx context.Context, r record) (record, func(), error) {
 func (p *Page) editor(r record) *crud.Editor {
 	a := r.account
 	d := &client.AccountData{a.Username, a.Host, a.Port, a.Description, a.Connector, nil, a.Tags, nil}
-	sec := p.newSecret(a.Connector, a.ConnectorSecret)
+	sec := p.newSecret(a.Connector, a.ConnectorSecret, a.Serial)
 	info := ""
 	f := form.New(
 		form.Pair(
@@ -146,9 +167,9 @@ func (p *Page) editor(r record) *crud.Editor {
 			OnChange(func(k string) {
 				// the stored values only fit the connector they belong to
 				if k == a.Connector {
-					sec = p.newSecret(k, a.ConnectorSecret)
+					sec = p.newSecret(k, a.ConnectorSecret, a.Serial)
 				} else {
-					sec = p.newSecret(k, nil)
+					sec = p.newSecret(k, nil, 0)
 				}
 			}),
 		form.Group(func() []form.Field { return sec.fields }),

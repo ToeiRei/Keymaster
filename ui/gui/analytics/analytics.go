@@ -169,6 +169,12 @@ func (p *Page) Actions(w *gg.Window) []gg.View {
 	return []gg.View{s.Button(stage.Button{ID: ReloadID, Label: i18n.T("crud.reload"), Icon: stage.IconReload, Busy: p.loading && p.data != nil, Do: p.Refresh})}
 }
 
+// Command does what a shortcut asks of the open list.
+func (p *Page) Command(w *gg.Window, c kit.Command) bool {
+	l, ok := p.list.(kit.Commander)
+	return ok && l.Command(w, c)
+}
+
 // Header is the way back and the title of the open list.
 func (p *Page) Header(w *gg.Window) gg.View {
 	l, ok := p.list.(interface {

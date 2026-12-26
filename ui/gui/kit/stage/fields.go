@@ -57,7 +57,9 @@ type Input struct {
 	// Clear has a button that empties the field.
 	Clear bool
 	// Copy has a button that copies the value; it names the button.
-	Copy   string
+	Copy string
+	// Hidden masks the value for good: nothing shows it.
+	Hidden bool
 	Change func(w *gg.Window, value string)
 	Enter  func(*gg.Window)
 	// Escape runs on Esc.
@@ -140,6 +142,9 @@ func (s *Stage) tool(id, icon, label string, do func(gg.EventCtx)) gg.View {
 func (s *Stage) Input(in Input) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		path := w.EffID(in.ID)
+		if w.IsFocus(path) {
+			gg.StateMap[string, string](w, typing, 1).Set(typing, path)
+		}
 		var pop *popup
 		if in.Date {
 			pop = openAt(w, path)
@@ -165,6 +170,9 @@ func (s *Stage) Input(in Input) gg.View {
 			}
 			after = append(after, s.Tool(in.ID+"_show", icon, "•••", func(w *gg.Window) { gg.StateMap[string, bool](w, shownSecrets, 16).Set(path, !shown) }))
 		}
+		if in.Hidden {
+			cfg.IsPassword = true
+		}
 		if in.Copy != "" {
 			after = append(after, s.Tool(in.ID+"_copy", IconCopy, in.Copy, func(w *gg.Window) { w.SetClipboard(in.Value) }))
 		}
@@ -173,8 +181,12 @@ func (s *Stage) Input(in Input) gg.View {
 			after = append(after, s.Tool(in.ID+"_calendar", IconDown, in.Label, func(w *gg.Window) { in.toggleCalendar(w, path) }))
 		}
 		if in.Multiline {
-			cfg.Mode, cfg.Sizing, cfg.Scrollable = gg.InputMultiline, gg.FillFill, true
+			// dots need no more than a line
+			cfg.Mode, cfg.Sizing, cfg.Scrollable = gg.InputMultiline, gg.FillFill, !in.Hidden
 			c.Height, c.VAlign, c.Padding = first32(in.Height, 84), gg.VAlignTop, gg.PadVH(8, 10)
+			if in.Hidden {
+				c.Height, c.Clip = controlHeight, true
+			}
 			c.Content = append(append(before, gg.Input(cfg)), after...)
 		} else {
 			if len(after) > 0 {
@@ -188,11 +200,34 @@ func (s *Stage) Input(in Input) gg.View {
 		if in.Width > 0 {
 			c.Width, c.Sizing = in.Width, gg.FixedFixed
 		}
+		if cfg.IsPassword {
+			c.AmendLayout = func(ctx gg.EventCtx) { unread(ctx.Layout) }
+		}
 		if pop != nil {
 			c.Content = append(c.Content, shield(w), s.calendar(in, pop, path))
 		}
 		return gg.Row(thick(c))
 	})
+}
+
+// unread keeps the texts in l from screen readers: they would get the text of a
+// masked field, not its dots. The field itself still has its label.
+func unread(l *gg.Layout) {
+	if l.Shape != nil && l.Shape.TC != nil {
+		l.Shape.A11YRole = gg.AccessRoleNone
+	}
+	for i := range l.Children {
+		unread(&l.Children[i])
+	}
+}
+
+// Boxed is a frame like that of a field around something that is only shown;
+// the last view keeps to the right edge.
+func (s *Stage) Boxed(width float32, views ...gg.View) gg.View {
+	c := s.field(false, false, false, false)
+	c.Width, c.Height, c.Sizing, c.Shadow = width, 0, gg.FixedFit, nil
+	c.Padding, c.Spacing, c.Content = gg.PadVH(10, 12), gg.SpacingPx(10), views
+	return gg.Row(c)
 }
 
 func first32(a, b float32) float32 {

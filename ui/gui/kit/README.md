@@ -39,6 +39,9 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
 - **IDs**: every focusable control gets a stable ID. Inside a dialog keep
   containers between a control and the dialog free of IDs, or the dialog
   cannot focus the control by its plain ID.
+- **Private keys are never shown**, not even while they are entered: a
+  `form.PrivateKey` masks for good and then tells type, serial number and
+  fingerprint. Masked text is kept from screen readers as well.
 - **Text** comes from i18n; kit takes finished strings, callers translate.
 
 ## Drawing
@@ -85,6 +88,12 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
 - **Nothing jumps.** Loading shows only when it takes a while, and what is on
   screen stays until there is something to replace it.
 
+- **Motion explains.** `stage.Move`, `Grow` and `Enter` show where something
+  came from or went, in 120 to 500 ms. A click takes effect at once, nothing
+  bounces, whole pages and rows do not fly in, and nothing moves when the system
+  asks for less motion (`stage.Reduced`). Pictures run in `stage.Rounds`, which
+  end with a whole round. In tests nothing moves (`stage.Still`).
+
 ## Pages
 
 A page is a `kit.Page`. What else it has, it says by implementing `Headed`
@@ -97,6 +106,14 @@ with `kit.Cover`. Its buttons are in `Stage.Foot`, given as `stage.Frame.Foot`:
 back on the left, onward on the right, always in the same place. With a method
 `Escape(*gui.Window)` Esc goes a step back wherever the focus is, but never
 stops work that changes something. Open menus and dialogs close first.
+
+A page with a list also has `Command(*gui.Window, kit.Command) bool`
+(`kit.Commander`) for the shortcuts, which are those of the terminal interface;
+`crud.List` has it ready. A shortcut only gets what no control used, and never
+runs behind a menu, a dialog or a covering page, or while one types: ask
+`stage.Typing`. Name it where one looks: `Item.Note` in menus, `kit.Shortcut` in
+the tooltip of a symbol, and the list on the help page. `kit.Saves` marks the
+button Ctrl/Cmd+S presses.
 
 ## Testing
 

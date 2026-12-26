@@ -29,6 +29,8 @@ func Window(t *testing.T, state any, view func(*gg.Window) gg.View) *gg.Window {
 		// without one, pictures are replaced by their long source
 		w.SetSvgParser(svg.New())
 		w.SetView(func(w *gg.Window) gg.View { return stage.WithMenu(w, view(w)) })
+		// tests look at how things end, not at what moves
+		stage.Still(w, true)
 		stage.WatchKeys(w)
 	}})
 }

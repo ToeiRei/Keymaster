@@ -17,6 +17,7 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/gui/run"
 )
@@ -99,9 +100,11 @@ func TestEditKeepsTheSecret(t *testing.T) {
 	stored := cl.StoredSecret(a.Id)["private_key"]
 	pick(w, p, a)
 	kittest.Click(t, w, ID+"_edit")
-	kittest.Pump(t, w, func() bool { return kittest.Shown(w, PortID) && kittest.Shown(w, SecretID("private_key")) })
-	// the stored system key is never shown, only that it is kept
-	if s := kittest.Texts(w); strings.Contains(s, "PRIVATE KEY") || !strings.Contains(s, i18n.T("account.form.secret_kept")) {
+	kittest.Pump(t, w, func() bool {
+		return kittest.Shown(w, PortID) && kittest.Shown(w, form.ReplaceID(SecretID("private_key")))
+	})
+	// the stored system key is never shown, only which one it is
+	if s := kittest.Texts(w); strings.Contains(s, "PRIVATE KEY") || !strings.Contains(s, "SHA256:") {
 		t.Fatalf("editor shows:\n%s", s)
 	}
 	kittest.Type(t, w, PortID, "2") // 22 becomes 222
@@ -188,9 +191,11 @@ func TestAccessListsTheKeys(t *testing.T) {
 		tabHost:    i18n.T("account.system_key"),
 	} {
 		kittest.Click(t, w, TabsID+"_"+tab)
-		if texts := kittest.Texts(w); !strings.Contains(strings.Join(strings.Fields(texts), " "), text) {
-			t.Errorf("tab %s lacks %q:\n%s", tab, text, texts)
-		}
+		// the history is read on its own; without the text this times out
+		t.Logf("tab %s has to show %q", tab, text)
+		kittest.Pump(t, w, func() bool {
+			return strings.Contains(strings.Join(strings.Fields(kittest.Texts(w)), " "), text)
+		})
 	}
 	kittest.Click(t, w, BackToListID)
 	w.TestRender(nil)

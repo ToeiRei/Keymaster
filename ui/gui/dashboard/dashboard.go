@@ -127,7 +127,7 @@ func (p *Page) Actions(w *gg.Window) []gg.View {
 		return func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: page, New: true}) }
 	}
 	return []gg.View{
-		kit.SymbolButton(ReloadID, stage.IconReload, i18n.T("crud.reload"), p.Refresh, kit.Spinning(p.loading && p.data != nil)),
+		kit.SymbolButton(ReloadID, stage.IconReload, i18n.T("crud.reload"), p.Refresh, kit.Shortcut(kit.Reload), kit.Spinning(p.loading && p.data != nil)),
 		s.MenuButton(stage.Button{ID: AddID, Label: i18n.T("dashboard.add"), Icon: stage.IconPlus}, []stage.Item{
 			{ID: AddAccountID, Icon: stage.IconAccount, Label: i18n.T("dashboard.add_account"), Do: add("accounts")},
 			{ID: AddKeyID, Icon: stage.IconKey, Label: i18n.T("dashboard.add_key"), Do: add("publickeys")},

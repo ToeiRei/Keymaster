@@ -149,6 +149,18 @@ func (p *Page) isComplete() bool {
 // Refresh loads the log again.
 func (p *Page) Refresh(w *gg.Window) { p.list.Reload(w) }
 
+// Command does what a shortcut asks of the list. As in the terminal interface
+// the key of the view options loads older entries here.
+func (p *Page) Command(w *gg.Window, c kit.Command) bool {
+	if c == kit.Options {
+		if !p.busy && !p.isComplete() {
+			p.loadOlder(w)
+		}
+		return true
+	}
+	return p.list.Command(w, c)
+}
+
 func (p *Page) columns() []table.Column[record] {
 	return []table.Column[record]{
 		{ID: "time", Title: i18n.T("auditlog.col_time"), Width: 104,

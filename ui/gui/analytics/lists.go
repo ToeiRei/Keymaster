@@ -47,6 +47,9 @@ func (s *sublist[R]) head() (string, func(*gg.Window)) { return s.title, s.back 
 
 func (s *sublist[R]) Refresh(w *gg.Window) { s.list.Reload(w) }
 
+// Command does what a shortcut asks of the list.
+func (s *sublist[R]) Command(w *gg.Window, c kit.Command) bool { return s.list.Command(w, c) }
+
 func accountKey(r stats.AccountRow) string { return strconv.FormatInt(int64(r.Account.Id), 10) }
 
 // newAccounts lists the accounts of e; changed runs after a deploy or rotate.

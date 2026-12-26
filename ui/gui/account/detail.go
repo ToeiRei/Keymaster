@@ -37,6 +37,7 @@ const (
 	DetailDeployID = "accounts_detail_deploy"
 	DetailVerifyID = "accounts_detail_verify"
 	DetailMoreID   = "accounts_detail_more"
+	detailMenu     = "accounts_detail_menu_"
 	TabsID         = "accounts_tab"
 	KeysID         = "accounts_keys"
 )
@@ -181,13 +182,13 @@ func (p *Page) menu(r record, prefix string) []stage.Item {
 		activeLabel, activeIcon = "account.btn_activate", stage.IconPower
 	}
 	return []stage.Item{
-		{ID: prefix + "edit", Icon: stage.IconEdit, Label: i18n.T("crud.btn_edit"), Do: func(w *gg.Window) { p.list.StartEdit(w, r) }},
+		{ID: prefix + "edit", Icon: stage.IconEdit, Label: i18n.T("crud.btn_edit"), Note: kit.ShortcutOf(kit.Edit), Do: func(w *gg.Window) { p.list.StartEdit(w, r) }},
 		{ID: prefix + "tags", Icon: stage.IconTag, Label: p.tagsAction().Label, Do: func(w *gg.Window) { p.list.OpenEditor(w, p.tagsAction().Editor(one)) }},
 		{ID: prefix + "rotate", Icon: stage.IconReload, Label: i18n.T("account.btn_rotate"), Do: func(w *gg.Window) { p.rotate(w, one) }},
 		{ID: prefix + "probe", Icon: stage.IconSearch, Label: i18n.T("account.btn_probe"), Do: func(w *gg.Window) { p.probe(w, r) }},
 		{ID: prefix + "transfer", Icon: stage.IconMove, Label: i18n.T("account.btn_transfer"), Do: func(w *gg.Window) { p.confirmTransfer(w, r) }},
 		{ID: prefix + "active", Icon: activeIcon, Label: i18n.T(activeLabel), Do: func(w *gg.Window) { p.setActive(active)(w, one) }},
-		{ID: prefix + "delete", Icon: stage.IconTrash, Label: i18n.T("crud.delete"), Danger: true, Line: true, Do: func(w *gg.Window) { p.confirmDecommission(w, one) }},
+		{ID: prefix + "delete", Icon: stage.IconTrash, Label: i18n.T("crud.delete"), Note: kit.ShortcutOf(kit.Delete), Danger: true, Line: true, Do: func(w *gg.Window) { p.confirmDecommission(w, one) }},
 	}
 }
 
@@ -308,7 +309,7 @@ func (p *Page) detailsHeader(w *gg.Window, r record) gg.View {
 	buttons := stage.Row(0, 8,
 		s.Button(stage.Button{ID: DetailDeployID, Label: i18n.T("account.btn_deploy"), Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) }, OnEscape: p.back}),
 		s.Button(stage.Button{ID: DetailVerifyID, Label: i18n.T("account.btn_verify"), Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, one) }, OnEscape: p.back}),
-		s.MoreButton(DetailMoreID, i18n.T("crud.more"), p.menu(r, "accounts_detail_menu_"), p.back),
+		s.MoreButton(DetailMoreID, i18n.T("crud.more"), p.menu(r, detailMenu), p.back),
 	)
 	state := r.state()
 	badge := s.TextWidth(stateLabel(state), stage.SizeSmall, true) + 32

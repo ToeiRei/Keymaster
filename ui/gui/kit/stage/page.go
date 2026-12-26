@@ -96,8 +96,13 @@ func (s *Stage) Progress(width float32, label string, done, total int) gg.View {
 	if s.Dark {
 		bar.Color = rgb(0x2f353e)
 	}
-	if done > 0 {
-		bar.Content = []gg.View{gg.Row(Bare(gg.ContainerCfg{Width: max(8, width*float32(done)/float32(max(1, total))), Height: 8, Sizing: gg.FixedFixed, Color: s.Mark, Radius: gg.RadiusPx(4)}))}
+	id := "progress:" + label
+	if done == 0 {
+		Begin(s.W, id)
+		return gg.Row(bar)
+	}
+	if share := Move(s.W, id, float32(done)/float32(max(1, total)), Swift); share > 0 {
+		bar.Content = []gg.View{gg.Row(Bare(gg.ContainerCfg{Width: max(8, width*share), Height: 8, Sizing: gg.FixedFixed, Color: s.Mark, Radius: gg.RadiusPx(4)}))}
 	}
 	return gg.Row(bar)
 }

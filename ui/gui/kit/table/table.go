@@ -137,6 +137,11 @@ type Table[R any] struct {
 	lines   []line[R]
 	visible []R
 	stale   bool
+	// leave is set until the next refresh, leaving what is on its way out
+	leave   bool
+	leaving []gone[R]
+	// closing is set once they have begun to close
+	closing bool
 	// hidden are the columns not shown, closed the groups
 	hidden, closed map[string]bool
 	// menuAt is the line with the open menu
@@ -259,6 +264,40 @@ func (t *Table[R]) ResetView() {
 	t.SortBy(t.firstSort, t.firstDesc)
 }
 
+// gone is a line that is no more, shown until it has closed; before is the
+// index of the line it was in front of.
+type gone[R any] struct {
+	line[R]
+	before int
+}
+
+// leaveMost is how many lines close at once; more are just gone.
+const leaveMost = 12
+
+// Leave lets what the next [Table.SetItems] no longer has close softly. It is
+// for records that were deleted, not for what a filter hides.
+func (t *Table[R]) Leave() { t.leave = t.shown }
+
+// away finds the lines of was that are gone.
+func (t *Table[R]) away(was []line[R]) {
+	at := make(map[string]int, len(t.lines))
+	for i, l := range t.lines {
+		at[l.id()] = i
+	}
+	before := 0
+	for _, l := range was {
+		if i, ok := at[l.id()]; ok {
+			before = i + 1
+			continue
+		}
+		t.leaving = append(t.leaving, gone[R]{l, before})
+	}
+	if len(t.leaving) > leaveMost || len(t.lines) == 0 {
+		t.leaving = nil
+	}
+	slices.SortStableFunc(t.leaving, func(a, b gone[R]) int { return a.before - b.before })
+}
+
 // SetItems replaces the records; the selection keeps those still there.
 func (t *Table[R]) SetItems(items []R) {
 	t.all = items
@@ -329,6 +368,11 @@ func (t *Table[R]) refresh() {
 		return
 	}
 	t.stale = false
+	was, leave := t.lines, t.leave
+	t.leave, t.leaving, t.closing = false, nil, false
+	if leave {
+		defer func() { t.away(was) }()
+	}
 	needle := strings.ToLower(t.search)
 	shown := slices.DeleteFunc(slices.Clone(t.all), func(r R) bool {
 		return needle != "" && !slices.ContainsFunc(t.cols, func(c Column[R]) bool {

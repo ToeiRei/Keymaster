@@ -82,7 +82,9 @@ type Action[R any] struct {
 	For func(R) bool
 	// Danger marks what destroys something.
 	Danger bool
-	Do     func(w *gg.Window, rs []R)
+	// Key is its shortcut, if it has one.
+	Key kit.Command
+	Do  func(w *gg.Window, rs []R)
 	// Editor, instead of Do, opens the editor it returns for the records.
 	Editor func(rs []R) *Editor
 }
@@ -117,6 +119,8 @@ type Blank struct {
 
 // List is the page. Only the frame thread may use it.
 type List[R any] struct {
+	// last is the record whose details showed last
+	last                 R
 	id, singular, plural string
 	load                 func(context.Context) ([]R, error)
 	table                *table.Table[R]
@@ -151,6 +155,8 @@ type List[R any] struct {
 	back       kit.Focuser
 	// headed lists leave Create and Reload to the page's header
 	headed, noColumns bool
+	// ownOptions leaves the key of the view options to the page
+	ownOptions bool
 
 	search  string
 	all     []R
@@ -284,6 +290,9 @@ func (l *List[R]) beside(room float32) bool {
 // page, which shows [List.Actions].
 func (l *List[R]) Headed() *List[R] { l.headed = true; return l }
 
+// OwnOptions leaves the shortcut [kit.Options] to the page.
+func (l *List[R]) OwnOptions() *List[R] { l.ownOptions = true; return l }
+
 // SearchID is the ID of the search field of the list with the ID id, like the
 // functions below.
 func SearchID(id string) string { return id + "_search" }
@@ -348,6 +357,7 @@ func (l *List[R]) Reload(w *gg.Window) {
 		l.loading, l.slow, l.loaded, l.err = false, false, true, err
 		if err == nil {
 			l.all = rs
+			l.table.Leave()
 			l.apply()
 		}
 	})
@@ -457,12 +467,26 @@ func (l *List[R]) body(w *gg.Window, s *stage.Stage, room float32) gg.View {
 	if sel := l.table.Selected(); !ok && len(sel) == 1 {
 		r, ok = sel[0], true
 	}
-	if !ok {
+	to := float32(0)
+	if ok {
+		to, l.last = 1, r
+	}
+	// the table makes room for the details, and takes it back
+	p := stage.Move(w, l.id+":details", to, stage.Swift)
+	if p <= 0 {
 		return l.table.View(w)
 	}
-	side := l.detail(s, r, detailWidth)
-	list := kit.Within(w, room-detailWidth-16, func() gg.View { return l.table.View(w) })
-	return gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFill, Spacing: gg.SpacingPx(16), Content: []gg.View{list, side}}))
+	const gap = 16
+	taken := float32(int((detailWidth + gap) * p))
+	list := kit.Within(w, room-taken, func() gg.View { return l.table.View(w) })
+	side := l.detail(s, l.last, detailWidth)
+	if p < 1 {
+		// what is not there yet is cut off, and nothing in it can be hit
+		behind := stage.Bare(gg.ContainerCfg{Width: max(0, taken-gap), Sizing: gg.FixedFill, Radius: gg.NoRadius, Clip: true, Disabled: !ok, Content: []gg.View{side}})
+		stage.Fade(&behind, p)
+		side = gg.Row(behind)
+	}
+	return gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFill, Spacing: gg.SpacingPx(min(gap, taken)), Content: []gg.View{list, side}}))
 }
 
 // skeleton stands in for the table while it loads; bars only if that is slow.
@@ -546,7 +570,11 @@ func (l *List[R]) display() stage.Display {
 func (l *List[R]) toolbar(s *stage.Stage, room float32) gg.View {
 	set := func(_ *gg.Window, v string) { l.search = v; l.table.Search(v) }
 	field := min(280, room*.3)
-	tools := []gg.View{s.DisplayButton(DisplayID(l.id), i18n.T("gui.display"), l.display)}
+	options := i18n.T("gui.display")
+	if !l.ownOptions {
+		options = kit.WithShortcut(options, kit.Options)
+	}
+	tools := []gg.View{s.DisplayButton(DisplayID(l.id), options, l.display)}
 	left := room - field - 12 - 32 - 12
 	if len(l.pickers()) > 0 {
 		tools = append([]gg.View{s.FilterButton(FilterID(l.id), i18n.T("gui.filter"), l.pickers)}, tools...)
@@ -562,7 +590,7 @@ func (l *List[R]) toolbar(s *stage.Stage, room float32) gg.View {
 	}
 	views := append([]gg.View{
 		s.Input(stage.Input{ID: SearchID(l.id), Value: l.search, Placeholder: i18n.T("crud.search_placeholder"), Label: i18n.T("crud.search_placeholder"), Icon: stage.IconSearch, Width: field, Clear: true, Change: set,
-			Escape: func(w *gg.Window) { set(w, "") }}),
+			Enter: func(w *gg.Window) { stage.FocusOn(w, l.id+"_table") }, Escape: func(w *gg.Window) { set(w, "") }}),
 		l.status(s, left), stage.Gap()}, tools...)
 	bar := gg.View(gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Height: 32, Sizing: gg.FixedFixed, Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: views})))
 	clear := s.Button(stage.Button{ID: ClearID(l.id), Label: i18n.T("crud.clear_filters"), Kind: stage.Link, Icon: stage.IconCross, Do: l.clear})
@@ -577,13 +605,13 @@ func (l *List[R]) toolbar(s *stage.Stage, room float32) gg.View {
 }
 
 func (l *List[R]) reloadButton() gg.View {
-	return kit.SymbolButton(l.id+"_reload", stage.IconReload, i18n.T("crud.reload"), l.Reload)
+	return kit.SymbolButton(l.id+"_reload", stage.IconReload, i18n.T("crud.reload"), l.Reload, kit.Shortcut(kit.Reload))
 }
 
 func (l *List[R]) creates() bool { return l.create != nil || l.createDo != nil }
 
 func (l *List[R]) createButton(id string) gg.View {
-	return kit.PrimaryButton(id, cmp.Or(l.createLabel, i18n.T("crud.btn_create")), l.startCreate, kit.Icon(stage.IconPlus))
+	return kit.PrimaryButton(id, cmp.Or(l.createLabel, i18n.T("crud.btn_create")), l.startCreate, kit.Icon(stage.IconPlus), kit.Tip(kit.ShortcutOf(kit.New)))
 }
 
 func (l *List[R]) startCreate(w *gg.Window) {
@@ -637,27 +665,48 @@ func (l *List[R]) StartEdit(w *gg.Window, r R) {
 // menu is what one can do with the records rs, in the order of importance;
 // Delete comes last.
 func (l *List[R]) menu(rs []R) []stage.Item {
-	var items []stage.Item
+	entries := l.entries(rs)
+	items := make([]stage.Item, len(entries))
+	for i, e := range entries {
+		items[i] = e.Item
+	}
+	return items
+}
+
+// entry is an entry of the menu of records with its shortcut, if it has one.
+type entry struct {
+	stage.Item
+	key kit.Command
+}
+
+func (l *List[R]) entries(rs []R) []entry {
+	var items []entry
+	put := func(key kit.Command, it stage.Item) {
+		if key != kit.NoCommand {
+			it.Note = kit.ShortcutOf(key)
+		}
+		items = append(items, entry{it, key})
+	}
 	add := func(main bool) {
 		for _, a := range l.actions {
 			if !a.Always && a.Main == main && a.fits(rs) {
-				items = append(items, stage.Item{ID: a.ID, Icon: a.Icon, Label: a.Label, Danger: a.Danger, Line: a.Line, Do: func(w *gg.Window) { l.run(w, a, rs) }})
+				put(a.Key, stage.Item{ID: a.ID, Icon: a.Icon, Label: a.Label, Danger: a.Danger, Line: a.Line, Do: func(w *gg.Window) { l.run(w, a, rs) }})
 			}
 		}
 	}
 	if l.openDo != nil && len(rs) == 1 {
-		items = append(items, stage.Item{ID: l.id + "_open", Icon: stage.IconArrow, Label: i18n.T("crud.details"), Do: func(w *gg.Window) { l.openDo(w, rs[0]) }})
+		put(kit.NoCommand, stage.Item{ID: l.id + "_open", Icon: stage.IconArrow, Label: i18n.T("crud.details"), Do: func(w *gg.Window) { l.openDo(w, rs[0]) }})
 	}
 	add(true)
 	if (l.edit != nil || l.editDo != nil) && len(rs) == 1 {
-		items = append(items, stage.Item{ID: l.id + "_edit", Icon: stage.IconEdit, Label: i18n.T("crud.btn_edit"), Do: func(w *gg.Window) { l.StartEdit(w, rs[0]) }})
+		put(kit.Edit, stage.Item{ID: l.id + "_edit", Icon: stage.IconEdit, Label: i18n.T("crud.btn_edit"), Do: func(w *gg.Window) { l.StartEdit(w, rs[0]) }})
 	}
 	if l.duplicate != nil && len(rs) == 1 {
-		items = append(items, stage.Item{ID: l.id + "_duplicate", Icon: stage.IconCopy, Label: i18n.T("crud.btn_duplicate"), Do: func(w *gg.Window) { l.open(w, l.duplicate(rs[0])) }})
+		put(kit.Duplicate, stage.Item{ID: l.id + "_duplicate", Icon: stage.IconCopy, Label: i18n.T("crud.btn_duplicate"), Do: func(w *gg.Window) { l.open(w, l.duplicate(rs[0])) }})
 	}
 	add(false)
 	if l.del != nil && len(rs) > 0 {
-		items = append(items, stage.Item{ID: l.id + "_delete", Icon: stage.IconTrash, Label: i18n.T("crud.delete"), Danger: true, Line: len(items) > 0, Do: func(w *gg.Window) { l.confirmDelete(w, rs) }})
+		put(kit.Delete, stage.Item{ID: l.id + "_delete", Icon: stage.IconTrash, Label: i18n.T("crud.delete"), Danger: true, Line: len(items) > 0, Do: func(w *gg.Window) { l.confirmDelete(w, rs) }})
 	}
 	return items
 }
@@ -829,7 +878,7 @@ func (l *List[R]) editorView(w *gg.Window, ed *editing) gg.View {
 		content = append(content, s.Banner(room, stage.ToneBad, stage.IconWarn, i18n.T("crud.not_saved"), ed.err))
 	}
 	cancel := kit.Button(CancelID, i18n.T("crud.btn_cancel"), func(w *gg.Window) { ed.closed = true; l.letGo(); w.DialogDismiss() })
-	save := kit.PrimaryButton(SaveID, cmp.Or(ed.e.SaveLabel, i18n.T("crud.btn_save")), func(w *gg.Window) { l.save(w, ed, false) }, kit.Spinning(ed.saving))
+	save := kit.PrimaryButton(SaveID, cmp.Or(ed.e.SaveLabel, i18n.T("crud.btn_save")), func(w *gg.Window) { l.save(w, ed, false) }, kit.Spinning(ed.saving), kit.Saves())
 	if ed.warning != "" {
 		save = kit.PrimaryButton(SaveAnywayID, i18n.T("crud.btn_save_anyway"), func(w *gg.Window) { l.save(w, ed, true) }, kit.Spinning(ed.saving))
 	}

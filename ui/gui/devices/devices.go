@@ -119,7 +119,7 @@ func New(cl client.Client) *Page {
 			For: func(d client.Device) bool { return state(d) == locked }, Do: p.unlock}).
 		Action(crud.Action[client.Device]{ID: RollbackID, Label: i18n.T("devices.rollback"), Icon: stage.IconReload,
 			Do: func(w *gg.Window, ds []client.Device) { p.rollback(w, ds[0]) }}).
-		Action(crud.Action[client.Device]{ID: RemoveID, Label: i18n.T("gui.devices.remove"), Icon: stage.IconTrash, Many: true, Danger: true, Line: true,
+		Action(crud.Action[client.Device]{ID: RemoveID, Label: i18n.T("gui.devices.remove"), Icon: stage.IconTrash, Many: true, Danger: true, Line: true, Key: kit.Delete,
 			For: func(d client.Device) bool { return !d.Removed }, Do: p.remove})
 	return p
 }
@@ -155,6 +155,9 @@ func (p *Page) Actions(w *gg.Window) []gg.View {
 
 // Refresh loads the list again.
 func (p *Page) Refresh(w *gg.Window) { p.list.Reload(w) }
+
+// Command does what a shortcut asks of the list.
+func (p *Page) Command(w *gg.Window, c kit.Command) bool { return p.list.Command(w, c) }
 
 // Place shows the device or the filters pl names.
 func (p *Page) Place(w *gg.Window, pl kit.Place) { p.list.Place(w, pl) }

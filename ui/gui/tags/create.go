@@ -22,13 +22,12 @@ import (
 // CloseID is the ID of the button that leaves the new rule.
 const CloseID = "rule_close"
 
-// The line of the preview moves every tick, one length in a round, and rests
-// after a while, so the window can sleep.
+// The light on the lines of the preview runs a few rounds and rests then, so
+// the window can sleep.
 const (
 	flowAnimation = "rules_flow"
-	flowTick      = 33 * time.Millisecond
 	flowRound     = 1500 * time.Millisecond
-	flowRest      = 9 * time.Second
+	flowRounds    = 6
 )
 
 // ruleData are the picks of a new rule.
@@ -72,9 +71,8 @@ type newRule struct {
 	tried, saving bool
 	err           string
 	focus         kit.Focuser
-	// where the line of the preview is, and until when it moves
-	phase float32
-	rest  time.Time
+	// the light on the lines of the preview
+	light stage.Rounds
 }
 
 // *[newRule] implements [kit.Page]
@@ -108,19 +106,9 @@ func (p *Rules) createFrom(w *gg.Window, keys, accounts string) {
 	n.move(w)
 }
 
-// move runs the line of the preview for a while.
+// move runs the light of the preview for a while.
 func (n *newRule) move(w *gg.Window) {
-	n.rest = time.Now().Add(flowRest)
-	w.AnimationRemove(flowAnimation)
-	w.AnimationAdd(&gg.Animate{AnimID: flowAnimation, Repeat: true, Delay: flowTick, Callback: func(_ *gg.Animate, w *gg.Window) {
-		if kit.Covered(w) != kit.Page(n) || time.Now().After(n.rest) {
-			w.AnimationRemove(flowAnimation)
-			return
-		}
-		if n.phase += float32(flowTick) / float32(flowRound); n.phase >= 1 {
-			n.phase--
-		}
-	}})
+	n.light.Start(w, flowAnimation, flowRound, flowRounds, 0, func(w *gg.Window) bool { return kit.Covered(w) == kit.Page(n) })
 }
 
 // close leaves the task.
@@ -197,9 +185,10 @@ func (n *newRule) save(w *gg.Window) {
 	}
 	stage.ClosePopups(w)
 	n.saving, n.err = true, ""
-	cl := n.p.cl
+	cl, created := n.p.cl, client.Rule{}
 	kit.Go(w, func(ctx context.Context) error {
-		_, err := cl.CreateRule(ctx, r)
+		var err error
+		created, err = cl.CreateRule(ctx, r)
 		return err
 	}, func(w *gg.Window, err error) {
 		n.saving = false
@@ -210,6 +199,7 @@ func (n *newRule) save(w *gg.Window) {
 		if kit.Covered(w) == kit.Page(n) {
 			n.close(w)
 		}
+		n.p.fresh = created.Id
 		n.p.Refresh(w)
 	})
 }
@@ -320,8 +310,9 @@ func (n *newRule) View(w *gg.Window) gg.View {
 	// the matches of a picked side, to tell a rule that reaches nobody
 	nothing := n.keys != "" && len(keys) == 0 || n.accounts != "" && len(accounts) == 0
 	refused := n.refused()
-	save := stage.Button{ID: crud.SaveID, Label: i18n.T("rules.add_rule"), Kind: stage.Primary, Busy: n.saving, Do: n.save}
+	save := stage.Button{ID: crud.SaveID, Label: i18n.T("rules.add_rule"), Kind: stage.Primary, Busy: n.saving, Do: n.save, Saves: true, Tip: kit.ShortcutOf(kit.Save)}
 	if nothing {
+		save.Saves, save.Tip = false, ""
 		save.ID, save.Label = crud.SaveAnywayID, i18n.T("rules.add_anyway")
 	}
 	var note gg.View
@@ -335,7 +326,7 @@ func (n *newRule) View(w *gg.Window) gg.View {
 		note = gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 44, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
 			Content: []gg.View{s.Text(s.Short(i18n.T("rules.effect"), stage.SizeSmall, false, width), s.Muted, stage.SizeSmall, false)}}))
 	}
-	f.Content = []gg.View{preview(s, width, keys, accounts, n.phase, badge), title, form, note}
+	f.Content = []gg.View{preview(s, width, keys, accounts, &n.light, badge), title, form, note}
 	f.Foot = s.Foot(cancel, "", s.Button(save))
 	return s.Frame(f)
 }

@@ -97,6 +97,11 @@ func (p *Page) Actions(w *gg.Window) []gg.View {
 	return p.profiles.list.Actions(w)
 }
 
+// Command does what a shortcut asks of the open profile list.
+func (p *Page) Command(w *gg.Window, c kit.Command) bool {
+	return p.profiles != nil && p.profiles.list.Command(w, c)
+}
+
 func newProfiles(s *ProfileStore, back func(*gg.Window)) *profiles {
 	load := func(context.Context) ([]Profile, error) { return s.List() }
 	badge := func(on bool, id string) string {
@@ -137,7 +142,7 @@ func newProfiles(s *ProfileStore, back func(*gg.Window)) *profiles {
 			}
 			return nil
 		}).
-		Action(crud.Action[Profile]{ID: DefaultID, Label: i18n.T("profiles.toggle_default"), Icon: stage.IconCheck, Main: true, Do: func(w *gg.Window, ps []Profile) {
+		Action(crud.Action[Profile]{ID: DefaultID, Label: i18n.T("profiles.toggle_default"), Icon: stage.IconCheck, Main: true, Key: kit.Default, Do: func(w *gg.Window, ps []Profile) {
 			name := ps[0].Name
 			if ps[0].Default {
 				name = ""

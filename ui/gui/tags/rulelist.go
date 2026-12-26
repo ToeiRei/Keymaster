@@ -114,7 +114,8 @@ func (p *Rules) toolbar(s *stage.Stage, room float32, shown int) gg.View {
 		field = room - filter - 2*8
 	}
 	views := []gg.View{s.Input(stage.Input{ID: crud.SearchID(RulesID), Value: p.search, Placeholder: i18n.T("crud.search_placeholder"), Label: i18n.T("crud.search_placeholder"),
-		Icon: stage.IconSearch, Width: float32(int(min(most, field))), Clear: true, Change: set, Escape: func(w *gg.Window) { set(w, "") }})}
+		Icon: stage.IconSearch, Width: float32(int(min(most, field))), Clear: true, Change: set,
+		Enter: func(w *gg.Window) { stage.FocusOn(w, ruleList) }, Escape: func(w *gg.Window) { set(w, "") }})}
 	switch n := len(p.chosen()); {
 	case n > 0:
 		views = append(views, stage.Row(0, 8,
@@ -162,8 +163,16 @@ type ruleGroup struct {
 	rules []ruleRecord
 }
 
-func (g ruleGroup) height(row float32) float32 {
-	return float32(len(g.rules))*row + 2*groupPad + 1
+// height is that of g with rows as high as row, as far as part says they are
+// there.
+func (g ruleGroup) height(row float32, part func(ruleRecord) (tall, line float32)) float32 {
+	rows, most := float32(0), float32(0)
+	for _, r := range g.rules {
+		tall, _ := part(r)
+		rows += row * tall
+		most = max(most, tall)
+	}
+	return rows + (2*groupPad+1)*most
 }
 
 // share is the side of r its group has in common, as the picks of a new rule
@@ -267,19 +276,31 @@ func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.Vi
 	}
 	head := gg.Row(stage.Bare(gg.ContainerCfg{Width: room - 1, Height: headHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, stage.Pad), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: titles}))
 
+	leaving := len(p.closing) > 0
+	rules, part := p.drawn(s.W, rules)
+	if leaving {
+		// the list asks for heights only when their number changes
+		s.W.InvalidateListHeights(path + ":" + ruleRows)
+	}
 	groups := p.groups(rules)
 	tall := float32(headHeight + 2)
 	for _, g := range groups {
-		tall += g.height(z.row)
+		tall += g.height(z.row, part)
 	}
 	tr := gg.ColorTransparent
 	rows := gg.VirtualList(gg.VirtualListCfg{ID: ruleRows, ItemCount: len(groups), Sizing: gg.FillFill, FocusDisabled: true, Padding: gg.NoPadding, SizeBorder: gg.NoBorder, Radius: gg.NoRadius,
 		Colors:     gg.ColorSet{Base: tr, Border: tr, BorderFocus: tr, Hover: tr, Focus: tr, Click: tr},
 		ItemKey:    func(i int) string { return groups[i].id },
-		ItemHeight: func(i int, _ float32) float32 { return groups[i].height(z.row) },
-		ItemView:   func(i int, _ float32) gg.View { return p.group(s, room-1, z, path, groups[i], i == len(groups)-1) },
+		ItemHeight: func(i int, _ float32) float32 { return groups[i].height(z.row, part) },
+		ItemView: func(i int, _ float32) gg.View {
+			return p.group(s, room-1, z, path, groups[i], part, i == len(groups)-1)
+		},
 	})
-	c := s.Card(room, head, s.Line(), rows)
+	content := []gg.View{head, s.Line(), rows}
+	if leaving && len(p.closing) == 0 {
+		content = append(content, stage.StayScrolled(s.W, path+":"+ruleRows))
+	}
+	c := s.Card(room, content...)
 	c.ID, c.Focusable, c.A11YRole, c.Sizing, c.MaxHeight = ruleList, true, gg.AccessRoleList, gg.FixedFill, tall
 	c.OnKeyDown = func(ctx gg.EventCtx) { p.key(path, ctx) }
 	c.OnClick = func(ctx gg.EventCtx) { stage.ClosePopups(ctx.Window) }
@@ -298,7 +319,7 @@ func (p *Rules) choose(rules []ruleRecord, on bool) {
 }
 
 // group is what its rules share, with a branch to the other side of each.
-func (p *Rules) group(s *stage.Stage, room float32, z ruleSizes, path string, g ruleGroup, last bool) gg.View {
+func (p *Rules) group(s *stage.Stage, room float32, z ruleSizes, path string, g ruleGroup, part func(ruleRecord) (tall, line float32), last bool) gg.View {
 	r := g.rules[0]
 	id := RulesID + "_group_" + g.id
 	add := s.Tool(id+"_add", stage.IconPlus, i18n.T("rules.add_for", p.sideName(r, p.byAccounts)), func(w *gg.Window) {
@@ -311,28 +332,52 @@ func (p *Rules) group(s *stage.Stage, room float32, z ruleSizes, path string, g 
 	inner := z.shared - stage.Pad - 32
 	about := gg.Row(stage.Bare(gg.ContainerCfg{Width: z.shared, Height: z.row, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, stage.Pad), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: []gg.View{
 		cellOf(inner, gg.HAlignLeft, p.side(s, id, r, p.byAccounts, true, inner)), add}}))
-	rules := make([]gg.View, len(g.rules))
+	rules, ways := make([]gg.View, len(g.rules)), make([]branch, len(g.rules))
 	for i, r := range g.rules {
 		rules[i] = p.row(s, room-z.shared-ruleBranch, z, path, r)
+		tall, line := part(r)
+		ways[i] = branch{tall: z.row * tall, line: line}
+		if line < 1 {
+			c := stage.Bare(gg.ContainerCfg{Width: room - z.shared - ruleBranch, Height: z.row * tall, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Clip: true, Disabled: tall < 1, Content: []gg.View{rules[i]}})
+			stage.Fade(&c, line)
+			rules[i] = gg.Column(c)
+		}
 	}
-	body := gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Height: g.height(z.row) - 1, Sizing: gg.FixedFixed, Padding: gg.PadVH(groupPad, 0), Spacing: gg.NoSpacing, VAlign: gg.VAlignTop, Content: []gg.View{
-		about, branches(s, len(g.rules), int(z.row)), stage.Column(room-z.shared-ruleBranch, 0, rules...)}}))
+	high := g.height(z.row, part)
+	body := gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Height: high - 1, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Clip: high < z.row+2*groupPad+1, Padding: gg.PadVH(groupPad, 0), Spacing: gg.NoSpacing, VAlign: gg.VAlignTop, Content: []gg.View{
+		about, branches(s, ways), stage.Column(room-z.shared-ruleBranch, 0, rules...)}}))
 	if last {
 		return body
 	}
 	return stage.Column(room, 0, body, s.Line())
 }
 
-// branches lead from the shared side to n rules, each h high.
-func branches(s *stage.Stage, n, h int) gg.View {
-	const w, r = ruleBranch, 8
+// branch is the way to a rule as high as tall; line is how much of it is drawn.
+type branch struct{ tall, line float32 }
+
+// branches lead from the shared side to its rules.
+func branches(s *stage.Stage, ways []branch) gg.View {
+	const w, r, trunk = ruleBranch, 8, 14
 	var b strings.Builder
-	fmt.Fprintf(&b, "M4 %d H%d", h/2, w-4)
-	for i := 1; i < n; i++ {
-		y := h*i + h/2
-		fmt.Fprintf(&b, "M14 %d V%d Q14 %d %d %d H%d", y-h, y-r, y, 14+r, y, w-4)
+	high, before := float32(0), float32(0)
+	for i, way := range ways {
+		y := high + float32(int(way.tall/2))
+		high += way.tall
+		switch from := float32(trunk + r); {
+		case i == 0:
+			fmt.Fprintf(&b, "M4 %g H%g", y, 4+(w-8)*way.line)
+		case i == len(ways)-1 && way.line < .5:
+			// first down, then across
+			fmt.Fprintf(&b, "M%d %g V%g", trunk, before, before+(y-r-before)*2*way.line)
+		default:
+			line := way.line
+			if i == len(ways)-1 {
+				line = 2*line - 1
+			}
+			fmt.Fprintf(&b, "M%d %g V%g Q%d %g %g %g H%g", trunk, before, max(before, y-r), trunk, y, from, y, from+(w-4-from)*line)
+		}
+		before = y
 	}
-	high := float32(n * h)
 	return stage.Picture(fmt.Sprintf(`<path d="%s" fill="none" stroke="%s" stroke-width="1.5" stroke-linecap="round"/>`, b.String(), s.Hex(s.Control)), w, high, w)
 }
 
@@ -344,9 +389,9 @@ func (p *Rules) items(r ruleRecord) []stage.Item {
 	}
 	var items []stage.Item
 	if len(rs) == 1 {
-		items = append(items, stage.Item{ID: RulesID + "_edit", Label: i18n.T("rules.edit_expiry"), Icon: stage.IconEdit, Do: func(w *gg.Window) { p.edit(w, r) }})
+		items = append(items, stage.Item{ID: RulesID + "_edit", Label: i18n.T("rules.edit_expiry"), Note: kit.ShortcutOf(kit.Edit), Icon: stage.IconEdit, Do: func(w *gg.Window) { p.edit(w, r) }})
 	}
-	return append(items, stage.Item{ID: RulesID + "_delete", Label: i18n.T("crud.delete"), Icon: stage.IconTrash, Danger: true, Line: len(items) > 0, Do: func(w *gg.Window) { p.askDelete(w, rs) }})
+	return append(items, stage.Item{ID: RulesID + "_delete", Label: i18n.T("crud.delete"), Note: kit.ShortcutOf(kit.Delete), Icon: stage.IconTrash, Danger: true, Line: len(items) > 0, Do: func(w *gg.Window) { p.askDelete(w, rs) }})
 }
 
 // row is a rule as a target of its group: the other side, how much of all that
@@ -543,20 +588,7 @@ func (p *Rules) key(path string, ctx gg.EventCtx) {
 	if len(rules) == 0 {
 		return
 	}
-	move := func(to int) {
-		to = max(0, min(to, len(rules)-1))
-		p.pick(rules[to].rule.Id, false, e.Modifiers&gg.ModShift != 0)
-		// the range of Shift keeps its start
-		p.active = rules[to].rule.Id
-		at := 0
-		for i, g := range p.groups(rules) {
-			if to -= len(g.rules); to < 0 {
-				at = i
-				break
-			}
-		}
-		w.ScrollIndexIntoView(path+":"+ruleRows, at)
-	}
+	move := func(to int) { p.moveTo(w, path, rules, to, e.Modifiers&gg.ModShift != 0) }
 	switch k := e.KeyCode; {
 	case k == gg.KeyDown:
 		move(i + 1)
@@ -567,9 +599,7 @@ func (p *Rules) key(path string, ctx gg.EventCtx) {
 	case k == gg.KeyEnd:
 		move(len(rules) - 1)
 	case k == gg.KeyA && e.Modifiers&(gg.ModCtrl|gg.ModSuper) != 0:
-		for _, r := range rules {
-			p.selected[r.rule.Id] = true
-		}
+		p.choose(rules, true)
 	case k == gg.KeyEscape && len(p.selected) > 0:
 		clear(p.selected)
 	case (k == gg.KeyDelete || k == gg.KeyBackspace) && len(p.selected) > 0:

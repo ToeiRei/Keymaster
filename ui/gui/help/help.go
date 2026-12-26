@@ -116,6 +116,13 @@ func (p *Page) shortcuts(s *stage.Stage, width float32) gg.View {
 		}
 		return out
 	}
+	of := func(cs ...kit.Command) []gg.View {
+		names := make([]string, len(cs))
+		for i, c := range cs {
+			names[i] = kit.ShortcutOf(c)
+		}
+		return keys(names...)
+	}
 	var rows []gg.View
 	for _, r := range []struct {
 		text string
@@ -123,12 +130,27 @@ func (p *Page) shortcuts(s *stage.Stage, width float32) gg.View {
 	}{
 		{"open", keys(i18n.T("help.key_enter"))},
 		{"back", keys("Esc")},
-		{"move", keys("↑", "↓")},
+		{"move", append(keys("↑", "↓"), of(kit.Up, kit.Down)...)},
+		{"page", of(kit.PageUp, kit.PageDown)},
+		{"ends", of(kit.First, kit.Last)},
 		{"select", keys(i18n.T("help.key_shift"), i18n.T("help.key_ctrl"))},
-		{"menu", keys(i18n.T("help.key_right"))},
+		{"toggle", keys(i18n.T("help.key_space"))},
+		{"search", of(kit.Search)},
+		{"new", of(kit.New)},
+		{"edit", of(kit.Edit)},
+		{"duplicate", of(kit.Duplicate)},
+		{"delete", of(kit.Delete)},
+		{"menu", append(of(kit.Menu), keys(i18n.T("help.key_right"))...)},
+		{"sort", of(kit.SortNext, kit.SortNextDown)},
+		{"options", of(kit.Options)},
+		{"reload", of(kit.Reload)},
+		{"default", of(kit.Default)},
+		{"save", of(kit.Save)},
+		{"help", of(kit.Help)},
+		{"quit", of(kit.Quit)},
 	} {
 		text := i18n.T("help.shortcut_" + r.text)
-		rows = append(rows, stage.ListLine(width, 48, s.Text(s.Short(text, stage.SizeText, false, width*.6), s.Colors.Text, stage.SizeText, false), stage.Gap(), stage.Row(0, 6, r.keys...)))
+		rows = append(rows, stage.ListLine(width, 40, s.Text(s.Short(text, stage.SizeText, false, width*.6), s.Colors.Text, stage.SizeText, false), stage.Gap(), stage.Row(0, 6, r.keys...)))
 	}
 	return gg.Column(s.Sheet(width, i18n.T("help.shortcuts"), nil, rows...))
 }

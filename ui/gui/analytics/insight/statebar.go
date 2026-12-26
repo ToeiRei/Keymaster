@@ -64,12 +64,13 @@ func StateBar(s *stage.Stage, width float32, n [States]int) gg.View {
 	p := Colors(s)
 	widths := Shares(n[:], inner-gap*float32(max(0, parts-1)), least)
 	var bar, legend []gg.View
+	grown := stage.Grow(s.W, "states", 0)
 	for st := range States {
 		if n[st] == 0 {
 			continue
 		}
 		text := strconv.Itoa(n[st]) + " " + st.Name()
-		bar = append(bar, s.Details(LegendID(st)+"_part", st.Name(), []stage.Detail{{Color: st.Color(p), Label: i18n.T("insight.accounts"), Value: strconv.Itoa(n[st])}}, gg.Row(stage.Bare(gg.ContainerCfg{ID: LegendID(st) + "_part", Width: widths[st], Height: height, Sizing: gg.FixedFixed, Color: st.Color(p), Radius: gg.RadiusPx(3),
+		bar = append(bar, s.Details(LegendID(st)+"_part", st.Name(), []stage.Detail{{Color: st.Color(p), Label: i18n.T("insight.accounts"), Value: strconv.Itoa(n[st])}}, gg.Row(stage.Bare(gg.ContainerCfg{ID: LegendID(st) + "_part", Width: widths[st] * grown, Height: height, Sizing: gg.FixedFixed, Color: st.Color(p), Radius: gg.RadiusPx(3),
 			OnClick: func(ctx gg.EventCtx) { ShowState(ctx.Window, st); ctx.Consume() }}))))
 		legend = append(legend, legendEntry(s, st, n[st], text))
 	}
@@ -87,6 +88,7 @@ func StateBar(s *stage.Stage, width float32, n [States]int) gg.View {
 		// the entries bring their own room for the hover and focus
 		stage.Flow(inner+12, 4, legend...))
 	c.Padding, c.Spacing = gg.PadAll(pad), gg.SpacingPx(10)
+	stage.Seen(&c, "states")
 	return gg.Column(c)
 }
 

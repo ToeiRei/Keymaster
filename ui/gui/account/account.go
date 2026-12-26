@@ -115,7 +115,7 @@ func New(cl client.Client) *Page {
 	}
 	main := func(a crud.Action[record]) crud.Action[record] { a.Main = true; return a }
 	remove := many(DeleteID, "crud.delete", stage.IconTrash, p.confirmDecommission)
-	remove.Danger, remove.Line = true, true
+	remove.Danger, remove.Line, remove.Key = true, true, kit.Delete
 	p.list = crud.New(ID, i18n.T("account.entity_singular"), i18n.T("account.entity_plural"),
 		func(r record) string { return accountKey(r.account.Id) }, p.load, p.columns()...).
 		Headed().
@@ -194,6 +194,30 @@ func (p *Page) Actions(w *gg.Window) []gg.View {
 
 // Refresh loads the list again.
 func (p *Page) Refresh(w *gg.Window) { p.list.Reload(w) }
+
+// Command does what a shortcut asks of the list, or of the account whose
+// details fill the page.
+func (p *Page) Command(w *gg.Window, c kit.Command) bool {
+	r, ok := p.shown()
+	if !ok {
+		return p.list.Command(w, c)
+	}
+	switch c {
+	case kit.Edit:
+		p.list.StartEdit(w, r)
+	case kit.Delete:
+		p.confirmDecommission(w, []record{r})
+	case kit.Reload:
+		p.list.Reload(w)
+	case kit.Search:
+		return stage.FocusOn(w, KeysID+"_search")
+	case kit.Menu:
+		return stage.OpenMenuOf(w, DetailMoreID, p.menu(r, detailMenu))
+	default:
+		return p.open.tab == tabKeys && p.open.keys.Command(w, c)
+	}
+	return true
+}
 
 // Place shows what pl asks for: filters, an account or the setup of one.
 func (p *Page) Place(w *gg.Window, pl kit.Place) {

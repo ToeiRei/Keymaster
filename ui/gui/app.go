@@ -136,6 +136,7 @@ func (a *app) activity() client.AuditFilter {
 
 // mainView is the navigation beside the current page, or what covers them.
 func mainView(w *gg.Window) gg.View {
+	stage.FreshSave(w)
 	if p := kit.Covered(w); p != nil {
 		return p.View(w)
 	}

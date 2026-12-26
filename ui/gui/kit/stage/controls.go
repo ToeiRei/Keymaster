@@ -39,6 +39,8 @@ type Button struct {
 	Busy bool
 	// Danger is for what cannot be undone.
 	Danger bool
+	// Saves makes [PressSave] press it.
+	Saves bool
 	// Tip is a tooltip, e.g. for why the button is disabled.
 	Tip string
 	// items are the menu of a [Stage.MenuButton]
@@ -132,6 +134,9 @@ func (s *Stage) Button(b Button) gg.View {
 		} else if b.Do == nil {
 			c.Opacity, c.Hover, c.Disabled = gg.Some[float32](.5), gg.HoverStyle{}, true
 		} else {
+			if b.Saves {
+				gg.StateMap[string, func(*gg.Window)](w, saving, 1).Set(saving, b.Do)
+			}
 			c.Focusable, c.ClickOnEnter, c.ClickOnSpace = true, true, true
 			c.OnClick = func(ctx gg.EventCtx) {
 				if len(b.items) > 0 {
@@ -235,8 +240,12 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 			each = (width - 2*segmentInset) / float32(len(options))
 		}
 		var views []gg.View
-		for _, o := range options {
+		at, starts := float32(-1), []float32{0}
+		for i, o := range options {
 			on := o.Value == value
+			if on {
+				at = float32(i)
+			}
 			fg, wide := s.Muted, s.segmentWidth(o.Label)
 			label := o.Label
 			if on {
@@ -251,14 +260,22 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 				Hover: gg.HoverStyle{Color: s.Hover}, OnClick: func(ctx gg.EventCtx) { pick(ctx.Window, o.Value); ctx.Consume() },
 				Content: []gg.View{s.Text(label, fg, SizeText, on)}})
 			if on {
-				c.Color = s.Selected
 				c.Hover, c.A11YState = gg.HoverStyle{}, gg.AccessStateSelected
 			}
 			if Focused(w, w.EffID(c.ID)) {
 				s.Ring(&c)
 			}
 			views = append(views, gg.Row(c))
+			starts = append(starts, starts[i]+wide)
 		}
+		const high = controlHeight + 2 - 2*segmentInset
+		whole := []gg.View{At(0, 0, Row(0, 0, views...))}
+		if at >= 0 {
+			// what is chosen lies behind the labels and glides to the next one
+			x, end := Between(starts, Move(w, w.EffID(id)+":mark", at, Swift))
+			whole = append([]gg.View{At(x, 0, gg.Row(Bare(gg.ContainerCfg{Width: end - x, Height: high, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(6)})))}, whole...)
+		}
+		views = []gg.View{gg.Canvas(Bare(gg.ContainerCfg{Width: starts[len(options)], Height: high, Sizing: gg.FixedFixed, Content: whole}))}
 		return gg.Row(gg.ContainerCfg{Height: controlHeight + 2, Sizing: gg.FitFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Shadow: s.lift(), VAlign: gg.VAlignMiddle,
 			Padding: gg.PadAll(segmentInset), Spacing: gg.NoSpacing, A11YRole: gg.AccessRoleRadioGroup, Content: views})
 	})
