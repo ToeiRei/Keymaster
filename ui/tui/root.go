@@ -51,10 +51,11 @@ type ProfileStore = profiles.Store
 type Profile = profiles.Profile
 
 type Root struct {
-	opts   Options
-	stack  *layout.Stack
-	help   *widget.KeyHelp
-	header header
+	opts      Options
+	stack     *layout.Stack
+	help      *widget.KeyHelp
+	header    header
+	passwords *passwords
 }
 
 // [Root] implements [kit.Component]
@@ -64,7 +65,7 @@ var _ kit.Component = (*Root)(nil)
 var _ kit.Container = (*Root)(nil)
 
 func New(o Options) *Root {
-	r := &Root{opts: o, help: widget.NewKeyHelp(), header: header{logoTitle, profileLabel(o.Profile, o.Database), "dashboard.subtitle"}}
+	r := &Root{opts: o, help: widget.NewKeyHelp(), header: header{logoTitle, profileLabel(o.Profile, o.Database), "dashboard.subtitle"}, passwords: newPasswords(o.Client)}
 	r.stack = layout.NewStack(layout.Vertical,
 		layout.Item{Comp: &r.header, Size: layout.Func(headerHeight)},
 		layout.Item{Comp: newContent(o), Size: layout.Flex(1)},
@@ -72,6 +73,23 @@ func New(o Options) *Root {
 	)
 	r.stack.Focus = 1
 	return r
+}
+
+// [Root] implements [kit.Mounter]
+var _ kit.Mounter = (*Root)(nil)
+
+// [Root] implements [kit.Handler]
+var _ kit.Handler = (*Root)(nil)
+
+// Mount waits for calls that need the server's password.
+func (r *Root) Mount(c *kit.Ctx) tea.Cmd { return r.passwords.listen(c) }
+
+func (r *Root) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
+	if a, ok := msg.(passwordAsk); ok {
+		a.open(c)
+		return r.passwords.listen(c)
+	}
+	return nil
 }
 
 func (r *Root) Children() []kit.Component   { return []kit.Component{r.stack} }
