@@ -25,6 +25,9 @@ var modelTables = []any{
 	(*AccountTagModel)(nil),
 	(*RuleModel)(nil),
 	(*TagModel)(nil),
+	(*AuditChangeModel)(nil),
+	(*DeviceModel)(nil),
+	(*ServerSettingModel)(nil),
 }
 
 // bookkeepingPrefixes match the tables that legitimately exist alongside the
