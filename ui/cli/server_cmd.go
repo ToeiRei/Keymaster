@@ -18,7 +18,7 @@ devices elsewhere, too.`,
 }
 
 func registerServerCommands(root *cobra.Command) {
-	serverCmd.AddCommand(serverPasswordCmd)
+	serverCmd.AddCommand(serverPasswordCmd, serverAdminCmd)
 	registerLocalCommands(root)
 	for _, c := range serverCmd.Commands() {
 		applyDefaultFlags(c)
