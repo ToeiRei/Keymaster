@@ -176,6 +176,15 @@ func (km *Keymaster) Update(facts ...Fact) {
 	}
 }
 
+// ReplaceSecret stores the system key of generation gen for a, as a user who
+// edits it does.
+func (km *Keymaster) ReplaceSecret(a AccountSpec, gen int) {
+	km.t.Helper()
+	if _, err := km.call().UpdateAccount(km.accountId(a), a, stub.SecretValues(km.scene.world.Id(), a.target(), gen)); err != nil {
+		km.fatalf("replace the secret of %s:\n%s", a, describeError(err))
+	}
+}
+
 func (km *Keymaster) update(fact Fact) error {
 	km.t.Helper()
 	switch f := fact.(type) {

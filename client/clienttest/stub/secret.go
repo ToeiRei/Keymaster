@@ -45,6 +45,15 @@ func (s *secret) Fields() []connector.SecretField {
 	}
 }
 
+// *[secret] implements [connector.KeyCompared]
+var _ connector.KeyCompared = (*secret)(nil)
+
+// SameKey implements [connector.KeyCompared].
+func (s *secret) SameKey(other connector.Secret) bool {
+	o, ok := other.(*secret)
+	return ok && s.Gen == o.Gen
+}
+
 func (s *secret) String() string { return "[SECRET]" }
 
 // SecretValues are the values CreateAccount takes for an account of the stub

@@ -52,7 +52,7 @@ var rowFields = map[string][]rowField{
 	keyRow: {{"Algorithm", "algorithm", false}, {"Data", "data", false}, {"Comment", "comment", false},
 		{"Description", "description", false}, {"ExpiresAt", "expiresAt", false}},
 	accountRow: {{"Username", "username", false}, {"Host", "host", false}, {"Port", "port", false}, {"Description", "description", false},
-		{"IsActive", "active", false}, {"Connector", "connector", false}, {"ConnectorSecret", "connectorSecret", true}},
+		{"IsActive", "active", false}, {"Connector", "connector", false}, {secretField, "connectorSecret", true}},
 	tagRow:        {{"Color", "color", false}, {"Description", "description", false}},
 	keyTagRow:     {{"Tag", "tag", false}},
 	accountTagRow: {{"Tag", "tag", false}},
@@ -63,6 +63,12 @@ var rowFields = map[string][]rowField{
 
 // cacheField of an account is what its connector knows of the host.
 const cacheField = "ConnectorCache"
+
+// serialField of an account is the version of the key in its secretField.
+const (
+	serialField = "Serial"
+	secretField = "ConnectorSecret"
+)
 
 // addressFields of an account say which host it is.
 var addressFields = []string{"Username", "Host", "Port", "Connector"}
@@ -214,6 +220,9 @@ func diff(before, after rows) []change {
 		if key.kind == accountRow && slices.ContainsFunc(addressFields, func(f string) bool { return c.new[f] != nil }) {
 			// it describes the old host, which a rollback brings back
 			c.old[cacheField] = old[cacheField]
+		}
+		if key.kind == accountRow && c.new[secretField] != nil {
+			c.old[serialField] = old[serialField]
 		}
 		changed = append(changed, c)
 	}

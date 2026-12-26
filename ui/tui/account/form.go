@@ -71,17 +71,18 @@ func (s *store) rows() []form.Part {
 	}
 }
 
-// hostInfo shows read-only what the connector recorded about the account's
-// target at the last login, nothing if it recorded nothing.
+// hostInfo shows read-only the version of the system key and, if there is
+// any, what the connector recorded about the target at the last login.
 func (s *store) hostInfo(r record) []form.Part {
+	version := []form.Part{form.NewSeparator(), form.NewLabel(i18n.Text("account.form.serial", r.account.Serial))}
 	info, err := s.cl.AccountHostInfo(context.Background(), r.account.Id)
 	if err != nil {
-		return []form.Part{form.NewSeparator(), form.NewLabel(i18n.Text("account.form.host_info_error", err))}
+		return append(version, form.NewLabel(i18n.Text("account.form.host_info_error", err)))
 	}
 	if len(info) == 0 {
-		return nil
+		return version
 	}
-	parts := []form.Part{form.NewSeparator(), form.NewHeading(i18n.Text("account.form.host_info"))}
+	parts := append(version, form.NewSeparator(), form.NewHeading(i18n.Text("account.form.host_info")))
 	for _, i := range info {
 		parts = append(parts, form.NewLabel(i18n.Text("account.form.host_info_line", i.Label, i.Value)))
 	}

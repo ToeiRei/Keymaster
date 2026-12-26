@@ -338,7 +338,7 @@ func (c *Core) OnboardAccount(ctx context.Context, progress chan<- api.ProgressA
 	var secret connector.Secret
 	var cache connector.Cache
 	forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
-		secret, cache, err = entry.session.Complete(ctx, records, 0, connectorProgress)
+		secret, cache, err = entry.session.Complete(ctx, records, 1, connectorProgress)
 	})
 	if err != nil {
 		return api.Account{}, err
@@ -358,6 +358,7 @@ func (c *Core) OnboardAccount(ctx context.Context, progress chan<- api.ProgressA
 		Host:            entry.host,
 		Port:            entry.port,
 		Description:     description,
+		Serial:          1,
 		IsActive:        true,
 		Connector:       entry.connectorKey,
 		ConnectorSecret: serializedSecret,
