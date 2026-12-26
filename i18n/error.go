@@ -4,7 +4,10 @@
 
 package i18n
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // LocalizedError is an error whose message is resolved through [T] lazily, at
 // the moment Error is called. This keeps translation as late as possible: the
@@ -32,6 +35,13 @@ func (e *LocalizedError) Unwrap() error { return e.wrapped }
 
 // MessageID returns the i18n key backing this error, for tests and introspection.
 func (e *LocalizedError) MessageID() string { return e.messageID }
+
+// Args implements [Localized]. An error made by [WrapError] has the wrapped
+// one as its last argument.
+func (e *LocalizedError) Args() []any { return slices.Clone(e.args) }
+
+// *[LocalizedError] implements [Localized].
+var _ Localized = (*LocalizedError)(nil)
 
 // NewError creates a LocalizedError for messageID with optional printf args.
 func NewError(messageID string, args ...any) *LocalizedError {
