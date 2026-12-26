@@ -190,7 +190,6 @@ func (ob *onboarding) show(w *gg.Window) {
 	ob.back = w.FocusID()
 	ob.optional = ob.o.Method == client.OnboardLater
 	ob.enter(w, ob.step)
-	escapeSetup(w)
 	kit.Cover(w, ob)
 }
 

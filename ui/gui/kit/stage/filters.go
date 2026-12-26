@@ -60,7 +60,7 @@ func (s *Stage) face(id, icon, label string, on bool, toggle func(gg.EventCtx, s
 				c.Color, fg = s.Hover, s.Colors.Text
 			}
 		case Focused(w, path):
-			c.Shadow = s.ring(1.5)
+			s.Ring(&c)
 		}
 		weight := float32(1.6)
 		if icon == IconMore {
@@ -172,7 +172,7 @@ func (s *Stage) filterChip(p Picker, most float32, now func() []Picker) gg.View 
 			},
 			OnClick: func(ctx gg.EventCtx) { openFilters(ctx, path, now); ctx.Consume() }, Content: views}
 		if Focused(w, path) {
-			c.Shadow = s.ring(1.5)
+			s.Ring(&c)
 		}
 		return gg.Row(c)
 	})
@@ -437,7 +437,7 @@ func (s *Stage) displayMenu(o *popup, ww, wh float32) gg.View {
 	var views []gg.View
 	for i, p := range d.Sections {
 		if i > 0 {
-			views, tall = append(views, s.Line()), tall+1+2*12
+			views, tall = append(views, Outset(inner, displayPad, s.Line())), tall+1+2*12
 		}
 		var chips []gg.View
 		rows, used := 1, float32(0)
@@ -456,7 +456,7 @@ func (s *Stage) displayMenu(o *popup, ww, wh float32) gg.View {
 		tall += 16 + 8 + float32(rows)*(chipHeight+chipGap) - chipGap
 	}
 	if d.Reset != nil {
-		views = append(views, s.Line(), s.Button(Button{ID: "reset", Label: d.ResetLabel, Kind: Link, Icon: IconReload, Do: func(w *gg.Window) { d.Reset(w); w.SetFocus(o.path) }}))
+		views = append(views, Outset(inner, displayPad, s.Line()), s.Button(Button{ID: "reset", Label: d.ResetLabel, Kind: Link, Icon: IconReload, Do: func(w *gg.Window) { d.Reset(w); w.SetFocus(o.path) }}))
 		tall += 1 + 24 + 2*12
 	}
 	x, y := o.place(displayWidth, tall, ww, wh)
@@ -484,7 +484,7 @@ func (s *Stage) displayChip(p Picker, x Option, o *popup) (gg.View, float32) {
 			c.Hover, fg = gg.HoverStyle{}, s.Accent
 		}
 		if Focused(w, w.EffID(id)) {
-			c.Shadow = s.ring(1.5)
+			s.Ring(&c)
 		}
 		c.Content = []gg.View{s.Text(x.Label, fg, SizeSmall, on)}
 		if x.Icon != "" {

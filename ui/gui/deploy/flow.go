@@ -82,8 +82,8 @@ type flow struct {
 	skipped map[client.AccountId]bool
 	// toggled are the cards and rows opened or closed by hand
 	toggled map[string]bool
-	// copied is set once the errors are in the clipboard
-	copied bool
+	// copied is the ID of the button whose errors are in the clipboard
+	copied string
 
 	// deployed are the accounts done since the hosts were read; failed the
 	// errors of the last deploy.
@@ -227,7 +227,7 @@ func (f *flow) readHosts(w *gg.Window, accounts []client.Account) {
 		for id, p := range f.last.Accounts {
 			f.unreadErrs[id] = p.Err
 		}
-		f.deployed, f.failed, f.copied = map[client.AccountId]bool{}, nil, false
+		f.deployed, f.failed, f.copied = map[client.AccountId]bool{}, nil, ""
 		// rules may have changed since
 		f.load(w)
 		if f.again {
@@ -302,6 +302,19 @@ func (f *flow) stop(w *gg.Window) {
 	if f.step == comparing {
 		f.run++
 		f.enter(w, choosing)
+	}
+}
+
+// Escape goes a step back, and from the first and the last out of the flow. A
+// deploy that runs takes a deliberate press.
+func (f *flow) Escape(w *gg.Window) {
+	switch f.step {
+	case choosing, finished:
+		f.close(w)
+	case comparing:
+		f.stop(w)
+	case reviewing:
+		f.back(w)
 	}
 }
 

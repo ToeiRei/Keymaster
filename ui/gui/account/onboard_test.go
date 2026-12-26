@@ -128,6 +128,8 @@ func TestOnboardManualShowsTheLineThenConnects(t *testing.T) {
 	// leaving drops the session and wipes the throwaway key
 	key := ob.bootstrap.PrivateKey
 	kittest.Key(t, w, FinishID, gg.KeyEscape)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, HostID) })
+	kittest.Key(t, w, HostID, gg.KeyEscape)
 	kittest.Pump(t, w, func() bool { return kit.Covered(w) == nil })
 	if _, cancelled, _ := cl.state(); len(cancelled) != 1 || string(key) == cl.private {
 		t.Fatalf("cancelled %v, key %q", cancelled, key)

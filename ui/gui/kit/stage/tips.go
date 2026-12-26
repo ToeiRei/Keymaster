@@ -70,6 +70,6 @@ func (s *Stage) details(title string, lines []Detail) gg.View {
 	}
 	// without any ID in it, so that it never counts as what is pointed at
 	return gg.Column(gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: gg.FloatTopCenter, FloatTieOff: gg.FloatBottomCenter, FloatOffsetY: -8, FloatZIndex: 10,
-		Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(1), Radius: gg.RadiusPx(8), Padding: gg.PadVH(9, pad), Spacing: gg.SpacingPx(5),
+		Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Padding: gg.PadVH(9, pad), Spacing: gg.SpacingPx(5),
 		Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 40), OffsetY: 4, BlurRadius: 14}, Content: content})
 }

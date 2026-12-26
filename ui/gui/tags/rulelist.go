@@ -153,7 +153,7 @@ func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.Vi
 				Height: 28, Sizing: gg.FitFixed, Radius: gg.RadiusPx(5), Spacing: gg.SpacingPx(4), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Soft},
 				OnClick: func(ctx gg.EventCtx) { p.sort(col); ctx.Consume() }, Content: content})
 			if stage.Focused(w, w.EffID(cell.ID)) {
-				cell.Shadow = &gg.BoxShadow{Color: s.Accent, Spread: 1.5}
+				s.Ring(&cell)
 			}
 			return gg.Row(cell)
 		}))

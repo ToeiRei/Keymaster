@@ -227,13 +227,18 @@ func (p *Rules) accountOptions() []stage.Option {
 	return opts
 }
 
+// Escape leaves the page, as Cancel does.
+func (n *newRule) Escape(w *gg.Window) { n.close(w) }
+
 // View draws the preview over the three fields.
 func (n *newRule) View(w *gg.Window) gg.View {
 	s := stage.New(w)
 	width := min(680, s.Width-48)
 	f := stage.Frame{ID: "rule_flow", Title: "Keymaster", Width: width, Spacing: 20, OnClick: stage.ClosePopups,
-		Close: stage.Button{ID: CloseID, Label: i18n.T("crud.close"), Kind: stage.Quiet, Do: n.close, OnEscape: n.close}}
+		Close: stage.Button{ID: CloseID, Label: i18n.T("crud.close"), Do: n.close}}
+	cancel := s.Button(stage.Button{ID: crud.CancelID, Label: i18n.T("crud.btn_cancel"), Do: n.close})
 	if !n.p.loaded || n.p.err != nil {
+		f.Foot = s.Foot(cancel, "")
 		text := i18n.T("crud.loading", i18n.T("rules.entity_plural"))
 		if n.p.err != nil {
 			text = n.p.err.Error()
@@ -313,9 +318,8 @@ func (n *newRule) View(w *gg.Window) gg.View {
 		note = gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 44, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
 			Content: []gg.View{s.Text(s.Short(i18n.T("rules.effect"), stage.SizeSmall, false, width), s.Muted, stage.SizeSmall, false)}}))
 	}
-	foot := gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: []gg.View{
-		s.Button(stage.Button{ID: crud.CancelID, Label: i18n.T("crud.btn_cancel"), Do: n.close, OnEscape: n.close}), stage.Gap(), s.Button(save)}}))
-	f.Content = []gg.View{preview(s, width, keys, accounts, n.phase, badge), title, form, note, foot}
+	f.Content = []gg.View{preview(s, width, keys, accounts, n.phase, badge), title, form, note}
+	f.Foot = s.Foot(cancel, "", s.Button(save))
 	return s.Frame(f)
 }
 

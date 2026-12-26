@@ -45,7 +45,7 @@ func (p *Page) tile(s *stage.Stage, name string, width float32) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		on := p.prefs.Theme == name
 		c := gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: label},
-			Width: width, Height: ph + 2*tilePad + 8 + 20, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(1), Radius: gg.RadiusPx(10),
+			Width: width, Height: ph + 2*tilePad + 8 + 20, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(10),
 			Padding: gg.PadAll(tilePad - 1), Spacing: gg.SpacingPx(8), HAlign: gg.HAlignCenter, Hover: gg.HoverStyle{Color: s.Hover},
 			OnClick: func(ctx gg.EventCtx) {
 				ctx.Consume()
@@ -55,12 +55,11 @@ func (p *Page) tile(s *stage.Stage, name string, width float32) gg.View {
 			}}
 		fg := s.Colors.Text
 		if on {
-			// the wider border comes out of the padding, nothing moves
-			c.Color, c.ColorBorder, c.SizeBorder, c.Padding, c.Hover, c.A11YState = s.Selected, s.Accent, gg.BorderPx(2), gg.PadAll(tilePad-2), gg.HoverStyle{}, gg.AccessStateChecked
+			c.Color, c.ColorBorder, c.Hover, c.A11YState = s.Selected, s.Accent, gg.HoverStyle{}, gg.AccessStateChecked
 			fg = s.Accent
 		}
 		if stage.Focused(w, w.EffID(id)) {
-			c.Shadow = &gg.BoxShadow{Color: s.Accent, Spread: 1.5}
+			s.Ring(&c)
 		}
 		c.Content = []gg.View{
 			preview(name, pw),

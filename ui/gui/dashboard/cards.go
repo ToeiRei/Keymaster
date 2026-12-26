@@ -21,12 +21,12 @@ import (
 // sideBySide is the width from which the two cards stand beside each other.
 const (
 	sideBySide = 680
-	cardPad    = 16
+	cardPad    = stage.Pad
 	// chartHeight is the least of the chart, chartRest what is around it
 	// and not around the entries
-	chartHeight, chartRest = 180, 49
-	// wideRow is the width from which an entry has two lines, not three
-	wideRow = 400
+	chartHeight, chartRest = 180, 88
+	// recentHeight is the height of an entry
+	recentHeight = 60
 )
 
 // cards are the activity per week and the newest entries of the audit log.
@@ -38,7 +38,7 @@ func (p *Page) cards(s *stage.Stage, width float32, d *data) gg.View {
 	left, right := weekCard(s, each, chartHeight, d), p.recentCard(s, each, d)
 	if width >= sideBySide {
 		// as tall as the entries beside it
-		left = weekCard(s, each, max(chartHeight, d.recentHeight(each)-chartRest), d)
+		left = weekCard(s, each, max(chartHeight, float32(len(d.entries()))*(recentHeight+1)-1-chartRest), d)
 	}
 	if width < sideBySide {
 		return stage.Column(width, gap, gg.Column(left), gg.Column(right))
@@ -47,15 +47,9 @@ func (p *Page) cards(s *stage.Stage, width float32, d *data) gg.View {
 	return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(gap), Content: []gg.View{gg.Column(left), gg.Column(right)}}))
 }
 
+// card is a [stage.Stage.Sheet] with one part.
 func card(s *stage.Stage, width float32, title string, end gg.View, views ...gg.View) gg.ContainerCfg {
-	head := []gg.View{s.Text(title, s.Colors.Text, stage.SizeText, true), stage.Gap()}
-	if end != nil {
-		head = append(head, end)
-	}
-	inner := width - 2*cardPad
-	c := s.Card(width, append([]gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Height: 24, Sizing: gg.FixedFixed, VAlign: gg.VAlignMiddle, Content: head}))}, views...)...)
-	c.Padding, c.Spacing = gg.PadAll(cardPad), gg.SpacingPx(10)
-	return c
+	return s.Sheet(width, title, end, stage.Inset(width, stage.Rest, views...))
 }
 
 // week is what was done in one week.
@@ -136,12 +130,14 @@ func nothing(s *stage.Stage, width, height float32, text string) gg.View {
 // weekChart is a column per week, deploys under verifies. The bars are
 // drawn; over each column lies an area that tells its numbers.
 func weekChart(s *stage.Stage, width, height float32, list []week, most int) gg.View {
-	const axis, top, between = 32, 9, 2
+	const top, between = 9, 2
 	colors := insight.Colors(s)
+	limit := scale(most)
+	// what the largest number at the axis takes
+	axis := float32(int(s.TextWidth(strconv.Itoa(limit), stage.SizeSmall, false))) + 12
 	plot := width - axis
 	slot := plot / float32(len(list))
 	bar := min(24, slot*.6)
-	limit := scale(most)
 	base := height - 1
 	var b strings.Builder
 	var over []gg.View
@@ -150,7 +146,7 @@ func weekChart(s *stage.Stage, width, height float32, list []week, most int) gg.
 	}
 	for i, value := range []int{limit, limit / 2, 0} {
 		y := top + (base-top)*float32(i)/2
-		fmt.Fprintf(&b, `<rect x="%d" y="%g" width="%g" height="1" fill="%s"/>`, axis, y-.5, plot, s.Hex(s.Colors.Line))
+		fmt.Fprintf(&b, `<rect x="%g" y="%g" width="%g" height="1" fill="%s"/>`, axis, y-.5, plot, s.Hex(s.Colors.Line))
 		label := strconv.Itoa(value)
 		at(axis-10-s.TextWidth(label, stage.SizeSmall, false), y-8, s.Text(label, s.Muted, stage.SizeSmall, false))
 	}
@@ -188,6 +184,7 @@ func weekChart(s *stage.Stage, width, height float32, list []week, most int) gg.
 
 // entry is one line of the recent activity.
 type entry struct {
+	icon                       string
 	action, subject, when, tip string
 	result                     string
 	id                         client.AuditLogId
@@ -201,7 +198,7 @@ func (d *data) entries() []entry {
 		if strings.HasSuffix(l.Action, ".requested") {
 			continue
 		}
-		e := entry{id: l.Id, action: i18n.TAuditAction(l.Action), subject: d.subject(l), result: insight.Result(l), when: insight.Moment(l.Timestamp)}
+		e := entry{id: l.Id, icon: actionIcon(l.Action), action: i18n.TAuditAction(l.Action), subject: d.subject(l), result: insight.Result(l), when: insight.Moment(l.Timestamp)}
 		if l.Metadata.Hostuser != "" {
 			e.when += ", " + l.Metadata.Hostuser
 		}
@@ -252,68 +249,78 @@ func (d *data) subject(l client.AuditLog) string {
 	return d.format.Details(l)
 }
 
-// recentHeight is about that of the entries in a card.
-func (d *data) recentHeight(width float32) (h float32) {
-	for _, e := range d.entries() {
-		h += 46.5
-		if e.subject != "" && width-2*cardPad < wideRow {
-			h += 18.5
-		}
-	}
-	return h
-}
-
 func (p *Page) recentCard(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
-	inner := width - 2*cardPad
 	link := s.Button(stage.Button{ID: AuditID, Label: i18n.T("menu.auditlog"), Kind: stage.Link,
 		Do: func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "auditlog"}) }})
+	title := i18n.T("dashboard.recent_activity")
 	entries := d.entries()
-	var rows []gg.View
-	for i, e := range entries {
-		rows = append(rows, s.Line(), recentRow(s, inner, i, e))
-	}
 	if len(entries) == 0 {
-		rows = []gg.View{nothing(s, inner, 222, i18n.T("dashboard.no_recent_activity"))}
+		return card(s, width, title, link, nothing(s, width-2*cardPad, 222, i18n.T("dashboard.no_recent_activity")))
 	}
-	return card(s, width, i18n.T("dashboard.recent_activity"), link, stage.Column(inner, 0, rows...))
+	rows := make([]gg.View, len(entries))
+	for i, e := range entries {
+		rows[i] = recentRow(s, width, i, e)
+	}
+	return s.Sheet(width, title, link, rows...)
 }
 
-func recentRow(s *stage.Stage, width float32, i int, e entry) gg.View {
-	var badge gg.View
-	room := width
-	if label, tone := result(e.result); label != "" {
-		badge = s.Badge(label, tone)
-		room -= s.PillWidth(label) + 12
+// actionIcon is the symbol of an action of the audit log.
+func actionIcon(action string) string {
+	switch {
+	case strings.Contains(action, "deploy"):
+		return stage.IconUpload
+	case strings.Contains(action, "verif"):
+		return stage.IconVerify
+	case strings.Contains(action, "rotate"):
+		return stage.IconReload
 	}
-	// the action and its subject on a line, or each on its own in a narrow card
+	kind, _, _ := strings.Cut(action, ".")
+	for prefix, icon := range map[string]string{"account": stage.IconAccount, "public_key": stage.IconKey, "system_key": stage.IconReload, "rule": stage.IconRule, "link": stage.IconRule,
+		"tag": stage.IconTag, "device": stage.IconDevice, "data": stage.IconData} {
+		if strings.HasPrefix(kind, prefix) {
+			return icon
+		}
+	}
+	return stage.IconLog
+}
+
+// recentRow is a symbol, what was done to what over when, and how it ended if
+// that is worth a word.
+func recentRow(s *stage.Stage, width float32, i int, e entry) gg.View {
+	const tile, between = 32, 12
+	fg, area := s.Accent, s.Selected
+	var badge gg.View
+	room := width - 2*cardPad - tile - between
+	if label, tone := result(e.result); label != "" {
+		if badge = s.Badge(label, tone); tone != stage.ToneGood {
+			fg, area = s.Tone(tone)
+		}
+		// and what is between the text, the gap and the badge
+		room -= s.PillWidth(label) + 2*between
+	}
 	cut := false
-	short := func(text string, bold bool, width float32) string {
-		out := s.Short(text, stage.SizeText, bold, width)
+	short := func(text string, bold bool, size, width float32) string {
+		out := s.Short(text, size, bold, width)
 		cut = cut || out != text
 		return out
 	}
-	var lines []gg.View
-	action := s.TextWidth(e.action, stage.SizeText, true)
-	switch {
-	case e.subject == "":
-		lines = []gg.View{s.Text(short(e.action, true, room), s.Colors.Text, stage.SizeText, true)}
-	case width >= wideRow:
-		a := short(e.action, true, room)
-		lines = []gg.View{stage.Row(0, 5, s.Text(a, s.Colors.Text, stage.SizeText, true), s.Text(short(e.subject, false, max(0, room-action-5)), s.Colors.Text, stage.SizeText, false))}
-	default:
-		lines = []gg.View{s.Text(short(e.action, true, room), s.Colors.Text, stage.SizeText, true), s.Text(short(e.subject, false, room), s.Colors.Text, stage.SizeText, false)}
+	first := []gg.View{s.Text(short(e.action, true, stage.SizeText, room), s.Colors.Text, stage.SizeText, true)}
+	second := e.when
+	if left := room - s.TextWidth(e.action, stage.SizeText, true) - 6; e.subject != "" && left > 60 {
+		first = append(first, s.Text(short(e.subject, false, stage.SizeText, left), s.Muted, stage.SizeText, false))
+	} else if e.subject != "" {
+		second = e.subject + " · " + e.when
 	}
-	lines = append(lines, s.Text(short(e.when, false, room), s.Muted, stage.SizeSmall, false))
-	texts := stage.Column(room, 2, lines...)
+	texts := stage.Column(room, 3, stage.Row(0, 6, first...), s.Text(short(second, false, stage.SizeSmall, room), s.Muted, stage.SizeSmall, false))
 	// the tooltip also tells why something failed
 	if cut || strings.Count(e.tip, "\n") > 1 {
 		texts = insight.Hover(s, "recent_"+strconv.Itoa(i)+"_tip", e.tip, texts)
 	}
-	row := []gg.View{texts}
+	row := []gg.View{s.Tile(e.icon, tile, fg, area), texts}
 	if badge != nil {
 		row = append(row, stage.Gap(), badge)
 	}
-	return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(6, 0), Spacing: gg.SpacingPx(6), VAlign: gg.VAlignMiddle, Content: row}))
+	return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: recentHeight, Sizing: gg.FixedFixed, Padding: gg.PadVH(0, cardPad), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: row}))
 }
 
 func result(r string) (string, stage.Tone) {

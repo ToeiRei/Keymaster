@@ -52,9 +52,20 @@ func (s *Stage) ButtonWidth(label string) float32 {
 	return s.TextWidth(label, SizeText, true) + 2*14 + 1
 }
 
-// ring is the focus ring of a control.
-func (s *Stage) ring(spread float32) *gg.BoxShadow {
-	return &gg.BoxShadow{Color: s.Accent, Spread: spread}
+// Ring marks c as focused. The mark is inside of c, so nothing around c cuts
+// it off; ask [Focused] whether to show it.
+func (s *Stage) Ring(c *gg.ContainerCfg) { s.edge(c, ringWidth, s.Accent) }
+
+// ringWidth is the width of the mark of the focus.
+const ringWidth = 2
+
+// edge gives c a border and takes what it is wider from the padding, so the
+// content stays where it is.
+func (s *Stage) edge(c *gg.ContainerCfg, width float32, color gg.Color) {
+	more := width - c.SizeBorder.Or(0)
+	p := c.Padding
+	c.Padding = gg.NewPadding(max(0, p.Top-more), max(0, p.Right-more), max(0, p.Bottom-more), max(0, p.Left-more))
+	c.SizeBorder, c.ColorBorder = gg.BorderPx(width), color
 }
 
 // lift is the shadow under a button.
@@ -136,9 +147,6 @@ func (s *Stage) Button(b Button) gg.View {
 				}
 			}
 		}
-		if Focused(w, w.EffID(b.ID)) {
-			c.Shadow = s.ring(2)
-		}
 		if b.Icon != "" && !b.Busy {
 			c.Content = append(c.Content, s.Icon(b.Icon, 16, fg))
 		}
@@ -148,6 +156,16 @@ func (s *Stage) Button(b Button) gg.View {
 				c.Content = append(c.Content, s.Icon(IconDown, 16, fg))
 			} else if b.Kind == Link && b.Icon == "" {
 				c.Content = append(c.Content, s.Icon(IconRight, 14, fg))
+			}
+		}
+		if Focused(w, w.EffID(b.ID)) {
+			if b.Kind == Primary {
+				// the mark has the color of the button: a line sets it off
+				c.Content = []gg.View{gg.Row(gg.ContainerCfg{Height: controlHeight - 5, Sizing: gg.FitFixed, Color: gg.ColorTransparent, ColorBorder: white, SizeBorder: gg.BorderPx(1.5), Radius: gg.RadiusPx(4),
+					Padding: gg.PadVH(0, 10.5), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: c.Content})}
+				c.Padding = gg.PadAll(2)
+			} else {
+				s.Ring(&c)
 			}
 		}
 		return gg.Row(c)
@@ -224,7 +242,7 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 				c.Hover, c.A11YState = gg.HoverStyle{}, gg.AccessStateSelected
 			}
 			if Focused(w, w.EffID(c.ID)) {
-				c.Shadow = s.ring(1.5)
+				s.Ring(&c)
 			}
 			views = append(views, gg.Row(c))
 		}
@@ -236,7 +254,7 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 // box is the square of a checkbox.
 func (s *Stage) box(on bool) gg.View {
 	c := gg.ContainerCfg{Width: 16, Height: 16, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(4), Padding: gg.NoPadding, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
-		Color: s.Colors.Card, ColorBorder: s.Control, SizeBorder: gg.BorderPx(1)}
+		Color: s.Colors.Card, ColorBorder: s.Field, SizeBorder: gg.BorderPx(.5)}
 	if on {
 		c.Color, c.ColorBorder = s.Fill, s.Fill
 		c.Content = []gg.View{s.icon(IconCheck, 12, 3, white)}

@@ -246,8 +246,9 @@ func keyCount(n int) string {
 
 // card sums up the selected account beside the list.
 func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
-	const pad = 16
-	inner := width - 2*pad - 2
+	// what the border of the card leaves
+	room := width - 2
+	inner := room - 2*stage.Pad
 	one := []record{r}
 	head := []gg.View{short(s, CardID+"_name", r.account.Address(), s.Colors.Text, 17, true, inner)}
 	if r.account.Description != "" {
@@ -259,7 +260,7 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 		facts = append(facts, [2]string{i18n.T("account.last_try"), i18n.T("account.last_try_failed", form.FormatTime(r.health.LastFailure))})
 	}
 	facts = append(facts, [2]string{i18n.T("account.col_port"), strconv.Itoa(r.account.Port)}, [2]string{i18n.T("account.col_server"), server(r.health)})
-	content := []gg.View{
+	about := []gg.View{
 		stage.Column(inner, 2, head...),
 		s.Badge(stateLabel(state), stateTone(state)),
 		stage.Row(inner, 8,
@@ -267,39 +268,32 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 			s.Button(stage.Button{ID: CardVerifyID, Label: i18n.T("account.btn_verify"), Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, one) }}),
 			s.MoreButton(CardMoreID, i18n.T("crud.more"), p.menu(r, CardID+"_menu_"), nil),
 		),
-		s.Facts(inner, facts...),
 	}
 	if len(r.account.Tags) > 0 {
-		content = append(content, s.AllTags(p.stageTags(r.account), inner))
+		about = append(about, s.AllTags(p.stageTags(r.account), inner))
 	}
 
-	keys := []gg.View{
-		gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Padding: gg.NewPadding(4, 0, 8, 0), Content: []gg.View{
-			s.Text(i18n.T("account.btn_access"), s.Colors.Text, stage.SizeText, true), stage.Gap(), s.Text(strconv.Itoa(len(r.access)), s.Colors.Text, stage.SizeText, true)}})),
-		s.Line(),
-	}
+	line := func(views ...gg.View) gg.View { return stage.ListLine(room, 44, views...) }
+	parts := []gg.View{stage.Inset(room, stage.Rest, about...), s.Facts(room, facts...),
+		s.SheetHead(room, i18n.T("account.btn_access"), s.Text(strconv.Itoa(len(r.access)), s.Colors.Text, stage.SizeText, true))}
 	if len(r.access) == 0 {
-		keys = append(keys, gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Padding: gg.PadVH(8, 0), Content: []gg.View{
-			s.Paragraph(i18n.T("account.card.no_keys"), s.Muted, stage.SizeText, false, inner)}})))
+		parts = append(parts, line(s.Paragraph(i18n.T("account.card.no_keys"), s.Muted, stage.SizeText, false, inner)))
 	}
 	all := sources(r)
 	for i, src := range all[:min(len(all), cardSources)] {
 		count := keyCount(src.keys)
-		keys = append(keys, gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Height: 36, Sizing: gg.FixedFixed, VAlign: gg.VAlignMiddle, Content: []gg.View{
-			short(s, CardID+"_source_"+strconv.Itoa(i), src.name, s.Colors.Text, stage.SizeText, false, inner-s.TextWidth(count, stage.SizeText, false)-12),
-			stage.Gap(), s.Text(count, s.Muted, stage.SizeText, false)}})), s.Line())
+		parts = append(parts, line(short(s, CardID+"_source_"+strconv.Itoa(i), src.name, s.Colors.Text, stage.SizeText, false, inner-s.TextWidth(count, stage.SizeText, false)-24),
+			stage.Gap(), s.Text(count, s.Muted, stage.SizeText, false)))
 	}
 	if more := len(all) - cardSources; more > 0 {
-		keys = append(keys, gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Height: 36, Sizing: gg.FixedFixed, VAlign: gg.VAlignMiddle, Content: []gg.View{
-			s.Text(i18n.T("account.card.more_sources", more), s.Muted, stage.SizeText, false)}})), s.Line())
+		parts = append(parts, line(s.Text(i18n.T("account.card.more_sources", more), s.Muted, stage.SizeText, false)))
 	}
-	content = append(content, stage.Column(inner, 0, keys...),
-		s.Button(stage.Button{ID: CardDetailsID, Label: i18n.T("account.card.details"), Kind: stage.Link, Do: func(w *gg.Window) { p.showDetails(w, r.account.Id) }}))
+	parts = append(parts, line(s.Button(stage.Button{ID: CardDetailsID, Label: i18n.T("account.card.details"), Kind: stage.Link, Do: func(w *gg.Window) { p.showDetails(w, r.account.Id) }})))
 
 	// as high as its content, scrolling where the window is lower
 	_, height := s.W.WindowSize()
-	card := s.Card(width, gg.Column(stage.Bare(gg.ContainerCfg{ID: CardID + "_" + accountKey(r.account.Id), Width: width - 2, MaxHeight: max(float32(height)-cardChrome, 240), Sizing: gg.FixedFit,
-		Padding: gg.PadAll(pad), Spacing: gg.SpacingPx(12), Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(), Content: content})))
+	card := s.Card(width, gg.Column(stage.Bare(gg.ContainerCfg{ID: CardID + "_" + accountKey(r.account.Id), Width: room, MaxHeight: max(float32(height)-cardChrome, 240), Sizing: gg.FixedFit,
+		Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(), Spacing: gg.NoSpacing, Content: s.Divided(parts...)})))
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Content: []gg.View{gg.Column(card)}}))
 }
 
@@ -491,14 +485,7 @@ func (p *Page) keysSearch(s *stage.Stage, d *details, width float32) gg.View {
 
 // rows frames rows in a card, a line between them.
 func rows(s *stage.Stage, width float32, views []gg.View) gg.View {
-	var all []gg.View
-	for i, v := range views {
-		if i > 0 {
-			all = append(all, s.Line())
-		}
-		all = append(all, v)
-	}
-	return gg.Column(s.Card(width, all...))
+	return gg.Column(s.Sheet(width, "", nil, views...))
 }
 
 func note(s *stage.Stage, width float32, text string) gg.View {
@@ -525,7 +512,7 @@ func (p *Page) rulesTab(s *stage.Stage, r record, width float32) gg.View {
 			views = append(views, s.Badge(i18n.T("rules.expired"), stage.ToneMuted))
 		}
 		views = append(views, s.Text(expires, s.Muted, stage.SizeSmall, false))
-		list = append(list, s.RowButton("accounts_rule_"+id, text, width, 44, false, func(w *gg.Window) {
+		list = append(list, s.ListRow("accounts_rule_"+id, text, width, 44, func(w *gg.Window) {
 			kit.GoTo(w, kit.Place{Page: "rules", Key: id})
 		}, views...))
 	}
@@ -603,7 +590,7 @@ func (p *Page) hostTab(s *stage.Stage, d *details, r record, width float32) gg.V
 		facts = append(facts, [2]string{info.Label.String(), info.Value.String()})
 	}
 	inner := min(width, 640)
-	view := []gg.View{gg.Column(s.Card(inner, gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Padding: gg.PadVH(4, 16), Content: []gg.View{s.Facts(inner-32, facts...)}}))))}
+	view := []gg.View{rows(s, inner, []gg.View{s.Facts(inner, facts...)})}
 	if d.infoErr != nil {
 		view = append(view, s.Paragraph(i18n.T("account.form.host_info_error", d.infoErr), s.Bad, stage.SizeSmall, false, inner))
 	}

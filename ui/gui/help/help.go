@@ -7,6 +7,7 @@
 package help
 
 import (
+	"cmp"
 	"context"
 	"runtime"
 
@@ -42,7 +43,7 @@ const sideBySide = 700
 
 // questions are the names of the short answers, help.q_<name> and
 // help.a_<name>.
-var questions = []string{"install", "change", "keys", "verify"}
+var questions = []string{"install", "change", "verify"}
 
 // openURL opens a URL in the system browser; tests replace it.
 var openURL = issuereport.OpenBrowser
@@ -70,8 +71,11 @@ func (p *Page) View(w *gg.Window) gg.View {
 		left = float32(int((room - 16) * .52))
 		right = room - 16 - left
 	}
-	parts := []gg.View{p.answers(s, left), p.links(s, right)}
-	content := stage.Column(room, 24, parts...)
+	parts := []gg.View{
+		stage.Column(left, 16, p.answers(s, left), p.shortcuts(s, left)),
+		stage.Column(right, 16, p.links(s, right), p.about(s, right)),
+	}
+	content := stage.Column(room, 16, parts...)
 	if wide {
 		content = gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(16), Content: parts}))
 	}
@@ -80,56 +84,66 @@ func (p *Page) View(w *gg.Window) gg.View {
 
 // answers are the questions, each opening its answer below itself.
 func (p *Page) answers(s *stage.Stage, width float32) gg.View {
-	views := []gg.View{s.Section(i18n.T("help.quick"))}
+	inner := width - 2*stage.Pad
+	rows := make([]gg.View, len(questions))
 	for i, q := range questions {
-		if i > 0 {
-			views = append(views, s.Line())
-		}
-		views = append(views, p.question(s, q, width))
+		rows[i] = p.question(s, q, width)
 		if p.open[q] {
-			views = append(views, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, 8, 14, 8),
-				Content: []gg.View{s.Paragraph(i18n.T("help.a_"+q), s.Muted, stage.SizeText, false, width-48)}})))
+			rows[i] = stage.Column(width, 0, rows[i], gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, stage.Pad, stage.Pad, stage.Pad),
+				Content: []gg.View{s.Paragraph(i18n.T("help.a_"+q), s.Muted, stage.SizeText, false, inner-28)}})))
 		}
 	}
-	return stage.Column(width, 0, views...)
+	return gg.Column(s.Sheet(width, i18n.T("help.quick"), nil, rows...))
 }
 
 // question is the line that shows or hides an answer.
 func (p *Page) question(s *stage.Stage, name string, width float32) gg.View {
-	id, title := QuestionPrefix+name, i18n.T("help.q_"+name)
-	return gg.ViewFunc(func(w *gg.Window) gg.View {
-		icon, state := stage.IconDown, gg.AccessStateNone
-		if p.open[name] {
-			icon, state = stage.IconUp, gg.AccessStateExpanded
-		}
-		c := stage.Bare(gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true,
-			A11YRole: gg.AccessRoleDisclosure, A11YState: state, A11YCfg: gg.A11YCfg{A11YLabel: title},
-			Width: width, MinHeight: 44, Sizing: gg.FixedFit, Padding: gg.PadVH(12, 8), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle,
-			Radius: gg.RadiusPx(8), Hover: gg.HoverStyle{Color: s.Hover},
-			OnClick: func(ctx gg.EventCtx) {
-				ctx.Consume()
-				p.open[name] = !p.open[name]
-			}})
-		if stage.Focused(w, w.EffID(id)) {
-			// inside the line, where the scrolling page does not cut it
-			c.SizeBorder, c.ColorBorder, c.Padding = gg.BorderPx(2), s.Accent, gg.PadVH(10, 6)
-		}
-		c.Content = []gg.View{
-			stage.Column(width-16-28, 0, s.Paragraph(title, s.Colors.Text, stage.SizeText, true, width-16-28)),
-			s.Icon(icon, 16, s.Muted),
-		}
-		return gg.Row(c)
-	})
+	title, icon := i18n.T("help.q_"+name), stage.IconDown
+	if p.open[name] {
+		icon = stage.IconUp
+	}
+	text := width - 2*stage.Pad - 16 - 12
+	return s.ListRow(QuestionPrefix+name, title, width, 48, func(*gg.Window) { p.open[name] = !p.open[name] },
+		stage.Column(text, 0, s.Paragraph(title, s.Colors.Text, stage.SizeText, true, text)), s.Icon(icon, 16, s.Muted))
 }
 
-// links are what opens in the browser, the address of the documentation to
-// copy and the version.
+// shortcuts are the keys that save a way with the mouse.
+func (p *Page) shortcuts(s *stage.Stage, width float32) gg.View {
+	keys := func(names ...string) []gg.View {
+		out := make([]gg.View, len(names))
+		for i, n := range names {
+			out[i] = s.Key(n)
+		}
+		return out
+	}
+	var rows []gg.View
+	for _, r := range []struct {
+		text string
+		keys []gg.View
+	}{
+		{"open", keys(i18n.T("help.key_enter"))},
+		{"back", keys("Esc")},
+		{"move", keys("↑", "↓")},
+		{"select", keys(i18n.T("help.key_shift"), i18n.T("help.key_ctrl"))},
+		{"menu", keys(i18n.T("help.key_right"))},
+	} {
+		text := i18n.T("help.shortcut_" + r.text)
+		rows = append(rows, stage.ListLine(width, 48, s.Text(s.Short(text, stage.SizeText, false, width*.6), s.Colors.Text, stage.SizeText, false), stage.Gap(), stage.Row(0, 6, r.keys...)))
+	}
+	return gg.Column(s.Sheet(width, i18n.T("help.shortcuts"), nil, rows...))
+}
+
+// links are what opens in the browser, and the address of the documentation to
+// copy.
 func (p *Page) links(s *stage.Stage, width float32) gg.View {
-	row := func(id, icon, title, sub string, do func(*gg.Window)) gg.View {
-		// the icons, the spaces between and the padding of the row
-		text := width - 18 - 16 - 2*12 - 2*8
-		return s.RowButton(id, title, width, 60, false, do,
-			s.Icon(icon, 18, s.Muted),
+	const tile = 36
+	row := func(id, icon string, t stage.Tone, title, sub string, do func(*gg.Window)) gg.View {
+		fg, area := s.Accent, s.Selected
+		if t != stage.ToneNone {
+			fg, area = s.Tone(t)
+		}
+		text := width - 2*stage.Pad - tile - 16 - 2*12
+		return s.ListRow(id, title, width, 64, do, s.Tile(icon, tile, fg, area),
 			stage.Column(text, 2,
 				s.Paragraph(title, s.Colors.Text, stage.SizeText, true, text),
 				s.Paragraph(sub, s.Muted, stage.SizeSmall, false, text)),
@@ -139,18 +153,23 @@ func (p *Page) links(s *stage.Stage, width float32) gg.View {
 	if p.copied {
 		copyIcon, copyLabel = stage.IconCheck, i18n.T("link.copied")
 	}
-	return stage.Column(width, 8,
-		s.Section(i18n.T("help.browser")),
-		row(DocsID, stage.IconFile, i18n.T("help.docs"), i18n.T("help.docs_sub"), doc(issuereport.DocumentationURL, "help.docs")),
-		row(FAQID, stage.IconHelp, i18n.T("help.faq"), i18n.T("help.faq_sub"), doc(issuereport.FAQURL, "help.faq")),
-		row(BugID, stage.IconBug, i18n.T("report.bug"), i18n.T("help.draft_sub"), p.report("bug")),
-		row(FeatureID, stage.IconPlus, i18n.T("report.feature"), i18n.T("help.draft_sub"), p.report("feature")),
-		stage.Row(width, 0, kit.Button(CopyDocsID, copyLabel, func(w *gg.Window) {
+	return gg.Column(s.Sheet(width, i18n.T("help.browser"), nil,
+		row(DocsID, stage.IconFile, stage.ToneNone, i18n.T("help.docs"), i18n.T("help.docs_sub"), doc(issuereport.DocumentationURL, "help.docs")),
+		row(FAQID, stage.IconHelp, stage.ToneNone, i18n.T("help.faq"), i18n.T("help.faq_sub"), doc(issuereport.FAQURL, "help.faq")),
+		row(BugID, stage.IconBug, stage.ToneBad, i18n.T("report.bug"), i18n.T("help.draft_sub"), p.report("bug")),
+		row(FeatureID, stage.IconPlus, stage.ToneGood, i18n.T("report.feature"), i18n.T("help.draft_sub"), p.report("feature")),
+		stage.ListLine(width, 56, kit.Button(CopyDocsID, copyLabel, func(w *gg.Window) {
 			w.SetClipboard(issuereport.DocumentationURL)
 			p.copied = true
-		}, kit.Icon(copyIcon))),
-		s.Text("Keymaster "+p.version, s.Muted, stage.SizeSmall, false),
-	)
+		}, kit.Icon(copyIcon)))))
+}
+
+// about is what one runs, as reports name it.
+func (p *Page) about(s *stage.Stage, width float32) gg.View {
+	return gg.Column(s.Sheet(width, i18n.T("help.about"), nil, s.Facts(width,
+		[2]string{i18n.T("help.version"), "Keymaster " + p.version},
+		[2]string{i18n.T("help.system"), runtime.GOOS + "/" + runtime.GOARCH},
+		[2]string{i18n.T("menu.database"), cmp.Or(p.database, "–")})))
 }
 
 // doc opens the page at url.

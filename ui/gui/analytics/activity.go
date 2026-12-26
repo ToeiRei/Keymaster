@@ -164,10 +164,11 @@ func (p *Page) activity(w *gg.Window, s *stage.Stage, width float32, d *data) gg
 	} else {
 		box = append(box, p.calendar(s, inner, d, from, to, own, loading)...)
 	}
+	parts := []gg.View{stage.Inset(width, within, box...)}
 	if !loading && len(all) > 0 {
-		box = append(box, s.Line(), p.perAccount(s, inner, d, all))
+		parts = append(parts, stage.Inset(width, within, p.perAccount(s, inner, d, all)))
 	}
-	return stage.Column(width, within, append(views, card(s, width, box...))...)
+	return stage.Column(width, within, append(views, gg.Column(s.Sheet(width, "", nil, parts...)))...)
 }
 
 // controls choose the account and the period.

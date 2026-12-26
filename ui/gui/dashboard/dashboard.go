@@ -166,7 +166,7 @@ func (p *Page) View(w *gg.Window) gg.View {
 	default:
 		states := insight.Classify(d.accounts, d.dirty, d.health)
 		content = append(content, insight.StateBar(s, width, insight.CountStates(d.accounts, states)))
-		content = append(content, p.todoList(s, width, d))
+		content = append(content, gg.Column(p.todoList(s, width, d)))
 		content = append(content, p.cards(s, width, d))
 	}
 	return kit.PageScroll(w, "dashboard_scroll", content...)

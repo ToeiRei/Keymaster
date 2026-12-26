@@ -43,6 +43,16 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   page. `stage.Themes` gives go-gui the same colors, for what it draws itself.
 - **Start containers from `stage.Bare`**: go-gui's own have a border, a padding
   and a spacing.
+- **Lines go from edge to edge.** A line between parts of a card, a menu or the
+  navigation has no gap at its ends. `Stage.Sheet` draws them: give it
+  `stage.Inset`, `Stage.ListRow`, `stage.ListLine`, `Stage.Setting` or
+  `Stage.Facts`, which bring their own room, and never a padding around all.
+- **Room**: `stage.Pad` (16) at the sides of a card and around its parts,
+  at least `stage.Rest` (12) between a line and what is above or below it, 16
+  between cards. Set `Spacing` on every container with more than one part:
+  go-gui's own adds to it unseen.
+- **Borders are half a pixel wide**, the same on cards, fields and buttons.
+  `Stage.Ring` marks the focus inside the edge, so nothing cuts it.
 - **Widths are explicit.** `kit.Room(w)` is the width there is: read it in the
   view itself, not in a `gui.ViewFunc`, which runs later. Pass a part of it on
   with `kit.Within`. Shorten a text with `Stage.Short`, and show all of it in a
@@ -68,7 +78,10 @@ page under a page), `Refresher`, `Focuser` or `Placed`. `kit.GoTo` opens another
 page at a `kit.Place`: filtered, at a record or with its editor open.
 
 What needs the user's whole attention, such as a deploy, takes the whole window
-with `kit.Cover`.
+with `kit.Cover`. Its buttons are in `Stage.Foot`, given as `stage.Frame.Foot`:
+back on the left, onward on the right, always in the same place. With a method
+`Escape(*gui.Window)` Esc goes a step back wherever the focus is, but never
+stops work that changes something. Open menus and dialogs close first.
 
 ## Testing
 

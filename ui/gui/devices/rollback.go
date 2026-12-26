@@ -149,20 +149,20 @@ func (u *undo) view(w *gg.Window) gg.View {
 
 // previewed keeps its height, so nothing moves when one picks another time.
 func (u *undo) previewed(s *stage.Stage, width float32) gg.View {
-	inner := width - 40
+	inner := width - 2*stage.Pad
 	var views []gg.View
 	part := func(title string, t stage.Tone, n int, row func(int) gg.View) {
 		if n == 0 {
 			return
 		}
-		rows := []gg.View{stage.Row(inner, 8, s.Text(title, s.Colors.Text, stage.SizeText, true), stage.Gap(), s.Badge(strconv.Itoa(n), t))}
+		rows := []gg.View{s.SheetHead(width, title, s.Badge(strconv.Itoa(n), t))}
 		for i := range min(n, maxRows) {
-			rows = append(rows, s.Line(), row(i))
+			rows = append(rows, stage.ListLine(width, 44, row(i)))
 		}
 		if n > maxRows {
-			rows = append(rows, s.Text(i18n.T("devices.rollback_more", n-maxRows), s.Muted, stage.SizeSmall, false))
+			rows = append(rows, stage.ListLine(width, 44, s.Text(i18n.T("devices.rollback_more", n-maxRows), s.Muted, stage.SizeSmall, false)))
 		}
-		views = append(views, stage.Column(inner, 8, rows...))
+		views = append(views, stage.Column(width, 0, s.Divided(rows...)...))
 	}
 	r := u.preview
 	part(i18n.T("gui.devices.undone"), stage.ToneGood, len(r.Undone), func(i int) gg.View { return change(s, r.Undone[i], inner, true) })
@@ -171,7 +171,7 @@ func (u *undo) previewed(s *stage.Stage, width float32) gg.View {
 		l := r.OnHosts[i]
 		return stage.Row(inner, 8, s.Text(i18n.T("audit.action."+l.Action), s.Colors.Text, stage.SizeText, false), stage.Gap(), s.Text(when(l.Timestamp), s.Muted, stage.SizeSmall, false))
 	})
-	box := stage.Bare(gg.ContainerCfg{Width: width, Color: s.Soft, Radius: gg.RadiusPx(8), Padding: gg.PadVH(16, 16), Spacing: gg.SpacingPx(20), Content: views})
+	box := stage.Bare(gg.ContainerCfg{Width: width, Color: s.Soft, Radius: gg.RadiusPx(8), Padding: gg.NoPadding, Spacing: gg.NoSpacing, Content: s.Divided(views...)})
 	if len(views) == 0 {
 		box.HAlign, box.VAlign = gg.HAlignCenter, gg.VAlignMiddle
 		if u.shown == u.hours && u.err == "" {

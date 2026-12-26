@@ -176,7 +176,7 @@ func (p *picker) row(s *stage.Stage, c ProfileChoice, width float32, focused boo
 	// the border and padding, the mark and the space beside it
 	text := width - 2*16 - 16 - 12
 	cfg := gg.ContainerCfg{ID: PickRowPrefix + c.Name, A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: c.Name + ", " + c.Database},
-		Width: width, Height: pickRow, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(1),
+		Width: width, Height: pickRow, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5),
 		Radius: gg.RadiusPx(10), Padding: gg.PadVH(7, 15), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
 		OnClick: func(ctx gg.EventCtx) {
 			p.selected = c.Name
@@ -185,11 +185,10 @@ func (p *picker) row(s *stage.Stage, c ProfileChoice, width float32, focused boo
 		}}
 	mark, border := s.Colors.Card, s.Control
 	if on {
-		// the wider border comes out of the padding, nothing moves
-		cfg.Color, cfg.ColorBorder, cfg.SizeBorder, cfg.Padding, cfg.Hover, cfg.A11YState = s.Selected, s.Accent, gg.BorderPx(2), gg.PadVH(6, 14), gg.HoverStyle{}, gg.AccessStateSelected
+		cfg.Color, cfg.ColorBorder, cfg.Hover, cfg.A11YState = s.Selected, s.Accent, gg.HoverStyle{}, gg.AccessStateSelected
 		mark, border = s.Accent, s.Accent
 		if focused {
-			cfg.Shadow = &gg.BoxShadow{Color: s.Accent, Spread: 1.5}
+			s.Ring(&cfg)
 		}
 	}
 	name := s.Short(c.Name, stage.SizeText, true, text)

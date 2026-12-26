@@ -42,16 +42,6 @@ func (p *Page) inventory(s *stage.Stage, width float32, d *data) gg.View {
 	return stage.Column(width, within, views...)
 }
 
-func panel(s *stage.Stage, width float32, title string, end gg.View, views ...gg.View) gg.ContainerCfg {
-	head := []gg.View{s.Text(title, s.Colors.Text, stage.SizeText, true), stage.Gap()}
-	if end != nil {
-		head = append(head, end)
-	}
-	c := s.Card(width, append([]gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Width: width - 32, Height: 24, Sizing: gg.FixedFixed, VAlign: gg.VAlignMiddle, Content: head}))}, views...)...)
-	c.Padding, c.Spacing = gg.PadAll(16), gg.SpacingPx(8)
-	return c
-}
-
 // nextExpiries are the keys that expire next, the newest expired ones first.
 func nextExpiries(keys []client.PublicKey) []client.PublicKey {
 	now := timeNow()
@@ -75,15 +65,11 @@ func nextExpiries(keys []client.PublicKey) []client.PublicKey {
 
 func (p *Page) expiries(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
 	inner := width - 32
-	const pad = 8
 	link := s.Button(stage.Button{ID: AllKeysID, Label: i18n.T("analytics.all_keys"), Kind: stage.Link,
 		Do: func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "publickeys"}) }})
 	now := timeNow()
 	var rows []gg.View
-	for i, k := range nextExpiries(d.keys) {
-		if i > 0 {
-			rows = append(rows, s.Line())
-		}
+	for _, k := range nextExpiries(d.keys) {
 		tone := stage.ToneMuted
 		switch client.KeyExpiry(k, now) {
 		case client.ExpiryPast:
@@ -100,18 +86,17 @@ func (p *Page) expiries(s *stage.Stage, width float32, d *data) gg.ContainerCfg 
 			full = k.Algorithm
 		}
 		id := strconv.FormatInt(int64(k.Id), 10)
-		name := s.Short(full, stage.SizeText, false, inner-2*12-s.PillWidth(date))
-		row := s.RowButton("expiry_"+id, full+": "+date, inner+2*pad, 36, false, func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "publickeys", Key: id}) },
+		name := s.Short(full, stage.SizeText, false, inner-2*12-s.PillWidth(date)-2)
+		row := s.ListRow("expiry_"+id, full+": "+date, width, 44, func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "publickeys", Key: id}) },
 			s.Text(name, s.Colors.Text, stage.SizeText, false), stage.Gap(), s.Badge(date, tone))
 		if name != full {
 			row = insight.Hover(s, "expiry_"+id+"_tip", full, row)
 		}
-		rows = append(rows, stage.Outset(inner, pad, row))
+		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
-		rows = []gg.View{s.Paragraph(i18n.T("analytics.no_expiries"), s.Muted, stage.SizeText, false, inner)}
+		rows = []gg.View{stage.Inset(width, 0, s.Paragraph(i18n.T("analytics.no_expiries"), s.Muted, stage.SizeText, false, inner))}
 	}
-	views := []gg.View{stage.Column(inner, 0, rows...)}
 	// how many there are of each kind of expiry, leading to those keys
 	var groups []gg.View
 	for j, e := range d.sections[secExpiry].Entries {
@@ -125,9 +110,9 @@ func (p *Page) expiries(s *stage.Stage, width float32, d *data) gg.ContainerCfg 
 			}}))
 	}
 	if len(groups) > 0 {
-		views = append(views, stage.Gap(), stage.Outset(inner, 12, stage.Flow(inner+24, 4, groups...)))
+		rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(8, 4), Content: []gg.View{stage.Flow(width-8, 4, groups...)}})))
 	}
-	return panel(s, width, i18n.T("analytics.expiries"), link, views...)
+	return s.Sheet(width, i18n.T("analytics.expiries"), link, rows...)
 }
 
 // bar is a count with its share of the largest one.
@@ -211,7 +196,7 @@ func (p *Page) servers(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
 	if len(list) == 0 {
 		content = s.Paragraph(i18n.T("dashboard.no_servers"), s.Muted, stage.SizeText, false, width-32)
 	}
-	return panel(s, width, i18n.T("analytics.servers.title"), nil, content)
+	return s.Sheet(width, i18n.T("analytics.servers.title"), nil, stage.Inset(width, 8, content))
 }
 
 // keys are the user keys by algorithm and the system keys by type.
@@ -229,18 +214,18 @@ func (p *Page) keys(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
 			system = append(system, p.entryBar(s, RowID(secSystemKeys, j), e))
 		}
 	}
-	content := []gg.View{bars(s, inner, users)}
+	content := []gg.View{stage.Inset(width, 8, bars(s, inner, users))}
 	if len(users) == 0 {
-		content = []gg.View{s.Paragraph(i18n.T("analytics.no_user_keys"), s.Muted, stage.SizeText, false, inner)}
+		content = []gg.View{stage.Inset(width, 8, s.Paragraph(i18n.T("analytics.no_user_keys"), s.Muted, stage.SizeText, false, inner))}
 	}
 	switch {
 	case len(system) == 1:
 		e := entries[0]
 		label, count := i18n.T("analytics.system_all", e.Label), strconv.Itoa(e.Count)
-		content = append(content, s.Line(), stage.Outset(inner, 8, s.RowButton(RowID(secSystemKeys, 0), label+": "+count, inner+16, 32, false, func(*gg.Window) { p.open(e) },
-			s.Text(label, s.Muted, stage.SizeText, false), stage.Gap(), s.Text(count, s.Colors.Text, stage.SizeText, false))))
+		content = append(content, s.ListRow(RowID(secSystemKeys, 0), label+": "+count, width, 44, func(*gg.Window) { p.open(e) },
+			s.Text(label, s.Muted, stage.SizeText, false), stage.Gap(), s.Text(count, s.Colors.Text, stage.SizeText, false)))
 	case len(system) > 1:
-		content = append(content, s.Line(), s.Text(i18n.T("analytics.system_keys.title"), s.Colors.Text, stage.SizeText, true), bars(s, inner, system))
+		content = append(content, stage.Inset(width, 8, s.Text(i18n.T("analytics.system_keys.title"), s.Colors.Text, stage.SizeText, true), bars(s, inner, system)))
 	}
-	return panel(s, width, i18n.T("analytics.user_keys.title"), nil, content...)
+	return s.Sheet(width, i18n.T("analytics.user_keys.title"), nil, content...)
 }

@@ -40,31 +40,35 @@ func (ob *onboarding) View(w *gg.Window) gg.View {
 	width := min(setupWidth, s.Width-48)
 	connecting := ob.slow && (ob.running == inspecting || ob.running == writing)
 	var content []gg.View
+	var foot gg.View
 	focus, at := HostID, 0
 	switch {
 	case connecting:
-		content, focus = ob.runningContent(s, width), StopID
+		content, focus, foot = ob.runningContent(s, width), StopID, s.Foot(ob.stopButton(s), "")
 		if ob.running == writing {
 			at = 1
 		}
 	case ob.step == welcomeStep:
 		content, focus = ob.welcomeContent(w, s, width), StartID
 	case ob.step == manualStep:
-		content, focus = ob.manualContent(w, s, width), CopyLineID
+		content, foot = ob.manualContent(s, width)
+		focus = CopyLineID
 	case ob.step == reviewStep:
-		content, focus, at = ob.reviewContent(w, s, width), stage.HeadingID, 1
+		content, foot = ob.reviewContent(w, s, width)
+		focus, at = stage.HeadingID, 1
 	case ob.step == failedStep:
-		content, focus = ob.failedContent(s, width), RetryID
+		content, foot = ob.failedContent(s, width)
+		focus = RetryID
 	case ob.step == doneStep:
-		content, focus, at = ob.doneContent(w, s, width), LineOKID, 2
+		content, focus, at, foot = ob.doneContent(w, s, width), LineOKID, 2, ob.onward(s)
 	case ob.step == addedStep:
-		content, focus, at = ob.addedContent(w, s, width), LineOKID, 2
+		content, focus, at, foot = ob.addedContent(w, s, width), LineOKID, 2, ob.onward(s)
 	default:
-		content = ob.hostContent(w, s, width)
+		content, foot = ob.hostContent(w, s, width)
 	}
 	ob.focus.Focus(w, focus)
 
-	frame := stage.Frame{ID: frameIDs[ob.step], Title: "Keymaster", Step: at, Width: width, Spacing: 24, Content: content, OnClick: stage.ClosePopups}
+	frame := stage.Frame{ID: frameIDs[ob.step], Title: "Keymaster", Step: at, Width: width, Spacing: 24, Content: content, Foot: foot, OnClick: stage.ClosePopups}
 	if ob.step != welcomeStep {
 		frame.Steps = []string{i18n.T("onboarding.step_connect"), i18n.T("onboarding.step_keys"), i18n.T("onboarding.step_done")}
 	}
@@ -73,37 +77,27 @@ func (ob *onboarding) View(w *gg.Window) gg.View {
 		if ob.first && ob.step != doneStep && ob.step != addedStep {
 			label = i18n.T("onboarding.later")
 		}
-		frame.Close = stage.Button{ID: CloseSetupID, Label: label, Kind: stage.Quiet, Do: ob.close}
+		frame.Close = stage.Button{ID: CloseSetupID, Label: label, Do: ob.close}
 	}
 	return s.Frame(frame)
 }
 
-// escapeSetup lets Esc leave the setup, wherever in it the focus is.
-func escapeSetup(w *gg.Window) {
-	// once per window; a second registration is refused
-	_ = w.RegisterCommand(gg.Command{
-		ID:       "onboard_escape",
-		Shortcut: gg.Shortcut{Key: gg.KeyEscape},
-		CanExecute: func(w *gg.Window) bool {
-			_, ok := kit.Covered(w).(*onboarding)
-			return ok && !w.DialogIsVisible()
-		},
-		Execute: func(_ *gg.Event, w *gg.Window) {
-			if ob, ok := kit.Covered(w).(*onboarding); ok {
-				ob.close(w)
-			}
-		},
-	})
-}
-
-// sides puts left at the left end and right at the right end, under each
-// other where that is too narrow.
-func sides(width float32, left gg.View, right ...gg.View) gg.View {
-	end := stage.Row(0, 8, right...)
-	if width < 480 {
-		return stage.Column(width, 12, left, end)
+// Escape goes a step back, and from the first and the last out of the setup. A
+// host being written has to be waited for, or cancelled first.
+func (ob *onboarding) Escape(w *gg.Window) {
+	switch {
+	case ob.running == writing || ob.running == adding:
+	case ob.running != idle:
+		if ob.stop != nil {
+			ob.stop()
+		}
+	case ob.step == hostStep && ob.first:
+		ob.enter(w, welcomeStep)
+	case ob.step == manualStep || ob.step == reviewStep || ob.step == failedStep:
+		ob.toFields(w)
+	default:
+		ob.close(w)
 	}
-	return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, VAlign: gg.VAlignMiddle, Content: []gg.View{left, stage.Gap(), end}}))
 }
 
 func centered(width float32, views ...gg.View) gg.View {
@@ -148,7 +142,7 @@ func (ob *onboarding) welcomeContent(w *gg.Window, s *stage.Stage, width float32
 	}
 }
 
-func (ob *onboarding) hostContent(w *gg.Window, s *stage.Stage, width float32) []gg.View {
+func (ob *onboarding) hostContent(w *gg.Window, s *stage.Stage, width float32) (content []gg.View, foot gg.View) {
 	later := ob.o.Method == client.OnboardLater
 	title, text := i18n.T("onboarding.host_title"), i18n.T("onboarding.host_text")
 	switch {
@@ -157,7 +151,7 @@ func (ob *onboarding) hostContent(w *gg.Window, s *stage.Stage, width float32) [
 	case ob.first:
 		title = i18n.T("onboarding.host_title_first")
 	}
-	content := []gg.View{s.Heading(width, connectPicture(s, min(240, width), -1), title, text)}
+	content = []gg.View{s.Heading(width, connectPicture(s, min(240, width), -1), title, text)}
 
 	// host, user and port in one row
 	var target gg.View
@@ -196,11 +190,11 @@ func (ob *onboarding) hostContent(w *gg.Window, s *stage.Stage, width float32) [
 	if later {
 		label = i18n.T("onboarding.more_login")
 	}
-	more := []gg.View{s.Line(), s.Disclosure(MoreSetupID, "", label, width, ob.optional, func(*gg.Window) { ob.optional = !ob.optional })}
+	more := []gg.View{s.Disclosure(MoreSetupID, "", label, width, ob.optional, func(*gg.Window) { ob.optional = !ob.optional })}
 	if ob.optional {
-		more = append(more, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(8, 0, 16, 0), Content: []gg.View{fields(w, width, ob.more)}})))
+		more = append(more, stage.Inset(width, 0, fields(w, width-2*stage.Pad, ob.more)))
 	}
-	content = append(content, stage.Column(width, 0, append(more, s.Line())...))
+	content = append(content, gg.Column(s.Sheet(width, "", nil, more...)))
 	content = ob.message(s, width, content)
 
 	busy := ob.running != idle
@@ -216,9 +210,8 @@ func (ob *onboarding) hostContent(w *gg.Window, s *stage.Stage, width float32) [
 	if ob.first {
 		leave = stage.Button{ID: BackID, Label: i18n.T("onboarding.btn_back"), Do: func(w *gg.Window) { ob.enter(w, welcomeStep) }}
 	}
-	return append(content, sides(width, s.Button(link),
-		s.Button(leave),
-		s.Button(stage.Button{ID: NextID, Label: submit, Kind: stage.Primary, Busy: busy, Do: ob.next})))
+	return append(content, centered(width, s.Button(link))),
+		s.Foot(s.Button(leave), "", s.Button(stage.Button{ID: NextID, Label: submit, Kind: stage.Primary, Busy: busy, Do: ob.next}))
 }
 
 // runningContent stands in for the step while a slow run goes on.
@@ -228,14 +221,16 @@ func (ob *onboarding) runningContent(s *stage.Stage, width float32) []gg.View {
 	if ob.running == writing {
 		title, text = i18n.T("onboarding.finishing"), i18n.T("onboarding.finishing_text", target)
 	}
-	return []gg.View{
-		s.Heading(width, connectPicture(s, min(320, width), ob.phase), title, text),
-		centered(width, s.Button(stage.Button{ID: StopID, Label: i18n.T("crud.btn_cancel"), Do: func(*gg.Window) {
-			if ob.stop != nil {
-				ob.stop()
-			}
-		}})),
-	}
+	return []gg.View{s.Heading(width, connectPicture(s, min(320, width), ob.phase), title, text)}
+}
+
+// stopButton ends what runs.
+func (ob *onboarding) stopButton(s *stage.Stage) gg.View {
+	return s.Button(stage.Button{ID: StopID, Label: i18n.T("crud.btn_cancel"), Do: func(*gg.Window) {
+		if ob.stop != nil {
+			ob.stop()
+		}
+	}})
 }
 
 // lineBox shows line to copy.
@@ -250,40 +245,36 @@ func (ob *onboarding) lineBox(s *stage.Stage, id, line string, width float32) []
 	return views
 }
 
-func (ob *onboarding) manualContent(w *gg.Window, s *stage.Stage, width float32) []gg.View {
+func (ob *onboarding) manualContent(s *stage.Stage, width float32) (content []gg.View, foot gg.View) {
 	o := ob.o.Trimmed()
 	text := strings.TrimSpace(i18n.T("onboarding.manual_instructions", o.User, o.Server(), ""))
-	content := []gg.View{s.Heading(width, connectPicture(s, min(240, width), -1), i18n.T("onboarding.manual_title"), text)}
+	content = []gg.View{s.Heading(width, connectPicture(s, min(240, width), -1), i18n.T("onboarding.manual_title"), text)}
 	content = append(content, stage.Column(width, 8, ob.lineBox(s, "onboard_line", ob.bootstrap.AuthorizedKey, width)...))
 	if ob.err != "" {
 		content = append(content, s.Banner(width, stage.ToneBad, stage.IconWarn, ob.err, ""))
 	}
-	return append(content, sides(width, s.Button(stage.Button{ID: BackID, Label: i18n.T("onboarding.btn_back"), Do: ob.toFields}),
-		s.Button(stage.Button{ID: ConnectID, Label: i18n.T("onboarding.btn_connect"), Kind: stage.Primary, Busy: ob.running != idle, Do: ob.connect})))
+	return content, s.Foot(s.Button(stage.Button{ID: BackID, Label: i18n.T("onboarding.btn_back"), Do: ob.toFields}), "",
+		s.Button(stage.Button{ID: ConnectID, Label: i18n.T("onboarding.btn_connect"), Kind: stage.Primary, Busy: ob.running != idle, Do: ob.connect}))
 }
 
-func (ob *onboarding) failedContent(s *stage.Stage, width float32) []gg.View {
+func (ob *onboarding) failedContent(s *stage.Stage, width float32) (content []gg.View, foot gg.View) {
 	f := ob.failed
-	content := []gg.View{s.Heading(width, failedPicture(s, min(320, width)), f.title, f.text)}
+	content = []gg.View{s.Heading(width, failedPicture(s, min(320, width)), f.title, f.text)}
 	if len(f.checks) > 0 {
-		var list []gg.View
+		list := make([]gg.View, len(f.checks))
 		for i, check := range f.checks {
-			if i > 0 {
-				list = append(list, s.Line())
-			}
-			list = append(list, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, MinHeight: 44, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Padding: gg.PadVH(8, 0),
-				Content: []gg.View{stage.Dot(s.Control), s.Paragraph(check, s.Colors.Text, stage.SizeText, false, width-24)}})))
+			list[i] = stage.ListLine(width, 44, stage.Dot(s.Control), s.Paragraph(check, s.Colors.Text, stage.SizeText, false, width-2*stage.Pad-24))
 		}
-		content = append(content, stage.Column(width, 0, list...))
+		content = append(content, gg.Column(s.Sheet(width, "", nil, list...)))
 	}
 	if f.detail != "" {
 		content = append(content, quiet(s, width, s.Paragraph(f.detail, s.Muted, stage.SizeSmall, false, width-32)))
 	}
-	buttons := []gg.View{s.Button(stage.Button{ID: BackID, Label: i18n.T("onboarding.edit_input"), Do: ob.toFields})}
+	var retry []gg.View
 	if f.retry != nil {
-		buttons = append(buttons, s.Button(stage.Button{ID: RetryID, Label: i18n.T("gui.flow.retry"), Icon: stage.IconReload, Kind: stage.Primary, Busy: ob.running != idle, Do: f.retry}))
+		retry = append(retry, s.Button(stage.Button{ID: RetryID, Label: i18n.T("gui.flow.retry"), Icon: stage.IconReload, Kind: stage.Primary, Busy: ob.running != idle, Do: f.retry}))
 	}
-	return append(content, centered(width, buttons...))
+	return content, s.Foot(s.Button(stage.Button{ID: BackID, Label: i18n.T("onboarding.edit_input"), Do: ob.toFields}), "", retry...)
 }
 
 // keyCard is a key found on the host, to keep or to drop.
@@ -313,9 +304,9 @@ func (ob *onboarding) keyCard(s *stage.Stage, i int, k client.PublicKey, width f
 	// the kept ones are marked like a selection
 	area, edge := s.Selected, s.Mark
 	if !ob.kept[i] {
-		area, edge = s.Colors.Card, s.Control
+		area, edge = s.Colors.Card, s.Colors.Line
 	}
-	return gg.Row(gg.ContainerCfg{ID: id, Width: width, Sizing: gg.FixedFit, Color: area, ColorBorder: edge, SizeBorder: gg.BorderPx(1), Radius: gg.RadiusPx(8),
+	return gg.Row(gg.ContainerCfg{ID: id, Width: width, Sizing: gg.FixedFit, Color: area, ColorBorder: edge, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8),
 		Padding: gg.PadVH(8, 12), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle,
 		OnClick: func(ctx gg.EventCtx) { toggle(ctx.Window); ctx.Consume() },
 		Content: []gg.View{
@@ -332,15 +323,15 @@ func (ob *onboarding) skippedRow(s *stage.Stage, label string, width float32) gg
 		if ob.skipped {
 			arrow, state = stage.IconUp, gg.AccessStateExpanded
 		}
-		var ring *gg.BoxShadow
-		if stage.Focused(w, w.EffID(SkippedID)) {
-			ring = &gg.BoxShadow{Color: s.Accent, Spread: 2}
-		}
-		return gg.Row(stage.Bare(gg.ContainerCfg{ID: SkippedID, Width: width, MinHeight: 44, Sizing: gg.FixedFit, Color: s.WarnArea, Radius: gg.RadiusPx(10), Shadow: ring,
+		c := stage.Bare(gg.ContainerCfg{ID: SkippedID, Width: width, MinHeight: 44, Sizing: gg.FixedFit, Color: s.WarnArea, Radius: gg.RadiusPx(10),
 			Padding: gg.PadVH(10, 16), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Focusable: true, ClickOnEnter: true, ClickOnSpace: true,
 			A11YRole: gg.AccessRoleButton, A11YState: state, A11YCfg: gg.A11YCfg{A11YLabel: label},
 			OnClick: func(ctx gg.EventCtx) { ob.skipped = !ob.skipped; ctx.Consume() },
-			Content: []gg.View{s.Icon(stage.IconWarn, 18, s.Warn), s.Paragraph(label, s.Warn, stage.SizeText, true, width-32-18-16-24-16), stage.Gap(), s.Icon(arrow, 16, s.Warn)}}))
+			Content: []gg.View{s.Icon(stage.IconWarn, 18, s.Warn), s.Paragraph(label, s.Warn, stage.SizeText, true, width-32-18-16-24-16), stage.Gap(), s.Icon(arrow, 16, s.Warn)}})
+		if stage.Focused(w, w.EffID(SkippedID)) {
+			s.Ring(&c)
+		}
+		return gg.Row(c)
 	})
 }
 
@@ -354,17 +345,17 @@ func (ob *onboarding) doubtful(i int) bool {
 	return false
 }
 
-func (ob *onboarding) reviewContent(w *gg.Window, s *stage.Stage, width float32) []gg.View {
+func (ob *onboarding) reviewContent(w *gg.Window, s *stage.Stage, width float32) (content []gg.View, foot gg.View) {
 	in := ob.inspection
 	if in == nil {
-		return nil
+		return nil, nil
 	}
 	target := ob.o.Trimmed().Target()
 	text := i18n.T("onboarding.review_text", target)
 	if len(in.Keys) == 0 {
 		text = i18n.T("onboarding.review_none")
 	}
-	content := []gg.View{s.Heading(width, keysPicture(s, min(240, width)), i18n.T("onboarding.review_title"), text)}
+	content = []gg.View{s.Heading(width, keysPicture(s, min(240, width)), i18n.T("onboarding.review_title"), text)}
 	kept := 0
 	var cards []gg.View
 	for i, k := range in.Keys {
@@ -407,7 +398,7 @@ func (ob *onboarding) reviewContent(w *gg.Window, s *stage.Stage, width float32)
 		for i, info := range in.NewKey {
 			facts[i] = [2]string{info.Label.String(), info.Value.String()}
 		}
-		content = append(content, stage.Column(width, 4, s.Text(i18n.T("onboarding.new_key"), s.Colors.Text, stage.SizeText, true), s.Facts(width, facts...)))
+		content = append(content, gg.Column(s.Sheet(width, i18n.T("onboarding.new_key"), nil, s.Facts(width, facts...))))
 	}
 	if in.CanProbe {
 		probe := s.Button(stage.Button{ID: ProbeHostID, Label: i18n.T("onboarding.btn_probe"), Busy: ob.running == probing, Do: ob.probe})
@@ -431,17 +422,16 @@ func (ob *onboarding) reviewContent(w *gg.Window, s *stage.Stage, width float32)
 	if ob.running == idle {
 		finish.Do = ob.finish
 	}
-	return append(content, sides(width, s.Button(back), s.Button(finish)))
+	return content, s.Foot(s.Button(back), "", s.Button(finish))
 }
 
 // onward are the ways on from an added account.
-func (ob *onboarding) onward(s *stage.Stage, width float32) gg.View {
+func (ob *onboarding) onward(s *stage.Stage) gg.View {
 	label := i18n.T("onboarding.to_accounts")
 	if ob.first {
 		label = i18n.T("onboarding.to_overview")
 	}
-	return centered(width,
-		s.Button(stage.Button{ID: AnotherID, Label: i18n.T("onboarding.another"), Do: ob.restart}),
+	return s.Foot(s.Button(stage.Button{ID: AnotherID, Label: i18n.T("onboarding.another"), Do: ob.restart}), "",
 		s.Button(stage.Button{ID: LineOKID, Label: label, Kind: stage.Primary, Do: func(w *gg.Window) {
 			page, key := "accounts", accountKey(ob.account.Id)
 			if ob.first {
@@ -462,7 +452,6 @@ func (ob *onboarding) doneContent(w *gg.Window, s *stage.Stage, width float32) [
 	}
 	return []gg.View{
 		s.Heading(width, donePicture(s, min(320, width)), i18n.T("onboarding.done_title", ob.account.Address()), count+" "+i18n.T("onboarding.done", ob.account.Address())),
-		ob.onward(s, width),
 	}
 }
 
@@ -473,5 +462,5 @@ func (ob *onboarding) addedContent(w *gg.Window, s *stage.Stage, width float32) 
 		box := []gg.View{s.Paragraph(i18n.T("onboarding.added_line", ob.o.Trimmed().User), s.Colors.Text, stage.SizeText, false, width)}
 		content = append(content, stage.Column(width, 8, append(box, ob.lineBox(s, "onboard_login_line", ob.line, width)...)...))
 	}
-	return append(content, ob.onward(s, width))
+	return content
 }

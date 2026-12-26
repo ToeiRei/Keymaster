@@ -13,22 +13,21 @@ import (
 
 // field is the frame of a control one types or chooses in.
 func (s *Stage) field(focused, hovered, bad, disabled bool) gg.ContainerCfg {
-	c := gg.ContainerCfg{Height: controlHeight, Sizing: gg.FillFixed, Color: s.Colors.Card, ColorBorder: s.Field, SizeBorder: gg.BorderPx(1), Radius: gg.RadiusPx(8), Shadow: s.lift(),
+	c := gg.ContainerCfg{Height: controlHeight, Sizing: gg.FillFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Shadow: s.lift(),
 		Padding: gg.PadVH(0, 10), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle}
 	if hovered {
-		c.ColorBorder = s.Muted
+		c.ColorBorder = s.Field
 	}
 	if disabled {
 		c.Color, c.ColorBorder, c.Shadow = s.Soft, s.Colors.Line, nil
 	}
+	edge := s.Accent
 	if bad {
-		c.ColorBorder = s.Bad
+		edge = s.Bad
+		c.ColorBorder, c.SizeBorder = edge, gg.BorderPx(1)
 	}
 	if focused {
-		c.SizeBorder, c.Shadow = gg.BorderPx(2), nil
-		if !bad {
-			c.ColorBorder = s.Accent
-		}
+		c.ColorBorder, c.SizeBorder, c.Shadow = edge, gg.BorderPx(ringWidth), nil
 	}
 	return c
 }
@@ -36,10 +35,9 @@ func (s *Stage) field(focused, hovered, bad, disabled bool) gg.ContainerCfg {
 // thick takes the wider border of the focus from the padding, so the
 // content stays where it is.
 func thick(c gg.ContainerCfg) gg.ContainerCfg {
-	if c.SizeBorder.Or(0) == 2 {
-		p := c.Padding
-		c.Padding = gg.NewPadding(max(0, p.Top-1), max(0, p.Right-1), max(0, p.Bottom-1), max(0, p.Left-1))
-	}
+	more := c.SizeBorder.Or(0) - .5
+	p := c.Padding
+	c.Padding = gg.NewPadding(max(0, p.Top-more), max(0, p.Right-more), max(0, p.Bottom-more), max(0, p.Left-more))
 	return c
 }
 
@@ -329,7 +327,7 @@ func (s *Stage) calendar(in Input, o *popup, path string) gg.View {
 					ctx.Consume()
 				}, Content: []gg.View{s.Text(q.Label, s.Accent, SizeSmall, true)}}))
 		}
-		views = append(views, gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(4, 0), Content: []gg.View{s.Line()}})), gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit, Content: quick})))
+		views = append(views, gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(4, -8, 4, -8), Content: []gg.View{s.Line()}})), gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit, Content: quick})))
 	}
 	return gg.Column(s.sheet(width, 8, views...))
 }
@@ -360,7 +358,7 @@ func (s *Stage) choice(id, label string, on bool, role gg.AccessRole, do func(*g
 			c.A11YState = gg.AccessStateChecked
 		}
 		if Focused(w, w.EffID(id)) {
-			c.Shadow, c.Color = s.ring(1.5), s.Colors.Card
+			s.Ring(&c)
 		}
 		return gg.Row(c)
 	})
@@ -392,7 +390,11 @@ func (s *Stage) Switch(id, label, hint string, on bool, width float32, toggle fu
 			c.A11YState = gg.AccessStateChecked
 		}
 		if Focused(w, w.EffID(id)) {
-			c.Shadow = s.ring(2)
+			edge := s.Accent
+			if on {
+				edge = s.Colors.Text
+			}
+			s.edge(&c, ringWidth, edge)
 		}
 		inner := width - 36 - 16
 		texts := []gg.View{s.Paragraph(label, s.Colors.Text, SizeText, true, inner)}
@@ -428,9 +430,9 @@ func (s *Stage) Choices(id string, options []Option, value string, width float32
 		var rows, row []gg.View
 		for i, o := range options {
 			on := o.Value == value
-			dot := gg.ContainerCfg{Width: 16, Height: 16, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Control, SizeBorder: gg.BorderPx(1), Radius: gg.RadiusPx(8), Padding: gg.NoPadding, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle}
+			dot := gg.ContainerCfg{Width: 16, Height: 16, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Field, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Padding: gg.NoPadding, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle}
 			c := gg.ContainerCfg{ID: ChoiceID(id, o.Value), Focusable: true, ClickOnSpace: true, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: o.Label, A11YDescription: o.Hint}, Width: each, Height: tall, Sizing: gg.FixedFixed,
-				Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(1), Radius: gg.RadiusPx(8), Shadow: s.lift(), Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
+				Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Shadow: s.lift(), Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
 				OnClick: func(ctx gg.EventCtx) { pick(ctx.Window, o.Value); ctx.Consume() }}
 			icon := s.Muted
 			if on {
@@ -440,7 +442,7 @@ func (s *Stage) Choices(id string, options []Option, value string, width float32
 				dot.Content = []gg.View{gg.Row(Bare(gg.ContainerCfg{Width: 6, Height: 6, Sizing: gg.FixedFixed, Color: white, Radius: gg.RadiusPx(3)}))}
 			}
 			if Focused(w, w.EffID(c.ID)) {
-				c.Shadow = s.ring(1.5)
+				s.Ring(&c)
 			}
 			texts := []gg.View{s.Paragraph(o.Label, s.Colors.Text, SizeText, true, inner)}
 			if o.Hint != "" {

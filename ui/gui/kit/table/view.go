@@ -208,7 +208,7 @@ func (t *Table[R]) head(s *stage.Stage, slots []slot) gg.View {
 				Width: float32(sl.width), Height: 28, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(5), Spacing: gg.SpacingPx(4), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Soft},
 				OnClick: func(ctx gg.EventCtx) { t.sort(c.ID); ctx.Consume() }, Content: content})
 			if stage.Focused(w, w.EffID(cell.ID)) {
-				cell.Shadow, cell.Color = &gg.BoxShadow{Color: s.Accent, Spread: 1.5}, s.Colors.Card
+				s.Ring(&cell)
 			}
 			return gg.Row(cell)
 		}))

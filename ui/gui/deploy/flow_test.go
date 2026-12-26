@@ -262,6 +262,36 @@ func TestEscapeGivesUpReading(t *testing.T) {
 	}
 }
 
+// Esc goes back a step wherever the focus is, and closes an open list first.
+func TestEscapeGoesBack(t *testing.T) {
+	cl := testui.NewClient()
+	testui.AccessFixture(t, cl)
+	f, w := opened(t, Deploy, cl)
+	escape := func() {
+		w.EventFn(&gg.Event{Type: gg.EventKeyDown, KeyCode: gg.KeyEscape})
+		w.TestRender(nil)
+	}
+	kittest.Click(t, w, StartID)
+	arrive(t, w, f, reviewing)
+	escape()
+	if f.step != choosing {
+		t.Fatalf("step %v after the review", f.step)
+	}
+	kittest.Click(t, w, TagsID)
+	w.TestRender(nil)
+	if !stage.PopupOpen(w) {
+		t.Fatal("the tags did not open")
+	}
+	escape()
+	if stage.PopupOpen(w) || kit.Covered(w) == nil {
+		t.Fatal("Esc closes the list alone")
+	}
+	escape()
+	if kit.Covered(w) != nil {
+		t.Fatal("still covered")
+	}
+}
+
 func TestNoAccounts(t *testing.T) {
 	_, w := opened(t, Verify, newClient())
 	contains(t, w, "No accounts yet")
@@ -306,9 +336,7 @@ func TestFailedHosts(t *testing.T) {
 	Run(w, Deploy, b, []client.Account{a1, a2, bare}, nil)
 	f := flowOf(t, w)
 	arrive(t, w, f, reviewing)
-	contains(t, w, "1 host could not be read", "No way there", "Deploy 2 accounts")
-	press(t, w, detailsID)
-	contains(t, w, "no route to host")
+	contains(t, w, "1 host could not be read", "No way there", "Deploy 2 accounts", "no route to host")
 	press(t, w, copyID)
 
 	// trying again keeps the page and what was opened on it

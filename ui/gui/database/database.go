@@ -176,45 +176,56 @@ func (p *Page) View(w *gg.Window) gg.View {
 		right = room - 16 - left
 	}
 	parts := []gg.View{p.task(w, s, left), p.contents(s, right)}
-	content := stage.Column(room, 24, parts...)
+	below := stage.Column(room, 16, parts...)
 	if wide {
-		content = gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(16), Content: parts}))
+		below = gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(16), Content: parts}))
 	}
-	return kit.PageScroll(w, "database_scroll", content)
+	return kit.PageScroll(w, "database_scroll", stage.Column(room, 16, p.actions(s, room), below))
 }
 
-// task is the switch between the actions and the form of the chosen one.
-func (p *Page) task(w *gg.Window, s *stage.Stage, width float32) gg.View {
-	actions := []string{ActionBackup, ActionRestore}
+// actions are the cards to choose what to do.
+func (p *Page) actions(s *stage.Stage, width float32) gg.View {
+	names := []string{ActionBackup, ActionRestore}
 	if p.migrate != nil {
-		actions = append(actions, ActionMigrate)
+		names = append(names, ActionMigrate)
 	}
-	options := make([]stage.Option, len(actions))
-	for i, a := range actions {
-		options[i] = stage.Option{Value: a, Label: i18n.T("database.tab_" + a)}
+	icons := map[string]string{ActionBackup: stage.IconCopy, ActionRestore: stage.IconReload, ActionMigrate: stage.IconArrow}
+	options := make([]stage.Option, len(names))
+	for i, a := range names {
+		options[i] = stage.Option{Value: a, Label: i18n.T("database.tab_" + a), Hint: i18n.T("database.about_" + a), Icon: icons[a]}
 	}
-	views := []gg.View{s.Segment(ActionID, options, p.action, width, func(_ *gg.Window, v string) {
+	columns := len(names)
+	if width < 560 {
+		columns = 1
+	}
+	return s.Choices(ActionID, options, p.action, width, columns, func(_ *gg.Window, v string) {
 		if v != p.action {
 			p.action = v
 			p.changed(v)
 		}
-	})}
+	})
+}
+
+// task is the card with the form of the chosen action and the button to start
+// it.
+func (p *Page) task(w *gg.Window, s *stage.Stage, width float32) gg.View {
+	inner := width - 2*stage.Pad
+	var views []gg.View
 	if p.action == ActionRestore {
-		views = append(views, s.Banner(width, stage.ToneBad, stage.IconWarn, i18n.T("database.restore_warning_title"), i18n.T("database.restore_warning")))
+		views = append(views, s.Banner(inner, stage.ToneBad, stage.IconWarn, i18n.T("database.restore_warning_title"), i18n.T("database.restore_warning")))
 	}
 	if p.action != ActionMigrate {
-		views = append(views, p.file(s, width))
+		views = append(views, p.file(s, inner))
 	}
 	if p.action != ActionRestore {
-		views = append(views, kit.Within(w, width, func() gg.View { return p.form.View(w) }))
+		views = append(views, kit.Within(w, inner, func() gg.View { return p.form.View(w) }))
 	}
 	start := []kit.ButtonOption{}
 	if p.action == ActionRestore {
 		start = append(start, kit.Danger())
 	}
-	views = append(views, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, HAlign: gg.HAlignEnd,
-		Content: []gg.View{kit.PrimaryButton(StartID, i18n.T("database.tab_"+p.action), p.start, start...)}})))
-	return stage.Column(width, 16, views...)
+	return gg.Column(s.Sheet(width, i18n.T("database.action_"+p.action), nil, stage.Inset(width, 16, views...),
+		stage.ListLine(width, 56, stage.Gap(), kit.PrimaryButton(StartID, i18n.T("database.tab_"+p.action), p.start, start...))))
 }
 
 // file is the backup file with the button to pick it.
@@ -229,34 +240,39 @@ func (p *Page) file(s *stage.Stage, width float32) gg.View {
 	return s.Labelled(i18n.T("database.path"), stage.Row(width, 8, s.Input(in), kit.Button(BrowseID, browse, p.browse)), hint, "", width)
 }
 
-// contents is the card with what the database holds.
+// contents is the card with what the database holds, each leading to its page.
 func (p *Page) contents(s *stage.Stage, width float32) gg.View {
+	var c counts
+	if p.counts != nil {
+		c = *p.counts
+	}
 	number := func(n int, more bool) string {
 		switch {
 		case p.counts == nil:
 			return "…"
-		case p.counts.err != nil:
+		case c.err != nil:
 			return "–"
 		case more:
 			return strconv.Itoa(n) + "+"
 		}
 		return strconv.Itoa(n)
 	}
-	var c counts
-	if p.counts != nil {
-		c = *p.counts
+	row := func(page, icon, label, n string) gg.View {
+		return s.ListRow("database_open_"+page, label+": "+n, width, 52, func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: page}) },
+			s.Tile(icon, 32, s.Accent, s.Selected), s.Text(label, s.Colors.Text, stage.SizeText, false), stage.Gap(),
+			s.Text(n, s.Colors.Text, stage.SizeText, true), s.Icon(stage.IconRight, 16, s.Muted))
 	}
-	views := []gg.View{s.Facts(width-32,
-		[2]string{i18n.T("menu.accounts"), number(c.accounts, false)},
-		[2]string{i18n.T("database.count_keys"), number(c.keys, false)},
-		[2]string{i18n.T("menu.rules"), number(c.rules, false)},
-		[2]string{i18n.T("menu.tags"), number(c.tags, false)},
-		[2]string{i18n.T("auditlog.entry_plural"), number(c.audit, c.more)},
-	)}
+	parts := []gg.View{
+		row("accounts", stage.IconAccount, i18n.T("menu.accounts"), number(c.accounts, false)),
+		row("publickeys", stage.IconKey, i18n.T("database.count_keys"), number(c.keys, false)),
+		row("rules", stage.IconRule, i18n.T("menu.rules"), number(c.rules, false)),
+		row("tags", stage.IconTag, i18n.T("menu.tags"), number(c.tags, false)),
+		row("auditlog", stage.IconLog, i18n.T("auditlog.entry_plural"), number(c.audit, c.more)),
+	}
 	if c.err != nil {
-		views = append(views, s.Paragraph(i18n.T("database.counts_failed", c.err), s.Bad, stage.SizeSmall, false, width-32))
+		parts = append(parts, stage.Inset(width, 0, s.Paragraph(i18n.T("database.counts_failed", c.err), s.Bad, stage.SizeSmall, false, width-2*stage.Pad)))
 	}
-	return s.Panel(width, i18n.T("database.in_database"), nil, views...)
+	return gg.Column(s.Sheet(width, i18n.T("database.in_database"), nil, parts...))
 }
 
 // browse picks the file in the system's file dialog.

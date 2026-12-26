@@ -5,15 +5,39 @@ package kit
 
 import (
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 // covers holds the page over the window; go-gui drops it with the window.
 const covers = "kit.cover"
 
+// escaper is a covering page Esc leads back from, a step or out of it.
+type escaper interface {
+	// Escape does what the way back of the step does, if there is one now.
+	Escape(*gg.Window)
+}
+
 // Cover shows p in place of everything else in the window until [Uncover],
 // for a task that deserves the whole of it. The window's view has to ask
-// [Covered] first.
+// [Covered] first. A method Escape(*gg.Window) of p runs on Esc wherever the
+// focus is, unless a menu, a list or a dialog is open: that closes first.
 func Cover(w *gg.Window, p Page) {
+	// once per window; a second registration is refused
+	_ = w.RegisterCommand(gg.Command{
+		ID:       covers + ".escape",
+		Shortcut: gg.Shortcut{Key: gg.KeyEscape},
+		CanExecute: func(w *gg.Window) bool {
+			_, ok := Covered(w).(escaper)
+			return ok && !w.DialogIsVisible()
+		},
+		Execute: func(_ *gg.Event, w *gg.Window) {
+			if stage.PopupOpen(w) {
+				stage.ClosePopups(w)
+			} else if p, ok := Covered(w).(escaper); ok {
+				p.Escape(w)
+			}
+		},
+	})
 	gg.StateMap[string, Page](w, covers, 1).Set(covers, p)
 	w.InvalidateLayout()
 }

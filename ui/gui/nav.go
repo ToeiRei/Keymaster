@@ -4,6 +4,7 @@
 package gui
 
 import (
+	"cmp"
 	"slices"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -46,6 +47,11 @@ func navView(w *gg.Window) gg.View {
 			logo = append(logo, s.Text("Keymaster", s.Colors.Text, 16, true))
 		}
 		views := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Height: 32, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: logo}))}
+		// beside the entries; the lines between the groups go from edge to edge
+		pad := float32(10)
+		if !full {
+			pad = 6
+		}
 		group := "-"
 		var entries []gg.View
 		for _, p := range a.nav() {
@@ -53,21 +59,19 @@ func navView(w *gg.Window) gg.View {
 				group = p.group
 				switch {
 				case full && group != "":
-					entries = append(entries, gg.Row(stage.Bare(gg.ContainerCfg{Height: 32, Sizing: gg.FillFixed, Padding: gg.NewPadding(12, 12, 4, 12), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(tr(group), s.Muted, stage.SizeSmall, false)}})))
+					entries = append(entries, gg.Row(stage.Bare(gg.ContainerCfg{Height: 32, Sizing: gg.FillFixed, Padding: gg.NewPadding(12, pad+14, 4, pad+14), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(tr(group), s.Muted, stage.SizeSmall, false)}})))
 				case group != "":
 					entries = append(entries, gg.Column(stage.Bare(gg.ContainerCfg{Height: 17, Sizing: gg.FillFixed, Padding: gg.PadVH(8, 0), Content: []gg.View{s.Line()}})))
 				}
 			}
-			entries = append(entries, a.navEntry(s, p, full, stage.Focused(w, navID) && a.cursor == p.id))
+			entries = append(entries, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad+2), Content: []gg.View{
+				a.navEntry(s, p, full, stage.Focused(w, navID) && a.cursor == p.id)}})))
 		}
-		// with the room the list has around it for the focus
-		pad := float32(10)
-		if !full {
-			pad = 6
-		}
-		views = append(views, a.navScroll(s, width, pad, entries),
-			s.Line(), a.navFoot(s, full))
-		return gg.Column(stage.Bare(gg.ContainerCfg{ID: navID, Focusable: true, Width: width, Sizing: gg.FixedFill, Color: s.Side, Radius: gg.NoRadius, Padding: gg.NewPadding(24, pad, 12, pad), Spacing: gg.SpacingPx(12),
+		views = []gg.View{
+			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad), Content: views})),
+			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NewPadding(22, 0, 0, 0), Content: []gg.View{a.navScroll(s, width, entries)}})),
+			s.Line(), a.navFoot(s, width, full)}
+		return gg.Column(stage.Bare(gg.ContainerCfg{ID: navID, Focusable: true, Width: width, Sizing: gg.FixedFill, Color: s.Side, Radius: gg.NoRadius, Padding: gg.NewPadding(24, 0, 0, 0), Spacing: gg.NoSpacing,
 			A11YRole: gg.AccessRoleList, A11YCfg: gg.A11YCfg{A11YLabel: tr("menu.window_title")}, OnKeyDown: a.navKeys, Content: views}))
 	})
 }
@@ -86,10 +90,7 @@ func (a *app) navEntry(s *stage.Stage, p page, full, under bool) gg.View {
 		fg = s.Accent
 	}
 	if under {
-		c.Shadow = &gg.BoxShadow{Color: s.Accent, Spread: 1.5}
-		if !on {
-			c.Color = s.Side
-		}
+		s.Ring(&c)
 	}
 	icon := s.Icon(p.icon, 18, fg)
 	if !full {
@@ -103,24 +104,42 @@ func (a *app) navEntry(s *stage.Stage, p page, full, under bool) gg.View {
 
 // navScroll is the list of the pages. Its scrollbar is in the space beside
 // the entries, not over them.
-func (a *app) navScroll(s *stage.Stage, width, pad float32, entries []gg.View) gg.View {
+func (a *app) navScroll(s *stage.Stage, width float32, entries []gg.View) gg.View {
 	return gg.Column(stage.Bare(gg.ContainerCfg{ID: "nav_scroll", Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(),
-		Width: width - pad, Sizing: gg.FixedFill, Padding: gg.NewPadding(2, 2+pad, 2, 2), Spacing: gg.NoSpacing, Content: entries}))
+		Width: width, Sizing: gg.FixedFill, Padding: gg.PadVH(2, 0), Spacing: gg.NoSpacing, Content: entries}))
 }
 
-// navFoot tells which database one works on.
-func (a *app) navFoot(s *stage.Stage, full bool) gg.View {
-	name := a.opts.Profile
-	if name == "" {
-		name = tr("gui.connected")
-	}
-	c := stage.Bare(gg.ContainerCfg{Height: 40, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 14), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Content: []gg.View{stage.Dot(s.Good)}})
+// NavDatabaseID is the ID of the foot of the navigation.
+const NavDatabaseID = "nav_connection"
+
+// databaseNames are the types of databases as one writes them.
+var databaseNames = map[string]string{"sqlite": "SQLite", "postgres": "PostgreSQL", "mysql": "MySQL"}
+
+// navFoot tells which database one works on, and leads to it.
+func (a *app) navFoot(s *stage.Stage, width float32, full bool) gg.View {
+	const side, tile = 8, 32
+	pad := float32(8)
 	if !full {
-		c.Padding, c.HAlign = gg.NoPadding, gg.HAlignCenter
-	} else {
-		c.Content = append(c.Content, stage.Column(0, 2, s.Text(s.Short(name, stage.SizeText, false, navWidth-80), s.Colors.Text, stage.SizeText, false), s.Text(tr("menu.database")+": "+a.opts.Database, s.Muted, stage.SizeSmall, false)))
+		// a row as wide as its symbol
+		pad = (width - tile - 2*side) / 2
 	}
-	return gg.Row(c)
+	kind := cmp.Or(databaseNames[a.opts.Database], a.opts.Database, tr("gui.connected"))
+	name := cmp.Or(a.opts.Profile, tr("menu.database"))
+	row := width - 2*pad
+	content := []gg.View{s.Tile(stage.IconData, tile, s.Accent, s.Selected)}
+	if full {
+		text := row - 2*side - tile - 2*12 - 16
+		content = append(content, stage.Column(text, 2,
+			s.Text(s.Short(name, stage.SizeText, true, text), s.Colors.Text, stage.SizeText, true),
+			stage.Row(text, 6, stage.Dot(s.Good), s.Text(s.Short(kind, stage.SizeSmall, false, text-14), s.Muted, stage.SizeSmall, false))),
+			s.Icon(stage.IconRight, 16, s.Muted))
+	}
+	open := func(w *gg.Window) { a.cursor = "database"; a.show(w, "database") }
+	button := s.RowButton(NavDatabaseID, tr("menu.database")+": "+name+", "+kind, row, 48, false, open, content...)
+	if !full {
+		button = s.Hint(NavDatabaseID+"_tip", name+"\n"+kind, button)
+	}
+	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(8, pad), Content: []gg.View{button}}))
 }
 
 func (a *app) navKeys(ctx gg.EventCtx) {

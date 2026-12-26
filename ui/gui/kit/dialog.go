@@ -144,20 +144,8 @@ func Choose(w *gg.Window, title, body string, choices []string, pick func(w *gg.
 		}
 		rows := make([]gg.View, len(choices))
 		for i, c := range choices {
-			rows[i] = s.RowButton(ChooseID(i), c, room-1, 44, false, choose(i), s.Text(s.Short(c, stage.SizeText, true, room-60), s.Colors.Text, stage.SizeText, true), stage.Gap(), s.Icon(stage.IconRight, 16, s.Muted))
+			rows[i] = s.ListRow(ChooseID(i), c, room, 44, choose(i), s.Text(s.Short(c, stage.SizeText, true, room-60), s.Colors.Text, stage.SizeText, true), stage.Gap(), s.Icon(stage.IconRight, 16, s.Muted))
 		}
-		return DialogBody(w, text, gg.Column(s.Card(room, divided(s, rows)...)), Buttons(cancel))
+		return DialogBody(w, text, gg.Column(s.Sheet(room, "", nil, rows...)), Buttons(cancel))
 	}})
-}
-
-// divided puts lines between rows.
-func divided(s *stage.Stage, rows []gg.View) []gg.View {
-	var out []gg.View
-	for i, r := range rows {
-		if i > 0 {
-			out = append(out, s.Line())
-		}
-		out = append(out, r)
-	}
-	return out
 }

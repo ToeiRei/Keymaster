@@ -45,11 +45,12 @@ func fingerprint(k client.PublicKey) string {
 // scrolls, so another key moves nothing around it.
 func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 	k := r.key
-	// less than the card without its padding, or it scrolls sideways
-	inner := width - 36
+	// less than the card, or it scrolls sideways
+	room := width - 4
+	inner := room - 2*stage.Pad
 	part := func(views ...gg.View) gg.View { return stage.Column(inner, 6, views...) }
 	heading := func(title string, n int) gg.View {
-		return stage.Row(inner, 8, s.Text(title, s.Colors.Text, stage.SizeText, true), stage.Gap(), s.Text(strconv.Itoa(n), s.Colors.Text, stage.SizeText, true))
+		return s.SheetHead(room, title, s.Text(strconv.Itoa(n), s.Colors.Text, stage.SizeText, true))
 	}
 	fact := func(label string, value gg.View) gg.View {
 		return stage.Column(inner, 4, s.Text(label, s.Muted, stage.SizeSmall, false), value)
@@ -79,29 +80,30 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 		}
 		content = append(content, fact(i18n.T("tags.col"), s.AllTags(ts, inner)))
 	}
-	accounts := []gg.View{heading(i18n.T("public_key.reached"), len(r.reached))}
+	none := func(text string) gg.View {
+		return stage.ListLine(room, 44, s.Paragraph(text, s.Muted, stage.SizeText, false, inner))
+	}
+	parts := []gg.View{stage.Inset(room, 16, content...), heading(i18n.T("public_key.reached"), len(r.reached))}
 	if len(r.reached) == 0 {
-		accounts = append(accounts, s.Paragraph(i18n.T("public_key.reached_none"), s.Muted, stage.SizeText, false, inner))
+		parts = append(parts, none(i18n.T("public_key.reached_none")))
 	}
 	for _, a := range r.reached {
-		accounts = append(accounts, accountRow(s, a, inner, func(w *gg.Window) { goToAccount(w, a) }), s.Line())
+		parts = append(parts, accountRow(s, a, room, func(w *gg.Window) { goToAccount(w, a) }))
 	}
-	content = append(content, stage.Column(inner, 2, accounts...))
-	rules := []gg.View{heading(i18n.T("public_key.col_rules"), len(r.rules))}
+	parts = append(parts, heading(i18n.T("public_key.col_rules"), len(r.rules)))
 	if len(r.rules) == 0 {
-		rules = append(rules, s.Paragraph(i18n.T("public_key.no_rules"), s.Muted, stage.SizeText, false, inner))
+		parts = append(parts, none(i18n.T("public_key.no_rules")))
 	}
 	for _, x := range r.rules {
 		label := x.keys + " → " + x.accounts
-		text := stage.Column(inner-16, 4, s.Paragraph(label, s.Colors.Text, stage.SizeText, false, inner-16))
+		text := s.Paragraph(label, s.Colors.Text, stage.SizeText, false, inner)
 		if !x.rule.ExpiresAt.IsZero() {
-			text = stage.Column(inner-16, 4, s.Paragraph(label, s.Colors.Text, stage.SizeText, false, inner-16), tags.ExpiryView(s, x.rule.ExpiresAt))
+			text = stage.Column(inner, 4, text, tags.ExpiryView(s, x.rule.ExpiresAt))
 		}
-		rules = append(rules, s.RowButton(ruleID(x.rule), label, inner, 36, false, func(w *gg.Window) { goToRules(w, x.rule) }, text), s.Line())
+		parts = append(parts, s.ListRow(ruleID(x.rule), label, room, 44, func(w *gg.Window) { goToRules(w, x.rule) }, text))
 	}
-	content = append(content, stage.Column(inner, 2, rules...))
-	scroll := gg.Column(stage.Bare(gg.ContainerCfg{ID: detailID + "_" + strconv.Itoa(int(k.Id)), Sizing: gg.FillFill, Padding: gg.PadAll(16), Spacing: gg.SpacingPx(16),
-		Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(), Clip: true, Content: content}))
+	scroll := gg.Column(stage.Bare(gg.ContainerCfg{ID: detailID + "_" + strconv.Itoa(int(k.Id)), Sizing: gg.FillFill,
+		Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(), Clip: true, Spacing: gg.NoSpacing, Content: s.Divided(parts...)}))
 	c := s.Card(width, scroll)
 	c.Sizing = gg.FixedFill
 	return gg.Column(c)
@@ -124,7 +126,7 @@ func mono(s *stage.Stage, text string) gg.View {
 func accountRow(s *stage.Stage, a client.Account, width float32, do func(*gg.Window)) gg.View {
 	// what padding, icons and spacing leave
 	name := s.Short(a.Address(), stage.SizeText, false, width-88)
-	row := s.RowButton(accountID(a), a.Address(), width, 32, false, do,
+	row := s.ListRow(accountID(a), a.Address(), width, 44, do,
 		s.Icon(stage.IconAccount, 14, s.Muted), s.Text(name, s.Colors.Text, stage.SizeText, false), stage.Gap(), s.Icon(stage.IconRight, 14, s.Muted))
 	if name != a.Address() {
 		return s.Hint(accountID(a)+"_tip", a.Address(), row)
@@ -167,7 +169,7 @@ func (p *Page) showAccounts(w *gg.Window, rs []record) {
 			rows = append(rows, accountRow(s, a, room-kit.ScrollRoom, func(w *gg.Window) { w.DialogDismiss(); goToAccount(w, a) }))
 		}
 		return kit.DialogBody(w,
-			kit.Scroll(w, "publickeys_reached", 220, stage.Column(room-kit.ScrollRoom, 2, rows...)),
+			kit.Scroll(w, "publickeys_reached", 220, gg.Column(s.Sheet(room-kit.ScrollRoom, "", nil, rows...))),
 			kit.Buttons(kit.Button(CloseID, i18n.T("crud.close"), func(w *gg.Window) { w.DialogDismiss() })),
 		)
 	}})

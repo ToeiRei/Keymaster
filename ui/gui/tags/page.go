@@ -214,18 +214,19 @@ func (p *Page) detail(s *stage.Stage, t client.Tag, width float32) gg.View {
 		{AccountsID, stage.IconAccount, "tags.col_accounts", "accounts", t.Accounts},
 		{UsedID, stage.IconRule, "tags.col_rules", RulesID, t.Rules},
 	}
-	rows := []gg.View{s.Line()}
+	parts := []gg.View{nil}
 	for _, u := range uses {
-		rows = append(rows, s.RowButton(u.id+"_detail", i18n.T(u.title), inner, 44, false, func(w *gg.Window) { showUse(w, u.page, t.Name) },
+		parts = append(parts, s.ListRow(u.id+"_detail", i18n.T(u.title), width, 48, func(w *gg.Window) { showUse(w, u.page, t.Name) },
 			s.Icon(u.icon, 16, s.Muted), s.Text(i18n.T(u.title), s.Colors.Text, stage.SizeText, false), stage.Gap(),
-			s.Text(strconv.Itoa(u.n), s.Colors.Text, stage.SizeText, true), s.Icon(stage.IconRight, 16, s.Muted)), s.Line())
+			s.Text(strconv.Itoa(u.n), s.Colors.Text, stage.SizeText, true), s.Icon(stage.IconRight, 16, s.Muted)))
 	}
-	views = append(views, stage.Column(inner, 0, rows...))
+	parts[0] = stage.Inset(width, stage.Rest, views...)
+	var below []gg.View
 	if like := p.like(t.Name); len(like) > 0 {
-		views = append(views, s.Paragraph(i18n.T("tags.col_similar")+": "+strings.Join(like, ", "), s.Warn, stage.SizeSmall, false, inner))
+		below = append(below, s.Paragraph(i18n.T("tags.col_similar")+": "+strings.Join(like, ", "), s.Warn, stage.SizeSmall, false, inner))
 	}
-	views = append(views, s.Button(stage.Button{ID: EditID, Label: i18n.T("crud.btn_edit"), Icon: stage.IconEdit, Do: func(w *gg.Window) { p.list.StartEdit(w, t) }}))
-	c := s.Card(width, gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadAll(16), Spacing: gg.SpacingPx(16), Content: views})))
+	below = append(below, s.Button(stage.Button{ID: EditID, Label: i18n.T("crud.btn_edit"), Icon: stage.IconEdit, Do: func(w *gg.Window) { p.list.StartEdit(w, t) }}))
+	c := s.Sheet(width, "", nil, append(parts, stage.Inset(width, stage.Rest, below...))...)
 	c.Sizing = gg.FixedFill
 	return gg.Column(c)
 }

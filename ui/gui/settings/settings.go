@@ -152,7 +152,7 @@ func (p *Page) View(w *gg.Window) gg.View {
 		}
 		parts = append(parts, stage.Column(right, 16, side...))
 	}
-	content := stage.Column(room, 24, parts...)
+	content := stage.Column(room, 16, parts...)
 	if wide {
 		content = gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(16), Content: parts}))
 	}
@@ -170,25 +170,30 @@ func (p *Page) choices(s *stage.Stage, width float32) gg.View {
 	for _, f := range []client.AuditFilter{client.AuditAll, client.AuditNotable, client.AuditAttention} {
 		filters = append(filters, stage.Option{Value: string(f), Label: i18n.T("audit_filter." + string(f))})
 	}
+	const control = 200
 	picker := func(id, label, value string, options []stage.Option, pick func(string)) gg.View {
-		return s.Picker(stage.Picker{ID: id, Label: label, Options: options, Values: []string{value}, Width: width,
+		return s.Picker(stage.Picker{ID: id, Label: label, Options: options, Values: []string{value}, Width: control,
 			Pick: func(_ *gg.Window, vs []string) { pick(vs[0]); p.changed = true }})
 	}
+	language, activity := i18n.T("menu.language"), i18n.T("settings.dashboard_activity.title")
+	inner := width - 2*stage.Pad
 	views := []gg.View{
-		s.Section(i18n.T("settings.section_appearance")),
-		s.Labelled(i18n.T("menu.language"), picker(LanguageID, i18n.T("menu.language"), p.prefs.Language, languages,
-			func(v string) { p.prefs.Language = v }), i18n.T("gui.language_hint"), "", width),
-		s.Labelled(i18n.T("menu.theme"), p.tiles(s, width), i18n.T("gui.theme_hint"), "", width),
-		gg.Row(stage.Bare(gg.ContainerCfg{Padding: gg.NewPadding(8, 0, 0, 0), Sizing: gg.FitFit, Content: []gg.View{s.Section(i18n.T("menu.dashboard"))}})),
-		s.Labelled(i18n.T("settings.dashboard_activity.title"), picker(ActivityID, i18n.T("settings.dashboard_activity.title"), string(p.prefs.Activity), filters,
-			func(v string) { p.prefs.Activity = client.AuditFilter(v) }), i18n.T("settings.dashboard_activity.hint"), "", width),
+		gg.Column(s.Sheet(width, i18n.T("settings.section_appearance"), nil,
+			s.Setting(width, stage.IconGlobe, language, i18n.T("gui.language_hint"),
+				picker(LanguageID, language, p.prefs.Language, languages, func(v string) { p.prefs.Language = v }), control),
+			stage.Inset(width, stage.Rest,
+				stage.Column(inner, 2, s.Text(i18n.T("menu.theme"), s.Colors.Text, stage.SizeText, true), s.Paragraph(i18n.T("gui.theme_hint"), s.Muted, stage.SizeSmall, false, inner)),
+				p.tiles(s, inner)))),
+		gg.Column(s.Sheet(width, i18n.T("menu.dashboard"), nil,
+			s.Setting(width, stage.IconLog, activity, i18n.T("settings.dashboard_activity.hint"),
+				picker(ActivityID, activity, string(p.prefs.Activity), filters, func(v string) { p.prefs.Activity = client.AuditFilter(v) }), control))),
 	}
 	switch {
 	case p.status == "":
 	case p.failed:
 		views = append(views, s.Banner(width, stage.ToneBad, stage.IconWarn, p.status, ""))
 	default:
-		views = append(views, s.Paragraph(p.status, s.Muted, stage.SizeSmall, false, width))
+		views = append(views, stage.Row(width, 8, s.Icon(stage.IconCheck, 16, s.Good), s.Paragraph(p.status, s.Muted, stage.SizeSmall, false, width-24)))
 	}
 	return stage.Column(width, 16, views...)
 }
@@ -201,11 +206,9 @@ func (p *Page) cards(s *stage.Stage) []func(float32) gg.View {
 	}
 	if p.env.ConfigFile != "" {
 		cards = append(cards, func(width float32) gg.View {
-			inner := width - 32
-			return s.Panel(width, i18n.T("settings.section_files"), nil, stage.Column(inner, 4,
-				p.path(s, ConfigCopyID, i18n.T("gui.config_file"), p.env.ConfigFile, inner),
-				s.Line(),
-				p.path(s, LogCopyID, i18n.T("gui.log_file"), p.env.LogFile, inner)))
+			return gg.Column(s.Sheet(width, i18n.T("settings.section_files"), nil,
+				p.path(s, ConfigCopyID, stage.IconFile, i18n.T("gui.config_file"), p.env.ConfigFile, width),
+				p.path(s, LogCopyID, stage.IconLog, i18n.T("gui.log_file"), p.env.LogFile, width)))
 		})
 	}
 	return cards
@@ -215,10 +218,10 @@ func (p *Page) cards(s *stage.Stage) []func(float32) gg.View {
 func (p *Page) profileCard(s *stage.Stage, width float32) gg.View {
 	inner := width - 32
 	title := i18n.T("settings.section_profiles")
-	manage := stage.Row(0, 0, kit.Button(ProfilesID, i18n.T("settings.manage_profiles"), p.openProfiles))
+	manage := s.Button(stage.Button{ID: ProfilesID, Label: i18n.T("settings.manage_profiles"), Kind: stage.Link, Do: p.openProfiles})
 	ps, err := p.env.Profiles.List()
 	if err != nil {
-		return s.Panel(width, title, nil, s.Paragraph(i18n.T("profiles.save_failed", err), s.Bad, stage.SizeText, false, inner), manage)
+		return s.Panel(width, title, manage, s.Paragraph(i18n.T("profiles.save_failed", err), s.Bad, stage.SizeText, false, inner))
 	}
 	def := i18n.T("settings.profiles_no_default")
 	var running *Profile
@@ -235,43 +238,43 @@ func (p *Page) profileCard(s *stage.Stage, width float32) gg.View {
 		active = s.Paragraph(i18n.T("settings.profiles_running", i18n.T("settings.profiles_override")), s.Colors.Text, stage.SizeText, false, inner)
 	} else {
 		badge := i18n.T("profiles.col_running")
-		room := inner - s.TextWidth(badge, stage.SizeSmall, true) - 32
-		active = stage.Row(inner, 8,
+		room := inner - s.PillWidth(badge) - 36 - 3*12
+		active = stage.Row(inner, 12,
+			s.Tile(stage.IconData, 36, s.Accent, s.Selected),
 			stage.Column(room, 2,
 				s.Paragraph(running.Name, s.Colors.Text, stage.SizeText, true, room),
 				s.Paragraph(running.where(), s.Muted, stage.SizeSmall, false, room)),
 			stage.Gap(), s.Badge(badge, stage.ToneGood))
 	}
 	count := i18n.T("settings.profiles_count", len(ps)) + " · " + i18n.T("settings.profiles_default", def)
-	return s.Panel(width, title, nil, active, s.Paragraph(count, s.Muted, stage.SizeSmall, false, inner), manage)
+	return gg.Column(s.Sheet(width, title, manage, stage.Inset(width, 0, active), stage.ListLine(width, 44, s.Paragraph(count, s.Muted, stage.SizeSmall, false, inner))))
 }
 
-// path is a file's path with a button to copy it; an empty one is off.
-func (p *Page) path(s *stage.Stage, id, label, path string, width float32) gg.View {
-	labelled := s.Text(label, s.Muted, stage.SizeText, false)
-	// all but the label, the button and the space between
-	room := width - s.TextWidth(label, stage.SizeText, false) - 32 - 2*8
-	// the value has its own box, so that it never pushes the button out
-	box := func(v gg.View) gg.View {
-		return gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, HAlign: gg.HAlignEnd, Clip: true, Content: []gg.View{v}}))
+// path is a file with its place, to copy; "" is one that is off.
+func (p *Page) path(s *stage.Stage, id, icon, label, path string, width float32) gg.View {
+	const tile, button = 36, 32
+	room := width - 2*stage.Pad - tile - button - 3*12
+	short := i18n.T("settings.off")
+	if path != "" {
+		short = middle(s, path, room)
 	}
-	if path == "" {
-		return stage.Row(width, 8, labelled, box(s.Text(i18n.T("settings.off"), s.Colors.Text, stage.SizeText, false)), stage.Cell(32, stage.Row(0, 0)))
-	}
-	short := middle(s, path, room)
-	value := s.Text(short, s.Colors.Text, stage.SizeText, false)
-	if short != path {
+	value := s.Text(short, s.Muted, stage.SizeSmall, false)
+	if path != "" && short != path {
 		value = s.Hint(id+"_full", path, value)
 	}
-	icon := stage.IconCopy
-	if p.copied == id {
-		icon = stage.IconCheck
+	line := []gg.View{s.Tile(icon, tile, s.Accent, s.Selected), stage.Column(room, 2, s.Text(label, s.Colors.Text, stage.SizeText, true), value), stage.Gap()}
+	if path == "" {
+		return stage.ListLine(width, 64, line...)
 	}
-	return stage.Row(width, 8, labelled, box(value),
-		s.Button(stage.Button{ID: id, Label: i18n.T("settings.copy_path"), Kind: stage.Symbol, Icon: icon, Do: func(w *gg.Window) {
+	copied := stage.IconCopy
+	if p.copied == id {
+		copied = stage.IconCheck
+	}
+	return stage.ListLine(width, 64, append(line,
+		s.Button(stage.Button{ID: id, Label: i18n.T("settings.copy_path"), Kind: stage.Symbol, Icon: copied, Do: func(w *gg.Window) {
 			w.SetClipboard(path)
 			p.copied = id
-		}}))
+		}}))...)
 }
 
 // middle cuts the middle of text to fit width: of a path, the start and the
@@ -279,7 +282,7 @@ func (p *Page) path(s *stage.Stage, id, label, path string, width float32) gg.Vi
 func middle(s *stage.Stage, text string, width float32) string {
 	r := []rune(text)
 	short := text
-	for keep := len(r) - 1; keep > 1 && s.TextWidth(short, stage.SizeText, false) > width; keep-- {
+	for keep := len(r) - 1; keep > 1 && s.TextWidth(short, stage.SizeSmall, false) > width; keep-- {
 		head := keep * 2 / 5
 		short = string(r[:head]) + "…" + string(r[len(r)-(keep-head):])
 	}

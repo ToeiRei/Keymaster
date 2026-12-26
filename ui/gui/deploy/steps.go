@@ -93,30 +93,42 @@ func (f *flow) View(w *gg.Window) gg.View {
 	if f.step != deploying {
 		frame.Close = stage.Button{ID: CloseID, Label: i18n.T("gui.flow.close"), Do: f.close}
 	}
+	var back gg.View
+	var hint string
+	var next []gg.View
 	switch f.step {
 	case choosing:
 		frame.Content = f.chooseView(s, frame.Width)
+		frame.Fill = f.loaded && len(f.chosen()) > 0
+		hint, next = f.chooseFoot(s)
 	case comparing:
 		frame.Step = 1
 		frame.Content = f.runView(s, frame.Width)
+		back = f.cancelButton(s)
 	case reviewing:
 		frame.Step = 1
 		if f.kind == Verify {
 			frame.Step = 3
 		}
-		frame.Width, frame.Spacing = min(s.Width-48, 760), 16
+		if !f.silent() {
+			frame.Width = min(s.Width-48, 760)
+		}
+		frame.Spacing = 16
 		frame.Content = f.reviewView(s, frame.Width)
-		frame.Foot = s.Foot(f.footView(s, frame.Width))
+		back, hint, next = f.reviewFoot(s)
 	case deploying:
 		frame.Step = 2
 		frame.Content = f.runView(s, frame.Width)
+		back = f.cancelButton(s)
 	case finished:
 		frame.Step = 3
-		if slices.ContainsFunc(f.targets, func(a client.Account) bool { return !f.deployed[a.Id] }) {
+		if len(f.rest()) > 0 {
 			frame.Step = 2
 		}
 		frame.Content = f.finishedView(s, frame.Width)
+		back, next = f.finishedFoot(s)
 	}
+	frame.Foot = s.Foot(back, hint, next...)
 	return s.Frame(frame)
 }
 
@@ -124,8 +136,7 @@ func (f *flow) View(w *gg.Window) gg.View {
 func (f *flow) chooseView(s *stage.Stage, width float32) []gg.View {
 	head := s.Heading(width, f.startPicture(s), f.text("choose_title"), f.text("choose_text"))
 	if f.err != nil {
-		return []gg.View{s.Heading(width, donePicture(s, bad), i18n.T("gui.flow.load_failed"), f.err.Error()),
-			s.Button(stage.Button{ID: RetryID, Label: i18n.T("gui.flow.retry"), Do: f.load})}
+		return []gg.View{s.Heading(width, donePicture(s, bad), i18n.T("gui.flow.load_failed"), f.err.Error())}
 	}
 	if !f.loaded && f.picked == nil {
 		return []gg.View{head, s.Text(i18n.T("crud.loading", i18n.T("menu.accounts")), s.Muted, stage.SizeText, false)}
@@ -146,14 +157,23 @@ func (f *flow) chooseView(s *stage.Stage, width float32) []gg.View {
 		}
 		return present(filter, s.Heading(width, donePicture(s, picture), title, text), reset)
 	}
-	n := accountCount(len(accounts))
+	return []gg.View{head, filter, f.accountList(s, accounts, width)}
+}
+
+// chooseFoot leads on from the choice.
+func (f *flow) chooseFoot(s *stage.Stage) (hint string, next []gg.View) {
+	if f.err != nil {
+		return "", []gg.View{s.Button(stage.Button{ID: RetryID, Label: i18n.T("gui.flow.retry"), Kind: stage.Primary, Icon: stage.IconReload, Do: f.load})}
+	}
+	n := len(f.chosen())
+	if n == 0 {
+		return "", nil
+	}
 	label := i18n.T("gui.flow.deploy_start")
 	if f.kind == Verify {
-		label = count("gui.flow.verify_start", len(accounts))
+		label = count("gui.flow.verify_start", n)
 	}
-	return []gg.View{head, filter, f.accountList(s, accounts, width),
-		stage.Row(width, 8, s.Text(n, s.Muted, stage.SizeText, false), stage.Gap(),
-			s.Button(stage.Button{ID: StartID, Label: label, Kind: stage.Primary, Do: func(w *gg.Window) { f.compare(w, f.chosen()) }}))}
+	return accountCount(n), []gg.View{s.Button(stage.Button{ID: StartID, Label: label, Kind: stage.Primary, Do: func(w *gg.Window) { f.compare(w, f.chosen()) }})}
 }
 
 // present are the views that are not nil.
@@ -201,9 +221,10 @@ func (f *flow) filterView(s *stage.Stage, width float32) gg.View {
 	return stage.Row(width, 16, segment, menu(width-left-16))
 }
 
-// accountList shows what was chosen.
+// accountList shows what was chosen. It is as high as its rows, or as what the
+// window leaves for it, and then scrolls.
 func (f *flow) accountList(s *stage.Stage, accounts []client.Account, width float32) gg.View {
-	const rowHeight, tile, most = 60, 36, 5
+	const rowHeight, tile, least = 60, 36, 3
 	var rows []gg.View
 	for i, a := range accounts {
 		if i > 0 {
@@ -218,10 +239,9 @@ func (f *flow) accountList(s *stage.Stage, accounts []client.Account, width floa
 			Content: []gg.View{s.Tile(stage.IconAccount, tile, s.Accent, s.Selected), stage.Column(inner, 2, lines...)}})))
 	}
 	card := s.Card(width, rows...)
-	if len(accounts) > most {
-		// half a row more shows that it goes on
-		card = s.ScrollList(card, listID, rowHeight*most+4)
-	}
+	whole := float32(len(accounts))*(rowHeight+1) - 1
+	card = s.ScrollList(card, listID, whole)
+	card.Sizing, card.MinHeight, card.MaxHeight = gg.FixedFill, min(whole, rowHeight*least), whole
 	return gg.Column(card)
 }
 
@@ -244,17 +264,18 @@ func (f *flow) runView(s *stage.Stage, width float32) []gg.View {
 	if f.cancelled {
 		progress = i18n.T("deploy.op_cancelling")
 	}
+	return []gg.View{s.Heading(width, f.startPicture(s), title, text),
+		stage.Column(width, 8, s.Text(progress, s.Colors.Text, stage.SizeText, false), s.Progress(width, title, done, total)),
+		f.hostsView(s, width)}
+}
+
+// cancelButton stops the run.
+func (f *flow) cancelButton(s *stage.Stage) gg.View {
 	cancel := stage.Button{ID: CancelID, Label: i18n.T("crud.btn_cancel"), Do: f.stop}
-	if f.step == comparing {
-		// a deploy takes a deliberate press
-		cancel.OnEscape = f.stop
-	}
 	if f.cancelled {
 		cancel.Do = nil
 	}
-	return []gg.View{s.Heading(width, f.startPicture(s), title, text),
-		stage.Column(width, 8, s.Text(progress, s.Colors.Text, stage.SizeText, false), s.Progress(width, title, done, total)),
-		f.hostsView(s, width), s.Button(cancel)}
+	return s.Button(cancel)
 }
 
 // hostsView lists the targets with their state, in two columns if there are
@@ -303,20 +324,23 @@ func (f *flow) hostsView(s *stage.Stage, width float32) gg.View {
 	return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(24), Content: []gg.View{stage.Column(wide, 0, rows[:half]...), stage.Column(wide, 0, rows[half:]...)}}))
 }
 
-// finishedView tells how the deploy went, account by account.
-func (f *flow) finishedView(s *stage.Stage, width float32) []gg.View {
-	all := f.where(func(a client.Account) bool {
+// attempted are the accounts of the last deploy and those done before it; rest are
+// the ones among them that are not deployed.
+func (f *flow) attempted() []client.Account {
+	return f.where(func(a client.Account) bool {
 		return f.deployed[a.Id] || slices.ContainsFunc(f.targets, func(t client.Account) bool { return t.Id == a.Id })
 	})
-	var rest []client.Account
-	done := 0
-	for _, a := range all {
-		if f.deployed[a.Id] {
-			done++
-		} else {
-			rest = append(rest, a)
-		}
-	}
+}
+
+func (f *flow) rest() []client.Account {
+	return slices.DeleteFunc(f.attempted(), func(a client.Account) bool { return f.deployed[a.Id] })
+}
+
+// finishedView tells how the deploy went: what failed and why, then what is
+// done.
+func (f *flow) finishedView(s *stage.Stage, width float32) []gg.View {
+	all, rest := f.attempted(), f.rest()
+	done := len(all) - len(rest)
 	picture, title, text := good, count("gui.flow.finished", done), i18n.T("gui.flow.finished_text")
 	switch {
 	case f.cancelled && len(rest) > 0:
@@ -327,38 +351,54 @@ func (f *flow) finishedView(s *stage.Stage, width float32) []gg.View {
 			picture = bad
 		}
 	}
-	rows := []gg.View{s.Line()}
-	for _, a := range all {
-		result, icon, c := changes(f.differences[a.Id]), stage.IconCheck, s.Good
-		var problem string
-		if !f.deployed[a.Id] {
-			result, icon, c = i18n.T("gui.flow.not_deployed"), stage.IconDash, s.Muted
-			if err := f.failed[a.Id]; err != nil && !f.wasCancelled(err) {
-				icon, c, problem = stage.IconWarn, s.Bad, err.Error()
-			}
-		}
-		inner := width - 18 - 12
-		name := inner - 12 - s.TextWidth(result, stage.SizeSmall, false)
-		lines := []gg.View{stage.Row(inner, 12, stage.Row(name, 0, s.Text(s.Short(accountTitle(a), stage.SizeText, true, name), s.Colors.Text, stage.SizeText, true)), s.Text(result, s.Muted, stage.SizeSmall, false))}
-		if problem != "" {
-			lines = append(lines, s.Paragraph(problem, s.Bad, stage.SizeSmall, false, inner))
-		}
-		rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, MinHeight: 44, Sizing: gg.FixedFit, Padding: gg.PadVH(12, 0), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle,
-			Content: []gg.View{s.Icon(icon, 18, c), stage.Column(inner, 4, lines...)}})), s.Line())
-	}
 	views := []gg.View{s.Heading(width, donePicture(s, picture), title, text)}
 	if f.runErr != nil && !f.wasCancelled(f.runErr) {
 		views = append(views, s.Centered(f.runErr.Error(), s.Bad, stage.SizeText, false, width))
 	}
-	views = append(views, stage.Column(width, 0, rows...))
+	// those cancelled have no reason of their own
+	var failed []client.Account
+	for _, a := range rest {
+		if err := f.failed[a.Id]; err != nil && !f.wasCancelled(err) {
+			failed = append(failed, a)
+		}
+	}
+	if len(failed) > 0 {
+		views = append(views, f.problemCard(s, width, copyWritingID, count("gui.flow.unwritten", len(failed)), failed, f.failed, nil))
+	}
+	var rows []gg.View
+	for _, a := range all {
+		if slices.ContainsFunc(failed, func(b client.Account) bool { return a.Id == b.Id }) {
+			continue
+		}
+		result, icon, c := changes(f.differences[a.Id]), stage.IconCheck, s.Good
+		if !f.deployed[a.Id] {
+			result, icon, c = i18n.T("gui.flow.not_deployed"), stage.IconDash, s.Muted
+		}
+		if len(rows) > 0 {
+			rows = append(rows, s.Line())
+		}
+		inner := width - 32 - 18 - 12
+		name := inner - 12 - s.TextWidth(result, stage.SizeSmall, false)
+		rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 48, Sizing: gg.FixedFixed, Padding: gg.PadVH(0, 16), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle,
+			Content: []gg.View{s.Icon(icon, 18, c), stage.Row(name, 0, s.Text(s.Short(accountTitle(a), stage.SizeText, true, name), s.Colors.Text, stage.SizeText, true)), s.Text(result, s.Muted, stage.SizeSmall, false)}})))
+	}
+	if len(rows) > 0 {
+		views = append(views, gg.Column(s.Card(width, rows...)))
+	}
 	if left := f.unread(); len(left) > 0 {
 		views = append(views, f.unreadCard(s, width, left, func(w *gg.Window) { f.compare(w, left) }))
 	}
-	more := stage.Button{ID: BackID, Label: i18n.T("gui.flow.more"), Do: f.back}
-	if len(rest) > 0 {
-		return append(views, stage.Row(0, 8, s.Button(more), s.Button(stage.Button{ID: RestID, Label: i18n.T("gui.flow.rest"), Kind: stage.Primary, Icon: stage.IconUpload, Do: func(w *gg.Window) { f.deploy(w, rest) }})))
+	return views
+}
+
+// finishedFoot leads to other accounts and, if some are left, to those.
+func (f *flow) finishedFoot(s *stage.Stage) (back gg.View, next []gg.View) {
+	back = s.Button(stage.Button{ID: BackID, Label: i18n.T("gui.flow.more"), Do: f.back})
+	button := stage.Button{ID: DoneID, Label: i18n.T("gui.flow.done"), Kind: stage.Primary, Do: f.close}
+	if rest := f.rest(); len(rest) > 0 {
+		button = stage.Button{ID: RestID, Label: i18n.T("gui.flow.rest"), Kind: stage.Primary, Icon: stage.IconUpload, Do: func(w *gg.Window) { f.deploy(w, rest) }}
 	}
-	return append(views, stage.Row(0, 8, s.Button(more), s.Button(stage.Button{ID: DoneID, Label: i18n.T("gui.flow.done"), Kind: stage.Primary, Do: f.close})))
+	return back, []gg.View{s.Button(button)}
 }
 
 // wasCancelled reports whether err only says that the user cancelled.

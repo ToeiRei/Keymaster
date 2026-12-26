@@ -66,19 +66,14 @@ func groupViews(s *stage.Stage, width float32, groups []Group) []gg.View {
 			if f.Value == "" {
 				continue
 			}
-			rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(8, 0), Spacing: gg.SpacingPx(16), Content: []gg.View{
+			rows = append(rows, stage.ListLine(width, 44,
 				stage.Column(label, 0, s.Paragraph(f.Label, s.Muted, stage.SizeText, false, label)),
-				s.Paragraph(f.Value, s.Colors.Text, stage.SizeText, false, width-label-16),
-			}})))
+				s.Paragraph(f.Value, s.Colors.Text, stage.SizeText, false, width-label-12-2*stage.Pad)))
 		}
 		if len(rows) == 0 {
 			continue
 		}
-		var part []gg.View
-		if g.Heading != "" {
-			part = append(part, s.Text(g.Heading, s.Colors.Text, stage.SizeText, true))
-		}
-		out = append(out, stage.Column(width, 4, append(part, divided(s, rows)...)...))
+		out = append(out, gg.Column(s.Sheet(width, g.Heading, nil, rows...)))
 	}
 	return out
 }

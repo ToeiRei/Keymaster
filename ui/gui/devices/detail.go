@@ -18,19 +18,19 @@ import (
 
 // detail is the device beside the list.
 func (p *Page) detail(s *stage.Stage, d client.Device, width float32) gg.View {
-	inner := width - 32
+	inner := width - 2*stage.Pad
 	tone := map[string]stage.Tone{active: stage.ToneGood, locked: stage.ToneBad, removed: stage.ToneMuted}[state(d)]
 	views := []gg.View{stage.Column(inner, 8,
 		s.Paragraph(d.Name, s.Colors.Text, stage.SizeTitle, true, inner), s.Badge(auditdisplay.DeviceState(d), tone))}
 	if state(d) == locked {
 		views = append(views, s.Paragraph(i18n.T("gui.devices.locked_text", client.MaxUnlockAttempts), s.Muted, stage.SizeText, false, inner))
 	}
-	views = append(views, s.Facts(inner,
+	facts := s.Facts(width,
 		[2]string{i18n.T("devices.col_last_seen"), when(d.LastSeen)},
 		[2]string{i18n.T("devices.col_address"), cmp.Or(d.LastAddress, "–")},
-		[2]string{i18n.T("gui.devices.added"), when(d.Added)}),
-		s.Labelled(i18n.T("devices.col_fingerprint"), s.Input(stage.Input{ID: "device_fingerprint", Label: i18n.T("devices.col_fingerprint"), Value: d.Fingerprint, Width: inner,
-			ReadOnly: true, Mono: true, Copy: i18n.T("gui.flow.copy")}), "", "", inner))
+		[2]string{i18n.T("gui.devices.added"), when(d.Added)})
+	below := []gg.View{s.Labelled(i18n.T("devices.col_fingerprint"), s.Input(stage.Input{ID: "device_fingerprint", Label: i18n.T("devices.col_fingerprint"), Value: d.Fingerprint, Width: inner,
+		ReadOnly: true, Mono: true, Copy: i18n.T("gui.flow.copy")}), "", "", inner)}
 	var buttons []gg.View
 	if state(d) == locked {
 		buttons = append(buttons, s.Button(stage.Button{ID: UnlockID + "_detail", Label: i18n.T("devices.unlock"), Icon: stage.IconVerify, Kind: stage.Primary,
@@ -38,8 +38,8 @@ func (p *Page) detail(s *stage.Stage, d client.Device, width float32) gg.View {
 	}
 	buttons = append(buttons, s.Button(stage.Button{ID: RollbackID + "_detail", Label: i18n.T("devices.rollback"), Icon: stage.IconReload,
 		Do: func(w *gg.Window) { p.rollback(w, d) }}))
-	views = append(views, stage.Row(inner, 8, buttons...))
-	c := s.Card(width, gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadAll(16), Spacing: gg.SpacingPx(16), Content: views})))
+	below = append(below, stage.Row(inner, 8, buttons...))
+	c := s.Sheet(width, "", nil, stage.Inset(width, 16, views...), facts, stage.Inset(width, 16, below...))
 	c.Sizing = gg.FixedFill
 	return gg.Column(c)
 }

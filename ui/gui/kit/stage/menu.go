@@ -78,6 +78,16 @@ func openAt(w *gg.Window, path string) *popup {
 	return p
 }
 
+// PopupOpen reports whether a list, menu or calendar is open.
+func PopupOpen(w *gg.Window) bool {
+	m := gg.StateMapRead[string, *popup](w, popups)
+	if m == nil {
+		return false
+	}
+	p, ok := m.Get(popups)
+	return ok && openAt(w, p.path) != nil
+}
+
 // ClosePopups closes an open list, menu or calendar. Whatever fills a window
 // calls it for clicks beside all controls.
 func ClosePopups(w *gg.Window) {
@@ -311,12 +321,8 @@ func (s *Stage) Picker(p Picker) gg.View {
 		c.A11YRole, c.A11YCfg = gg.AccessRoleComboBox, gg.A11YCfg{A11YLabel: strings.TrimSpace(first(p.Label, p.Prefix) + " " + text)}
 		c.Content = append(before, label, Gap(), s.Icon(IconDown, 16, s.Muted))
 		if c.SizeBorder.Or(0) < 2 && !p.Bad && !p.Disabled {
-			switch {
-			case on && filter:
+			if on && filter {
 				c.Color, c.ColorBorder = s.Selected, s.Accent
-			case filter || p.Face != "":
-				// beside buttons, it looks like one
-				c.ColorBorder, c.SizeBorder, c.Shadow = s.Colors.Line, gg.BorderPx(.5), s.lift()
 			}
 		}
 		if !p.Disabled {
@@ -470,12 +476,15 @@ func (s *Stage) MenuWidth(items []Item) float32 {
 	return width
 }
 
+// menuPad is the room around the entries of a menu; its lines go through it.
+const menuPad = 4
+
 func (s *Stage) menu(items []Item, o *popup) gg.ContainerCfg {
 	width := s.MenuWidth(items)
 	var rows []gg.View
 	for i, it := range items {
 		if it.Line && i > 0 {
-			rows = append(rows, gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(4, 0), Content: []gg.View{s.Line()}})))
+			rows = append(rows, gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(4, -menuPad, 4, -menuPad), Content: []gg.View{s.Line()}})))
 		}
 		fg, ic := s.Colors.Text, s.Muted
 		if it.Danger {
@@ -490,7 +499,7 @@ func (s *Stage) menu(items []Item, o *popup) gg.ContainerCfg {
 		}
 		rows = append(rows, gg.Row(c))
 	}
-	return s.sheet(width, 4, rows...)
+	return s.sheet(width, menuPad, rows...)
 }
 
 // menuKeys moves through the open menu of path; it reports whether it used

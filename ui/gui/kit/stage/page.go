@@ -149,10 +149,30 @@ func (s *Stage) ScrollList(c gg.ContainerCfg, id string, height float32) gg.Cont
 	return c
 }
 
-// Foot is a bar at the bottom that stays while the content scrolls.
-func (s *Stage) Foot(content gg.View) gg.View {
+// footWidth is the width of what is in a [Stage.Foot]: the same in every
+// step, so the buttons stay in place.
+const footWidth = 760
+
+// Foot is a bar at the bottom of a [Stage.Frame] that stays while the content
+// scrolls: the way back at the left end, the way on at the right end with hint
+// beside it. Back may be nil and hint empty.
+func (s *Stage) Foot(back gg.View, hint string, next ...gg.View) gg.View {
+	width := min(s.Width-2*Margin, footWidth)
+	var buttons, above []gg.View
+	if back != nil {
+		buttons = append(buttons, back)
+	}
+	buttons = append(buttons, Gap())
+	if hint != "" {
+		if text := s.Text(hint, s.Muted, SizeSmall, false); width >= 520 {
+			buttons = append(buttons, text)
+		} else {
+			above = append(above, text)
+		}
+	}
+	row := gg.Row(Bare(gg.ContainerCfg{Width: width, MinHeight: controlHeight, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Content: append(buttons, next...)}))
 	return gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFit, Color: s.Colors.Card, Radius: gg.NoRadius, Spacing: gg.NoSpacing, HAlign: gg.HAlignCenter,
-		Content: []gg.View{s.Line(), gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FitFit, Padding: gg.PadVH(12, 0), Content: []gg.View{content}}))}}))
+		Content: []gg.View{s.Line(), gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FitFit, Padding: gg.PadVH(12, 0), Spacing: gg.SpacingPx(8), HAlign: gg.HAlignCenter, Content: append(above, row)}))}}))
 }
 
 // Frame is a whole window.
@@ -170,7 +190,10 @@ type Frame struct {
 	// window.
 	Width, Spacing float32
 	Content        []gg.View
-	// Foot may be nil.
+	// Fill gives the content the height of the window, for a list in it that
+	// takes what the rest leaves: that alone scrolls then.
+	Fill bool
+	// Foot is a [Stage.Foot] or nil.
 	Foot gg.View
 	// OnClick gets clicks beside all controls.
 	OnClick func(*gg.Window)
@@ -194,8 +217,12 @@ func (s *Stage) Frame(f Frame) gg.View {
 	// springs center what is lower than the window
 	spring := func() gg.View { return gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFill})) }
 	content := gg.Column(Bare(gg.ContainerCfg{Width: f.Width, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, Padding: gg.NewPadding(8, 0, 24, 0), Spacing: gg.SpacingPx(f.Spacing), Content: f.Content}))
+	inside := []gg.View{spring(), content, spring()}
+	if f.Fill {
+		inside = []gg.View{gg.Column(Bare(gg.ContainerCfg{Width: f.Width, Sizing: gg.FixedFill, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Padding: gg.NewPadding(8, 0, 24, 0), Spacing: gg.SpacingPx(f.Spacing), Content: f.Content}))}
+	}
 	views := []gg.View{head, gg.Column(Bare(gg.ContainerCfg{ID: f.ID, Sizing: gg.FillFill, HAlign: gg.HAlignCenter, Spacing: gg.NoSpacing, Clip: true, Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(),
-		Content: []gg.View{spring(), content, spring()}}))}
+		Content: inside}))}
 	if f.Foot != nil {
 		views = append(views, f.Foot)
 	}

@@ -239,10 +239,3 @@ func noAccounts(s *stage.Stage, width float32) gg.View {
 	c.Padding = gg.PadVH(24, 0)
 	return gg.Column(c)
 }
-
-// card is a box of the page with its usual room.
-func card(s *stage.Stage, width float32, views ...gg.View) gg.View {
-	c := s.Card(width, views...)
-	c.Padding, c.Spacing = gg.PadAll(16), gg.SpacingPx(within)
-	return gg.Column(c)
-}

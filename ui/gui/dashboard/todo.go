@@ -197,37 +197,40 @@ func hosts(accounts []client.Account) []string {
 
 func keyName(k client.PublicKey) string { return cmp.Or(k.Comment, k.Description, k.Algorithm) }
 
-// todoList is the section of things to do, or that there is nothing.
-func (p *Page) todoList(s *stage.Stage, width float32, d *data) gg.View {
+// todoList is the card of the things to do, or that there is nothing.
+func (p *Page) todoList(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
 	todos := p.todos(d, timeNow())
-	views := []gg.View{stage.Column(width, 12, s.Section(i18n.T("dashboard.tile_attention")))}
+	title := i18n.T("dashboard.tile_attention")
 	if len(todos) == 0 {
-		return stage.Column(width, 12, append(views, s.Banner(width, stage.ToneGood, stage.IconCheck, i18n.T("dashboard.quiet_title"), i18n.T("dashboard.quiet_text"),
-			s.Button(stage.Button{ID: VerifyID, Label: i18n.T("menu.verify"), Icon: stage.IconVerify, Do: p.verify})))...)
+		return s.Sheet(width, title, nil, todoRow(s, width, todo{"todo_none", stage.IconCheck, stage.ToneGood, i18n.T("dashboard.quiet_title"), i18n.T("dashboard.quiet_text"),
+			stage.Button{ID: VerifyID, Label: i18n.T("menu.verify"), Icon: stage.IconVerify, Do: p.verify}}))
 	}
-	rows := []gg.View{s.Line()}
-	for _, t := range todos {
-		rows = append(rows, todoRow(s, width, t), s.Line())
+	rows := make([]gg.View, len(todos))
+	for i, t := range todos {
+		rows[i] = todoRow(s, width, t)
 	}
-	return stage.Column(width, 12, append(views, stage.Column(width, 0, rows...))...)
+	return s.Sheet(width, title, s.Badge(strconv.Itoa(len(todos)), stage.ToneNone), rows...)
 }
 
 // todoRow is a symbol, what is the matter and, at the right end, the action.
 func todoRow(s *stage.Stage, width float32, t todo) gg.View {
-	const side, icon, between = 8, 20, 16
-	fg, _ := s.Tone(t.tone)
+	const tile, between = 36, 12
+	fg, area := s.Tone(t.tone)
 	button := s.ButtonWidth(t.button.Label)
+	if t.button.Icon != "" {
+		button += 24
+	}
 	if t.button.Kind == stage.Link {
 		button = s.TextWidth(t.button.Label, stage.SizeText, true) + 8 + 4 + 14
 	}
-	room := width - side - icon - 3*between - button
+	room := width - 2*stage.Pad - tile - 3*between - button
 	title := s.Short(t.title, stage.SizeText, true, room)
 	sub := s.Short(t.sub, stage.SizeSmall, false, room)
-	texts := stage.Column(room, 4, s.Text(title, s.Colors.Text, stage.SizeText, true), s.Text(sub, s.Muted, stage.SizeSmall, false))
+	texts := stage.Column(room, 3, s.Text(title, s.Colors.Text, stage.SizeText, true), s.Text(sub, s.Muted, stage.SizeSmall, false))
 	if title != t.title || sub != t.sub {
 		texts = insight.Hover(s, t.id+"_tip", t.title+"\n"+t.sub, texts)
 	}
-	return gg.Row(stage.Bare(gg.ContainerCfg{ID: t.id, Width: width, Sizing: gg.FixedFit, MinHeight: 64, Padding: gg.NewPadding(10, 0, 10, side), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: []gg.View{
-		s.Icon(t.icon, icon, fg), texts, stage.Gap(), s.Button(t.button),
+	return gg.Row(stage.Bare(gg.ContainerCfg{ID: t.id, Width: width, Sizing: gg.FixedFit, MinHeight: 64, Padding: gg.PadVH(stage.Rest, stage.Pad), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: []gg.View{
+		s.Tile(t.icon, tile, fg, area), texts, stage.Gap(), s.Button(t.button),
 	}}))
 }

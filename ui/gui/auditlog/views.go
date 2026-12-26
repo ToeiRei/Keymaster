@@ -61,21 +61,14 @@ func groupViews(s *stage.Stage, width float32, groups []auditdisplay.Group) []gg
 			if d.Value == "" {
 				continue
 			}
-			if len(rows) > 0 {
-				rows = append(rows, s.Line())
-			}
-			rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(8, 0), Spacing: gg.SpacingPx(16), Content: []gg.View{
+			rows = append(rows, stage.ListLine(width, 44,
 				stage.Column(label, 0, s.Paragraph(d.Key, s.Muted, stage.SizeText, false, label)),
-				s.Paragraph(d.Value, s.Colors.Text, stage.SizeText, false, width-label-16),
-			}})))
+				s.Paragraph(d.Value, s.Colors.Text, stage.SizeText, false, width-label-12-2*stage.Pad)))
 		}
 		if len(rows) == 0 {
 			continue
 		}
-		if g.Heading != "" {
-			rows = append([]gg.View{s.Text(g.Heading, s.Colors.Text, stage.SizeText, true)}, rows...)
-		}
-		out = append(out, stage.Column(width, 4, rows...))
+		out = append(out, gg.Column(s.Sheet(width, g.Heading, nil, rows...)))
 	}
 	return out
 }

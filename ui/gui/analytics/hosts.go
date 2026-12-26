@@ -81,23 +81,23 @@ func look(code string) (name, icon string, tone stage.Tone) {
 
 // hosts are the findings, each opening to its accounts.
 func (p *Page) hosts(s *stage.Stage, width float32, d *data) gg.View {
-	title := s.Section(i18n.T("analytics.hosts"))
+	title := i18n.T("analytics.hosts")
 	found := d.findings()
 	if len(found) == 0 {
-		return stage.Column(width, within, title, s.Banner(width, stage.ToneGood, stage.IconCheck, i18n.T("analytics.hosts_none"), i18n.T("analytics.explain.all_good")))
+		return stage.Column(width, within, s.Section(title), s.Banner(width, stage.ToneGood, stage.IconCheck, i18n.T("analytics.hosts_none"), i18n.T("analytics.explain.all_good")))
 	}
-	rows := []gg.View{s.Line()}
+	var rows []gg.View
 	for i, f := range found {
-		rows = append(rows, p.hostRow(s, width, i, f))
+		row := p.hostRow(s, width, i, f)
 		if p.expanded == f.code {
 			// the list is named like the row
 			e := d.sections[secHosts].Entries[i]
 			e.Label, _, _ = look(f.code)
-			rows = append(rows, p.hostDetails(s, width, e, f))
+			row = stage.Column(width, 0, row, p.hostDetails(s, width, e, f))
 		}
-		rows = append(rows, s.Line())
+		rows = append(rows, row)
 	}
-	return stage.Column(width, within, title, stage.Column(width, 0, rows...))
+	return gg.Column(s.Sheet(width, title, nil, rows...))
 }
 
 func (p *Page) hostRow(s *stage.Stage, width float32, i int, f finding) gg.View {
@@ -113,30 +113,31 @@ func (p *Page) hostRow(s *stage.Stage, width float32, i int, f finding) gg.View 
 	if p.expanded == f.code {
 		arrow = stage.IconUp
 	}
-	const pad, sym, spacing, chevron = 8, 20, 12, 16
+	const pad, sym, spacing, chevron = stage.Pad, 32, 12, 16
 	room := width - 2*pad - sym - chevron - 4*spacing - s.TextWidth(count, stage.SizeText, false)
 	all := strings.Join(names, ", ")
 	sub := s.Short(all, stage.SizeSmall, false, room)
-	fg, _ := s.Tone(tone)
+	fg, area := s.Tone(tone)
 	texts := stage.Column(room, 2, s.Text(s.Short(name, stage.SizeText, true, room), s.Colors.Text, stage.SizeText, true), s.Text(sub, s.Muted, stage.SizeSmall, false))
 	if sub != all {
 		texts = insight.Hover(s, RowID(secHosts, i)+"_tip", strings.Join(names, "\n"), texts)
 	}
 	code := f.code
-	return s.RowButton(RowID(secHosts, i), name+": "+count, width, 52, false, func(*gg.Window) {
+	return s.ListRow(RowID(secHosts, i), name+": "+count, width, 60, func(*gg.Window) {
 		if p.expanded == code {
 			p.expanded = ""
 		} else {
 			p.expanded = code
 		}
-	}, s.Icon(icon, sym, fg), texts, stage.Gap(), s.Text(count, s.Colors.Text, stage.SizeText, false), s.Icon(arrow, chevron, s.Muted))
+	}, s.Tile(icon, sym, fg, area), texts, stage.Gap(), s.Text(count, s.Colors.Text, stage.SizeText, false), s.Icon(arrow, chevron, s.Muted))
 }
 
 // hostDetails explain an opened finding, name its accounts and offer what
 // helps.
 func (p *Page) hostDetails(s *stage.Stage, width float32, e stats.Entry, f finding) gg.View {
-	const indent = 40
-	inner := width - indent - 8
+	// under the name of the finding
+	const indent = stage.Pad + 32 + 12
+	inner := width - indent - stage.Pad
 	views := []gg.View{s.Paragraph(e.Explain, s.Muted, stage.SizeText, false, min(720, inner))}
 	var lines []gg.View
 	for i, a := range f.accounts {
@@ -156,7 +157,7 @@ func (p *Page) hostDetails(s *stage.Stage, width float32, e stats.Entry, f findi
 			Do: func(w *gg.Window) { deploy.Rotate(w, p.cl, accounts, done) }}),
 		s.Button(stage.Button{ID: OpenID, Label: i18n.T("analytics.open_list"), Kind: stage.Link,
 			Do: func(*gg.Window) { p.open(e) }})))
-	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(4, 8, 12, indent), Spacing: gg.SpacingPx(8), Content: views}))
+	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(4, stage.Pad, stage.Pad, indent), Spacing: gg.SpacingPx(8), Content: views}))
 }
 
 // hostLine is an account of a finding: a row that leads to it and, at its

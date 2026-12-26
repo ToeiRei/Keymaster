@@ -33,7 +33,12 @@ func (f *flow) reviewView(s *stage.Stage, width float32) []gg.View {
 	differing, matching, unread := f.differing(), f.matching(), f.unread()
 	var notice, same gg.View
 	if len(unread) > 0 {
-		notice = f.unreadCard(s, width, unread, f.reread)
+		retry := f.reread
+		if f.silent() {
+			// the foot has the button
+			retry = nil
+		}
+		notice = f.unreadCard(s, width, unread, retry)
 	}
 	if len(matching) > 0 {
 		same = f.matchingView(s, width, matching)
@@ -41,7 +46,7 @@ func (f *flow) reviewView(s *stage.Stage, width float32) []gg.View {
 	if len(differing) == 0 {
 		picture, title, text := good, f.text("same_title"), f.text("same_text")
 		if len(matching) == 0 {
-			picture, title, text = bad, count("gui.flow.silent", len(unread)), i18n.T("gui.flow.silent_text")
+			picture, title, text = warn, count("gui.flow.silent", len(unread)), i18n.T("gui.flow.silent_text")
 			if f.runErr != nil {
 				text = f.runErr.Error()
 			}
@@ -465,32 +470,30 @@ func fileLines(lines []client.LineDifference) []stage.CodeLine {
 	return out
 }
 
-// footView has the way back and on, always in sight.
-func (f *flow) footView(s *stage.Stage, width float32) gg.View {
+// silent reports whether no host could be read.
+func (f *flow) silent() bool { return len(f.differing()) == 0 && len(f.matching()) == 0 }
+
+// reviewFoot has the way back and on.
+func (f *flow) reviewFoot(s *stage.Stage) (back gg.View, hint string, next []gg.View) {
 	differing, selected := f.differing(), f.selected()
-	hint := ""
+	back = s.Button(stage.Button{ID: BackID, Label: f.text("back"), Do: f.back})
+	if f.silent() {
+		return back, "", []gg.View{f.retryButton(s, stage.Primary, f.reread)}
+	}
 	switch {
 	case len(selected) < len(differing):
 		hint = i18n.T("gui.flow.selected_of", len(selected), len(differing))
 	case len(differing) > 0 && f.kind == Deploy:
 		hint = i18n.T("gui.flow.nothing_yet")
 	}
-	back := s.Button(stage.Button{ID: BackID, Label: f.text("back"), Do: f.back})
-	next := stage.Button{ID: NextID, Label: count("gui.flow."+map[Kind]string{Deploy: "deploy", Verify: "verify"}[f.kind]+"_next", len(selected)), Kind: stage.Primary, Icon: stage.IconUpload}
+	on := stage.Button{ID: NextID, Label: count("gui.flow."+map[Kind]string{Deploy: "deploy", Verify: "verify"}[f.kind]+"_next", len(selected)), Kind: stage.Primary, Icon: stage.IconUpload}
 	switch {
 	case len(differing) == 0:
-		next = stage.Button{ID: DoneID, Label: i18n.T("gui.flow.done"), Kind: stage.Primary, Do: f.close}
+		on = stage.Button{ID: DoneID, Label: i18n.T("gui.flow.done"), Kind: stage.Primary, Do: f.close}
 	case f.again:
 		// what is agreed to is about to change
 	case len(selected) > 0:
-		next.Do = f.next
+		on.Do = f.next
 	}
-	if width >= 520 {
-		return stage.Row(width, 16, back, stage.Gap(), s.Text(hint, s.Muted, stage.SizeSmall, false), s.Button(next))
-	}
-	buttons := stage.Row(width, 8, back, stage.Gap(), s.Button(next))
-	if hint == "" {
-		return buttons
-	}
-	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, Spacing: gg.SpacingPx(8), Content: []gg.View{s.Text(hint, s.Muted, stage.SizeSmall, false), buttons}}))
+	return back, hint, []gg.View{s.Button(on)}
 }
