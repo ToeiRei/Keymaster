@@ -27,7 +27,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   lists can be filtered, grouped and sorted, the dashboard shows what needs
   attention, analytics shows activity over time, and the first start
   leads through the setup. Esc goes a step back in deploy, verify, the setup
-  and a new rule.
+  and a new rule. Rules are grouped by who gets access, or by where to, with
+  how much each one reaches.
 - **Use Keymaster in several places at once**: TUI, GUI and commands can work on
   the same database at the same time, instead of failing because the
   database is in use. While someone edits an entry or works on hosts, the

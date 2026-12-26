@@ -8,6 +8,7 @@ import (
 	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
@@ -24,9 +25,7 @@ const (
 	// defaultWidth is for a column without one, minWidth the narrowest one
 	// is squeezed to and fillWidth what the filling one gets at least
 	defaultWidth, minWidth, fillWidth = 120, 48, 160
-	// doubleClick is the longest time between its two clicks
-	doubleClick = 400 * time.Millisecond
-	rowsID      = "rows"
+	rowsID                            = "rows"
 )
 
 // RowID is the ID of the i-th line of a table, group headers included; its
@@ -182,12 +181,15 @@ func (t *Table[R]) draw(s *stage.Stage, width float32) gg.View {
 // head has the titles, which sort when clicked.
 func (t *Table[R]) head(s *stage.Stage, slots []slot) gg.View {
 	var views []gg.View
+	var check gg.View
 	left := float32(side)
 	if t.multi {
 		left = 0
 		n := len(t.Selected())
 		all := n > 0 && n == len(t.visible)
-		views = append(views, stage.Cell(checkWidth-between, s.Checkbox("all", "", all, t.pickAll)))
+		check = s.CheckZone("all", i18n.T("crud.select_all"), all, lineWidth+checkWidth, checkWidth-between, func(ctx gg.EventCtx) { t.pickAll(ctx.Window) }, stage.Row(lineWidth, 0))
+	} else {
+		check = stage.Row(lineWidth, 0)
 	}
 	for _, sl := range slots {
 		c := t.cols[sl.col]
@@ -213,7 +215,8 @@ func (t *Table[R]) head(s *stage.Stage, slots []slot) gg.View {
 			return gg.Row(cell)
 		}))
 	}
-	return gg.Row(stage.Bare(gg.ContainerCfg{Height: headHeight, Sizing: gg.FillFixed, Padding: gg.NewPadding(0, side, 0, left+lineWidth), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: views}))
+	titles := gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(0, side, 0, left), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: views}))
+	return gg.Row(stage.Bare(gg.ContainerCfg{Height: headHeight, Sizing: gg.FillFixed, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: []gg.View{check, titles}}))
 }
 
 // lineWidth is the stripe at the left end of a selected row.
@@ -281,7 +284,7 @@ func (t *Table[R]) groupRow(s *stage.Stage, i int, focused bool) gg.View {
 
 func (t *Table[R]) row(s *stage.Stage, i int, slots []slot, path string, focused bool) gg.View {
 	l := t.lines[i]
-	on, under := t.selected[l.key], focused && t.active == l.id()
+	on, under := t.selected[l.key], focused && t.active == l.id() || t.opened == l.key
 	if stage.MenuOpen(s.W, path) {
 		// the menu may be for a row that is not the active one
 		under = t.menuAt == l.id()
@@ -298,10 +301,12 @@ func (t *Table[R]) row(s *stage.Stage, i int, slots []slot, path string, focused
 	left := float32(side)
 	if t.multi {
 		left = 0
-		cells = append(cells, stage.Cell(checkWidth-between, s.Checkbox(RowID(i)+"_check", t.Name(l.r), on, func(w *gg.Window) {
-			w.SetFocus(path)
-			t.pick(w, i, true, false)
-		})))
+		// all of the row's left end selects, not only the box
+		views = []gg.View{s.CheckZone(RowID(i)+"_check", t.Name(l.r), on, lineWidth+checkWidth, checkWidth-between, func(ctx gg.EventCtx) {
+			stage.ClosePopups(ctx.Window)
+			ctx.Window.SetFocus(path)
+			t.pick(ctx.Window, i, true, ctx.Event.Modifiers&gg.ModShift != 0)
+		}, views...)}
 	}
 	for _, sl := range slots {
 		cells = append(cells, gg.Row(stage.Bare(gg.ContainerCfg{Width: float32(sl.width), Sizing: gg.FixedFit, VAlign: gg.VAlignMiddle, Content: []gg.View{t.cell(s, i, t.cols[sl.col], l.r, float32(sl.width))}})))
@@ -335,19 +340,40 @@ func (t *Table[R]) row(s *stage.Stage, i int, slots []slot, path string, focused
 	return t.frame(s, c)
 }
 
+// clicked opens the record of line i, or selects it with Ctrl, Cmd or Shift or
+// where there is nothing to open.
 func (t *Table[R]) clicked(w *gg.Window, path string, i int, mods gg.Modifier) {
 	stage.ClosePopups(w)
 	w.SetFocus(path)
-	l, now := t.lines[i], time.Now()
-	twice := t.active == l.id() && now.Sub(t.click) < doubleClick
-	t.click = now
+	l := t.lines[i]
 	toggle, extend := mods&(gg.ModCtrl|gg.ModSuper) != 0, mods&gg.ModShift != 0
-	if twice && !toggle && !extend && t.onActivate != nil {
-		t.click = time.Time{}
+	switch {
+	case t.multi && (toggle || extend) || !t.details && t.onActivate == nil:
+		t.pick(w, i, toggle, extend)
+	case again(w):
+	case t.details:
+		t.active, t.anchor, t.opened = l.id(), l.id(), l.key
+	default:
+		t.active, t.anchor = l.id(), l.id()
 		t.onActivate(w, l.r)
-		return
 	}
-	t.pick(w, i, toggle, extend)
+}
+
+// secondClick is how long after a row was opened a click on another is taken
+// for the second one of a double click: it would open what appeared below the
+// pointer.
+const secondClick = 400 * time.Millisecond
+
+const lastOpened = "table.opened"
+
+// again reports whether a row was opened a moment ago, in any table of w.
+func again(w *gg.Window) bool {
+	m, now := gg.StateMap[string, time.Time](w, lastOpened, 1), time.Now()
+	if last, ok := m.Get(lastOpened); ok && now.Sub(last) < secondClick {
+		return true
+	}
+	m.Set(lastOpened, now)
+	return false
 }
 
 // openMenu opens the menu of line i: for the selection if i is part of it,
@@ -399,8 +425,8 @@ func (t *Table[R]) keys(path string, ctx gg.EventCtx) {
 			t.selected[t.key(r)] = true
 		}
 		t.changed(w)
-	case k == gg.KeyEscape && len(t.selected) > 0:
-		t.selected = map[string]bool{}
+	case k == gg.KeyEscape && (len(t.selected) > 0 || t.opened != ""):
+		t.selected, t.opened = map[string]bool{}, ""
 		t.changed(w)
 	case i < 0:
 		return

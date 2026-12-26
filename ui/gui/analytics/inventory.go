@@ -21,6 +21,9 @@ import (
 const (
 	mostExpiries = 5
 	mostExpired  = 2
+	// the height of a row of a list, and of a line of [Page.expiryCounts]
+	rowHeight   = 40
+	countHeight = 52
 )
 
 // expiryGroups are the values of the "expiry" filter of the public keys, in
@@ -30,6 +33,9 @@ var expiryGroups = []string{"expired", "soon", "later", "never"}
 // inventory is what there is today: expiries, servers and keys.
 func (p *Page) inventory(s *stage.Stage, width float32, d *data) gg.View {
 	views := []gg.View{s.Section(i18n.T("analytics.inventory"))}
+	if groups := p.expiryCounts(s, width, d); groups != nil {
+		views = append(views, groups)
+	}
 	if width >= 620 {
 		each := (width - within) / 2
 		left, right := p.expiries(s, each, d), p.servers(s, each, d)
@@ -63,9 +69,48 @@ func nextExpiries(keys []client.PublicKey) []client.PublicKey {
 	return out[:min(len(out), mostExpiries)]
 }
 
+// expiryCounts are how many keys there are of each kind of expiry, side by
+// side, each leading to those keys; nil without keys.
+func (p *Page) expiryCounts(s *stage.Stage, width float32, d *data) gg.View {
+	entries := d.sections[secExpiry].Entries
+	if len(d.keys) == 0 || len(entries) < len(expiryGroups) {
+		return nil
+	}
+	columns := len(expiryGroups)
+	if width < 620 {
+		columns = 2
+	}
+	colors := []gg.Color{s.Bad, s.Warn, s.Colors.Text, s.Colors.Text}
+	each := (width - float32(columns-1)) / float32(columns)
+	var lines []gg.View
+	for from := 0; from < len(expiryGroups); from += columns {
+		var cells []gg.View
+		for j := from; j < from+columns; j++ {
+			group, n, color := expiryGroups[j], entries[j].Count, colors[j]
+			if n == 0 {
+				color = s.Muted
+			}
+			label := i18n.T("analytics.group." + group)
+			if j > from {
+				cells = append(cells, gg.Row(stage.Bare(gg.ContainerCfg{Width: 1, Sizing: gg.FixedFill, Color: s.Colors.Line, Radius: gg.NoRadius})))
+			}
+			views := []gg.View{s.Text(strconv.Itoa(n), color, 20, true), s.Text(s.Short(label, stage.SizeText, false, each-2*stage.Pad-12-s.TextWidth(strconv.Itoa(n), 20, true)), s.Muted, stage.SizeText, false)}
+			if n == 0 {
+				cells = append(cells, stage.ListLine(each, countHeight, views...))
+				continue
+			}
+			cells = append(cells, s.ListRow(RowID(secExpiry, j), strconv.Itoa(n)+" "+label, each, countHeight, func(w *gg.Window) {
+				kit.GoTo(w, kit.Place{Page: "publickeys", Filters: map[string][]string{"expiry": {group}}})
+			}, views...))
+		}
+		lines = append(lines, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: countHeight, Sizing: gg.FixedFixed, Spacing: gg.NoSpacing, Content: cells})))
+	}
+	return gg.Column(s.Sheet(width, "", nil, lines...))
+}
+
 func (p *Page) expiries(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
 	inner := width - 32
-	link := s.Button(stage.Button{ID: AllKeysID, Label: i18n.T("analytics.all_keys"), Kind: stage.Link,
+	link := s.Button(stage.Button{ID: AllKeysID, Label: i18n.T("analytics.all_keys"), Kind: stage.Link, Flush: true,
 		Do: func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "publickeys"}) }})
 	now := timeNow()
 	var rows []gg.View
@@ -87,7 +132,7 @@ func (p *Page) expiries(s *stage.Stage, width float32, d *data) gg.ContainerCfg 
 		}
 		id := strconv.FormatInt(int64(k.Id), 10)
 		name := s.Short(full, stage.SizeText, false, inner-2*12-s.PillWidth(date)-2)
-		row := s.ListRow("expiry_"+id, full+": "+date, width, 44, func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "publickeys", Key: id}) },
+		row := s.ListRow("expiry_"+id, full+": "+date, width, rowHeight, func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "publickeys", Key: id}) },
 			s.Text(name, s.Colors.Text, stage.SizeText, false), stage.Gap(), s.Badge(date, tone))
 		if name != full {
 			row = insight.Hover(s, "expiry_"+id+"_tip", full, row)
@@ -96,21 +141,6 @@ func (p *Page) expiries(s *stage.Stage, width float32, d *data) gg.ContainerCfg 
 	}
 	if len(rows) == 0 {
 		rows = []gg.View{stage.Inset(width, 0, s.Paragraph(i18n.T("analytics.no_expiries"), s.Muted, stage.SizeText, false, inner))}
-	}
-	// how many there are of each kind of expiry, leading to those keys
-	var groups []gg.View
-	for j, e := range d.sections[secExpiry].Entries {
-		if e.Count == 0 || j >= len(expiryGroups) {
-			continue
-		}
-		group := expiryGroups[j]
-		groups = append(groups, s.Button(stage.Button{ID: RowID(secExpiry, j), Label: i18n.T("analytics.group."+group, e.Count), Kind: stage.Quiet,
-			Do: func(w *gg.Window) {
-				kit.GoTo(w, kit.Place{Page: "publickeys", Filters: map[string][]string{"expiry": {group}}})
-			}}))
-	}
-	if len(groups) > 0 {
-		rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(8, 4), Content: []gg.View{stage.Flow(width-8, 4, groups...)}})))
 	}
 	return s.Sheet(width, i18n.T("analytics.expiries"), link, rows...)
 }
@@ -123,17 +153,19 @@ type bar struct {
 	do                   func(*gg.Window)
 }
 
-// bars are rows of label, bar and count; a row leads to what it counts.
-func bars(s *stage.Stage, width float32, list []bar) gg.View {
-	const pad, spacing, number = 8, 12, 32
-	most, label := 0, float32(0)
+// bars are rows of a card width wide, each a label, a bar and a count; a row
+// leads to what it counts.
+func bars(s *stage.Stage, width float32, list []bar) []gg.View {
+	const spacing = 12
+	most, label, number := 0, float32(0), float32(0)
 	for _, b := range list {
 		most = max(most, b.n)
 		label = max(label, s.TextWidth(strings.TrimSpace(b.label+" "+b.note), stage.SizeText, false)+2)
+		number = max(number, s.TextWidth(strconv.Itoa(b.n), stage.SizeText, false)+2)
 	}
-	label = min(label, width*.45)
-	room := width - 2*spacing - label - number
-	width += 2 * pad
+	inner := width - 2*stage.Pad
+	label = min(label, inner*.45)
+	room := inner - 2*spacing - label - number
 	views := make([]gg.View, len(list))
 	for i, b := range list {
 		full := strings.TrimSpace(b.label + " " + b.note)
@@ -144,25 +176,23 @@ func bars(s *stage.Stage, width float32, list []bar) gg.View {
 		}
 		var fill []gg.View
 		if b.n > 0 {
-			fill = append(fill, gg.Row(stage.Bare(gg.ContainerCfg{Width: max(4, room*float32(b.n)/float32(most)), Height: 14, Sizing: gg.FixedFixed, Color: b.color, Radius: gg.RadiusPx(3)})))
+			fill = append(fill, gg.Row(stage.Bare(gg.ContainerCfg{Width: max(4, room*float32(b.n)/float32(most)), Height: 8, Sizing: gg.FixedFixed, Color: b.color, Radius: gg.RadiusPx(3)})))
 		}
 		cell := func(w float32, align gg.HorizontalAlign, content ...gg.View) gg.View {
 			return gg.Row(stage.Bare(gg.ContainerCfg{Width: w, Height: 16, Sizing: gg.FixedFixed, HAlign: align, VAlign: gg.VAlignMiddle, Content: content}))
 		}
 		content := []gg.View{cell(label, gg.HAlignLeft, s.Text(short, s.Colors.Text, stage.SizeText, false)), cell(room, gg.HAlignLeft, fill...),
 			cell(number, gg.HAlignRight, s.Text(strconv.Itoa(b.n), s.Colors.Text, stage.SizeText, false))}
-		var row gg.View
-		if b.do == nil {
-			row = gg.Row(stage.Bare(gg.ContainerCfg{ID: b.id, Width: width, Height: 32, Sizing: gg.FixedFixed, Padding: gg.PadVH(8, pad), Spacing: gg.SpacingPx(spacing), VAlign: gg.VAlignMiddle, Content: content}))
-		} else {
-			row = s.RowButton(b.id, full+": "+strconv.Itoa(b.n), width, 32, false, b.do, content...)
+		row := stage.ListLine(width, rowHeight, content...)
+		if b.do != nil {
+			row = s.ListRow(b.id, full+": "+strconv.Itoa(b.n), width, rowHeight, b.do, content...)
 		}
 		if tip != "" {
 			row = insight.Hover(s, b.id+"_tip", tip, row)
 		}
 		views[i] = row
 	}
-	return stage.Outset(width-2*pad, pad, stage.Column(width, 0, views...))
+	return views
 }
 
 // entryBar is a row of a section as a bar that opens its list.
@@ -192,16 +222,15 @@ func (p *Page) servers(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
 			list = append(list, p.entryBar(s, RowID(secServers, j), e))
 		}
 	}
-	content := bars(s, width-32, list)
+	content := bars(s, width, list)
 	if len(list) == 0 {
-		content = s.Paragraph(i18n.T("dashboard.no_servers"), s.Muted, stage.SizeText, false, width-32)
+		content = []gg.View{stage.Inset(width, 0, s.Paragraph(i18n.T("dashboard.no_servers"), s.Muted, stage.SizeText, false, width-2*stage.Pad))}
 	}
-	return s.Sheet(width, i18n.T("analytics.servers.title"), nil, stage.Inset(width, 8, content))
+	return s.Sheet(width, i18n.T("analytics.servers.title"), nil, content...)
 }
 
 // keys are the user keys by algorithm and the system keys by type.
 func (p *Page) keys(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
-	inner := width - 32
 	var users, system []bar
 	for j, e := range d.sections[secUserKeys].Entries {
 		if e.Keys != nil {
@@ -214,18 +243,18 @@ func (p *Page) keys(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
 			system = append(system, p.entryBar(s, RowID(secSystemKeys, j), e))
 		}
 	}
-	content := []gg.View{stage.Inset(width, 8, bars(s, inner, users))}
+	content := bars(s, width, users)
 	if len(users) == 0 {
-		content = []gg.View{stage.Inset(width, 8, s.Paragraph(i18n.T("analytics.no_user_keys"), s.Muted, stage.SizeText, false, inner))}
+		content = []gg.View{stage.Inset(width, 8, s.Paragraph(i18n.T("analytics.no_user_keys"), s.Muted, stage.SizeText, false, width-2*stage.Pad))}
 	}
 	switch {
 	case len(system) == 1:
 		e := entries[0]
 		label, count := i18n.T("analytics.system_all", e.Label), strconv.Itoa(e.Count)
-		content = append(content, s.ListRow(RowID(secSystemKeys, 0), label+": "+count, width, 44, func(*gg.Window) { p.open(e) },
+		content = append(content, s.ListRow(RowID(secSystemKeys, 0), label+": "+count, width, rowHeight, func(*gg.Window) { p.open(e) },
 			s.Text(label, s.Muted, stage.SizeText, false), stage.Gap(), s.Text(count, s.Colors.Text, stage.SizeText, false)))
 	case len(system) > 1:
-		content = append(content, stage.Inset(width, 8, s.Text(i18n.T("analytics.system_keys.title"), s.Colors.Text, stage.SizeText, true), bars(s, inner, system)))
+		content = append(append(content, s.SheetHead(width, i18n.T("analytics.system_keys.title"), nil)), bars(s, width, system)...)
 	}
 	return s.Sheet(width, i18n.T("analytics.user_keys.title"), nil, content...)
 }

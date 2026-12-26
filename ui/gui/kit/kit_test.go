@@ -133,3 +133,34 @@ func TestOldThemeNamesBecomeLightOrDark(t *testing.T) {
 		}
 	}
 }
+
+func TestAClickBesideADialog(t *testing.T) {
+	w := kittest.Window(t, nil, empty)
+	open, cancelled := false, false
+	body := func(*gg.Window) gg.View { return kit.Button("inside", "Inside", func(*gg.Window) {}) }
+	at := func(x, y float32) {
+		w.TestRender(nil)
+		w.EventFn(&gg.Event{Type: gg.EventMouseDown, MouseX: x, MouseY: y})
+		w.EventFn(&gg.Event{Type: gg.EventMouseUp, MouseX: x, MouseY: y})
+		w.TestRender(nil)
+	}
+	width, height := w.WindowSize()
+	for _, c := range []struct {
+		name   string
+		leave  kit.Leave
+		closes bool
+	}{{"reading", kit.ClickAway, true}, {"blocking", nil, false}, {"a form with something in it", func() bool { return open }, false}} {
+		cancelled = false
+		kit.Dialog(w, gg.DialogCfg{Title: "Title", Width: 300, OnCancelNo: func(*gg.Window) { cancelled = true }, CustomView: body}, c.leave)
+		// on the card, beside its button
+		at(float32(width)/2+100, float32(height)/2)
+		if !w.DialogIsVisible() {
+			t.Fatalf("%s: a click on the dialog closes it", c.name)
+		}
+		at(4, 4)
+		if w.DialogIsVisible() == c.closes || cancelled != c.closes {
+			t.Fatalf("%s: visible %v, cancelled %v", c.name, w.DialogIsVisible(), cancelled)
+		}
+		w.DialogDismiss()
+	}
+}

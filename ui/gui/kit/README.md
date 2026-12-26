@@ -32,6 +32,10 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   dialog (see `ui/gui/run`) instead of stacking dialogs. Open own dialogs
   with `kit.Dialog`: `kit.AskSecret`, which the server password uses, then
   shows its question inside them.
+- **Say how a dialog ends.** The window behind a dialog is darkened. A click
+  there closes what one only reads (`kit.ClickAway`) and forms nobody has
+  typed in (`Form.Changed`). `nil` blocks: for destructive questions, errors
+  and work that runs. A blocking dialog lights up on such a click.
 - **IDs**: every focusable control gets a stable ID. Inside a dialog keep
   containers between a control and the dialog free of IDs, or the dialog
   cannot focus the control by its plain ID.
@@ -65,6 +69,14 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
 - **Menus are drawn over the window** by `stage.WithMenu` at its root, so no
   card cuts them. What narrows a list belongs behind `Stage.FilterButton`, what
   changes its look behind `Stage.DisplayButton`; `crud.List` has both.
+- **What is open has the pointer to itself.** The wheel over a list stops at its
+  end instead of moving the page, a press beside it only closes it, and the
+  wheel beside it closes it and scrolls on. `Stage.Picker` stays inside the
+  window: above its field or shorter where there is no room below.
+- **A click on a row opens it, one in the column of checkboxes selects it**:
+  `Stage.CheckZone` is that column, as high as the row. `table.Table` does both.
+- **What a row opens belongs to the row**, also for its hover: give
+  `Stage.Disclosure` the text as its body.
 - **Place parts of a picture with `gui.Canvas` and `stage.At`**, not with
   floats: a float is not cut where the page scrolls.
 - **Nothing jumps.** Loading shows only when it takes a while, and what is on

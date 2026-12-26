@@ -4,8 +4,10 @@
 package deploy
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -39,17 +41,6 @@ func problems(accounts []client.Account, errs map[client.AccountId]error) []prob
 	}
 	slices.SortStableFunc(out, func(a, b problem) int { return len(b.accounts) - len(a.accounts) })
 	return out
-}
-
-// kindOf is a failure in a word: whether the host was reached at all.
-func kindOf(failure client.Failure) string {
-	switch failure {
-	case client.FailureName, client.FailureTimeout, client.FailureRoute, client.FailureRefused:
-		return i18n.T("gui.flow.unreachable")
-	case client.FailureLogin, client.FailureHostKey:
-		return i18n.T("gui.flow.no_access")
-	}
-	return i18n.T("gui.flow.failed")
 }
 
 // failureIcon is a picture of a failure.
@@ -126,48 +117,164 @@ func (f *flow) problemCard(s *stage.Stage, width float32, id, title string, acco
 	return gg.Column(s.Card(width, views...))
 }
 
-// problemView is a reason over the hosts it applies to, a few at first.
+// Parts of a problem: hosts shown at first, the least width of one, and the
+// circle of a step of the way.
+const (
+	fewHosts  = 6
+	hostWidth = 210
+	stepSize  = 32
+)
+
+// problemView is a reason: how far Keymaster got, and the hosts it applies to.
+// What a host said shows once one clicks it.
 func (f *flow) problemView(s *stage.Stage, width float32, card string, p problem, errs map[client.AccountId]error) gg.View {
-	const pad, tile, gap, few = 16, 36, 12, 4
-	name := string(p.failure)
-	badge := kindOf(p.failure)
-	beside := width - 2*pad - tile - gap
-	text := beside - gap - s.PillWidth(badge)
+	inner, name := width-2*stage.Pad, string(p.failure)
+	badge := accountCount(len(p.accounts))
+	text := inner - 12 - s.PillWidth(badge)
 	about := []gg.View{s.Paragraph(i18n.T("gui.failure."+name), s.Colors.Text, stage.SizeText, true, text)}
 	if p.failure != client.FailureOther {
 		about = append(about, s.Paragraph(i18n.T("gui.failure."+name+"_hint"), s.Muted, stage.SizeSmall, false, text))
 	}
-	views := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(pad, pad, 8, pad), Spacing: gg.SpacingPx(gap),
-		Content: []gg.View{s.Tile(failureIcon(p.failure), tile, s.Warn, s.WarnArea), stage.Column(text, 2, about...), s.Badge(badge, stage.ToneWarn)}}))}
+	parts := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(12),
+		Content: []gg.View{stage.Column(text, 2, about...), s.Badge(badge, stage.ToneWarn)}}))}
+	if at := brokenAt(p.failure); at > 0 {
+		parts = append(parts, wayView(s, inner, at, failureIcon(p.failure)))
+	}
 
-	id := card + "_more_" + name
+	more := card + "_more_" + name
 	show := p.accounts
-	if len(show) > few+1 && !f.toggled[id] {
-		show = show[:few]
+	if len(show) > fewHosts && !f.toggled[more] {
+		show = show[:fewHosts]
 	}
-	for _, a := range show {
-		lines := []gg.View{s.Text(s.Short(accountTitle(a), stage.SizeText, false, beside), s.Colors.Text, stage.SizeText, false)}
-		if err := errs[a.Id]; err != nil {
-			said := strings.Join(strings.Fields(err.Error()), " ")
-			short := s.Short(said, stage.SizeSmall, false, beside)
-			line := s.Text(short, s.Muted, stage.SizeSmall, false)
-			if short != said {
-				line = s.Hint(fmt.Sprintf("%s_error_%d", card, a.Id), said, line)
-			}
-			lines = append(lines, line)
-		}
-		views = append(views, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, pad, 0, pad+tile+gap), Content: []gg.View{
-			gg.Column(stage.Bare(gg.ContainerCfg{Width: beside, Sizing: gg.FixedFit, Padding: gg.PadVH(6, 0), Spacing: gg.SpacingPx(1), Content: lines}))}})))
+	parts = append(parts, f.hostGrid(s, inner, card, p, show))
+	if a, ok := f.asked(p, show); ok && errs[a.Id] != nil {
+		said := strings.Join(strings.Fields(errs[a.Id].Error()), " ")
+		parts = append(parts, gg.Column(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Color: s.Soft, Radius: gg.RadiusPx(8), Padding: gg.PadVH(10, 12), Spacing: gg.SpacingPx(2), Content: []gg.View{
+			s.Text(s.Short(i18n.T("gui.flow.host_said", accountTitle(a)), stage.SizeSmall, true, inner-24), s.Colors.Text, stage.SizeSmall, true),
+			s.Paragraph(said, s.Muted, stage.SizeSmall, false, inner-24)}})))
 	}
-	if len(p.accounts) > few+1 {
-		label := i18n.T("gui.flow.show_more", len(p.accounts)-few)
-		if f.toggled[id] {
+	if len(p.accounts) > fewHosts {
+		label := i18n.T("gui.flow.show_more", len(p.accounts)-fewHosts)
+		if f.toggled[more] {
 			label = i18n.T("gui.flow.show_less")
 		}
-		views = append(views, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, pad, 8, pad+tile+gap-4),
-			Content: []gg.View{s.Button(stage.Button{ID: id, Label: label, Kind: stage.Link, Do: f.toggle(id)})}})))
-	} else {
-		views = append(views, stage.Row(width, 0, stage.Cell(6, stage.Row(0, 0))))
+		parts = append(parts, s.Button(stage.Button{ID: more, Label: label, Kind: stage.Link, Do: f.toggle(more)}))
 	}
-	return stage.Column(width, 0, views...)
+	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadAll(stage.Pad), Spacing: gg.SpacingPx(16), Content: parts}))
+}
+
+// asked is the host of show whose words are open. Without a reason of its own
+// a failure starts with those of the first.
+func (f *flow) asked(p problem, show []client.Account) (client.Account, bool) {
+	for _, a := range show {
+		if f.said[p.failure] == a.Id {
+			return a, true
+		}
+	}
+	if _, chosen := f.said[p.failure]; !chosen && p.failure == client.FailureOther {
+		return show[0], true
+	}
+	return client.Account{}, false
+}
+
+// hostGrid are the hosts side by side, each a button for what it said.
+func (f *flow) hostGrid(s *stage.Stage, width float32, card string, p problem, accounts []client.Account) gg.View {
+	const gap, tall = 8, 48
+	columns := max(1, int((width+gap)/(hostWidth+gap)))
+	each := (width - gap*float32(columns-1)) / float32(columns)
+	open, isOpen := f.asked(p, accounts)
+	var rows []gg.View
+	for line := range slices.Chunk(accounts, columns) {
+		var tiles []gg.View
+		for _, a := range line {
+			on := isOpen && open.Id == a.Id
+			who := a.Username
+			if a.Port != 0 && a.Port != 22 {
+				who += " · " + strconv.Itoa(a.Port)
+			}
+			room := each - 2*12 - 18 - 10
+			tiles = append(tiles, s.Choosable(fmt.Sprintf("%s_host_%d", card, a.Id), accountTitle(a), each, tall, on, func(*gg.Window) {
+				if on {
+					f.said[p.failure] = 0
+				} else {
+					f.said[p.failure] = a.Id
+				}
+			}, s.Icon(stage.IconAccount, 18, s.Warn), stage.Column(room, 0,
+				s.Text(s.Short(a.Host, stage.SizeText, true, room), s.Colors.Text, stage.SizeText, true),
+				s.Text(s.Short(who, stage.SizeSmall, false, room), s.Muted, stage.SizeSmall, false))))
+		}
+		rows = append(rows, stage.Row(width, gap, tiles...))
+	}
+	return stage.Column(width, gap, rows...)
+}
+
+// brokenAt is the step of [wayView] a failure happened at, 0 if unknown.
+func brokenAt(failure client.Failure) int {
+	switch failure {
+	case client.FailureName:
+		return 1
+	case client.FailureTimeout, client.FailureRoute:
+		return 2
+	case client.FailureRefused, client.FailureHostKey:
+		return 3
+	case client.FailureLogin:
+		return 4
+	}
+	return 0
+}
+
+// wayView draws the way from Keymaster to a host: the steps that went well,
+// the one at which it broke, with icon, and those it never came to.
+func wayView(s *stage.Stage, width float32, at int, icon string) gg.View {
+	steps := []struct{ icon, label string }{
+		{stage.IconHome, "Keymaster"},
+		{stage.IconSearch, i18n.T("gui.way.name")},
+		{stage.IconGlobe, i18n.T("gui.way.network")},
+		{stage.IconAccount, "SSH"},
+		{stage.IconKey, i18n.T("gui.way.login")},
+	}
+	each := width / float32(len(steps))
+	// a line is drawn in one piece: halves would show where they meet
+	length := each - stepSize - 8
+	line := func(c gg.Color, broken bool) gg.View {
+		if !broken {
+			return gg.Row(stage.Bare(gg.ContainerCfg{Width: length, Height: 2, Sizing: gg.FixedFixed, Color: c, Radius: gg.RadiusPx(1)}))
+		}
+		var dashes []gg.View
+		for range int(length / 8) {
+			dashes = append(dashes, gg.Row(stage.Bare(gg.ContainerCfg{Width: 4, Height: 2, Sizing: gg.FixedFixed, Color: c, Radius: gg.RadiusPx(1)})))
+		}
+		return gg.Row(stage.Bare(gg.ContainerCfg{Width: length, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(4), HAlign: gg.HAlignCenter, Content: dashes}))
+	}
+
+	var way, labels []gg.View
+	for i, step := range steps {
+		circle := stage.Bare(gg.ContainerCfg{Width: stepSize, Height: stepSize, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(stepSize / 2), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle})
+		fg, label := s.Muted, s.Muted
+		switch {
+		case i < at:
+			circle.Color, fg, step.icon = s.GoodArea, s.Good, cmp.Or(map[bool]string{true: stage.IconCheck}[i > 0], step.icon)
+		case i == at:
+			circle.Color, circle.ColorBorder, circle.SizeBorder, fg, label, step.icon = s.WarnArea, s.Warn, gg.BorderPx(1.5), s.Warn, s.Colors.Text, icon
+		default:
+			circle.ColorBorder, circle.SizeBorder = s.Colors.Line, gg.BorderPx(1)
+		}
+		circle.Content = []gg.View{s.Icon(step.icon, 16, fg)}
+		if i > 0 {
+			c := s.Colors.Line
+			switch {
+			case i < at:
+				c = s.Good
+			case i == at:
+				c = s.Warn
+			}
+			way = append(way, line(c, i == at))
+		}
+		way = append(way, gg.Row(circle))
+		labels = append(labels, gg.Row(stage.Bare(gg.ContainerCfg{Width: each, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, Content: []gg.View{
+			s.Text(s.Short(step.label, stage.SizeSmall, i == at, each), label, stage.SizeSmall, i == at)}})))
+	}
+	return stage.Column(width, 6,
+		gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Spacing: gg.SpacingPx(4), Content: way})),
+		gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Spacing: gg.NoSpacing, Content: labels})))
 }

@@ -30,8 +30,12 @@ const (
 	LogCopyID    = "settings_log_copy"
 )
 
-// sideBySide is the room the settings and the cards need beside each other.
-const sideBySide = 700
+// Measures of the page: its cards are under each other, no wider than widest,
+// so that a setting and its control stay together.
+const (
+	widest  = 860
+	cardGap = 24
+)
 
 // Prefs are the settings the GUI shows and saves.
 type Prefs struct {
@@ -126,8 +130,8 @@ func (p *Page) saveOrNot(prefs Prefs) error {
 	return p.save(prefs)
 }
 
-// View is the open profile list, or the settings with, beside or below them,
-// the profile and the files.
+// View is the open profile list, or the settings with the profile and the files
+// below them.
 func (p *Page) View(w *gg.Window) gg.View {
 	if p.changed {
 		p.changed = false
@@ -137,26 +141,12 @@ func (p *Page) View(w *gg.Window) gg.View {
 		return p.profiles.View(w)
 	}
 	s, room := stage.New(w), kit.Room(w)
-	cards := p.cards(s)
-	left, right := room, room
-	wide := room >= sideBySide && len(cards) > 0
-	if wide {
-		left = float32(int((room - 16) * .52))
-		right = room - 16 - left
+	width := min(room, widest)
+	parts := []gg.View{p.choices(s, width)}
+	for _, card := range p.cards(s) {
+		parts = append(parts, card(width))
 	}
-	parts := []gg.View{p.choices(s, left)}
-	if len(cards) > 0 {
-		side := make([]gg.View, len(cards))
-		for i, c := range cards {
-			side[i] = c(right)
-		}
-		parts = append(parts, stage.Column(right, 16, side...))
-	}
-	content := stage.Column(room, 16, parts...)
-	if wide {
-		content = gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(16), Content: parts}))
-	}
-	return kit.PageScroll(w, "settings_scroll", content)
+	return kit.PageScroll(w, "settings_scroll", stage.Column(room, cardGap, parts...))
 }
 
 // choices are the controls of the prefs, width wide.
@@ -195,7 +185,7 @@ func (p *Page) choices(s *stage.Stage, width float32) gg.View {
 	default:
 		views = append(views, stage.Row(width, 8, s.Icon(stage.IconCheck, 16, s.Good), s.Paragraph(p.status, s.Muted, stage.SizeSmall, false, width-24)))
 	}
-	return stage.Column(width, 16, views...)
+	return stage.Column(width, cardGap, views...)
 }
 
 // cards are the profile and the files, each to be drawn at a width.
@@ -218,7 +208,7 @@ func (p *Page) cards(s *stage.Stage) []func(float32) gg.View {
 func (p *Page) profileCard(s *stage.Stage, width float32) gg.View {
 	inner := width - 32
 	title := i18n.T("settings.section_profiles")
-	manage := s.Button(stage.Button{ID: ProfilesID, Label: i18n.T("settings.manage_profiles"), Kind: stage.Link, Do: p.openProfiles})
+	manage := s.Button(stage.Button{ID: ProfilesID, Label: i18n.T("settings.manage_profiles"), Kind: stage.Link, Flush: true, Do: p.openProfiles})
 	ps, err := p.env.Profiles.List()
 	if err != nil {
 		return s.Panel(width, title, manage, s.Paragraph(i18n.T("profiles.save_failed", err), s.Bad, stage.SizeText, false, inner))

@@ -30,7 +30,8 @@ type Colors struct {
 	// Back is behind everything, Card a surface on it, Soft a quiet fill
 	// and Hover a surface under the pointer.
 	Back, Card, Soft, Hover gg.Color
-	// Side is behind the navigation, Track behind a [Stage.Segment].
+	// Side is behind the navigation, Track behind bars and
+	// what stands in for something.
 	Side, Track gg.Color
 	// Line is a hairline, Field the outline of a field and Control that of
 	// something small like a checkbox.
@@ -43,6 +44,8 @@ type Colors struct {
 	Good, GoodArea, Warn, WarnArea, Bad, BadArea gg.Color
 	// Shadow falls from cards, Lift from buttons.
 	Shadow, Lift gg.Color
+	// Dim darkens the window behind a dialog.
+	Dim gg.Color
 }
 
 func rgb(v uint32) gg.Color { return gg.RGB(uint8(v>>16), uint8(v>>8), uint8(v)) }
@@ -53,7 +56,7 @@ var light = Colors{
 	Line: gg.RGBA(24, 32, 44, 36), Field: gg.RGBA(24, 32, 44, 80), Control: rgb(0x828c9c), Text: rgb(0x18202c), Muted: rgb(0x586273),
 	Accent: rgb(0x2857c5), Fill: rgb(0x2857c5), Mark: rgb(0x2857c5), Selected: rgb(0xe6edfb),
 	Good: rgb(0x1c6b47), GoodArea: rgb(0xe3f3ea), Warn: rgb(0x8a5a00), WarnArea: rgb(0xfdf1d6), Bad: rgb(0xb3261e), BadArea: rgb(0xfbe5e3),
-	Shadow: gg.RGBA(24, 32, 44, 15), Lift: gg.RGBA(24, 32, 44, 20),
+	Shadow: gg.RGBA(24, 32, 44, 15), Lift: gg.RGBA(24, 32, 44, 20), Dim: gg.RGBA(24, 32, 44, 100),
 }
 
 var dark = Colors{
@@ -63,7 +66,7 @@ var dark = Colors{
 	Line: gg.RGBA(255, 255, 255, 33), Field: gg.RGBA(255, 255, 255, 72), Control: rgb(0x7d8796), Text: rgb(0xe9ecf1), Muted: rgb(0xa9b2bf),
 	Accent: rgb(0x97b8ff), Fill: rgb(0x3767d6), Mark: rgb(0x5b8cf0), Selected: rgb(0x283857),
 	Good: rgb(0x8fd3ae), GoodArea: rgb(0x1f3a2d), Warn: rgb(0xf3c667), WarnArea: rgb(0x42341a), Bad: rgb(0xffa49b), BadArea: rgb(0x4a2826),
-	Shadow: gg.RGBA(0, 0, 0, 70), Lift: gg.RGBA(0, 0, 0, 90),
+	Shadow: gg.RGBA(0, 0, 0, 70), Lift: gg.RGBA(0, 0, 0, 90), Dim: gg.RGBA(0, 0, 0, 150),
 }
 
 // white is the text on Fill.

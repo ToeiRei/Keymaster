@@ -140,5 +140,5 @@ func (p *Page) show(w *gg.Window, rs []record) {
 				kit.PrimaryButton(CloseID, i18n.T("popup.ok"), func(w *gg.Window) { w.DialogDismiss() }),
 			))...)
 		},
-	})
+	}, kit.ClickAway)
 }

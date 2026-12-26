@@ -67,12 +67,14 @@ func TestBackupThenRestore(t *testing.T) {
 
 	// a second backup asks before overwriting
 	w.DialogDismiss()
+	w.TestRender(nil)
 	kittest.Click(t, w, StartID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.ChooseID(0)) })
 	kittest.Click(t, w, kit.ChooseID(0))
 	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "Backup written") })
 
 	w.DialogDismiss()
+	w.TestRender(nil)
 	kittest.Click(t, w, ActionID+"_"+ActionRestore)
 	w.TestRender(nil)
 	if p.action != ActionRestore || !strings.Contains(kittest.Texts(w), "replaces your data") {
@@ -125,6 +127,7 @@ func TestMigrateCopiesTheAuditLog(t *testing.T) {
 		t.Fatal("no DSN accepted")
 	}
 	w.DialogDismiss()
+	w.TestRender(nil)
 	kittest.Type(t, w, DSNID, "postgres://x/db")
 	kittest.Click(t, w, StartID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.ChooseID(0)) })

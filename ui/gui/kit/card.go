@@ -54,7 +54,7 @@ func Details(w *gg.Window, title string, groups []Group) {
 				Buttons(PrimaryButton(DetailsCloseID, i18n.T("crud.close"), dismiss)),
 			)
 		},
-	})
+	}, ClickAway)
 }
 
 func groupViews(s *stage.Stage, width float32, groups []Group) []gg.View {

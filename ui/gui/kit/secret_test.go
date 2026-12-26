@@ -34,7 +34,7 @@ func TestAskSecretInterruptsADialog(t *testing.T) {
 	w := kittest.Window(t, nil, empty)
 	cancelled := false
 	kit.Dialog(w, gg.DialogCfg{DialogType: gg.DialogCustom, Title: "Work", OnCancelNo: func(*gg.Window) { cancelled = true },
-		CustomView: func(*gg.Window) gg.View { return kit.Button("work_button", "Work", func(*gg.Window) {}) }})
+		CustomView: func(*gg.Window) gg.View { return kit.Button("work_button", "Work", func(*gg.Window) {}) }}, nil)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, "work_button") })
 
 	got := askSecret(t.Context(), w, "wrong one")

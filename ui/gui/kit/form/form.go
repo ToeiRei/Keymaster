@@ -35,21 +35,42 @@ type Field interface {
 	view(s *stage.Stage, width float32) gg.View
 	// validate checks the value and keeps the message to show; "" is fine.
 	validate() string
+	// state is what is entered, to tell whether it changed.
+	state() string
 }
 
 // Form lays out fields under each other.
 type Form struct {
 	fields []Field
+	// start is the state when it was first shown
+	start string
+	shown bool
 }
 
 // New is a form of fields.
-func New(fields ...Field) *Form { return &Form{fields} }
+func New(fields ...Field) *Form { return &Form{fields: fields} }
 
 // gap is the room between two fields.
 const gap = 20
 
 // View shows the fields, as wide as [kit.Room].
-func (f *Form) View(w *gg.Window) gg.View { return f.column(stage.New(w), kit.Room(w)) }
+func (f *Form) View(w *gg.Window) gg.View {
+	if !f.shown {
+		f.start, f.shown = f.state(), true
+	}
+	return f.column(stage.New(w), kit.Room(w))
+}
+
+func (f *Form) state() string {
+	var all strings.Builder
+	for _, fl := range f.fields {
+		all.WriteString(strconv.Quote(fl.state()))
+	}
+	return all.String()
+}
+
+// Changed reports whether anything was entered since the form was first shown.
+func (f *Form) Changed() bool { return f.shown && f.state() != f.start }
 
 func (f *Form) column(s *stage.Stage, width float32) gg.View {
 	var views []gg.View
@@ -151,6 +172,8 @@ func (t *Text) view(s *stage.Stage, width float32) gg.View {
 	}), t.hint, t.msg, width)
 }
 
+func (t *Text) state() string { return *t.value }
+
 func (t *Text) validate() string {
 	t.msg = ""
 	switch {
@@ -202,6 +225,8 @@ func (p *Parsed[T]) Hint(s string) *Parsed[T] { p.text.Hint(s); return p }
 func (p *Parsed[T]) ID() string { return p.text.id }
 
 func (p *Parsed[T]) view(s *stage.Stage, width float32) gg.View { return p.text.view(s, width) }
+
+func (p *Parsed[T]) state() string { return p.raw }
 
 func (p *Parsed[T]) validate() string {
 	if p.raw == "" {
@@ -366,6 +391,8 @@ func (c *Choices) view(s *stage.Stage, width float32) gg.View {
 	}
 	return s.Labelled(c.label, stage.Column(width, 8, content...), "", c.msg, width)
 }
+
+func (c *Choices) state() string { return strings.Join(append(slices.Clone(*c.value), c.input), "\n") }
 
 func (c *Choices) validate() string {
 	// what is still typed in counts, so it is not lost on save

@@ -235,6 +235,13 @@ func (s *Stage) RowButton(id, label string, width, minHeight float32, selected b
 		Radius: gg.RadiusPx(6), Padding: gg.PadVH(8, 8), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Content: views}))
 }
 
+// Choosable is a small card one can click, one of several side by side; the
+// selected one has the color of a selection.
+func (s *Stage) Choosable(id, label string, width, height float32, selected bool, do func(*gg.Window), views ...gg.View) gg.View {
+	return s.rowButton(id, label, selected, do, Bare(gg.ContainerCfg{Width: width, Height: height, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5),
+		Radius: gg.RadiusPx(8), Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Content: views}))
+}
+
 func (s *Stage) rowButton(id, label string, selected bool, do func(*gg.Window), c gg.ContainerCfg) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		c := c

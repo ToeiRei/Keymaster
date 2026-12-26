@@ -18,6 +18,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 func show(t *testing.T, view func(*gg.Window) gg.View, ready func() bool) *gg.Window {
@@ -275,4 +276,51 @@ func TestChangeTagsAddsToTheSelection(t *testing.T) {
 	kittest.Type(t, w, AddID, "bulk")
 	kittest.Click(t, w, crud.SaveID)
 	kittest.Pump(t, w, func() bool { k, _ := cl.GetPublicKey(ctx, keys[0].Id); return slices.Contains(k.Tags, "bulk") })
+}
+
+func TestRulesAreGroupedByTheSideTheyShare(t *testing.T) {
+	cl := testui.NewClient()
+	testui.AccessFixture(t, cl)
+	p := NewRules(cl)
+	w := rulePage(t, p)
+	for _, by := range []string{"accounts", "keys"} {
+		kittest.Click(t, w, stage.SegmentID(RulesID+"_by", by))
+		w.TestRender(nil)
+		seen, n := map[string]bool{}, 0
+		for _, g := range p.groups(p.shown()) {
+			if seen[g.id] {
+				t.Fatalf("by %s: %s has two groups", by, g.id)
+			}
+			seen[g.id] = true
+			n += len(g.rules)
+		}
+		if n != len(p.records) {
+			t.Fatalf("by %s: %d of %d rules shown", by, n, len(p.records))
+		}
+		if dups := w.TestDuplicateIDs(); len(dups) > 0 {
+			t.Fatalf("duplicate IDs: %v", dups)
+		}
+	}
+
+	// the first column selects, the rest of the row opens
+	id := p.shown()[0].rule.Id
+	kittest.Click(t, w, ruleCheckID(id))
+	if !p.selected[id] || w.DialogIsVisible() {
+		t.Fatal("the checkbox does not select")
+	}
+	kittest.Click(t, w, ruleCheckID(id))
+	if len(p.selected) != 0 {
+		t.Fatal("the checkbox does not take back")
+	}
+	kittest.Click(t, w, ruleRowID(id))
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, ExpiresID) })
+	kittest.Click(t, w, crud.CancelID)
+	w.TestRender(nil)
+
+	// a new rule from a group has its side already
+	g := p.groups(p.shown())[0]
+	kittest.Click(t, w, RulesID+"_group_"+g.id+"_add")
+	if n, ok := kit.Covered(w).(*newRule); !ok || n.keys != g.id || n.accounts != "" {
+		t.Fatalf("new rule %+v for %s", n, g.id)
+	}
 }

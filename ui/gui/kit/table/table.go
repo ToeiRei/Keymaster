@@ -3,8 +3,8 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package table is a typed list of records: sort by clicking a header,
-// search, single or multi selection, activation with Enter or a double
-// click, a menu per row and optional grouping. Only the rows in sight are
+// search, single or multi selection with a checkbox, opening with Enter or a
+// click on the row, a menu per row and optional grouping. Only the rows in sight are
 // built, so it copes with thousands.
 //
 //	t := table.New("keys", func(k Key) string { return k.ID },
@@ -18,7 +18,6 @@ import (
 	"cmp"
 	"slices"
 	"strings"
-	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
@@ -142,8 +141,10 @@ type Table[R any] struct {
 	hidden, closed map[string]bool
 	// menuAt is the line with the open menu
 	menuAt string
-	// click is when the active line was clicked last
-	click time.Time
+	// opened is the key of the record whose details show, "" for none; with
+	// details a click on a row sets it
+	opened  string
+	details bool
 }
 
 // New is a table with the ID id; key identifies a record and must be unique
@@ -167,8 +168,25 @@ func (t *Table[R]) MaxHeight(h float32) *Table[R] { t.maxHeight = h; return t }
 // Empty is shown while there are no rows.
 func (t *Table[R]) Empty(text string) *Table[R] { t.empty = text; return t }
 
-// OnActivate runs fn for a record activated with Enter or a double click.
+// OnActivate runs fn for a record opened with Enter or a click on its row.
 func (t *Table[R]) OnActivate(fn func(*gg.Window, R)) *Table[R] { t.onActivate = fn; return t }
+
+// Details makes a click on a row mark its record as [Table.Opened] instead of
+// activating it; the selection stays as it is.
+func (t *Table[R]) Details(on bool) { t.details = on }
+
+// Opened is the record whose details are to show. Selecting others ends it.
+func (t *Table[R]) Opened() (r R, ok bool) {
+	for _, r := range t.Visible() {
+		if t.opened != "" && t.key(r) == t.opened {
+			return r, true
+		}
+	}
+	return r, false
+}
+
+// Close ends showing the details.
+func (t *Table[R]) Close() { t.opened = "" }
 
 // OnSelect runs fn with the selected records whenever the selection changes.
 func (t *Table[R]) OnSelect(fn func(*gg.Window, []R)) *Table[R] { t.onSelect = fn; return t }
@@ -281,7 +299,7 @@ func (t *Table[R]) Select(keys ...string) {
 	for _, k := range keys {
 		t.selected[k] = true
 	}
-	t.active, t.anchor = "", ""
+	t.active, t.anchor, t.opened = "", "", ""
 	if len(keys) > 0 {
 		t.refresh()
 		for _, l := range t.lines {
@@ -418,6 +436,7 @@ func (t *Table[R]) pick(w *gg.Window, i int, toggle, extend bool) {
 	if l.group {
 		return
 	}
+	t.opened = ""
 	from := t.at(t.anchor)
 	switch {
 	case t.multi && extend && from >= 0:
@@ -441,6 +460,7 @@ func (t *Table[R]) pick(w *gg.Window, i int, toggle, extend bool) {
 
 // pickAll selects every visible record, or none if they are.
 func (t *Table[R]) pickAll(w *gg.Window) {
+	t.opened = ""
 	if len(t.Selected()) == len(t.visible) {
 		t.selected = map[string]bool{}
 	} else {

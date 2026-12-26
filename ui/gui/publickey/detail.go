@@ -22,6 +22,7 @@ import (
 const (
 	DetailDeployID = "publickeys_detail_deploy"
 	DetailVerifyID = "publickeys_detail_verify"
+	DetailEditID   = "publickeys_detail_edit"
 	detailID       = "publickeys_detail"
 )
 
@@ -65,6 +66,7 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 		stage.Row(inner, 8,
 			s.Button(stage.Button{ID: DetailDeployID, Label: i18n.T("menu.deploy"), Icon: stage.IconUpload, Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, []record{r}) }}),
 			s.Button(stage.Button{ID: DetailVerifyID, Label: i18n.T("menu.verify"), Icon: stage.IconVerify, Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, []record{r}) }}),
+			s.Button(stage.Button{ID: DetailEditID, Label: i18n.T("crud.btn_edit"), Icon: stage.IconEdit, Kind: stage.Symbol, Do: func(w *gg.Window) { p.list.StartEdit(w, r) }}),
 		),
 		fact(i18n.T("public_key.col_algorithm"), s.Paragraph(k.Algorithm, s.Colors.Text, stage.SizeText, false, inner)),
 	}
@@ -172,5 +174,5 @@ func (p *Page) showAccounts(w *gg.Window, rs []record) {
 			kit.Scroll(w, "publickeys_reached", 220, gg.Column(s.Sheet(room-kit.ScrollRoom, "", nil, rows...))),
 			kit.Buttons(kit.Button(CloseID, i18n.T("crud.close"), func(w *gg.Window) { w.DialogDismiss() })),
 		)
-	}})
+	}}, kit.ClickAway)
 }

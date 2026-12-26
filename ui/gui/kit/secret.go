@@ -32,7 +32,9 @@ type slot struct {
 	cfg *gg.DialogCfg
 	// own is a dialog that is there for the question only.
 	own bool
-	ask *secret
+	// leave is that of cfg
+	leave Leave
+	ask   *secret
 }
 
 type secret struct {
@@ -69,14 +71,14 @@ func (s *slot) open(w *gg.Window) {
 			cancel(w)
 		}
 	}
-	dress(w, cfg)
+	dress(w, cfg, func() bool { return s.ask == nil && s.leave != nil && s.leave() })
 }
 
 // show makes the question visible: in the open dialog, or in its own.
 func (s *slot) show(w *gg.Window) {
 	switch {
 	case !w.DialogIsVisible():
-		s.cfg, s.own = &gg.DialogCfg{CustomView: func(*gg.Window) gg.View { return gg.Column(gg.ContainerCfg{}) }}, true
+		s.cfg, s.leave, s.own = &gg.DialogCfg{CustomView: func(*gg.Window) gg.View { return gg.Column(gg.ContainerCfg{}) }}, nil, true
 	case s.cfg == nil:
 		// a message; the question follows once it is closed
 		return

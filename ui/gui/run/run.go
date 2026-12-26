@@ -149,7 +149,7 @@ func (r *run) show(w *gg.Window, focus string) {
 		FocusID:    focus,
 		CustomView: r.view,
 		OnCancelNo: r.escape,
-	})
+	}, nil)
 }
 
 func (r *run) ask(w *gg.Window, q request) {

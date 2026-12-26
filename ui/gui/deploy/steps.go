@@ -169,11 +169,12 @@ func (f *flow) chooseFoot(s *stage.Stage) (hint string, next []gg.View) {
 	if n == 0 {
 		return "", nil
 	}
-	label := i18n.T("gui.flow.deploy_start")
+	label, hint := i18n.T("gui.flow.deploy_start"), accountCount(n)
 	if f.kind == Verify {
-		label = count("gui.flow.verify_start", n)
+		// the button has the number
+		label, hint = count("gui.flow.verify_start", n), ""
 	}
-	return accountCount(n), []gg.View{s.Button(stage.Button{ID: StartID, Label: label, Kind: stage.Primary, Do: func(w *gg.Window) { f.compare(w, f.chosen()) }})}
+	return hint, []gg.View{s.Button(stage.Button{ID: StartID, Label: label, Kind: stage.Primary, Do: func(w *gg.Window) { f.compare(w, f.chosen()) }})}
 }
 
 // present are the views that are not nil.
@@ -211,7 +212,7 @@ func (f *flow) filterView(s *stage.Stage, width float32) gg.View {
 		return segment
 	}
 	menu := func(width float32) gg.View {
-		return s.Picker(stage.Picker{ID: TagsID, Label: i18n.T("menu.tags"), Empty: i18n.T("gui.flow.all_tags"), Icon: stage.IconTag, Options: options, Values: f.tags, Many: true, Search: len(options) > 8, Width: width,
+		return s.Picker(stage.Picker{ID: TagsID, Label: i18n.T("menu.tags"), Empty: i18n.T("gui.flow.all_tags"), Icon: stage.IconTag, Options: options, Values: f.tags, Many: true, Search: len(options) > 8, SearchText: i18n.T("crud.search_placeholder"), NoMatches: i18n.T("gui.no_matches"), Width: width,
 			Pick: func(_ *gg.Window, tags []string) { f.tags = tags }})
 	}
 	left := s.SegmentWidth(scopes)

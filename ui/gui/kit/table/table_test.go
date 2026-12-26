@@ -261,3 +261,35 @@ func TestHiddenColumns(t *testing.T) {
 		t.Fatal("hidden column shown")
 	}
 }
+
+func TestAClickOpensAndTheFirstColumnSelects(t *testing.T) {
+	tb := hosts()
+	var opened []string
+	tb.OnActivate(func(_ *gg.Window, h host) { opened = append(opened, h.name) })
+	tb.SetItems([]host{{"alpha", 22}, {"beta", 22}})
+	w := kittest.Window(t, nil, tb.View)
+	w.TestRender(nil)
+	kittest.Click(t, w, RowID(1))
+	if !slices.Equal(opened, []string{"beta"}) || len(tb.Selected()) != 0 {
+		t.Fatalf("opened %v, selected %v", opened, names(tb.Selected()))
+	}
+	// anywhere in the column, also above and below the box
+	l, ok := w.TestRender(nil).FindByID(kittest.ID(t, w, RowID(0)+"_check"))
+	if !ok {
+		t.Fatal("no column to select in")
+	}
+	at := func(x, y float32) {
+		w.EventFn(&gg.Event{Type: gg.EventMouseDown, MouseX: x, MouseY: y})
+		w.EventFn(&gg.Event{Type: gg.EventMouseUp, MouseX: x, MouseY: y})
+		w.TestRender(nil)
+	}
+	s := *l.Shape
+	at(s.X+s.Width-2, s.Y+2)
+	if !slices.Equal(names(tb.Selected()), []string{"alpha"}) {
+		t.Fatalf("selected %v", names(tb.Selected()))
+	}
+	at(s.X+s.Width/2, s.Y+s.Height-2)
+	if len(tb.Selected()) != 0 || len(opened) != 1 {
+		t.Fatalf("selected %v, opened %v", names(tb.Selected()), opened)
+	}
+}

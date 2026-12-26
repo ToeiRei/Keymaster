@@ -268,7 +268,7 @@ func filterKeys(path string, ctx gg.EventCtx) bool {
 		default:
 			return false
 		}
-		if o.child != nil && height(p.Options) > listHeight {
+		if o.child != nil && o.child.scrolls {
 			w.ScrollToView(subID + ":" + optionList + ":" + OptionID(o.child.active))
 		}
 		ctx.Consume()

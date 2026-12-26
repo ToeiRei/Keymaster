@@ -108,6 +108,7 @@ func New(cl client.Client) *Page {
 	p.list = crud.New(ID, i18n.T("device.entity_singular"), i18n.T("devices.entity_plural"),
 		func(d client.Device) string { return strconv.FormatInt(int64(d.Id), 10) }, cl.ListDevices, columns()...).
 		Headed().
+		Detail(p.detail).DetailFrom(detailRoom).
 		CreateLabel(i18n.T("gui.devices.add")).
 		Create(p.pair).
 		FilterBy("state", stage.IconVerify, i18n.T("devices.col_state"), states, func(d client.Device, values []string) bool {
@@ -133,11 +134,6 @@ func states() []stage.Option {
 
 // View is the page; in a wide window the details stand beside the list.
 func (p *Page) View(w *gg.Window) gg.View {
-	if kit.Room(w) >= detailRoom {
-		p.list.Detail(p.detail)
-	} else {
-		p.list.Detail(nil)
-	}
 	return p.list.View(w)
 }
 
@@ -250,6 +246,6 @@ func (p *Page) fingerprint(w *gg.Window) {
 				s.Paragraph(i18n.T("gui.devices.fingerprint_text"), s.Muted, stage.SizeText, false, room),
 				s.Input(stage.Input{ID: FingerprintID + "_value", Label: title, Value: f, Width: room, ReadOnly: true, Mono: true, Copy: i18n.T("gui.flow.copy")}),
 				kit.Buttons(kit.PrimaryButton(CloseID, i18n.T("crud.close"), func(w *gg.Window) { w.DialogDismiss() })))
-		}})
+		}}, kit.ClickAway)
 	})
 }

@@ -55,7 +55,7 @@ type undo struct {
 // rollback opens the dialog for d.
 func (p *Page) rollback(w *gg.Window, d client.Device) {
 	u := &undo{p: p, d: d}
-	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("devices.rollback") + " · " + d.Name, Width: 640, FocusID: CancelID, CustomView: u.view})
+	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("devices.rollback") + " · " + d.Name, Width: 640, FocusID: CancelID, CustomView: u.view}, nil)
 	u.pick(w, 24)
 }
 

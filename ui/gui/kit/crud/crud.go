@@ -145,6 +145,10 @@ type List[R any] struct {
 	group  int
 	blank  Blank
 	detail func(s *stage.Stage, r R, width float32) gg.View
+	// detailRoom is the width from which both fit; back focuses the way back
+	// from details alone
+	detailRoom float32
+	back       kit.Focuser
 	// headed lists leave Create and Reload to the page's header
 	headed, noColumns bool
 
@@ -184,7 +188,7 @@ func (l *List[R]) CreateWith(fn func(*gg.Window)) *List[R] { l.createDo = fn; re
 // CreateLabel is the text of the Create button, such as "Add account".
 func (l *List[R]) CreateLabel(s string) *List[R] { l.createLabel = s; return l }
 
-// Edit adds a button, Enter and double click to open fn's editor for one record.
+// Edit adds a button and Enter to open fn's editor for one record.
 func (l *List[R]) Edit(fn func(R) *Editor) *List[R] { l.edit = fn; return l }
 
 // Hold reserves a record for an editor and returns it as it is now, with
@@ -198,7 +202,8 @@ func (l *List[R]) Hold(fn Hold[R]) *List[R] { l.hold = fn; return l }
 // EditWith is [List.Edit] with an own page instead of the editor.
 func (l *List[R]) EditWith(fn func(*gg.Window, R)) *List[R] { l.editDo = fn; return l }
 
-// Open runs fn on Enter and double click, instead of editing.
+// Open runs fn on Enter and a click on a row, instead of editing or showing the
+// details of [List.Detail].
 func (l *List[R]) Open(fn func(*gg.Window, R)) *List[R] { l.openDo = fn; return l }
 
 // Duplicate adds a button that opens fn's editor for a new record from one.
@@ -259,11 +264,20 @@ func (l *List[R]) Groupings(gs ...table.Grouping[R]) *List[R] {
 // Blank is shown while there are no records at all.
 func (l *List[R]) Blank(b Blank) *List[R] { l.blank = b; return l }
 
-// Detail shows fn's view of the one selected record beside the table, where
-// there is room for it.
+// Detail shows fn's view of the record one clicked or the only selected one
+// beside the table. Where there is no room for both, a click shows it instead
+// of the table.
 func (l *List[R]) Detail(fn func(s *stage.Stage, r R, width float32) gg.View) *List[R] {
 	l.detail = fn
 	return l
+}
+
+// DetailFrom shows the details beside the table only from the width room.
+func (l *List[R]) DetailFrom(room float32) *List[R] { l.detailRoom = room; return l }
+
+// beside reports whether the details fit beside the table.
+func (l *List[R]) beside(room float32) bool {
+	return l.detail != nil && room >= max(l.detailRoom, detailWidth+16+detailRest)
 }
 
 // Headed leaves the buttons that need no selection to the header of the
@@ -273,6 +287,10 @@ func (l *List[R]) Headed() *List[R] { l.headed = true; return l }
 // SearchID is the ID of the search field of the list with the ID id, like the
 // functions below.
 func SearchID(id string) string { return id + "_search" }
+
+// BackID is the ID of the way from the details to the table, where only one of
+// them fits.
+func BackID(id string) string { return id + "_back" }
 
 // FilterID is the ID of the button with all filters.
 func FilterID(id string) string { return id + "_filters" }
@@ -376,6 +394,13 @@ func (l *List[R]) View(w *gg.Window) gg.View {
 	if l.loaded && l.err == nil && len(l.all) == 0 {
 		return l.empty(s, room)
 	}
+	l.table.Details(l.detail != nil && l.openDo == nil)
+	if r, ok := l.table.Opened(); ok && l.detail != nil && !l.beside(room) {
+		l.back.Focus(w, BackID(l.id))
+		return gg.Column(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFill, Spacing: gg.SpacingPx(gap), Content: []gg.View{
+			s.Button(stage.Button{ID: BackID(l.id), Label: l.plural, Kind: stage.Quiet, Icon: stage.IconLeft, Do: l.closeDetail, OnEscape: l.closeDetail}), l.detail(s, r, room)}}))
+	}
+	l.back = kit.Focuser{}
 	content := []gg.View{l.toolbar(s, room)}
 	if l.err != nil {
 		content = append(content, s.Banner(room, stage.ToneBad, stage.IconWarn, i18n.T("crud.not_loaded", l.plural), l.err.Error(),
@@ -396,13 +421,22 @@ func (l *List[R]) View(w *gg.Window) gg.View {
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFill, Spacing: gg.SpacingPx(gap), Content: content}))
 }
 
-// body is the table, with the details of the selected record beside it.
+// closeDetail shows the table again.
+func (l *List[R]) closeDetail(w *gg.Window) {
+	l.table.Close()
+	w.SetFocus(l.id + "_table")
+	w.InvalidateLayout()
+}
+
+// body is the table, with the details of a record beside it.
 func (l *List[R]) body(w *gg.Window, s *stage.Stage, room float32) gg.View {
-	if l.detail == nil || room < detailWidth+16+detailRest {
+	if !l.beside(room) {
 		return l.table.View(w)
 	}
 	var side gg.View
-	if sel := l.table.Selected(); len(sel) == 1 {
+	if r, ok := l.table.Opened(); ok {
+		side = l.detail(s, r, detailWidth)
+	} else if sel := l.table.Selected(); len(sel) == 1 {
 		side = l.detail(s, sel[0], detailWidth)
 	} else {
 		text := i18n.T("crud.pick_one")
@@ -766,7 +800,7 @@ func (l *List[R]) show(w *gg.Window, ed *editing, focus string) {
 		FocusID:    focus,
 		CustomView: func(w *gg.Window) gg.View { return l.editorView(w, ed) },
 		OnCancelNo: func(*gg.Window) { ed.closed = true; l.letGo() },
-	})
+	}, func() bool { return !ed.saving && !ed.e.Form.Changed() })
 }
 
 func (l *List[R]) editorView(w *gg.Window, ed *editing) gg.View {

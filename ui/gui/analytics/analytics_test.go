@@ -147,7 +147,7 @@ func TestShowsTheAnalysis(t *testing.T) {
 	_, w, went := shown(t, &fake{logs: history()})
 	has(t, w, "2 accounts", "Hosts that stand out", "router", "Activity", "This year", "2026-01-01 to 2026-12-26",
 		"3 operations", "Operations per account", "root@web", "admin@router", "Inventory today", "Next expiries", "museum",
-		"SSH servers", "Dropbear 2025.89", "OpenSSH 10.0p2", "User keys", "ssh-dss (1 weak)", "1 expired", "1 without expiry",
+		"SSH servers", "Dropbear 2025.89", "OpenSSH 10.0p2", "User keys", "ssh-dss (1 weak)", "expired", "without expiry",
 		"Last active on 2026-12-26, today.")
 	for leaf, place := range map[string]kit.Place{
 		insight.LegendID(insight.StateDirty): {Page: "accounts", Filters: map[string][]string{"state": {"dirty"}}},

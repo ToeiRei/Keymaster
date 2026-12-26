@@ -118,12 +118,10 @@ func (f *flow) summary() string {
 func (f *flow) matchingView(s *stage.Stage, width float32, accounts []client.Account) gg.View {
 	const id = "flow_matching"
 	open := f.toggled[id]
-	views := []gg.View{s.Disclosure(id, stage.IconCheck, count("gui.flow."+map[Kind]string{Deploy: "deploy", Verify: "verify"}[f.kind]+"_matching", len(accounts)), width, open, f.toggle(id))}
-	if open {
-		views = append(views, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, 16, 12, 46),
-			Content: []gg.View{s.Paragraph(names(accounts), s.Muted, stage.SizeText, false, width-62)}})))
-	}
-	return gg.Column(s.Card(width, views...))
+	title := count("gui.flow."+map[Kind]string{Deploy: "deploy", Verify: "verify"}[f.kind]+"_matching", len(accounts))
+	return gg.Column(s.Card(width, s.Disclosure(id, stage.IconCheck, title, width, open, f.toggle(id),
+		gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, 16, 12, 46),
+			Content: []gg.View{s.Paragraph(names(accounts), s.Muted, stage.SizeText, false, width-62)}})))))
 }
 
 func (f *flow) toggle(id string) func(*gg.Window) {
@@ -175,11 +173,9 @@ func (f *flow) accountCard(s *stage.Stage, width float32, a client.Account, open
 		if len(same) > 0 {
 			id := c.id + "_same"
 			open := f.toggled[id]
-			c.body = append(c.body, s.Disclosure(id, "", f.text("same_keys", len(same)), width, open, f.toggle(id)))
-			if open {
-				c.body = append(c.body, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, 16, 12, 16),
-					Content: []gg.View{s.Paragraph(strings.Join(same, ", "), s.Muted, stage.SizeSmall, false, width-32)}})))
-			}
+			c.body = append(c.body, s.Disclosure(id, "", f.text("same_keys", len(same)), width, open, f.toggle(id),
+				gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, 16, 12, 16),
+					Content: []gg.View{s.Paragraph(strings.Join(same, ", "), s.Muted, stage.SizeSmall, false, width-32)}}))))
 		}
 	}
 	return f.cardView(s, width, c, f.view != viewFile)

@@ -56,6 +56,8 @@ type ruleSet struct {
 	keys     []client.PublicKey
 	accounts []client.Account
 	tags     []client.Tag
+	// how many there are that a rule can reach
+	validKeys, activeAccounts int
 }
 
 // Rules is the rule list: which keys (one, by tag, or all) go to which
@@ -78,10 +80,11 @@ type Rules struct {
 	// the column the rules are sorted by, "" for their own order
 	sortBy string
 	desc   bool
-	// the selection, the rule the keyboard is on and the last click
+	// byAccounts groups the rules by their accounts, not by their keys
+	byAccounts bool
+	// the selection, and the rule the keyboard is on
 	selected map[client.RuleId]bool
 	active   client.RuleId
-	clicked  time.Time
 	// the rule whose context menu is open
 	menuAt client.RuleId
 }
@@ -164,6 +167,16 @@ func (p *Rules) load(ctx context.Context) (ruleSet, error) {
 		return set, err
 	}
 	now := time.Now()
+	for _, k := range set.keys {
+		if !client.Expired(k.ExpiresAt, now) {
+			set.validKeys++
+		}
+	}
+	for _, a := range set.accounts {
+		if a.IsActive {
+			set.activeAccounts++
+		}
+	}
 	set.records = make([]ruleRecord, len(rules))
 	for i, r := range rules {
 		rec := ruleRecord{rule: r, keyName: KeySide(r, set.keys), accountName: AccountSide(r, set.accounts),
@@ -186,8 +199,21 @@ func (p *Rules) narrowed() bool { return p.search != "" || len(p.tag) > 0 || len
 
 func (p *Rules) clearFilters(*gg.Window) { p.search, p.tag, p.expired = "", nil, nil }
 
-// shown are the records the search and the filters let through, sorted.
+// shown are the records the search and the filters let through, sorted, and
+// those that share a side together.
 func (p *Rules) shown() []ruleRecord {
+	rules := p.sorted()
+	first := map[string]int{}
+	for i, r := range rules {
+		if _, ok := first[p.share(r)]; !ok {
+			first[p.share(r)] = i
+		}
+	}
+	slices.SortStableFunc(rules, func(a, b ruleRecord) int { return first[p.share(a)] - first[p.share(b)] })
+	return rules
+}
+
+func (p *Rules) sorted() []ruleRecord {
 	now, query := time.Now(), strings.ToLower(strings.TrimSpace(p.search))
 	var out []ruleRecord
 	for _, r := range p.records {
@@ -372,7 +398,7 @@ func (p *Rules) editHeld(w *gg.Window, r ruleRecord, release func()) {
 			kit.Button(crud.CancelID, i18n.T("crud.btn_cancel"), func(w *gg.Window) { ed.close(); w.DialogDismiss() }),
 			kit.PrimaryButton(crud.SaveID, i18n.T("crud.btn_save"), func(w *gg.Window) { p.save(w, ed) }, kit.Spinning(ed.saving))))
 		return kit.DialogBody(w, parts...)
-	}})
+	}}, func() bool { return !ed.saving && !ed.form.Changed() })
 }
 
 func (p *Rules) save(w *gg.Window, ed *ruleEdit) {

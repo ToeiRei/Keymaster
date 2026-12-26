@@ -20,8 +20,12 @@ const popups = "stage.popup"
 type popup struct {
 	path   string
 	active int
-	query  string
-	month  time.Time
+	// scrolls is set while the list is longer than the room for it
+	scrolls bool
+	// width and height are those of the window it was opened in
+	width, height int
+	query         string
+	month         time.Time
 	// items are those of a menu drawn over the window, at the spot
 	items []Item
 	spot  Spot
@@ -55,13 +59,14 @@ func SpotAt(ctx gg.EventCtx) Spot {
 }
 
 func openPopup(w *gg.Window, p popup) {
+	p.width, p.height = w.WindowSize()
 	gg.StateMap[string, *popup](w, popups, 1).Set(popups, &p)
 	w.SetFocus(p.path)
 	w.InvalidateLayout()
 }
 
 // openAt is the open popup of the control path, nil if there is none. It
-// closes once the focus went elsewhere.
+// closes once the focus went elsewhere or the window got another size.
 func openAt(w *gg.Window, path string) *popup {
 	m := gg.StateMapRead[string, *popup](w, popups)
 	if m == nil {
@@ -69,6 +74,10 @@ func openAt(w *gg.Window, path string) *popup {
 	}
 	p, ok := m.Get(popups)
 	if !ok || p.path != path {
+		return nil
+	}
+	if width, height := w.WindowSize(); width != p.width || height != p.height {
+		m.Delete(popups)
 		return nil
 	}
 	if f := w.FocusID(); f != path && !strings.HasPrefix(f, path+":") && !strings.HasPrefix(f, layerID+":") {
@@ -101,7 +110,26 @@ func ClosePopups(w *gg.Window) {
 func (s *Stage) sheet(width, pad float32, views ...gg.View) gg.ContainerCfg {
 	return gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: gg.FloatBottomLeft, FloatTieOff: gg.FloatTopLeft, FloatOffsetY: 4, Width: width, Sizing: gg.FixedFit,
 		Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(10), Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 46), OffsetY: 6, BlurRadius: 20},
-		Padding: gg.PadAll(pad), Spacing: gg.NoSpacing, OnClick: func(ctx gg.EventCtx) { ctx.Consume() }, Content: views}
+		Padding: gg.PadAll(pad), Spacing: gg.NoSpacing, Content: views,
+		// nothing gets through to what is under it, nor does the wheel once
+		// its list is at the end
+		OnClick: func(ctx gg.EventCtx) { ctx.Consume() }, OnMouseDown: func(ctx gg.EventCtx) { ctx.Consume() }, OnMouseScroll: func(ctx gg.EventCtx) { ctx.Consume() }}
+}
+
+// shield is under what opened below a control and over all else: a press
+// beside the list only closes it, the wheel closes it and scrolls on. The
+// right button goes through, to open another menu.
+func shield(w *gg.Window) gg.View {
+	width, height := w.WindowSize()
+	// around its control, wherever that is
+	return gg.Row(Bare(gg.ContainerCfg{Float: true, FloatAnchor: gg.FloatMiddleCenter, FloatTieOff: gg.FloatMiddleCenter, Width: 3 * float32(width), Height: 3 * float32(height), Sizing: gg.FixedFixed, Radius: gg.NoRadius,
+		OnMouseDown: func(ctx gg.EventCtx) {
+			ClosePopups(ctx.Window)
+			if ctx.Event.MouseButton != gg.MouseRight {
+				ctx.Consume()
+			}
+		},
+		OnMouseScroll: func(ctx gg.EventCtx) { ClosePopups(ctx.Window) }}))
 }
 
 // Picker is a field that chooses from a list, one or, with Many, any number
@@ -186,14 +214,16 @@ func (p Picker) toggle(w *gg.Window, value string) {
 	p.Pick(w, out)
 }
 
-func (p Picker) open(w *gg.Window, path string) {
-	first := 0
+func (p Picker) open(ctx gg.EventCtx, path string) {
+	w, first := ctx.Window, 0
 	for i, o := range p.Options {
 		if !p.Many && slices.Contains(p.Values, o.Value) {
 			first = i
 		}
 	}
-	openPopup(w, popup{path: path, active: first})
+	openPopup(w, popup{path: path, active: first, spot: SpotOf(ctx)})
+	// what is chosen is in sight, whatever was scrolled to before
+	w.ScrollVerticalTo(path+":"+optionList, min(0, listHeight/2-height(p.Options[:first])))
 	if p.Search {
 		w.SetFocus(path + ":" + searchID)
 	}
@@ -206,12 +236,13 @@ func (p Picker) keys(path string) func(gg.EventCtx) {
 		o := openAt(w, path)
 		if o == nil {
 			if k == gg.KeyDown || k == gg.KeyUp || k == gg.KeyEnter || k == gg.KeySpace {
-				p.open(w, path)
+				p.open(ctx, path)
 				ctx.Consume()
 			}
 			return
 		}
 		options := p.matching(o.query)
+		last := len(options) - 1
 		switch {
 		case k == gg.KeyEscape:
 			ClosePopups(w)
@@ -220,12 +251,29 @@ func (p Picker) keys(path string) func(gg.EventCtx) {
 			o.active = (o.active + 1) % len(options)
 		case k == gg.KeyUp && len(options) > 0:
 			o.active = (o.active + len(options) - 1) % len(options)
+		case k == gg.KeyPageDown && last >= 0:
+			o.active = min(o.active+pageRows, last)
+		case k == gg.KeyPageUp && last >= 0:
+			o.active = max(o.active-pageRows, 0)
+		case k == gg.KeyHome && !p.Search:
+			o.active = 0
+		case k == gg.KeyEnd && !p.Search && last >= 0:
+			o.active = last
+		case !p.Search && k >= gg.KeyA && k <= gg.KeyZ && ctx.Event.Modifiers == 0:
+			// the next option that starts with the letter
+			for i := range options {
+				j := (o.active + 1 + i) % len(options)
+				if strings.HasPrefix(strings.ToLower(options[j].Label), string(rune('a'+int(k-gg.KeyA)))) {
+					o.active = j
+					break
+				}
+			}
 		case (k == gg.KeyEnter || k == gg.KeySpace && !p.Search) && o.active < len(options):
 			p.choose(w, path, options[o.active].Value)
 		default:
 			return
 		}
-		if height(options) > listHeight {
+		if o.scrolls {
 			w.ScrollToView(path + ":" + optionList + ":" + OptionID(o.active))
 		}
 		ctx.Consume()
@@ -331,13 +379,13 @@ func (s *Stage) Picker(p Picker) gg.View {
 				if openAt(ctx.Window, path) != nil {
 					ClosePopups(ctx.Window)
 				} else {
-					p.open(ctx.Window, path)
+					p.open(ctx, path)
 				}
 				ctx.Consume()
 			}
 		}
 		if o != nil {
-			c.Content = append(c.Content, s.options(p, o, path, width))
+			c.Content = append(c.Content, shield(w), s.options(p, o, path, width))
 		}
 		return gg.Row(thick(c))
 	})
@@ -351,6 +399,9 @@ func first(texts ...string) string {
 	}
 	return ""
 }
+
+// pageRows are the options Page Up and Page Down go past.
+const pageRows = 6
 
 func (s *Stage) options(p Picker, o *popup, path string, width float32) gg.View {
 	return gg.Column(s.optionSheet(p, o, path, width))
@@ -370,6 +421,21 @@ func (s *Stage) optionSheet(p Picker, o *popup, path string, width float32) gg.C
 		width = max(width, min(340, need+24))
 	}
 	marks = p.Many
+	// the room for the list under its control or, if that is more, above it
+	most, at := float32(listHeight), o.spot
+	ww, wh := s.W.WindowSize()
+	extra := float32(8 + 1)
+	if p.Search {
+		extra += searchRow
+	}
+	below, above := float32(wh)-menuEdge-4-at.Y-at.Height, at.Y-4-menuEdge
+	own := at.Height > 0
+	up := own && below < min(height(options), most)+extra && above > below
+	if own {
+		width = min(width, float32(ww)-2*menuEdge)
+		most = max(3*optionRow, min(most, max(below, above)-extra))
+	}
+	o.scrolls = height(options) > most
 	var rows []gg.View
 	for i, x := range options {
 		on := slices.Contains(p.Values, x.Value)
@@ -416,6 +482,16 @@ func (s *Stage) optionSheet(p Picker, o *popup, path string, width float32) gg.C
 		if on {
 			c.A11YState = gg.AccessStateSelected
 		}
+		if own {
+			// pointer and keys share one mark
+			c.Hover = gg.HoverStyle{}
+			c.OnMouseMove = func(ctx gg.EventCtx) {
+				if o.active != i {
+					o.active = i
+					ctx.Window.InvalidateLayout()
+				}
+			}
+		}
 		c.OnClick = func(ctx gg.EventCtx) {
 			if o.active >= 0 {
 				o.active = i
@@ -429,13 +505,18 @@ func (s *Stage) optionSheet(p Picker, o *popup, path string, width float32) gg.C
 		rows = append(rows, gg.Row(Bare(gg.ContainerCfg{Height: 40, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(first(p.NoMatches, "–"), s.Muted, SizeText, false)}})))
 	}
 	list := Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadAll(4), Spacing: gg.NoSpacing, Content: rows})
-	if height(options) > listHeight {
-		list.ID, list.Scrollable, list.ScrollMode, list.Sizing, list.Height = optionList, true, gg.ScrollVerticalOnly, gg.FillFixed, listHeight
+	if o.scrolls {
+		list.ID, list.Scrollable, list.ScrollMode, list.Sizing, list.Height = optionList, true, gg.ScrollVerticalOnly, gg.FillFixed, most+8
 		list.Padding, list.ScrollbarCfgY = gg.NewPadding(4, 14, 4, 4), s.Scrollbar()
 	}
 	views := []gg.View{gg.Column(list)}
 	if p.Search {
-		in := s.plain(Input{ID: searchID, Value: o.query, Placeholder: first(p.SearchText, "…"), Label: p.Label, Change: func(_ *gg.Window, v string) { o.query, o.active = v, 0 }})
+		in := s.plain(Input{ID: searchID, Value: o.query, Placeholder: first(p.SearchText, "…"), Label: p.Label, Change: func(w *gg.Window, v string) {
+			o.query, o.active = v, 0
+			if o.scrolls {
+				w.ScrollVerticalTo(path+":"+optionList, 0)
+			}
+		}})
 		in.OnKeyDown = p.keys(path)
 		in.OnEnter = func(ctx gg.EventCtx) {
 			if left := p.matching(o.query); o.active < len(left) {
@@ -445,7 +526,18 @@ func (s *Stage) optionSheet(p Picker, o *popup, path string, width float32) gg.C
 		}
 		views = []gg.View{gg.Row(Bare(gg.ContainerCfg{Height: 36, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Icon(IconSearch, 16, s.Muted), s.centered(gg.Input(in))}})), s.Line(), views[0]}
 	}
-	return s.sheet(width, 0, views...)
+	c := s.sheet(width, 0, views...)
+	if own {
+		c.FloatAutoFlip = false
+		if at.X+width > float32(ww)-menuEdge {
+			// it ends with its control, not at the edge of the window
+			c.FloatOffsetX = max(menuEdge-at.X, min(at.Width-width, float32(ww)-menuEdge-width-at.X))
+		}
+		if up {
+			c.FloatAnchor, c.FloatTieOff, c.FloatOffsetY = gg.FloatTopLeft, gg.FloatBottomLeft, -4
+		}
+	}
+	return c
 }
 
 // option is a row of a list or menu.
@@ -595,11 +687,15 @@ func WithMenu(w *gg.Window, v gg.View) gg.View {
 			x, y := o.place(s.MenuWidth(o.items), menuHeight(o.items), ww, wh)
 			views = []gg.View{gg.Column(s.floating(layerID, x, y, s.menu(o.items, o)))}
 		}
-		// what is under it still gets the press and the wheel, which close
-		// it; its own button closes it with the click
+		// like the shield of a list: a press beside it only closes it, the
+		// wheel closes it and scrolls on; its own button closes it with the
+		// click, and the right button opens another menu
 		shut := func(ctx gg.EventCtx) {
 			if e, at := ctx.Event, o.spot; at.Height == 0 || e.MouseX < at.X || e.MouseY < at.Y || e.MouseX > at.X+at.Width || e.MouseY > at.Y+at.Height {
 				ClosePopups(ctx.Window)
+				if e.Type == gg.EventMouseDown && e.MouseButton != gg.MouseRight {
+					ctx.Consume()
+				}
 			}
 		}
 		return gg.Row(Bare(gg.ContainerCfg{Float: true, FloatAnchor: gg.FloatTopLeft, FloatTieOff: gg.FloatTopLeft, Width: ww, Height: wh, Sizing: gg.FixedFixed, Radius: gg.NoRadius,
@@ -611,7 +707,6 @@ func WithMenu(w *gg.Window, v gg.View) gg.View {
 // floating places c at x, y in the window and keeps the presses on it.
 func (s *Stage) floating(id string, x, y float32, c gg.ContainerCfg) gg.ContainerCfg {
 	c.ID, c.FloatAutoFlip, c.FloatAnchor, c.FloatOffsetX, c.FloatOffsetY = id, false, gg.FloatTopLeft, x, y
-	c.OnMouseDown = func(ctx gg.EventCtx) { ctx.Consume() }
 	return c
 }
 

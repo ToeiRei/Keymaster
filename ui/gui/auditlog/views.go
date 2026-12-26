@@ -47,7 +47,7 @@ func show(w *gg.Window, r record) {
 				kit.Buttons(buttons...),
 			)
 		},
-	})
+	}, kit.ClickAway)
 }
 
 // groupViews are the groups as labelled rows; rows without a value are left

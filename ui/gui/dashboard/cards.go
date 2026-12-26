@@ -250,7 +250,7 @@ func (d *data) subject(l client.AuditLog) string {
 }
 
 func (p *Page) recentCard(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
-	link := s.Button(stage.Button{ID: AuditID, Label: i18n.T("menu.auditlog"), Kind: stage.Link,
+	link := s.Button(stage.Button{ID: AuditID, Label: i18n.T("menu.auditlog"), Kind: stage.Link, Flush: true,
 		Do: func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "auditlog"}) }})
 	title := i18n.T("dashboard.recent_activity")
 	entries := d.entries()

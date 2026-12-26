@@ -189,7 +189,7 @@ func (s *Stage) Input(in Input) gg.View {
 			c.Width, c.Sizing = in.Width, gg.FixedFixed
 		}
 		if pop != nil {
-			c.Content = append(c.Content, s.calendar(in, pop, path))
+			c.Content = append(c.Content, shield(w), s.calendar(in, pop, path))
 		}
 		return gg.Row(thick(c))
 	})

@@ -6,6 +6,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -336,7 +337,14 @@ func TestFailedHosts(t *testing.T) {
 	Run(w, Deploy, b, []client.Account{a1, a2, bare}, nil)
 	f := flowOf(t, w)
 	arrive(t, w, f, reviewing)
-	contains(t, w, "1 host could not be read", "No way there", "Deploy 2 accounts", "no route to host")
+	contains(t, w, "1 host could not be read", "No way there", "Deploy 2 accounts")
+	// what a host said shows on a click
+	tile := fmt.Sprintf("%s_host_%d", copyID, a2.Id)
+	if strings.Contains(kittest.Texts(w), "no route to host") {
+		t.Fatal("shown before the click")
+	}
+	press(t, w, tile)
+	contains(t, w, "no route to host")
 	press(t, w, copyID)
 
 	// trying again keeps the page and what was opened on it

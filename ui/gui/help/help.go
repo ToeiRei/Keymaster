@@ -84,27 +84,27 @@ func (p *Page) View(w *gg.Window) gg.View {
 
 // answers are the questions, each opening its answer below itself.
 func (p *Page) answers(s *stage.Stage, width float32) gg.View {
-	inner := width - 2*stage.Pad
 	rows := make([]gg.View, len(questions))
 	for i, q := range questions {
 		rows[i] = p.question(s, q, width)
-		if p.open[q] {
-			rows[i] = stage.Column(width, 0, rows[i], gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, stage.Pad, stage.Pad, stage.Pad),
-				Content: []gg.View{s.Paragraph(i18n.T("help.a_"+q), s.Muted, stage.SizeText, false, inner-28)}})))
-		}
 	}
 	return gg.Column(s.Sheet(width, i18n.T("help.quick"), nil, rows...))
 }
 
-// question is the line that shows or hides an answer.
+// question is a line that shows or hides its answer; both are one button.
 func (p *Page) question(s *stage.Stage, name string, width float32) gg.View {
 	title, icon := i18n.T("help.q_"+name), stage.IconDown
 	if p.open[name] {
 		icon = stage.IconUp
 	}
-	text := width - 2*stage.Pad - 16 - 12
-	return s.ListRow(QuestionPrefix+name, title, width, 48, func(*gg.Window) { p.open[name] = !p.open[name] },
-		stage.Column(text, 0, s.Paragraph(title, s.Colors.Text, stage.SizeText, true, text)), s.Icon(icon, 16, s.Muted))
+	inner := width - 2*stage.Pad
+	text := inner - 16 - 12
+	parts := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, MinHeight: 32, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Content: []gg.View{
+		stage.Column(text, 0, s.Paragraph(title, s.Colors.Text, stage.SizeText, true, text)), s.Icon(icon, 16, s.Muted)}}))}
+	if p.open[name] {
+		parts = append(parts, gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, 0, 8, 0), Content: []gg.View{s.Paragraph(i18n.T("help.a_"+name), s.Muted, stage.SizeText, false, text)}})))
+	}
+	return s.ListRow(QuestionPrefix+name, title, width, 48, func(*gg.Window) { p.open[name] = !p.open[name] }, stage.Column(inner, 0, parts...))
 }
 
 // shortcuts are the keys that save a way with the mouse.
@@ -196,10 +196,9 @@ func (p *Page) report(kind string) func(*gg.Window) {
 func open(w *gg.Window, url, title, opening, opened, manual string) {
 	status := i18n.T(opening)
 	kit.Dialog(w, gg.DialogCfg{
-		DialogType: gg.DialogCustom,
-		Title:      title,
-		Width:      linkDialog,
-		FocusID:    CloseID,
+		Title:   title,
+		Width:   linkDialog,
+		FocusID: CloseID,
 		CustomView: func(*gg.Window) gg.View {
 			return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, Content: []gg.View{
 				kit.Wrapped(status),
@@ -218,7 +217,7 @@ func open(w *gg.Window, url, title, opening, opened, manual string) {
 				),
 			}})
 		},
-	})
+	}, kit.ClickAway)
 	kit.Go(w, func(context.Context) error { return openURL(url) }, func(_ *gg.Window, err error) {
 		status = i18n.T(opened)
 		if err != nil {

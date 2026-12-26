@@ -71,8 +71,8 @@ filter with the TUI. The GUI has its own theme, saved as `gui_theme`:
 choose **Light** or **Dark**. An older setting that names another theme uses the
 one of the two that is closest.
 
-In lists, click a row for its details and actions, right-click it for a menu,
-double-click it to open it, and tick several to work on all of them. The two
+In lists, click a row to open it and right-click it for a menu. Click its left
+end to select it, one or several, and work on all of them. The two
 buttons at the end of the search line open the filters and the display: how the
 list is grouped and sorted, and its columns. Filters that are set show below the
 search, each with a cross to end it. A search or filter stays while you look at

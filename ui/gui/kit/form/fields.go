@@ -101,6 +101,8 @@ func (s *Select) view(st *stage.Stage, width float32) gg.View {
 	return st.Labelled(s.label, control, "", s.msg, width)
 }
 
+func (s *Select) state() string { return *s.value }
+
 func (s *Select) validate() string {
 	s.msg = ""
 	if s.required && *s.value == "" {
@@ -132,6 +134,8 @@ func (c *Check) view(s *stage.Stage, width float32) gg.View {
 	return s.Check(c.id, c.label, c.hint, *c.value, width, func(*gg.Window) { *c.value = !*c.value })
 }
 
+func (c *Check) state() string { return strconv.FormatBool(*c.value) }
+
 func (c *Check) validate() string { return "" }
 
 // note is text between the fields.
@@ -153,6 +157,8 @@ func (n note) view(s *stage.Stage, width float32) gg.View {
 }
 
 func (n note) validate() string { return "" }
+
+func (n note) state() string { return "" }
 
 // group is fields that change while the form is open.
 type group struct {
@@ -198,6 +204,10 @@ func (p pair) view(s *stage.Stage, width float32) gg.View {
 	return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(between), VAlign: gg.VAlignTop,
 		Content: []gg.View{p.a.view(s, left), p.b.view(s, width-between-left)}}))
 }
+
+func (p pair) state() string { return New(p.a, p.b).state() }
+
+func (g group) state() string { return New(g.fields()...).state() }
 
 func (p pair) validate() string {
 	a, b := p.a.validate(), p.b.validate()

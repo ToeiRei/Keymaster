@@ -140,7 +140,7 @@ func (f *flow) keep(w *gg.Window, keys []unknownKey) {
 			return stage.Column(inner, 24, gg.Column(list), stage.Row(inner, 8, stage.Gap(),
 				s.Button(stage.Button{ID: KeepCancelID, Label: i18n.T("crud.btn_cancel"), Do: func(w *gg.Window) { w.DialogDismiss() }}), s.Button(ok)))
 		},
-	})
+	}, func() bool { return !slices.Contains(ticked, true) })
 }
 
 // expiry tells when the host stops accepting the key, if it does.

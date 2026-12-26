@@ -82,6 +82,8 @@ type flow struct {
 	skipped map[client.AccountId]bool
 	// toggled are the cards and rows opened or closed by hand
 	toggled map[string]bool
+	// said is, for each reason, the host whose words are open, 0 for none
+	said map[client.Failure]client.AccountId
 	// copied is the ID of the button whose errors are in the clipboard
 	copied string
 
@@ -236,6 +238,7 @@ func (f *flow) readHosts(w *gg.Window, accounts []client.Account) {
 			return
 		}
 		f.skipped, f.toggled = map[client.AccountId]bool{}, map[string]bool{}
+		f.said = map[client.Failure]client.AccountId{}
 		f.enter(w, reviewing)
 	})
 }

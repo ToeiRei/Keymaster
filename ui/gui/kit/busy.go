@@ -32,7 +32,7 @@ func Busy(w *gg.Window, title string, work func(context.Context) error, done fun
 				Buttons(Button(BusyCancelID, i18n.T("crud.btn_cancel"), func(*gg.Window) { stop() }, Disabled(cancelling))),
 			)
 		},
-	})
+	}, nil)
 	Go(w, func(context.Context) error { return work(ctx) }, func(w *gg.Window, err error) {
 		cancel()
 		if w.DialogIsVisible() {

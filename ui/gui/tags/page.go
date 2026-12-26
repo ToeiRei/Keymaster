@@ -72,6 +72,7 @@ func New(cl client.Client) *Page {
 	p.list = crud.New(ID, i18n.T("tags.entity_singular"), i18n.T("tags.entity_plural"),
 		func(t client.Tag) string { return t.Name }, p.load, p.cols...).
 		Headed().
+		Detail(p.detail).DetailFrom(detailRoom).
 		Groupings(byPrefix()).
 		Edit(p.editor).
 		Hold(func(ctx context.Context, t client.Tag) (client.Tag, func(), error) {
@@ -97,11 +98,6 @@ func showUse(w *gg.Window, page, tag string) {
 
 // View is the page; in a wide window the details stand beside the list.
 func (p *Page) View(w *gg.Window) gg.View {
-	if kit.Room(w) >= detailRoom {
-		p.list.Detail(p.detail)
-	} else {
-		p.list.Detail(nil)
-	}
 	p.fit(kit.Room(w))
 	return p.list.View(w)
 }

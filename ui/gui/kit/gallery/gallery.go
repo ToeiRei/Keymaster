@@ -174,6 +174,9 @@ func (p *Page) View(w *gg.Window) gg.View {
 			kit.Card("Controls",
 				s.Segment("gallery_segment", options, p.choice, 0, pick),
 				s.Switch("gallery_switch", "Switch", "with a hint", p.check, kit.CardWidth-32, func(*gg.Window) { p.check = !p.check }),
+				gg.Row(stage.Bare(gg.ContainerCfg{Height: 40, Sizing: gg.FitFixed, Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: []gg.View{
+					s.CheckZone("gallery_zone", "Column of checkboxes", p.check, 40, 40, func(gg.EventCtx) { p.check = !p.check }), kit.Muted("all of its height")}})),
+				s.Choosable("gallery_choosable", "Card to choose", 160, 40, p.check, func(*gg.Window) { p.check = !p.check }, kit.Muted("Choosable")),
 				s.Hint("gallery_hint", "Explains it after a moment", stage.Row(0, 0, kit.Muted("Hint"))),
 				s.Details("gallery_mark", "Mark", []stage.Detail{{Color: s.Good, Label: "good", Value: "3"}, {Color: s.Bad, Label: "bad", Value: "1"}},
 					gg.Row(stage.Bare(gg.ContainerCfg{ID: "gallery_mark", Width: 40, Height: 16, Sizing: gg.FixedFixed, Color: s.Accent, Radius: gg.RadiusPx(3)}))),

@@ -81,6 +81,8 @@ func (c *Color) view(s *stage.Stage, width float32) gg.View {
 	return s.Labelled(c.label, stage.Flow(width, 8, chips...), "", c.msg, width)
 }
 
+func (c *Color) state() string { return *c.value + "\n" + c.input }
+
 func (c *Color) validate() string {
 	c.msg = ""
 	if c.normalize != nil {

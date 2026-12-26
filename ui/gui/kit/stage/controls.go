@@ -43,6 +43,8 @@ type Button struct {
 	Tip string
 	// items are the menu of a [Stage.MenuButton]
 	items []Item
+	// Flush ends a [Link] in line with what is below it at the right.
+	Flush bool
 }
 
 const controlHeight = 32
@@ -97,6 +99,10 @@ func (s *Stage) Button(b Button) gg.View {
 		}
 		if b.Kind == Link {
 			c.Height, c.Padding, c.Spacing, c.Radius = 24, gg.PadVH(0, 4), gg.SpacingPx(4), gg.RadiusPx(5)
+			if b.Flush {
+				// the arrow has room of its own in its square
+				c.Padding = gg.NewPadding(0, -5, 0, 4)
+			}
 		}
 		if b.Danger {
 			fg = s.Bad
@@ -232,13 +238,10 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 			}
 			c := Bare(gg.ContainerCfg{ID: SegmentID(id, o.Value), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: wide, Height: controlHeight + 2 - 2*segmentInset, Sizing: gg.FixedFixed,
 				Radius: gg.RadiusPx(6), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: o.Label},
-				Hover: gg.HoverStyle{Color: over(gg.RGBA(127, 135, 150, 36), s.Track)}, OnClick: func(ctx gg.EventCtx) { pick(ctx.Window, o.Value); ctx.Consume() },
+				Hover: gg.HoverStyle{Color: s.Hover}, OnClick: func(ctx gg.EventCtx) { pick(ctx.Window, o.Value); ctx.Consume() },
 				Content: []gg.View{s.Text(label, fg, SizeText, on)}})
 			if on {
-				c.Color, c.ColorBorder, c.SizeBorder, c.Shadow = s.Colors.Card, s.Colors.Line, gg.BorderPx(.5), s.lift()
-				if s.Dark {
-					c.Color = s.Selected
-				}
+				c.Color = s.Selected
 				c.Hover, c.A11YState = gg.HoverStyle{}, gg.AccessStateSelected
 			}
 			if Focused(w, w.EffID(c.ID)) {
@@ -246,7 +249,7 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 			}
 			views = append(views, gg.Row(c))
 		}
-		return gg.Row(gg.ContainerCfg{Height: controlHeight + 2, Sizing: gg.FitFixed, Color: s.Track, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(8), VAlign: gg.VAlignMiddle,
+		return gg.Row(gg.ContainerCfg{Height: controlHeight + 2, Sizing: gg.FitFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Shadow: s.lift(), VAlign: gg.VAlignMiddle,
 			Padding: gg.PadAll(segmentInset), Spacing: gg.NoSpacing, A11YRole: gg.AccessRoleRadioGroup, Content: views})
 	})
 }
@@ -278,9 +281,36 @@ func (s *Stage) Checkbox(id, label string, on bool, toggle func(*gg.Window)) gg.
 	})
 }
 
+// CheckZone is a checkbox that takes clicks anywhere in it: width wide, as high
+// as what it is in, with the box in the middle of the last boxed. toggle gets
+// the event, for its modifiers. before, if any, is at its left end.
+func (s *Stage) CheckZone(id, label string, on bool, width, boxed float32, toggle func(gg.EventCtx), before ...gg.View) gg.View {
+	return gg.ViewFunc(func(w *gg.Window) gg.View {
+		around := gg.ContainerCfg{Width: 24, Height: 24, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Radius: gg.RadiusPx(6), Content: []gg.View{s.box(on)}}
+		around = Bare(around)
+		if Focused(w, w.EffID(id)) {
+			s.Ring(&around)
+		}
+		c := Bare(gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, A11YRole: gg.AccessRoleCheckbox, A11YCfg: gg.A11YCfg{A11YLabel: label}, Width: width, Sizing: gg.FixedFill,
+			Radius: gg.NoRadius, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle,
+			OnClick: func(ctx gg.EventCtx) {
+				if ctx.Event.MouseButton != gg.MouseRight {
+					toggle(ctx)
+					ctx.Consume()
+				}
+			},
+			Content: append(before, Cell(boxed, gg.Row(around)))})
+		if on {
+			c.A11YState = gg.AccessStateChecked
+		}
+		return gg.Row(c)
+	})
+}
+
 // Disclosure is a row that opens and closes what follows it. Icon may be
-// empty; the row then is smaller and quieter.
-func (s *Stage) Disclosure(id, icon, label string, width float32, open bool, toggle func(*gg.Window)) gg.View {
+// empty; the row then is smaller and quieter. Text it opens goes into body: it
+// is part of the row then, also for the pointer.
+func (s *Stage) Disclosure(id, icon, label string, width float32, open bool, toggle func(*gg.Window), body ...gg.View) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		arrow := IconDown
 		if open {
@@ -303,6 +333,11 @@ func (s *Stage) Disclosure(id, icon, label string, width float32, open bool, tog
 			if icon == "" {
 				c.Radius = gg.RadiusPx(8)
 			}
+		}
+		if open && len(body) > 0 {
+			line := Bare(gg.ContainerCfg{Width: width, Height: c.Height, Sizing: gg.FixedFixed, Padding: c.Padding, Spacing: c.Spacing, VAlign: gg.VAlignMiddle, Content: c.Content})
+			c.Height, c.Sizing, c.Padding, c.Spacing, c.Content = 0, gg.FixedFit, gg.NoPadding, gg.NoSpacing, append([]gg.View{gg.Row(line)}, body...)
+			return gg.Column(c)
 		}
 		return gg.Row(c)
 	})

@@ -80,13 +80,30 @@ type newRule struct {
 // *[newRule] implements [kit.Page]
 var _ kit.Page = (*newRule)(nil)
 
+// sidesOf are the picks that make the sides of r.
+func sidesOf(r client.Rule) (keys, accounts string) {
+	pick := func(tag string, id int64) string {
+		switch {
+		case tag != "":
+			return sideTag + tag
+		case id != 0:
+			return sideId + strconv.FormatInt(id, 10)
+		}
+		return sideAll
+	}
+	return pick(r.PublicKeyTag, int64(r.PublicKeyId)), pick(r.AccountTag, int64(r.AccountId))
+}
+
 // create covers the window with a new rule.
-func (p *Rules) create(w *gg.Window) {
+func (p *Rules) create(w *gg.Window) { p.createFrom(w, "", "") }
+
+// createFrom is create with picks made already.
+func (p *Rules) createFrom(w *gg.Window, keys, accounts string) {
 	if !p.loaded && !p.loading {
 		p.Refresh(w)
 	}
 	stage.ClosePopups(w)
-	n := &newRule{p: p}
+	n := &newRule{p: p, keys: keys, accounts: accounts}
 	kit.Cover(w, n)
 	n.move(w)
 }
