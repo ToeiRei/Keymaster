@@ -602,7 +602,9 @@ type Item struct {
 	Note string
 	// Danger marks what cannot be undone, Line has a line above it.
 	Danger, Line bool
-	Do           func(*gg.Window)
+	// Head is no entry but names the ones below it.
+	Head bool
+	Do   func(*gg.Window)
 }
 
 // MenuWidth is the width of a menu of items.
@@ -623,6 +625,10 @@ func (s *Stage) menu(items []Item, o *popup) gg.ContainerCfg {
 	for i, it := range items {
 		if it.Line && i > 0 {
 			rows = append(rows, gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(4, -menuPad, 4, -menuPad), Content: []gg.View{s.Line()}})))
+		}
+		if it.Head {
+			rows = append(rows, gg.Row(Bare(gg.ContainerCfg{ID: it.ID, Height: optionRow, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(it.Label, s.Muted, SizeSmall, false)}})))
+			continue
 		}
 		fg, ic := s.Colors.Text, s.Muted
 		if it.Danger {

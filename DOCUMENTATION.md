@@ -71,16 +71,17 @@ filter with the TUI. The GUI has its own theme, saved as `gui_theme`:
 choose **Light** or **Dark**. An older setting that names another theme uses the
 one of the two that is closest.
 
-The end of the navigation shows your user name with the name of the computer
-(`computer\user`). In the settings you can add a friendly name and a picture
-(`gui_name`, `gui_avatar`), which only this window shows, and a subtle pattern
-behind the pages (`gui_background`: `grain`, `glow`, `contour`, `dots`, `grid`,
-`plus` or `weave`). A picture of your own is copied next to the configuration.
-The files Keymaster uses can be shown in their folder.
+The end of the navigation shows who you are and the database in use. Click it
+for your user name with the name of the computer (`computer\user`), to change to
+the database of another [profile](#profiles) without a restart, and for the
+settings and the help. After a change, the log stays in the file of the profile
+you started with.
 
-The database in use is at the top of the navigation. Click it to change to that
-of another [profile](#profiles) without a restart; the log stays in the file of
-the profile you started with.
+In the settings you can add a friendly name and a picture (`gui_name`,
+`gui_avatar`), which only this window shows, and a subtle pattern behind the
+pages (`gui_background`: `grain`, `glow`, `contour`, `dots`, `grid`, `plus` or
+`weave`). A picture of your own is copied next to the configuration. The files
+Keymaster uses can be shown in their folder.
 
 **Tags** can be added and deleted on their own page. Deleting one takes it off
 all keys and accounts and deletes the rules that use it; Keymaster tells you

@@ -8,14 +8,15 @@ import (
 )
 
 // Switcher is a row, width by height, that shows what is in use as views and
-// opens a menu to change it. The items are asked for when it opens.
-func (s *Stage) Switcher(id, label string, width, height float32, items func() []Item, views ...gg.View) gg.View {
+// opens a menu to change it; on marks it while a page from the menu is shown.
+// The items are asked for when it opens.
+func (s *Stage) Switcher(id, label string, width, height float32, on bool, items func() []Item, views ...gg.View) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		path := w.EffID(id)
 		opens(w, path)
 		open := func(ctx gg.EventCtx) { OpenMenu(ctx.Window, path, SpotOf(ctx), items()); ctx.Consume() }
 		c := gg.ContainerCfg{ID: id, Focusable: true, ClickOnEnter: true, ClickOnSpace: true, Width: width, Height: height, Sizing: gg.FixedFixed,
-			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Shadow: s.lift(), Hover: gg.HoverStyle{Color: s.Hover},
+			Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(8), Hover: gg.HoverStyle{Color: s.Hover},
 			Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: label}, Content: views, OnClick: open,
 			OnKeyDown: func(ctx gg.EventCtx) {
 				if o := openAt(ctx.Window, path); o != nil {
@@ -24,6 +25,9 @@ func (s *Stage) Switcher(id, label string, width, height float32, items func() [
 					open(ctx)
 				}
 			}}
+		if on {
+			c.Color, c.Hover = s.Track, gg.HoverStyle{}
+		}
 		switch {
 		case openAt(w, path) != nil:
 			c.Color, c.A11YState = s.Hover, gg.AccessStateExpanded

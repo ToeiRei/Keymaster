@@ -18,6 +18,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/person"
+	"github.com/toeirei/keymaster/v2/ui/gui/settings"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
@@ -58,7 +59,7 @@ func TestTheDatabaseIsSwitched(t *testing.T) {
 	a.show(w, "tags")
 	w.TestRender(nil)
 	before := a.pages["tags"]
-	kittest.Menu(t, w, NavDatabaseID, NavDatabaseID+"_two")
+	kittest.Menu(t, w, NavPersonID, NavDatabaseID+"_two")
 	kittest.Pump(t, w, func() bool { return a.opts.Profile == "two" })
 	w.TestRender(nil)
 	if s := kittest.Texts(w); !strings.Contains(s, "Summer event") || a.title != "Keymaster · Summer event" {
@@ -73,7 +74,7 @@ func TestADatabaseThatDoesNotOpenChangesNothing(t *testing.T) {
 	w, _ := profileWindow(t)
 	a := gg.State[app](w)
 	before := a.opts.Client
-	kittest.Menu(t, w, NavDatabaseID, NavDatabaseID+"_broken")
+	kittest.Menu(t, w, NavPersonID, NavDatabaseID+"_broken")
 	kittest.Pump(t, w, w.DialogIsVisible)
 	if a.opts.Client != before || a.opts.Profile != "one" || a.opening != "" {
 		t.Errorf("changed to %s", a.opts.Profile)
@@ -82,7 +83,7 @@ func TestADatabaseThatDoesNotOpenChangesNothing(t *testing.T) {
 
 func TestThePersonLeadsToTheSettings(t *testing.T) {
 	w, _ := profileWindow(t)
-	kittest.Click(t, w, NavPersonID)
+	kittest.Menu(t, w, NavPersonID, navItemID("settings"))
 	w.TestRender(nil)
 	if a := gg.State[app](w); a.page != "settings" || !kittest.Shown(w, person.NameID) {
 		t.Errorf("page %s", a.page)
@@ -124,5 +125,35 @@ func TestBackdropsAreBehindThePages(t *testing.T) {
 	}
 	if !slices.Contains(stage.Backdrops, stage.BackdropOf(w)) {
 		t.Error("no pattern")
+	}
+}
+
+// The settings and the help are in the menu with the databases, not in the
+// list of the pages, and lead back from the list of the profiles.
+func TestTheMenuOfThePerson(t *testing.T) {
+	w, _ := profileWindow(t)
+	a := gg.State[app](w)
+	kittest.Click(t, w, NavPersonID)
+	w.TestRender(nil)
+	for _, id := range []string{NavDatabaseID + "_one", NavDatabaseID + "_two", NavDatabaseID + "_manage", navItemID("settings"), navItemID("help")} {
+		if !kittest.Shown(w, id) {
+			t.Errorf("no %s", id)
+		}
+	}
+	if s := kittest.Texts(w); !strings.Contains(s, a.person.User()) || !strings.Contains(s, "one · SQLite") {
+		t.Errorf("who and where is missing:\n%s", s)
+	}
+	kittest.Click(t, w, NavDatabaseID+"_manage")
+	w.TestRender(nil)
+	if a.page != "settings" || !kittest.Shown(w, settings.BackID) {
+		t.Fatalf("no profiles on %s", a.page)
+	}
+	kittest.Menu(t, w, NavPersonID, navItemID("settings"))
+	if kittest.Shown(w, settings.BackID) {
+		t.Error("the settings show the profiles still")
+	}
+	kittest.Menu(t, w, NavPersonID, navItemID("help"))
+	if s := kittest.Texts(w); a.page != "help" || !strings.Contains(s, "Help") {
+		t.Errorf("page %s:\n%s", a.page, s)
 	}
 }

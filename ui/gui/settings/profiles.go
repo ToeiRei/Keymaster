@@ -123,11 +123,11 @@ func newProfiles(s *ProfileStore, back func(*gg.Window)) *profiles {
 	}
 	list := crud.New(ProfileListID, i18n.T("profiles.entity_singular"), i18n.T("profiles.entity_plural"),
 		func(p Profile) string { return p.Name }, load,
-		table.Column[Profile]{ID: "label", Title: i18n.T("profiles.col_label"), Width: 200, Fill: true, Text: Profile.Shown},
-		table.Column[Profile]{ID: "name", Title: i18n.T("profiles.col_name"), Width: 150, Rank: 1, Text: func(p Profile) string { return p.Name }},
+		table.Column[Profile]{ID: "label", Title: i18n.T("profiles.col_label"), Width: 150, Fill: true, Text: Profile.Shown},
+		table.Column[Profile]{ID: "name", Title: i18n.T("profiles.col_name"), Width: 130, Rank: 1, Text: func(p Profile) string { return p.Name }},
 		table.Column[Profile]{ID: "type", Title: i18n.T("profiles.col_type"), Width: 110, Rank: 1, Text: func(p Profile) string { return p.Type }},
-		table.Column[Profile]{ID: "default", Title: i18n.T("profiles.col_default"), Width: 120, Text: func(p Profile) string { return badge(p.Default, "profiles.col_default") }, Look: pill(kit.ToneMuted)},
-		table.Column[Profile]{ID: "running", Title: i18n.T("profiles.col_running"), Width: 120, Text: func(p Profile) string { return badge(p.Running, "profiles.col_running") }, Look: pill(kit.ToneGood)},
+		table.Column[Profile]{ID: "default", Title: i18n.T("profiles.col_default"), Width: 100, Text: func(p Profile) string { return badge(p.Default, "profiles.col_default") }, Look: pill(kit.ToneMuted)},
+		table.Column[Profile]{ID: "running", Title: i18n.T("profiles.col_running"), Width: 100, Text: func(p Profile) string { return badge(p.Running, "profiles.col_running") }, Look: pill(kit.ToneGood)},
 	).Headed().CreateLabel(i18n.T("profiles.add"))
 	preset := "sqlite"
 	if len(s.Types) > 0 {

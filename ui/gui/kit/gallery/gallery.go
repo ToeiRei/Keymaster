@@ -207,7 +207,7 @@ func (p *Page) View(w *gg.Window) gg.View {
 		),
 		s.Section("Parts"),
 		s.Fingerprint(stage.Fingerprint{ID: "gallery_print", Value: "SHA256:O0l1Iabcdefghijklmnopqrstuvwxyz0123456789+/", Label: "Fingerprint", Copy: "Copy", Copied: "Copied"}, min(room, 480)),
-		s.Switcher("gallery_switcher", "Switcher", 220, 48, func() []stage.Item { return []stage.Item{{ID: "gallery_other", Label: "Other", Do: say("other")}} },
+		s.Switcher("gallery_switcher", "Switcher", 220, 48, false, func() []stage.Item { return []stage.Item{{ID: "gallery_other", Label: "Other", Do: say("other")}} },
 			s.Tile(stage.IconData, 28, s.Accent, s.Selected), kit.Muted("Switcher")),
 		avatars(s), backdrops(s),
 		gg.Column(nothing),

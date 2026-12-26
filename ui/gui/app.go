@@ -70,8 +70,12 @@ var pages = []page{
 	{"auditlog", "menu.auditlog", stage.IconLog, "menu.group_system"},
 	{"database", "menu.database", stage.IconData, "menu.group_system"},
 	{"devices", "menu.devices", stage.IconDevice, "menu.group_system"},
-	{"settings", "menu.settings", stage.IconSliders, "menu.group_system"},
-	{"help", "menu.help", stage.IconHelp, "menu.group_system"},
+}
+
+// aside are the pages in the menu of who uses Keymaster.
+var aside = []page{
+	{"settings", "menu.settings", stage.IconSliders, ""},
+	{"help", "menu.help", stage.IconHelp, ""},
 }
 
 // flows are the entries that cover the window instead of being a page: one

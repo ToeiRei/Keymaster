@@ -292,6 +292,7 @@ const (
 	IconWarn    = "M12 4l9 16H3z M12 10v4 M12 17h.01"
 	IconReload  = "M20 11a8 8 0 0 0-14-4L4 9 M4 4v5h5 M4 13a8 8 0 0 0 14 4l2-2 M20 20v-5h-5"
 	IconDown    = "M6 9l6 6 6-6"
+	IconUpDown  = "M8 9.5l4-4 4 4M8 14.5l4 4 4-4"
 	IconUp      = "M6 15l6-6 6 6"
 	IconCross   = "M6 6l12 12 M18 6L6 18"
 	IconTag     = "M4 6a2 2 0 0 1 2-2h5.2a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0l-7-7A2 2 0 0 1 4 11.200z M8.500 8.500h.01"

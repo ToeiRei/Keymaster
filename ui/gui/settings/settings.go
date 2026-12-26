@@ -127,6 +127,9 @@ func (p *Page) Refresh(w *gg.Window) {
 	}
 }
 
+// CloseProfiles goes back from the list of the profiles to the settings.
+func (p *Page) CloseProfiles() { p.profiles = nil }
+
 // OpenProfiles shows the list of the profiles.
 func (p *Page) OpenProfiles(w *gg.Window) {
 	if p.env.Profiles != nil && p.profiles == nil {

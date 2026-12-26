@@ -87,7 +87,6 @@ func navView(w *gg.Window) gg.View {
 		}
 		views = []gg.View{
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad), Content: views})),
-			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(16, 0, 0, 0), HAlign: gg.HAlignCenter, Content: []gg.View{a.navDatabase(s, width-2*(pad+2), full)}})),
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NewPadding(12, 0, 0, 0), Content: []gg.View{a.navScroll(s, width, high, append(mark, stage.At(0, 0, stage.Column(width, 0, entries...))))}})),
 			s.Line(), a.navFoot(s, width, full)}
 		return gg.Column(stage.Bare(gg.ContainerCfg{ID: navID, Focusable: true, Width: width, Sizing: gg.FixedFill, Color: s.Side, Radius: gg.NoRadius, Padding: gg.NewPadding(24, 0, 0, 0), Spacing: gg.NoSpacing,
@@ -132,9 +131,10 @@ func (a *app) navScroll(s *stage.Stage, width, high float32, content []gg.View) 
 		Content: []gg.View{gg.Canvas(stage.Bare(gg.ContainerCfg{Width: width, Height: high, Sizing: gg.FixedFixed, Content: content}))}}))
 }
 
-// IDs of what is above and below the entries of the navigation.
+// IDs of what is below the entries of the navigation.
 const (
-	// NavDatabaseID is the ID of the database one works on.
+	// NavDatabaseID is the ID of the databases in the menu; one to change to
+	// is NavDatabaseID, "_" and the name of its profile.
 	NavDatabaseID = "nav_connection"
 	// NavPersonID is the ID of who uses Keymaster.
 	NavPersonID = "nav_person"
@@ -147,83 +147,91 @@ func databaseName(kind string) string {
 	return cmp.Or(databaseNames[kind], kind, tr("gui.connected"))
 }
 
-// databaseHeight is how high the switch of the database is.
-const databaseHeight = 48
-
-// navDatabase tells which database one works on, and changes to that of
-// another profile.
-func (a *app) navDatabase(s *stage.Stage, width float32, full bool) gg.View {
-	kind, name := databaseName(a.opts.Database), cmp.Or(a.opts.shown(a.opts.Profile), tr("menu.database"))
-	dot := s.Good
+// workspace is the database one works on, by the name of its profile, its
+// type and whether it is open.
+func (a *app) workspace() (name, kind string, open bool) {
 	if a.opening != "" {
-		name, kind, dot = a.opts.shown(a.opening), tr("gui.profile_opening"), s.Control
+		return a.opts.shown(a.opening), tr("gui.profile_opening"), false
 	}
-	label := i18n.T("gui.profile_switch", name)
-	if !full {
-		const side = 44
-		return s.Hint(NavDatabaseID+"_tip", name+"\n"+kind, s.Switcher(NavDatabaseID, label, side, side, a.databases, stage.Cell(side-16, s.Icon(stage.IconData, 18, s.Accent))))
-	}
-	const tile = 28
-	text := width - 2*8 - tile - 2*10 - 16
-	return s.Switcher(NavDatabaseID, label, width, databaseHeight, a.databases, s.Tile(stage.IconData, tile, s.Accent, s.Selected),
-		stage.Column(text, 1,
-			s.Text(s.Short(name, stage.SizeText, true, text), s.Colors.Text, stage.SizeText, true),
-			stage.Row(text, 6, stage.Dot(dot), s.Text(s.Short(kind, stage.SizeSmall, false, text-14), s.Muted, stage.SizeSmall, false))),
-		s.Icon(stage.IconDown, 16, s.Muted))
+	return a.opts.shown(a.opts.Profile), databaseName(a.opts.Database), true
 }
 
-// databases is the menu of the profiles, and what else there is to do.
-func (a *app) databases() []stage.Item {
+// menu is what belongs to who uses Keymaster: the user name, the databases to
+// change to, the settings and the help.
+func (a *app) menu() []stage.Item {
 	var items []stage.Item
-	if a.opts.Open != nil && a.opts.Profiles != nil {
-		// an unreadable list tells why where one manages it
-		ps, _ := a.opts.Profiles.List()
-		for _, p := range ps {
-			icon := stage.IconData
-			if p.Name == a.opts.Profile {
-				icon = stage.IconCheck
-			}
-			items = append(items, stage.Item{ID: NavDatabaseID + "_" + p.Name, Icon: icon, Label: p.Shown(), Note: databaseName(p.Type), Do: func(w *gg.Window) { a.change(w, p.Name) }})
-		}
+	if user := a.person.User(); user != "" {
+		items = append(items, stage.Item{ID: NavPersonID + "_user", Label: user, Head: true})
 	}
-	items = append(items, stage.Item{ID: NavDatabaseID + "_show", Icon: stage.IconInfo, Label: tr("gui.database_show"), Line: len(items) > 0, Do: func(w *gg.Window) { a.show(w, "database") }})
 	if a.opts.Profiles != nil {
-		items = append(items, stage.Item{ID: NavDatabaseID + "_manage", Icon: stage.IconSliders, Label: tr("settings.manage_profiles"), Do: func(w *gg.Window) {
+		items = append(items, stage.Item{ID: NavDatabaseID, Label: tr("gui.databases"), Head: true, Line: true})
+		if a.opts.Open != nil {
+			// an unreadable list tells why where one manages it
+			ps, _ := a.opts.Profiles.List()
+			for _, p := range ps {
+				icon := stage.IconData
+				if p.Name == a.opts.Profile {
+					icon = stage.IconCheck
+				}
+				items = append(items, stage.Item{ID: NavDatabaseID + "_" + p.Name, Icon: icon, Label: p.Shown(), Note: databaseName(p.Type), Do: func(w *gg.Window) { a.change(w, p.Name) }})
+			}
+		}
+		items = append(items, stage.Item{ID: NavDatabaseID + "_manage", Icon: stage.IconEdit, Label: tr("settings.manage_profiles"), Do: func(w *gg.Window) {
 			a.settings().OpenProfiles(w)
 			a.show(w, "settings")
 		}})
 	}
+	for i, p := range aside {
+		it := stage.Item{ID: navItemID(p.id), Icon: p.icon, Label: p.name(), Line: i == 0, Do: func(w *gg.Window) {
+			if p.id == "settings" {
+				a.settings().CloseProfiles()
+			}
+			a.show(w, p.id)
+		}}
+		if p.id == "help" {
+			it.Note = kit.ShortcutOf(kit.Help)
+		}
+		items = append(items, it)
+	}
 	return items
 }
 
-// navFoot is who uses Keymaster, and leads to where one changes that.
+// navFoot is who uses Keymaster and the database they work on. It opens the
+// menu with all that is about them and not about the records.
 func (a *app) navFoot(s *stage.Stage, width float32, full bool) gg.View {
-	const side, face = 8, 32
+	const side, face, gap = 8, 32, 10
 	pad := float32(8)
 	if !full {
 		// a row as wide as the picture
 		pad = (width - face - 2*side) / 2
 	}
 	name, user, row := cmp.Or(a.person.Name(), tr("person.title")), a.person.User(), width-2*pad
+	place, kind, open := a.workspace()
+	whole := strings.TrimPrefix(place+" · "+kind, " · ")
+	if place == "" {
+		place = kind
+	}
 	about := name
 	if user != "" && user != name {
 		about += "\n" + i18n.T("person.user", user)
 	}
+	about += "\n" + i18n.T("gui.database_in_use", whole)
 	content := []gg.View{s.Avatar(a.person.Avatar(), face)}
 	if full {
-		text := row - 2*side - face - 2*12 - 16
-		lines := []gg.View{s.Text(shortUser(s, name, stage.SizeText, true, text), s.Colors.Text, stage.SizeText, true)}
-		if user != "" && user != name {
-			lines = append(lines, s.Text(shortUser(s, user, stage.SizeSmall, false, text), s.Muted, stage.SizeSmall, false))
+		text, dot := row-2*side-face-2*gap-16, s.Good
+		if !open {
+			dot = s.Control
 		}
-		content = append(content, stage.Column(text, 1, lines...), s.Icon(stage.IconRight, 16, s.Muted))
+		if s.TextWidth(whole, stage.SizeSmall, false) <= text-14 {
+			place = whole
+		}
+		content = append(content, stage.Column(text, 1,
+			s.Text(shortUser(s, name, stage.SizeText, true, text), s.Colors.Text, stage.SizeText, true),
+			stage.Row(text, 6, stage.Dot(dot), s.Text(s.Short(place, stage.SizeSmall, false, text-14), s.Muted, stage.SizeSmall, false))),
+			s.Icon(stage.IconUpDown, 16, s.Muted))
 	}
-	button := s.RowButton(NavPersonID, name, row, 48, false, func(w *gg.Window) {
-		a.cursor = "settings"
-		a.show(w, "settings")
-		w.ScrollVerticalTo("settings_scroll", 0)
-	}, content...)
-	button = s.Hint(NavPersonID+"_tip", about, button)
+	on := slices.ContainsFunc(aside, func(p page) bool { return p.id == a.page })
+	button := s.Hint(NavPersonID+"_tip", about, s.Switcher(NavPersonID, name+", "+i18n.T("gui.database_in_use", whole), row, 48, on, a.menu, content...))
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(8, pad), Content: []gg.View{button}}))
 }
 
@@ -267,7 +275,7 @@ func pageView(w *gg.Window) gg.View {
 	room := float32(ww) - navSize(w) - 2*kit.Margin
 	return kit.Within(w, room, func() gg.View {
 		title := a.page
-		for _, p := range a.nav() {
+		for _, p := range append(slices.Clip(a.nav()), aside...) {
 			if p.id == a.page {
 				title = p.name()
 			}
