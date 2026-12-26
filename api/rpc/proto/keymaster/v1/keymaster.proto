@@ -215,6 +215,8 @@ message SecretField {
   bool sensitive = 6;
   bool is_set = 7;
   repeated SecretChoice choices = 8;
+  // public is the public half of a stored key as an authorized_keys line.
+  string public = 9;
 }
 
 message SecretChoice {

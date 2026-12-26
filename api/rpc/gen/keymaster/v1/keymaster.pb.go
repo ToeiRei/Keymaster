@@ -859,12 +859,14 @@ type SecretField struct {
 	Key   string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	Label *Text                  `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
 	// value is empty for a stored credential, which has is_set instead.
-	Value         string          `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
-	Multiline     bool            `protobuf:"varint,4,opt,name=multiline,proto3" json:"multiline,omitempty"`
-	Masked        bool            `protobuf:"varint,5,opt,name=masked,proto3" json:"masked,omitempty"`
-	Sensitive     bool            `protobuf:"varint,6,opt,name=sensitive,proto3" json:"sensitive,omitempty"`
-	IsSet         bool            `protobuf:"varint,7,opt,name=is_set,json=isSet,proto3" json:"is_set,omitempty"`
-	Choices       []*SecretChoice `protobuf:"bytes,8,rep,name=choices,proto3" json:"choices,omitempty"`
+	Value     string          `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	Multiline bool            `protobuf:"varint,4,opt,name=multiline,proto3" json:"multiline,omitempty"`
+	Masked    bool            `protobuf:"varint,5,opt,name=masked,proto3" json:"masked,omitempty"`
+	Sensitive bool            `protobuf:"varint,6,opt,name=sensitive,proto3" json:"sensitive,omitempty"`
+	IsSet     bool            `protobuf:"varint,7,opt,name=is_set,json=isSet,proto3" json:"is_set,omitempty"`
+	Choices   []*SecretChoice `protobuf:"bytes,8,rep,name=choices,proto3" json:"choices,omitempty"`
+	// public is the public half of a stored key as an authorized_keys line.
+	Public        string `protobuf:"bytes,9,opt,name=public,proto3" json:"public,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -953,6 +955,13 @@ func (x *SecretField) GetChoices() []*SecretChoice {
 		return x.Choices
 	}
 	return nil
+}
+
+func (x *SecretField) GetPublic() string {
+	if x != nil {
+		return x.Public
+	}
+	return ""
 }
 
 type SecretChoice struct {
@@ -8474,7 +8483,7 @@ const file_keymaster_v1_keymaster_proto_rawDesc = "" +
 	"\x04tags\x18\a \x03(\tR\x04tags\"9\n" +
 	"\n" +
 	"PublicKeys\x12+\n" +
-	"\x04keys\x18\x01 \x03(\v2\x17.keymaster.v1.PublicKeyR\x04keys\"\x80\x02\n" +
+	"\x04keys\x18\x01 \x03(\v2\x17.keymaster.v1.PublicKeyR\x04keys\"\x98\x02\n" +
 	"\vSecretField\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12(\n" +
 	"\x05label\x18\x02 \x01(\v2\x12.keymaster.v1.TextR\x05label\x12\x14\n" +
@@ -8483,7 +8492,8 @@ const file_keymaster_v1_keymaster_proto_rawDesc = "" +
 	"\x06masked\x18\x05 \x01(\bR\x06masked\x12\x1c\n" +
 	"\tsensitive\x18\x06 \x01(\bR\tsensitive\x12\x15\n" +
 	"\x06is_set\x18\a \x01(\bR\x05isSet\x124\n" +
-	"\achoices\x18\b \x03(\v2\x1a.keymaster.v1.SecretChoiceR\achoices\"N\n" +
+	"\achoices\x18\b \x03(\v2\x1a.keymaster.v1.SecretChoiceR\achoices\x12\x16\n" +
+	"\x06public\x18\t \x01(\tR\x06public\"N\n" +
 	"\fSecretChoice\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12(\n" +
 	"\x05label\x18\x02 \x01(\v2\x12.keymaster.v1.TextR\x05label\"\xd3\x02\n" +

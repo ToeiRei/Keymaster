@@ -62,7 +62,7 @@ func ToPublicKey(k *pb.PublicKey) api.PublicKey {
 // out by the core.
 func FromSecretField(f api.SecretField) *pb.SecretField {
 	return &pb.SecretField{
-		Key: f.Key, Label: FromText(f.Label), Value: valid(f.Value), Multiline: f.Multiline, Masked: f.Masked, Sensitive: f.Sensitive, IsSet: f.IsSet,
+		Key: f.Key, Label: FromText(f.Label), Value: valid(f.Value), Multiline: f.Multiline, Masked: f.Masked, Sensitive: f.Sensitive, IsSet: f.IsSet, Public: valid(f.Public),
 		Choices: Each(f.Choices, func(c api.SecretChoice) *pb.SecretChoice {
 			return &pb.SecretChoice{Value: c.Value, Label: FromText(c.Label)}
 		}),
@@ -71,7 +71,7 @@ func FromSecretField(f api.SecretField) *pb.SecretField {
 
 // ToSecretField is the way back of [FromSecretField].
 func ToSecretField(f *pb.SecretField) api.SecretField {
-	return api.SecretField{f.GetKey(), ToText(f.GetLabel()), f.GetValue(), f.GetMultiline(), f.GetMasked(), f.GetSensitive(), f.GetIsSet(),
+	return api.SecretField{f.GetKey(), ToText(f.GetLabel()), f.GetValue(), f.GetMultiline(), f.GetMasked(), f.GetSensitive(), f.GetIsSet(), f.GetPublic(),
 		Each(f.GetChoices(), func(c *pb.SecretChoice) api.SecretChoice { return api.SecretChoice{c.GetValue(), ToText(c.GetLabel())} })}
 }
 

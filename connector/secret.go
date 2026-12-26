@@ -27,6 +27,9 @@ type SecretField struct {
 	// IsSet marks a Sensitive field of a stored secret that has a value; the
 	// value itself is left out, see [StoredFields].
 	IsSet bool
+	// Public is the public half of a stored key as an authorized_keys line, so
+	// an editor can tell which key it is. It is no secret.
+	Public string
 	// Choices, if any, are the only values the field takes; a UI offers them
 	// instead of free text.
 	Choices []SecretChoice
