@@ -109,6 +109,10 @@ jobs:
         run: |
           bash scripts/gen_notice.sh
           git diff --exit-code NOTICE.md || { echo 'NOTICE.md is stale, run make notice'; exit 1; }
+      - name: Check the generated API code is up to date
+        run: |
+          make proto
+          test -z "$(git status --porcelain api/rpc)" || { git diff api/rpc; echo 'api/rpc/gen is stale, run make proto'; exit 1; }
       - name: Save Go cache
         if: always() && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6

@@ -23,6 +23,14 @@ updates:
       - "go"
       - "dependencies"
 
+  - package-ecosystem: "gomod"
+    directory: "/tools/proto"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "go"
+      - "dependencies"
+
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/" # Look for workflows in `.github/workflows`
