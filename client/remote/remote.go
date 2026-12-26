@@ -32,7 +32,7 @@ type Options struct {
 	Referer string
 	// HTTP makes the connections; nil is a client of its own.
 	HTTP connect.HTTPClient
-	// Agent finds the user's SSH agent for onboarding, nil if there is none.
+	// Agent finds the user's SSH agent for logins on hosts, nil if there is none.
 	// The zero value looks for it the usual way.
 	Agent func() connector.Agent
 }

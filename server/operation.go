@@ -17,6 +17,7 @@ import (
 	"github.com/toeirei/keymaster/v2/api"
 	"github.com/toeirei/keymaster/v2/api/rpc"
 	pb "github.com/toeirei/keymaster/v2/api/rpc/gen/keymaster/v1"
+	"github.com/toeirei/keymaster/v2/connector"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -47,7 +48,10 @@ func operate(ctx context.Context, stream *events, fn func(ctx context.Context, o
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	response, _ := ctx.Value(responseKey{}).(*http.ResponseController)
-	o := &operation{ctx: ctx, cancel: cancel, stream: stream, response: response, questions: map[uint32]chan *pb.AnswerRequest{}}
+	o := &operation{cancel: cancel, stream: stream, response: response, questions: map[uint32]chan *pb.AnswerRequest{}}
+	// the system key may be refused: then it is the caller's agent that helps
+	ctx = connector.WithAgent(ctx, agent{o})
+	o.ctx = ctx
 	sess.mu.Lock()
 	sess.next++
 	o.id = sess.next
@@ -284,7 +288,7 @@ func (r *input) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// agent is the caller's SSH agent.
+// agent is the caller's SSH agent; it has no keys if there is none.
 type agent struct{ o *operation }
 
 func (g agent) Keys() ([][]byte, error) {

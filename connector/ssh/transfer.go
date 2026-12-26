@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/connector"
-	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/util/security"
 	"golang.org/x/crypto/ssh"
@@ -111,7 +110,7 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 	if !secret.Hardening.canExpire() {
 		return nil, i18n.NewError("errors.connector.transfer_needs_expiry", secret.Hardening.profile())
 	}
-	config := transport.DefaultConnectionConfig()
+	config := connectionConfig(ctx)
 	addr := canonicalSSHAddress(target.Host, target.Port)
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
 	hostKey, _, err := resolveKnownHost(addr, cache.KnownHost, requester, config.ConnectionTimeout)

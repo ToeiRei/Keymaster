@@ -369,6 +369,30 @@ func TestOnboardingUsesTheAgentOfTheClient(t *testing.T) {
 	})
 }
 
+func TestHostOperationsBorrowTheAgentOfTheClient(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := serve(t, &mock.Client{Overwrites: mock.ClientOverwrites{
+			DeployAccount: func(ctx context.Context, _ api.UserRequester, _ chan<- api.ProgressAccount, _ api.AccountId) error {
+				keys, err := connector.AgentOf(ctx).Keys()
+				if err != nil || len(keys) == 0 {
+					return errors.Join(err, errors.New("no key"))
+				}
+				_, err = connector.AgentOf(ctx).Sign(keys[0], []byte("login"), "")
+				return err
+			},
+		}})
+		a := &lentAgent{}
+		c := s.connect("tui", remote.Options{Agent: func() connector.Agent { return a }})
+		if err := c.DeployAccount(t.Context(), nil, nil, 1); err != nil || !slices.Equal(a.asked, []string{"keys", "sign login "}) {
+			t.Errorf("%v, asked %q", err, a.asked)
+		}
+		without := s.connect("gui", remote.Options{Agent: func() connector.Agent { return nil }})
+		if err := without.DeployAccount(t.Context(), nil, nil, 1); err == nil || err.Error() != "no key" {
+			t.Errorf("without an agent: %v", err)
+		}
+	})
+}
+
 type failingWriter struct{ left int }
 
 var errDiskFull = errors.New("disk full")

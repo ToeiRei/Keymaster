@@ -113,6 +113,20 @@ type Agent interface {
 	Sign(key, data []byte, algorithm string) ([]byte, error)
 }
 
+type agentKey struct{}
+
+// WithAgent makes a the SSH agent for logins with ctx, in place of the one of
+// this process.
+func WithAgent(ctx context.Context, a Agent) context.Context {
+	return context.WithValue(ctx, agentKey{}, a)
+}
+
+// AgentOf is the agent of [WithAgent], or nil.
+func AgentOf(ctx context.Context) Agent {
+	a, _ := ctx.Value(agentKey{}).(Agent)
+	return a
+}
+
 // OnboardingSession is an open takeover of one host. It keeps the connection
 // alive between inspecting the host and completing the onboarding, so the user
 // is asked for credentials only once.

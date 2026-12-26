@@ -61,6 +61,15 @@ type deployerClient interface {
 	Close()
 }
 
+// connectionConfig is how to connect for a call with ctx.
+func connectionConfig(ctx context.Context) *transport.ConnectionConfig {
+	config := transport.DefaultConnectionConfig()
+	if a := connector.AgentOf(ctx); a != nil {
+		config.Agent = a
+	}
+	return config
+}
+
 var newDeployer = func(host, user string, privateKey security.Secret, passphrase []byte, config *transport.ConnectionConfig) (deployerClient, error) {
 	return transport.NewDeployerWithConfig(host, user, privateKey, passphrase, config)
 }
@@ -90,7 +99,7 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 
 	authorizedKeys := c.makeAuthorizedKeys(deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
 
-	config := transport.DefaultConnectionConfig()
+	config := connectionConfig(ctx)
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.checking_host_key")}
@@ -227,7 +236,7 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 
 	expected := c.makeAuthorizedKeys(deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
 
-	config := transport.DefaultConnectionConfig()
+	config := connectionConfig(ctx)
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.checking_host_key")}
@@ -313,7 +322,7 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 		return err
 	}
 
-	config := transport.DefaultConnectionConfig()
+	config := connectionConfig(ctx)
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}

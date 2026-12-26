@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/connector"
-	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/util/security"
 	"golang.org/x/crypto/ssh"
@@ -42,7 +41,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 		return nil, nil, err
 	}
 
-	config := transport.DefaultConnectionConfig()
+	config := connectionConfig(ctx)
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}

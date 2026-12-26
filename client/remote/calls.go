@@ -11,6 +11,7 @@ import (
 	"github.com/toeirei/keymaster/v2/api/rpc"
 	pb "github.com/toeirei/keymaster/v2/api/rpc/gen/keymaster/v1"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/connector"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -314,10 +315,12 @@ func (c *Client) InspectHost(ctx context.Context, userRequester client.UserReque
 		defer credentials.Zero()
 		r.PrivateKey, r.Passphrase, r.Password = credentials.PrivateKey, credentials.Passphrase, credentials.Password
 		if credentials.UseAgent {
-			if s.agent = credentials.Agent; s.agent == nil {
-				s.agent = c.options.Agent()
+			a := credentials.Agent
+			if a == nil {
+				a = c.options.Agent()
 			}
-			r.UseAgent = s.agent != nil
+			s.agent = func() connector.Agent { return a }
+			r.UseAgent = a != nil
 		}
 	}
 	result, err := operate(ctx, c, c.rpc.InspectHost, r, s)

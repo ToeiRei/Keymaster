@@ -38,7 +38,8 @@ type side struct {
 	accounts  chan<- client.ProgressAccounts
 	in        io.Reader
 	out       io.Writer
-	agent     connector.Agent
+	// agent finds the SSH agent, once it is needed.
+	agent func() connector.Agent
 }
 
 // run is a running operation.
@@ -65,6 +66,9 @@ type run struct {
 func operate[Req any](ctx context.Context, c *Client, method func(context.Context, *Req) (*connect.ServerStreamForClient[pb.Event], error), r *Req, s side) (*pb.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if s.agent == nil {
+		s.agent = sync.OnceValue(c.options.Agent)
 	}
 	var result *pb.Result
 	var err error
@@ -236,16 +240,17 @@ func (o *run) reply(e *pb.Event) (*pb.AnswerRequest, error) {
 			return &pb.AnswerRequest{Value: &pb.AnswerRequest_Input{Input: &pb.Input{Data: part[:n], End: end}}}, nil
 		}
 	case *pb.Event_AgentKeysRequest:
-		if o.agent != nil {
-			keys, err := o.agent.Keys()
-			if err != nil {
+		var keys [][]byte
+		if a := o.agent(); a != nil {
+			var err error
+			if keys, err = a.Keys(); err != nil {
 				return nil, err
 			}
-			return &pb.AnswerRequest{Value: &pb.AnswerRequest_AgentKeys{AgentKeys: &pb.AgentKeys{Keys: keys}}}, nil
 		}
+		return &pb.AnswerRequest{Value: &pb.AnswerRequest_AgentKeys{AgentKeys: &pb.AgentKeys{Keys: keys}}}, nil
 	case *pb.Event_AgentSignRequest:
-		if o.agent != nil {
-			signature, err := o.agent.Sign(kind.AgentSignRequest.GetKey(), kind.AgentSignRequest.GetData(), kind.AgentSignRequest.GetAlgorithm())
+		if a := o.agent(); a != nil {
+			signature, err := a.Sign(kind.AgentSignRequest.GetKey(), kind.AgentSignRequest.GetData(), kind.AgentSignRequest.GetAlgorithm())
 			if err != nil {
 				return nil, err
 			}
