@@ -28,12 +28,14 @@ import (
 
 	"github.com/toeirei/keymaster/v2/api"
 	"github.com/toeirei/keymaster/v2/api/rpc"
+	pb "github.com/toeirei/keymaster/v2/api/rpc/gen/keymaster/v1"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/mock"
 	"github.com/toeirei/keymaster/v2/client/remote"
 	"github.com/toeirei/keymaster/v2/core/guard"
 	"github.com/toeirei/keymaster/v2/server"
 	"golang.org/x/crypto/ssh"
+	"google.golang.org/protobuf/proto"
 )
 
 // gate knows the devices of a server in memory.
@@ -236,6 +238,49 @@ func TestOnlyPairedDevicesLogIn(t *testing.T) {
 		}
 		if _, err := remote.Dial(t.Context(), "http://localhost", remote.Options{HTTP: &http.Client{Transport: &http.Transport{DialContext: f.net.dial, DisableKeepAlives: true}}}); !errors.Is(err, api.ErrLoginNeeded) {
 			t.Errorf("without a login: %v", err)
+		}
+	})
+}
+
+// pretender claims a key it does not have.
+type pretender struct {
+	ssh.Signer
+	claimed ssh.PublicKey
+}
+
+func (p pretender) PublicKey() ssh.PublicKey { return p.claimed }
+
+func TestBothSidesProveTheirKeys(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := serveFar(t, server.Remote{})
+		if _, err := f.dial(pretender{newSigner(t, newKey(t)), f.phone.PublicKey()}, f.fingerprint(), nil); !errors.Is(err, api.ErrLoginInvalid) {
+			t.Errorf("the key of another device: %v", err)
+		}
+		// someone in between hands out a session of their own
+		swap := func(next http.RoundTripper) http.RoundTripper {
+			return tripper(func(r *http.Request) (*http.Response, error) {
+				login := strings.HasSuffix(r.URL.Path, "/Login")
+				if login {
+					r.Header.Set("Accept-Encoding", "identity")
+				}
+				res, err := next.RoundTrip(r)
+				if err != nil || !login {
+					return res, err
+				}
+				raw, _ := io.ReadAll(res.Body)
+				var answer pb.LoginResponse
+				if err := proto.Unmarshal(raw, &answer); err != nil || answer.GetSession() == "" {
+					t.Errorf("answer to the login: %v", err)
+				}
+				answer.Session = "mine"
+				raw, _ = proto.Marshal(&answer)
+				res.Body, res.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
+				res.Header.Del("Content-Length")
+				return res, nil
+			})
+		}
+		if _, err := f.dial(f.phone, f.fingerprint(), swap); !errors.Is(err, remote.ErrServerChanged) {
+			t.Errorf("a session the server did not sign: %v", err)
 		}
 	})
 }
