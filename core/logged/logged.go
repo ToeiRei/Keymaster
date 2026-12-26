@@ -29,8 +29,7 @@ type Service struct {
 // *[Service] implements [api.Service]
 var _ api.Service = (*Service)(nil)
 
-// Wrap returns c with operational logging. Clients handed to a
-// WithTransaction callback are wrapped as well.
+// Wrap returns c with operational logging.
 func Wrap(c api.Service) api.Service {
 	return &Service{c}
 }
@@ -47,15 +46,6 @@ func start(ctx context.Context, operation string, attrs ...any) func(error) {
 			logger.InfoContext(ctx, "operation completed")
 		}
 	}
-}
-
-// --- Lifecycle ---
-
-// WithTransaction hands fn a logged client bound to the transaction.
-func (c *Service) WithTransaction(ctx context.Context, fn func(ctx context.Context, c api.Service) error) error {
-	return c.Service.WithTransaction(ctx, func(ctx context.Context, tx api.Service) error {
-		return fn(ctx, Wrap(tx))
-	})
 }
 
 // --- PublicKey Management ---
@@ -80,6 +70,30 @@ func (c *Service) UpdatePublicKey(ctx context.Context, id api.PublicKeyId, comme
 func (c *Service) SetPublicKeyTags(ctx context.Context, id api.PublicKeyId, tags []string) error {
 	done := start(ctx, "public_key.set_tags", "key_id", id, "count", len(tags))
 	err := c.Service.SetPublicKeyTags(ctx, id, tags)
+	done(err)
+	return err
+}
+
+// AddPublicKey logs the wrapped service's AddPublicKey.
+func (c *Service) AddPublicKey(ctx context.Context, k api.NewPublicKey) (api.PublicKey, error) {
+	done := start(ctx, "public_key.create", "tag_count", len(k.Tags), "all_accounts", k.AllAccounts)
+	created, err := c.Service.AddPublicKey(ctx, k)
+	done(err)
+	return created, err
+}
+
+// EditPublicKey logs the wrapped service's EditPublicKey.
+func (c *Service) EditPublicKey(ctx context.Context, id api.PublicKeyId, comment string, description string, expiresAt time.Time, tags []string) (api.PublicKey, error) {
+	done := start(ctx, "public_key.update", "key_id", id, "tag_count", len(tags))
+	updated, err := c.Service.EditPublicKey(ctx, id, comment, description, expiresAt, tags)
+	done(err)
+	return updated, err
+}
+
+// ChangeKeyTags logs the wrapped service's ChangeKeyTags.
+func (c *Service) ChangeKeyTags(ctx context.Context, ids []api.PublicKeyId, add []string, remove []string) error {
+	done := start(ctx, "public_key.change_tags", "count", len(ids), "add_count", len(add), "remove_count", len(remove))
+	err := c.Service.ChangeKeyTags(ctx, ids, add, remove)
 	done(err)
 	return err
 }
@@ -114,6 +128,38 @@ func (c *Service) UpdateAccount(ctx context.Context, id api.AccountId, username 
 func (c *Service) SetAccountTags(ctx context.Context, id api.AccountId, tags []string) error {
 	done := start(ctx, "account.set_tags", "account_id", id, "count", len(tags))
 	err := c.Service.SetAccountTags(ctx, id, tags)
+	done(err)
+	return err
+}
+
+// AddAccount logs the wrapped service's AddAccount.
+func (c *Service) AddAccount(ctx context.Context, d api.AccountData) (api.Account, error) {
+	done := start(ctx, "account.create", "connector", d.Connector, "tag_count", len(d.Tags))
+	created, err := c.Service.AddAccount(ctx, d)
+	done(err)
+	return created, err
+}
+
+// EditAccount logs the wrapped service's EditAccount.
+func (c *Service) EditAccount(ctx context.Context, id api.AccountId, d api.AccountData) (api.Account, error) {
+	done := start(ctx, "account.update", "account_id", id, "connector", d.Connector, "tag_count", len(d.Tags))
+	updated, err := c.Service.EditAccount(ctx, id, d)
+	done(err)
+	return updated, err
+}
+
+// ChangeAccountTags logs the wrapped service's ChangeAccountTags.
+func (c *Service) ChangeAccountTags(ctx context.Context, ids []api.AccountId, add []string, remove []string) error {
+	done := start(ctx, "account.change_tags", "count", len(ids), "add_count", len(add), "remove_count", len(remove))
+	err := c.Service.ChangeAccountTags(ctx, ids, add, remove)
+	done(err)
+	return err
+}
+
+// SetAccountsActive logs the wrapped service's SetAccountsActive.
+func (c *Service) SetAccountsActive(ctx context.Context, active bool, ids ...api.AccountId) error {
+	done := start(ctx, "account.set_active", "count", len(ids), "active", active)
+	err := c.Service.SetAccountsActive(ctx, active, ids...)
 	done(err)
 	return err
 }
@@ -153,6 +199,22 @@ func (c *Service) RenameTag(ctx context.Context, oldName string, newName string)
 	return err
 }
 
+// EditTag logs the wrapped service's EditTag.
+func (c *Service) EditTag(ctx context.Context, name string, t api.Tag) error {
+	done := start(ctx, "tag.edit", "renamed", t.Name != name)
+	err := c.Service.EditTag(ctx, name, t)
+	done(err)
+	return err
+}
+
+// MergeTags logs the wrapped service's MergeTags.
+func (c *Service) MergeTags(ctx context.Context, others []string, keep string) error {
+	done := start(ctx, "tag.merge", "count", len(others))
+	err := c.Service.MergeTags(ctx, others, keep)
+	done(err)
+	return err
+}
+
 // CreateRule logs the wrapped service's CreateRule: which kind each side
 // is, not the tags it names.
 func (c *Service) CreateRule(ctx context.Context, rule api.Rule) (api.Rule, error) {
@@ -175,6 +237,14 @@ func (c *Service) UpdateRule(ctx context.Context, id api.RuleId, expiresAt time.
 func (c *Service) DeleteRule(ctx context.Context, id api.RuleId) error {
 	done := start(ctx, "rule.delete", "rule_id", id)
 	err := c.Service.DeleteRule(ctx, id)
+	done(err)
+	return err
+}
+
+// DeleteRules logs the wrapped service's DeleteRules.
+func (c *Service) DeleteRules(ctx context.Context, ids ...api.RuleId) error {
+	done := start(ctx, "rule.delete", "count", len(ids))
+	err := c.Service.DeleteRules(ctx, ids...)
 	done(err)
 	return err
 }

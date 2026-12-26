@@ -78,7 +78,7 @@ func New(cl client.Client) *Page {
 				for i, r := range rs {
 					ids[i] = r.key.Id
 				}
-				return client.ChangeKeyTags(ctx, p.cl, ids, add, remove)
+				return p.cl.ChangeKeyTags(ctx, ids, add, remove)
 			}))
 	p.list.Chips(i18n.T("gui.tag_chips"), func(r record) []table.Chip { return p.tags.Chips(r.key.Tags) })
 	return p
@@ -238,7 +238,7 @@ func (p *Page) newKey(d *data) *crud.Editor {
 			if err != nil {
 				return err
 			}
-			_, err = client.AddPublicKey(ctx, p.cl, client.NewPublicKey{algorithm, keyData, cmp.Or(d.Comment, comment), d.Description, d.ExpiresAt, d.Tags, false})
+			_, err = p.cl.AddPublicKey(ctx, client.NewPublicKey{algorithm, keyData, cmp.Or(d.Comment, comment), d.Description, d.ExpiresAt, d.Tags, false})
 			return err
 		},
 	}
@@ -256,7 +256,7 @@ func (p *Page) editEditor(r record) *crud.Editor {
 		Title: i18n.T("crud.btn_edit") + " · " + subject([]record{r}),
 		Form:  form.New(fields...),
 		Save: func(ctx context.Context) error {
-			_, err := client.EditPublicKey(ctx, p.cl, k.Id, d.Comment, d.Description, d.ExpiresAt, d.Tags)
+			_, err := p.cl.EditPublicKey(ctx, k.Id, d.Comment, d.Description, d.ExpiresAt, d.Tags)
 			return err
 		},
 	}

@@ -91,27 +91,6 @@ func TestOperationsAreLoggedWithoutInputsOrErrorText(t *testing.T) {
 	}
 }
 
-func TestTransactionClientsAreLogged(t *testing.T) {
-	output := captureLogs(t)
-	tx := mock.NewClient()
-	tx.Overwrites.DeleteAccounts = func(context.Context, ...api.AccountId) error { return nil }
-	inner := mock.NewClient()
-	inner.Overwrites.WithTransaction = func(ctx context.Context, fn func(context.Context, api.Service) error) error {
-		return fn(ctx, tx)
-	}
-
-	err := logged.Wrap(inner).WithTransaction(context.Background(), func(ctx context.Context, c api.Service) error {
-		return c.DeleteAccounts(ctx, 1, 2)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := records(t, output)
-	if len(got) != 2 || got[0].Operation != "account.delete" || got[1].Message != "operation completed" {
-		t.Fatalf("the transaction client was not logged: %s", output)
-	}
-}
-
 func TestReadsPassThroughUnlogged(t *testing.T) {
 	output := captureLogs(t)
 	inner := mock.NewClient()

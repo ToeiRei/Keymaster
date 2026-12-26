@@ -102,7 +102,7 @@ func hostInfo(info []client.HostInfo, err error) string {
 
 func (p *Page) editor(r record) *crud.Editor {
 	a := r.account
-	d := &client.AccountData{a.Username, a.Host, a.Port, a.Description, a.Connector, nil, a.Tags}
+	d := &client.AccountData{a.Username, a.Host, a.Port, a.Description, a.Connector, nil, a.Tags, nil}
 	current := client.SecretValues(a.ConnectorSecret)
 	sec := p.newSecret(a.Connector, current)
 	info := ""
@@ -133,7 +133,7 @@ func (p *Page) editor(r record) *crud.Editor {
 		Form:  f,
 		Save: func(ctx context.Context) error {
 			d.Secret = sec.collect()
-			_, err := client.EditAccount(ctx, p.cl, a.Id, *d)
+			_, err := p.cl.EditAccount(ctx, a.Id, *d)
 			return err
 		},
 		Opened: func(w *gg.Window) {

@@ -4,9 +4,11 @@
 package clienttest
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
@@ -100,6 +102,81 @@ func (a Attempt) CreateRule(rule client.Rule) *Result {
 func (a Attempt) SetTags(fact Fact, tags ...string) *Result {
 	a.km.t.Helper()
 	return a.km.result(fmt.Sprintf("tag %v with %q", fact, tags), a.km.setTags(fact, tags))
+}
+
+// ChangeTags adds and removes tags on facts, all keys or all accounts, in one
+// call; ones that were never created have ids that do not exist.
+func (a Attempt) ChangeTags(add, remove []string, facts ...Fact) *Result {
+	a.km.t.Helper()
+	var keys []client.PublicKeyId
+	var accounts []client.AccountId
+	for _, fact := range facts {
+		switch f := fact.(type) {
+		case KeySpec:
+			keys = append(keys, a.km.keyIdOrMissing(f))
+		case AccountSpec:
+			accounts = append(accounts, a.km.accountIdOrMissing(f))
+		default:
+			a.km.fatalf("cannot tag %T", fact)
+		}
+	}
+	var err error
+	if len(keys) > 0 {
+		err = a.km.call().ChangeKeyTags(keys, add, remove)
+	}
+	if len(accounts) > 0 {
+		err = errors.Join(err, a.km.call().ChangeAccountTags(accounts, add, remove))
+	}
+	return a.km.result(fmt.Sprintf("add tags %q and remove %q on %v", add, remove, facts), err)
+}
+
+// Add creates a key or an account with its tags in one call.
+func (a Attempt) Add(fact Fact) *Result {
+	a.km.t.Helper()
+	var err error
+	switch f := fact.(type) {
+	case KeySpec:
+		var key client.PublicKey
+		algorithm, data, _ := strings.Cut(f.Line(), " ")
+		data, _, _ = strings.Cut(data, " ")
+		if key, err = a.km.call().AddPublicKey(client.NewPublicKey{algorithm, data, f.commentText(), f.description, f.expires, f.tags, false}); err == nil {
+			a.km.reg.addKey(f.alias, key.Id)
+		}
+	case AccountSpec:
+		var account client.Account
+		a.km.scene.declare(f)
+		if account, err = a.km.call().AddAccount(a.km.accountData(f, 0)); err == nil {
+			a.km.reg.addAccount(f.alias, account.Id)
+		}
+	default:
+		a.km.fatalf("cannot add %T", fact)
+	}
+	return a.km.result(fmt.Sprintf("add %v", fact), err)
+}
+
+// SetActive activates or deactivates accounts in one call.
+func (a Attempt) SetActive(active bool, accounts ...AccountSpec) *Result {
+	a.km.t.Helper()
+	ids := make([]client.AccountId, len(accounts))
+	for i, account := range accounts {
+		ids[i] = a.km.accountIdOrMissing(account)
+	}
+	return a.km.result(fmt.Sprintf("set %v active: %t", accounts, active), a.km.call().SetAccountsActive(active, ids...))
+}
+
+// EditTag renames the tag called name to t's name and gives it t's metadata.
+func (a Attempt) EditTag(name string, t TagSpec) *Result {
+	a.km.t.Helper()
+	a.km.seeRules()
+	return a.km.result(fmt.Sprintf("edit tag %s into %v", name, t),
+		a.km.call().EditTag(name, client.Tag{Name: t.name, Color: t.color, Description: t.description}))
+}
+
+// MergeTags merges the tags others into keep.
+func (a Attempt) MergeTags(keep string, others ...string) *Result {
+	a.km.t.Helper()
+	a.km.seeRules()
+	return a.km.result(fmt.Sprintf("merge tags %q into %s", others, keep), a.km.call().MergeTags(others, keep))
 }
 
 func (a Attempt) RenameTag(oldName, newName string) *Result {

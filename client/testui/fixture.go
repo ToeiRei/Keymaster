@@ -151,9 +151,7 @@ type Call struct {
 	Args   map[string]any
 }
 
-// Recorder passes every call to its base and records it. WithTransaction is
-// flattened: fn runs on the Recorder itself, so its calls are recorded, but
-// nothing rolls back.
+// Recorder passes every call to its base and records it.
 type Recorder struct {
 	*mock.Client
 	mu    sync.Mutex
@@ -173,9 +171,6 @@ func NewRecorder(base client.Client) *Recorder {
 			defer r.mu.Unlock()
 			r.calls = append(r.calls, Call{method, args})
 			return nil
-		}),
-		mock.WitchOverwrites(mock.ClientOverwrites{
-			WithTransaction: func(ctx context.Context, fn func(context.Context, client.Client) error) error { return fn(ctx, r) },
 		}),
 	)
 	return r

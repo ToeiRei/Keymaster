@@ -4,7 +4,6 @@
 package clienttest
 
 import (
-	"context"
 	"io"
 	"time"
 
@@ -20,10 +19,6 @@ type calls struct{ km *Keymaster }
 func (km *Keymaster) call() calls { return calls{km} }
 
 func (c calls) Close() error { return c.km.c.Close(c.km.ctx) }
-
-func (c calls) WithTransaction(fn func(ctx context.Context, tx client.Client) error) error {
-	return c.km.c.WithTransaction(c.km.ctx, fn)
-}
 
 func (c calls) CreatePublicKey(k KeySpec) (client.PublicKey, error) {
 	return c.createPublicKey(k.Line(), k.commentText(), k.description, k.expires)
@@ -52,6 +47,44 @@ func (c calls) ListAccountKeys(id client.AccountId, expired bool) ([]client.Publ
 
 func (c calls) UpdatePublicKey(id client.PublicKeyId, k KeySpec) (client.PublicKey, error) {
 	return c.km.c.UpdatePublicKey(c.km.ctx, id, k.commentText(), k.description, k.expires)
+}
+
+func (c calls) AddPublicKey(k client.NewPublicKey) (client.PublicKey, error) {
+	return c.km.c.AddPublicKey(c.km.ctx, k)
+}
+
+func (c calls) EditPublicKey(id client.PublicKeyId, k KeySpec) (client.PublicKey, error) {
+	return c.km.c.EditPublicKey(c.km.ctx, id, k.commentText(), k.description, k.expires, k.tags)
+}
+
+func (c calls) ChangeKeyTags(ids []client.PublicKeyId, add, remove []string) error {
+	return c.km.c.ChangeKeyTags(c.km.ctx, ids, add, remove)
+}
+
+func (c calls) AddAccount(d client.AccountData) (client.Account, error) {
+	return c.km.c.AddAccount(c.km.ctx, d)
+}
+
+func (c calls) EditAccount(id client.AccountId, d client.AccountData) (client.Account, error) {
+	return c.km.c.EditAccount(c.km.ctx, id, d)
+}
+
+func (c calls) ChangeAccountTags(ids []client.AccountId, add, remove []string) error {
+	return c.km.c.ChangeAccountTags(c.km.ctx, ids, add, remove)
+}
+
+func (c calls) SetAccountsActive(active bool, ids ...client.AccountId) error {
+	return c.km.c.SetAccountsActive(c.km.ctx, active, ids...)
+}
+
+func (c calls) EditTag(name string, t client.Tag) error { return c.km.c.EditTag(c.km.ctx, name, t) }
+
+func (c calls) MergeTags(others []string, keep string) error {
+	return c.km.c.MergeTags(c.km.ctx, others, keep)
+}
+
+func (c calls) DeleteRules(ids ...client.RuleId) error {
+	return c.km.c.DeleteRules(c.km.ctx, ids...)
 }
 
 func (c calls) DeletePublicKeys(ids ...client.PublicKeyId) error {

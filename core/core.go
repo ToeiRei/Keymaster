@@ -85,6 +85,8 @@ func (c *Core) Close(ctx context.Context) error {
 	return c.closeDB(ctx)
 }
 
+// WithTransaction runs fn on a service bound to one transaction. It is not
+// part of [api.Service]: a client must not hold a transaction open.
 func (c *Core) WithTransaction(ctx context.Context, fn func(ctx context.Context, c api.Service) error) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		return fn(ctx, c.inTx(tx))

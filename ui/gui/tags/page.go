@@ -110,7 +110,7 @@ func (p *Page) editor(t client.Tag) *crud.Editor {
 			form.NewText("tag_description", i18n.T("tags.form.description_label"), &d.Description).
 				Placeholder(i18n.T("tags.form.description_placeholder")),
 		),
-		Save: func(ctx context.Context) error { return client.EditTag(ctx, p.cl, t.Name, d) },
+		Save: func(ctx context.Context) error { return p.cl.EditTag(ctx, t.Name, d) },
 	}
 }
 
@@ -137,7 +137,7 @@ func (p *Page) merge(w *gg.Window, ts []client.Tag) {
 			}
 		}
 		kit.Choose(w, title, i18n.T("tags.merge_confirm", strings.Join(others, ", "), keep), []string{title}, func(w *gg.Window, _ int) {
-			kit.Go(w, func(ctx context.Context) error { return client.MergeTags(ctx, p.cl, others, keep) }, func(w *gg.Window, err error) {
+			kit.Go(w, func(ctx context.Context) error { return p.cl.MergeTags(ctx, others, keep) }, func(w *gg.Window, err error) {
 				if err != nil {
 					kit.Error(w, title, errors.New(i18n.T("tags.merge_failed", err.Error())))
 				}

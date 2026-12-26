@@ -99,7 +99,7 @@ func TestChangeTagsAddsToTheSelection(t *testing.T) {
 				for i, r := range rs {
 					ids[i] = r.Id
 				}
-				return client.ChangeKeyTags(ctx, cl, ids, add, remove)
+				return cl.ChangeKeyTags(ctx, ids, add, remove)
 			}))
 	w := show(t, l.View, func() bool { return len(l.Table().Items()) > 0 })
 	l.Table().Select(keys[0].Comment)

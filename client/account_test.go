@@ -19,14 +19,14 @@ func TestAddAndEditAccountStoreTags(t *testing.T) {
 	cl := testui.NewClient()
 	_, private := testui.NewKey(t)
 	secret := map[string]string{"private_key": private}
-	a, err := client.AddAccount(ctx, cl, client.AccountData{"root", "web.example", 22, "", "ssh", secret, []string{"web"}})
+	a, err := cl.AddAccount(ctx, client.AccountData{"root", "web.example", 22, "", "ssh", secret, []string{"web"}, nil})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, err := cl.GetAccount(ctx, a.Id); err != nil || !slices.Equal(got.Tags, []string{"web"}) {
 		t.Fatalf("stored %+v, %v", got, err)
 	}
-	edited, err := client.EditAccount(ctx, cl, a.Id, client.AccountData{"admin", "web.example", 2222, "d", "ssh", client.SecretValues(a.ConnectorSecret), nil})
+	edited, err := cl.EditAccount(ctx, a.Id, client.AccountData{"admin", "web.example", 2222, "d", "ssh", nil, nil, nil})
 	if err != nil || edited.Username != "admin" || edited.Port != 2222 {
 		t.Fatalf("edited %+v, %v", edited, err)
 	}

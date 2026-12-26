@@ -35,8 +35,6 @@ type Service interface {
 
 	Close(ctx context.Context) error
 
-	WithTransaction(ctx context.Context, fn func(ctx context.Context, c Service) error) error
-
 	// --- PublicKey Management ---
 
 	CreatePublicKey(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (PublicKey, error)
@@ -61,6 +59,20 @@ type Service interface {
 	// tags in one transaction, with one audit entry naming the added and
 	// removed tags; none when nothing changes.
 	SetPublicKeyTags(ctx context.Context, id PublicKeyId, tags []string) error
+
+	// AddPublicKey stores k with its tags and, if asked, the rule for all
+	// accounts, in one transaction. Each part writes its own audit entry.
+	AddPublicKey(ctx context.Context, k NewPublicKey) (PublicKey, error)
+
+	// EditPublicKey is UpdatePublicKey and SetPublicKeyTags in one
+	// transaction.
+	EditPublicKey(ctx context.Context, id PublicKeyId, comment string, description string, expiresAt time.Time, tags []string) (PublicKey, error)
+
+	// ChangeKeyTags adds and removes tags on keys in one transaction, on top
+	// of the tags they have by then. A key that is gone is skipped; one whose
+	// tags stay the same gets no audit entry. A tag in both add and remove is
+	// an error.
+	ChangeKeyTags(ctx context.Context, ids []PublicKeyId, add []string, remove []string) error
 
 	// --- Account Management ---
 
@@ -99,6 +111,17 @@ type Service interface {
 	// apply from then on, so the account may become dirty.
 	SetAccountTags(ctx context.Context, id AccountId, tags []string) error
 
+	// ChangeAccountTags is ChangeKeyTags for accounts.
+	ChangeAccountTags(ctx context.Context, ids []AccountId, add []string, remove []string) error
+
+	// AddAccount is CreateAccount and SetAccountTags in one transaction.
+	AddAccount(ctx context.Context, d AccountData) (Account, error)
+
+	// EditAccount is UpdateAccount and SetAccountTags in one transaction. A
+	// SecretField.Sensitive value left empty keeps the stored one while the
+	// connector stays the same, unless d.ClearSecret names it.
+	EditAccount(ctx context.Context, id AccountId, d AccountData) (Account, error)
+
 	// UpdateAccount replaces the fields of an account, with the rules of
 	// CreateAccount.
 	UpdateAccount(ctx context.Context, id AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (Account, error)
@@ -106,6 +129,10 @@ type Service interface {
 	// SetAccountActive enables or disables an account. Inactive accounts are
 	// kept but excluded from ListAccountsDirty, so bulk deploys skip them.
 	SetAccountActive(ctx context.Context, id AccountId, active bool) (Account, error)
+
+	// SetAccountsActive is SetAccountActive for several accounts in one
+	// transaction, with an audit entry for each.
+	SetAccountsActive(ctx context.Context, active bool, ids ...AccountId) error
 
 	// DeleteAccounts deletes the accounts with their tags and the rules
 	// naming them, in one transaction.
@@ -129,6 +156,15 @@ type Service interface {
 	// two merge, and newName keeps its metadata where it has some.
 	RenameTag(ctx context.Context, oldName string, newName string) error
 
+	// EditTag renames the tag called name to t.Name (see RenameTag) and sets
+	// its color and description, in one transaction. A field t leaves as the
+	// tag had it keeps what a merge kept.
+	EditTag(ctx context.Context, name string, t Tag) error
+
+	// MergeTags renames the tags others to keep, all or none, so their keys,
+	// accounts and rules get keep.
+	MergeTags(ctx context.Context, others []string, keep string) error
+
 	// CreateRule adds a rule (see Rule; it is normalized first), audited as
 	// rule.create. A rule for the same keys and accounts is an error.
 	CreateRule(ctx context.Context, rule Rule) (Rule, error)
@@ -142,6 +178,9 @@ type Service interface {
 	// DeleteRule deletes a rule; the keys it gave leave the accounts on their
 	// next deploy. It writes a rule.delete audit entry.
 	DeleteRule(ctx context.Context, id RuleId) error
+
+	// DeleteRules is DeleteRule for several rules, all or none.
+	DeleteRules(ctx context.Context, ids ...RuleId) error
 
 	// --- Deploy & Verify ---
 

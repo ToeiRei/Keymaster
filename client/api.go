@@ -21,6 +21,7 @@ type (
 	AccessData                  = api.AccessData
 	AccessSource                = api.AccessSource
 	Account                     = api.Account
+	AccountData                 = api.AccountData
 	AccountHealth               = api.AccountHealth
 	AccountId                   = api.AccountId
 	AuditLog                    = api.AuditLog
@@ -37,6 +38,7 @@ type (
 	Finding                     = api.Finding
 	HostInfo                    = api.HostInfo
 	HostInspection              = api.HostInspection
+	NewPublicKey                = api.NewPublicKey
 	OnboardingId                = api.OnboardingId
 	OnboardingProbe             = api.OnboardingProbe
 	ProgressAccount             = api.ProgressAccount
@@ -94,6 +96,11 @@ func Findings(h AccountHealth, active, rotationPending bool, connectorFindings [
 // HasTags is [api.HasTags].
 func HasTags(have, want []string) bool {
 	return api.HasTags(have, want)
+}
+
+// KeepSecret is [api.KeepSecret].
+func KeepSecret(fields []SecretField, stored, edited map[string]string) map[string]string {
+	return api.KeepSecret(fields, stored, edited)
 }
 
 // NormalizeTag is [api.NormalizeTag].

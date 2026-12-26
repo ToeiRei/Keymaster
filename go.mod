@@ -16,7 +16,6 @@ require (
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/inconshreveable/mousetrap v1.1.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/jinzhu/copier v0.4.0
 	github.com/klauspost/compress v1.21.0
 	github.com/nicksnyder/go-i18n/v2 v2.7.0
 	github.com/pkg/sftp v1.13.13

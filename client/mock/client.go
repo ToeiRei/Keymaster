@@ -19,8 +19,7 @@ type Client struct {
 
 type ClientOverwrites struct {
 	// --- Lifecycle & Initialization ---
-	Close           func(ctx context.Context) error
-	WithTransaction func(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error
+	Close func(ctx context.Context) error
 
 	// --- PublicKey Management ---
 	CreatePublicKey  func(ctx context.Context, key string, comment string, description string, expiresAt time.Time) (client.PublicKey, error)
@@ -57,6 +56,18 @@ type ClientOverwrites struct {
 	ListRules         func(ctx context.Context, expired bool) ([]client.Rule, error)
 	UpdateRule        func(ctx context.Context, id client.RuleId, expiresAt time.Time) (client.Rule, error)
 	DeleteRule        func(ctx context.Context, id client.RuleId) error
+
+	// --- Several changes in one transaction ---
+	AddPublicKey      func(ctx context.Context, k client.NewPublicKey) (client.PublicKey, error)
+	EditPublicKey     func(ctx context.Context, id client.PublicKeyId, comment string, description string, expiresAt time.Time, tags []string) (client.PublicKey, error)
+	ChangeKeyTags     func(ctx context.Context, ids []client.PublicKeyId, add []string, remove []string) error
+	AddAccount        func(ctx context.Context, d client.AccountData) (client.Account, error)
+	EditAccount       func(ctx context.Context, id client.AccountId, d client.AccountData) (client.Account, error)
+	ChangeAccountTags func(ctx context.Context, ids []client.AccountId, add []string, remove []string) error
+	SetAccountsActive func(ctx context.Context, active bool, ids ...client.AccountId) error
+	EditTag           func(ctx context.Context, name string, t client.Tag) error
+	MergeTags         func(ctx context.Context, others []string, keep string) error
+	DeleteRules       func(ctx context.Context, ids ...client.RuleId) error
 
 	// --- Deploy & Verify ---
 	DeployAccount  func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DeployProgressAccount, accountId client.AccountId) error
@@ -156,21 +167,6 @@ func (m *Client) Close(ctx context.Context) error {
 		return m.BaseClient.Close(ctx)
 	}
 	panic("Client.Close not implemented")
-}
-
-func (m *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
-	if m.Pre != nil {
-		err := m.Pre("WithTransaction", map[string]any{"ctx": ctx, "fn": fn})
-		if err != nil {
-			return err
-		}
-	}
-	if m.Overwrites.WithTransaction != nil {
-		return m.Overwrites.WithTransaction(ctx, fn)
-	} else if m.BaseClient != nil {
-		return m.BaseClient.WithTransaction(ctx, fn)
-	}
-	panic("Client.WithTransaction not implemented")
 }
 
 // --- PublicKey Management ---

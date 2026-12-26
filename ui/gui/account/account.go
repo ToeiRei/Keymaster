@@ -92,7 +92,7 @@ func New(cl client.Client) *Page {
 				for i, r := range rs {
 					ids[i] = r.account.Id
 				}
-				return client.ChangeAccountTags(ctx, p.cl, ids, add, remove)
+				return p.cl.ChangeAccountTags(ctx, ids, add, remove)
 			})).
 		Action(many(RotateID, "account.btn_rotate", p.rotate)).
 		Action(many(ActivateID, "account.btn_activate", p.setActive(true))).

@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jinzhu/copier"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/connector"
 	_ "github.com/toeirei/keymaster/v2/connector/mock" // activate the mock connector so ListConnectorKeys reports it
@@ -25,6 +24,8 @@ import (
 	"github.com/toeirei/keymaster/v2/util/slicest"
 )
 
+// Client is a [client.Client] in memory, for tests and demos; it is not safe
+// for concurrent use.
 type Client struct {
 	// local temporary repository for testing ui features
 	publicKeys   map[client.PublicKeyId]client.PublicKey
@@ -125,30 +126,6 @@ func NewClient() *Client {
 }
 
 func (c *Client) Close(ctx context.Context) error {
-	return nil
-}
-
-// NOT THREAD SAFE! ONLY FOR TESTING!
-func (c *Client) WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error {
-	// create copy of client to use in transaction
-	transactionClient := &Client{}
-	if err := copier.Copy(transactionClient, c); err != nil {
-		return err
-	}
-
-	// prepare cancelable context
-	cctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-
-	// run callback with transaction client
-	err := fn(cctx, transactionClient)
-	if err != nil {
-		cancel(err)
-		return err
-	}
-
-	// apply changes
-	*c = *transactionClient
 	return nil
 }
 

@@ -88,7 +88,7 @@ func AddLater(ctx context.Context, cl Client, o Onboarding) (Account, string, er
 		secret["private_key"], line = string(generated.PrivateKey), generated.AuthorizedKey
 		clear(generated.PrivateKey)
 	}
-	a, err := AddAccount(ctx, cl, AccountData{o.User, o.Host, o.Port, o.Description, OnboardingConnector, secret, o.Tags})
+	a, err := cl.AddAccount(ctx, AccountData{o.User, o.Host, o.Port, o.Description, OnboardingConnector, secret, o.Tags, nil})
 	return a, line, err
 }
 

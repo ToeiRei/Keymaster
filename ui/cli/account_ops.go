@@ -246,7 +246,7 @@ func accessVia(via []client.AccessSource) string {
 // createAccount stores a new account with its tags; either all of it is
 // stored or nothing.
 func createAccount(ctx context.Context, c client.Client, out io.Writer, username, host string, port int, description, connectorKey string, secret map[string]string, tags ...string) error {
-	acc, err := client.AddAccount(ctx, c, client.AccountData{username, host, port, description, connectorKey, secret, tags})
+	acc, err := c.AddAccount(ctx, client.AccountData{username, host, port, description, connectorKey, secret, tags, nil})
 	if err != nil {
 		return fmt.Errorf("failed to create account: %w", err)
 	}

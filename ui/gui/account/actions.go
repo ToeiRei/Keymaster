@@ -52,14 +52,7 @@ func (p *Page) setActive(active bool) func(*gg.Window, []record) {
 			return
 		}
 		kit.Go(w, func(ctx context.Context) error {
-			return p.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-				for _, id := range todo {
-					if _, err := cl.SetAccountActive(ctx, id, active); err != nil {
-						return err
-					}
-				}
-				return nil
-			})
+			return p.cl.SetAccountsActive(ctx, active, todo...)
 		}, func(w *gg.Window, err error) {
 			if err != nil {
 				kit.Error(w, title(), errors.New(i18n.T("account.active_failed", err.Error())))

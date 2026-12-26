@@ -32,7 +32,7 @@ func TestMenuDeactivatesCheckedActiveAccounts(t *testing.T) {
 	}
 	h.Press("6") // deactivate
 	h.Settle()
-	if got := f.calls(); !slices.Equal(got, []string{"active 1 false", "active 2 false"}) {
+	if got := f.calls(); !slices.Equal(got, []string{"active [1 2] false"}) {
 		t.Fatalf("calls %v", got)
 	}
 }
@@ -97,8 +97,8 @@ func TestDecommissionManyOffersDeleteAnywayForFailed(t *testing.T) {
 	}
 }
 
-// Changing tags adds and removes them on every checked account in one go and
-// writes only the accounts whose tags change.
+// Changing tags adds and removes them on every checked account in one
+// call.
 func TestMenuChangesTagsOfCheckedAccounts(t *testing.T) {
 	f := threeAccounts()
 	f.accounts[0].Tags = []string{"old"}
@@ -122,7 +122,7 @@ func TestMenuChangesTagsOfCheckedAccounts(t *testing.T) {
 	h.Press("enter")
 	h.Press("ctrl+s")
 	h.Settle()
-	if got := f.calls(); !slices.Equal(got, []string{"tags env:prod", "tags env:prod"}) {
+	if got := f.calls(); !slices.Equal(got, []string{"change tags [1 2 3] +env:prod -old"}) {
 		t.Fatalf("calls %v", got)
 	}
 }

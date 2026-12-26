@@ -33,8 +33,8 @@ func TestEditorsNeverSeeTheStoredKey(t *testing.T) {
 	ctx := context.Background()
 	key, newKey := encryptedKey(t, "SECRET-PASS"), encryptedKey(t, "SECRET-PASS")
 	cl := testui.NewClient()
-	a, err := client.AddAccount(ctx, cl, client.AccountData{"root", "h.example", 22, "", "ssh",
-		map[string]string{"private_key": key, "passphrase": "SECRET-PASS"}, nil})
+	a, err := cl.AddAccount(ctx, client.AccountData{"root", "h.example", 22, "", "ssh",
+		map[string]string{"private_key": key, "passphrase": "SECRET-PASS"}, nil, nil})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestEditorsNeverSeeTheStoredKey(t *testing.T) {
 	}
 
 	// saved with the credentials left empty, the stored ones stay
-	if _, err := client.EditAccount(ctx, cl, a.Id, client.AccountData{"admin", "h.example", 22, "", "ssh", form, nil}); err != nil {
+	if _, err := cl.EditAccount(ctx, a.Id, client.AccountData{"admin", "h.example", 22, "", "ssh", form, nil, nil}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := cl.GetAccount(ctx, a.Id)
@@ -64,7 +64,7 @@ func TestEditorsNeverSeeTheStoredKey(t *testing.T) {
 
 	// a new key replaces the stored one
 	form["private_key"] = newKey
-	if _, err := client.EditAccount(ctx, cl, a.Id, client.AccountData{"admin", "h.example", 22, "", "ssh", form, nil}); err != nil {
+	if _, err := cl.EditAccount(ctx, a.Id, client.AccountData{"admin", "h.example", 22, "", "ssh", form, nil, nil}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = cl.GetAccount(ctx, a.Id)
