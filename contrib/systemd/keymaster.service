@@ -1,0 +1,35 @@
+# Keymaster as a server. Setup, as root:
+#
+#   useradd --system --home-dir /var/lib/keymaster --shell /usr/sbin/nologin keymaster
+#   cp keymaster.service /etc/systemd/system/
+#   systemctl enable --now keymaster
+#
+# The database is /var/lib/keymaster/keymaster.db. For other settings, write
+# them to /var/lib/keymaster/.config/keymaster/keymaster.yaml.
+#
+# Commands run as the same user and from the same directory:
+#
+#   cd /var/lib/keymaster && sudo -u keymaster keymaster server password
+[Unit]
+Description=Keymaster SSH key manager
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=keymaster
+StateDirectory=keymaster
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/keymaster
+ExecStart=/usr/local/bin/keymaster serve
+Restart=on-failure
+# it finishes open transactions and frees its database
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

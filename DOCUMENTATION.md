@@ -46,8 +46,7 @@ Run `keymaster --help` for the available commands and
 same pages as the TUI: dashboard, public keys, accounts, analytics, tags and
 rules, verify, deploy, audit log, database, settings and help. It works on
 the same database with the same rules, so you can switch between the TUI,
-the GUI and the CLI as you like; only one of them can have a database open at
-a time.
+the GUI and the CLI as you like, also at the same time.
 
 On Windows, double-clicking `keymaster.exe` in the Explorer opens the window
 and closes the console window that comes with it. Started that way, the
@@ -207,7 +206,8 @@ can see which database you are working on. Neither shows the DSN.
 
 `--database.type` and `--database.dsn` (or `KEYMASTER_DATABASE_TYPE` and
 `KEYMASTER_DATABASE_DSN`) still work and override any profile for that run;
-they are never saved to the configuration.
+they are never saved to the configuration. `KEYMASTER_DATABASE_DSN_FILE` names a
+file that holds the DSN instead, such as a Docker secret.
 
 A configuration from before profiles, with a top-level `database` section,
 still works: Keymaster reads it as a profile named `default` and saves it in
@@ -377,7 +377,7 @@ server:
 - **`tls: self`** needs no certificate of yours: the server makes one from its
   identity, and devices know its fingerprint. With **`files`**, devices check your
   certificate like a browser does, and the fingerprint as well.
-- **Behind a proxy** such as Nginx, use `tls: off` with a `listen` address that
+- **Behind a proxy** such as [Nginx](#behind-nginx), use `tls: off` with a `listen` address that
   only the proxy reaches, for example `127.0.0.1:8443`, and enter the proxy in
   `trusted_proxies`. The proxy sees all traffic, passwords and secrets
   included, so it has to be as trustworthy as the server.
@@ -386,6 +386,49 @@ server:
   check it with `keymaster device list` first. Behind Docker it can be the gateway
   of the bridge, and behind a Tailscale subnet router the address of that router,
   for *every* device. Never trust such an address.
+
+### In a container
+
+The image `ghcr.io/toeirei/keymaster` runs `keymaster serve`, for AMD64 and ARM64,
+without root and without a shell. With the
+[compose file](contrib/docker/compose.yaml) and its
+[settings](contrib/docker/.env.example):
+
+```bash
+cp .env.example .env      # optional settings
+docker compose up -d
+docker compose logs       # shows the fingerprint
+docker compose exec keymaster keymaster server password
+docker compose exec keymaster keymaster device add laptop "ssh-ed25519 AAAA..."
+```
+
+The database is SQLite in the volume `/data` unless you name another. The volume
+also holds the identity of the server: without it, devices refuse the server as
+a different one. The settings above come from the environment, such as
+`KEYMASTER_SERVER_TRUSTED_PROXIES`.
+
+To keep a backup outside the container, make it from a paired device:
+`keymaster --profile home backup`.
+
+### Behind Nginx
+
+[`contrib/nginx/keymaster.conf`](contrib/nginx/keymaster.conf) is an example, for a
+host name of its own or a path such as `/keymaster`. Two lines matter:
+`X-Forwarded-For`, as otherwise every device seems to be the proxy, and
+`client_max_body_size 5m`. The usual timeouts are fine, also for long
+deployments. The certificate has to be one that your devices trust.
+
+### As a systemd service
+
+[`contrib/systemd/keymaster.service`](contrib/systemd/keymaster.service) runs the
+server as a user of its own; the setup is described in the file.
+
+### Only the client
+
+A device that only uses a server needs no database engine and nothing that
+connects to hosts. The `client` build leaves both out; see
+[build profiles](CONTRIBUTING.md#build-profiles). It has all interfaces, and works
+with server profiles only.
 
 ## Onboarding an account
 

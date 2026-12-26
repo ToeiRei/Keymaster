@@ -30,21 +30,25 @@ This document outlines the development process and conventions we follow. Please
 
 A plain `go build` contains all three interfaces: CLI, TUI and GUI. The build
 tags `nocli`, `notui` and `nogui` leave one out; `nogui` also makes Linux
-binaries static again, since the GUI needs glibc. `build/profiles.yaml` names
-the usual combinations:
+binaries static again, since the GUI needs glibc. `noserver` leaves out the core,
+the databases and the connectors, for a client that only works with a server.
+`build/profiles.yaml` names the usual combinations:
 
 | Profile | Contains |
 |---|---|
 | `full` (default, what releases ship) | CLI, TUI, GUI |
 | `tui` | CLI, TUI |
 | `cli` | CLI |
+| `server` | the same as `cli`; the container image |
+| `client` | CLI, TUI, GUI, without a database of its own |
 
 ```sh
 make build PROFILE=tui
 go build -tags "$(go run ./tools/buildtags tui)" .   # without make
 ```
 
-`make housekeeping` builds every tag combination.
+`make housekeeping` builds every tag combination. `docker build .` makes the
+container image.
 
 ## How to Contribute
 
