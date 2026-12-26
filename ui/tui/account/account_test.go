@@ -226,6 +226,7 @@ func TestEditSavesAccountAndTags(t *testing.T) {
 func TestEditShowsHostInfo(t *testing.T) {
 	f := oneAccount()
 	f.accounts[0].UnusualServer = "dropbear_2025.89"
+	f.accounts[0].Serial = 4
 	f.hostInfo = []client.HostInfo{{Label: i18n.RawText("SSH server"), Value: i18n.RawText("SSH-2.0-dropbear_2025.89")}}
 	h := start(t, f)
 	if s := screen(h); !strings.Contains(s, "dropbear_2025.89") {
@@ -234,6 +235,8 @@ func TestEditShowsHostInfo(t *testing.T) {
 	h.Press("e")
 	if s := screen(h); !strings.Contains(s, "SSH server: SSH-2.0-dropbear_2025.89") {
 		t.Fatalf("edit page misses the host info:\n%s", s)
+	} else if !strings.Contains(s, "Version of Keymaster's key: 4") {
+		t.Fatalf("edit page misses the key version:\n%s", s)
 	}
 	h.Press("ctrl+s")
 	h.Settle()

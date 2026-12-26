@@ -537,6 +537,18 @@ func (km *Keymaster) shouldBeDirty(accounts []AccountSpec, want bool) {
 	}
 }
 
+// ShouldHaveKeyVersion checks the serial stored for the account's system key.
+func (km *Keymaster) ShouldHaveKeyVersion(a AccountSpec, serial int) {
+	km.t.Helper()
+	account, err := km.call().GetAccount(km.accountId(a))
+	if err != nil {
+		km.fatalf("read %s:\n%s", a, describeError(err))
+	}
+	if account.Serial != serial {
+		km.errorf("%s has key version %d, want %d", a, account.Serial, serial)
+	}
+}
+
 // ShouldUseSecretGeneration checks the account's stored secret holds the
 // system key of generation gen: 0 at first, one more per rotation.
 func (km *Keymaster) ShouldUseSecretGeneration(a AccountSpec, gen int) {
