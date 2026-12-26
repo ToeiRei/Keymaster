@@ -149,7 +149,7 @@ func (ob *onboarding) end() {
 
 func (ob *onboarding) dropInspection() {
 	if ob.inspection != nil {
-		ob.p.cl.CancelOnboarding(ob.inspection.Id)
+		ob.p.cl.CancelOnboarding(context.Background(), ob.inspection.Id)
 	}
 	ob.inspection, ob.kept = nil, nil
 }

@@ -177,7 +177,7 @@ func (p *onboarding) Unmount(*kit.Ctx) {
 
 func (p *onboarding) dropInspection() {
 	if p.inspection != nil {
-		p.s.cl.CancelOnboarding(p.inspection.Id)
+		p.s.cl.CancelOnboarding(context.Background(), p.inspection.Id)
 	}
 	p.inspection, p.review = nil, nil
 }

@@ -242,7 +242,8 @@ func (c *Core) ProbeOnboarding(ctx context.Context, userRequester api.UserReques
 	return result, nil
 }
 
-func (c *Core) CancelOnboarding(id api.OnboardingId) {
+// CancelOnboarding implements [api.Service].
+func (c *Core) CancelOnboarding(ctx context.Context, id api.OnboardingId) {
 	c.onboarding.cancel(id)
 }
 

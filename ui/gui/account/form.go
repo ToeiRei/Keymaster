@@ -23,20 +23,21 @@ type secret struct {
 	fields []form.Field
 }
 
-// newSecret is the secret form of connector k, filled from current where
-// the connector declares the field.
-func (p *Page) newSecret(k string, current map[string]string) *secret {
+// newSecret is the secret form of connector k, filled from what is known of the
+// stored secret where the connector declares the field.
+func (p *Page) newSecret(k string, stored []client.SecretField) *secret {
 	s := &secret{values: map[string]*string{}}
 	if k == "" {
 		return s
 	}
-	fields, err := p.cl.ConnectorSecretFields(k)
+	fields, err := p.cl.ConnectorSecretFields(context.Background(), k)
 	if err != nil {
 		msg := i18n.T("errors.account.connector_secret_fields", k, err)
 		s.fields = []form.Field{form.Note(func() string { return msg })}
 		return s
 	}
-	initial := client.SecretTemplate(fields, current)
+	initial := client.SecretTemplate(fields, client.SecretValues(stored))
+	kept := client.SecretKept(stored)
 	for _, f := range fields {
 		v := initial[f.Key]
 		s.values[f.Key] = &v
@@ -55,7 +56,7 @@ func (p *Page) newSecret(k string, current map[string]string) *secret {
 			} else if f.Masked {
 				t.Masked()
 			}
-			if client.SecretKept(f, current) {
+			if kept[f.Key] {
 				t.Placeholder(i18n.T("account.form.secret_kept"))
 			}
 			s.fields = append(s.fields, t)
@@ -103,8 +104,7 @@ func hostInfo(info []client.HostInfo, err error) string {
 func (p *Page) editor(r record) *crud.Editor {
 	a := r.account
 	d := &client.AccountData{a.Username, a.Host, a.Port, a.Description, a.Connector, nil, a.Tags, nil}
-	current := client.SecretValues(a.ConnectorSecret)
-	sec := p.newSecret(a.Connector, current)
+	sec := p.newSecret(a.Connector, a.ConnectorSecret)
 	info := ""
 	f := form.New(
 		form.NewText("account_username", i18n.T("account.form.username_label"), &d.Username).Required(),
@@ -118,7 +118,7 @@ func (p *Page) editor(r record) *crud.Editor {
 			OnChange(func(k string) {
 				// the stored values only fit the connector they belong to
 				if k == a.Connector {
-					sec = p.newSecret(k, current)
+					sec = p.newSecret(k, a.ConnectorSecret)
 				} else {
 					sec = p.newSecret(k, nil)
 				}

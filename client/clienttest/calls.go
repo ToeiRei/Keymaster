@@ -139,8 +139,8 @@ func (c calls) DeleteAccounts(ids ...client.AccountId) error {
 	return c.km.c.DeleteAccounts(c.km.ctx, ids...)
 }
 
-func (c calls) IsAccountDirty(account client.Account) (bool, error) {
-	return c.km.c.IsAccountDirty(c.km.ctx, account)
+func (c calls) IsAccountDirty(id client.AccountId) (bool, error) {
+	return c.km.c.IsAccountDirty(c.km.ctx, id)
 }
 
 func (c calls) ListTags() ([]client.Tag, error) {
@@ -216,7 +216,7 @@ func (c calls) ListAccountHealth() ([]client.AccountHealth, error) {
 }
 
 func (c calls) ConnectorSecretFields(connectorKey string) ([]client.SecretField, error) {
-	return c.km.c.ConnectorSecretFields(connectorKey)
+	return c.km.c.ConnectorSecretFields(c.km.ctx, connectorKey)
 }
 
 func (c calls) NewBootstrapKey(connectorKey string) (client.BootstrapKey, error) {
@@ -243,7 +243,7 @@ func (c calls) OnboardAccount(id client.OnboardingId, description string, tags [
 	return account, log, err
 }
 
-func (c calls) CancelOnboarding(id client.OnboardingId) { c.km.c.CancelOnboarding(id) }
+func (c calls) CancelOnboarding(id client.OnboardingId) { c.km.c.CancelOnboarding(c.km.ctx, id) }
 
 func (c calls) DecommissionAccount(id client.AccountId, force bool) (*ProgressLog, error) {
 	return collectAccount(id, func(p chan<- client.ProgressAccount) error {

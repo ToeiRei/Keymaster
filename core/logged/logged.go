@@ -302,10 +302,10 @@ func (c *Service) OnboardAccount(ctx context.Context, progress chan<- api.Progre
 }
 
 // CancelOnboarding logs the wrapped service's CancelOnboarding.
-func (c *Service) CancelOnboarding(id api.OnboardingId) {
-	// it has no context and cannot fail; it ends what InspectHost started
-	done := start(context.Background(), "account.onboard_cancel")
-	c.Service.CancelOnboarding(id)
+func (c *Service) CancelOnboarding(ctx context.Context, id api.OnboardingId) {
+	// it cannot fail; it ends what InspectHost started
+	done := start(ctx, "account.onboard_cancel")
+	c.Service.CancelOnboarding(ctx, id)
 	done(nil)
 }
 

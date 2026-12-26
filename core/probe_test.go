@@ -79,6 +79,15 @@ func TestProbeOnboarding(t *testing.T) {
 	}
 }
 
+func connectorCache(t *testing.T, c *Core, id api.AccountId) string {
+	t.Helper()
+	stored, err := c.accountConnectorState(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stored.ConnectorCache
+}
+
 // A host test is audited before and after, keeps the account as dirty or
 // clean as it was, and stores nothing when it fails.
 func TestProbeAccount(t *testing.T) {
@@ -92,10 +101,7 @@ func TestProbeAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(deployed)
-	cacheBefore, err := c.accountConnectorCache(ctx, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cacheBefore := connectorCache(t, c, 1)
 
 	probe := func(id api.AccountId, requester api.UserRequester) error {
 		progress := make(chan api.ProgressAccount, 16)
@@ -127,14 +133,14 @@ func TestProbeAccount(t *testing.T) {
 	if err := probe(1, answer(0)); err != nil {
 		t.Fatalf("ProbeAccount: %v", err)
 	}
-	if after, _ := c.accountConnectorCache(ctx, 1); after != cacheBefore {
+	if after := connectorCache(t, c, 1); after != cacheBefore {
 		t.Fatalf("cache %q, want it unchanged %q", after, cacheBefore)
 	}
 	if dirty, err := c.ListAccountsDirty(ctx); err != nil || slices.ContainsFunc(dirty, func(a api.Account) bool { return a.Id == 1 }) {
 		t.Fatalf("the test made the account dirty: %v %v", dirty, err)
 	}
 
-	err = probe(1, nil)
+	err := probe(1, nil)
 	var localized *i18n.LocalizedError
 	if !errors.As(err, &localized) || localized.MessageID() != "errors.connector.probe_unattended" {
 		t.Fatalf("unattended: %v", err)
@@ -142,7 +148,7 @@ func TestProbeAccount(t *testing.T) {
 	if err := probe(2, answer(0)); err == nil {
 		t.Fatal("a host that cannot be reached must fail the test")
 	}
-	if after, _ := c.accountConnectorCache(ctx, 2); after != "" {
+	if after := connectorCache(t, c, 2); after != "" {
 		t.Fatalf("a failed test stored %q", after)
 	}
 

@@ -21,6 +21,7 @@ import (
 func (c *Client) atomically(fn func() error) error {
 	saved := *c
 	saved.publicKeys, saved.accounts = maps.Clone(c.publicKeys), maps.Clone(c.accounts)
+	saved.secrets = maps.Clone(c.secrets)
 	saved.rules, saved.tagMetadata = maps.Clone(c.rules), maps.Clone(c.tagMetadata)
 	err := fn()
 	if err != nil {
@@ -120,13 +121,13 @@ func (c *Client) AddAccount(ctx context.Context, d client.AccountData) (client.A
 func (c *Client) EditAccount(ctx context.Context, id client.AccountId, d client.AccountData) (client.Account, error) {
 	err := c.atomically(func() error {
 		secret := d.Secret
-		if old := c.accounts[id]; old.Connector == d.Connector && old.ConnectorSecret != nil {
+		if stored, ok := c.secrets[id]; ok && c.accounts[id].Connector == d.Connector {
 			con, err := connector.Resolve(d.Connector)
 			if err != nil {
 				return err
 			}
 			kept := slices.DeleteFunc(con.SecretFields(), func(f client.SecretField) bool { return slices.Contains(d.ClearSecret, f.Key) })
-			secret = api.KeepSecret(kept, api.SecretValues(old.ConnectorSecret.Fields()), secret)
+			secret = api.KeepSecret(kept, api.SecretValues(stored.Fields()), secret)
 		}
 		if _, err := c.UpdateAccount(ctx, id, d.Username, d.Host, d.Port, d.Description, d.Connector, secret); err != nil {
 			return err

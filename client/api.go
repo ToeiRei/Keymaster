@@ -128,6 +128,11 @@ func ResolveAccess(data AccessData, accounts []Account, now time.Time, expired b
 	return api.ResolveAccess(data, accounts, now, expired)
 }
 
+// SecretValues is [api.SecretValues].
+func SecretValues(fields []SecretField) map[string]string {
+	return api.SecretValues(fields)
+}
+
 // SimilarTags is [api.SimilarTags].
 func SimilarTags(name string, names []string) []string {
 	return api.SimilarTags(name, names)

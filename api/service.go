@@ -138,7 +138,9 @@ type Service interface {
 	// naming them, in one transaction.
 	DeleteAccounts(ctx context.Context, ids ...AccountId) error
 
-	IsAccountDirty(ctx context.Context, account Account) (bool, error)
+	// IsAccountDirty tells whether the account's host lacks a change, as far as
+	// the last deploy or verify knows.
+	IsAccountDirty(ctx context.Context, id AccountId) (bool, error)
 
 	// --- Tags & Rules ---
 
@@ -204,7 +206,7 @@ type Service interface {
 
 	// ConnectorSecretFields describes the secret a connector expects, with empty
 	// values: the blank template for a new account.
-	ConnectorSecretFields(connectorKey string) ([]SecretField, error)
+	ConnectorSecretFields(ctx context.Context, connectorKey string) ([]SecretField, error)
 
 	// NewBootstrapKey generates a throwaway key for taking over a host by hand:
 	// the user adds AuthorizedKey to the host's authorized_keys and then calls
@@ -238,7 +240,7 @@ type Service interface {
 
 	// CancelOnboarding closes an inspected session without changing anything.
 	// Unknown ids are ignored.
-	CancelOnboarding(id OnboardingId)
+	CancelOnboarding(ctx context.Context, id OnboardingId)
 
 	// DecommissionAccount removes Keymaster from the account's target (its
 	// header and system key; other keys stay) and then deletes the account.
@@ -320,9 +322,10 @@ type Account struct {
 	Description string
 	Serial      int
 	Connector   string // ssh, cisco, ...
-	// ConnectorSecret is nil when the stored secret is missing or unreadable;
-	// operations that need it then fail for this account with the reason.
-	ConnectorSecret connector.Secret
+	// ConnectorSecret is what may be known of the stored secret: Sensitive
+	// fields have no value, only IsSet. It is empty when the secret is missing
+	// or unreadable; operations that need it then fail with the reason.
+	ConnectorSecret []SecretField
 	IsActive        bool
 	// Tags are sorted.
 	Tags []string

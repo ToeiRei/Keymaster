@@ -76,7 +76,7 @@ func (f *fake) client() client.Client {
 		ListAccountsDirty: func(context.Context) ([]client.Account, error) { return nil, nil },
 		ListPublicKeys:    func(context.Context) ([]client.PublicKey, error) { return f.keys, nil },
 		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
-		ConnectorSecretFields: func(string) ([]client.SecretField, error) {
+		ConnectorSecretFields: func(context.Context, string) ([]client.SecretField, error) {
 			return []client.SecretField{
 				{Key: "private_key", Label: i18n.Text("connector.ssh.secret.private_key"), Value: "", Multiline: true},
 				{Key: "key_line", Label: i18n.Text("connector.ssh.secret.key_line"), Value: "sftp", Choices: []client.SecretChoice{
@@ -154,7 +154,7 @@ func (f *fake) client() client.Client {
 			f.accounts = append(f.accounts, a)
 			return a, nil
 		},
-		CancelOnboarding: func(id client.OnboardingId) { f.record("cancel onboarding %d", id) },
+		CancelOnboarding: func(_ context.Context, id client.OnboardingId) { f.record("cancel onboarding %d", id) },
 		ProbeOnboarding: func(_ context.Context, ur client.UserRequester, _ chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error) {
 			f.record("probe onboarding %d", id)
 			if ur.RequestChoice(i18n.RawText("Fail2ban may block you."), []fmt.Stringer{i18n.RawText("Run the test")}) != 0 {

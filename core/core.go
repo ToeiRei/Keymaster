@@ -438,8 +438,8 @@ func (c *Core) DeletePublicKeys(ctx context.Context, ids ...api.PublicKeyId) err
 
 // --- Account Management ---
 
-// modelToClientAccount converts a stored account; a secret that does not
-// parse leaves ConnectorSecret nil.
+// modelToClientAccount converts a stored account, leaving its credentials
+// out; a secret that does not parse leaves ConnectorSecret nil.
 func modelToClientAccount(accountModel db.AccountModel) (api.Account, error) {
 	conn, err := connector.Resolve(accountModel.Connector)
 	if err != nil {
@@ -459,7 +459,7 @@ func modelToClientAccount(accountModel db.AccountModel) (api.Account, error) {
 		Description:     accountModel.Description,
 		Serial:          accountModel.Serial,
 		Connector:       accountModel.Connector,
-		ConnectorSecret: secret,
+		ConnectorSecret: connector.StoredFields(secret),
 		IsActive:        accountModel.IsActive,
 		UnusualServer:   unusualServer(conn, accountModel.ConnectorCache),
 	}, nil
@@ -494,15 +494,19 @@ func (c *Core) AccountHostInfo(ctx context.Context, id api.AccountId) ([]api.Hos
 	if err != nil {
 		return nil, err
 	}
-	rawCache, err := c.accountConnectorCache(ctx, id)
+	stored, err := c.accountConnectorState(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	describer, ok := hostDescriber(con, rawCache)
+	describer, ok := hostDescriber(con, stored.ConnectorCache)
 	if !ok {
 		return nil, nil
 	}
-	return describer.HostInfo(account.ConnectorSecret), nil
+	secret, err := con.ParseSecret(stored.ConnectorSecret)
+	if err != nil {
+		secret = nil
+	}
+	return describer.HostInfo(secret), nil
 }
 
 // ListServers implements [api.Service].
@@ -794,14 +798,14 @@ func (c *Core) listAccountsDirty(ctx context.Context) ([]api.Account, error) {
 		return nil, nil
 	}
 
-	var cacheModels []db.AccountModel
-	if err := c.bun.NewSelect().Model(&cacheModels).
-		Column("id", "connector_cache").Where("id IN (?)", bun.List(ids)).Scan(ctx); err != nil {
+	var models []db.AccountModel
+	if err := c.bun.NewSelect().Model(&models).
+		Column("id", "connector_cache", "connector_secret").Where("id IN (?)", bun.List(ids)).Scan(ctx); err != nil {
 		return nil, err
 	}
-	caches := make(map[int]string, len(cacheModels))
-	for _, model := range cacheModels {
-		caches[model.ID] = model.ConnectorCache
+	stored := make(map[int]db.AccountModel, len(models))
+	for _, model := range models {
+		stored[model.ID] = model
 	}
 
 	access, err := c.resolveAccess(ctx, active, time.Now(), false)
@@ -814,20 +818,24 @@ func (c *Core) listAccountsDirty(ctx context.Context) ([]api.Account, error) {
 		if !account.IsActive {
 			continue
 		}
-		rawCache, found := caches[int(account.Id)]
+		state, found := stored[int(account.Id)]
 		con, resolveErr := connector.Resolve(account.Connector)
 		if !found || resolveErr != nil {
 			dirty = append(dirty, account)
 			continue
 		}
-		cache, cacheErr := con.ParseCache(rawCache)
+		cache, cacheErr := con.ParseCache(state.ConnectorCache)
 		if cacheErr != nil {
 			dirty = append(dirty, account)
 			continue
 		}
+		secret, secretErr := con.ParseSecret(state.ConnectorSecret)
+		if secretErr != nil {
+			secret = nil
+		}
 		data := connector.DeployData{
 			Records:         deployRecords(access[account.Id]),
-			Secret:          account.ConnectorSecret,
+			Secret:          secret,
 			Cache:           cache,
 			SystemKeySerial: account.Serial,
 		}
@@ -980,7 +988,12 @@ func (c *Core) DeleteAccounts(ctx context.Context, ids ...api.AccountId) error {
 	})
 }
 
-func (c *Core) IsAccountDirty(ctx context.Context, account api.Account) (bool, error) {
+// IsAccountDirty implements [api.Service].
+func (c *Core) IsAccountDirty(ctx context.Context, id api.AccountId) (bool, error) {
+	account, err := c.GetAccount(ctx, id)
+	if err != nil {
+		return true, err
+	}
 	con, err := connector.Resolve(account.Connector)
 	if err != nil {
 		return true, err
@@ -1001,53 +1014,38 @@ func (c *Core) IsAccountDirty(ctx context.Context, account api.Account) (bool, e
 
 // --- Deploy & Verify ---
 
-// accountConnectorCache reads an account's serialized connector cache, which
-// deploy and verify own and [api.Account] therefore does not carry.
-func (c *Core) accountConnectorCache(ctx context.Context, id api.AccountId) (string, error) {
-	var rawCache string
+// accountConnectorState reads what the account's connector stored: its secret
+// and its cache, which [api.Account] does not carry.
+func (c *Core) accountConnectorState(ctx context.Context, id api.AccountId) (db.AccountModel, error) {
+	model := db.AccountModel{ID: int(id)}
 	err := c.bun.NewSelect().
-		Model((*db.AccountModel)(nil)).
-		Column("connector_cache").
-		Where("id = ?", int(id)).
-		Scan(ctx, &rawCache)
+		Model(&model).
+		Column("connector_secret", "connector_cache").
+		WherePK().
+		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", i18n.NewError("errors.client.account_not_found", id)
+		return model, i18n.NewError("errors.client.account_not_found", id)
 	}
-	return rawCache, err
+	return model, err
 }
 
-// accountSecret returns the account's connector secret, or why it does not parse.
-func (c *Core) accountSecret(ctx context.Context, con connector.Connector, account api.Account) (connector.Secret, error) {
-	if account.ConnectorSecret != nil {
-		return account.ConnectorSecret, nil
-	}
-	var rawSecret string
-	err := c.bun.NewSelect().
-		Model((*db.AccountModel)(nil)).
-		Column("connector_secret").
-		Where("id = ?", int(account.Id)).
-		Scan(ctx, &rawSecret)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, i18n.NewError("errors.client.account_not_found", account.Id)
-	}
+// accountSecretAndCache returns the account's parsed secret and cache, or why
+// one does not parse.
+func (c *Core) accountSecretAndCache(ctx context.Context, con connector.Connector, id api.AccountId) (connector.Secret, connector.Cache, error) {
+	stored, err := c.accountConnectorState(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return con.ParseSecret(rawSecret)
+	secret, err := con.ParseSecret(stored.ConnectorSecret)
+	if err != nil {
+		return nil, nil, err
+	}
+	cache, err := con.ParseCache(stored.ConnectorCache)
+	return secret, cache, err
 }
 
 func (c *Core) accountDeployData(ctx context.Context, con connector.Connector, account api.Account) (connector.DeployData, error) {
-	secret, err := c.accountSecret(ctx, con, account)
-	if err != nil {
-		return connector.DeployData{}, err
-	}
-
-	rawCache, err := c.accountConnectorCache(ctx, account.Id)
-	if err != nil {
-		return connector.DeployData{}, err
-	}
-
-	cache, err := con.ParseCache(rawCache)
+	secret, cache, err := c.accountSecretAndCache(ctx, con, account.Id)
 	if err != nil {
 		return connector.DeployData{}, err
 	}
@@ -1349,7 +1347,7 @@ func (c *Core) ListConnectorKeys(ctx context.Context) ([]string, error) {
 	return connector.Keys(), nil
 }
 
-func (c *Core) ConnectorSecretFields(connectorKey string) ([]api.SecretField, error) {
+func (c *Core) ConnectorSecretFields(ctx context.Context, connectorKey string) ([]api.SecretField, error) {
 	con, err := connector.Resolve(connectorKey)
 	if err != nil {
 		return nil, err
@@ -1408,15 +1406,7 @@ func (c *Core) decommissionTarget(ctx context.Context, account api.Account, user
 		return err
 	}
 
-	secret, err := c.accountSecret(ctx, con, account)
-	if err != nil {
-		return err
-	}
-	rawCache, err := c.accountConnectorCache(ctx, account.Id)
-	if err != nil {
-		return err
-	}
-	cache, err := con.ParseCache(rawCache)
+	secret, cache, err := c.accountSecretAndCache(ctx, con, account.Id)
 	if err != nil {
 		return err
 	}

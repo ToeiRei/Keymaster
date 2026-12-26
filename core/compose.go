@@ -177,10 +177,18 @@ func (c *Core) keepSensitive(ctx context.Context, id api.AccountId, d api.Accoun
 	if err != nil {
 		return nil, err
 	}
-	if account.Connector != d.Connector || account.ConnectorSecret == nil {
+	if account.Connector != d.Connector {
 		return d.Secret, nil
 	}
-	return api.KeepSecret(kept, api.SecretValues(account.ConnectorSecret.Fields()), d.Secret), nil
+	stored, err := c.accountConnectorState(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	secret, err := con.ParseSecret(stored.ConnectorSecret)
+	if err != nil {
+		return d.Secret, nil
+	}
+	return api.KeepSecret(kept, api.SecretValues(secret.Fields()), d.Secret), nil
 }
 
 // SetAccountsActive implements [api.Service].

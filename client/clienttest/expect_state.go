@@ -522,7 +522,7 @@ func (km *Keymaster) shouldBeDirty(accounts []AccountSpec, want bool) {
 		if err != nil {
 			km.fatalf("read %s:\n%s", a, describeError(err))
 		}
-		dirty, err := km.call().IsAccountDirty(account)
+		dirty, err := km.call().IsAccountDirty(account.Id)
 		if err != nil {
 			km.errorf("is %s dirty:\n%s", a, describeError(err))
 			continue

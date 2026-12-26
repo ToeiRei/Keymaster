@@ -24,9 +24,27 @@ type SecretField struct {
 	// Sensitive marks a credential: once stored, editors never show it
 	// again, and leaving it empty keeps the stored value.
 	Sensitive bool
+	// IsSet marks a Sensitive field of a stored secret that has a value; the
+	// value itself is left out, see [StoredFields].
+	IsSet bool
 	// Choices, if any, are the only values the field takes; a UI offers them
 	// instead of free text.
 	Choices []SecretChoice
+}
+
+// StoredFields are the fields of a stored secret for anyone but its connector:
+// without the values of the sensitive ones. They are nil for a nil secret.
+func StoredFields(s Secret) []SecretField {
+	if s == nil {
+		return nil
+	}
+	fields := s.Fields()
+	for i, f := range fields {
+		if f.Sensitive {
+			fields[i].Value, fields[i].IsSet = "", f.Value != ""
+		}
+	}
+	return fields
 }
 
 // SecretChoice is one value a [SecretField] can take.

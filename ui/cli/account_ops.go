@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -263,7 +262,13 @@ func updateAccount(ctx context.Context, c client.Client, out io.Writer, id clien
 	}
 
 	secret := client.SecretValues(acc.ConnectorSecret)
-	maps.Copy(secret, changes.Secret)
+	var cleared []string
+	for key, value := range changes.Secret {
+		secret[key] = value
+		if value == "" {
+			cleared = append(cleared, key)
+		}
+	}
 
 	var done []string
 	if changes.Username != nil {
@@ -290,7 +295,7 @@ func updateAccount(ctx context.Context, c client.Client, out io.Writer, id clien
 		return nil
 	}
 
-	if _, err := c.UpdateAccount(ctx, id, acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, secret); err != nil {
+	if _, err := c.EditAccount(ctx, id, client.AccountData{acc.Username, acc.Host, acc.Port, acc.Description, acc.Connector, secret, acc.Tags, cleared}); err != nil {
 		return fmt.Errorf("failed to update account: %w", err)
 	}
 	for _, line := range done {

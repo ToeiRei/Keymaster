@@ -40,7 +40,7 @@ type ClientOverwrites struct {
 	UpdateAccount     func(ctx context.Context, id client.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (client.Account, error)
 	DeleteAccounts    func(ctx context.Context, ids ...client.AccountId) error
 	SetAccountActive  func(ctx context.Context, id client.AccountId, active bool) (client.Account, error)
-	IsAccountDirty    func(ctx context.Context, account client.Account) (bool, error)
+	IsAccountDirty    func(ctx context.Context, id client.AccountId) (bool, error)
 	AccountHostInfo   func(ctx context.Context, id client.AccountId) ([]client.HostInfo, error)
 	ListServers       func(ctx context.Context) ([]client.Server, error)
 	ListAccountHealth func(ctx context.Context) ([]client.AccountHealth, error)
@@ -78,11 +78,11 @@ type ClientOverwrites struct {
 	// --- Other ---
 	ListAuditLogs         func(ctx context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error)
 	ListConnectorKeys     func(ctx context.Context) ([]string, error)
-	ConnectorSecretFields func(connectorKey string) ([]client.SecretField, error)
+	ConnectorSecretFields func(ctx context.Context, connectorKey string) ([]client.SecretField, error)
 	NewBootstrapKey       func(ctx context.Context, connectorKey string) (client.BootstrapKey, error)
 	InspectHost           func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, connectorKey string, host string, port int, username string, credentials *client.BootstrapCredentials) (client.HostInspection, error)
 	OnboardAccount        func(ctx context.Context, progress chan<- client.ProgressAccount, id client.OnboardingId, description string, tags []string, selectedKeys []int) (client.Account, error)
-	CancelOnboarding      func(id client.OnboardingId)
+	CancelOnboarding      func(ctx context.Context, id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error
 	ProbeOnboarding       func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error)
@@ -419,17 +419,17 @@ func (m *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) er
 	panic("Client.DeleteAccounts not implemented")
 }
 
-func (m *Client) IsAccountDirty(ctx context.Context, account client.Account) (bool, error) {
+func (m *Client) IsAccountDirty(ctx context.Context, id client.AccountId) (bool, error) {
 	if m.Pre != nil {
-		err := m.Pre("IsAccountDirty", map[string]any{"ctx": ctx, "account": account})
+		err := m.Pre("IsAccountDirty", map[string]any{"ctx": ctx, "id": id})
 		if err != nil {
 			return true, err
 		}
 	}
 	if m.Overwrites.IsAccountDirty != nil {
-		return m.Overwrites.IsAccountDirty(ctx, account)
+		return m.Overwrites.IsAccountDirty(ctx, id)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.IsAccountDirty(ctx, account)
+		return m.BaseClient.IsAccountDirty(ctx, id)
 	}
 	panic("Client.IsAccountDirty not implemented")
 }
@@ -528,17 +528,17 @@ func (m *Client) ListConnectorKeys(ctx context.Context) ([]string, error) {
 	panic("Client.ListConnectorKeys not implemented")
 }
 
-func (m *Client) ConnectorSecretFields(connectorKey string) ([]client.SecretField, error) {
+func (m *Client) ConnectorSecretFields(ctx context.Context, connectorKey string) ([]client.SecretField, error) {
 	if m.Pre != nil {
-		err := m.Pre("ConnectorSecretFields", map[string]any{"connectorKey": connectorKey})
+		err := m.Pre("ConnectorSecretFields", map[string]any{"ctx": ctx, "connectorKey": connectorKey})
 		if err != nil {
 			return nil, err
 		}
 	}
 	if m.Overwrites.ConnectorSecretFields != nil {
-		return m.Overwrites.ConnectorSecretFields(connectorKey)
+		return m.Overwrites.ConnectorSecretFields(ctx, connectorKey)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.ConnectorSecretFields(connectorKey)
+		return m.BaseClient.ConnectorSecretFields(ctx, connectorKey)
 	}
 	panic("Client.ConnectorSecretFields not implemented")
 }
@@ -588,16 +588,16 @@ func (m *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	panic("Client.OnboardAccount not implemented")
 }
 
-func (m *Client) CancelOnboarding(id client.OnboardingId) {
+func (m *Client) CancelOnboarding(ctx context.Context, id client.OnboardingId) {
 	if m.Pre != nil {
-		if err := m.Pre("CancelOnboarding", map[string]any{"id": id}); err != nil {
+		if err := m.Pre("CancelOnboarding", map[string]any{"ctx": ctx, "id": id}); err != nil {
 			return
 		}
 	}
 	if m.Overwrites.CancelOnboarding != nil {
-		m.Overwrites.CancelOnboarding(id)
+		m.Overwrites.CancelOnboarding(ctx, id)
 	} else if m.BaseClient != nil {
-		m.BaseClient.CancelOnboarding(id)
+		m.BaseClient.CancelOnboarding(ctx, id)
 	} else {
 		panic("Client.CancelOnboarding not implemented")
 	}

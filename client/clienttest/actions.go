@@ -457,7 +457,7 @@ func (km *Keymaster) Maintain() {
 
 // secretGen is the stub system key generation an account's secret holds.
 func secretGen(account client.Account) int {
-	for _, field := range account.ConnectorSecret.Fields() {
+	for _, field := range account.ConnectorSecret {
 		if field.Key == "gen" {
 			var gen int
 			if _, err := fmt.Sscan(field.Value, &gen); err == nil {

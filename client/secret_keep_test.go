@@ -38,19 +38,19 @@ func TestEditorsNeverSeeTheStoredKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields, err := cl.ConnectorSecretFields("ssh")
+	fields, err := cl.ConnectorSecretFields(ctx, "ssh")
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored := client.SecretValues(a.ConnectorSecret)
-	form := client.SecretTemplate(fields, stored)
+	if got := client.SecretValues(a.ConnectorSecret); got["private_key"] != "" || got["passphrase"] != "" {
+		t.Fatalf("the account carries its credentials: %v", got)
+	}
+	form := client.SecretTemplate(fields, client.SecretValues(a.ConnectorSecret))
 	if form["private_key"] != "" || form["passphrase"] != "" {
 		t.Fatalf("editor filled with credentials: %v", form)
 	}
-	for _, f := range fields {
-		if f.Key == "private_key" && !client.SecretKept(f, stored) {
-			t.Fatal("stored key not marked as kept")
-		}
+	if kept := client.SecretKept(a.ConnectorSecret); !kept["private_key"] || !kept["passphrase"] || kept["key_line"] {
+		t.Fatalf("marked as kept: %v", kept)
 	}
 
 	// saved with the credentials left empty, the stored ones stay
@@ -58,7 +58,7 @@ func TestEditorsNeverSeeTheStoredKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := cl.GetAccount(ctx, a.Id)
-	if v := client.SecretValues(got.ConnectorSecret); v["private_key"] != key || v["passphrase"] != "SECRET-PASS" || got.Username != "admin" {
+	if v := cl.StoredSecret(got.Id); v["private_key"] != key || v["passphrase"] != "SECRET-PASS" || got.Username != "admin" {
 		t.Fatalf("after edit %q, secret %v", got.Username, v)
 	}
 
@@ -67,8 +67,7 @@ func TestEditorsNeverSeeTheStoredKey(t *testing.T) {
 	if _, err := cl.EditAccount(ctx, a.Id, client.AccountData{"admin", "h.example", 22, "", "ssh", form, nil, nil}); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = cl.GetAccount(ctx, a.Id)
-	if v := client.SecretValues(got.ConnectorSecret); v["private_key"] != newKey || v["passphrase"] != "SECRET-PASS" {
+	if v := cl.StoredSecret(a.Id); v["private_key"] != newKey || v["passphrase"] != "SECRET-PASS" {
 		t.Fatalf("replaced key lost: %v", v)
 	}
 }

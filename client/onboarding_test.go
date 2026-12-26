@@ -45,7 +45,7 @@ func TestAddLaterKeepsTheLoginKey(t *testing.T) {
 		t.Fatalf("line %q, %v", line, err)
 	}
 	got, err := cl.GetAccount(ctx, a.Id)
-	if err != nil || client.SecretValues(got.ConnectorSecret)["private_key"] == "" || !slices.Equal(got.Tags, []string{"web"}) {
+	if err != nil || cl.StoredSecret(a.Id)["private_key"] == "" || !slices.Equal(got.Tags, []string{"web"}) {
 		t.Fatalf("stored %+v, %v", got, err)
 	}
 }

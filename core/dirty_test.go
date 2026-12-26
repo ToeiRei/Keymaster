@@ -104,7 +104,7 @@ func TestListAccountsDirtyBatchesQueries(t *testing.T) {
 	var expected []api.AccountId
 	for _, account := range accounts {
 		if account.IsActive {
-			dirty, err := c.IsAccountDirty(ctx, account)
+			dirty, err := c.IsAccountDirty(ctx, account.Id)
 			if dirty || err != nil {
 				expected = append(expected, account.Id)
 			}

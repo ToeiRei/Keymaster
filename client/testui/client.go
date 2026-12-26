@@ -30,6 +30,7 @@ type Client struct {
 	// local temporary repository for testing ui features
 	publicKeys   map[client.PublicKeyId]client.PublicKey
 	accounts     map[client.AccountId]client.Account
+	secrets      map[client.AccountId]connector.Secret
 	rules        map[client.RuleId]client.Rule
 	tagMetadata  map[string]client.Tag
 	auditLogs    []client.AuditLog
@@ -105,11 +106,18 @@ func newSecret(connectorKey string, values map[string]string) (connector.Secret,
 }
 
 // auditAccount renders an account for the audit log without its connector secret.
-// Not every connector's secret redacts itself under %#v, which only consults
-// fmt.Formatter and GoStringer, so drop it rather than trust the type.
 func auditAccount(account client.Account) string {
 	account.ConnectorSecret = nil
 	return fmt.Sprintf("%#v", account)
+}
+
+// StoredSecret are the values of the account's secret, credentials included,
+// which no [client.Client] returns.
+func (c *Client) StoredSecret(id client.AccountId) map[string]string {
+	if s, ok := c.secrets[id]; ok {
+		return client.SecretValues(s.Fields())
+	}
+	return nil
 }
 
 // --- Lifecycle & Initialization ---
@@ -118,6 +126,7 @@ func NewClient() *Client {
 	return &Client{
 		publicKeys:   make(map[client.PublicKeyId]client.PublicKey),
 		accounts:     make(map[client.AccountId]client.Account),
+		secrets:      make(map[client.AccountId]connector.Secret),
 		rules:        make(map[client.RuleId]client.Rule),
 		tagMetadata:  make(map[string]client.Tag),
 		remoteStates: make(map[client.AccountId]string),
@@ -220,7 +229,7 @@ func (c *Client) ListAccountHealth(ctx context.Context) ([]client.AccountHealth,
 	for i, id := range ids {
 		a := c.accounts[id]
 		health[i] = client.AccountHealth{Account: id}
-		if typed, ok := a.ConnectorSecret.(connector.KeyTyped); ok {
+		if typed, ok := c.secrets[id].(connector.KeyTyped); ok {
 			health[i].SystemKeyType = typed.KeyType()
 		}
 		health[i].Findings = client.Findings(health[i], a.IsActive, false, nil, time.Now())
@@ -271,8 +280,8 @@ func (c *Client) CreateAccount(ctx context.Context, username string, host string
 	}
 
 	c.accountIdCounter++
-	account := client.Account{Id: c.accountIdCounter, Username: username, Host: host, Port: port, Description: description, Connector: connectorKey, ConnectorSecret: secret, IsActive: true}
-	c.accounts[account.Id] = account
+	account := client.Account{Id: c.accountIdCounter, Username: username, Host: host, Port: port, Description: description, Connector: connectorKey, ConnectorSecret: connector.StoredFields(secret), IsActive: true}
+	c.accounts[account.Id], c.secrets[account.Id] = account, secret
 
 	_ = c.writeAuditLog("account.create", client.AuditLogDetails{{Key: "account", Value: auditAccount(account)}})
 	return account, nil
@@ -314,7 +323,7 @@ func (c *Client) ListAccountsDirty(ctx context.Context) ([]client.Account, error
 		if !account.IsActive {
 			return false, nil
 		}
-		return c.IsAccountDirty(ctx, account)
+		return c.IsAccountDirty(ctx, account.Id)
 	})
 }
 
@@ -341,8 +350,9 @@ func (c *Client) UpdateAccount(ctx context.Context, id client.AccountId, usernam
 		account.Host = host
 		account.Port = port
 		account.Description = description
-		account.ConnectorSecret = secret
-		c.accounts[id] = account
+		account.Connector = connectorKey
+		account.ConnectorSecret = connector.StoredFields(secret)
+		c.accounts[id], c.secrets[id] = account, secret
 
 		_ = c.writeAuditLog("account.update", client.AuditLogDetails{{Key: "account", Value: auditAccount(account)}})
 		return account, nil
@@ -366,7 +376,11 @@ func (c *Client) DeleteAccounts(ctx context.Context, ids ...client.AccountId) er
 	return nil
 }
 
-func (c *Client) IsAccountDirty(ctx context.Context, account client.Account) (bool, error) {
+func (c *Client) IsAccountDirty(ctx context.Context, id client.AccountId) (bool, error) {
+	account, err := c.GetAccount(ctx, id)
+	if err != nil {
+		return true, err
+	}
 	deployData, err := c.accountDeployData(ctx, account)
 	if err != nil {
 		return true, err
@@ -619,7 +633,7 @@ func (c *Client) ListConnectorKeys(ctx context.Context) ([]string, error) {
 	return connector.Keys(), nil
 }
 
-func (c *Client) ConnectorSecretFields(connectorKey string) ([]client.SecretField, error) {
+func (c *Client) ConnectorSecretFields(ctx context.Context, connectorKey string) ([]client.SecretField, error) {
 	con, err := connector.Resolve(connectorKey)
 	if err != nil {
 		// An unchosen or unregistered connector has no fields, not an error.
@@ -641,7 +655,7 @@ func (c *Client) OnboardAccount(ctx context.Context, progress chan<- client.Prog
 	return client.Account{}, errors.New("client.OnboardAccount not implemented")
 }
 
-func (c *Client) CancelOnboarding(id client.OnboardingId) {}
+func (c *Client) CancelOnboarding(ctx context.Context, id client.OnboardingId) {}
 
 func (c *Client) DecommissionAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error {
 	if _, ok := c.accounts[id]; !ok {

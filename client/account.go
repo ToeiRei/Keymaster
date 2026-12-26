@@ -6,7 +6,6 @@ package client
 import (
 	"fmt"
 
-	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/i18n"
 )
 
@@ -14,21 +13,10 @@ import (
 // first; "" keeps the current one.
 var RotateKeyTypes = []string{"", "ed25519", "ecdsa-p384", "ecdsa-p256", "rsa", "mldsa44-ed25519"}
 
-// SecretValues are the values of a stored secret by key; empty for nil.
-func SecretValues(s connector.Secret) map[string]string {
-	values := map[string]string{}
-	if s != nil {
-		for _, f := range s.Fields() {
-			values[f.Key] = f.Value
-		}
-	}
-	return values
-}
-
 // SecretTemplate fills a connector's secret fields (ConnectorSecretFields)
 // with current values where it declares them: a field the connector added
 // keeps its default, a value it no longer declares is dropped. Sensitive
-// fields stay empty, see [EditAccount].
+// fields stay empty, see EditAccount of [Client].
 func SecretTemplate(fields []SecretField, current map[string]string) map[string]string {
 	values := make(map[string]string, len(fields))
 	for _, f := range fields {
@@ -40,10 +28,16 @@ func SecretTemplate(fields []SecretField, current map[string]string) map[string]
 	return values
 }
 
-// SecretKept tells whether an editor's empty sensitive field f keeps a
-// stored value from current.
-func SecretKept(f SecretField, current map[string]string) bool {
-	return f.Sensitive && current[f.Key] != ""
+// SecretKept are the keys of the sensitive fields a stored secret has a value
+// for, which an editor keeps by leaving them empty.
+func SecretKept(stored []SecretField) map[string]bool {
+	kept := map[string]bool{}
+	for _, f := range stored {
+		if f.IsSet {
+			kept[f.Key] = true
+		}
+	}
+	return kept
 }
 
 // NameAccounts names accounts in a sentence: the account, or how many.

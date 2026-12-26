@@ -14,6 +14,7 @@ import (
 
 	"github.com/toeirei/keymaster/v2/api"
 	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/i18n"
 
 	_ "modernc.org/sqlite"
@@ -111,7 +112,19 @@ func TestLegacyUpgrade_ReadableThroughClient(t *testing.T) {
 	}
 	// connector_secret holds the ssh connector's JSON shape, so read the key
 	// back through the connector rather than comparing the raw column.
-	secretFields := acc.ConnectorSecret.Fields()
+	stored, err := c.accountConnectorState(ctx, acc.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	con, err := connector.Resolve(acc.Connector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := con.ParseSecret(stored.ConnectorSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secretFields := secret.Fields()
 	if len(secretFields) == 0 || secretFields[0].Key != "private_key" {
 		t.Fatalf("unexpected secret fields: %+v", secretFields)
 	}
@@ -224,7 +237,7 @@ func TestLegacyUpgrade_WithoutSystemKeyStaysReadable(t *testing.T) {
 		t.Fatalf("an account that cannot be deployed is not up to date, got %+v", dirty)
 	}
 
-	_, err = c.IsAccountDirty(ctx, acc)
+	_, err = c.IsAccountDirty(ctx, acc.Id)
 	if le, ok := errors.AsType[*i18n.LocalizedError](err); !ok || le.MessageID() != "errors.connector.missing_secret" {
 		t.Fatalf("IsAccountDirty: want missing_secret, got %v", err)
 	}
@@ -304,7 +317,7 @@ func TestAnUnparsableSecretStaysReadable(t *testing.T) {
 	if err != nil || len(accounts) != 1 || accounts[0].ConnectorSecret != nil {
 		t.Fatalf("want the account without a secret, got %+v, %v", accounts, err)
 	}
-	_, err = c.IsAccountDirty(ctx, accounts[0])
+	_, err = c.IsAccountDirty(ctx, accounts[0].Id)
 	if le, ok := errors.AsType[*i18n.LocalizedError](err); !ok || le.MessageID() != "errors.connector.parse_secret" {
 		t.Fatalf("IsAccountDirty: want parse_secret, got %v", err)
 	}
