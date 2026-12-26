@@ -158,8 +158,9 @@ func (s *Stage) ScrollList(c gg.ContainerCfg, id string, height float32) gg.Cont
 // that of the end of the navigation beside it.
 const Below = 65
 
-// FadeBelow covers the last [Below] points of the list called id above it, as
-// far as more of the list is below: what is cut there fades out.
+// FadeBelow lies over the last [Below] points of a page and is as wide, as far
+// as more of the page's list called id is below: what is cut there fades out,
+// together with the pattern beside it.
 func (s *Stage) FadeBelow(id string, width float32) gg.View {
 	ground := gg.CurrentTheme().ColorBackground
 	clear := ground

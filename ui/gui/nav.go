@@ -263,11 +263,10 @@ func pageView(w *gg.Window) gg.View {
 		}
 		body := kit.Muted(tr("gui.pending"))
 		var head gg.View
-		below := float32(kit.Margin)
+		below, list := float32(kit.Margin), ""
 		if p := a.pages[a.page]; p != nil {
 			a.seen[a.page] = true
-			var reached bool
-			if body, reached = kit.Reaches(w, func() gg.View { return p.View(w) }); reached {
+			if body, list = kit.Reaches(w, func() gg.View { return p.View(w) }); list != "" {
 				below = 0
 			}
 			var actions []gg.View
@@ -289,13 +288,21 @@ func pageView(w *gg.Window) gg.View {
 		}
 		// not as wide as the body, which has its scrollbar beside the room
 		head = gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, Content: []gg.View{head}}))
-		return s.Backdrop(a.opts.Prefs.Background, float32(ww)-navSize(w), float32(wh), gg.Column(gg.ContainerCfg{
+		width, height := float32(ww)-navSize(w), float32(wh)
+		content := gg.Column(gg.ContainerCfg{
 			ID:         pageID,
-			Sizing:     gg.FillFill,
+			Width:      width,
+			Height:     height,
+			Sizing:     gg.FixedFixed,
 			SizeBorder: gg.NoBorder,
 			Padding:    gg.NewPadding(kit.Margin, kit.Margin, below, kit.Margin),
 			Spacing:    gg.SpacingPx(20),
 			Content:    []gg.View{head, body},
-		}))
+		})
+		if list != "" {
+			content = gg.Canvas(stage.Bare(gg.ContainerCfg{Width: width, Height: height, Sizing: gg.FixedFixed, Content: []gg.View{
+				stage.At(0, 0, content), stage.At(0, height-stage.Below, s.FadeBelow(list, width))}}))
+		}
+		return s.Backdrop(a.opts.Prefs.Background, width, height, content)
 	})
 }

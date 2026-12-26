@@ -96,8 +96,8 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
 - **Patterns stay behind.** `Stage.Backdrop` is only for the ground of a page,
   never for a card or a control.
 - **A page that scrolls reaches the bottom of the window.** `kit.PageScroll`
-  fades out there, as high as the end of the navigation beside it
-  (`Stage.FadeBelow`).
+  fades out there, from edge to edge and as high as the end of the navigation
+  beside it (`Stage.FadeBelow`).
 - **Motion explains.** `stage.Move`, `Grow` and `Enter` show where something
   came from or went, in 120 to 500 ms. A click takes effect at once, nothing
   bounces, whole pages and rows do not fly in, and nothing moves when the system
