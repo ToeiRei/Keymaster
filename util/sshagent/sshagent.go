@@ -7,9 +7,12 @@
 package sshagent
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 
+	"github.com/toeirei/keymaster/v2/util/sshsig"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 )
@@ -35,8 +38,13 @@ func (l *Lender) Keys() ([][]byte, error) {
 }
 
 // Sign signs data with the key of the public key and returns the signature in
-// SSH wire format. algorithm chooses among those of an RSA key.
+// SSH wire format. algorithm chooses among those of an RSA key. It refuses
+// signatures that are not for a login on a host: a server could use them to
+// log in elsewhere as this device.
 func (l *Lender) Sign(key, data []byte, algorithm string) ([]byte, error) {
+	if bytes.HasPrefix(data, []byte(sshsig.Magic)) {
+		return nil, errors.New("the SSH agent is lent for logins on hosts only")
+	}
 	public, err := ssh.ParsePublicKey(key)
 	if err != nil {
 		return nil, err
