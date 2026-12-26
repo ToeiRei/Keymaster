@@ -31,6 +31,13 @@ updates:
       - "go"
       - "dependencies"
 
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/" # Look for workflows in `.github/workflows`
