@@ -17,6 +17,16 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   its own theme setting (`gui_theme`), which follows your desktop's light or
   dark mode by default. See
   [Graphical interface](DOCUMENTATION.md#graphical-interface).
+- **See what a deploy changes before it does**: in the graphical interface,
+  Deploy and Verify take the whole window and go step by step. Keymaster reads
+  the hosts first and shows, per account, per key or as the lines of
+  `authorized_keys`, which keys come, go or change, and why. Accounts can be
+  left out, and a key Keymaster does not know can be added instead of
+  removed. Nothing is written until you agree.
+- **A new look for the graphical interface**: details open next to the list,
+  lists can be filtered, grouped and sorted, the dashboard shows what needs
+  attention, analytics shows activity over time, and the first start
+  leads through the setup.
 - **Use Keymaster in several places at once**: TUI, GUI and commands can work on
   the same database at the same time, instead of failing because the
   database is in use. While someone edits an entry or works on hosts, the

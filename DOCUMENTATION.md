@@ -68,7 +68,16 @@ the question.
 **Settings** in the GUI shares the language and the dashboard's activity
 filter with the TUI. The GUI has its own theme, saved as `gui_theme`:
 **System** (the default) follows the light or dark mode of your desktop, or
-pick one of the built-in themes.
+choose **Light** or **Dark**. An older setting that names another theme uses the
+one of the two that is closest.
+
+In lists, click a row for its details and actions, right-click it for a menu,
+double-click it to open it, and tick several to work on all of them. The two
+buttons at the end of the search line open the filters and the display: how the
+list is grouped and sorted, and its columns. Filters that are set show below the
+search, each with a cross to end it. A search or filter stays while you look at
+a record and come back. When the window gets narrow, less important columns give
+way; the display brings back any of them.
 
 Requirements and limits:
 
@@ -601,6 +610,17 @@ An unknown tag is an error; a known tag without active accounts prints
 "No accounts to process." and succeeds. In the TUI, **Deploy** and **Verify**
 have a tags field that narrows the chosen accounts (outdated or all) to those
 with all of the tags.
+
+In the graphical interface, **Deploy** and **Verify** take the whole window.
+Both choose the accounts first and then read the hosts, which writes nothing.
+The review shows per account, per key or as lines of `authorized_keys` what is
+added, removed or updated, and the rule or reason behind it. Untick an account
+to leave it as it is. A host that does not answer is listed with its error and
+is not deployed to. Keys that Keymaster does not know can be added from there,
+with a rule for the accounts they are on; otherwise a deploy removes them.
+After a verify, bringing hosts in line starts a deploy with its own review.
+Changes made on a host between the review and the deploy are overwritten, as
+with every deploy.
 
 Commands that accept an account selector generally accept its ID, hostname,
 `user@host` or `user@host:port`. If a hostname or `user@host` matches multiple
