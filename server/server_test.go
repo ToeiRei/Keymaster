@@ -528,7 +528,11 @@ func TestThroughAProxyUnderAPath(t *testing.T) {
 		transport := &http.Transport{DialContext: behind.net.dial}
 		proxy.Transport = transport
 		front := newNetwork()
-		frontServer := &http.Server{Handler: http.StripPrefix("/keys", proxy)}
+		frontServer := &http.Server{Handler: http.StripPrefix("/keys", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// or it may hang up on a server that answers at once
+			_ = http.NewResponseController(w).EnableFullDuplex()
+			proxy.ServeHTTP(w, r)
+		}))}
 		go func() { _ = frontServer.Serve(front) }()
 		t.Cleanup(func() { _ = frontServer.Close(); transport.CloseIdleConnections() })
 		mine := &http.Transport{DialContext: front.dial}
