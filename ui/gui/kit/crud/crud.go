@@ -346,7 +346,6 @@ type editing struct {
 	err       string
 	saving    bool
 	closed    bool
-	focus     kit.Focuser
 }
 
 type held[R any] struct {
@@ -392,26 +391,27 @@ func (l *List[R]) open(w *gg.Window, e *Editor) {
 		return
 	}
 	ed := &editing{e: e}
-	l.show(w, ed, e.Form.First())
+	l.show(w, ed, "")
 	if e.Opened != nil {
 		e.Opened(w)
 	}
 }
 
+// show opens the dialog with the focus on the button called focus, or on the
+// first field if it is "".
 func (l *List[R]) show(w *gg.Window, ed *editing, focus string) {
 	w.Dialog(gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      ed.e.Title,
 		Width:      editorWidth,
 		FocusID:    focus,
-		CustomView: func(w *gg.Window) gg.View { return l.editorView(w, ed, focus) },
+		CustomView: func(w *gg.Window) gg.View { return l.editorView(w, ed) },
 		OnCancelNo: func(*gg.Window) { ed.closed = true; l.letGo() },
 	})
 }
 
-func (l *List[R]) editorView(w *gg.Window, ed *editing, focus string) gg.View {
+func (l *List[R]) editorView(w *gg.Window, ed *editing) gg.View {
 	t := gg.CurrentTheme()
-	ed.focus.Focus(w, focus)
 	// the fields scroll, so the buttons stay in reach on small windows
 	content := []gg.View{kit.Scroll(w, l.id+"_editor", editorChrome, ed.e.Form.View(w))}
 	if ed.warning != "" {

@@ -70,8 +70,7 @@ type onboarding struct {
 	status, err string
 	busy        bool
 	// away is set while another dialog replaced this one
-	away  bool
-	focus kit.Focuser
+	away bool
 }
 
 func (p *Page) onboard(w *gg.Window, _ []record) { p.newOnboarding().show(w) }
@@ -120,7 +119,6 @@ func (ob *onboarding) hostForm() *form.Form {
 // show opens the dialog at the current step.
 func (ob *onboarding) show(w *gg.Window) {
 	ob.away, ob.busy = false, false
-	ob.focus = kit.Focuser{}
 	w.Dialog(gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      i18n.T("onboarding.title"),
@@ -170,7 +168,6 @@ func (ob *onboarding) view(w *gg.Window) gg.View {
 	case reviewStep:
 		body, buttons = ob.reviewView()
 	default:
-		ob.focus.Focus(w, MethodID)
 		body = []gg.View{ob.host.View(w)}
 		buttons = []gg.View{
 			kit.Button(OnboardCancelID, i18n.T("crud.btn_cancel"), ob.close),

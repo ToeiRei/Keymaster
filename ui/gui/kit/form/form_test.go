@@ -116,11 +116,11 @@ func TestGroupFollowsItsFields(t *testing.T) {
 		return []Field{NewText("a", "A", &a)}
 	})
 	f := New(Note(func() string { return "hint" }), g)
-	if f.First() != "a" || !f.Validate() {
-		t.Fatalf("first %q", f.First())
+	if !f.Validate() {
+		t.Fatal("an optional field was refused")
 	}
 	second = true
-	if f.First() != "b" || f.Validate() {
+	if f.Validate() {
 		t.Fatal("the changed group was not checked")
 	}
 	var on bool

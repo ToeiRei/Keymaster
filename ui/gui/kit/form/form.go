@@ -64,16 +64,6 @@ func (f *Form) Validate() bool {
 	return ok
 }
 
-// First is the ID of the first field with a control, for the focus.
-func (f *Form) First() string {
-	for _, fl := range f.fields {
-		if id := fl.ID(); id != "" {
-			return id
-		}
-	}
-	return ""
-}
-
 // labelled puts label above control and the message, if any, below.
 func labelled(label string, control gg.View, msg string) gg.View {
 	t := gg.CurrentTheme()

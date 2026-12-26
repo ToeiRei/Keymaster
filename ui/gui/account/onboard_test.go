@@ -99,6 +99,9 @@ func TestOnboardBackDropsTheSession(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, KeepID(1)) })
 	kittest.Click(t, w, BackID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, HostID) })
+	if !strings.HasSuffix(w.FocusID(), MethodID) {
+		t.Fatalf("focus on %q", w.FocusID())
+	}
 	if _, cancelled, _ := cl.state(); !slices.Equal(cancelled, []client.OnboardingId{7}) {
 		t.Fatalf("cancelled %v", cancelled)
 	}

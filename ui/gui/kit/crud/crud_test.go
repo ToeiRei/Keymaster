@@ -86,6 +86,9 @@ func TestCreateValidatesWarnsAndReloads(t *testing.T) {
 	kittest.Type(t, w, "name_field", "xeno")
 	kittest.Click(t, w, SaveID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, SaveAnywayID) })
+	if !strings.HasSuffix(w.FocusID(), SaveAnywayID) {
+		t.Fatalf("focus on %q", w.FocusID())
+	}
 	kittest.Click(t, w, SaveAnywayID)
 	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 2 })
 	if !slices.Equal(s.get(), []string{"alpha", "xeno"}) || w.DialogIsVisible() {
@@ -225,5 +228,29 @@ func TestHoldReservesTheRecordWhileItsEditorIsOpen(t *testing.T) {
 	kittest.Pump(t, w, w.DialogIsVisible)
 	if text := kittest.Texts(w); !strings.Contains(text, "anna edits it") || kittest.Shown(w, SaveID) {
 		t.Fatalf("shown %q", text)
+	}
+}
+
+// The focus is on the first field as soon as the editor shows, and nothing
+// moves it later: what is typed right away lands where it was typed.
+func TestTheFocusStaysWhereTheUserPutsIt(t *testing.T) {
+	first, second := "", ""
+	loading := make(chan struct{})
+	l := names(&store{names: []string{"alpha"}})
+	l.Edit(func(string) *Editor {
+		return &Editor{Title: "Edit", Form: form.New(form.NewText("first_field", "First", &first), form.NewText("second_field", "Second", &second))}
+	}).Hold(func(_ context.Context, n string) (string, func(), error) { <-loading; return n, func() {}, nil })
+	w := loaded(t, l)
+	l.Table().Select("alpha")
+	w.TestRender(nil)
+	kittest.Click(t, w, "names_edit")
+	close(loading)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, "second_field") })
+	if !strings.HasSuffix(w.FocusID(), "first_field") {
+		t.Fatalf("focus on %q", w.FocusID())
+	}
+	kittest.Type(t, w, "second_field", "xyz")
+	if first != "" || second != "xyz" {
+		t.Fatalf("first %q, second %q", first, second)
 	}
 }
