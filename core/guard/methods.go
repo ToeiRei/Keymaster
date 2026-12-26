@@ -341,7 +341,6 @@ func (s *Service) ProbeOnboarding(ctx context.Context, userRequester api.UserReq
 func (s *Service) OnboardAccount(ctx context.Context, progress chan<- api.ProgressAccount, id api.OnboardingId, description string, tags []string, selectedKeys []int) (api.Account, error) {
 	done, err := s.operate(ctx, "operation.onboard")
 	if err != nil {
-		s.Service.CancelOnboarding(ctx, id)
 		return api.Account{}, err
 	}
 	defer done()

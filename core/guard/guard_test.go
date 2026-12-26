@@ -47,7 +47,6 @@ func (c *core) MaintainDatabase(context.Context) error {
 	<-c.block
 	return c.called("maintain")
 }
-func (c *core) CancelOnboarding(context.Context, api.OnboardingId) { _ = c.called("cancel onboarding") }
 
 func caller(t *testing.T, session string) context.Context {
 	return api.WithActor(api.WithSession(t.Context(), session), api.Actor{User: session, Host: "pc", Referer: "tui"})
@@ -172,7 +171,7 @@ func TestAnOperationRunsAlone(t *testing.T) {
 		if err := edit(s, ben, 1); err != nil {
 			t.Errorf("after the operation: %v", err)
 		}
-		want := []string{"cancel onboarding", "list", "set active", "maintain", "edit"}
+		want := []string{"list", "set active", "maintain", "edit"}
 		if !reflect.DeepEqual(c.calls, want) {
 			t.Errorf("calls %q, want %q", c.calls, want)
 		}

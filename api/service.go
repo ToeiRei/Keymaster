@@ -252,8 +252,9 @@ type Service interface {
 	// managed authorized_keys and records its hash. The account gets tags, and
 	// the written file includes the keys rules give it; selected keys that
 	// other rules already give it for their whole life get no rule. The session
-	// is closed afterwards, whether it succeeds or not. The caller owns
-	// progress and must close it.
+	// is closed afterwards, whether it succeeds or not, unless it was refused
+	// for its input or with ErrBusy: then it can be tried again. The caller
+	// owns progress and must close it.
 	OnboardAccount(ctx context.Context, progress chan<- ProgressAccount, id OnboardingId, description string, tags []string, selectedKeys []int) (Account, error)
 
 	// CancelOnboarding closes an inspected session without changing anything.
