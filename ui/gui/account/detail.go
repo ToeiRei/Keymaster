@@ -250,10 +250,13 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 	room := width - 2
 	inner := room - 2*stage.Pad
 	one := []record{r}
-	head := []gg.View{short(s, CardID+"_name", r.account.Address(), s.Colors.Text, 17, true, inner)}
-	if r.account.Description != "" {
-		head = append(head, short(s, CardID+"_description", r.account.Description, s.Muted, stage.SizeSmall, false, inner))
-	}
+	head := p.list.DetailHead(s, width, inner, func(inner float32) gg.View {
+		head := []gg.View{short(s, CardID+"_name", r.account.Address(), s.Colors.Text, 17, true, inner)}
+		if r.account.Description != "" {
+			head = append(head, short(s, CardID+"_description", r.account.Description, s.Muted, stage.SizeSmall, false, inner))
+		}
+		return stage.Column(inner, 2, head...)
+	})
 	state := r.state()
 	facts := [][2]string{{i18n.T("account.col_contact"), contact(r.health)}}
 	if insight.Has(r.health, client.FindingFailing) {
@@ -261,7 +264,7 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 	}
 	facts = append(facts, [2]string{i18n.T("account.col_port"), strconv.Itoa(r.account.Port)}, [2]string{i18n.T("account.col_server"), server(r.health)})
 	about := []gg.View{
-		stage.Column(inner, 2, head...),
+		head,
 		s.Badge(stateLabel(state), stateTone(state)),
 		stage.Row(inner, 8,
 			s.Button(stage.Button{ID: CardDeployID, Label: i18n.T("account.btn_deploy"), Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) }}),

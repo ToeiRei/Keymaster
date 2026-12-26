@@ -55,6 +55,9 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   at least `stage.Rest` (12) between a line and what is above or below it, 16
   between cards. Set `Spacing` on every container with more than one part:
   go-gui's own adds to it unseen.
+- **A scrollbar has its room**: what is in a list ends `stage.BarRoom` or more
+  before the edge, also while nothing scrolls, so a button never sticks to the
+  bar and nothing moves when it comes.
 - **Borders are half a pixel wide**, the same on cards, fields and buttons.
   `Stage.Ring` marks the focus inside the edge, so nothing cuts it.
 - **Widths are explicit.** `kit.Room(w)` is the width there is: read it in the

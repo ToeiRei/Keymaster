@@ -26,15 +26,16 @@ const (
 	groupPad   = 8
 	ruleCheck  = 40
 	ruleBranch = 36
-	ruleMenu   = 40
+	ruleMenu   = 32
 	ruleExpiry = 112
-	// ruleReach is the bar with its number, where there is room for it
-	ruleReach = 176
+	// reachText is the number of what a rule reaches, reachBar the widest bar
+	// before it
+	reachText = 102
 	reachBar  = 64
 	ruleRows  = "rules_rows"
 	ruleList  = "rules_list"
-	// roomy is the room for the numbers beside the names
-	roomy = 760
+	// stackedHeight is for rules with the number below the name
+	stackedHeight = 52
 )
 
 // ruleRowID is the ID of the row of the rule id.
@@ -102,8 +103,18 @@ func (p *Rules) pickers() []stage.Picker {
 // with the selection, all in one line so that nothing moves.
 func (p *Rules) toolbar(s *stage.Stage, room float32, shown int) gg.View {
 	set := func(_ *gg.Window, v string) { p.search = v }
+	by := []stage.Option{{Value: "keys", Label: i18n.T("rules.by_keys")}, {Value: "accounts", Label: i18n.T("rules.by_accounts")}}
+	// the search gives way before the choice gets a line of its own, and what
+	// comes with a selection has its room from the start
+	const filter, least, most = 32, 120, 240
+	chosen := s.TextWidth(i18n.T("crud.selected_count", 10), stage.SizeText, true) + 32 + s.ButtonWidth(i18n.T("crud.delete")) + 24 + 2*8
+	field := room - s.SegmentWidth(by) - filter - chosen - 4*8
+	narrow := field < least
+	if narrow {
+		field = room - filter - 2*8
+	}
 	views := []gg.View{s.Input(stage.Input{ID: crud.SearchID(RulesID), Value: p.search, Placeholder: i18n.T("crud.search_placeholder"), Label: i18n.T("crud.search_placeholder"),
-		Icon: stage.IconSearch, Width: min(240, room), Clear: true, Change: set, Escape: func(w *gg.Window) { set(w, "") }})}
+		Icon: stage.IconSearch, Width: float32(int(min(most, field))), Clear: true, Change: set, Escape: func(w *gg.Window) { set(w, "") }})}
 	switch n := len(p.chosen()); {
 	case n > 0:
 		views = append(views, stage.Row(0, 8,
@@ -119,13 +130,11 @@ func (p *Rules) toolbar(s *stage.Stage, room float32, shown int) gg.View {
 			s.Button(stage.Button{ID: crud.ClearID(RulesID), Label: i18n.T("crud.clear_filters"), Kind: stage.Quiet, Do: p.clearFilters})))
 	}
 	views = append(views, stage.Gap())
-	by := []stage.Option{{Value: "keys", Label: i18n.T("rules.by_keys")}, {Value: "accounts", Label: i18n.T("rules.by_accounts")}}
 	value := by[0].Value
 	if p.byAccounts {
 		value = by[1].Value
 	}
 	segment := s.Segment(RulesID+"_by", by, value, room, func(_ *gg.Window, v string) { p.byAccounts = v == by[1].Value })
-	narrow := room < roomy
 	if !narrow {
 		views = append(views, segment)
 	}
@@ -153,8 +162,8 @@ type ruleGroup struct {
 	rules []ruleRecord
 }
 
-func (g ruleGroup) height() float32 {
-	return float32(len(g.rules))*targetHeight + 2*groupPad + 1
+func (g ruleGroup) height(row float32) float32 {
+	return float32(len(g.rules))*row + 2*groupPad + 1
 }
 
 // share is the side of r its group has in common, as the picks of a new rule
@@ -180,15 +189,38 @@ func (p *Rules) groups(rules []ruleRecord) []ruleGroup {
 	return out
 }
 
-// widths are those of the shared side, of the names of the others and of the
-// expiry in a list room wide.
-func ruleWidths(room float32) (shared, name, expiry float32) {
-	shared = float32(int(min(room*.34, 340)))
-	rest := room - 1 - shared - ruleBranch - ruleCheck - ruleExpiry - ruleMenu
-	if room >= roomy {
-		rest -= ruleReach
+// ruleSizes are the measures of the list.
+type ruleSizes struct {
+	// shared is the side a group has in common, name the other one, reach the
+	// number with a bar before it; both are 0 where they do not fit
+	shared, name, reach, bar float32
+	// expiry is 0 where it goes below the name as well
+	expiry float32
+	// row is the height of a rule
+	row float32
+}
+
+// sizes are those for a list room wide. What there is less room for goes step
+// by step, so the list looks alike at all widths: first the bar, then the
+// number, which goes below the name, and then the expiry, too.
+func sizes(room float32) ruleSizes {
+	z := ruleSizes{shared: float32(int(max(140, min(room*.34, 340)))), expiry: ruleExpiry, row: targetHeight}
+	z.name = room - 1 - z.shared - ruleBranch - ruleCheck - ruleExpiry - ruleMenu - stage.BarRoom
+	if z.name-reachText < 110 {
+		z.row = stackedHeight
+		if z.name < 96 {
+			z.name += z.expiry
+			z.expiry = 0
+		}
+		return z
 	}
-	return shared, rest, ruleExpiry
+	z.reach = reachText
+	if bar := min(reachBar, float32(int(z.name-reachText-10-160))); bar >= 24 {
+		z.bar = bar
+		z.reach += bar + 10
+	}
+	z.name -= z.reach
+	return z
 }
 
 // list is the titles over the rules, no higher than they need.
@@ -200,7 +232,7 @@ func (p *Rules) list(room float32, rules []ruleRecord) gg.View {
 func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.View {
 	const headHeight = 40
 	path := s.W.EffID(ruleList)
-	shared, name, expiry := ruleWidths(room)
+	z := sizes(room)
 	all := len(p.chosen()) == len(rules)
 	title := func(col, text string, width float32) gg.View {
 		content := []gg.View{s.Text(text, s.Muted, stage.SizeSmall, p.sortBy == col)}
@@ -225,26 +257,27 @@ func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.Vi
 	if p.byAccounts {
 		first, second = second, first
 	}
-	if room >= roomy {
-		name += ruleReach
-	}
-	head := gg.Row(stage.Bare(gg.ContainerCfg{Width: room - 1, Height: headHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, stage.Pad), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: []gg.View{
-		title(first[0], first[1], shared-stage.Pad+ruleBranch),
+	titles := []gg.View{
+		title(first[0], first[1], z.shared-stage.Pad+ruleBranch),
 		s.CheckZone(RulesID+"_all", i18n.T("crud.select_all"), all, ruleCheck, ruleCheck, func(gg.EventCtx) { p.choose(rules, !all) }),
-		title(second[0], second[1], name),
-		title("expires", i18n.T("rules.col_expires_at"), expiry),
-	}}))
+		title(second[0], second[1], z.name+z.reach),
+	}
+	if z.expiry > 0 {
+		titles = append(titles, title("expires", i18n.T("rules.col_expires_at"), z.expiry))
+	}
+	head := gg.Row(stage.Bare(gg.ContainerCfg{Width: room - 1, Height: headHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, stage.Pad), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: titles}))
+
 	groups := p.groups(rules)
 	tall := float32(headHeight + 2)
 	for _, g := range groups {
-		tall += g.height()
+		tall += g.height(z.row)
 	}
 	tr := gg.ColorTransparent
 	rows := gg.VirtualList(gg.VirtualListCfg{ID: ruleRows, ItemCount: len(groups), Sizing: gg.FillFill, FocusDisabled: true, Padding: gg.NoPadding, SizeBorder: gg.NoBorder, Radius: gg.NoRadius,
 		Colors:     gg.ColorSet{Base: tr, Border: tr, BorderFocus: tr, Hover: tr, Focus: tr, Click: tr},
 		ItemKey:    func(i int) string { return groups[i].id },
-		ItemHeight: func(i int, _ float32) float32 { return groups[i].height() },
-		ItemView:   func(i int, _ float32) gg.View { return p.group(s, room-1, path, groups[i], i == len(groups)-1) },
+		ItemHeight: func(i int, _ float32) float32 { return groups[i].height(z.row) },
+		ItemView:   func(i int, _ float32) gg.View { return p.group(s, room-1, z, path, groups[i], i == len(groups)-1) },
 	})
 	c := s.Card(room, head, s.Line(), rows)
 	c.ID, c.Focusable, c.A11YRole, c.Sizing, c.MaxHeight = ruleList, true, gg.AccessRoleList, gg.FixedFill, tall
@@ -265,8 +298,7 @@ func (p *Rules) choose(rules []ruleRecord, on bool) {
 }
 
 // group is what its rules share, with a branch to the other side of each.
-func (p *Rules) group(s *stage.Stage, room float32, path string, g ruleGroup, last bool) gg.View {
-	shared, _, _ := ruleWidths(room + 1)
+func (p *Rules) group(s *stage.Stage, room float32, z ruleSizes, path string, g ruleGroup, last bool) gg.View {
 	r := g.rules[0]
 	id := RulesID + "_group_" + g.id
 	add := s.Tool(id+"_add", stage.IconPlus, i18n.T("rules.add_for", p.sideName(r, p.byAccounts)), func(w *gg.Window) {
@@ -276,24 +308,24 @@ func (p *Rules) group(s *stage.Stage, room float32, path string, g ruleGroup, la
 			p.createFrom(w, keys, "")
 		}
 	})
-	inner := shared - stage.Pad - 32
-	about := gg.Row(stage.Bare(gg.ContainerCfg{Width: shared, Height: targetHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, stage.Pad), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: []gg.View{
+	inner := z.shared - stage.Pad - 32
+	about := gg.Row(stage.Bare(gg.ContainerCfg{Width: z.shared, Height: z.row, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, stage.Pad), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: []gg.View{
 		cellOf(inner, gg.HAlignLeft, p.side(s, id, r, p.byAccounts, true, inner)), add}}))
 	rules := make([]gg.View, len(g.rules))
 	for i, r := range g.rules {
-		rules[i] = p.row(s, room-shared-ruleBranch, room, path, r)
+		rules[i] = p.row(s, room-z.shared-ruleBranch, z, path, r)
 	}
-	body := gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Height: g.height() - 1, Sizing: gg.FixedFixed, Padding: gg.PadVH(groupPad, 0), Spacing: gg.NoSpacing, VAlign: gg.VAlignTop, Content: []gg.View{
-		about, branches(s, len(g.rules)), stage.Column(room-shared-ruleBranch, 0, rules...)}}))
+	body := gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Height: g.height(z.row) - 1, Sizing: gg.FixedFixed, Padding: gg.PadVH(groupPad, 0), Spacing: gg.NoSpacing, VAlign: gg.VAlignTop, Content: []gg.View{
+		about, branches(s, len(g.rules), int(z.row)), stage.Column(room-z.shared-ruleBranch, 0, rules...)}}))
 	if last {
 		return body
 	}
 	return stage.Column(room, 0, body, s.Line())
 }
 
-// branches lead from the shared side to n rules.
-func branches(s *stage.Stage, n int) gg.View {
-	const w, h, r = ruleBranch, targetHeight, 8
+// branches lead from the shared side to n rules, each h high.
+func branches(s *stage.Stage, n, h int) gg.View {
+	const w, r = ruleBranch, 8
 	var b strings.Builder
 	fmt.Fprintf(&b, "M4 %d H%d", h/2, w-4)
 	for i := 1; i < n; i++ {
@@ -319,38 +351,57 @@ func (p *Rules) items(r ruleRecord) []stage.Item {
 
 // row is a rule as a target of its group: the other side, how much of all that
 // is, and when it ends.
-func (p *Rules) row(s *stage.Stage, width, room float32, path string, r ruleRecord) gg.View {
+func (p *Rules) row(s *stage.Stage, width float32, z ruleSizes, path string, r ruleRecord) gg.View {
 	id := r.rule.Id
 	on, under := p.selected[id], stage.Focused(s.W, path) && p.active == id
 	if stage.MenuOpen(s.W, path) {
 		under = p.menuAt == id
 	}
-	_, name, expiry := ruleWidths(room + 1)
-	rowID, wide := ruleRowID(id), room+1 >= roomy
+	rowID := ruleRowID(id)
+	name := p.side(s, rowID+"_name", r, !p.byAccounts, z.reach == 0 && z.expiry > 0, z.name-4)
+	if z.expiry == 0 {
+		// the expiry is worth a word only if there is one
+		text, none := r.count(!p.byAccounts)
+		fg := s.Muted
+		if none {
+			fg = s.Warn
+		}
+		if !r.rule.ExpiresAt.IsZero() {
+			until, tone, _ := ExpiryText(r.rule.ExpiresAt)
+			if text += " · " + until; s.TextWidth(text, stage.SizeSmall, false) > z.name-4 {
+				text = until
+			}
+			if tone == kit.ToneWarn || tone == kit.ToneBad {
+				fg, _ = s.Tone(tone)
+			}
+		}
+		name = stage.Column(0, 1, name, s.Text(s.Short(text, stage.SizeSmall, false, z.name-4), fg, stage.SizeSmall, false))
+	}
 	views := []gg.View{
 		s.CheckZone(ruleCheckID(id), r.keyName+" → "+r.accountName, on, ruleCheck, ruleCheck, func(ctx gg.EventCtx) {
 			stage.ClosePopups(ctx.Window)
 			ctx.Window.SetFocus(path)
 			p.pick(id, true, ctx.Event.Modifiers&gg.ModShift != 0)
 		}),
-		cellOf(name, gg.HAlignLeft, p.side(s, rowID+"_name", r, !p.byAccounts, !wide, name-12)),
+		cellOf(z.name, gg.HAlignLeft, name),
 	}
-	if wide {
-		views = append(views, cellOf(ruleReach, gg.HAlignLeft, p.reach(s, r)))
+	if z.reach > 0 {
+		views = append(views, cellOf(z.reach, gg.HAlignLeft, p.reach(s, r, z.bar)))
 	}
-	var until gg.View
-	if r.rule.ExpiresAt.IsZero() {
-		until = s.Text(i18n.T("crud.never"), s.Muted, stage.SizeSmall, false)
-	} else {
-		until = ExpiryView(s, r.rule.ExpiresAt)
+	if z.expiry > 0 {
+		until := s.Text(i18n.T("crud.never"), s.Muted, stage.SizeSmall, false)
+		if !r.rule.ExpiresAt.IsZero() {
+			until = ExpiryView(s, r.rule.ExpiresAt)
+		}
+		views = append(views, cellOf(z.expiry, gg.HAlignLeft, until))
 	}
-	views = append(views, cellOf(expiry, gg.HAlignLeft, until),
+	views = append(views,
 		// like the menu of a row of a table; the keyboard uses the list's keys
 		cellOf(ruleMenu, gg.HAlignCenter, s.MoreTool(ruleMoreID(id), func(w *gg.Window, at stage.Spot) {
 			p.menuAt = id
 			stage.OpenMenu(w, path, at, p.items(r))
 		})))
-	c := stage.Bare(gg.ContainerCfg{ID: rowID, Width: width - 6, Height: targetHeight, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(8), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover}, Content: views,
+	c := stage.Bare(gg.ContainerCfg{ID: rowID, Width: width - stage.BarRoom, Height: z.row, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(8), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover}, Content: views,
 		A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: r.keyName + " → " + r.accountName},
 		OnMouseDown: func(ctx gg.EventCtx) {
 			if ctx.Event.MouseButton != gg.MouseRight {
@@ -394,8 +445,9 @@ func (r ruleRecord) count(accounts bool) (text string, none bool) {
 	return text, r.keys == 0
 }
 
-// reach shows which part of all accounts, or keys, the rule reaches.
-func (p *Rules) reach(s *stage.Stage, r ruleRecord) gg.View {
+// reach tells how many accounts, or keys, the rule reaches, and shows which
+// part of all that is on a bar width wide, if there is one.
+func (p *Rules) reach(s *stage.Stage, r ruleRecord, width float32) gg.View {
 	n, all := r.accounts, p.activeAccounts
 	if p.byAccounts {
 		n, all = r.keys, p.validKeys
@@ -407,14 +459,18 @@ func (p *Rules) reach(s *stage.Stage, r ruleRecord) gg.View {
 	if none {
 		fg = s.Warn
 	}
+	number := s.Text(s.Short(text, stage.SizeSmall, false, reachText-8), fg, stage.SizeSmall, false)
+	if width == 0 {
+		return number
+	}
 	fill := float32(0)
 	if n > 0 && all > 0 {
-		fill = max(4, reachBar*float32(n)/float32(all))
+		fill = max(4, width*float32(n)/float32(all))
 	}
 	bar := func(width float32, c gg.Color, in ...gg.View) gg.View {
 		return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 4, Sizing: gg.FixedFixed, Color: c, Radius: gg.RadiusPx(2), Content: in}))
 	}
-	return stage.Row(0, 10, bar(reachBar, s.Soft, bar(fill, s.Mark)), s.Text(s.Short(text, stage.SizeSmall, false, ruleReach-reachBar-18), fg, stage.SizeSmall, false))
+	return stage.Row(0, 10, bar(width, s.Soft, bar(fill, s.Mark)), number)
 }
 
 // sideName names the key or the account side of r.

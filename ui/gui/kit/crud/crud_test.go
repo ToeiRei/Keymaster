@@ -277,3 +277,42 @@ func TestTheFocusStaysWhereTheUserPutsIt(t *testing.T) {
 		t.Fatalf("first %q, second %q", first, second)
 	}
 }
+
+func TestDetailsShowOnlyForOneRecord(t *testing.T) {
+	l := names(&store{names: []string{"alpha", "beta", "gamma"}})
+	l.Detail(func(s *stage.Stage, n string, width float32) gg.View {
+		return l.DetailHead(s, width, width-32, func(float32) gg.View {
+			return gg.Row(gg.ContainerCfg{ID: "about_" + n, Width: 50, Height: 20, Sizing: gg.FixedFixed})
+		})
+	})
+	w := kittest.Window(t, nil, func(w *gg.Window) gg.View { return kit.Within(w, 1000, func() gg.View { return l.View(w) }) })
+	kittest.Pump(t, w, func() bool { return l.loaded })
+	want := func(when, name string) {
+		t.Helper()
+		w.TestRender(nil)
+		for _, n := range []string{"alpha", "beta", "gamma"} {
+			if kittest.Shown(w, "about_"+n) != (n == name) {
+				t.Fatalf("%s: the details of %s are wrong, want those of %q", when, n, name)
+			}
+		}
+		if kittest.Shown(w, CloseID("names")) != (name != "") {
+			t.Fatalf("%s: wrong close button", when)
+		}
+	}
+	want("nothing selected", "")
+	kittest.Click(t, w, table.RowID(1))
+	want("clicked", "beta")
+	kittest.Click(t, w, CloseID("names"))
+	want("closed", "")
+	kittest.Click(t, w, table.RowID(0)+"_check")
+	want("one selected", "alpha")
+	kittest.Click(t, w, table.RowID(1)+"_check")
+	want("two selected", "")
+	kittest.Click(t, w, table.RowID(1)+"_check")
+	want("one again", "alpha")
+	kittest.Click(t, w, CloseID("names"))
+	want("closed", "")
+	if n := len(l.table.Selected()); n != 0 {
+		t.Fatalf("%d still selected", n)
+	}
+}

@@ -30,12 +30,8 @@ const (
 	LogCopyID    = "settings_log_copy"
 )
 
-// Measures of the page: its cards are under each other, no wider than widest,
-// so that a setting and its control stay together.
-const (
-	widest  = 860
-	cardGap = 24
-)
+// cardGap is between the cards of the page, which are under each other.
+const cardGap = 24
 
 // Prefs are the settings the GUI shows and saves.
 type Prefs struct {
@@ -140,13 +136,12 @@ func (p *Page) View(w *gg.Window) gg.View {
 	if p.profiles != nil {
 		return p.profiles.View(w)
 	}
-	s, room := stage.New(w), kit.Room(w)
-	width := min(room, widest)
+	s, width := stage.New(w), kit.Room(w)
 	parts := []gg.View{p.choices(s, width)}
 	for _, card := range p.cards(s) {
 		parts = append(parts, card(width))
 	}
-	return kit.PageScroll(w, "settings_scroll", stage.Column(room, cardGap, parts...))
+	return kit.PageScroll(w, "settings_scroll", stage.Column(width, cardGap, parts...))
 }
 
 // choices are the controls of the prefs, width wide.

@@ -18,10 +18,11 @@ const (
 	rowHeight   = 45
 	tallHeight  = 59
 	groupHeight = 37
-	// between is the room between two columns, side that at the ends
+	// between is the room between two columns, side that at the ends,
+	// more than [stage.BarRoom]
 	between, side = 16, 16
 	// checkWidth and menuWidth are for the checkbox and the menu button
-	checkWidth, menuWidth = 44, 54
+	checkWidth, menuWidth = 44, 56
 	// defaultWidth is for a column without one, minWidth the narrowest one
 	// is squeezed to and fillWidth what the filling one gets at least
 	defaultWidth, minWidth, fillWidth = 120, 48, 160
@@ -311,12 +312,10 @@ func (t *Table[R]) row(s *stage.Stage, i int, slots []slot, path string, focused
 	for _, sl := range slots {
 		cells = append(cells, gg.Row(stage.Bare(gg.ContainerCfg{Width: float32(sl.width), Sizing: gg.FixedFit, VAlign: gg.VAlignMiddle, Content: []gg.View{t.cell(s, i, t.cols[sl.col], l.r, float32(sl.width))}})))
 	}
-	right := float32(side)
 	if t.menu != nil {
-		right = 12
 		cells = append(cells, s.MoreTool(RowID(i)+"_more", func(w *gg.Window, at stage.Spot) { t.openMenu(w, path, i, at) }))
 	}
-	views = append(views, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(0, right, 0, left), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: cells})))
+	views = append(views, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(0, side, 0, left), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: cells})))
 	c := stage.Bare(gg.ContainerCfg{ID: RowID(i), Height: t.height(i), Radius: gg.NoRadius, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover}, A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: t.Name(l.r)},
 		OnMouseDown: func(ctx gg.EventCtx) {
 			if ctx.Event.MouseButton == gg.MouseRight && t.menu != nil {

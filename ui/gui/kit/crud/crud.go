@@ -265,7 +265,7 @@ func (l *List[R]) Groupings(gs ...table.Grouping[R]) *List[R] {
 func (l *List[R]) Blank(b Blank) *List[R] { l.blank = b; return l }
 
 // Detail shows fn's view of the record one clicked or the only selected one
-// beside the table. Where there is no room for both, a click shows it instead
+// beside the table, which else has all the room. Where there is no room for both, a click shows it instead
 // of the table.
 func (l *List[R]) Detail(fn func(s *stage.Stage, r R, width float32) gg.View) *List[R] {
 	l.detail = fn
@@ -291,6 +291,9 @@ func SearchID(id string) string { return id + "_search" }
 // BackID is the ID of the way from the details to the table, where only one of
 // them fits.
 func BackID(id string) string { return id + "_back" }
+
+// CloseID is the ID of the button that closes the details beside the table.
+func CloseID(id string) string { return id + "_close" }
 
 // FilterID is the ID of the button with all filters.
 func FilterID(id string) string { return id + "_filters" }
@@ -421,9 +424,26 @@ func (l *List[R]) View(w *gg.Window) gg.View {
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFill, Spacing: gg.SpacingPx(gap), Content: content}))
 }
 
-// closeDetail shows the table again.
+// DetailHead is the top of the details in a card with inner room: head is
+// drawn in the width it gets, with a button that closes the details at its
+// end. Where the details have the page for themselves they have [BackID].
+func (l *List[R]) DetailHead(s *stage.Stage, width, inner float32, head func(inner float32) gg.View) gg.View {
+	if width != detailWidth {
+		return head(inner)
+	}
+	const tool = 24
+	left := inner - tool - 8
+	return gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(8), VAlign: gg.VAlignTop, Content: []gg.View{
+		gg.Column(stage.Bare(gg.ContainerCfg{Width: left, Sizing: gg.FixedFit, Content: []gg.View{head(left)}})),
+		s.Tool(CloseID(l.id), stage.IconCross, i18n.T("crud.close"), l.closeDetail)}}))
+}
+
+// closeDetail shows the table alone again.
 func (l *List[R]) closeDetail(w *gg.Window) {
 	l.table.Close()
+	if len(l.table.Selected()) == 1 {
+		l.table.Select()
+	}
 	w.SetFocus(l.id + "_table")
 	w.InvalidateLayout()
 }
@@ -433,20 +453,14 @@ func (l *List[R]) body(w *gg.Window, s *stage.Stage, room float32) gg.View {
 	if !l.beside(room) {
 		return l.table.View(w)
 	}
-	var side gg.View
-	if r, ok := l.table.Opened(); ok {
-		side = l.detail(s, r, detailWidth)
-	} else if sel := l.table.Selected(); len(sel) == 1 {
-		side = l.detail(s, sel[0], detailWidth)
-	} else {
-		text := i18n.T("crud.pick_one")
-		if len(sel) > 1 {
-			text = i18n.T("crud.selected_count", len(sel))
-		}
-		c := s.Card(detailWidth, s.Centered(text, s.Muted, stage.SizeText, false, detailWidth-48))
-		c.Sizing, c.HAlign, c.VAlign = gg.FixedFill, gg.HAlignCenter, gg.VAlignMiddle
-		side = gg.Column(c)
+	r, ok := l.table.Opened()
+	if sel := l.table.Selected(); !ok && len(sel) == 1 {
+		r, ok = sel[0], true
 	}
+	if !ok {
+		return l.table.View(w)
+	}
+	side := l.detail(s, r, detailWidth)
 	list := kit.Within(w, room-detailWidth-16, func() gg.View { return l.table.View(w) })
 	return gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFill, Spacing: gg.SpacingPx(16), Content: []gg.View{list, side}}))
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 // IDs of the dialog's controls.
@@ -295,7 +296,7 @@ func (r *run) rowsView() gg.View {
 		Sizing:     gg.FillFit,
 		MaxHeight:  rowsHeight,
 		Scrollable: true,
-		Padding:    gg.NoPadding,
+		Padding:    gg.NewPadding(0, stage.BarRoom, 0, 0),
 		Spacing:    gg.SpacingSmall,
 		Content:    rows,
 	})

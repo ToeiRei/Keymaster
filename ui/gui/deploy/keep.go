@@ -117,24 +117,28 @@ func (f *flow) keep(w *gg.Window, keys []unknownKey) {
 			// the dialog pads its content
 			inner := min(560, s.Width-40) - 48
 			rows := []gg.View{s.Paragraph(i18n.T("gui.flow.keep_text"), s.Muted, stage.SizeText, false, inner)}
+			room, scrolls := inner, len(keys) > 4
+			if scrolls {
+				room -= stage.BarRoom
+			}
 			for i, k := range keys {
 				name := keyName(k.KeyDifference)
 				toggle := func(*gg.Window) { ticked[i] = !ticked[i] }
-				rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(8), VAlign: gg.VAlignTop,
+				rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(8), VAlign: gg.VAlignTop,
 					OnClick: func(ctx gg.EventCtx) { toggle(ctx.Window); ctx.Consume() },
-					Content: []gg.View{s.Checkbox(KeepKeyID(i), name, ticked[i], toggle), stage.Column(inner-32, 2,
-						s.Paragraph(name, s.Colors.Text, stage.SizeText, true, inner-32),
-						s.Paragraph(k.Algorithm+" · "+k.accounts()+expiry(k), s.Muted, stage.SizeSmall, false, inner-32))}})))
+					Content: []gg.View{s.Checkbox(KeepKeyID(i), name, ticked[i], toggle), stage.Column(room-32, 2,
+						s.Paragraph(name, s.Colors.Text, stage.SizeText, true, room-32),
+						s.Paragraph(k.Algorithm+" · "+k.accounts()+expiry(k), s.Muted, stage.SizeSmall, false, room-32))}})))
 			}
 			if restricted {
-				rows = append(rows, s.Paragraph(i18n.T("gui.flow.keep_options"), s.Warn, stage.SizeSmall, false, inner))
+				rows = append(rows, s.Paragraph(i18n.T("gui.flow.keep_options"), s.Warn, stage.SizeSmall, false, room))
 			}
 			ok := stage.Button{ID: KeepAddID, Label: i18n.T("gui.flow.keep_add"), Kind: stage.Primary}
 			if slices.Contains(ticked, true) {
 				ok.Do = add
 			}
 			list := stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(16), Content: rows})
-			if len(keys) > 4 {
+			if scrolls {
 				list = s.ScrollList(list, keepListID, 320)
 			}
 			return stage.Column(inner, 24, gg.Column(list), stage.Row(inner, 8, stage.Gap(),

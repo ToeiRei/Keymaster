@@ -49,20 +49,22 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 	// less than the card, or it scrolls sideways
 	room := width - 4
 	inner := room - 2*stage.Pad
-	part := func(views ...gg.View) gg.View { return stage.Column(inner, 6, views...) }
 	heading := func(title string, n int) gg.View {
 		return s.SheetHead(room, title, s.Text(strconv.Itoa(n), s.Colors.Text, stage.SizeText, true))
 	}
 	fact := func(label string, value gg.View) gg.View {
 		return stage.Column(inner, 4, s.Text(label, s.Muted, stage.SizeSmall, false), value)
 	}
-	head := []gg.View{s.Paragraph(k.Comment, s.Colors.Text, 17, true, inner), s.Paragraph(description(k), s.Muted, stage.SizeSmall, false, inner)}
-	if !k.ExpiresAt.IsZero() {
-		text, tone, _ := tags.ExpiryText(k.ExpiresAt)
-		head = append(head, s.Badge(i18n.T("public_key.col_expires_at")+" "+text, tone))
-	}
+	head := p.list.DetailHead(s, width, inner, func(inner float32) gg.View {
+		head := []gg.View{s.Paragraph(k.Comment, s.Colors.Text, 17, true, inner), s.Paragraph(description(k), s.Muted, stage.SizeSmall, false, inner)}
+		if !k.ExpiresAt.IsZero() {
+			text, tone, _ := tags.ExpiryText(k.ExpiresAt)
+			head = append(head, s.Badge(i18n.T("public_key.col_expires_at")+" "+text, tone))
+		}
+		return stage.Column(inner, 6, head...)
+	})
 	content := []gg.View{
-		part(head...),
+		head,
 		stage.Row(inner, 8,
 			s.Button(stage.Button{ID: DetailDeployID, Label: i18n.T("menu.deploy"), Icon: stage.IconUpload, Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, []record{r}) }}),
 			s.Button(stage.Button{ID: DetailVerifyID, Label: i18n.T("menu.verify"), Icon: stage.IconVerify, Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, []record{r}) }}),

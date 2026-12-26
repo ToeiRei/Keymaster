@@ -194,11 +194,13 @@ func (p *Page) columns() []table.Column[client.Tag] {
 func (p *Page) detail(s *stage.Stage, t client.Tag, width float32) gg.View {
 	inner := width - 32
 	hue, _ := kit.Hue(client.TagColor(t.Name, t.Color))
-	name := s.Short(t.Name, stage.SizeTitle, true, inner-20)
-	views := []gg.View{stage.Row(inner, 10, stage.Dot(hue), s.Text(name, s.Colors.Text, stage.SizeTitle, true))}
-	if name != t.Name {
-		views = []gg.View{s.Paragraph(t.Name, s.Colors.Text, stage.SizeText, true, inner)}
-	}
+	views := []gg.View{p.list.DetailHead(s, width, inner, func(inner float32) gg.View {
+		name := s.Short(t.Name, stage.SizeTitle, true, inner-20)
+		if name != t.Name {
+			return s.Paragraph(t.Name, s.Colors.Text, stage.SizeText, true, inner)
+		}
+		return stage.Row(inner, 10, stage.Dot(hue), s.Text(name, s.Colors.Text, stage.SizeTitle, true))
+	})}
 	if t.Description != "" {
 		views = append(views, s.Paragraph(t.Description, s.Muted, stage.SizeText, false, inner))
 	}

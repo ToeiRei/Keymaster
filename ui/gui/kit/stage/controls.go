@@ -367,7 +367,12 @@ func (s *Stage) Label(text string) gg.View {
 // PillWidth is the width of a [Stage.Pill].
 func (s *Stage) PillWidth(text string) float32 { return s.TextWidth(text, SizeSmall, true) + 16 }
 
-// Scrollbar is the thin scrollbar of everything that scrolls.
+// BarRoom is the least room between the end of a list and what is in it, so
+// its scrollbar, which is drawn over the rows, touches nothing.
+const BarRoom = 12
+
+// Scrollbar is the thin scrollbar of everything that scrolls. What scrolls
+// ends [BarRoom] or more before it, whether the bar shows or not.
 func (s *Stage) Scrollbar() *gg.ScrollbarCfg {
 	return &gg.ScrollbarCfg{Size: 4, ColorThumb: s.Control, ColorBackground: gg.ColorTransparent}
 }
