@@ -65,7 +65,7 @@ var _ kit.Component = (*Root)(nil)
 var _ kit.Container = (*Root)(nil)
 
 func New(o Options) *Root {
-	r := &Root{opts: o, help: widget.NewKeyHelp(), header: header{logoTitle, profileLabel(o.Profile, o.Database), "dashboard.subtitle"}, passwords: newPasswords(o.Client)}
+	r := &Root{opts: o, help: widget.NewKeyHelp(), header: header{logoTitle, profileLabel(shownProfile(o), o.Database), "dashboard.subtitle"}, passwords: newPasswords(o.Client)}
 	r.stack = layout.NewStack(layout.Vertical,
 		layout.Item{Comp: &r.header, Size: layout.Func(headerHeight)},
 		layout.Item{Comp: newContent(o), Size: layout.Flex(1)},

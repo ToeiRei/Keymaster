@@ -6,6 +6,7 @@ package gui
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -31,7 +32,7 @@ func profileWindow(t *testing.T) (w *gg.Window, two client.Client) {
 	two = other
 	a := newApp(Options{Client: one, Database: "sqlite", Profile: "one",
 		Profiles: &ProfileStore{List: func() ([]Profile, error) {
-			return []Profile{{Name: "one", Type: "sqlite"}, {Name: "two", Type: "postgres"}, {Name: "broken", Type: "mysql"}}, nil
+			return []Profile{{Name: "one", Type: "sqlite"}, {Name: "two", Label: "Summer event", Type: "postgres"}, {Name: "broken", Type: "mysql"}}, nil
 		}},
 		Open: func(name string) (Opened, error) {
 			if name == "broken" {
@@ -59,6 +60,10 @@ func TestTheDatabaseIsSwitched(t *testing.T) {
 	before := a.pages["tags"]
 	kittest.Menu(t, w, NavDatabaseID, NavDatabaseID+"_two")
 	kittest.Pump(t, w, func() bool { return a.opts.Profile == "two" })
+	w.TestRender(nil)
+	if s := kittest.Texts(w); !strings.Contains(s, "Summer event") || a.title != "Keymaster · Summer event" {
+		t.Errorf("not by its friendly name, title %q:\n%s", a.title, s)
+	}
 	if a.opts.Client != two || a.opts.Database != "postgres" || a.page != "tags" || a.pages["tags"] == before {
 		t.Errorf("after the switch: %s, %s, page %s", a.opts.Profile, a.opts.Database, a.page)
 	}

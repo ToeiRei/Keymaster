@@ -129,10 +129,11 @@ func TestProfiles(t *testing.T) {
 	kittest.Click(t, w, ProfileListID+"_create")
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, NameID) })
 	kittest.Type(t, w, NameID, "event")
+	kittest.Type(t, w, LabelID, "Summer event")
 	kittest.Type(t, w, DSNID, "./event.db")
 	kittest.Click(t, w, crud.SaveID)
 	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 3 })
-	if got := f.profiles[2]; got != (Profile{Name: "event", Type: "sqlite", DSN: "./event.db"}) {
+	if got := f.profiles[2]; got != (Profile{Name: "event", Label: "Summer event", Type: "sqlite", DSN: "./event.db"}) {
 		t.Fatalf("created %+v", got)
 	}
 

@@ -125,6 +125,14 @@ func TestTheUserNameIsShownWithoutAFriendlyName(t *testing.T) {
 	}
 }
 
+func TestTheComputerIsBeforeTheUserOnce(t *testing.T) {
+	for _, c := range [][3]string{{"vera", "office.example.org", `office\vera`}, {`OFFICE\vera`, "office", `OFFICE\vera`}, {"vera", "", "vera"}, {"", "office", ""}} {
+		if got := withHost(c[0], c[1]); got != c[2] {
+			t.Errorf("%q on %q is %q", c[0], c[1], got)
+		}
+	}
+}
+
 // fixture is a store in a window, with what it has saved.
 func fixture(t *testing.T, dir string, fail error) (*gg.Window, *Store, *Person) {
 	t.Helper()

@@ -91,6 +91,8 @@ func TestCreateProfile(t *testing.T) {
 	f, h, router := start(t)
 	h.Press("a")
 	h.Type("event")
+	h.Press("tab")
+	h.Type("Summer event")
 	h.Press("tab") // type: sqlite, preset
 	h.Press("tab")
 	h.Type("./event.db")
@@ -98,7 +100,10 @@ func TestCreateProfile(t *testing.T) {
 	if router.Depth() != 2 {
 		t.Fatalf("form still open:\n%s", screen(h))
 	}
-	if i := slices.IndexFunc(f.profiles, func(p Profile) bool { return p.Name == "event" }); i < 0 || f.profiles[i] != (Profile{Name: "event", Type: "sqlite", DSN: "./event.db"}) {
+	if s := screen(h); !strings.Contains(s, "Summer event") {
+		t.Errorf("list misses the friendly name:\n%s", s)
+	}
+	if i := slices.IndexFunc(f.profiles, func(p Profile) bool { return p.Name == "event" }); i < 0 || f.profiles[i] != (Profile{Name: "event", Label: "Summer event", Type: "sqlite", DSN: "./event.db"}) {
 		t.Fatalf("profiles: %+v", f.profiles)
 	}
 }

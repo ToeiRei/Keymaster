@@ -16,6 +16,12 @@ func db(t, dsn string) cfg.ConfigProfile {
 	return cfg.ConfigProfile{Database: cfg.ConfigDatabase{t, dsn}}
 }
 
+func labelled(label string) cfg.ConfigProfile {
+	p := db("sqlite", "./x.db")
+	p.Label = label
+	return p
+}
+
 func TestValidateProfile(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
@@ -23,6 +29,9 @@ func TestValidateProfile(t *testing.T) {
 		errPart string
 	}{
 		{"ok", db("postgres", "postgres://x"), ""},
+		{"ok", labelled("Sömmer " + strings.Repeat("ö", cfg.MostLabel-7)), ""},
+		{"x", labelled(strings.Repeat("ö", cfg.MostLabel+1)), "label"},
+		{"x", labelled("two\nlines"), "label"},
 		{"Bad Name", db("sqlite", "./x.db"), "invalid profile name"},
 		{"x", db("oracle", "./x.db"), `unknown database type "oracle"`},
 		{"x", db("sqlite", "  "), "needs a dsn"},

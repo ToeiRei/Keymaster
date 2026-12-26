@@ -6,6 +6,7 @@ package gui
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/buildvars"
@@ -152,10 +153,10 @@ const databaseHeight = 48
 // navDatabase tells which database one works on, and changes to that of
 // another profile.
 func (a *app) navDatabase(s *stage.Stage, width float32, full bool) gg.View {
-	kind, name := databaseName(a.opts.Database), cmp.Or(a.opts.Profile, tr("menu.database"))
+	kind, name := databaseName(a.opts.Database), cmp.Or(a.opts.shown(a.opts.Profile), tr("menu.database"))
 	dot := s.Good
 	if a.opening != "" {
-		name, kind, dot = a.opening, tr("gui.profile_opening"), s.Control
+		name, kind, dot = a.opts.shown(a.opening), tr("gui.profile_opening"), s.Control
 	}
 	label := i18n.T("gui.profile_switch", name)
 	if !full {
@@ -182,7 +183,7 @@ func (a *app) databases() []stage.Item {
 			if p.Name == a.opts.Profile {
 				icon = stage.IconCheck
 			}
-			items = append(items, stage.Item{ID: NavDatabaseID + "_" + p.Name, Icon: icon, Label: p.Name, Note: databaseName(p.Type), Do: func(w *gg.Window) { a.change(w, p.Name) }})
+			items = append(items, stage.Item{ID: NavDatabaseID + "_" + p.Name, Icon: icon, Label: p.Shown(), Note: databaseName(p.Type), Do: func(w *gg.Window) { a.change(w, p.Name) }})
 		}
 	}
 	items = append(items, stage.Item{ID: NavDatabaseID + "_show", Icon: stage.IconInfo, Label: tr("gui.database_show"), Line: len(items) > 0, Do: func(w *gg.Window) { a.show(w, "database") }})
@@ -211,9 +212,9 @@ func (a *app) navFoot(s *stage.Stage, width float32, full bool) gg.View {
 	content := []gg.View{s.Avatar(a.person.Avatar(), face)}
 	if full {
 		text := row - 2*side - face - 2*12 - 16
-		lines := []gg.View{s.Text(s.Short(name, stage.SizeText, true, text), s.Colors.Text, stage.SizeText, true)}
+		lines := []gg.View{s.Text(shortUser(s, name, stage.SizeText, true, text), s.Colors.Text, stage.SizeText, true)}
 		if user != "" && user != name {
-			lines = append(lines, s.Text(s.Short(user, stage.SizeSmall, false, text), s.Muted, stage.SizeSmall, false))
+			lines = append(lines, s.Text(shortUser(s, user, stage.SizeSmall, false, text), s.Muted, stage.SizeSmall, false))
 		}
 		content = append(content, stage.Column(text, 1, lines...), s.Icon(stage.IconRight, 16, s.Muted))
 	}
@@ -222,10 +223,20 @@ func (a *app) navFoot(s *stage.Stage, width float32, full bool) gg.View {
 		a.show(w, "settings")
 		w.ScrollVerticalTo("settings_scroll", 0)
 	}, content...)
-	if !full {
-		button = s.Hint(NavPersonID+"_tip", about, button)
-	}
+	button = s.Hint(NavPersonID+"_tip", about, button)
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(8, pad), Content: []gg.View{button}}))
+}
+
+// shortUser cuts name to width; of `computer\user` the user stays whole as long
+// as there is room.
+func shortUser(s *stage.Stage, name string, size float32, bold bool, width float32) string {
+	if i := strings.LastIndex(name, `\`); i > 0 && s.TextWidth(name, size, bold) > width {
+		if left := width - s.TextWidth(name[i:], size, bold); left >= 24 {
+			return s.Short(name[:i], size, bold, left) + name[i:]
+		}
+		name = name[i+1:]
+	}
+	return s.Short(name, size, bold, width)
 }
 
 func (a *app) navKeys(ctx gg.EventCtx) {
@@ -303,6 +314,6 @@ func pageView(w *gg.Window) gg.View {
 			content = gg.Canvas(stage.Bare(gg.ContainerCfg{Width: width, Height: height, Sizing: gg.FixedFixed, Content: []gg.View{
 				stage.At(0, 0, content), stage.At(0, height-stage.Below, s.FadeBelow(list, width))}}))
 		}
-		return s.Backdrop(a.opts.Prefs.Background, width, height, content)
+		return s.Backdrop(a.opts.Prefs.Background, stage.PageVeil, width, height, content)
 	})
 }

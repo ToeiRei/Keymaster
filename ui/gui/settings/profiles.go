@@ -4,6 +4,7 @@
 package settings
 
 import (
+	"cmp"
 	"context"
 	"path/filepath"
 	"strings"
@@ -23,6 +24,7 @@ const (
 	BackID        = "profiles_back"
 	DefaultID     = "profiles_default"
 	NameID        = "profile_name"
+	LabelID       = "profile_label"
 	TypeID        = "profile_type"
 	DSNID         = "profile_dsn"
 	IdentityID    = "profile_identity"
@@ -36,10 +38,15 @@ const serverType = "server"
 type Profile struct {
 	// Type is a database type, or "server" with the address as DSN.
 	Name, Type, DSN string
+	// Label is a friendly name, "" to go by Name.
+	Label string
 	// Identity and Fingerprint are of a server.
 	Identity, Fingerprint string
 	Default, Running      bool
 }
+
+// Shown is the name to show.
+func (p Profile) Shown() string { return cmp.Or(p.Label, p.Name) }
 
 // ProfileStore reads and saves the profiles; the frontend validates nothing.
 type ProfileStore struct {
@@ -116,8 +123,9 @@ func newProfiles(s *ProfileStore, back func(*gg.Window)) *profiles {
 	}
 	list := crud.New(ProfileListID, i18n.T("profiles.entity_singular"), i18n.T("profiles.entity_plural"),
 		func(p Profile) string { return p.Name }, load,
-		table.Column[Profile]{ID: "name", Title: i18n.T("profiles.col_name"), Width: 200, Fill: true, Text: func(p Profile) string { return p.Name }},
-		table.Column[Profile]{ID: "type", Title: i18n.T("profiles.col_type"), Width: 140, Rank: 1, Text: func(p Profile) string { return p.Type }},
+		table.Column[Profile]{ID: "label", Title: i18n.T("profiles.col_label"), Width: 200, Fill: true, Text: Profile.Shown},
+		table.Column[Profile]{ID: "name", Title: i18n.T("profiles.col_name"), Width: 150, Rank: 1, Text: func(p Profile) string { return p.Name }},
+		table.Column[Profile]{ID: "type", Title: i18n.T("profiles.col_type"), Width: 110, Rank: 1, Text: func(p Profile) string { return p.Type }},
 		table.Column[Profile]{ID: "default", Title: i18n.T("profiles.col_default"), Width: 120, Text: func(p Profile) string { return badge(p.Default, "profiles.col_default") }, Look: pill(kit.ToneMuted)},
 		table.Column[Profile]{ID: "running", Title: i18n.T("profiles.col_running"), Width: 120, Text: func(p Profile) string { return badge(p.Running, "profiles.col_running") }, Look: pill(kit.ToneGood)},
 	).Headed().CreateLabel(i18n.T("profiles.add"))
@@ -128,10 +136,10 @@ func newProfiles(s *ProfileStore, back func(*gg.Window)) *profiles {
 	list.Create(func() *crud.Editor {
 		return editor(s, Profile{Type: preset}, "", i18n.T("crud.btn_create")+" · "+i18n.T("profiles.entity_singular"))
 	}).
-		Edit(func(p Profile) *crud.Editor { return editor(s, p, p.Name, i18n.T("crud.btn_edit")+" · "+p.Name) }).
+		Edit(func(p Profile) *crud.Editor { return editor(s, p, p.Name, i18n.T("crud.btn_edit")+" · "+p.Shown()) }).
 		Duplicate(func(p Profile) *crud.Editor {
-			title := i18n.T("crud.btn_duplicate") + " · " + p.Name
-			p.Name += "-copy"
+			title := i18n.T("crud.btn_duplicate") + " · " + p.Shown()
+			p.Name, p.Label = p.Name+"-copy", ""
 			p.Default, p.Running = false, false
 			return editor(s, p, "", title)
 		}).
@@ -169,6 +177,7 @@ func editor(s *ProfileStore, p Profile, old, title string) *crud.Editor {
 	}
 	fields := []form.Field{
 		form.NewText(NameID, i18n.T("profiles.name"), &p.Name).Hint(i18n.T("profiles.name_hint")).Required(),
+		form.NewText(LabelID, i18n.T("profiles.label"), &p.Label).Hint(i18n.T("profiles.label_hint")),
 		form.NewSelect(TypeID, i18n.T("profiles.type"), &p.Type, func() []form.Option { return types }).Required(),
 		form.Group(func() []form.Field {
 			if p.Type == serverType {
@@ -187,7 +196,7 @@ func editor(s *ProfileStore, p Profile, old, title string) *crud.Editor {
 			if p.Type != serverType {
 				p.Identity, p.Fingerprint = "", ""
 			}
-			if err := s.Put(old, Profile{Name: p.Name, Type: p.Type, DSN: p.DSN, Identity: p.Identity, Fingerprint: p.Fingerprint}); err != nil {
+			if err := s.Put(old, Profile{Name: p.Name, Label: p.Label, Type: p.Type, DSN: p.DSN, Identity: p.Identity, Fingerprint: p.Fingerprint}); err != nil {
 				return errSaving(err)
 			}
 			return nil

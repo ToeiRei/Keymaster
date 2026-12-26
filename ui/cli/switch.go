@@ -64,6 +64,7 @@ func (cs *clients) open(name string) (opened, error) {
 	if !ok {
 		return opened{}, fmt.Errorf("unknown profile %q", name)
 	}
+	at.Label = "" // another label is no other database
 	cfg.Database, cfg.Remote = at.Database, at.Server
 	var next kmclient.Client
 	for _, o := range cs.all {

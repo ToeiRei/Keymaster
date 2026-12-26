@@ -231,7 +231,7 @@ func TestServerProfiles(t *testing.T) {
 	}
 	for want, p := range map[string]cfg.ConfigProfile{
 		"needs the url": {Server: cfg.ConfigRemote{URL: "https://x", Identity: "agent"}},
-		"both":          {cfg.ConfigDatabase{"sqlite", "./x.db"}, home.Server},
+		"both":          {Database: cfg.ConfigDatabase{"sqlite", "./x.db"}, Server: home.Server},
 	} {
 		if _, err := got.PutProfile("", "bad", p, ""); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("put: %v, want %s", err, want)

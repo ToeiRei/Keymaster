@@ -12,7 +12,7 @@ import (
 
 func pickerWindow(t *testing.T) (*gg.Window, *picker) {
 	t.Helper()
-	p := newPicker([]ProfileChoice{{"main", "sqlite"}, {"event", "postgres"}})
+	p := newPicker([]ProfileChoice{{"main", "", "sqlite"}, {"event", "Summer event", "postgres"}})
 	w := kittest.Window(t, p, pickerView)
 	quitOnEscape(w)
 	w.TestRender(nil)

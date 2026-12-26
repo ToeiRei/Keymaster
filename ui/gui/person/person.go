@@ -56,8 +56,7 @@ type Store struct {
 	dir string
 	get func() Person
 	set func(*gg.Window, Person) error
-	// user is the user name as the audit log has it, on Windows with the
-	// computer or domain before it
+	// user is the user name with the computer or domain before it
 	user string
 	// srcs are the pictures of their own read so far
 	srcs map[string]string
@@ -81,10 +80,22 @@ func New(dir string, get func() Person, set func(*gg.Window, Person) error) *Sto
 }
 
 func userName() string {
+	name := cmp.Or(os.Getenv("USER"), os.Getenv("USERNAME"))
 	if u, err := user.Current(); err == nil && u.Username != "" {
-		return u.Username
+		name = u.Username
 	}
-	return cmp.Or(os.Getenv("USER"), os.Getenv("USERNAME"))
+	host, _ := os.Hostname()
+	return withHost(name, host)
+}
+
+// withHost is the user name as Windows writes it, with the computer before it:
+// other systems tell it without.
+func withHost(name, host string) string {
+	host, _, _ = strings.Cut(host, ".")
+	if name == "" || host == "" || strings.Contains(name, `\`) {
+		return name
+	}
+	return host + `\` + name
 }
 
 // own are the names of the pictures the store has saved: only these are ever
@@ -116,7 +127,7 @@ func Of(w *gg.Window) *Store {
 // Chosen tells whether there is a name or a picture already.
 func (st *Store) Chosen() bool { return st.get() != Person{} }
 
-// User is the user name, as the audit log has it.
+// User is the user name, as `computer\user`.
 func (st *Store) User() string { return st.user }
 
 // Name is the name to show: the friendly one, else the user name.

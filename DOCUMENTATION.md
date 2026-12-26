@@ -71,12 +71,12 @@ filter with the TUI. The GUI has its own theme, saved as `gui_theme`:
 choose **Light** or **Dark**. An older setting that names another theme uses the
 one of the two that is closest.
 
-The end of the navigation shows your user name as the audit log has it. In the
-settings you can add a friendly name and a picture (`gui_name`, `gui_avatar`),
-which only this window shows, and a subtle pattern behind the
-pages (`gui_background`: `grain`, `glow`, `contour`, `dots`, `grid`, `plus` or
-`weave`). A picture of your own is copied next to the configuration. The files
-Keymaster uses can be shown in their folder.
+The end of the navigation shows your user name with the name of the computer
+(`computer\user`). In the settings you can add a friendly name and a picture
+(`gui_name`, `gui_avatar`), which only this window shows, and a subtle pattern
+behind the pages (`gui_background`: `grain`, `glow`, `contour`, `dots`, `grid`,
+`plus` or `weave`). A picture of your own is copied next to the configuration.
+The files Keymaster uses can be shown in their folder.
 
 The database in use is at the top of the navigation. Click it to change to that
 of another [profile](#profiles) without a restart; the log stays in the file of
@@ -214,8 +214,9 @@ profiles:
     database: {type: sqlite, dsn: ./event-2027.db}
 ```
 
-Profile names use lowercase letters, digits, `-` and `_`. Keymaster picks the
-profile in this order:
+Profile names use lowercase letters, digits, `-` and `_`. A profile can also have
+a friendly name, `label: Summer event 2027`, which Keymaster shows in its place;
+commands keep using the name. Keymaster picks the profile in this order:
 
 1. `--profile <name>`
 2. the `KEYMASTER_PROFILE` environment variable
@@ -249,6 +250,7 @@ runs on can be changed but not renamed or deleted. On the command line:
 keymaster profile add event-2027 --type sqlite --dsn ./event-2027.db
 echo "postgres://keymaster:secret@db/keymaster" | keymaster profile add main --type postgres --dsn -
 keymaster profile set event-2027 --dsn /srv/keymaster/event-2027.db
+keymaster profile set event-2027 --label "Summer event 2027"
 keymaster profile rename event-2027 event
 keymaster profile default main     # --none removes the default
 keymaster profile delete event

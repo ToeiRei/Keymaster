@@ -4,6 +4,7 @@
 package gui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -14,9 +15,10 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
-// ProfileChoice is a profile to start on: its name and database type.
+// ProfileChoice is a profile to start on: its name, the friendly one to show
+// if there is one, and its database type.
 type ProfileChoice struct {
-	Name, Database string
+	Name, Label, Database string
 }
 
 // IDs of the profile picker, for tests. The row of a profile is
@@ -172,10 +174,10 @@ func (p *picker) list(w *gg.Window, s *stage.Stage, width float32) gg.View {
 
 // row is a profile to select: its name and database type.
 func (p *picker) row(s *stage.Stage, c ProfileChoice, width float32, focused bool) gg.View {
-	on := c.Name == p.selected
+	on, shown := c.Name == p.selected, cmp.Or(c.Label, c.Name)
 	// the border and padding, the mark and the space beside it
 	text := width - 2*16 - 16 - 12
-	cfg := gg.ContainerCfg{ID: PickRowPrefix + c.Name, A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: c.Name + ", " + c.Database},
+	cfg := gg.ContainerCfg{ID: PickRowPrefix + c.Name, A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: shown + ", " + c.Database},
 		Width: width, Height: pickRow, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5),
 		Radius: gg.RadiusPx(10), Padding: gg.PadVH(7, 15), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
 		OnClick: func(ctx gg.EventCtx) {
@@ -191,12 +193,12 @@ func (p *picker) row(s *stage.Stage, c ProfileChoice, width float32, focused boo
 			s.Ring(&cfg)
 		}
 	}
-	name := s.Short(c.Name, stage.SizeText, true, text)
+	name := s.Short(shown, stage.SizeText, true, text)
 	label := stage.Column(text, 2,
 		s.Text(name, s.Colors.Text, stage.SizeText, true),
 		s.Text(c.Database, s.Muted, stage.SizeSmall, false))
-	if name != c.Name {
-		label = s.Hint(cfg.ID+"_tip", c.Name, label)
+	if name != shown {
+		label = s.Hint(cfg.ID+"_tip", shown, label)
 	}
 	dot := gg.Row(stage.Bare(gg.ContainerCfg{Width: 16, Height: 16, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(8), Color: mark, ColorBorder: border, SizeBorder: gg.BorderPx(1.5)}))
 	if on {

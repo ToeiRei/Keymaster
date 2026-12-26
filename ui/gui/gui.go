@@ -129,7 +129,21 @@ func windowTitle(o Options) string {
 	if o.Profile == "" {
 		return "Keymaster"
 	}
-	return "Keymaster · " + o.Profile
+	return "Keymaster · " + o.shown(o.Profile)
+}
+
+// shown is the friendly name of the profile called name, else name.
+func (o Options) shown(name string) string {
+	if o.Profiles != nil {
+		// an unreadable list tells why where one manages it
+		ps, _ := o.Profiles.List()
+		for _, p := range ps {
+			if p.Name == name {
+				return p.Shown()
+			}
+		}
+	}
+	return name
 }
 
 // tr translates a message ID.

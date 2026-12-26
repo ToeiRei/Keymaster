@@ -92,6 +92,8 @@ type app struct {
 	person *person.Store
 	// opening is the profile that is being opened, "" for none
 	opening string
+	// title is that of the window, which follows the name of the profile
+	title string
 }
 
 func newApp(o Options) *app {
@@ -135,12 +137,11 @@ func (a *app) change(w *gg.Window, name string) {
 	kit.Load(w, func(context.Context) (Opened, error) { return a.opts.Open(name) }, func(w *gg.Window, o Opened, err error) {
 		a.opening = ""
 		if err != nil {
-			kit.Error(w, i18n.T("gui.profile_failed", name), err)
+			kit.Error(w, i18n.T("gui.profile_failed", a.opts.shown(name)), err)
 			return
 		}
 		a.opts.Client, a.opts.Database, a.opts.Profile = o.Client, o.Database, o.Profile
 		client.OnPassword(o.Client, askPassword(w))
-		w.SetTitle(windowTitle(a.opts))
 		a.build()
 		a.settings().Refresh(w)
 	})
@@ -192,6 +193,10 @@ func (a *app) activity() client.AuditFilter {
 func mainView(w *gg.Window) gg.View {
 	stage.FreshSave(w)
 	a := gg.State[app](w)
+	if title := windowTitle(a.opts); title != a.title {
+		a.title = title
+		w.SetTitle(title)
+	}
 	stage.UseBackdrop(w, a.opts.Prefs.Background)
 	person.Use(w, a.person)
 	kit.UseHints(w, a.hints())

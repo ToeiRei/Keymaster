@@ -311,7 +311,7 @@ func (p *Page) profileCard(s *stage.Stage, width float32) gg.View {
 	var running *Profile
 	for _, pr := range ps {
 		if pr.Default {
-			def = pr.Name
+			def = pr.Shown()
 		}
 		if pr.Running {
 			running = &pr
@@ -326,7 +326,7 @@ func (p *Page) profileCard(s *stage.Stage, width float32) gg.View {
 		active = stage.Row(inner, 12,
 			s.Tile(stage.IconData, 36, s.Accent, s.Selected),
 			stage.Column(room, 2,
-				s.Paragraph(running.Name, s.Colors.Text, stage.SizeText, true, room),
+				s.Paragraph(running.Shown(), s.Colors.Text, stage.SizeText, true, room),
 				s.Paragraph(running.where(), s.Muted, stage.SizeSmall, false, room)),
 			stage.Gap(), s.Badge(badge, stage.ToneGood))
 	}

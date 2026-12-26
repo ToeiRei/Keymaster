@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
@@ -95,6 +97,8 @@ type ConfigDatabase struct {
 // ConfigProfile is a named database, or a server that has one, selected with
 // --profile.
 type ConfigProfile struct {
+	// Label is a friendly name to show, "" to show the profile's own.
+	Label    string         `mapstructure:"label" yaml:"label,omitempty"`
 	Database ConfigDatabase `mapstructure:"database" yaml:"database,omitempty"`
 	Server   ConfigRemote   `mapstructure:"server" yaml:"server,omitempty"`
 }
@@ -108,6 +112,9 @@ type ConfigRemote struct {
 	Identity string `mapstructure:"identity" yaml:"identity"`
 }
 
+// MostLabel is how many characters the label of a profile can have.
+const MostLabel = 60
+
 // DatabaseTypes are the database types a profile can use.
 var DatabaseTypes = []string{"sqlite", "postgres", "mysql"}
 
@@ -115,6 +122,9 @@ var DatabaseTypes = []string{"sqlite", "postgres", "mysql"}
 func ValidateProfile(name string, p ConfigProfile) error {
 	if !ValidProfileName(name) {
 		return fmt.Errorf("invalid profile name %q: use lowercase letters, digits, '-' and '_'", name)
+	}
+	if utf8.RuneCountInString(p.Label) > MostLabel || strings.ContainsFunc(p.Label, unicode.IsControl) {
+		return fmt.Errorf("the label of profile %q has to be one line of at most %d characters", name, MostLabel)
 	}
 	if p.Server != (ConfigRemote{}) {
 		return checkRemote(name, p)
@@ -198,11 +208,16 @@ func (c Config) SetDefaultProfile(name string) (Config, error) {
 func SaveProfiles(c Config) error {
 	profiles := make(map[string]any, len(c.Profiles))
 	for name, p := range c.Profiles {
+		entry := map[string]any{}
 		if p.Server != (ConfigRemote{}) {
-			profiles[name] = map[string]any{"server": map[string]any{"url": p.Server.URL, "fingerprint": p.Server.Fingerprint, "identity": p.Server.Identity}}
-			continue
+			entry["server"] = map[string]any{"url": p.Server.URL, "fingerprint": p.Server.Fingerprint, "identity": p.Server.Identity}
+		} else {
+			entry["database"] = map[string]any{"type": p.Database.Type, "dsn": p.Database.Dsn}
 		}
-		profiles[name] = map[string]any{"database": map[string]any{"type": p.Database.Type, "dsn": p.Database.Dsn}}
+		if p.Label != "" {
+			entry["label"] = p.Label
+		}
+		profiles[name] = entry
 	}
 	prevProfiles, prevDefault := viper.Get("profiles"), viper.Get("default_profile")
 	viper.Set("profiles", profiles)
