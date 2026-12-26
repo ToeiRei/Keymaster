@@ -41,10 +41,11 @@ import (
 type Core struct {
 	config config.Config
 	bun    bun.IDB
-	// referer names the frontend implementation;
-	// it is stamped onto every audit log entry this client writes.
+	// referer names the frontend implementation; it is stamped onto every
+	// audit log entry, unless the call's actor names another.
 	referer string
-	// origin stamps every audit log entry, read once at start.
+	// origin stamps the audit log entries of calls without an actor, read once
+	// at start.
 	origin auditOrigin
 	// onboarding is shared with transaction-bound copies.
 	onboarding *onboardingSessions
@@ -191,7 +192,7 @@ func accountOpAuditDetails(account api.Account, keyCount int, opErr error) api.A
 // Callers pass the transaction (tx) from their surrounding RunInTx so the audit
 // entry is committed (or rolled back) atomically with the change it documents.
 func (c *Core) writeAuditLog(ctx context.Context, idb bun.IDB, action string, details api.AuditLogDetails) error {
-	auditLogModel, err := c.newAuditLog(action, details)
+	auditLogModel, err := c.newAuditLog(ctx, action, details)
 	if err != nil {
 		return err
 	}
@@ -201,17 +202,24 @@ func (c *Core) writeAuditLog(ctx context.Context, idb bun.IDB, action string, de
 	return err
 }
 
-// newAuditLog builds an audit log entry stamped with now, this host and user.
-// Without a host or user no entry can be written, so the change fails.
-func (c *Core) newAuditLog(action string, details api.AuditLogDetails) (db.AuditLogModel, error) {
-	if c.origin.err != nil {
+// newAuditLog builds an audit log entry stamped with now and the actor of ctx,
+// else this host and user. Without a user no entry can be written, so the
+// change fails.
+func (c *Core) newAuditLog(ctx context.Context, action string, details api.AuditLogDetails) (db.AuditLogModel, error) {
+	actor, ok := api.ActorOf(ctx)
+	switch {
+	case !ok && c.origin.err != nil:
 		return db.AuditLogModel{}, c.origin.err
+	case !ok:
+		actor = api.Actor{User: c.origin.username, Host: c.origin.hostname}
+	case actor.User == "":
+		return db.AuditLogModel{}, errors.New("the caller has no name for the audit log")
 	}
 	return db.AuditLogModel{
 		Timestamp: time.Now(),
-		Username:  c.origin.username,
-		Hostname:  nullString(c.origin.hostname),
-		Referrer:  nullString(c.referer),
+		Username:  actor.User,
+		Hostname:  nullString(actor.Host),
+		Referrer:  nullString(cmp.Or(actor.Referer, c.referer)),
 		Action:    action,
 		Details:   details,
 	}, nil
