@@ -64,7 +64,7 @@ func Run(ctx context.Context, o Options) error {
 		Width:  1100,
 		Height: 720,
 		OnInit: func(w *gg.Window) {
-			w.SetLocale(kit.Locale())
+			gg.SetLocale(kit.Locale())
 			kit.ApplyTheme(w, o.Prefs.Theme)
 			w.SetView(mainView)
 			client.OnPassword(o.Client, askPassword(w))

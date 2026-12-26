@@ -39,7 +39,7 @@ func PickProfile(ctx context.Context, choices []ProfileChoice, theme string) (st
 		Height: 380,
 
 		OnInit: func(w *gg.Window) {
-			w.SetLocale(kit.Locale())
+			gg.SetLocale(kit.Locale())
 			kit.ApplyTheme(w, theme)
 			w.SetView(pickerView)
 			quitOnEscape(w)
@@ -77,9 +77,9 @@ func quitOnEscape(w *gg.Window) {
 
 func pickerView(w *gg.Window) gg.View {
 	p := gg.State[picker](w)
-	options := make([]gg.ListBoxOption, len(p.choices))
+	options := make([]gg.ListboxOption, len(p.choices))
 	for i, c := range p.choices {
-		options[i] = gg.NewListBoxOption(c.Name, c.Name+"  ·  "+c.Database, c.Name)
+		options[i] = gg.NewListboxOption(c.Name, c.Name+"  ·  "+c.Database, c.Name)
 	}
 	return gg.Column(gg.ContainerCfg{
 		Sizing:  gg.FillFill,
@@ -89,7 +89,7 @@ func pickerView(w *gg.Window) gg.View {
 		Content: []gg.View{
 			kit.Title("Keymaster"),
 			kit.Wrapped(tr("profile.pick")),
-			gg.ListBox(gg.ListBoxCfg{
+			gg.Listbox(gg.ListboxCfg{
 				ID:          PickListID,
 				Sizing:      gg.FillFill,
 				SelectedIDs: []string{p.selected},

@@ -297,7 +297,7 @@ func (c *Choices) view(*gg.Window) gg.View {
 			toggles = append(toggles, kit.ChipToggle(ChoiceID(c.id, i), o, c.color(o), slices.Contains(*c.value, o), func(*gg.Window) { c.toggle(o) }))
 			continue
 		}
-		toggles = append(toggles, gg.Toggle(gg.ToggleCfg{
+		toggles = append(toggles, gg.Checkbox(gg.CheckboxCfg{
 			// by index: an option such as os:debian may contain the ID separator
 			ID:       ChoiceID(c.id, i),
 			Label:    o,
