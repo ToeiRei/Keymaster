@@ -42,11 +42,11 @@ func Intro(s *stage.Stage, width float32, close func(*gg.Window)) gg.View {
 		}
 		if beside {
 			each := float32(int((inner - 2*gap) / 3))
-			steps[i] = stage.Column(each, 12, stage.Picture(draw(s), introW, introH, min(introW, each)), words(each))
+			steps[i] = stage.Column(each, 12, introPanel(s, draw(s), each), words(each))
 			continue
 		}
 		small := min(120, inner*.35)
-		steps[i] = stage.Row(inner, 16, stage.Picture(draw(s), introW, introH, small), words(inner-small-16))
+		steps[i] = stage.Row(inner, 16, introPanel(s, draw(s), small), words(inner-small-16))
 	}
 	body := stage.Column(inner, 16, steps...)
 	if beside {
@@ -55,13 +55,17 @@ func Intro(s *stage.Stage, width float32, close func(*gg.Window)) gg.View {
 	return gg.Column(s.Sheet(width, i18n.T("rules.intro"), end, stage.Inset(width, 0, body)))
 }
 
-// introInk has the colors of the pictures, and what they are drawn on.
-func introInk(s *stage.Stage) (stage.Ink, *strings.Builder) {
-	ink := s.Ink()
-	var b strings.Builder
-	b.WriteString(ink.Rect(0, 0, introW, introH, 10, s.Hex(s.Soft), ""))
-	return ink, &b
+// introPanel is a picture in the middle of an area as wide as the words with
+// it.
+func introPanel(s *stage.Stage, picture string, width float32) gg.View {
+	drawn := min(introW, width)
+	return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: introH * drawn / introW, Sizing: gg.FixedFixed, Color: s.Soft, Radius: gg.RadiusPx(8), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
+		Content: []gg.View{stage.Picture(picture, introW, introH, drawn)}}))
 }
+
+// The pictures begin and end at the same x, and the tags of the first two are
+// in the same places.
+const introLeft, introRight = 16, 118
 
 // thing is a box with an icon: a key, or a host.
 func thing(b *strings.Builder, ink stage.Ink, icon string, x, y float32) {
@@ -77,33 +81,33 @@ func label(b *strings.Builder, ink stage.Ink, x, y float32, c string) {
 }
 
 func tagStep(s *stage.Stage) string {
-	ink, b := introInk(s)
+	ink, b := s.Ink(), &strings.Builder{}
 	good := s.Hex(s.Good)
-	thing(b, ink, stage.IconKey, 26, 14)
-	label(b, ink, 23, 52, ink.Mark)
-	thing(b, ink, stage.IconAccount, 116, 14)
-	label(b, ink, 113, 52, good)
+	thing(b, ink, stage.IconKey, introLeft+3, 15)
+	label(b, ink, introLeft, 53, ink.Mark)
+	thing(b, ink, stage.IconAccount, introRight+3, 15)
+	label(b, ink, introRight, 53, good)
 	return b.String()
 }
 
 func ruleStep(s *stage.Stage) string {
-	ink, b := introInk(s)
+	ink, b := s.Ink(), &strings.Builder{}
 	good := s.Hex(s.Good)
 	fmt.Fprintf(b, `<path d="M62 42H108" stroke="%s" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/><path d="M104 37L110 42L104 47" fill="none" stroke="%s" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`, ink.Mark, ink.Mark)
-	label(b, ink, 16, 34, ink.Mark)
-	label(b, ink, 118, 34, good)
+	label(b, ink, introLeft, 34, ink.Mark)
+	label(b, ink, introRight, 34, good)
 	return b.String()
 }
 
 func deployStep(s *stage.Stage) string {
-	ink, b := introInk(s)
+	ink, b := s.Ink(), &strings.Builder{}
 	good := s.Hex(s.Good)
-	for _, y := range []float32{22, 62} {
-		fmt.Fprintf(b, `<path d="M52 42C78 42 82 %[1]g 114 %[1]g" fill="none" stroke="%[2]s" stroke-width="2" stroke-linecap="round"/>`, y, ink.Mark)
+	for _, y := range []float32{20, 60} {
+		fmt.Fprintf(b, `<path d="M50 40C76 40 82 %[1]g 114 %[1]g" fill="none" stroke="%[2]s" stroke-width="2" stroke-linecap="round"/>`, y, ink.Mark)
 	}
-	thing(b, ink, stage.IconKey, 20, 28)
-	for _, y := range []float32{8, 48} {
-		thing(b, ink, stage.IconAccount, 118, y)
+	thing(b, ink, stage.IconKey, introLeft, 26)
+	for _, y := range []float32{6, 46} {
+		thing(b, ink, stage.IconAccount, introRight, y)
 		fmt.Fprintf(b, `<circle cx="152" cy="%g" r="6.500" fill="%s"/><path d="M149 %gL151.200 %gL155 %g" fill="none" stroke="#ffffff" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/>`, y+28, good, y+28, y+30.2, y+26)
 	}
 	return b.String()
