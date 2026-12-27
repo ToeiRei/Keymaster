@@ -35,6 +35,14 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - **The page of an account** starts with the last contact, the last deploy, the
   next key that expires and the server. What needs attention has the button that
   helps, and the history is grouped by day.
+- **The window keeps its size**: the graphical interface opens as large as it
+  was when it was closed, also maximized (`gui_window`).
+- **Testing a host shows how far it got**: to its name, over the network or to
+  the login, with what helps and a button to try again.
+- **Notices about an account are stacked**: the most important one is on top, a
+  click lays them all out.
+- **The types of a new system key are explained** when it is rotated: what each
+  is for, how strong it is and which one is post-quantum.
 - **Any period in the activity of analytics**: pick two days in a calendar, type
   them, or take the last 7 days, this month and others. The map of the year
   fills wide windows.

@@ -40,11 +40,12 @@ var failureTexts = []struct {
 	texts   []string
 }{
 	{FailureName, []string{"no such host", "lookup "}},
-	{FailureHostKey, []string{"knownhosts:", "host key"}},
 	{FailureLogin, []string{"unable to authenticate", "permission denied"}},
 	{FailureRoute, []string{"no route to host", "network is unreachable", "host is down"}},
 	{FailureRefused, []string{"connection refused"}},
 	{FailureTimeout, []string{"i/o timeout", "timed out", "deadline exceeded"}},
+	// last: a host key that could not be read says why in the same breath
+	{FailureHostKey, []string{"knownhosts:", "host key"}},
 }
 
 // failureIDs are the messages of the connectors that name their reason.

@@ -276,6 +276,36 @@ func TestMenuOfARow(t *testing.T) {
 	}
 }
 
+// Nobody has to aim at the dots: the whole end of the row is their button, and
+// the row does not light up with it.
+func TestTheEndOfARowIsItsMenu(t *testing.T) {
+	tb := hosts()
+	tb.Menu(func([]host) []stage.Item { return []stage.Item{{ID: "ping", Label: "Ping"}} })
+	tb.SetItems([]host{{"alpha", 22}, {"beta", 22}})
+	w := kittest.Window(t, nil, tb.View)
+	w.TestRender(nil)
+	find := func(id string) *gg.Layout {
+		l, ok := w.TestRender(nil).FindByID(kittest.ID(t, w, id))
+		if !ok {
+			t.Fatal("no " + id)
+		}
+		return l
+	}
+	zone, row := find(RowID(1)+"_more").Shape, find(RowID(1)).Shape
+	if zone.X+zone.Width != row.X+row.Width || zone.Height < row.Height-1 {
+		t.Fatalf("the menu has %v+%v by %v of a row to %v by %v", zone.X, zone.Width, zone.Height, row.X+row.Width, row.Height)
+	}
+	plain := row.Color
+	w.EventFn(&gg.Event{Type: gg.EventMouseMove, MouseX: zone.X + zone.Width - 2, MouseY: zone.Y + 3})
+	w.TestRender(nil)
+	if c := find(RowID(1) + "_more").Children[0].Shape.Color; c.A == 0 {
+		t.Error("the button does not light up at the edge of its place")
+	}
+	if c := find(RowID(1)).Shape.Color; c != plain {
+		t.Error("the row lights up as well")
+	}
+}
+
 func TestHiddenColumns(t *testing.T) {
 	tb := hosts()
 	tb.SetItems([]host{{"alpha", 4711}})

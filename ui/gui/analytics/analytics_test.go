@@ -173,8 +173,10 @@ func TestOpensAFinding(t *testing.T) {
 		t.Errorf("went to %+v, want %+v", *went, want)
 	}
 	reach(t, w, InfoID+"_2")
-	// the line wraps in the dialog
-	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "SSH server: SSH-2.0-") })
+	kittest.Pump(t, w, func() bool {
+		texts := kittest.Texts(w)
+		return strings.Contains(texts, "SSH server") && strings.Contains(texts, "SSH-2.0-")
+	})
 	w.DialogDismiss()
 	w.TestRender(nil)
 

@@ -254,23 +254,41 @@ func (s *Stage) Section(title string) gg.View { return s.Text(title, s.Colors.Te
 // which may be left out. Only its symbol has the color of the tone, so that it
 // is seen but does not outshine the page.
 func (s *Stage) Banner(width float32, t Tone, icon, title, text string, buttons ...gg.View) gg.View {
-	const tile = 32
+	return gg.Row(s.note(width, Note{Tone: t, Icon: icon, Title: title, Said: Said{Text: text}, Buttons: buttons}, 0))
+}
+
+const (
+	noteTile, notePad = 32, 12
+	// noteTight is the width below which the buttons are under the text
+	noteTight = 560
+)
+
+// noteRoom is the width of the text of a banner, spare less beside its
+// buttons, and whether its title is bold.
+func noteRoom(width float32, n Note, spare float32) (inner float32, bold bool) {
+	inner = width - 2*Pad - noteTile - 12
+	if len(n.Buttons) > 0 && width >= noteTight {
+		inner -= 220 + spare
+	}
+	return inner, n.Text != "" || len(n.Buttons) > 0
+}
+
+// note is the banner of n.
+func (s *Stage) note(width float32, n Note, spare float32) gg.ContainerCfg {
+	t, icon, title, said, buttons := n.Tone, n.Icon, n.Title, n.Said, n.Buttons
+	const tile = noteTile
 	fg, area := s.Tone(t)
 	if t == ToneNone {
 		fg, area = s.Accent, s.Selected
 	}
-	inner := width - 2*Pad - tile - 12
-	tight := width < 560
-	if len(buttons) > 0 && !tight {
-		inner -= 220
-	}
-	bold := text != "" || len(buttons) > 0
+	inner, bold := noteRoom(width, n, spare)
+	tight := width < noteTight
 	texts := []gg.View{s.Paragraph(title, s.Colors.Text, SizeText, bold, inner)}
-	if text != "" {
-		texts = append(texts, s.Paragraph(text, s.Muted, SizeSmall, false, inner))
+	if said.Text != "" {
+		texts = append(texts, s.Say(said, s.Muted, SizeSmall, inner))
 	}
 	c := s.Card(width)
-	c.Padding, c.Spacing, c.VAlign, c.A11YRole, c.A11YCfg = gg.PadVH(12, Pad), gg.SpacingPx(12), gg.VAlignMiddle, gg.AccessRoleGroup, gg.A11YCfg{A11YLabel: title}
+	c.Padding, c.Spacing, c.VAlign, c.A11YRole, c.A11YCfg = gg.PadVH(notePad, Pad), gg.SpacingPx(12), gg.VAlignMiddle, gg.AccessRoleGroup, gg.A11YCfg{A11YLabel: title}
 	mark := s.Tile(icon, tile, fg, area)
 	switch {
 	case len(buttons) == 0:
@@ -281,7 +299,7 @@ func (s *Stage) Banner(width float32, t Tone, icon, title, text string, buttons 
 	default:
 		c.Content = append([]gg.View{mark, Column(inner, 2, texts...), Gap()}, buttons...)
 	}
-	return gg.Row(c)
+	return c
 }
 
 // Empty fills a place that has nothing to show yet: a picture, what would be

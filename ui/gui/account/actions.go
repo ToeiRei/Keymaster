@@ -6,7 +6,6 @@ package account
 import (
 	"context"
 	"errors"
-	"strings"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
@@ -59,19 +58,13 @@ func (p *Page) setActive(active bool) func(*gg.Window, []record) {
 // The client asks before the test through the run's requester.
 func (p *Page) probe(w *gg.Window, r record) {
 	var info []client.HostInfo
-	op := client.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
-		var err error
-		info, err = p.cl.ProbeAccount(ctx, ur, pc, id)
-		return err
-	})
-	run.Open(w, i18n.T("account.probe.running", r.account.String()), op, []client.Account{r.account}, func(w *gg.Window, res run.Result) {
-		p.list.Reload(w)
-		if res.Err == nil && !res.Cancelled && len(res.Failed) == 0 {
-			lines := []string{i18n.T("account.probe.done", r.account.String()), ""}
-			lines = append(lines, client.HostInfoLines(info)...)
-			kit.Message(w, i18n.T("account.btn_probe"), strings.Join(lines, "\n"))
-		}
-	})
+	run.OpenHost(w, run.Host{Title: i18n.T("onboarding.btn_probe"), Name: r.account.String(), Done: i18n.T("gui.way.restored"),
+		Op: func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) (err error) {
+			info, err = p.cl.ProbeAccount(ctx, ur, pc, r.account.Id)
+			return err
+		},
+		Found:  func() []client.HostInfo { return info },
+		Closed: func(w *gg.Window, _ run.Result) { p.list.Reload(w) }})
 }
 
 // confirmDecommission asks before deleting accounts: Keymaster's key and

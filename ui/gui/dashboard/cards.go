@@ -5,10 +5,12 @@ package dashboard
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
@@ -16,6 +18,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/analytics/insight"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
 // sideBySide is the width from which the two cards stand beside each other.
@@ -188,10 +191,11 @@ func weekChart(s *stage.Stage, width, height float32, list []week, most int) gg.
 
 // entry is one line of the recent activity.
 type entry struct {
-	icon                       string
-	action, subject, when, tip string
-	result                     string
-	id                         client.AuditLogId
+	icon                  string
+	action, subject, when string
+	tip                   stage.Tip
+	result                string
+	id                    client.AuditLogId
 }
 
 // entries are the newest ones to show; the requests that only announce what
@@ -202,13 +206,19 @@ func (d *data) entries() []entry {
 		if strings.HasSuffix(l.Action, ".requested") {
 			continue
 		}
-		e := entry{id: l.Id, icon: insight.ActionIcon(l.Action), action: i18n.TAuditAction(l.Action), subject: d.subject(l), result: insight.Result(l), when: insight.Moment(l.Timestamp)}
+		e := entry{id: l.Id, icon: insight.ActionIcon(l.Action), action: i18n.TAuditAction(l.Action), subject: d.subject(l), result: insight.Result(l), when: tags.Ago(l.Timestamp, time.Now())}
+		e.tip = stage.Tip{Title: e.action, Sub: e.subject, Facts: []string{insight.Moment(l.Timestamp)}}
 		if l.Metadata.Hostuser != "" {
 			e.when += ", " + l.Metadata.Hostuser
+			e.tip.Facts = append(e.tip.Facts, l.Metadata.Hostuser)
 		}
-		e.tip = strings.TrimSpace(e.action+" "+e.subject) + "\n" + e.when
-		if reason := insight.Detail(l, "error"); reason != "" {
-			e.tip += "\n" + reason
+		e.tip.Badge, e.tip.Tone = insight.ResultLabel(e.result)
+		if reason := strings.Join(strings.Fields(insight.Detail(l, "error")), " "); reason != "" {
+			e.tip.Fine = reason
+			if f := client.FailureOf(errors.New(reason)); f != client.FailureOther {
+				name := "gui.failure." + string(f)
+				e.tip.Why, e.tip.Hint = i18n.T(name), i18n.T(name+"_hint")
+			}
 		}
 		if out = append(out, e); len(out) == recent {
 			break
@@ -282,12 +292,7 @@ func recentRow(s *stage.Stage, width float32, i int, e entry) gg.View {
 		// and what is between the text, the gap and the badge
 		room -= s.PillWidth(label) + 2*between
 	}
-	cut := false
-	short := func(text string, bold bool, size, width float32) string {
-		out := s.Short(text, size, bold, width)
-		cut = cut || out != text
-		return out
-	}
+	short := func(text string, bold bool, size, width float32) string { return s.Short(text, size, bold, width) }
 	first := []gg.View{s.Text(short(e.action, true, stage.SizeText, room), s.Colors.Text, stage.SizeText, true)}
 	second := e.when
 	if left := room - s.TextWidth(e.action, stage.SizeText, true) - 6; e.subject != "" && left > 60 {
@@ -296,10 +301,8 @@ func recentRow(s *stage.Stage, width float32, i int, e entry) gg.View {
 		second = e.subject + " · " + e.when
 	}
 	texts := stage.Column(room, 3, stage.Row(0, 6, first...), s.Text(short(second, false, stage.SizeSmall, room), s.Muted, stage.SizeSmall, false))
-	// the tooltip also tells why something failed
-	if cut || strings.Count(e.tip, "\n") > 1 {
-		texts = insight.Hover(s, "recent_"+strconv.Itoa(i)+"_tip", e.tip, texts)
-	}
+	// the tooltip has the exact time and tells why something failed
+	texts = s.Explain("recent_"+strconv.Itoa(i)+"_tip", e.tip, texts)
 	row := []gg.View{s.Tile(e.icon, tile, fg, area), texts}
 	if badge != nil {
 		row = append(row, stage.Gap(), badge)

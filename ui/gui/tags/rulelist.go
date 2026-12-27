@@ -499,10 +499,10 @@ func (p *Rules) row(s *stage.Stage, width float32, z ruleSizes, path string, r r
 	views = append(views,
 		cellOf(ruleOpen, gg.HAlignCenter, s.Tool(ruleOpenID(id), arrow, say, func(w *gg.Window) { p.click(w, path, r, 0) })),
 		// like the menu of a row of a table; the keyboard uses the list's keys
-		cellOf(ruleMenu, gg.HAlignCenter, s.MoreTool(ruleMoreID(id), func(w *gg.Window, at stage.Spot) {
+		s.MoreTool(ruleMoreID(id), ruleMenu, func(w *gg.Window, at stage.Spot) {
 			p.menuAt = id
 			stage.OpenMenu(w, path, at, p.items(r))
-		})))
+		}))
 	c := stage.Bare(gg.ContainerCfg{ID: rowID, Width: width - stage.BarRoom, Height: z.row, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(8), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover}, Content: views,
 		A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: r.keyName + " → " + r.accountName},
 		OnMouseDown: func(ctx gg.EventCtx) {

@@ -4,7 +4,6 @@
 package deploy
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/run"
 )
 
 // copyID copies the errors of reading, copyWritingID those of writing.
@@ -41,23 +41,6 @@ func problems(accounts []client.Account, errs map[client.AccountId]error) []prob
 	}
 	slices.SortStableFunc(out, func(a, b problem) int { return len(b.accounts) - len(a.accounts) })
 	return out
-}
-
-// failureIcon is a picture of a failure.
-func failureIcon(failure client.Failure) string {
-	switch failure {
-	case client.FailureName:
-		return stage.IconSearch
-	case client.FailureTimeout:
-		return stage.IconLog
-	case client.FailureRoute, client.FailureRefused:
-		return stage.IconOff
-	case client.FailureLogin:
-		return stage.IconKey
-	case client.FailureHostKey:
-		return stage.IconVerify
-	}
-	return stage.IconWarn
 }
 
 // unreadCard tells which hosts could not be read and why; retry, if any, reads
@@ -117,12 +100,10 @@ func (f *flow) problemCard(s *stage.Stage, width float32, id, title string, acco
 	return gg.Column(s.Card(width, views...))
 }
 
-// Parts of a problem: hosts shown at first, the least width of one, and the
-// circle of a step of the way.
+// Parts of a problem: hosts shown at first and the least width of one.
 const (
 	fewHosts  = 6
 	hostWidth = 210
-	stepSize  = 32
 )
 
 // problemView is a reason: how far Keymaster got, and the hosts it applies to.
@@ -137,8 +118,8 @@ func (f *flow) problemView(s *stage.Stage, width float32, card string, p problem
 	}
 	parts := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(12),
 		Content: []gg.View{stage.Column(text, 2, about...), s.Badge(badge, stage.ToneWarn)}}))}
-	if at := brokenAt(p.failure); at > 0 {
-		parts = append(parts, wayView(s, inner, at, failureIcon(p.failure)))
+	if way := run.WayTo(p.failure); way.Broken > 0 {
+		parts = append(parts, way.View(s, inner))
 	}
 
 	more := card + "_more_" + name
@@ -154,11 +135,11 @@ func (f *flow) problemView(s *stage.Stage, width float32, card string, p problem
 			s.Paragraph(said, s.Muted, stage.SizeSmall, false, inner-24)}})))
 	}
 	if len(p.accounts) > fewHosts {
-		label := i18n.T("gui.flow.show_more", len(p.accounts)-fewHosts)
+		label, icon := i18n.T("gui.flow.show_more", len(p.accounts)-fewHosts), stage.IconDown
 		if f.toggled[more] {
-			label = i18n.T("gui.flow.show_less")
+			label, icon = i18n.T("gui.flow.show_less"), stage.IconUp
 		}
-		parts = append(parts, s.Button(stage.Button{ID: more, Label: label, Kind: stage.Link, FlushLeft: true, Do: f.toggle(more)}))
+		parts = append(parts, s.Button(stage.Button{ID: more, Label: label, Icon: icon, Kind: stage.Link, FlushLeft: true, Do: f.toggle(more)}))
 	}
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadAll(stage.Pad), Spacing: gg.SpacingPx(16), Content: parts}))
 }
@@ -206,75 +187,4 @@ func (f *flow) hostGrid(s *stage.Stage, width float32, card string, p problem, a
 		rows = append(rows, stage.Row(width, gap, tiles...))
 	}
 	return stage.Column(width, gap, rows...)
-}
-
-// brokenAt is the step of [wayView] a failure happened at, 0 if unknown.
-func brokenAt(failure client.Failure) int {
-	switch failure {
-	case client.FailureName:
-		return 1
-	case client.FailureTimeout, client.FailureRoute:
-		return 2
-	case client.FailureRefused, client.FailureHostKey:
-		return 3
-	case client.FailureLogin:
-		return 4
-	}
-	return 0
-}
-
-// wayView draws the way from Keymaster to a host: the steps that went well,
-// the one at which it broke, with icon, and those it never came to.
-func wayView(s *stage.Stage, width float32, at int, icon string) gg.View {
-	steps := []struct{ icon, label string }{
-		{stage.IconHome, "Keymaster"},
-		{stage.IconSearch, i18n.T("gui.way.name")},
-		{stage.IconGlobe, i18n.T("gui.way.network")},
-		{stage.IconAccount, "SSH"},
-		{stage.IconKey, i18n.T("gui.way.login")},
-	}
-	each := width / float32(len(steps))
-	// a line is drawn in one piece: halves would show where they meet
-	length := each - stepSize - 8
-	line := func(c gg.Color, broken bool) gg.View {
-		if !broken {
-			return gg.Row(stage.Bare(gg.ContainerCfg{Width: length, Height: 2, Sizing: gg.FixedFixed, Color: c, Radius: gg.RadiusPx(1)}))
-		}
-		var dashes []gg.View
-		for range int(length / 8) {
-			dashes = append(dashes, gg.Row(stage.Bare(gg.ContainerCfg{Width: 4, Height: 2, Sizing: gg.FixedFixed, Color: c, Radius: gg.RadiusPx(1)})))
-		}
-		return gg.Row(stage.Bare(gg.ContainerCfg{Width: length, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(4), HAlign: gg.HAlignCenter, Content: dashes}))
-	}
-
-	var way, labels []gg.View
-	for i, step := range steps {
-		circle := stage.Bare(gg.ContainerCfg{Width: stepSize, Height: stepSize, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(stepSize / 2), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle})
-		fg, label := s.Muted, s.Muted
-		switch {
-		case i < at:
-			circle.Color, fg, step.icon = s.GoodArea, s.Good, cmp.Or(map[bool]string{true: stage.IconCheck}[i > 0], step.icon)
-		case i == at:
-			circle.Color, circle.ColorBorder, circle.SizeBorder, fg, label, step.icon = s.WarnArea, s.Warn, gg.BorderPx(1.5), s.Warn, s.Colors.Text, icon
-		default:
-			circle.ColorBorder, circle.SizeBorder = s.Colors.Line, gg.BorderPx(1)
-		}
-		circle.Content = []gg.View{s.Icon(step.icon, 16, fg)}
-		if i > 0 {
-			c := s.Colors.Line
-			switch {
-			case i < at:
-				c = s.Good
-			case i == at:
-				c = s.Warn
-			}
-			way = append(way, line(c, i == at))
-		}
-		way = append(way, gg.Row(circle))
-		labels = append(labels, gg.Row(stage.Bare(gg.ContainerCfg{Width: each, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, Content: []gg.View{
-			s.Text(s.Short(step.label, stage.SizeSmall, i == at, each), label, stage.SizeSmall, i == at)}})))
-	}
-	return stage.Column(width, 6,
-		gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Spacing: gg.SpacingPx(4), Content: way})),
-		gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Spacing: gg.NoSpacing, Content: labels})))
 }

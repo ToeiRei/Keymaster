@@ -4,7 +4,9 @@
 package kit
 
 import (
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -89,7 +91,11 @@ func dress(w *gg.Window, cfg gg.DialogCfg, leave Leave) {
 		card.Content = append(card.Content, gg.Column(stage.Bare(gg.ContainerCfg{Width: room + scrollBeside, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, scrollBeside, 0, 0),
 			Content: []gg.View{Within(w, room, func() gg.View { return view(w) })}})))
 		// it steps forward while the window behind it goes dark
-		stage.Enter(&card, p, 8, .97)
+		if w.DialogIsVisible() {
+			stage.Enter(&card, p, 8, .97)
+		} else {
+			stage.Fade(&card, p)
+		}
 		return stage.Pointed(w, gg.Column(stage.Bare(gg.ContainerCfg{Width: float32(ww), Height: float32(wh), Sizing: gg.FixedFixed, Color: s.Dim.WithOpacity(p), Radius: gg.NoRadius,
 			HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, OnClick: beside, Content: []gg.View{gg.Column(card)}})))
 	}
@@ -143,6 +149,23 @@ func Message(w *gg.Window, title, body string) {
 	}}, ClickAway)
 }
 
+// Facts shows what is known about about, such as the address of a host. text
+// is below it, or in place of facts if there are none.
+func Facts(w *gg.Window, title, about, text string, facts ...stage.Fact) {
+	note(w, gg.DialogCfg{Title: title, Width: 520, FocusID: OKID, CustomView: func(w *gg.Window) gg.View {
+		s, room := stage.New(w), Room(w)
+		head := []gg.View{s.Paragraph(about, s.Muted, stage.SizeText, false, room)}
+		if text != "" {
+			head = append(head, s.Paragraph(text, s.Colors.Text, stage.SizeText, false, room))
+		}
+		parts := []gg.View{stage.Column(room, 12, head...)}
+		if len(facts) > 0 {
+			parts = append(parts, gg.Column(s.Sheet(room, "", nil, s.FactsSaid(room, facts...))))
+		}
+		return DialogBody(w, append(parts, Buttons(PrimaryButton(OKID, i18n.T("gui.way.close"), dismiss)))...)
+	}}, ClickAway)
+}
+
 // ErrorCopyID is the ID of the button that copies the text of an [Error].
 const ErrorCopyID = "kit_error_copy"
 
@@ -192,23 +215,69 @@ func ChooseID(i int) string { return "kit_choose_" + strconv.Itoa(i) }
 // gets the index of the choice. Two choices stand beside Cancel, more are
 // a list.
 func Choose(w *gg.Window, title, body string, choices []string, pick func(w *gg.Window, i int)) {
+	all := make([]Choice, len(choices))
+	for i, c := range choices {
+		all[i].Label = c
+	}
+	ChooseFrom(w, title, body, "", all, pick)
+}
+
+// Choice is one of [ChooseFrom]. All but Label may be empty: Hint tells below
+// it what it is for, Badge marks it with Tone, and Note at its end, such as a
+// measure to compare the choices by, has the tooltip Tip.
+type Choice struct {
+	Label, Hint, Badge, Note, Tip string
+	Tone                          stage.Tone
+}
+
+// ChooseFrom is [Choose] with choices that explain themselves; foot is below
+// them, about all of them.
+func ChooseFrom(w *gg.Window, title, body, foot string, choices []Choice, pick func(w *gg.Window, i int)) {
+	width := float32(480)
+	if slices.ContainsFunc(choices, func(c Choice) bool { return c.Hint != "" }) {
+		width = 560
+	}
 	choose := func(i int) func(*gg.Window) {
 		return func(w *gg.Window) {
 			w.DialogDismiss()
 			pick(w, i)
 		}
 	}
-	note(w, gg.DialogCfg{Title: title, Width: 480, FocusID: ChooseCancelID, CustomView: func(w *gg.Window) gg.View {
+	note(w, gg.DialogCfg{Title: title, Width: width, FocusID: ChooseCancelID, CustomView: func(w *gg.Window) gg.View {
 		s, room := stage.New(w), Room(w)
 		cancel := Button(ChooseCancelID, i18n.T("crud.btn_cancel"), dismiss)
 		text := s.Paragraph(body, s.Muted, stage.SizeText, false, room)
 		if len(choices) == 1 {
-			return DialogBody(w, text, Buttons(cancel, PrimaryButton(ChooseID(0), choices[0], choose(0))))
+			return DialogBody(w, text, Buttons(cancel, PrimaryButton(ChooseID(0), choices[0].Label, choose(0))))
 		}
 		rows := make([]gg.View, len(choices))
 		for i, c := range choices {
-			rows[i] = s.ListRow(ChooseID(i), c, room, 44, choose(i), s.Text(s.Short(c, stage.SizeText, true, room-60), s.Colors.Text, stage.SizeText, true), stage.Gap(), s.Icon(stage.IconRight, 16, s.Muted))
+			const end = 16 + 2*12
+			inner := room - 2*stage.Pad - end
+			views := []gg.View{stage.Gap()}
+			if c.Note != "" {
+				inner -= s.TextWidth(c.Note, stage.SizeSmall, false) + 24
+				note := s.Text(c.Note, s.Muted, stage.SizeSmall, false)
+				if c.Tip != "" {
+					note = s.Hint(ChooseID(i)+"_note", c.Tip, note)
+				}
+				views = append(views, note)
+			}
+			views = append(views, s.Icon(stage.IconRight, 16, s.Muted))
+			name := s.Text(s.Short(c.Label, stage.SizeText, true, inner), s.Colors.Text, stage.SizeText, true)
+			if c.Badge != "" {
+				name = stage.Row(0, 8, name, s.Badge(c.Badge, c.Tone))
+			}
+			about := []gg.View{name}
+			if c.Hint != "" {
+				about = append(about, s.Paragraph(c.Hint, s.Muted, stage.SizeSmall, false, inner))
+			}
+			rows[i] = s.ListRow(ChooseID(i), strings.TrimSpace(c.Label+" "+c.Badge), room, 44, choose(i), append([]gg.View{stage.Column(inner, 2, about...)}, views...)...)
 		}
-		return DialogBody(w, text, gg.Column(s.Sheet(room, "", nil, rows...)), Buttons(cancel))
+		parts := []gg.View{text, gg.Column(s.Sheet(room, "", nil, rows...))}
+		if foot != "" {
+			parts = append(parts, s.Paragraph(foot, s.Muted, stage.SizeSmall, false, room))
+		}
+		return DialogBody(w, append(parts, Buttons(cancel))...)
 	}}, ClickAway)
 }

@@ -55,6 +55,9 @@ type Config struct {
 	// GUISidebar has "narrow" if its navigation shows only icons, and "open"
 	// if it shows names in a small window as well.
 	GUISidebar string `mapstructure:"gui_sidebar" yaml:"gui_sidebar,omitempty"`
+	// GUIWindow is how large its window was, such as "1280x800", with
+	// " maximized" if it filled the screen.
+	GUIWindow string `mapstructure:"gui_window" yaml:"gui_window,omitempty"`
 }
 
 // ConfigLogging is the logging section of the configuration.
@@ -572,4 +575,45 @@ func Save() error {
 		return err
 	}
 	return writeFile(path, &currentConfig)
+}
+
+// Remember writes the text value for key, a name on the top level, into the
+// file in use and leaves all else in it as it is. [Save] writes what this
+// process has read at its start, which would undo what another one has saved
+// since. Without a file nothing is written.
+func Remember(key, value string) error {
+	path, err := SavePath()
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var file yaml.Node
+	if err := yaml.Unmarshal(data, &file); err != nil {
+		return err
+	}
+	if len(file.Content) != 1 || file.Content[0].Kind != yaml.MappingNode {
+		return fmt.Errorf("%s holds no settings", path)
+	}
+	top := file.Content[0]
+	text := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value}
+	found := false
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		if top.Content[i].Value == key {
+			top.Content[i+1], found = text, true
+		}
+	}
+	if !found {
+		top.Content = append(top.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, text)
+	}
+	if err := writeFile(path, &file); err != nil {
+		return err
+	}
+	viper.Set(key, value)
+	return nil
 }

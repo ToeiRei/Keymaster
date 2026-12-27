@@ -58,6 +58,10 @@ type Options struct {
 	Prefs   Prefs
 	// SavePrefs persists changed settings; nil keeps them for the session.
 	SavePrefs func(Prefs) error
+	// Window is how large the window was the last time, "" if that is not
+	// known; SaveWindow remembers it, nil does not.
+	Window     string
+	SaveWindow func(string)
 	// Open opens the database of another profile; the client before stays
 	// usable for work under way. Nil shows no profiles to change to.
 	Open func(profile string) (Opened, error)
@@ -77,17 +81,26 @@ func Available() error { return available() }
 
 // Run opens the main window and returns when it closes or ctx is done.
 func Run(ctx context.Context, o Options) error {
-	return open(ctx, gg.WindowCfg{
-		State: newApp(o),
-		Title: windowTitle(o),
-		// all entries of the navigation fit without scrolling
-		Width:       1100,
-		Height:      603 + stage.TitleRoom,
+	if err := available(); err != nil {
+		return err
+	}
+	stage.AddFont()
+	f := newFraming(o.Window)
+	w := gg.NewWindow(gg.WindowCfg{
+		State:       newApp(o),
+		Title:       windowTitle(o),
+		Width:       f.opened.width,
+		Height:      f.opened.height,
 		Decorations: gg.DecorationHiddenTitlebar,
 		IconPNG:     appIcon,
 		// finds the desktop entry in contrib
 		WMClass: "keymaster",
-		OnEvent: shortcuts,
+		OnEvent: func(e *gg.Event, w *gg.Window) {
+			if e.Type == gg.EventResized {
+				f.resized(w)
+			}
+			shortcuts(e, w)
+		},
 		OnInit: func(w *gg.Window) {
 			gg.SetLocale(kit.Locale())
 			kit.ApplyTheme(w, o.Prefs.Theme)
@@ -105,6 +118,14 @@ func Run(ctx context.Context, o Options) error {
 			client.OnPassword(o.Client, askPassword(w))
 		},
 	})
+	if f.opened.maximized {
+		w.Maximize()
+	}
+	err := show(ctx, w)
+	if now, changed := f.last(w); changed && o.SaveWindow != nil && err == nil {
+		o.SaveWindow(now.String())
+	}
+	return err
 }
 
 // askPassword asks for the server's password while a call waits for it.
@@ -123,12 +144,16 @@ func askPassword(w *gg.Window) client.AskPassword {
 }
 
 // open runs a window until it closes or ctx is done.
-func open(ctx context.Context, cfg gg.WindowCfg) (err error) {
+func open(ctx context.Context, cfg gg.WindowCfg) error {
 	if err := available(); err != nil {
 		return err
 	}
 	stage.AddFont()
-	w := gg.NewWindow(cfg)
+	return show(ctx, gg.NewWindow(cfg))
+}
+
+// show runs w until it closes or ctx is done.
+func show(ctx context.Context, w *gg.Window) (err error) {
 	stop := context.AfterFunc(ctx, func() { w.QueueCommand(func(w *gg.Window) { w.Close() }) })
 	defer stop()
 	defer func() {

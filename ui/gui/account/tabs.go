@@ -4,7 +4,6 @@
 package account
 
 import (
-	"cmp"
 	"context"
 	"slices"
 	"strconv"
@@ -17,7 +16,6 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/analytics/insight"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
-	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
@@ -105,15 +103,29 @@ func away(t time.Time) string {
 	return tags.Away(t, time.Now())
 }
 
+// ago is how long t is past, "never" for none.
+func ago(t time.Time) string {
+	if t.IsZero() {
+		return i18n.T("crud.never")
+	}
+	return tags.Ago(t, time.Now())
+}
+
+// since says how long at is past, with the exact time as the tooltip id.
+func since(id string, at time.Time) stage.Said {
+	text := ago(at)
+	return stage.Said{Text: text, Part: text, ID: id, Tip: tags.Moment(at)}
+}
+
 // overview is a line of what one asks about an account first, over the tabs.
 func (p *Page) overview(s *stage.Stage, d *details, r record, width float32) gg.View {
 	type fact struct{ id, icon, label, value, tip string }
 	deployed := fact{"deployed", stage.IconUpload, i18n.T("account.last_deploy"), "–", ""}
 	switch at := lastDeploy(d.logs); {
 	case !at.IsZero():
-		deployed.value, deployed.tip = away(at), tags.Moment(at)
+		deployed.value, deployed.tip = ago(at), tags.Moment(at)
 	case d.logged && d.logsErr == nil && d.whole:
-		deployed.value = away(at)
+		deployed.value = ago(at)
 	case d.logged && d.logsErr == nil:
 		deployed.tip = i18n.T("account.deploy_unknown", d.read)
 	}
@@ -128,7 +140,7 @@ func (p *Page) overview(s *stage.Stage, d *details, r record, width float32) gg.
 		expires.value, expires.tip = away(next), tags.Moment(next)
 	}
 	facts := []fact{
-		{"contact", stage.IconVerify, i18n.T("account.col_contact"), away(r.health.LastContact), tags.Moment(r.health.LastContact)},
+		{"contact", stage.IconVerify, i18n.T("account.col_contact"), ago(r.health.LastContact), tags.Moment(r.health.LastContact)},
 		deployed, expires,
 		{"server", stage.IconDevice, i18n.T("account.col_server"), server(r.health), ""},
 	}
@@ -288,16 +300,16 @@ func (p *Page) hostTab(s *stage.Stage, d *details, r record, width float32) gg.V
 		{i18n.T("account.col_port"), strconv.Itoa(r.account.Port)},
 		{i18n.T("account.col_connector"), r.account.Connector},
 	}
-	known := [][2]string{
-		{i18n.T("account.col_server"), server(h)},
-		{i18n.T("account.system_key"), stats.OrUnknown(h.SystemKeyType)},
-		{i18n.T("account.col_contact"), contact(h)},
+	known := []stage.Fact{
+		{Label: i18n.T("account.col_server"), Said: stage.Said{Text: server(h)}},
+		{Label: i18n.T("account.system_key"), Said: stage.Said{Text: stats.OrUnknown(h.SystemKeyType)}},
+		{Label: i18n.T("account.col_contact"), Said: since("accounts_host_contact", h.LastContact)},
 	}
 	if h.Failures > 0 {
-		known = append(known, [2]string{i18n.T("account.last_failure"), cmp.Or(form.FormatTime(h.LastFailure), i18n.T("crud.never"))})
+		known = append(known, stage.Fact{Label: i18n.T("account.last_failure"), Said: since("accounts_host_failure", h.LastFailure)})
 	}
 	for _, info := range d.info {
-		known = append(known, [2]string{info.Label.String(), info.Value.String()})
+		known = append(known, stage.Fact{Label: info.Label.String(), Said: stage.Said{Text: info.Value.String()}})
 	}
 	const between = 16
 	each, wide := width, width >= 760
@@ -307,7 +319,7 @@ func (p *Page) hostTab(s *stage.Stage, d *details, r record, width float32) gg.V
 	copied := s.CopyTool(CopyHostID, r.account.Address(), i18n.T("account.copy_address"), i18n.T("gui.flow.copied"))
 	cards := []gg.View{
 		gg.Column(s.Sheet(each, i18n.T("account.host_reach"), copied, s.Facts(each, reach...))),
-		gg.Column(s.Sheet(each, i18n.T("account.host_known"), nil, s.Facts(each, known...))),
+		gg.Column(s.Sheet(each, i18n.T("account.host_known"), nil, s.FactsSaid(each, known...))),
 	}
 	view := stage.Column(width, between, cards...)
 	if wide {

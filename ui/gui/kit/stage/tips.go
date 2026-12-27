@@ -4,6 +4,7 @@
 package stage
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +24,101 @@ func (s *Stage) Hint(id, text string, v gg.View) gg.View {
 // hintView is [Stage.Hint] that shows says; text is what a screen reader says.
 func (s *Stage) hintView(id, text string, says, v gg.View) gg.View {
 	return hint{id: id, v: tooltip(s.W, id, text, v), says: says}
+}
+
+// Tip is a tooltip with parts, for what a line leaves out: a Title with its
+// Badge, Sub below it, Facts such as when and by whom, and what is wrong, told
+// by Why and in small print by Fine. All but Title may be empty.
+type Tip struct {
+	Title, Sub, Badge string
+	Tone              Tone
+	Facts             []string
+	Why, Hint, Fine   string
+}
+
+func (t Tip) text() string {
+	parts := slices.Concat([]string{t.Title, t.Badge, t.Sub}, t.Facts, []string{t.Why, t.Hint, t.Fine})
+	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), "\n")
+}
+
+// Explain returns v with the tooltip t.
+func (s *Stage) Explain(id string, t Tip, v gg.View) gg.View {
+	return s.hintView(id, t.text(), gg.ViewFunc(func(*gg.Window) gg.View { return s.tipCard(t) }), v)
+}
+
+func (s *Stage) tipCard(t Tip) gg.View {
+	// the toolkit makes no tooltip wider
+	const least, most, gap = 200, 264, 16
+	fits := func(text string, size float32, bold bool) float32 {
+		if text == "" {
+			return 0
+		}
+		return s.TextWidth(text, size, bold) + 1
+	}
+	title, end := fits(t.Title, SizeText, true), float32(0)
+	if t.Badge != "" {
+		end = s.PillWidth(t.Badge) + gap
+	}
+	facts := strings.Join(t.Facts, "  ·  ")
+	width := min(most, max(least, title+end, fits(t.Sub, SizeSmall, false), fits(facts, SizeSmall, false), fits(t.Why, SizeSmall, true), fits(t.Hint, SizeSmall, false)))
+	head := []gg.View{s.Paragraph(t.Title, s.Colors.Text, SizeText, true, width-end)}
+	if t.Badge != "" {
+		head = append(head, Gap(), s.Badge(t.Badge, t.Tone))
+	}
+	lines := []gg.View{Row(width, 0, head...)}
+	if t.Sub != "" {
+		lines = append(lines, s.Paragraph(t.Sub, s.Colors.Text, SizeSmall, false, width))
+	}
+	if facts != "" {
+		lines = append(lines, s.Paragraph(facts, s.Muted, SizeSmall, false, width))
+	}
+	parts := []gg.View{Column(width, 4, lines...)}
+	if t.Why != "" || t.Fine != "" {
+		var why []gg.View
+		if t.Why != "" {
+			fg, _ := s.Tone(t.Tone)
+			why = append(why, s.Paragraph(t.Why, fg, SizeSmall, true, width))
+		}
+		if t.Hint != "" {
+			why = append(why, s.Paragraph(t.Hint, s.Colors.Text, SizeSmall, false, width))
+		}
+		if t.Fine != "" {
+			why = append(why, s.Paragraph(t.Fine, s.Muted, SizeSmall, false, width))
+		}
+		// the line goes from edge to edge of the card
+		const over = 14
+		line := gg.Canvas(Bare(gg.ContainerCfg{Width: width, Height: .5, Sizing: gg.FixedFixed, Content: []gg.View{
+			At(-over, 0, gg.Row(Bare(gg.ContainerCfg{Width: width + 2*over, Height: .5, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Color: s.Colors.Line})))}}))
+		parts = append(parts, line, Column(width, 4, why...))
+	}
+	return gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FitFit, Padding: gg.PadVH(4, 4), Spacing: gg.SpacingPx(10), Content: parts}))
+}
+
+// Said is a text with a part that has the tooltip Tip, such as "3 days ago"
+// with the exact time. ID is that of the tooltip.
+type Said struct{ Text, Part, ID, Tip string }
+
+// Say is a [Stage.Paragraph] whose part with a tooltip is underlined and never
+// broken over two lines.
+func (s *Stage) Say(t Said, c gg.Color, size, width float32) gg.View {
+	const fixed = "\u00a0"
+	part := strings.ReplaceAll(t.Part, " ", fixed)
+	before, after, ok := strings.Cut(t.Text, t.Part)
+	if t.Part == "" || t.Tip == "" || !ok {
+		return s.Paragraph(t.Text, c, size, false, width)
+	}
+	lines := s.Lines(before+part+after, size, false, width)
+	views := make([]gg.View, len(lines))
+	for i, l := range lines {
+		views[i] = s.Text(l, c, size, false)
+		if a, b, ok := strings.Cut(l, part); ok {
+			under := gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FitFit, Spacing: gg.NoSpacing, Content: []gg.View{s.Text(part, s.Colors.Text, size, false),
+				gg.Row(Bare(gg.ContainerCfg{Width: s.TextWidth(part, size, false), Height: 1, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Color: Faint(s.Control, .5)}))}}))
+			views[i] = gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FitFit, Spacing: gg.NoSpacing, Content: []gg.View{s.Text(a, c, size, false), s.Hint(t.ID, t.Tip, under), s.Text(b, c, size, false)}}))
+			part = "\x00" // once
+		}
+	}
+	return gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FitFit, Spacing: gg.SpacingPx(2), Content: views}))
 }
 
 func tooltip(w *gg.Window, id, text string, v gg.View) gg.View {

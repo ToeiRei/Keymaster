@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"context"
 	"strconv"
-	"strings"
 	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -17,7 +16,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
-	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
@@ -95,6 +94,7 @@ func accountColumns(withDetail bool) []table.Column[stats.AccountRow] {
 			Text: func(r stats.AccountRow) string { return stats.OrUnknown(r.Health.SystemKeyType) }},
 		table.Column[stats.AccountRow]{ID: "contact", Title: i18n.T("analytics.col_last_contact"), Width: 170, Rank: 1,
 			Text:    func(r stats.AccountRow) string { return when(r.Health.LastContact) },
+			Tip:     func(r stats.AccountRow) string { return tags.Moment(r.Health.LastContact) },
 			Compare: func(a, b stats.AccountRow) int { return a.Health.LastContact.Compare(b.Health.LastContact) }},
 		table.Column[stats.AccountRow]{ID: "failures", Title: i18n.T("analytics.col_failures"), Width: 120, Rank: 3,
 			Text:    func(r stats.AccountRow) string { return strconv.Itoa(r.Health.Failures) },
@@ -102,22 +102,30 @@ func accountColumns(withDetail bool) []table.Column[stats.AccountRow] {
 	)
 }
 
-// when is a time for a table, "never" for the zero time.
-func when(t time.Time) string { return cmp.Or(form.FormatTime(t), i18n.T("analytics.never")) }
+// when is how long t is past, for a table, "never" for the zero time.
+func when(t time.Time) string {
+	if t.IsZero() {
+		return i18n.T("analytics.never")
+	}
+	return tags.Ago(t, time.Now())
+}
 
 // showInfo shows what Keymaster knows about the account's host.
 func showInfo(w *gg.Window, cl client.Client, a client.Account) {
 	kit.Load(w, func(ctx context.Context) ([]client.HostInfo, error) { return cl.AccountHostInfo(ctx, a.Id) },
 		func(w *gg.Window, info []client.HostInfo, err error) {
-			lines := []string{a.String(), ""}
+			text := ""
 			switch {
 			case err != nil:
-				lines = append(lines, err.Error())
+				text = err.Error()
 			case len(info) == 0:
-				lines = append(lines, i18n.T("analytics.info_none"))
+				text = i18n.T("analytics.info_none")
 			}
-			lines = append(lines, client.HostInfoLines(info)...)
-			kit.Message(w, i18n.T("gui.host_info"), strings.Join(lines, "\n"))
+			facts := make([]stage.Fact, len(info))
+			for i, h := range info {
+				facts[i] = stage.Fact{Label: h.Label.String(), Said: stage.Said{Text: h.Value.String()}}
+			}
+			kit.Facts(w, i18n.T("gui.host_info"), a.Address(), text, facts...)
 		})
 }
 

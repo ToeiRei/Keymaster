@@ -100,12 +100,12 @@ func (t *Table[R]) menuHere(w *gg.Window, path string) bool {
 	if i < 0 {
 		return false
 	}
-	spot, ok := stage.SpotIn(w, stage.PathOf(w, item[R]{line: t.lines[i], at: i}.rowID()+"_more"), 24, 24)
+	spot, ok := stage.SpotIn(w, stage.PathOf(w, item[R]{line: t.lines[i], at: i}.rowID()+"_more"), menuWidth, t.height(t.lines[i]))
 	if !ok {
 		// it is scrolled out of sight: its menu opens at the top of the table
 		w.ScrollIndexIntoView(path+":"+rowsID, i)
 		spot, _ = stage.SpotIn(w, path, 24, headHeight)
 	}
-	t.openMenu(w, path, i, spot)
+	t.openMenu(w, path, i, spot.Middle(24))
 	return true
 }

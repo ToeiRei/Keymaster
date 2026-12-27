@@ -251,6 +251,16 @@ func TestExpiryText(t *testing.T) {
 	}
 }
 
+func TestAgo(t *testing.T) {
+	now := time.Date(2026, 5, 10, 12, 0, 0, 0, time.Local)
+	for past, want := range map[time.Duration]string{-time.Minute: "just now", 20 * time.Second: "just now", 90 * time.Second: "1 minute ago",
+		59 * time.Minute: "59 minutes ago", time.Hour: "1 hour ago", 23*time.Hour + 59*time.Minute: "23 hours ago", 24 * time.Hour: "1 day ago", 72 * time.Hour: "3 days ago"} {
+		if got := Ago(now.Add(-past), now); got != want {
+			t.Errorf("%v: %q, not %q", past, got, want)
+		}
+	}
+}
+
 func TestAway(t *testing.T) {
 	now := time.Date(2026, 12, 27, 18, 0, 0, 0, time.Local)
 	for at, want := range map[time.Time]string{

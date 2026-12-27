@@ -26,7 +26,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
-	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
 	"github.com/toeirei/keymaster/v2/ui/gui/person"
@@ -88,8 +87,10 @@ type snapshot struct {
 
 // Page is the account page. Only the frame thread may use it.
 type Page struct {
-	cl   client.Client
-	list *crud.List[record]
+	// notesOpen is whether the notes about an account are laid out
+	notesOpen bool
+	cl        client.Client
+	list      *crud.List[record]
 
 	// the connectors and tag names of the last load, written off the frame thread
 	mu         sync.Mutex
@@ -394,11 +395,6 @@ func contactOptions() []stage.Option {
 	return options
 }
 
-// contact is when the host was last reached.
-func contact(h client.AccountHealth) string {
-	return cmp.Or(form.FormatTime(h.LastContact), i18n.T("crud.never"))
-}
-
 func server(h client.AccountHealth) string { return stats.ServerName(h.Server, h.Version) }
 
 func accountKey(id client.AccountId) string { return strconv.FormatInt(int64(id), 10) }
@@ -422,7 +418,8 @@ func (p *Page) columns() []table.Column[record] {
 				return cmp.Compare(slices.Index(states, a.state()), slices.Index(states, b.state()))
 			}},
 		{ID: "contact", Title: i18n.T("account.col_contact"), Width: 140, Rank: 3,
-			Text:    func(r record) string { return contact(r.health) },
+			Text:    func(r record) string { return ago(r.health.LastContact) },
+			Tip:     func(r record) string { return tags.Moment(r.health.LastContact) },
 			Compare: func(a, b record) int { return a.health.LastContact.Compare(b.health.LastContact) }},
 		{ID: "port", Title: i18n.T("account.col_port"), Width: 70, Rank: 4, Hidden: true,
 			Text:    func(r record) string { return strconv.Itoa(r.account.Port) },

@@ -20,7 +20,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/analytics/insight"
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
-	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
 	"github.com/toeirei/keymaster/v2/ui/gui/tags"
@@ -44,6 +43,8 @@ const (
 	// DetailTagsID and CardTagsID are the tags, see [stage.TagEdit].
 	DetailTagsID = "accounts_detail_tags"
 	CardTagsID   = CardID + "_tags"
+	// NotesID is the stack of what is to be done about an account.
+	NotesID = "accounts_notes"
 	// BannerID with the index of a banner is its button.
 	BannerID = "accounts_banner_"
 )
@@ -56,11 +57,9 @@ const (
 	tabHost    = "host"
 )
 
-// cardSources is how many sources of keys the card names; cardChrome is what
-// the page has above and below the card.
+// cardSources is how many sources of keys the card names.
 const (
 	cardSources = 6
-	cardChrome  = 200
 	// logWindows is how many windows of the log a page reads at most
 	logWindows = 4
 	// cardIcons is the width from which its buttons have icons
@@ -320,11 +319,13 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 		return stage.Column(inner, 2, head...)
 	})
 	state := r.state()
-	facts := [][2]string{{i18n.T("account.col_contact"), contact(r.health)}}
+	facts := []stage.Fact{{Label: i18n.T("account.col_contact"), Said: since(CardID+"_contact", r.health.LastContact)}}
 	if insight.Has(r.health, client.FindingFailing) {
-		facts = append(facts, [2]string{i18n.T("account.last_try"), i18n.T("account.last_try_failed", form.FormatTime(r.health.LastFailure))})
+		failed := since(CardID+"_failure", r.health.LastFailure)
+		failed.Text = i18n.T("account.last_try_failed", failed.Part)
+		facts = append(facts, stage.Fact{Label: i18n.T("account.last_try"), Said: failed})
 	}
-	facts = append(facts, [2]string{i18n.T("account.col_port"), strconv.Itoa(r.account.Port)}, [2]string{i18n.T("account.col_server"), server(r.health)})
+	facts = append(facts, stage.Fact{Label: i18n.T("account.col_port"), Said: stage.Said{Text: strconv.Itoa(r.account.Port)}}, stage.Fact{Label: i18n.T("account.col_server"), Said: stage.Said{Text: server(r.health)}})
 	up, check := stage.IconUpload, stage.IconVerify
 	if inner < cardIcons {
 		up, check = "", ""
@@ -341,7 +342,7 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 	about = append(about, p.editTags(r, CardTagsID, nil).View(s, inner))
 
 	line := func(views ...gg.View) gg.View { return stage.ListLine(room, 44, views...) }
-	parts := []gg.View{stage.Inset(room, stage.Rest, about...), s.Facts(room, facts...),
+	parts := []gg.View{stage.Inset(room, stage.Rest, about...), s.FactsSaid(room, facts...),
 		s.SheetHead(room, i18n.T("account.btn_access"), s.Text(strconv.Itoa(len(r.access)), s.Colors.Text, stage.SizeText, true))}
 	if len(r.access) == 0 {
 		parts = append(parts, line(s.Paragraph(i18n.T("account.card.no_keys"), s.Muted, stage.SizeText, false, inner)))
@@ -357,10 +358,11 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 	}
 	parts = append(parts, line(s.Button(stage.Button{ID: CardDetailsID, Label: i18n.T("account.card.details"), Kind: stage.Link, FlushLeft: true, Do: func(w *gg.Window) { p.showDetails(w, r.account.Id) }})))
 
-	// as high as its content, scrolling where the window is lower
-	card := s.Card(width, gg.Column(stage.Bare(gg.ContainerCfg{ID: CardID + "_" + accountKey(r.account.Id), Width: room, MaxHeight: max(stage.Under(s.W)-cardChrome, 240), Sizing: gg.FixedFit,
+	// as high as the table beside it, so that both end on one line
+	card := s.Card(width, gg.Column(stage.Bare(gg.ContainerCfg{ID: CardID + "_" + accountKey(r.account.Id), Width: room, Sizing: gg.FixedFill, Clip: true,
 		Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(), Spacing: gg.NoSpacing, Content: s.Divided(parts...)})))
-	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Content: []gg.View{gg.Column(card)}}))
+	card.Sizing = gg.FixedFill
+	return gg.Column(card)
 }
 
 // detailsHeader is the head of the details page: the way back, the account
@@ -410,7 +412,11 @@ func (p *Page) detailsView(w *gg.Window, r record) gg.View {
 	d.focus.Focus(w, detailTitleID)
 	p.readDetails(w, d, r)
 	s, room := stage.New(w), kit.Room(w)
-	content := append(p.banners(s, r, room), p.overview(s, d, r, room))
+	var content []gg.View
+	if notes := p.notes(s, r); len(notes) > 0 {
+		content = append(content, s.Stack(NotesID, room, p.notesOpen, func(*gg.Window) { p.notesOpen = !p.notesOpen }, notes...))
+	}
+	content = append(content, p.overview(s, d, r, room))
 	count := func(n int) string { return strconv.Itoa(n) }
 	history := ""
 	if d.logged && d.logsErr == nil && d.whole {
@@ -444,33 +450,42 @@ func (p *Page) detailsView(w *gg.Window, r record) gg.View {
 	return kit.PageScroll(w, "accounts_detail_"+accountKey(r.account.Id), content...)
 }
 
-// banners tell what is to be done about the account, with the button that does
+// notes tell what is to be done about the account, with the button that does
 // it, nothing if all is well.
-func (p *Page) banners(s *stage.Stage, r record, width float32) []gg.View {
-	var out []gg.View
+func (p *Page) notes(s *stage.Stage, r record) []stage.Note {
+	var out []stage.Note
 	one := []record{r}
+	tell := func(tone kit.Tone, icon, title string, said stage.Said, do string, fn func(*gg.Window)) {
+		out = append(out, stage.Note{Tone: tone, Icon: icon, Title: title, Said: said, Buttons: []gg.View{s.Button(stage.Button{ID: BannerID + strconv.Itoa(len(out)), Label: i18n.T(do), Do: fn, OnEscape: p.back})}})
+	}
 	add := func(tone kit.Tone, icon, title, text, do string, fn func(*gg.Window)) {
-		out = append(out, s.Banner(width, tone, icon, title, text, s.Button(stage.Button{ID: BannerID + strconv.Itoa(len(out)), Label: i18n.T(do), Do: fn, OnEscape: p.back})))
+		tell(tone, icon, title, stage.Said{Text: text}, do, fn)
+	}
+	// lately is a text that ends its args with how long at is past
+	lately := func(id string, at time.Time, args ...any) stage.Said {
+		said := since(BannerID+"_time", at)
+		said.Text = i18n.T(id, append(args, said.Part)...)
+		return said
 	}
 	verify := func(w *gg.Window) { p.runOn(deploy.Verify)(w, one) }
 	h := r.health
 	for _, f := range h.Findings {
 		switch f.Code {
 		case client.FindingFailing:
-			add(kit.ToneMuted, stage.IconInfo, insight.ContactName(f.Code), i18n.T("account.banner.failing", h.Failures, cmp.Or(form.FormatTime(h.LastFailure), i18n.T("crud.never"))), "account.btn_verify", verify)
+			tell(kit.ToneMuted, stage.IconInfo, insight.ContactName(f.Code), lately("account.banner.failing", h.LastFailure, h.Failures), "account.btn_verify", verify)
 		case client.FindingStale:
 			if h.Failures > 0 {
 				// that it does not answer says it, and the overview since when
 				continue
 			}
-			add(kit.ToneMuted, stage.IconInfo, insight.ContactName(f.Code), i18n.T("account.banner.stale", contact(h)), "account.btn_verify", verify)
+			tell(kit.ToneMuted, stage.IconInfo, insight.ContactName(f.Code), lately("account.banner.stale", h.LastContact), "account.btn_verify", verify)
 		case client.FindingNeverReached:
 			// a new account: the banner about the deploy says enough
 			if !r.dirty {
 				add(kit.ToneWarn, stage.IconWarn, stats.FindingName(f.Code), i18n.T("account.banner.never"), "account.btn_verify", verify)
 			}
 		default:
-			out = append(out, s.Banner(width, kit.ToneWarn, stage.IconWarn, stats.FindingName(f.Code), ""))
+			out = append(out, stage.Note{Tone: kit.ToneWarn, Icon: stage.IconWarn, Title: stats.FindingName(f.Code)})
 		}
 	}
 	switch {

@@ -114,23 +114,39 @@ func (s *Stage) centered(v gg.View) gg.View {
 // Tool is a small button inside a field or row; label is its tooltip. The
 // keyboard does without it.
 func (s *Stage) Tool(id, icon, label string, do func(*gg.Window)) gg.View {
-	return s.tool(id, icon, label, false, func(ctx gg.EventCtx) { do(ctx.Window) })
+	return s.tool(id, icon, label, func(ctx gg.EventCtx) { do(ctx.Window) })
 }
 
-// MoreTool is the [Stage.Tool] with the dots that opens a menu; open gets
-// where the button is. It keeps the look of being pointed at while that is open.
-func (s *Stage) MoreTool(id string, open func(*gg.Window, Spot)) gg.View {
+// toolSize is the width and height of a [Stage.Tool].
+const toolSize = 24
+
+// MoreTool is the button with the dots at the end of a row, which opens its
+// menu; open gets where the button is. It takes clicks in all of its place,
+// width wide and as high as the row, so nobody has to aim at the dots. The
+// button keeps the look of being pointed at while the menu is open.
+func (s *Stage) MoreTool(id string, width float32, open func(*gg.Window, Spot)) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		path := w.EffID(id)
 		opens(w, path)
-		return s.tool(id, IconMore, "", openFrom(w, path) != nil, func(ctx gg.EventCtx) {
-			open(ctx.Window, SpotOf(ctx))
-			if m := gg.StateMapRead[string, *popup](ctx.Window, popups); m != nil {
-				if o, ok := m.Get(popups); ok {
-					o.from = path
+		c := Bare(gg.ContainerCfg{ID: id, Width: width, Sizing: gg.FixedFill, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, OnHover: keepHover, A11YRole: gg.AccessRoleButton,
+			OnClick: func(ctx gg.EventCtx) {
+				open(ctx.Window, SpotOf(ctx).Middle(toolSize))
+				if m := gg.StateMapRead[string, *popup](ctx.Window, popups); m != nil {
+					if o, ok := m.Get(popups); ok {
+						o.from = path
+					}
 				}
-			}
-		})
+				ctx.Consume()
+			}})
+		lit := near(w, path)
+		if openFrom(w, path) != nil {
+			lit, c.A11YState = 1, gg.AccessStateExpanded
+		}
+		// its dots are as wide as the line
+		dots := s.icon(IconMore, controlIcon, 3, Toward(s.Muted, s.Colors.Text, lit))
+		c.Content = []gg.View{gg.Row(Bare(gg.ContainerCfg{Width: toolSize, Height: toolSize, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(ItemRadius), Color: Faint(s.Colors.Text, lit*moreShare/255),
+			HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Content: []gg.View{dots}}))}
+		return gg.Row(c)
 	})
 }
 
@@ -138,21 +154,17 @@ func (s *Stage) MoreTool(id string, open func(*gg.Window, Spot)) gg.View {
 // at, of 255: it shows on any ground, such as a selected row.
 const toolShare = 24
 
-// tool draws a [Stage.Tool]; lit gives it the look of being pointed at. What it
-// is in, such as a row, has none itself while the pointer is on the tool.
-func (s *Stage) tool(id, icon, label string, lit bool, do func(gg.EventCtx)) gg.View {
-	weight := float32(1.6)
-	if icon == IconMore {
-		// its dots are as wide as the line
-		weight = 3
-	}
-	fg, hover := s.Muted, Faint(s.Colors.Text, toolShare/255.)
-	c := Bare(gg.ContainerCfg{ID: id, Width: 24, Height: 24, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(ItemRadius), Hover: gg.HoverStyle{Color: hover}, OnHover: keepHover, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
+// moreShare is the same for [Stage.MoreTool]. It is alone at the end of a row
+// that loses its own color then, so it has to show by itself.
+const moreShare = 40
+
+// tool draws a [Stage.Tool]. What it is in, such as a row, does not look
+// pointed at while the pointer is on the tool.
+func (s *Stage) tool(id, icon, label string, do func(gg.EventCtx)) gg.View {
+	hover := Faint(s.Colors.Text, toolShare/255.)
+	c := Bare(gg.ContainerCfg{ID: id, Width: toolSize, Height: toolSize, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(ItemRadius), Hover: gg.HoverStyle{Color: hover}, OnHover: keepHover, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
 		A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: label}, OnClick: func(ctx gg.EventCtx) { do(ctx); ctx.Consume() }})
-	if lit {
-		c.Color, c.Hover, c.A11YState, fg = hover, gg.HoverStyle{}, gg.AccessStateExpanded, s.Colors.Text
-	}
-	c.Content = []gg.View{s.icon(icon, controlIcon, weight, fg)}
+	c.Content = []gg.View{s.icon(icon, controlIcon, 1.6, s.Muted)}
 	view := Glow(c)
 	if label == "" {
 		return view

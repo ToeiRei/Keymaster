@@ -47,14 +47,17 @@ func ThemeName(name string) string {
 }
 
 // ApplyTheme shows the theme name; an unknown or empty name follows the
-// system.
+// system. The system is told, or it draws the edge and the buttons of a light
+// window as those of a dark one.
 func ApplyTheme(w *gg.Window, name string) {
 	t := themes()
 	switch ThemeName(name) {
 	case LightTheme:
 		w.SetTheme(t[0])
+		w.TitlebarDark(false)
 	case DarkTheme:
 		w.SetTheme(t[1])
+		w.TitlebarDark(true)
 	default:
 		w.FollowSystemAppearance(t[0], t[1])
 	}

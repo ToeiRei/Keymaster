@@ -23,7 +23,12 @@ const (
 	CloseID  = "run_close"
 	AnswerID = "run_answer"
 	SubmitID = "run_submit"
-	rowsID   = "run_rows"
+	// AgainID tries once more; DetailsID opens the words of the failure and
+	// CopyID copies them.
+	AgainID   = "run_again"
+	DetailsID = "run_details"
+	CopyID    = "run_copy"
+	rowsID    = "run_rows"
 )
 
 const (
@@ -54,10 +59,14 @@ type target struct {
 
 // run is one open dialog; only the frame thread touches it.
 type run struct {
-	title     string
-	targets   []target
-	op        client.Operation
-	single    bool
+	title   string
+	targets []target
+	op      client.Operation
+	single  bool
+	// host is set for a run whose dialog shows the result, on one host
+	host      *Host
+	lights    stage.Rounds
+	details   bool
 	onDone    func(*gg.Window, Result)
 	last      client.ProgressAccounts
 	done      bool
@@ -144,8 +153,11 @@ func start(w *gg.Window, r *run) {
 // control focus names.
 func (r *run) show(w *gg.Window, focus string) {
 	width := float32(dialogWidth)
-	if r.onProgress != nil {
+	switch {
+	case r.onProgress != nil:
 		width = askWidth
+	case r.oneHost():
+		width = hostWidth
 	}
 	kit.Dialog(w, gg.DialogCfg{
 		Title:      r.title,
@@ -154,7 +166,13 @@ func (r *run) show(w *gg.Window, focus string) {
 		CustomView: r.view,
 		OnCancelNo: r.escape,
 	}, nil)
+	if r.oneHost() && !r.done && r.asking == nil {
+		r.light(w)
+	}
 }
+
+// oneHost reports whether the dialog shows the way to a host.
+func (r *run) oneHost() bool { return r.onProgress == nil && (r.single || r.host != nil) }
 
 func (r *run) ask(w *gg.Window, q request) {
 	if r.done {
@@ -247,6 +265,9 @@ func (r *run) view(w *gg.Window) gg.View {
 			return kit.DialogBody(w)
 		}
 		return kit.DialogBody(w, r.questionView(w)...)
+	}
+	if r.oneHost() {
+		return r.hostView(w)
 	}
 	s, room := stage.New(w), kit.Room(w)
 	parts := []gg.View{s.Progress(room, r.title, int(r.percent()*100), 100), r.rowsView(w, s, room)}

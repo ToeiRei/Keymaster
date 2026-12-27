@@ -134,7 +134,10 @@ func (s *Stage) Button(b Button) gg.View {
 		}
 		if b.Busy {
 			// it keeps the focus, which else would go to some other button
-			fg = s.Muted
+			if b.Kind != Primary {
+				// on the color of a primary one it would not be seen
+				fg = s.Muted
+			}
 			c.Focusable, c.Hover, c.A11YState = true, gg.HoverStyle{}, gg.AccessStateBusy
 			c.OnClick = func(ctx gg.EventCtx) { ctx.Consume() }
 			c.Content = append(c.Content, gg.SvgSpinner(gg.SvgSpinnerCfg{Kind: gg.SvgSpinner90Ring, Width: 14, Height: 14, Color: fg}))

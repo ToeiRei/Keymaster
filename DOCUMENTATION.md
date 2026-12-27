@@ -93,6 +93,10 @@ Ctrl+R, on macOS ⌘R, starts the window again on the same profile. Ctrl+B (⌘B
 folds the navigation, Alt+← and Alt+→ (⌘← and ⌘→) go back and forward. All shortcuts
 are on the help page.
 
+The window opens in the size it had when you last closed it (`gui_window`, such
+as `1280x800` or `1280x800 maximized`), but never larger than the screen. Its
+place is left to your system. Without a config file nothing is remembered.
+
 **Tags** can be added and deleted on their own page. Deleting one takes it off
 all keys and accounts and deletes the rules that use it; Keymaster tells you
 before.

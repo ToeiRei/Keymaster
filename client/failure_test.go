@@ -27,6 +27,10 @@ func TestFailureOf(t *testing.T) {
 		{wrap("errors.ssh.connect_refused", "connection refused"), FailureRefused},
 		{wrap("errors.ssh.auth_failed", "ssh: unable to authenticate"), FailureLogin},
 		{wrap("errors.ssh.connect_failed", "knownhosts: key mismatch"), FailureHostKey},
+		{errors.New("failed to read the host key of web-01:22: dial tcp: lookup web-01: no such host"), FailureName},
+		{errors.New("failed to read the host key of web-01:22: dial tcp: i/o timeout"), FailureTimeout},
+		{errors.New("failed to read the host key of web-01:22: connect: connection refused"), FailureRefused},
+		{errors.New("the host key has changed"), FailureHostKey},
 		{errors.New("ssh: handshake failed: ssh: unable to authenticate"), FailureLogin},
 	} {
 		if got := FailureOf(c.err); got != c.want {

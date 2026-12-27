@@ -4,6 +4,7 @@
 package stage_test
 
 import (
+	"strings"
 	"testing"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -60,5 +61,50 @@ func TestNothingUnderAPopupIsHovered(t *testing.T) {
 				t.Fatal("not hovered again once it is closed")
 			}
 		})
+	}
+}
+
+// A primary button keeps its white text while it is busy: gray would not be
+// seen on its color.
+func TestABusyPrimaryButtonCanBeRead(t *testing.T) {
+	for _, busy := range []bool{false, true} {
+		w := kittest.Window(t, nil, func(w *gg.Window) gg.View {
+			return stage.New(w).Button(stage.Button{ID: "go", Label: "Again", Kind: stage.Primary, Busy: busy, Do: func(*gg.Window) {}})
+		})
+		root := w.TestRender(nil)
+		var text func(l *gg.Layout) *gg.Shape
+		text = func(l *gg.Layout) *gg.Shape {
+			if l.Shape.TC != nil && l.Shape.TC.Text == "Again" {
+				return l.Shape
+			}
+			for i := range l.Children {
+				if s := text(&l.Children[i]); s != nil {
+					return s
+				}
+			}
+			return nil
+		}
+		found := text(root)
+		if found == nil {
+			t.Fatal("no label")
+		}
+		if c := found.TC.TextStyle.Color; c.R != 255 || c.G != 255 || c.B != 255 {
+			t.Errorf("busy %v: the label is %v", busy, c)
+		}
+	}
+}
+
+func TestLinesKeepsTheLinesOfAText(t *testing.T) {
+	w := kittest.Window(t, nil, func(*gg.Window) gg.View { return gg.Row(gg.ContainerCfg{}) })
+	s := stage.New(w)
+	text := "first\n\n" + strings.Repeat("long ", 40) + "\nlast"
+	lines := s.Lines(text, stage.SizeText, false, 200)
+	if len(lines) < 6 || lines[0] != "first" || lines[1] != "" || lines[len(lines)-1] != "last" {
+		t.Fatalf("lines = %q", lines)
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "\n") || s.TextWidth(l, stage.SizeText, false) > 200 {
+			t.Errorf("%q does not fit", l)
+		}
 	}
 }

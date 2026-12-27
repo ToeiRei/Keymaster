@@ -45,7 +45,7 @@ func runGUIFrontend(ctx context.Context, f frontendRun) error {
 		o, err := f.Open(profile)
 		return gui.Opened(o), err
 	}
-	return gui.Run(ctx, gui.Options{f.Client, f.Test, f.Version, f.Database, f.Profile, prefs, save, open,
+	return gui.Run(ctx, gui.Options{f.Client, f.Test, f.Version, f.Database, f.Profile, prefs, save, f.Window, f.SaveWindow, open,
 		f.Migrate, guiProfileStore(f.Profiles), f.ConfigFile, f.LogFile, f.Restart})
 }
 

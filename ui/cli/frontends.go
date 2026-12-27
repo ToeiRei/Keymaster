@@ -6,6 +6,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/spf13/viper"
 	kmclient "github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
 )
 
 // uiPrefs are the settings an interactive frontend shows and saves.
@@ -38,6 +40,10 @@ type frontendRun struct {
 	Profile   string
 	Prefs     uiPrefs
 	SavePrefs func(uiPrefs) error
+	// Window is how large the window of a graphical frontend was the last
+	// time; SaveWindow remembers it.
+	Window     string
+	SaveWindow func(string)
 	// Open opens the database of another profile in place of Client.
 	Open     func(profile string) (opened, error)
 	Migrate  func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error
@@ -174,4 +180,14 @@ func savePrefs(p uiPrefs) error {
 		return err
 	}
 	return nil
+}
+
+// saveWindow remembers how large the window was. That is not worth an error:
+// if it fails, the next window opens as this one did.
+func saveWindow(size string) {
+	configMu.Lock()
+	defer configMu.Unlock()
+	if err := config.Remember("gui_window", size); err != nil {
+		slog.Debug("cannot save the size of the window", "error_category", errcat.Of(err))
+	}
 }

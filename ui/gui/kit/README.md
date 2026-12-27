@@ -102,6 +102,17 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   icon stays what it is. A menu is as wide as the `Stage.Switcher` it is of.
 - **Tags are edited where they are shown** with `tags.Editable`, which draws
   `Stage.EditTags` and asks first if someone would lose access.
+- **A time in a sentence** says how long ago it was, with the exact one as its
+  tooltip: `Stage.Say`, or `Stage.BannerSaid` in a banner.
+- **What is done on one host** shows the way there: `run.OpenHost`, which also
+  puts a failure into plain words and can try again.
+- **Several notices about a page** are a `Stage.Stack` of `stage.Note`: the most
+  important one lies on top, a click lays them out.
+- **A tooltip with parts**, such as what was done, when, and why it failed, is
+  `Stage.Explain` with a `stage.Tip`. A long text in a `Stage.Hint` is hard to
+  read.
+- **What is known about something** is a dialog of `kit.Facts`, never lines of
+  text in a `kit.Message`. Choices that need a word each are a `kit.ChooseFrom`.
 - **A notice about a page** is `Stage.Banner`, with a button for what helps. Only
   its symbol has a color.
 - **Tabs** are a `Stage.Segment` with an `Icon` and, if it can be counted, the
@@ -110,6 +121,8 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   before `InvalidateListHeights`.
 - **A click on a row opens it, one in the column of checkboxes selects it**:
   `Stage.CheckZone` is that column, as high as the row. `table.Table` does both.
+- **All of a row's right end opens its menu**, not only the dots:
+  `Stage.MoreTool` fills the width it is given, and only its button lights up.
 - **What a row opens belongs to the row**, also for its hover: give
   `Stage.Disclosure` the text as its body.
 - **Place parts of a picture with `gui.Canvas` and `stage.At`**, not with

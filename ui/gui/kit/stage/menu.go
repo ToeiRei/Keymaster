@@ -56,6 +56,11 @@ func SpotOf(ctx gg.EventCtx) Spot {
 	return Spot{at.X, at.Y, at.Width, at.Height}
 }
 
+// Middle is the square size wide in the middle of at.
+func (at Spot) Middle(size float32) Spot {
+	return Spot{at.X + (at.Width-size)/2, at.Y + (at.Height-size)/2, size, size}
+}
+
 // SpotAt is where the pointer is; ctx is that of the control under it.
 func SpotAt(ctx gg.EventCtx) Spot {
 	at := ctx.Layout.Shape

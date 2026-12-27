@@ -163,8 +163,16 @@ func fit(most int, ok func(int) bool) int {
 
 // Lines breaks text to fit width: after spaces, hyphens, slashes and at
 // signs, and inside a word that is wider still. Host names and keys need
-// that; the toolkit's wrapping breaks at spaces only.
+// that; the toolkit's wrapping breaks at spaces only. The lines text already
+// has stay lines.
 func (s *Stage) Lines(text string, size float32, bold bool, width float32) []string {
+	if strings.Contains(text, "\n") {
+		var all []string
+		for l := range strings.SplitSeq(text, "\n") {
+			all = append(all, s.Lines(l, size, bold, width)...)
+		}
+		return all
+	}
 	var lines []string
 	line, word := "", ""
 	flush := func() {

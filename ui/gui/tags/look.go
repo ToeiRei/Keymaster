@@ -61,6 +61,24 @@ func Away(at, now time.Time) string {
 	return i18n.T(key+unit, n)
 }
 
+// Ago is how long at is past: [Away], but to the minute on the first day.
+func Ago(at, now time.Time) string {
+	past := now.Sub(at)
+	n, unit := int(past.Hours()), "hour"
+	switch {
+	case past < time.Minute:
+		return i18n.T("gui.away.now")
+	case past >= 24*time.Hour:
+		return Away(at, now)
+	case past < time.Hour:
+		n, unit = int(past.Minutes()), "minute"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return i18n.T("gui.away.ago_"+unit, n)
+}
+
 // ExpiryText is how lists show when a key or rule expires: how far that is
 // away, as a pill that is red once past and yellow when it is soon, or a quiet
 // "never". [Moment] is the exact time, for a tooltip.

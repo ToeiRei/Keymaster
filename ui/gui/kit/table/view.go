@@ -418,10 +418,15 @@ func (t *Table[R]) row(s *stage.Stage, x item[R], slots []slot, path string, foc
 	for _, sl := range slots {
 		cells = append(cells, gg.Row(stage.Bare(gg.ContainerCfg{Width: float32(sl.width), Sizing: gg.FixedFit, VAlign: gg.VAlignMiddle, Content: []gg.View{t.cell(s, id, t.cols[sl.col], l.r, float32(sl.width))}})))
 	}
+	right := float32(side)
 	if t.menu != nil {
-		cells = append(cells, s.MoreTool(id+"_more", func(w *gg.Window, at stage.Spot) { t.openMenu(w, path, i, at) }))
+		right = 0
 	}
-	views = append(views, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(0, side, 0, left), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: cells})))
+	views = append(views, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(0, right, 0, left), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: cells})))
+	if t.menu != nil {
+		// all of the row's right end opens the menu, not only the dots
+		views = append(views, s.MoreTool(id+"_more", menuWidth, func(w *gg.Window, at stage.Spot) { t.openMenu(w, path, i, at) }))
+	}
 	c := stage.Bare(gg.ContainerCfg{ID: id, Height: t.height(l), Radius: gg.NoRadius, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover}, A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: t.Name(l.r)},
 		OnMouseDown: func(ctx gg.EventCtx) {
 			if ctx.Event.MouseButton == gg.MouseRight && t.menu != nil {

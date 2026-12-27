@@ -74,12 +74,27 @@ func (s *Stage) ListRow(id, label string, width, minHeight float32, do func(*gg.
 // Facts are labels with their values at the right end, rows of a card width
 // wide with a line between them.
 func (s *Stage) Facts(width float32, facts ...[2]string) gg.View {
+	all := make([]Fact, len(facts))
+	for i, f := range facts {
+		all[i] = Fact{Label: f[0], Said: Said{Text: f[1]}}
+	}
+	return s.FactsSaid(width, all...)
+}
+
+// Fact is a label with what is said about it, see [Stage.FactsSaid].
+type Fact struct {
+	Label string
+	Said
+}
+
+// FactsSaid are [Stage.Facts] whose values may have a part with a tooltip.
+func (s *Stage) FactsSaid(width float32, facts ...Fact) gg.View {
 	inner := width - 2*Pad
 	views := make([]gg.View, len(facts))
 	for i, f := range facts {
-		label := s.Text(f[0], s.Muted, SizeText, false)
-		room := inner - s.TextWidth(f[0], SizeText, false) - 24
-		value := s.Paragraph(f[1], s.Colors.Text, SizeText, false, max(room, inner/2))
+		label := s.Text(f.Label, s.Muted, SizeText, false)
+		room := inner - s.TextWidth(f.Label, SizeText, false) - 24
+		value := s.Say(f.Said, s.Colors.Text, SizeText, max(room, inner/2))
 		views[i] = ListLine(width, 44, label, Gap(), value)
 	}
 	return Column(width, 0, s.Divided(views...)...)

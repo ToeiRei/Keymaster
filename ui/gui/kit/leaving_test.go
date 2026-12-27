@@ -50,3 +50,32 @@ func TestAClosedDialogIsOnlyAPictureThatFades(t *testing.T) {
 		w.TestRender(nil)
 	}
 }
+
+// What is seen of a dialog must not move when it is closed, wherever the
+// title bar is drawn and however far its content is scrolled.
+func TestAClosedDialogStaysInItsPlace(t *testing.T) {
+	for _, bar := range []bool{false, true} {
+		w := kittest.Window(t, nil, func(w *gg.Window) gg.View {
+			return kit.Leaving(w, gg.Row(gg.ContainerCfg{ID: "page", Sizing: gg.FillFill}))
+		})
+		if bar {
+			w.Config.Decorations = gg.DecorationHiddenTitlebar
+		}
+		w.TestRender(nil)
+		kit.Confirm(w, "Title", "Body", func(*gg.Window) {})
+		w.TestRender(nil)
+		place := func() [4]float32 {
+			l, ok := w.TestRender(nil).FindByID(kittest.ID(t, w, kit.YesID))
+			if !ok {
+				t.Fatal("no dialog")
+			}
+			return [4]float32{l.Shape.X, l.Shape.Y, l.Shape.Width, l.Shape.Height}
+		}
+		before := place()
+		stage.Still(w, false)
+		kittest.Click(t, w, kit.YesID)
+		if after := place(); after != before {
+			t.Errorf("title bar %v: from %v to %v", bar, before, after)
+		}
+	}
+}
