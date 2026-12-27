@@ -28,7 +28,7 @@ func Hover(s *stage.Stage, id, text string, v gg.View) gg.View {
 }
 
 // tipLines is how many lines a tip has; the page behind it shows them all.
-const tipLines = 5
+const tipLines = 3
 
 // Names are the lines of a [stage.Stage.TextDetails] on names, summed up.
 func Names(names []string) []stage.Detail {
