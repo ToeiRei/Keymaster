@@ -24,7 +24,8 @@ phone, for an emergency over VPN.
   Operations (Backups, Rotate keys); System (Database, Logs, Activity, Settings).
 - **Setup:** four steps. Without a password the wizard asks for one; none is
   generated. A strength meter, no password rules. Backups are only a quiet hint.
-- **Trusted networks:** paired clients there need no password, all others do.
+- **Trusted networks:** paired clients there need no password, all others do. There is no
+  switch for it: `second_factor: off` stays in `keymaster.yaml` only.
 - **Clients:** one page. The year on top, the ranking below, each client unfolds. Only
   changes count, not deploys or verifies. No scrollbar in the calendar.
 - **Pairing:** paste a key, or the client asks and the admin compares a code. A
