@@ -8,6 +8,7 @@ package sound
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/binary"
 	"math"
 	"math/rand/v2"
@@ -27,25 +28,12 @@ type tone struct {
 	noise float64
 }
 
-// opening goes with the opening of the window: a ring grows, the teeth of the
-// key click, the arms of the K snap in, the dots shimmer, and the logo lands.
-var opening = []tone{
-	{at: 0, from: 165, to: 330, gain: .5, rise: 260, fade: 420},
-	{at: 0, from: 330, to: 659, gain: .15, rise: 300, fade: 380},
-	{at: 590, from: 1900, to: 1500, gain: .22, rise: 1, fade: 45, noise: .4},
-	{at: 655, from: 2300, to: 1800, gain: .22, rise: 1, fade: 45, noise: .4},
-	{at: 1080, from: 494, to: 494, gain: .4, rise: 3, fade: 420},
-	{at: 1080, from: 1500, to: 900, gain: .2, rise: 1, fade: 60, noise: .5},
-	{at: 1140, from: 659, to: 659, gain: .4, rise: 3, fade: 520},
-	{at: 1260, from: 1319, to: 1319, gain: .07, rise: 200, fade: 500},
-	{at: 1370, from: 1661, to: 1661, gain: .06, rise: 200, fade: 500},
-	{at: 1480, from: 1976, to: 1976, gain: .05, rise: 200, fade: 500},
-	{at: 1820, from: 330, to: 659, gain: .16, rise: 380, fade: 260},
-	{at: 2360, from: 330, to: 330, gain: .4, rise: 5, fade: 1100},
-	{at: 2360, from: 659, to: 659, gain: .35, rise: 5, fade: 1000},
-	{at: 2400, from: 988, to: 988, gain: .22, rise: 5, fade: 900},
-	{at: 2440, from: 1319, to: 1319, gain: .14, rise: 5, fade: 800},
-}
+// opening goes with the opening of the window: something heavy slides, the
+// teeth of the key catch at 603 and 663 ms and the arms of the K at 1040 and
+// 1100 ms, as in the pictures.
+//
+//go:embed opening.wav
+var opening []byte
 
 // off tells that there is no sound from now on.
 var off = []tone{
@@ -54,7 +42,7 @@ var off = []tone{
 }
 
 // Opening is the sound of the opening window, as a WAV file.
-func Opening() []byte { return wav(mix(opening)) }
+func Opening() []byte { return opening }
 
 // Off is the short sound for the end of all sounds, as a WAV file.
 func Off() []byte { return wav(mix(off)) }

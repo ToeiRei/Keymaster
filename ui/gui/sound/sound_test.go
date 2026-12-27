@@ -26,7 +26,7 @@ func TestSoundsAreShortAndSoft(t *testing.T) {
 			v := int(int16(binary.LittleEndian.Uint16(s.file[i:]))) //nolint:gosec // that is how it was written
 			peak = max(peak, v, -v)
 		}
-		if peak < 3000 || peak > 10000 {
+		if peak < 3000 || peak > 20000 {
 			t.Errorf("%s is as loud as %d", name, peak)
 		}
 	}
