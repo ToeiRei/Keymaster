@@ -80,7 +80,7 @@ func welcomePicture(s *stage.Stage, width float32) gg.View {
 		b.WriteString(stroke(fmt.Sprintf("M184 96C240 96 232 %g 288 %g", y, y), c.mark, 2) + circle(236, (96+y)/2, 4, c.mark, ""))
 	}
 	b.WriteString(c.window(40, 32, 144, 128) + rect(84, 46, 48, 6, 3, c.control, "") + rect(84, 62, 88, 56, 8, c.selected, outline(c.mark)) +
-		keyShape(110, 72, 1.5, c.mark) + rect(84, 130, 64, 5, 2.5, c.line, "") + rect(84, 142, 40, 5, 2.5, c.line, ""))
+		s.LogoPicture(106, 68, 44) + rect(84, 130, 64, 5, 2.5, c.line, "") + rect(84, 142, 40, 5, 2.5, c.line, ""))
 	for i, y := range ys {
 		b.WriteString(c.server(288, y-18, i, true))
 	}

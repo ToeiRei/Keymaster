@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	navID    = "nav"
-	navWidth = 220
+	navID     = "nav"
+	navLogoID = "nav_logo"
+	navWidth  = 220
 	// narrowNav shows only icons, in windows up to narrowWindow
 	narrowNav, narrowWindow = 56, 960
 )
@@ -43,9 +44,9 @@ func navView(w *gg.Window) gg.View {
 		if !focused {
 			a.cursor = a.page
 		}
-		logo := []gg.View{stage.Cell(20, s.Icon(stage.IconKey, 18, s.Accent))}
+		logo := []gg.View{s.LogoHome(navLogoID, 24)}
 		if !full {
-			logo[0] = s.Hint("nav_version", "Keymaster "+buildvars.Version, stage.Cell(28, s.Icon(stage.IconKey, 18, s.Accent)))
+			logo[0] = s.Beside("nav_version", "Keymaster "+buildvars.Version, gg.Row(stage.Bare(gg.ContainerCfg{ID: "nav_version", Width: 28, Height: 28, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Content: slices.Clone(logo)})))
 		} else {
 			logo = append(logo, stage.Column(0, 0, s.Text("Keymaster", s.Colors.Text, 16, true), s.Text(buildvars.Version, s.Muted, stage.SizeSmall, false)))
 		}

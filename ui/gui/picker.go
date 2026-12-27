@@ -50,10 +50,12 @@ type picker struct {
 func PickProfile(ctx context.Context, choices []ProfileChoice, theme string) (string, error) {
 	p := newPicker(choices)
 	err := open(ctx, gg.WindowCfg{
-		State:  p,
-		Title:  "Keymaster",
-		Width:  pickWidth,
-		Height: pickHeight,
+		State:   p,
+		Title:   "Keymaster",
+		IconPNG: appIcon,
+		WMClass: "keymaster",
+		Width:   pickWidth,
+		Height:  pickHeight,
 
 		OnInit: func(w *gg.Window) {
 			gg.SetLocale(kit.Locale())
@@ -225,6 +227,6 @@ func pickPicture(s *stage.Stage) gg.View {
 	fmt.Fprintf(&b, `<rect x="74" y="80" width="44" height="5" rx="2.5" fill="%s"/>`, line)
 	// the key to it
 	fmt.Fprintf(&b, `<circle cx="146" cy="92" r="21" fill="%s"/><circle cx="146" cy="92" r="17" fill="%s"/>`, card, s.Hex(s.Fill))
-	fmt.Fprintf(&b, `<g transform="translate(137 83) scale(.75)"><path d="%s" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`, stage.IconKey)
+	b.WriteString(stage.LogoDrawing(135.5, 81.5, 21, "#ffffff", "#a9c4ff"))
 	return stage.Picture(b.String(), 200, 120, 200)
 }

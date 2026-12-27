@@ -50,6 +50,7 @@ archives:
       - README.md
       - CHANGELOG.md
       - contrib/keymaster.desktop
+      - contrib/keymaster.svg
       - third_party_licenses/**/*
 
 checksum:

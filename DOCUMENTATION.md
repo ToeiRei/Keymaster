@@ -58,7 +58,13 @@ On Linux, [`contrib/keymaster.desktop`](contrib/keymaster.desktop) adds
 Keymaster to your desktop's application menu: copy it to
 `~/.local/share/applications/`. Launchers start programs in your home
 directory, so give the database an absolute DSN (see
-[configuration](#configuration)).
+[configuration](#configuration)). For its icon, copy
+[`contrib/keymaster.svg`](contrib/keymaster.svg) to
+`~/.local/share/icons/hicolor/scalable/apps/`.
+
+On macOS, [`scripts/macos_app.sh`](scripts/macos_app.sh) builds
+`Keymaster.app` from the source, for the Dock and Launchpad. It needs Xcode 26
+or later. The app starts in your home directory as well.
 
 With several [profiles](#profiles) and none selected, a small window asks
 which one to open; Escape or **Quit** ends Keymaster without opening a

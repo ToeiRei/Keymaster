@@ -79,11 +79,15 @@ func Run(ctx context.Context, o Options) error {
 		// all entries of the navigation fit without scrolling
 		Width:   1100,
 		Height:  603,
+		IconPNG: appIcon,
+		// finds the desktop entry in contrib
+		WMClass: "keymaster",
 		OnEvent: shortcuts,
 		OnInit: func(w *gg.Window) {
 			gg.SetLocale(kit.Locale())
 			kit.ApplyTheme(w, o.Prefs.Theme)
-			w.SetView(mainView)
+			w.SetView(func(w *gg.Window) gg.View { return stage.Opening(w, mainView(w)) })
+			stage.BeginOpening(w)
 			stage.WatchKeys(w)
 			client.OnPassword(o.Client, askPassword(w))
 		},

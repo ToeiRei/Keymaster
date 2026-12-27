@@ -12,6 +12,9 @@ import (
 // shortcuts gets the events no control has used, so a letter typed into a field
 // never comes here.
 func shortcuts(e *gg.Event, w *gg.Window) {
+	if e.Type == gg.EventKeyDown {
+		stage.SkipOpening(w)
+	}
 	if c := kit.CommandOf(e); c != kit.NoCommand && gg.State[app](w).command(w, c) {
 		e.IsHandled = true
 		w.InvalidateLayout()
