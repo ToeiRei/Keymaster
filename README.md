@@ -43,6 +43,9 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
       the keys already on it and never stores the login credential you used.
 - **Scriptable CLI:** Manage keys and accounts, deploy, audit, and run
     maintenance commands from scripts.
+- **Use It From Anywhere:** run `keymaster serve` at home, on a machine or
+    [in a container](DOCUMENTATION.md#in-a-container), and manage your hosts
+    from any paired device.
 - **Flexible Backend:** Start with the default zero-config SQLite database, and
     migrate to PostgreSQL or MySQL as your needs grow.
 - **Multi-Language Support:** The TUI is fully internationalized. We are actively

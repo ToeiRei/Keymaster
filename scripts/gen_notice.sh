@@ -26,13 +26,21 @@ for entry in ${readme_licensed[@]+"${readme_licensed[@]}"}; do
   ignore+=(--ignore "${entry%%,*}")
 done
 
+# go-licenses reports the OFL (a font in chroma) but refuses to save it, so
+# these modules' licence files are copied by hand, as "module,file".
+saved_by_hand=("github.com/alecthomas/chroma/v2,COPYING")
+save_ignore=("${ignore[@]}")
+for entry in "${saved_by_hand[@]}"; do
+  save_ignore+=(--ignore "${entry%%,*}")
+done
+
 for os in linux darwin windows; do
   if ! GOOS=$os GOARCH=amd64 "$bin" report . "${ignore[@]}" >>"$tmp/report.csv" 2>"$tmp/log"; then
     cat "$tmp/log" >&2
     exit 1
   fi
   if [[ -n "$save_dir" ]]; then
-    if ! GOOS=$os GOARCH=amd64 "$bin" save . "${ignore[@]}" --save_path "$tmp/save-$os" --force 2>"$tmp/log"; then
+    if ! GOOS=$os GOARCH=amd64 "$bin" save . "${save_ignore[@]}" --save_path "$tmp/save-$os" --force 2>"$tmp/log"; then
       cat "$tmp/log" >&2
       exit 1
     fi
@@ -45,6 +53,13 @@ if [[ -n "$save_dir" ]]; then
   for os in linux darwin windows; do
     cp -R "$tmp/save-$os/." "$save_dir/"
     chmod -R u+w "$save_dir"
+  done
+  for entry in "${saved_by_hand[@]}"; do
+    mod=${entry%%,*}
+    # a build without it, such as the server, needs none
+    grep -q "^$mod[,/]" "$tmp/report.csv" || continue
+    mkdir -p "$save_dir/$mod"
+    cp "$(go list -m -f '{{.Dir}}' "$mod")/${entry#*,}" "$save_dir/$mod/"
   done
 fi
 

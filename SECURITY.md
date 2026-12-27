@@ -33,3 +33,33 @@ We aim to acknowledge security reports within **48 hours** of receipt. We will i
 We ask reporters to give us reasonable time to investigate and address vulnerabilities before publicly disclosing them. Coordinated disclosure helps protect Keymaster users while a fix is being developed and released.
 
 Thank you for helping keep Keymaster secure.
+
+## Threat Model of the Server
+
+What `keymaster serve` protects against, and what it does not. How to set it up
+is in the [documentation](DOCUMENTATION.md#keymaster-on-a-server).
+
+**What is worth protecting:** the database. It holds the private keys that
+reach your hosts, unencrypted. Whoever can read it, its backups, or the memory
+of the server can log in to every managed account.
+
+| Someone who ... | can |
+|---|---|
+| reaches the server over the network | see that it is a Keymaster server and its fingerprint; nothing else without a paired key |
+| sits between device and server | not read or change anything with `tls: self`, as devices know the server's fingerprint; with a certificate from a CA, only by getting a false one for your host name |
+| runs the proxy that ends the encryption | read and change everything, the password included |
+| has a paired device, not the password | read all records but no secrets, deploy, verify, rotate keys, onboard and add accounts, switch accounts on and off, and take access away |
+| has a paired device and the password | do everything, including a backup with all private keys |
+| is the server's user, or root there | do everything; there the password is not asked for |
+| controls a managed host | not log in elsewhere: each account has a key of its own, unless accounts share one after an upgrade |
+
+**The password** is checked by the server, which slows down wrong attempts and
+locks the device after ten. `second_factor: off` and `trusted_networks` give it up,
+for all paired devices or for those in a network. The server only sees
+addresses: if Docker, a router or a proxy hides them, do not trust that network.
+
+**A lost device** can be cut off at once and its changes undone for as long as they
+are kept (30 days by default). What it did on hosts, and what it read, stays.
+
+**Not covered:** denial of service, a compromised server, and a compromised
+device while its owner uses it.

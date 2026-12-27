@@ -50,6 +50,10 @@ archives:
       - README.md
       - CHANGELOG.md
       - contrib/keymaster.desktop
+      - contrib/docker/compose.yaml
+      - contrib/docker/.env.example
+      - contrib/nginx/keymaster.conf
+      - contrib/systemd/keymaster.service
       - third_party_licenses/**/*
 
 checksum:
