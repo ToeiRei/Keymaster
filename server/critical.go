@@ -38,6 +38,9 @@ var critical = map[string]bool{
 // password: they hand out every secret, or replace everything at once.
 var serverOnly = map[string]bool{"ExportData": true, "ImportData": true}
 
+// rotateAll is another one, unless [Remote.RotateAll] allows it.
+const rotateAll = "RotateAccountKeys"
+
 // Critical tells whether a call needs more than a paired device; one that
 // nobody decided about does.
 func Critical(call string) bool {

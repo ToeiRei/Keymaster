@@ -493,6 +493,24 @@ func TestBackupsStayOnTheServer(t *testing.T) {
 	}
 }
 
+func TestRotatingAllKeysIsForTheServer(t *testing.T) {
+	for _, allowed := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			f := serveFar(t, server.Remote{RotateAll: allowed, NoSecondFactor: true})
+			rotated := 0
+			f.core.Overwrites.RotateAccountKeys = func(context.Context, api.UserRequester, chan<- api.ProgressAccounts, string, ...api.AccountId) error {
+				rotated++
+				return nil
+			}
+			progress := make(chan api.ProgressAccounts, 10)
+			err := f.login().RotateAccountKeys(t.Context(), nil, progress, "", 1, 2)
+			if allowed && (err != nil || rotated != 1) || !allowed && (!errors.Is(err, api.ErrServerOnly) || rotated != 0) {
+				t.Errorf("allowed %v: rotated %d times, %v", allowed, rotated, err)
+			}
+		})
+	}
+}
+
 func TestALockedDeviceIsOutAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := serveFar(t, server.Remote{NoSecondFactor: true})

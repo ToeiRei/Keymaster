@@ -42,7 +42,7 @@ On the device, 'keymaster profile add <name> --server https://...' connects.
 
 The server section of the config, or KEYMASTER_SERVER_... in the environment,
 holds the other settings: tls (self, files or off), tls_cert, tls_key, path,
-second_factor (required or off), trusted_networks, trusted_proxies,
+second_factor (required or off), rotate_all, trusted_networks, trusted_proxies,
 keep_changes_days, admin_listen, admin_url, and backup.dir, backup.every and
 backup.keep for backups the server makes by itself.`,
 	Args: cobra.NoArgs,
@@ -121,6 +121,7 @@ func prefixes(setting string, list []string) ([]netip.Prefix, error) {
 // newFront checks the settings before anything is opened.
 func newFront(s config.ConfigServer) (*front, error) {
 	f := &front{settings: s}
+	f.rules.RotateAll = s.RotateAll
 	if f.settings.Listen == "" {
 		f.settings.Listen = defaultListen
 	}

@@ -333,7 +333,8 @@ editing or deleting accounts, transfers, and managing devices.
 
 Backups, restoring them and `migrate` are not possible from a paired device at all,
 as they hand out or replace everything at once. Do that on the server itself or in
-its [admin UI](#admin-ui).
+its [admin UI](#admin-ui). The same goes for `rotate-key --all`, unless `rotate_all` in the
+[settings](#settings-of-the-server) allows it; one account at a time works.
 
 It has at least 6 characters. Keymaster asks for it when needed, and again after
 15 minutes without such a change. After 10 wrong ones in a row the device is
@@ -377,6 +378,7 @@ server:
   tls_cert: ""               # for files; read again when they change
   tls_key: ""
   second_factor: required    # off: no password needed, for protected networks
+  rotate_all: false          # true: paired devices may use rotate-key --all
   trusted_networks: []       # paired devices there need no password
   trusted_proxies: []        # whose X-Forwarded-For counts
   keep_changes_days: 30      # -1 keeps no values, so nothing can be undone
