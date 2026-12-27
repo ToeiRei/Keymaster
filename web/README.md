@@ -8,7 +8,7 @@ TypeScript and [Vue 3](https://vuejs.org), built with Vite.
 | `admin/` | the admin UI of `keymaster serve`: devices, sessions, locks, password, settings, activity |
 | `web.go` | embeds `admin/dist` into the program |
 
-The admin UI is a bare skeleton: every page works, none is designed.
+The admin UI is work in progress, a bare skeleton: every page works, none is designed.
 `admin/src/style.css` holds the little styling there is, meant to be replaced.
 
 ## Working on it

@@ -936,6 +936,7 @@ audit.action.server.login: "Log In to Admin UI"
 audit.action.server.login_failed: "Wrong Admin Password"
 
 # Admin UI of the server, in the browser
+admin.wip: "Work in progress: this admin UI is bare bones for now."
 admin.login: "Log in"
 admin.login_hint: "On the server or a paired device, this command prints a link that logs you in. The server's password works too, unless it is a PIN."
 admin.logout: "Log out"

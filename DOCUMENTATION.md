@@ -391,6 +391,9 @@ server:
 
 ### Admin UI
 
+> **Work in progress:** the admin UI is bare bones for now. Its functions work, but it has
+> no design yet, and pages may change.
+
 The server can show a small admin UI in the browser: add, remove and roll back devices,
 see who uses the server and what they lock, end sessions, set the password, and look at
 the settings and what happened. Accounts and keys are not in there. It is off until you give it an

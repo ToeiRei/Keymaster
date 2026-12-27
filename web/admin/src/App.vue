@@ -37,5 +37,6 @@ async function logout() {
     </select>
     <button v-if="route.path !== '/login'" type="button" @click="logout">{{ t('admin.logout') }}</button>
   </header>
+  <p>{{ t('admin.wip') }}</p>
   <main><RouterView /></main>
 </template>

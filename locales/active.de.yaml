@@ -986,6 +986,7 @@ audit.action.server.login: "Anmeldung Admin-Oberfläche"
 audit.action.server.login_failed: "Falsches Admin-Passwort"
 
 # Admin UI of the server, in the browser
+admin.wip: "In Arbeit: Diese Admin-Oberfläche ist vorerst nur das Nötigste."
 admin.login: "Anmelden"
 admin.login_hint: "Auf dem Server oder einem gekoppelten Gerät gibt dieser Befehl einen Anmeldelink aus. Das Passwort des Servers geht auch, sofern es keine PIN ist."
 admin.logout: "Abmelden"

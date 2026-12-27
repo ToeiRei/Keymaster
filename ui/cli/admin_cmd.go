@@ -23,6 +23,8 @@ see who uses it. The link logs one browser in, within a minute. It works on the
 server and, with its password, from a paired device; the browser has to be on
 the server or in one of its trusted_networks.
 
+The admin UI is work in progress and bare bones for now.
+
 The server has an admin UI if admin_listen is set in the server section of its
 config, for example to 127.0.0.1:8444.`,
 	Args: cobra.NoArgs,

@@ -950,6 +950,7 @@ audit.action.server.login: "Inngang Wealdendes"
 audit.action.server.login_failed: "Wōh Wealdendes Ġelēafword"
 
 # Admin UI of the server, in the browser
+admin.wip: "Þis weorc nis ġīet ġefylled: hēr is nū būton þæt nīedbehēfe."
 admin.login: "Gā inn"
 admin.login_hint: "On þǣm þeġne oþþe on ġesibbum tōle ġiefþ þēos hǣs bend þe þē inn lǣtt. Þæs þeġnes ġelēafword dēþ ēac, būton hit PIN sīe."
 admin.logout: "Gā ūt"
