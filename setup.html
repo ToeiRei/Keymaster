@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Setup · Keymaster</title><link rel="stylesheet" href="km.css"><link rel="stylesheet" href="setup.css"></head>
+<body data-step="1" data-reach="direct" data-db="ok">
+<div class="show"><svg viewBox="0 0 480 240" aria-hidden="true">
+ <rect class="pill" x="8" y="60" width="464" height="120" rx="60"/>
+ <g class="scene c1"><g id="u1"></g><rect class="ask" x="160" y="52" width="160" height="32" rx="8"/><text id="tag" x="240" y="72.500" text-anchor="middle"></text>
+  <circle class="ring" cx="348" cy="182" r="26"/><circle class="badge" cx="348" cy="182" r="22"/><g class="st" transform="translate(334.500 168.500) scale(.346) translate(-11 -11)"><path d="M74.500 43L54.500 62L74.500 81" stroke="#a9c4ff"/><path d="M36.500 42V81" stroke="#fff"/><circle cx="36.500" cy="30" r="12" stroke="#fff"/></g></g>
+ <g class="scene c2"><rect class="win" x="120" y="28" width="240" height="176" rx="12"/><path d="M120 52H360" stroke="var(--lineflat)" stroke-width="1.500"/><circle class="mk" cx="134" cy="40" r="3"/><circle class="bar" cx="145" cy="40" r="3"/><circle class="bar" cx="156" cy="40" r="3"/>
+  <rect class="head" x="142" y="68" width="56" height="7" rx="3.500"/><rect class="ask" x="142" y="82" width="196" height="32" rx="8"/><g id="d1"></g><rect class="head" x="142" y="130" width="76" height="7" rx="3.500"/><rect class="ask" x="142" y="144" width="196" height="32" rx="8"/><g id="d2"></g>
+  <circle class="ring" cx="356" cy="192" r="26"/><circle class="badge" cx="356" cy="192" r="22"/><g class="ic"><rect x="347" y="190" width="18" height="12" rx="2.500"/><path d="M350.500 190v-4a5.500 5.500 0 0 1 11 0v4"/></g></g>
+ <g class="scene c3"><rect class="win" x="40" y="76" width="112" height="76" rx="8"/><rect class="in" x="54" y="90" width="84" height="22" rx="5"/><rect class="bar" x="54" y="124" width="60" height="6" rx="3"/><rect class="head" x="28" y="158" width="136" height="7" rx="3.500"/>
+  <path class="wire" d="M156 120H330"/><g class="px"><rect class="win" x="204" y="86" width="76" height="68" rx="10"/><g class="key"><path d="M242 102l16 6v11c0 10-7 16-16 20-9-4-16-10-16-20v-11z"/></g></g><g id="u3"></g></g>
+ <g class="scene c4"><g id="u4"></g><path class="wire" d="M174 120H322"/><g class="mk"><circle class="go4" cx="190" cy="120" r="4"/><circle class="go4" cx="190" cy="120" r="4"/><circle class="go4" cx="190" cy="120" r="4"/></g>
+  <path class="win" d="M324 78v84c0 9 20 16 44 16s44-7 44-16V78"/><ellipse class="win" cx="368" cy="78" rx="44" ry="16"/><path d="M324 106c0 9 20 16 44 16s44-7 44-16M324 134c0 9 20 16 44 16s44-7 44-16" fill="none" stroke="var(--lineflat)" stroke-width="1.500"/><rect class="mk cylm" x="342" y="107" width="36" height="5" rx="2.500"/><rect class="bar" x="342" y="135" width="50" height="5" rx="2.500"/></g>
+ <g class="scene c5"><circle cx="240" cy="120" r="92" fill="var(--goodarea)"/><g id="u5"></g><g class="gl"><path d="M108 56l14 9M92 120h16M108 184l14-9M372 56l-14 9M388 120h-16M372 184l-14-9"/></g><circle class="ring" cx="312" cy="178" r="26"/><circle class="g" cx="312" cy="178" r="22"/><path d="M303 178.500l6.500 6.500 12-13" fill="none" stroke="var(--ink)" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg></div>
+<main><div class="box">
+ <div class="brand"><svg viewBox="17 6 66 82"><g class="st"><path d="M74.500 43L54.500 62L74.500 81" stroke="var(--arm)"/><path d="M36.500 42a12 12 0 1 0 0-24 12 12 0 0 0 0 24V81" stroke="var(--stem)"/></g></svg><div><b>Keymaster</b><span id="sub">Server</span></div></div>
+ <ol class="steps"><li>Name</li><li>Password</li><li>Access</li><li>Database</li></ol>
+ <div class="say bad" id="ro" style="margin:0 0 20px" hidden><b>The settings cannot be saved</b>The server may not write /data/keymaster/keymaster.yaml. Give user 65532 write access to it, then try again.</div>
+ <form>
+ <section class="step s1"><h1>What is this server called?</h1><p>You see this name here and when you restore a backup.</p>
+  <div class="f plain"><label for="name">Name</label><input id="name" placeholder="homelab" autocomplete="off" spellcheck="false"><p class="small">Lowercase letters, digits, - and _.</p></div></section>
+ <section class="step s2"><h1>Choose a password</h1><p>You need it to log in here, and clients need it for critical changes.</p>
+  <div id="pwset"><div class="f plain"><label for="p1">New password</label><input id="p1" type="password" autocomplete="new-password"><div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p class="small" id="how" role="status"></p></div><div class="f plain"><label for="p2">Repeat it</label><input id="p2" type="password" autocomplete="new-password"><p class="small" id="differ" style="color:var(--bad)" hidden>The two are different.</p></div></div>
+  
+  <div class="say" id="pwenv" hidden><b>Set by KEYMASTER_SERVER_PASSWORD</b>To change it, change the variable and start the server again.</div></section>
+ <section class="step s3"><h1>How is it reached?</h1><p>This is about clients and browsers.</p>
+  <div class="pick"><label><input type="radio" name="reach" value="direct" checked>Directly<span>The server encrypts with its own certificate. Clients recognise it by its fingerprint.</span></label><label><input type="radio" name="reach" value="proxy">Behind a proxy<span>Such as Nginx, Caddy or Traefik, which has the certificate.</span></label></div>
+  <div id="proxy" hidden><div class="f plain"><label for="url">Address of this page in the browser</label><input id="url" placeholder="https://keys.example.net/admin/"></div><div class="f plain"><label for="via">Address of the proxy</label><input id="via" placeholder="172.18.0.1"></div></div>
+  <div class="f plain"><label for="net">Networks you trust</label><div class="nets"><span id="chips"></span><input id="net" placeholder="Add a network" autocomplete="off"></div><p class="small" id="guess"></p><div id="more"></div><p class="small" id="badnet" style="color:var(--bad)" hidden>That is not a network, such as 192.168.1.0/24.</p><p class="small">Only browsers from these networks can open this page.</p></div>
+  <p class="small" id="free">Paired clients from here need no password. From anywhere else, they need it for critical changes, such as adding keys.</p>
+  <div class="say warn" id="gw" hidden><b>This looks like Docker's own network</b>Docker can make everyone appear to come from there, so trusting it would trust everyone.</div></section>
+ <section class="step s4"><h1>Where should the data go?</h1><p>You can move to another database later.</p>
+  <div id="dbset"><div class="pick"><label><input type="radio" name="db" value="sqlite" checked>SQLite<span>A file on this server. Nothing else to set up.</span></label><label><input type="radio" name="db" value="postgres">PostgreSQL<span>A database server you already have.</span></label><label><input type="radio" name="db" value="mysql">MySQL or MariaDB<span>A database server you already have.</span></label></div>
+  <div id="far" hidden><div class="f plain row"><div><label for="h">Host</label><input id="h" placeholder="db"></div><div><label for="port">Port</label><input id="port" value="5432"></div></div><div class="f plain"><label for="dn">Database</label><input id="dn" value="keymaster"></div><div class="f plain row" style="grid-template-columns:1fr 1fr"><div><label for="du">User</label><input id="du" value="keymaster"></div><div><label for="dp">Password</label><input id="dp" type="password" autocomplete="off"></div></div>
+  <div class="f"><button class="btn" type="button" id="test">Test the connection</button></div><div class="say" id="res" role="status" hidden></div></div></div>
+  <div class="say" id="dbenv" hidden><b>Set by KEYMASTER_DATABASE_DSN</b>To use another database, change the variable and start the server again.</div></section>
+ <section class="step s5"><h1 id="ready"></h1><p>The settings are in keymaster.yaml. You can change them there or here.</p>
+  <dl class="sum" id="sum"></dl>
+  <div class="say warn" id="bk"><b>You may want to consider backups</b>None are made yet. That is fine for a server you only need for a few days.<div class="end"><button class="btn" type="button">Set up backups</button><button class="btn quiet" type="button" id="no">Not now</button></div></div>
+  <button class="btn main big" type="button" id="open">Open the admin page</button></section>
+ <div class="nav"><button class="btn" type="button" id="back">Back</button><button class="btn main" id="next">Next</button></div>
+ </form>
+</div></main>
+<div class="mock">Mockup:<span id="st"></span><span>From:</span><button data-from="lan">LAN</button><button data-from="docker">Docker</button><button data-from="local">Server itself</button><button id="env">Set by .env</button><button id="rob">Read-only file</button><button id="th">Light / dark</button></div>
+<script src="zxcvbn.js"></script><script>
+const b=document.body,q=s=>document.querySelector(s),all=s=>document.querySelectorAll(s),v=s=>q(s).value;
+const units=(id,x,w,led='led')=>q(id).innerHTML=[0,1,2].map(i=>`<rect class="win" x="${x}" y="${47+i*50}" width="${w}" height="42" rx="8"/><circle class="${led}" cx="${x+18}" cy="${68+i*50}" r="4"/><rect class="${i?'bar':'head'}" x="${x+34}" y="${60+i*50}" width="${[56,68,44][i]*w/140}" height="6" rx="3"/><rect class="bar" x="${x+34}" y="${72+i*50}" width="${[38,48,34][i]*w/140}" height="5" rx="2.500"/>`).join('');
+units('#u1',130,220);units('#u3',330,120);units('#u4',46,128);units('#u5',160,160,'g');
+const dots=(id,y)=>q(id).innerHTML=Array.from({length:10},(_,i)=>`<circle class="dot" cx="${160+i*17.500}" cy="${y}" r="4"/>`).join('');dots('#d1',98);dots('#d2',160);
+let env=false,ro=false,tested=false;
+const step=()=>+b.dataset.step,db=()=>q('[name=db]:checked').value,reach=()=>q('[name=reach]:checked').value;
+const names={sqlite:'SQLite',postgres:'PostgreSQL',mysql:'MySQL'};
+const same=()=>!!v('#p1')&&v('#p1')===v('#p2');
+// how long a stolen database would keep the password: 10 000 guesses a second, generous for argon2id
+const levels=['Very weak','Weak','Fair','Good','Strong'],span=s=>{if(s<1)return'at once';for(const [n,u] of [[60,'second'],[60,'minute'],[24,'hour'],[30,'day'],[12,'month'],[100,'year']]){if(s<n){const x=Math.max(1,Math.round(s));return`in about ${x} ${u}${x>1?'s':''}`}s/=n}return'in centuries'};
+// under a minute, 2 hours, half a year, 10 years
+const grades=s=>[60,7200,15768e3,31536e4].filter(x=>s>=x).length;
+let last='',grade=null;const judge=()=>{const p=v('#p1'),k=p+'|'+v('#name');if(k!==last){last=k;grade=p?zxcvbn(p.slice(0,100),['keymaster',v('#name')].filter(Boolean)):null}return grade};
+// where the server sees this browser come from, and what it makes of that
+const seen={lan:{ip:'192.168.1.23',net:'192.168.1.0/24',text:'You come from 192.168.1.23, so this is probably your network.'},docker:{ip:'172.18.0.1',net:'',text:'The server sees you as 172.18.0.1. That is Docker, not your network, so please enter yours.'},local:{ip:'127.0.0.1',net:'',text:'You are on the server itself, which always gets in. Add a network to open this page from elsewhere.'}};let from='lan',touched=false,nets=[];
+const valid=x=>{const m=x.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)(\/(\d+))?$/);return m?m.slice(1,5).every(y=>+y<256)&&(!m[6]||+m[6]<=32):/^[0-9a-f:]*:[0-9a-f:]*(\/\d+)?$/i.test(x)};
+const addNet=()=>{const x=v('#net').trim().replace(/,$/,'');q('#badnet').hidden=!x||valid(x);if(x&&valid(x)){if(!nets.includes(x))nets.push(x);touched=true;q('#net').value='';draw()}return!x||valid(x)};
+const ok=()=>[/^[a-z0-9][a-z0-9_-]*$/.test(v('#name')),env||same(),reach()==='direct'||!!(v('#url')&&v('#via')),env||db()==='sqlite'||tested][step()-1];
+function draw(){
+  const s=step(),n=v('#name');
+  q('#tag').textContent=n.length>18?n.slice(0,17)+'…':n;q('#sub').textContent=n&&s>1?'Server · '+n:'Server';
+  all('.steps li').forEach((x,i)=>x.className=i+1<s?'past':i+1===s?'now':'');
+  const g=judge(),secs=g&&g.crack_times_seconds.offline_slow_hashing_1e4_per_second,lv=g?grades(secs):'';b.dataset.grade=lv;q('#how').textContent=g?levels[lv]+': cracked '+span(secs)+' if someone steals the database.':'Your choice. A few random words are strong and easy to remember.';
+  q('#differ').hidden=!v('#p2')||same();b.dataset.match=same()?'yes':'';
+  if(!touched)nets=seen[from].net?[seen[from].net]:[];
+  q('#chips').replaceChildren(...nets.map(x=>{const c=document.createElement('span'),d=document.createElement('button');c.className='chip';c.textContent=x;d.type='button';d.textContent='×';d.setAttribute('aria-label','Remove '+x);d.onclick=()=>{nets=nets.filter(y=>y!==x);touched=true;draw()};c.append(d);return c}));
+  q('#more').replaceChildren(...(from!=='docker'&&!nets.includes('100.64.0.0/10')?['100.64.0.0/10']:[]).map(x=>{const d=document.createElement('button');d.type='button';d.className='add';d.textContent='+ Tailscale, '+x;d.onclick=()=>{nets.push(x);touched=true;draw()};return d}));q('#guess').textContent=seen[from].text;all('[data-from]').forEach(x=>x.classList.toggle('on',x.dataset.from===from));
+  [['#d1','#p1'],['#d2','#p2']].forEach(([d,p])=>all(d+' .dot').forEach((c,i)=>c.classList.toggle('on',i<v(p).length)));
+  b.dataset.reach=reach();q('#proxy').hidden=reach()!=='proxy';q('#gw').hidden=!/(^|[\s,])172\.(1[7-9]|2\d|3[01])\./.test(nets.join(' '));
+  q('#far').hidden=db()==='sqlite';if(b.dataset.db!=='busy')b.dataset.db=env||db()==='sqlite'||tested?'ok':b.dataset.db==='bad'?'bad':'';
+  q('#pwset').hidden=q('#dbset').hidden=env;q('#pwenv').hidden=q('#dbenv').hidden=!env;q('#ro').hidden=!ro;
+  q('#back').style.visibility=s===1?'hidden':'';q('#next').textContent=s===4?'Finish':'Next';q('#next').disabled=ro||!ok();
+  q('#ready').textContent=(n||'homelab')+' is ready';
+  q('#sum').innerHTML='';for(const [k,x] of [['Reached',reach()==='direct'?'Directly':'Behind a proxy, '+(v('#url')||'https://keys.example.net/admin/')],['Trusted',(nets.join(', ')||'No network')],['Database',env?'Set by KEYMASTER_DATABASE_DSN':names[db()]+(db()==='sqlite'?'':' on '+v('#h'))]]){const d=document.createElement('div'),t=document.createElement('dt'),e=document.createElement('dd');t.textContent=k;e.textContent=x;d.append(t,e);q('#sum').append(d)}
+  all('[data-go]').forEach(x=>x.classList.toggle('on',+x.dataset.go===s));q('#env').classList.toggle('on',env);q('#rob').classList.toggle('on',ro);
+}
+function go(s){b.dataset.step=s;history.replaceState(0,'','#'+s);draw();q(['','#name','#p1','','',''][s]||'#none')?.focus()}
+q('#st').innerHTML=['Name','Password','Access','Database','Done'].map((n,i)=>`<button data-go="${i+1}">${n}</button>`).join('');all('[data-go]').forEach(x=>x.onclick=()=>go(x.dataset.go));
+q('form').addEventListener('input',e=>{if(e.target.id==='name')e.target.value=e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g,'-');if(e.target.id==='net'){q('#badnet').hidden=true;if(/[, ]$/.test(v('#net')))addNet()}if(e.target.closest('.s4')){tested=false;b.dataset.db='';q('#res').hidden=true;if(e.target.name==='db')q('#port').value=db()==='mysql'?3306:5432}draw()});
+q('form').onsubmit=e=>{e.preventDefault();if(step()===3&&v('#net')){addNet();return}if(!q('#next').disabled&&step()<5)go(step()+1)};q('#back').onclick=()=>go(step()-1);
+q('#test').onclick=()=>{b.dataset.db='busy';q('#test').disabled=true;q('#test').textContent='Testing…';setTimeout(()=>{tested=!!v('#h')&&v('#h')!=='wrong';b.dataset.db=tested?'ok':'bad';const r=q('#res');r.hidden=false;r.className='say '+(tested?'good':'bad');r.innerHTML=tested?'Connected. The database is empty.':'<b>No connection</b>Nothing answers there. Check the host and the port.';q('#test').disabled=false;q('#test').textContent='Test the connection';draw()},1500)};
+q('#no').onclick=()=>q('#bk').hidden=true;q('#open').onclick=()=>location.href='status.html?s=new&t='+root.dataset.theme+'&n='+encodeURIComponent(v('#name')||'homelab');
+all('[data-from]').forEach(x=>x.onclick=()=>{from=x.dataset.from;touched=false;draw()});q('#env').onclick=()=>{env=!env;draw()};q('#rob').onclick=()=>{ro=!ro;draw()};
+const root=document.documentElement,h=new URLSearchParams(location.search);root.dataset.theme=h.get('t')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');q('#th').onclick=()=>root.dataset.theme=root.dataset.theme==='light'?'dark':'light';
+if(h.has('fill')){q('#name').value='homelab';q('#p1').value=q('#p2').value=h.get('pw')||'correct horse battery';if(h.get('fill')==='2'){q('[value=proxy]').checked=q('[value=postgres]').checked=true;from='docker';q('#h').value='db'}}
+go(+location.hash.slice(1)||1);if(h.get('fill')==='2'&&step()===4){b.dataset.db='';q('#test').click()}
+</script><script src="live.js"></script></body></html>

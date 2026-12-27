@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sessions · Keymaster</title><link rel="stylesheet" href="km.css"><link rel="stylesheet" href="app.css"></head>
+<body data-page="sessions">
+<main><div class="top"><button class="icon burger" id="burger" aria-label="Menu"></button><h1>Sessions</h1><button class="icon" id="reload" title="Reload" aria-label="Reload"></button><button class="btn danger2" id="lockdown"></button><button class="btn" id="pair" hidden></button></div><div id="page"></div></main>
+<dialog id="sure"><form method="dialog"><h1 id="at"></h1><p id="ap"></p><div class="end col"><button type="button" class="btn red" id="ago"></button><button class="btn" autofocus>Cancel</button></div></form></dialog>
+<script src="shell.js"></script><script>
+// changes per five minutes in the last two hours, newest last; empty before the session began
+const line=(from,...n)=>[...Array(24-n.length-from).fill(null),...Array(from).fill(0),...n];
+const fresh=()=>({s:[{id:1,who:'You',tag:'This browser',ic:'sessions',p:'192.168.1.23, for 4 minutes',own:true},{id:3,who:'build-box',tag:'Client',ic:'clients',p:'10.8.0.14, command line, for 40 minutes',m:line(3,1,9,14,17,12)},{id:2,who:'laptop',tag:'Client',ic:'clients',p:'192.168.1.42, GUI, for 2 hours',busy:'Runs a deploy',m:line(9,2,0,0,1,4,0,0,0,2,1,0,0,0,1,0)},{id:4,who:'admin',tag:'On the server',ic:'status',p:'Local pipe, TUI, since yesterday, 18:20',m:line(24)}],
+ l:[{by:2,what:'Everything is read-only',p:'laptop deploys. It ends with the deploy.',op:true},{by:4,what:'root@db-01.example.com',p:'admin edits it in the TUI, for 14 hours'}],out:[]});
+const lv=x=>x>=10?4:x>=6?3:x>=3?2:x?1:0;
+const meter=m=>{if(!m)return'';const n=m.reduce((a,b)=>a+(b||0),0);return`<div class="punch"><div role="img" aria-label="${n} changes in the last 2 hours">${m.map((x,k)=>x===null?'<i class="none"></i>':`<i class="l${lv(x)}" title="${x||'No'} change${x===1?'':'s'}, ${(24-k)*5} to ${(23-k)*5} minutes ago"></i>`).join('')}</div><span><b>${n}</b> change${n===1?'':'s'}</span></div>`};
+let d=fresh();
+function ask(t,p,b,f){q('#at').textContent=t;q('#ap').textContent=p;q('#ago').textContent=b;q('#ago').onclick=()=>{f();q('#sure').close();draw()};q('#sure').showModal()}
+function gone(f){const ids=d.s.filter(f).map(x=>x.id);d.s=d.s.filter(x=>!f(x));d.l=d.l.filter(x=>!ids.includes(x.by))}
+const stops=x=>x.busy?'It stops the deploy. Hosts that are done stay done. ':'';
+function draw(){const isDown=!!sessionStorage.kmDown;q('#lockdown').innerHTML=i('lock')+'Lockdown';q('#lockdown').hidden=isDown;
+q('#page').innerHTML=`<section class="card"><header><h2>Connected now</h2><span class="hint2">Changes in the last 2 hours</span><span class="num">${d.s.length}</span></header>${d.s.map(x=>`<div class="row sess"><span class="tile ${x.busy?'warn':''}">${i(x.ic)}</span><div><b>${x.who} <span class="tag ${x.own?'':'grey'}">${x.tag}</span></b><p>${x.p}${x.busy?'<br>'+x.busy:''}</p></div>${meter(x.m)}<div class="acts">${x.own?'':`<button class="btn" data-e="${x.id}">End</button>`}${x.tag==='Client'?`<button class="btn danger2" data-k="${x.id}">${i('lock')}Lock</button>`:''}</div></div>`).join('')}</section>
+${d.out.length?`<section class="card"><header><h2>Locked</h2><span class="num">${d.out.length}</span></header>${d.out.map(x=>row('lock','bad',x.who,'You locked it just now. It stays paired.',`<a class="btn plain" href="clients.html?mode=undo#${x.who}">Undo changes</a><button class="btn" data-u="${x.id}">Unlock</button>`)).join('')}</section>`:''}
+<section class="card"><header><h2>In use</h2><span class="num">${d.l.length}</span></header>${d.l.length?d.l.map((x,n)=>row(x.op?'lock':'key',x.op?'warn':'',x.what,x.p,x.op?'':`<button class="btn" data-f="${n}">Free it</button>`)).join(''):row('status','good','Nothing is in use',isDown?'No client is connected.':'Everyone can change everything.')}</section>`;
+const by=b=>d.s.find(x=>x.id==(b.dataset.e||b.dataset.k));
+all('[data-e]').forEach(b=>b.onclick=()=>{const x=by(b);ask(`End the session of ${x.who}?`,stops(x)+(x.tag==='Client'?'It can connect again. Lock it to keep it out.':'It can connect again.'),'End session',()=>gone(y=>y===x))});
+all('[data-k]').forEach(b=>b.onclick=()=>{const x=by(b);ask(`Lock ${x.who}?`,stops(x)+'It is out at once and stays out until you unlock it. You can undo its changes meanwhile.','Lock it',()=>{d.out.push(x);gone(y=>y.who===x.who)})});
+all('[data-u]').forEach(b=>b.onclick=()=>{d.out=d.out.filter(x=>x.id!=b.dataset.u);draw()});
+all('[data-f]').forEach(b=>b.onclick=()=>{const x=d.l[b.dataset.f];ask(`Free ${x.what}?`,'Others can change it then. What is not saved there cannot be saved any more.','Free it',()=>{d.l=d.l.filter(y=>y!==x)})})}
+q('#lockdown').onclick=()=>ask('Lock out all clients?','Every client is cut off at once, and none gets in until you end the lockdown. What they run stops; hosts that are done stay done. This page and the server itself still work.','Start lockdown',()=>{sessionStorage.kmDown=new Date().toTimeString().slice(0,5);gone(x=>x.tag==='Client');down()});window.lifted=draw;
+q('#st').innerHTML='<button id="again">Start over</button>';q('#again').onclick=()=>{d=fresh();delete sessionStorage.kmDown;down();draw()};if(sessionStorage.kmDown)gone(x=>x.tag==='Client');draw();
+</script><script src="live.js"></script></body></html>
