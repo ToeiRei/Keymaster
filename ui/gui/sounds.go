@@ -38,7 +38,18 @@ func (a *app) uncover(w *gg.Window) {
 		}
 		a.covered = covered
 		showButtons(1 - covered)
+		// the system lays them out anew for this
+		lightsEnd(w)
 	}
+}
+
+// lightsEnd puts the system's buttons of the window in their place and tells
+// where they end, 0 without them.
+func lightsEnd(w *gg.Window) float32 {
+	if w.IsFullscreen() || !w.TitlebarArea().NativeControls {
+		return 0
+	}
+	return placeButtons(stage.TitleHeight(w))
 }
 
 // play plays a sound; a window in a test is silent.

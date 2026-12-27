@@ -10,16 +10,70 @@ import (
 	"github.com/ebitengine/purego/objc"
 )
 
-// showButtons shows the system's buttons to close, minimize and zoom the
-// window as far as alpha says.
-func showButtons(alpha float32) {
-	windows := objc.ID(objc.GetClass("NSApplication")).Send(objc.RegisterName("sharedApplication")).Send(objc.RegisterName("windows"))
-	for i := range objc.Send[uint](windows, objc.RegisterName("count")) {
-		window := windows.Send(objc.RegisterName("objectAtIndex:"), i)
-		for button := range uint(3) {
-			if b := window.Send(objc.RegisterName("standardWindowButton:"), button); b != 0 {
-				b.Send(objc.RegisterName("setAlphaValue:"), float64(alpha))
-			}
+// lights are the system's buttons to close, minimize and zoom a window.
+func lights(window objc.ID) (all []objc.ID) {
+	for button := range uint(3) {
+		if b := window.Send(objc.RegisterName("standardWindowButton:"), button); b != 0 {
+			all = append(all, b)
 		}
 	}
+	return all
+}
+
+// windows are those of the program.
+func windows() (all []objc.ID) {
+	list := objc.ID(objc.GetClass("NSApplication")).Send(objc.RegisterName("sharedApplication")).Send(objc.RegisterName("windows"))
+	for i := range objc.Send[uint](list, objc.RegisterName("count")) {
+		all = append(all, list.Send(objc.RegisterName("objectAtIndex:"), i))
+	}
+	return all
+}
+
+// showButtons shows the buttons of the window as far as alpha says.
+func showButtons(alpha float32) {
+	for _, window := range windows() {
+		for _, b := range lights(window) {
+			b.Send(objc.RegisterName("setAlphaValue:"), float64(alpha))
+		}
+	}
+}
+
+type (
+	point struct{ X, Y float64 }
+	rect  struct{ X, Y, W, H float64 }
+)
+
+// lightsLeft is the room left of the buttons.
+const lightsLeft = 16
+
+// placeButtons moves the buttons of the window into the middle of a title bar
+// as high as height, which is higher than that of the system, and tells where
+// they end. The system puts them back when it lays out the window, so it is
+// called for each picture.
+func placeButtons(height float32) float32 {
+	const fullContent, titleHidden = 1 << 15, 1
+	end := 0.0
+	for _, window := range windows() {
+		if objc.Send[uint](window, objc.RegisterName("styleMask"))&fullContent == 0 || objc.Send[int](window, objc.RegisterName("titleVisibility")) != titleHidden {
+			continue // a dialog of the system
+		}
+		all, first := lights(window), 0.0
+		if len(all) > 0 {
+			// what the system still has to lay out would undo this later
+			all[0].Send(objc.RegisterName("superview")).Send(objc.RegisterName("layoutSubtreeIfNeeded"))
+		}
+		for i, b := range all {
+			f := objc.Send[rect](b, objc.RegisterName("frame"))
+			if i == 0 {
+				first = f.X
+			}
+			around := objc.Send[rect](b.Send(objc.RegisterName("superview")), objc.RegisterName("frame"))
+			to := point{f.X - first + lightsLeft, around.H - (float64(height)+f.H)/2}
+			if to != (point{f.X, f.Y}) {
+				b.Send(objc.RegisterName("setFrameOrigin:"), to)
+			}
+			end = max(end, to.X+f.W)
+		}
+	}
+	return float32(end)
 }

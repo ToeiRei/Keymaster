@@ -10,5 +10,8 @@ package gui
 // the opening covers.
 func showButtons(float32) {}
 
+// placeButtons has nothing to do either.
+func placeButtons(float32) float32 { return 0 }
+
 // nameApp has nothing to do: the window has the name.
 func nameApp(string) {}

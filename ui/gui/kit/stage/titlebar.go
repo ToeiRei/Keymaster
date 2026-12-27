@@ -12,14 +12,13 @@ import (
 )
 
 const (
-	// TitleRoom is the height of a [TitleBar] whose window has none of its own.
-	TitleRoom = 32
+	// TitleRoom is the height of a [TitleBar].
+	TitleRoom = 44
 	// titleTool is the size of a [TitleTool], controlRoom the width of a
 	// button that closes, maximizes or minimizes the window.
 	titleTool, controlRoom = 28, 46
-	// titleIcon draws the symbol of a tool as high as the buttons of a Mac are.
-	titleIcon = 22
-	titleGap  = 4
+	// titleApart is what the tools are from the buttons of a Mac.
+	titleApart = 7
 )
 
 // IDs of the buttons a [TitleBar] draws where the system does not.
@@ -40,10 +39,6 @@ func TitleHeight(w *gg.Window) float32 {
 	if w.Config.Decorations != gg.DecorationHiddenTitlebar {
 		return 0
 	}
-	if h := w.TitlebarArea().Height; h > 0 {
-		return h
-	}
-	// filling the screen there is none, but the tools are still wanted
 	return TitleRoom
 }
 
@@ -56,8 +51,9 @@ func Under(w *gg.Window) float32 {
 // TitleBar is v under the title bar of a window that has its content up to
 // the top, so that there is room for tools and the [Opening] can fill it. On
 // a Mac the system draws its buttons over it, elsewhere they are part of it.
-// v is returned as it is where the system draws the title bar.
-func TitleBar(w *gg.Window, title string, tools []TitleTool, v gg.View) gg.View {
+// v is returned as it is where the system draws the title bar. Lights is where
+// the buttons of a Mac end, 0 without them.
+func TitleBar(w *gg.Window, lights float32, title string, tools []TitleTool, v gg.View) gg.View {
 	height := TitleHeight(w)
 	if height == 0 {
 		return v
@@ -65,21 +61,19 @@ func TitleBar(w *gg.Window, title string, tools []TitleTool, v gg.View) gg.View 
 	s, area := New(w), w.TitlebarArea()
 	ww, _ := w.WindowSize()
 	lead := area.LeadingInset + 10
-	if area.NativeControls {
-		// go-gui leaves 8 beside them; the first symbol is a little further
-		// from them than they are from each other
-		lead = area.LeadingInset - 2
+	if lights > 0 {
+		lead = lights + titleApart
 	}
 	left := lead
 	parts := []gg.View{drag(lead, nil)}
 	for _, t := range tools {
 		parts = append(parts, s.titleTool(t))
-		left += titleTool + titleGap
+		left += titleTool
 	}
 	right := area.TrailingInset
 	var controls []gg.View
 	if area != (gg.TitlebarArea{}) && !area.NativeControls {
-		controls = s.windowControls(w, height-1)
+		controls = s.windowControls(w, height-2)
 		right += float32(len(controls)) * controlRoom
 	}
 	// in the middle of the window, or as near to it as the tools let it
@@ -88,7 +82,7 @@ func TitleBar(w *gg.Window, title string, tools []TitleTool, v gg.View) gg.View 
 	at := (float32(ww)-s.TextWidth(name, SizeSmall, true))/2 - left
 	at = max(16, min(at, middle-16-s.TextWidth(name, SizeSmall, true)))
 	parts = append(parts, drag(middle, gg.Row(Bare(gg.ContainerCfg{Padding: gg.NewPadding(0, 0, 0, at), Content: []gg.View{s.Text(name, s.Muted, SizeSmall, true)}}))))
-	bar := gg.Row(Bare(gg.ContainerCfg{Height: height - 1, Sizing: gg.FillFixed, Color: s.Side, Radius: gg.NoRadius, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: append(parts, controls...)}))
+	bar := gg.Row(Bare(gg.ContainerCfg{Height: height - 1, Sizing: gg.FillFixed, Padding: gg.NewPadding(1, 0, 0, 0), Color: s.Side, Radius: gg.NoRadius, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: append(parts, controls...)}))
 	return gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Radius: gg.NoRadius, Content: []gg.View{bar,
 		// fainter than other lines: it only sets the frame apart
 		gg.Row(Bare(gg.ContainerCfg{Height: 1, Sizing: gg.FillFixed, Color: Faint(s.Colors.Line, .45), Radius: gg.NoRadius})),
@@ -132,15 +126,15 @@ func maximize(w *gg.Window) {
 }
 
 func (s *Stage) titleTool(t TitleTool) gg.View {
-	c := Bare(gg.ContainerCfg{ID: t.ID, Width: titleTool, Height: titleTool - 2, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(6), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
-		A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: t.Label}, Content: []gg.View{s.icon(t.Icon, titleIcon, 1.5, s.Muted)}})
+	c := Bare(gg.ContainerCfg{ID: t.ID, Width: titleTool, Height: titleTool, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(ButtonRadius), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
+		A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: t.Label}, Content: []gg.View{s.icon(t.Icon, 20, 1.8, s.Colors.Text)}})
 	if t.Do == nil {
 		c.Disabled, c.Opacity = true, gg.Some[float32](.4)
 	} else {
 		c.Hover = gg.HoverStyle{Color: s.SideHover}
 		c.OnClick = func(ctx gg.EventCtx) { t.Do(ctx.Window); ctx.Consume() }
 	}
-	return gg.Row(Bare(gg.ContainerCfg{Width: titleTool + titleGap, Height: titleTool - 2, Sizing: gg.FixedFixed, Content: []gg.View{s.Hint(t.ID+"_tip", t.Label, Glow(c))}}))
+	return gg.Row(Bare(gg.ContainerCfg{Width: titleTool, Height: titleTool, Sizing: gg.FixedFixed, Content: []gg.View{s.Hint(t.ID+"_tip", t.Label, Glow(c))}}))
 }
 
 // closeFill is what other windows have behind the cross pointed at.

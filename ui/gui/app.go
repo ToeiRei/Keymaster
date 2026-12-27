@@ -226,12 +226,13 @@ func mainView(w *gg.Window) gg.View {
 	stage.UseBackdrop(w, a.opts.Prefs.Background)
 	person.Use(w, a.person)
 	kit.UseHints(w, a.hints())
+	lights := lightsEnd(w)
 	if p := kit.Covered(w); p != nil {
-		return kit.Leaving(w, stage.TitleBar(w, a.title, nil, kit.Arriving(w, p.View(w))))
+		return kit.Leaving(w, stage.TitleBar(w, lights, a.title, nil, kit.Arriving(w, p.View(w))))
 	}
 	kit.OnGoTo(w, a.goTo)
 	a.track()
-	return kit.Leaving(w, stage.WithMenu(w, stage.TitleBar(w, a.title, a.titleTools(w), kit.Arriving(w, gg.Row(gg.ContainerCfg{
+	return kit.Leaving(w, stage.WithMenu(w, stage.TitleBar(w, lights, a.title, a.titleTools(w), kit.Arriving(w, gg.Row(gg.ContainerCfg{
 		Sizing:     gg.FillFill,
 		SizeBorder: gg.NoBorder,
 		Padding:    gg.NoPadding,
