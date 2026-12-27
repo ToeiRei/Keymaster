@@ -109,7 +109,6 @@ Prefer a window? `keymaster --graphical` (or `-g`) opens the
 
    ```sh
    keymaster       # terminal interface
-   keymaster -g    # graphical interface
    ```
 
    The default SQLite database is `keymaster.db` in the **current working
