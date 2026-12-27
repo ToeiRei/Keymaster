@@ -145,7 +145,7 @@ func navView(w *gg.Window) gg.View {
 		if at >= 0 {
 			// it glides to the page that is opened
 			y, _ := stage.Between(append(tops, high), stage.Move(w, navID+":mark", at, stage.Swift))
-			mark = []gg.View{stage.At(pad+2, y, gg.Row(stage.Bare(gg.ContainerCfg{Width: width - 2*(pad+2), Height: navEntryHeight, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(6)})))}
+			mark = []gg.View{stage.At(pad+2, y, gg.Row(stage.Bare(gg.ContainerCfg{Width: width - 2*(pad+2), Height: navEntryHeight, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(stage.ButtonRadius)})))}
 		}
 		views = []gg.View{
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad), Content: views})),
@@ -161,7 +161,7 @@ const navEntryHeight = 32
 
 func (a *app) navEntry(s *stage.Stage, p page, width, open float32, under bool) gg.View {
 	fg, on := s.Colors.Text, a.page == p.id
-	c := gg.ContainerCfg{ID: navItemID(p.id), Width: width, Height: navEntryHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, part(11, 12, open)), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(6), Hover: gg.HoverStyle{Color: s.SideHover},
+	c := gg.ContainerCfg{ID: navItemID(p.id), Width: width, Height: navEntryHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, part(11, 12, open)), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(stage.ButtonRadius), Hover: gg.HoverStyle{Color: s.SideHover},
 		A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: p.name()},
 		OnClick: func(ctx gg.EventCtx) {
 			a.cursor = p.id

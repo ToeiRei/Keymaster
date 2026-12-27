@@ -113,7 +113,7 @@ func ClosePopups(w *gg.Window) {
 // sheet is a surface floating under its parent, in front of everything.
 func (s *Stage) sheet(width, pad float32, views ...gg.View) gg.ContainerCfg {
 	c := gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: gg.FloatBottomLeft, FloatTieOff: gg.FloatTopLeft, FloatOffsetY: 4, Width: width, Sizing: gg.FixedFit,
-		Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(10), Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 46), OffsetY: 6, BlurRadius: 20},
+		Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(MenuRadius), Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 46), OffsetY: 6, BlurRadius: 20},
 		Padding: gg.PadAll(pad), Spacing: gg.NoSpacing, Content: views,
 		// nothing gets through to what is under it, nor does the wheel once
 		// its list is at the end
@@ -588,7 +588,7 @@ func (s *Stage) optionSheet(p Picker, o *popup, path string, width float32) gg.C
 
 // option is a row of a list or menu.
 func (s *Stage) option(id string, tall float32, active bool, views ...gg.View) gg.ContainerCfg {
-	c := Bare(gg.ContainerCfg{ID: id, Height: tall, Sizing: gg.FillFixed, Hover: gg.HoverStyle{Color: s.Hover}, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: views})
+	c := Bare(gg.ContainerCfg{ID: id, Height: tall, Sizing: gg.FillFixed, Hover: gg.HoverStyle{Color: s.Hover}, Radius: gg.RadiusPx(ItemRadius), Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: views})
 	if active {
 		c.Color = s.Hover
 	}

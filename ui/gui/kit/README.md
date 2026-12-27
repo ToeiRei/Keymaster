@@ -63,6 +63,10 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   bar and nothing moves when it comes.
 - **Borders are half a pixel wide**, the same on cards, fields and buttons.
   `Stage.Ring` marks the focus inside the edge, so nothing cuts it.
+- **Corners** have the radii of `kit/stage/corners.go`: `ButtonRadius`,
+  `FieldRadius`, `CardRadius`, `DialogRadius`, `MenuRadius` and `ItemRadius`.
+  The larger a thing, the rounder; what lies close to a rounded edge has its
+  radius less the room between them. Rows of a table have none.
 - **Widths are explicit.** `kit.Room(w)` is the width there is: read it in the
   view itself, not in a `gui.ViewFunc`, which runs later. Pass a part of it on
   with `kit.Within`. Shorten a text with `Stage.Short`, and show all of it in a

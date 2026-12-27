@@ -23,7 +23,7 @@ func theme(cfg gg.ThemeCfg, c Colors) gg.Theme {
 	cfg.ColorSuccess, cfg.ColorWarning, cfg.ColorError = c.Good, c.Warn, c.Bad
 	cfg.TextStyleDef.Color, cfg.TextStyleDef.Size = c.Text, SizeText
 	cfg.SizeBorder = 1
-	cfg.RadiusSmall, cfg.RadiusMedium, cfg.RadiusLarge = 6, 8, 12
+	cfg.RadiusSmall, cfg.RadiusMedium, cfg.RadiusLarge = ButtonRadius, FieldRadius, DialogRadius
 	cfg.ShadowPopover = &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 46), OffsetY: 6, BlurRadius: 20}
 	cfg.ShadowDialog = &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 60), OffsetY: 16, BlurRadius: 48}
 	cfg.PaddingSmall = gg.PadVH(7, 10) // of tooltips

@@ -262,7 +262,7 @@ func (s *Stage) Line() gg.View {
 
 // Card is a surface with a hairline border and a soft shadow.
 func (s *Stage) Card(width float32, views ...gg.View) gg.ContainerCfg {
-	return gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(10),
+	return gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(CardRadius),
 		Shadow: &gg.BoxShadow{Color: s.Shadow, OffsetY: 1, BlurRadius: 3}, Padding: gg.NoPadding, Spacing: gg.NoSpacing, Clip: true, ClipContents: true, Content: views}
 }
 

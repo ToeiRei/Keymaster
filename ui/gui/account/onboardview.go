@@ -349,7 +349,7 @@ func (ob *onboarding) keyCard(s *stage.Stage, i int, k client.PublicKey, width f
 	if !ob.kept[i] {
 		area, edge = s.Colors.Card, s.Colors.Line
 	}
-	return gg.Row(gg.ContainerCfg{ID: id, Width: width, Sizing: gg.FixedFit, Color: area, ColorBorder: edge, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8),
+	return gg.Row(gg.ContainerCfg{ID: id, Width: width, Sizing: gg.FixedFit, Color: area, ColorBorder: edge, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(stage.FieldRadius),
 		Padding: gg.PadVH(8, 12), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle,
 		OnClick: func(ctx gg.EventCtx) { toggle(ctx.Window); ctx.Consume() },
 		Content: []gg.View{
@@ -366,7 +366,7 @@ func (ob *onboarding) skippedRow(s *stage.Stage, label string, width float32) gg
 		if ob.skipped {
 			arrow, state = stage.IconUp, gg.AccessStateExpanded
 		}
-		c := stage.Bare(gg.ContainerCfg{ID: SkippedID, Width: width, MinHeight: 44, Sizing: gg.FixedFit, Color: s.WarnArea, Radius: gg.RadiusPx(10),
+		c := stage.Bare(gg.ContainerCfg{ID: SkippedID, Width: width, MinHeight: 44, Sizing: gg.FixedFit, Color: s.WarnArea, Radius: gg.RadiusPx(stage.CardRadius),
 			Padding: gg.PadVH(10, 16), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Focusable: true, ClickOnEnter: true, ClickOnSpace: true,
 			A11YRole: gg.AccessRoleButton, A11YState: state, A11YCfg: gg.A11YCfg{A11YLabel: label},
 			OnClick: func(ctx gg.EventCtx) { ob.skipped = !ob.skipped; ctx.Consume() },

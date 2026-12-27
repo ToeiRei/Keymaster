@@ -86,7 +86,7 @@ func (s *Stage) Button(b Button) gg.View {
 	view := gg.ViewFunc(func(w *gg.Window) gg.View {
 		fg := s.Colors.Text
 		c := gg.ContainerCfg{ID: b.ID, Height: controlHeight, Sizing: gg.FitFixed, Padding: gg.PadVH(0, 14), Spacing: gg.SpacingPx(8),
-			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(6), Shadow: s.lift(), VAlign: gg.VAlignMiddle, HAlign: gg.HAlignCenter,
+			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(ButtonRadius), Shadow: s.lift(), VAlign: gg.VAlignMiddle, HAlign: gg.HAlignCenter,
 			Hover: gg.HoverStyle{Color: s.Hover}, A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: b.Label}}
 		switch b.Kind {
 		case Primary:
@@ -109,7 +109,7 @@ func (s *Stage) Button(b Button) gg.View {
 			if b.Icon != "" {
 				left, right = linkPad-2, linkPad
 			}
-			c.Height, c.Padding, c.Spacing, c.Radius = 24, gg.NewPadding(0, right, 0, left), gg.SpacingPx(4), gg.RadiusPx(5)
+			c.Height, c.Padding, c.Spacing, c.Radius = 24, gg.NewPadding(0, right, 0, left), gg.SpacingPx(4), gg.RadiusPx(ItemRadius)
 		}
 		if b.Danger {
 			fg = s.Bad
@@ -178,7 +178,7 @@ func (s *Stage) Button(b Button) gg.View {
 		if Focused(w, w.EffID(b.ID)) {
 			if b.Kind == Primary {
 				// the mark has the color of the button: a line sets it off
-				c.Content = []gg.View{gg.Row(gg.ContainerCfg{Height: controlHeight - 5, Sizing: gg.FitFixed, Color: gg.ColorTransparent, ColorBorder: white, SizeBorder: gg.BorderPx(1.5), Radius: gg.RadiusPx(4),
+				c.Content = []gg.View{gg.Row(gg.ContainerCfg{Height: controlHeight - 5, Sizing: gg.FitFixed, Color: gg.ColorTransparent, ColorBorder: white, SizeBorder: gg.BorderPx(1.5), Radius: gg.RadiusPx(ButtonRadius - 2.5),
 					Padding: gg.PadVH(0, 10.5), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: c.Content})}
 				c.Padding = gg.PadAll(2)
 			} else {
@@ -257,7 +257,7 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 				label = s.Short(label, SizeText, on, each-8)
 			}
 			c := Bare(gg.ContainerCfg{ID: SegmentID(id, o.Value), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: wide, Height: controlHeight + 2 - 2*segmentInset, Sizing: gg.FixedFixed,
-				Radius: gg.RadiusPx(6), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: o.Label},
+				Radius: gg.RadiusPx(FieldRadius - segmentInset), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: o.Label},
 				Hover: gg.HoverStyle{Color: s.Hover}, OnClick: func(ctx gg.EventCtx) { pick(ctx.Window, o.Value); ctx.Consume() },
 				Content: []gg.View{s.Text(label, fg, SizeText, on)}})
 			if on {
@@ -274,10 +274,10 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 		if at >= 0 {
 			// what is chosen lies behind the labels and glides to the next one
 			x, end := Between(starts, Move(w, w.EffID(id)+":mark", at, Swift))
-			whole = append([]gg.View{At(x, 0, gg.Row(Bare(gg.ContainerCfg{Width: end - x, Height: high, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(6)})))}, whole...)
+			whole = append([]gg.View{At(x, 0, gg.Row(Bare(gg.ContainerCfg{Width: end - x, Height: high, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(FieldRadius - segmentInset)})))}, whole...)
 		}
 		views = []gg.View{gg.Canvas(Bare(gg.ContainerCfg{Width: starts[len(options)], Height: high, Sizing: gg.FixedFixed, Content: whole}))}
-		return gg.Row(gg.ContainerCfg{Height: controlHeight + 2, Sizing: gg.FitFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Shadow: s.lift(), VAlign: gg.VAlignMiddle,
+		return gg.Row(gg.ContainerCfg{Height: controlHeight + 2, Sizing: gg.FitFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(FieldRadius), Shadow: s.lift(), VAlign: gg.VAlignMiddle,
 			Padding: gg.PadAll(segmentInset), Spacing: gg.NoSpacing, A11YRole: gg.AccessRoleRadioGroup, Content: views})
 	})
 }
@@ -350,7 +350,7 @@ func (s *Stage) Disclosure(id, icon, label string, width float32, open bool, tog
 		if icon == "" {
 			c.Content = []gg.View{s.Text(s.Short(label, SizeSmall, false, width-56), s.Muted, SizeSmall, false), s.Icon(arrow, 16, s.Muted)}
 		} else {
-			c.Height, c.Radius, c.Spacing = 44, gg.RadiusPx(10), gg.SpacingPx(12)
+			c.Height, c.Radius, c.Spacing = 44, gg.RadiusPx(CardRadius), gg.SpacingPx(12)
 			c.Content = []gg.View{s.Icon(icon, 18, s.Good), s.Text(s.Short(label, SizeText, true, width-90), s.Colors.Text, SizeText, true), Gap(), s.Icon(arrow, 16, s.Muted)}
 		}
 		if open {

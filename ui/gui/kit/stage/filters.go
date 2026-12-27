@@ -46,7 +46,7 @@ func (s *Stage) face(id, icon, label string, on bool, toggle func(gg.EventCtx, s
 		path := w.EffID(id)
 		opens(w, path)
 		c := gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: controlHeight, Height: controlHeight, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Padding: gg.NoPadding,
-			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Shadow: s.lift(), Hover: gg.HoverStyle{Color: s.Hover},
+			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(ButtonRadius), Shadow: s.lift(), Hover: gg.HoverStyle{Color: s.Hover},
 			A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: label},
 			OnClick:   func(ctx gg.EventCtx) { toggle(ctx, path); ctx.Consume() },
 			OnKeyDown: func(ctx gg.EventCtx) { keys(path, ctx) }}
@@ -242,7 +242,7 @@ func (s *Stage) filterChip(p Picker, most float32, now func() []Picker) gg.View 
 				A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: "× " + named + " " + text},
 				OnClick: func(ctx gg.EventCtx) { ClosePopups(ctx.Window); p.Pick(ctx.Window, nil); ctx.Consume() }, Content: []gg.View{s.Icon(IconCross, 12, s.Muted)}})))
 		c := gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Height: chipHeight, Sizing: gg.FitFixed, VAlign: gg.VAlignMiddle, Padding: gg.NewPadding(0, 4, 0, 10), Spacing: gg.SpacingPx(5),
-			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(7), Shadow: s.lift(), Hover: gg.HoverStyle{Color: s.Hover},
+			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(ButtonRadius), Shadow: s.lift(), Hover: gg.HoverStyle{Color: s.Hover},
 			A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: named + " " + text},
 			OnKeyDown: func(ctx gg.EventCtx) {
 				if filterKeys(path, ctx) {
@@ -557,7 +557,7 @@ func (s *Stage) displayChip(p Picker, x Option, o *popup) (gg.View, float32) {
 	id := ChoiceID(p.ID, x.Value)
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		c := gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: width, Height: chipHeight, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Padding: gg.NoPadding, Spacing: gg.SpacingPx(5),
-			Color: gg.ColorTransparent, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(7), Hover: gg.HoverStyle{Color: s.Hover},
+			Color: gg.ColorTransparent, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(ButtonRadius), Hover: gg.HoverStyle{Color: s.Hover},
 			A11YRole: gg.AccessRoleCheckbox, A11YCfg: gg.A11YCfg{A11YLabel: p.Label + ": " + x.Label},
 			OnKeyDown: func(ctx gg.EventCtx) { escape(o.path, ctx) },
 			OnClick:   func(ctx gg.EventCtx) { p.toggle(ctx.Window, x.Value); ctx.Consume() }}

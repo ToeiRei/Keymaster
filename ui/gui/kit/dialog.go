@@ -76,7 +76,7 @@ func dress(w *gg.Window, cfg gg.DialogCfg, leave Leave) {
 		wide := min(width, float32(ww)-32)
 		room := wide - 2*dialogPad
 		card := gg.ContainerCfg{Width: wide, Sizing: gg.FixedFit, Padding: gg.NewPadding(dialogPad, dialogPad-scrollBeside, dialogPad, dialogPad), Spacing: gg.SpacingPx(14),
-			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(12), Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 70), OffsetY: 12, BlurRadius: 36},
+			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(stage.DialogRadius), Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 70), OffsetY: 12, BlurRadius: 36},
 			A11YCfg: gg.A11YCfg{A11YLabel: name},
 			// what is in the card is not beside it
 			OnClick: func(ctx gg.EventCtx) { ctx.Consume() }}

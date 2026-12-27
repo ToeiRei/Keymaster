@@ -81,7 +81,7 @@ func (s *Stage) Notice(width float32, icon, title, text string, b Button) gg.Vie
 		lines = append(lines, s.Paragraph(strings.TrimSpace(line), s.Warn, SizeSmall, false, inner))
 	}
 	body := Column(inner, 2, lines...)
-	c := Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Color: s.WarnArea, Radius: gg.RadiusPx(10), Padding: gg.NewPadding(8, 8, 8, 16), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleGroup,
+	c := Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Color: s.WarnArea, Radius: gg.RadiusPx(CardRadius), Padding: gg.NewPadding(8, 8, 8, 16), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleGroup,
 		Content: []gg.View{s.Icon(icon, 18, s.Warn), body, s.Button(b)}})
 	if tight {
 		c.VAlign, c.Content = gg.VAlignTop, []gg.View{s.Icon(icon, 18, s.Warn), Column(inner, 8, body, s.Button(b))}

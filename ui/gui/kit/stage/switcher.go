@@ -16,7 +16,7 @@ func (s *Stage) Switcher(id, label string, width, height float32, on bool, items
 		opens(w, path)
 		open := func(ctx gg.EventCtx) { OpenMenu(ctx.Window, path, SpotOf(ctx), items()); ctx.Consume() }
 		c := gg.ContainerCfg{ID: id, Focusable: true, ClickOnEnter: true, ClickOnSpace: true, Width: width, Height: height, Sizing: gg.FixedFixed,
-			Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(8), Hover: gg.HoverStyle{Color: s.Hover},
+			Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(ButtonRadius), Hover: gg.HoverStyle{Color: s.Hover},
 			Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: label}, Content: views, OnClick: open,
 			OnKeyDown: func(ctx gg.EventCtx) {
 				if o := openAt(ctx.Window, path); o != nil {

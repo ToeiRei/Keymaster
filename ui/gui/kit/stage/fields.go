@@ -13,7 +13,7 @@ import (
 
 // field is the frame of a control one types or chooses in.
 func (s *Stage) field(focused, hovered, bad, disabled bool) gg.ContainerCfg {
-	c := gg.ContainerCfg{Height: controlHeight, Sizing: gg.FillFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Shadow: s.lift(),
+	c := gg.ContainerCfg{Height: controlHeight, Sizing: gg.FillFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(FieldRadius), Shadow: s.lift(),
 		Padding: gg.PadVH(0, 10), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle}
 	if hovered {
 		c.ColorBorder = s.Field
@@ -132,7 +132,7 @@ func (s *Stage) tool(id, icon, label string, do func(gg.EventCtx)) gg.View {
 		// its dots are as wide as the line
 		weight = 3
 	}
-	view := Glow(Bare(gg.ContainerCfg{ID: id, Width: 24, Height: 24, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(5), Hover: gg.HoverStyle{Color: s.Soft}, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
+	view := Glow(Bare(gg.ContainerCfg{ID: id, Width: 24, Height: 24, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(ItemRadius), Hover: gg.HoverStyle{Color: s.Soft}, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
 		A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: label}, OnClick: func(ctx gg.EventCtx) { do(ctx); ctx.Consume() }, Content: []gg.View{s.icon(icon, 16, weight, s.Muted)}}))
 	if label == "" {
 		return view
@@ -470,7 +470,7 @@ func (s *Stage) Choices(id string, options []Option, value string, width float32
 			on := o.Value == value
 			dot := gg.ContainerCfg{Width: 16, Height: 16, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Field, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Padding: gg.NoPadding, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle}
 			c := gg.ContainerCfg{ID: ChoiceID(id, o.Value), Focusable: true, ClickOnSpace: true, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: o.Label, A11YDescription: o.Hint}, Width: each, Height: tall, Sizing: gg.FixedFixed,
-				Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Shadow: s.lift(), Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
+				Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(FieldRadius), Shadow: s.lift(), Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
 				OnClick: func(ctx gg.EventCtx) { pick(ctx.Window, o.Value); ctx.Consume() }}
 			icon := s.Muted
 			if on {

@@ -77,7 +77,7 @@ func (s *Stage) TagToggle(id string, t Tag, on bool, toggle func(*gg.Window)) gg
 			hue = s.Control
 		}
 		c := gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, A11YRole: gg.AccessRoleCheckbox, A11YCfg: gg.A11YCfg{A11YLabel: t.Text}, Height: 28, Sizing: gg.FitFixed,
-			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(7), Padding: gg.PadVH(0, 9), Spacing: gg.SpacingPx(7), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
+			Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(ButtonRadius), Padding: gg.PadVH(0, 9), Spacing: gg.SpacingPx(7), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
 			OnClick: func(ctx gg.EventCtx) { toggle(ctx.Window); ctx.Consume() }}
 		mark, fg := Dot(hue), s.Colors.Text
 		if on {
@@ -195,7 +195,7 @@ func (s *Stage) Banner(width float32, t Tone, icon, title, text string, buttons 
 	if text != "" {
 		texts = append(texts, s.Paragraph(text, fg, SizeSmall, false, inner))
 	}
-	c := Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Color: area, Radius: gg.RadiusPx(10), Padding: gg.PadVH(12, 16), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleGroup, A11YCfg: gg.A11YCfg{A11YLabel: title}})
+	c := Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Color: area, Radius: gg.RadiusPx(CardRadius), Padding: gg.PadVH(12, 16), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleGroup, A11YCfg: gg.A11YCfg{A11YLabel: title}})
 	switch {
 	case len(buttons) == 0:
 		c.Content = []gg.View{s.Icon(icon, 18, fg), Column(inner, 2, texts...)}
@@ -239,7 +239,7 @@ func (s *Stage) RowButton(id, label string, width, minHeight float32, selected b
 // selected one has the color of a selection.
 func (s *Stage) Choosable(id, label string, width, height float32, selected bool, do func(*gg.Window), views ...gg.View) gg.View {
 	return s.rowButton(id, label, selected, do, Bare(gg.ContainerCfg{Width: width, Height: height, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5),
-		Radius: gg.RadiusPx(8), Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Content: views}))
+		Radius: gg.RadiusPx(FieldRadius), Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Content: views}))
 }
 
 func (s *Stage) rowButton(id, label string, selected bool, do func(*gg.Window), c gg.ContainerCfg) gg.View {

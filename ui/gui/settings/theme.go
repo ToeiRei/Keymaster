@@ -57,7 +57,7 @@ type choice struct {
 func (p *Page) choice(s *stage.Stage, t choice) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		c := gg.ContainerCfg{ID: t.id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: t.label},
-			Width: t.width, Height: t.height + 2*tilePad + 8 + 20, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(10),
+			Width: t.width, Height: t.height + 2*tilePad + 8 + 20, Sizing: gg.FixedFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(stage.CardRadius),
 			Padding: gg.PadAll(tilePad - 1), Spacing: gg.SpacingPx(8), HAlign: gg.HAlignCenter, Hover: gg.HoverStyle{Color: s.Hover},
 			OnClick: func(ctx gg.EventCtx) {
 				ctx.Consume()

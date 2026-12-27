@@ -23,6 +23,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - **Restart with Ctrl+R**, on macOS ⌘R: the graphical interface closes and
   opens again on the same profile. While a deploy or another step by step page
   is open, it asks first.
+- **Rounder corners in the graphical interface**, the larger a thing, the
+  rounder: buttons, fields, menus, cards and dialogs.
 - **Back, forward and the navigation in the title bar**: go back to where you
   were, account by account, with ⌘← and ⌘→ on macOS, Alt+← and Alt+→ elsewhere.
   The button beside them, or Ctrl+B (⌘B), folds the navigation to its icons.
