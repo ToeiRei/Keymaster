@@ -366,7 +366,7 @@ func (p *Rules) group(s *stage.Stage, room float32, z ruleSizes, path string, g 
 	})
 	inner := z.shared - stage.Pad - 32
 	about := gg.Row(stage.Bare(gg.ContainerCfg{Width: z.shared, Height: z.row, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, stage.Pad), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: []gg.View{
-		cellOf(inner, gg.HAlignLeft, p.side(s, id, r, p.byAccounts, true, z.words, inner)), add}}))
+		cellOf(inner, gg.HAlignLeft, p.shared(s, id, r, p.byAccounts, inner)), add}}))
 	rules, ways := make([]gg.View, len(g.rules)), make([]branch, len(g.rules))
 	for i, r := range g.rules {
 		rules[i] = p.row(s, room-z.shared-ruleBranch, z, path, r)
@@ -587,6 +587,41 @@ func (p *Rules) sideName(r ruleRecord, accounts bool) string {
 		return r.accountName
 	}
 	return r.keyName
+}
+
+// shared is what a group of rules has in common. A tag and a record look alike
+// there, so that the names make one column: an icon, the name and how many that
+// are now. The icon of a tag has its color.
+func (p *Rules) shared(s *stage.Stage, id string, r ruleRecord, accounts bool, width float32) gg.View {
+	const indent = 16 + 8
+	tag, name, icon, with := r.rule.PublicKeyTag, r.keyName, stage.IconKey, "rules.keys_with"
+	if accounts {
+		tag, name, icon, with = r.rule.AccountTag, r.accountName, stage.IconAccount, "rules.accounts_with"
+	}
+	color, hint := s.Muted, name
+	if tag != "" {
+		name, icon, hint = tag, stage.IconTag, i18n.T(with)+" "+tag
+		if hue, ok := kit.Hue(p.meta.Color(tag)); ok {
+			color = hue
+		}
+	}
+	short := s.Short(name, stage.SizeText, true, width-indent)
+	first := gg.Row(stage.Bare(gg.ContainerCfg{Height: 22, Sizing: gg.FitFixed, VAlign: gg.VAlignMiddle, Spacing: gg.SpacingPx(8),
+		Content: []gg.View{s.Icon(icon, 16, color), s.Text(short, s.Colors.Text, stage.SizeText, true)}}))
+	if tag != "" || short != name {
+		first = s.Hint(id+"_name", hint, first)
+	}
+	text, none := r.count(accounts)
+	fg := s.Muted
+	if none {
+		fg = s.Warn
+	}
+	count := s.Short(text, stage.SizeSmall, false, width-indent)
+	line := s.Text(count, fg, stage.SizeSmall, false)
+	if count != text {
+		line = s.Hint(id+"_count", text, line)
+	}
+	return stage.Column(0, 1, first, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FitFit, Padding: gg.NewPadding(0, 0, 0, indent), Content: []gg.View{line}})))
 }
 
 // side is one side of a rule: the tag, the record or "all"; counted has how
