@@ -40,12 +40,15 @@ func (s *Stage) Tone(t Tone) (fg, area gg.Color) {
 // Edged gives c the hairline a button has, in a hint of fg, the color of what is
 // on it.
 func Edged(c gg.ContainerCfg, fg gg.Color) gg.ContainerCfg {
+	// the content keeps its room
+	p := &c.Padding
+	p.Top, p.Right, p.Bottom, p.Left = max(0, p.Top-.5), max(0, p.Right-.5), max(0, p.Bottom-.5), max(0, p.Left-.5)
 	c.SizeBorder, c.ColorBorder = gg.BorderPx(.5), gg.RGBA(fg.R, fg.G, fg.B, edgeShare)
 	return c
 }
 
 // edgeShare is how much of the color an edge has, of 255.
-const edgeShare = 84
+const edgeShare = 40
 
 // Badge is a short state, such as "current", in a tone.
 func (s *Stage) Badge(text string, t Tone) gg.View {
@@ -53,9 +56,8 @@ func (s *Stage) Badge(text string, t Tone) gg.View {
 	return s.badge(text, fg, area)
 }
 
-// badge is as wide as without its edge, for which the padding gives way.
 func (s *Stage) badge(text string, fg, area gg.Color) gg.View {
-	return gg.Row(Edged(Bare(gg.ContainerCfg{Height: 22, Sizing: gg.FitFixed, Color: area, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 7.5), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(text, fg, SizeSmall, true)}}), fg))
+	return gg.Row(Edged(Bare(gg.ContainerCfg{Height: 22, Sizing: gg.FitFixed, Color: area, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(text, fg, SizeSmall, true)}}), fg))
 }
 
 // Tag is a name with a color.
@@ -80,8 +82,8 @@ func (s *Stage) Tag(t Tag) gg.View {
 	if c == (gg.Color{}) {
 		c = s.Control
 	}
-	return gg.Row(Bare(gg.ContainerCfg{Height: tagHeight, Sizing: gg.FitFixed, Color: s.Soft, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(6), VAlign: gg.VAlignMiddle,
-		Content: []gg.View{Dot(c), s.Text(s.Short(t.Text, SizeSmall, false, tagMost-30), s.Colors.Text, SizeSmall, false)}}))
+	return gg.Row(Edged(Bare(gg.ContainerCfg{Height: tagHeight, Sizing: gg.FitFixed, Color: s.Soft, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(6), VAlign: gg.VAlignMiddle,
+		Content: []gg.View{Dot(c), s.Text(s.Short(t.Text, SizeSmall, false, tagMost-30), s.Colors.Text, SizeSmall, false)}}), c))
 }
 
 // TagToggle is a [Stage.Tag] that turns on and off with a click or Space.
@@ -220,7 +222,7 @@ func (s *Stage) Banner(width float32, t Tone, icon, title, text string, buttons 
 	default:
 		c.Content = append([]gg.View{s.Icon(icon, 18, fg), Column(inner, 2, texts...), Gap()}, buttons...)
 	}
-	return gg.Row(c)
+	return gg.Row(Edged(c, fg))
 }
 
 // Empty fills a place that has nothing to show yet: a picture, what would be

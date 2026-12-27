@@ -319,8 +319,8 @@ func (n *newRule) View(w *gg.Window) gg.View {
 	case n.err != "" || refused != "":
 		note = s.Banner(width, stage.ToneBad, stage.IconWarn, cmp.Or(n.err, refused), "")
 	case nothing:
-		note = gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 44, Sizing: gg.FixedFixed, Color: s.WarnArea, Radius: gg.RadiusPx(8), Padding: gg.PadVH(0, 16), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle,
-			Content: []gg.View{s.Icon(stage.IconWarn, 18, s.Warn), s.Text(i18n.T("rules.nothing"), s.Warn, stage.SizeText, true)}}))
+		note = gg.Row(stage.Edged(stage.Bare(gg.ContainerCfg{Width: width, Height: 44, Sizing: gg.FixedFixed, Color: s.WarnArea, Radius: gg.RadiusPx(8), Padding: gg.PadVH(0, 16), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle,
+			Content: []gg.View{s.Icon(stage.IconWarn, 18, s.Warn), s.Text(i18n.T("rules.nothing"), s.Warn, stage.SizeText, true)}}), s.Warn))
 	case n.covered() != "":
 		note = s.Banner(width, stage.ToneMuted, stage.IconInfo, n.covered(), "")
 	default:

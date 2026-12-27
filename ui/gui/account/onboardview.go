@@ -371,6 +371,7 @@ func (ob *onboarding) skippedRow(s *stage.Stage, label string, width float32) gg
 			A11YRole: gg.AccessRoleButton, A11YState: state, A11YCfg: gg.A11YCfg{A11YLabel: label},
 			OnClick: func(ctx gg.EventCtx) { ob.skipped = !ob.skipped; ctx.Consume() },
 			Content: []gg.View{s.Icon(stage.IconWarn, 18, s.Warn), s.Paragraph(label, s.Warn, stage.SizeText, true, width-32-18-16-24-16), stage.Gap(), s.Icon(arrow, 16, s.Warn)}})
+		c = stage.Edged(c, s.Warn)
 		if stage.Focused(w, w.EffID(SkippedID)) {
 			s.Ring(&c)
 		}

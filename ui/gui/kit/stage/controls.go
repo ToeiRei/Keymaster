@@ -381,7 +381,7 @@ func (s *Stage) Pill(id, text, tip string, c, area gg.Color) gg.View {
 
 // Label is a quiet pill, for a name among others.
 func (s *Stage) Label(text string) gg.View {
-	return gg.Row(Bare(gg.ContainerCfg{Height: 24, Sizing: gg.FitFixed, Color: s.Soft, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(text, s.Colors.Text, SizeSmall, false)}}))
+	return gg.Row(Edged(Bare(gg.ContainerCfg{Height: 24, Sizing: gg.FitFixed, Color: s.Soft, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(text, s.Colors.Text, SizeSmall, false)}}), s.Muted))
 }
 
 // PillWidth is the width of a [Stage.Pill].

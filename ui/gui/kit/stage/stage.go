@@ -348,8 +348,8 @@ func (s *Stage) icon(icon string, size, stroke float32, c gg.Color) gg.View {
 // Tile is an icon on a rounded square, for the start of a row. The color is
 // that of the icon, area what is behind it.
 func (s *Stage) Tile(icon string, size float32, c, area gg.Color) gg.View {
-	return gg.Row(Bare(gg.ContainerCfg{Width: size, Height: size, Sizing: gg.FixedFixed, Color: area, Radius: gg.RadiusPx(8), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
-		Content: []gg.View{s.icon(icon, size*.6, 1.6, c)}}))
+	return gg.Row(Edged(Bare(gg.ContainerCfg{Width: size, Height: size, Sizing: gg.FixedFixed, Color: area, Radius: gg.RadiusPx(8), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
+		Content: []gg.View{s.icon(icon, size*.6, 1.6, c)}}), c))
 }
 
 // Dot is a small circle.

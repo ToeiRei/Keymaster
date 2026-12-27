@@ -155,8 +155,8 @@ func Error(w *gg.Window, title string, err error) {
 		if copied {
 			icon, label = stage.IconCheck, i18n.T("gui.flow.copied")
 		}
-		text := gg.Row(stage.Bare(gg.ContainerCfg{Width: Room(w), Sizing: gg.FixedFit, Color: s.BadArea, Radius: gg.RadiusPx(8), Padding: gg.PadAll(12), Spacing: gg.SpacingPx(10),
-			Content: []gg.View{s.Icon(stage.IconWarn, 18, s.Bad), s.Paragraph(err.Error(), s.Bad, stage.SizeText, false, Room(w)-24-28)}}))
+		text := gg.Row(stage.Edged(stage.Bare(gg.ContainerCfg{Width: Room(w), Sizing: gg.FixedFit, Color: s.BadArea, Radius: gg.RadiusPx(8), Padding: gg.PadAll(12), Spacing: gg.SpacingPx(10),
+			Content: []gg.View{s.Icon(stage.IconWarn, 18, s.Bad), s.Paragraph(err.Error(), s.Bad, stage.SizeText, false, Room(w)-24-28)}}), s.Bad))
 		return DialogBody(w, text, Buttons(
 			Button(ErrorCopyID, label, func(w *gg.Window) { w.SetClipboard(err.Error()); copied = true }, Icon(icon)),
 			PrimaryButton(OKID, i18n.T("popup.ok"), dismiss)))

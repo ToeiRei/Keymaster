@@ -126,7 +126,7 @@ func (s *Stage) Notice(width float32, icon, title, text string, b Button) gg.Vie
 	if tight {
 		c.VAlign, c.Content = gg.VAlignTop, []gg.View{s.Icon(icon, 18, s.Warn), Column(inner, 8, body, s.Button(b))}
 	}
-	return gg.Row(c)
+	return gg.Row(Edged(c, s.Warn))
 }
 
 // Progress is a bar for done of total; label names it.
