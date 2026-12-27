@@ -69,7 +69,10 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   tooltip.
 - **Tooltips**: `Stage.Hint` explains a control or shows a cut text, after a
   moment. `Stage.Details` tells the numbers behind a mark of a chart at once;
-  `Stage.TextDetails` does so for a cut list, a line each and the many summed up.
+  `Stage.TextDetails` does so for a cut list, a line each and the many summed up,
+  and `Stage.Beside` names an icon of the narrow navigation.
+- **The logo** is `Stage.Logo`. `Stage.Loading` moves it where something large
+  loads, after a moment; `stage.Opening` starts the window with it, once.
 - **Focus is marked for the keyboard only**, as in a browser: ask
   `stage.Focused`, not `w.IsFocus`. Fields to type in are always marked. A
   window needs `stage.WatchKeys` for it.

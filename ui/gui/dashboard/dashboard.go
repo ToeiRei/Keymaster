@@ -174,12 +174,12 @@ func (p *Page) View(w *gg.Window) gg.View {
 
 // skeleton holds the places of the cards while they load.
 func skeleton(s *stage.Stage, width float32) gg.View {
-	box := func(height float32) gg.View {
-		c := s.Card(width, s.Centered(i18n.T("crud.loading", i18n.T("menu.dashboard")), s.Muted, stage.SizeText, false, width-32))
+	box := func(height float32, content ...gg.View) gg.View {
+		c := s.Card(width, content...)
 		c.Height, c.Sizing, c.HAlign, c.VAlign = height, gg.FixedFixed, gg.HAlignCenter, gg.VAlignMiddle
 		return gg.Column(c)
 	}
-	return stage.Column(width, gap, box(124), box(260))
+	return stage.Column(width, gap, box(124), box(260, s.Loading("dashboard_loading", i18n.T("crud.loading", i18n.T("menu.dashboard")), width-32)))
 }
 
 func emptyDatabase(s *stage.Stage, width float32, keys int) gg.View {

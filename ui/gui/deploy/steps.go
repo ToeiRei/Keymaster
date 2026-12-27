@@ -139,7 +139,7 @@ func (f *flow) chooseView(s *stage.Stage, width float32) []gg.View {
 		return []gg.View{s.Heading(width, donePicture(s, bad), i18n.T("gui.flow.load_failed"), f.err.Error())}
 	}
 	if !f.loaded && f.picked == nil {
-		return []gg.View{head, s.Text(i18n.T("crud.loading", i18n.T("menu.accounts")), s.Muted, stage.SizeText, false)}
+		return []gg.View{head, s.Loading("flow_loading", i18n.T("crud.loading", i18n.T("menu.accounts")), width)}
 	}
 	accounts := f.chosen()
 	filter := f.filterView(s, width)

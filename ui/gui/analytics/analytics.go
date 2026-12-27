@@ -230,12 +230,12 @@ func (p *Page) View(w *gg.Window) gg.View {
 
 // skeleton holds the places of the cards while they load.
 func skeleton(s *stage.Stage, width float32) gg.View {
-	box := func(height float32) gg.View {
-		c := s.Card(width, s.Centered(i18n.T("crud.loading", i18n.T("menu.analytics")), s.Muted, stage.SizeText, false, width-32))
+	box := func(height float32, content ...gg.View) gg.View {
+		c := s.Card(width, content...)
 		c.Height, c.Sizing, c.HAlign, c.VAlign = height, gg.FixedFixed, gg.HAlignCenter, gg.VAlignMiddle
 		return gg.Column(c)
 	}
-	return stage.Column(width, gap, box(124), box(260))
+	return stage.Column(width, gap, box(124), box(260, s.Loading("analytics_loading", i18n.T("crud.loading", i18n.T("menu.analytics")), width-32)))
 }
 
 func noAccounts(s *stage.Stage, width float32) gg.View {

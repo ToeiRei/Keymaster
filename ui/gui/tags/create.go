@@ -246,11 +246,10 @@ func (n *newRule) View(w *gg.Window) gg.View {
 	cancel := s.Button(stage.Button{ID: crud.CancelID, Label: i18n.T("crud.btn_cancel"), Do: n.close})
 	if !n.p.loaded || n.p.err != nil {
 		f.Foot = s.Foot(cancel, "")
-		text := i18n.T("crud.loading", i18n.T("rules.entity_plural"))
+		f.Content = []gg.View{s.Loading("rule_loading", i18n.T("crud.loading", i18n.T("rules.entity_plural")), width)}
 		if n.p.err != nil {
-			text = n.p.err.Error()
+			f.Content = []gg.View{s.Centered(n.p.err.Error(), s.Muted, stage.SizeText, false, width)}
 		}
-		f.Content = []gg.View{s.Centered(text, s.Muted, stage.SizeText, false, width)}
 		return s.Frame(f)
 	}
 	n.focus.Focus(w, KeySideID)

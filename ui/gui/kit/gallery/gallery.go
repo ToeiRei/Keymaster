@@ -193,6 +193,7 @@ func (p *Page) View(w *gg.Window) gg.View {
 			kit.Card("Texts", kit.Wrapped("Wrapped text"), kit.Muted("Muted text"),
 				kit.Path("Path", `C:\Users\someone\AppData\Local\keymaster\keymaster.default.log`)),
 			kit.Card("Chips", chips()),
+			kit.Card("Logo", stage.Row(0, 24, s.Logo("gallery_logo_small", 24), s.Logo("gallery_logo", 64)), s.Loading("gallery_loading", "Loading", kit.CardWidth-32)),
 			kit.Card("Controls",
 				s.Segment("gallery_segment", options, p.choice, 0, pick),
 				s.Switch("gallery_switch", "Switch", "with a hint", p.check, kit.CardWidth-32, func(*gg.Window) { p.check = !p.check }),
