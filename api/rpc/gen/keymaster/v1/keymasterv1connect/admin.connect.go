@@ -67,6 +67,8 @@ const (
 	AdminServiceListDevicesProcedure = "/keymaster.v1.AdminService/ListDevices"
 	// AdminServiceAddDeviceProcedure is the fully-qualified name of the AdminService's AddDevice RPC.
 	AdminServiceAddDeviceProcedure = "/keymaster.v1.AdminService/AddDevice"
+	// AdminServiceLockDeviceProcedure is the fully-qualified name of the AdminService's LockDevice RPC.
+	AdminServiceLockDeviceProcedure = "/keymaster.v1.AdminService/LockDevice"
 	// AdminServiceUnlockDeviceProcedure is the fully-qualified name of the AdminService's UnlockDevice
 	// RPC.
 	AdminServiceUnlockDeviceProcedure = "/keymaster.v1.AdminService/UnlockDevice"
@@ -128,6 +130,7 @@ type AdminServiceClient interface {
 	BreakLock(context.Context, *v1.BreakLockRequest) (*v1.Empty, error)
 	ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error)
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
+	LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
 	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
@@ -236,6 +239,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("AddDevice")),
 			connect.WithClientOptions(opts...),
 		),
+		lockDevice: connect.NewClient[v1.LockDeviceRequest, v1.Empty](
+			httpClient,
+			baseURL+AdminServiceLockDeviceProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("LockDevice")),
+			connect.WithClientOptions(opts...),
+		),
 		unlockDevice: connect.NewClient[v1.UnlockDeviceRequest, v1.Empty](
 			httpClient,
 			baseURL+AdminServiceUnlockDeviceProcedure,
@@ -336,6 +345,7 @@ type adminServiceClient struct {
 	breakLock         *connect.Client[v1.BreakLockRequest, v1.Empty]
 	listDevices       *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
 	addDevice         *connect.Client[v1.AddDeviceRequest, v1.Device]
+	lockDevice        *connect.Client[v1.LockDeviceRequest, v1.Empty]
 	unlockDevice      *connect.Client[v1.UnlockDeviceRequest, v1.Empty]
 	removeDevice      *connect.Client[v1.RemoveDeviceRequest, v1.Empty]
 	deviceActivity    *connect.Client[v1.DeviceActivityRequest, v1.DeviceActivityResponse]
@@ -445,6 +455,15 @@ func (c *adminServiceClient) ListDevices(ctx context.Context, req *v1.ListDevice
 // AddDevice calls keymaster.v1.AdminService.AddDevice.
 func (c *adminServiceClient) AddDevice(ctx context.Context, req *v1.AddDeviceRequest) (*v1.Device, error) {
 	response, err := c.addDevice.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// LockDevice calls keymaster.v1.AdminService.LockDevice.
+func (c *adminServiceClient) LockDevice(ctx context.Context, req *v1.LockDeviceRequest) (*v1.Empty, error) {
+	response, err := c.lockDevice.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -599,6 +618,7 @@ type AdminServiceHandler interface {
 	BreakLock(context.Context, *v1.BreakLockRequest) (*v1.Empty, error)
 	ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error)
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
+	LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
 	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
@@ -701,6 +721,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		AdminServiceAddDeviceProcedure,
 		svc.AddDevice,
 		connect.WithSchema(adminServiceMethods.ByName("AddDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceLockDeviceHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceLockDeviceProcedure,
+		svc.LockDevice,
+		connect.WithSchema(adminServiceMethods.ByName("LockDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
 	adminServiceUnlockDeviceHandler := connect.NewUnaryHandlerSimple(
@@ -811,6 +837,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListDevicesHandler.ServeHTTP(w, r)
 		case AdminServiceAddDeviceProcedure:
 			adminServiceAddDeviceHandler.ServeHTTP(w, r)
+		case AdminServiceLockDeviceProcedure:
+			adminServiceLockDeviceHandler.ServeHTTP(w, r)
 		case AdminServiceUnlockDeviceProcedure:
 			adminServiceUnlockDeviceHandler.ServeHTTP(w, r)
 		case AdminServiceRemoveDeviceProcedure:
@@ -890,6 +918,10 @@ func (UnimplementedAdminServiceHandler) ListDevices(context.Context, *v1.ListDev
 
 func (UnimplementedAdminServiceHandler) AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.AddDevice is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.LockDevice is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error) {

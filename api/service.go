@@ -229,7 +229,12 @@ type Service interface {
 	// Names and keys are unique among the devices that are not removed.
 	AddDevice(ctx context.Context, name string, publicKey string) (Device, error)
 
-	// UnlockDevice forgets the wrong passwords of a device.
+	// LockDevice keeps a device from using the server until UnlockDevice; its
+	// sessions end at once, with what they run. Locking it again does nothing.
+	// Audits device.lock.
+	LockDevice(ctx context.Context, id DeviceId) error
+
+	// UnlockDevice lets a locked device in again and forgets its wrong passwords.
 	UnlockDevice(ctx context.Context, id DeviceId) error
 
 	// RemoveDevice keeps a device from using the server; its sessions end at

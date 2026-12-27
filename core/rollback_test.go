@@ -346,6 +346,33 @@ func TestThePasswordLocksADevice(t *testing.T) {
 	}
 }
 
+func TestADeviceIsLockedByHand(t *testing.T) {
+	s := newStory(t)
+	s.ok(s.SetServerPassword(s.Context(), "123456"))
+	check := func() error { return s.CheckServerPassword(s.phone, s.id, "123456") }
+	s.ok(check())
+	s.ok(s.LockDevice(s.Context(), s.id))
+	s.ok(s.LockDevice(s.Context(), s.id)) // does nothing
+	if err := check(); !errors.Is(err, api.ErrDeviceLocked) {
+		t.Fatalf("with the right password: %v", err)
+	}
+	if d := must(s.ListDevices(s.Context()))(s)[0]; !d.Locked || d.Removed {
+		t.Errorf("the device is %+v", d)
+	}
+	locked := 0
+	for _, l := range must(s.ListAuditLogs(s.Context(), 0, 0))(s) {
+		if l.Action == "device.lock" {
+			locked++
+		}
+	}
+	if locked != 1 {
+		t.Errorf("%d entries", locked)
+	}
+	s.rollback() // works for a locked one
+	s.ok(s.UnlockDevice(s.Context(), s.id))
+	s.ok(check())
+}
+
 func TestLoginsToTheAdminUIAreAudited(t *testing.T) {
 	s := newStory(t)
 	if err := s.CheckAdminPassword(s.Context(), "correct horse", false); !errors.Is(err, api.ErrNoPassword) {

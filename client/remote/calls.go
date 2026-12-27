@@ -397,6 +397,11 @@ func (c *Client) AddDevice(ctx context.Context, name string, publicKey string) (
 	return one(r, err, rpc.ToDevice)
 }
 
+func (c *Client) LockDevice(ctx context.Context, id client.DeviceId) error {
+	_, err := call(ctx, c, c.rpc.LockDevice, &pb.LockDeviceRequest{Id: int64(id)})
+	return err
+}
+
 func (c *Client) UnlockDevice(ctx context.Context, id client.DeviceId) error {
 	_, err := call(ctx, c, c.rpc.UnlockDevice, &pb.UnlockDeviceRequest{Id: int64(id)})
 	return err

@@ -22,7 +22,8 @@ const MinServerPassword = 6
 var (
 	// ErrDeviceUnknown refuses a key that is not paired with the server.
 	ErrDeviceUnknown error = i18n.NewError("errors.client.device_unknown")
-	// ErrDeviceLocked refuses a device after too many wrong passwords.
+	// ErrDeviceLocked refuses a device that is locked, by hand or after too many
+	// wrong passwords.
 	ErrDeviceLocked error = i18n.NewError("errors.client.device_locked")
 	// ErrPasswordNeeded refuses a critical call until the session gave the
 	// server's password.
@@ -59,7 +60,8 @@ type Device struct {
 	// zero if there was none.
 	LastSeen    time.Time
 	LastAddress string
-	// Locked devices gave too many wrong passwords, see UnlockDevice.
+	// Locked devices gave too many wrong passwords or were locked by hand, see
+	// LockDevice and UnlockDevice.
 	Locked bool
 	// Removed devices can no longer log in; they stay for the audit log.
 	Removed bool

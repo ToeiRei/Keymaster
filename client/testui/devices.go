@@ -46,6 +46,15 @@ func (c *Client) AddDevice(_ context.Context, name string, publicKey string) (cl
 	return d, c.writeAuditLog("device.create", client.AuditLogDetails{{Key: "id", Value: strconv.Itoa(int(d.Id))}, {Key: "name", Value: name}})
 }
 
+// LockDevice implements [client.Client].
+func (c *Client) LockDevice(_ context.Context, id client.DeviceId) error {
+	d, err := c.device(id)
+	if err == nil && !d.Removed {
+		d.Locked = true
+	}
+	return err
+}
+
 // UnlockDevice implements [client.Client].
 func (c *Client) UnlockDevice(_ context.Context, id client.DeviceId) error {
 	d, err := c.device(id)

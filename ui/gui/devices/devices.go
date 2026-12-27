@@ -27,6 +27,7 @@ const (
 	ID            = "devices"
 	NameID        = "device_name"
 	KeyID         = "device_key"
+	LockID        = "devices_lock"
 	UnlockID      = "devices_unlock"
 	RollbackID    = "devices_rollback"
 	PasswordID    = "devices_password"
@@ -76,6 +77,9 @@ func New(cl client.Client) *Page {
 			}
 			return nil
 		}).
+		Action(crud.Action[client.Device]{ID: LockID, Label: i18n.T("devices.lock"), Do: func(w *gg.Window, ds []client.Device) {
+			p.work(w, "devices.lock", func(ctx context.Context) (string, error) { return "", cl.LockDevice(ctx, ds[0].Id) })
+		}}).
 		Action(crud.Action[client.Device]{ID: UnlockID, Label: i18n.T("devices.unlock"), Do: func(w *gg.Window, ds []client.Device) {
 			p.work(w, "devices.unlock", func(ctx context.Context) (string, error) { return "", cl.UnlockDevice(ctx, ds[0].Id) })
 		}}).

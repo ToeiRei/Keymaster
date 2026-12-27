@@ -54,6 +54,20 @@ func (m *Client) AddDevice(ctx context.Context, name string, publicKey string) (
 	panic("Client.AddDevice not implemented")
 }
 
+func (m *Client) LockDevice(ctx context.Context, id client.DeviceId) error {
+	if m.Pre != nil {
+		if err := m.Pre("LockDevice", map[string]any{"ctx": ctx, "id": id}); err != nil {
+			return err
+		}
+	}
+	if m.Overwrites.LockDevice != nil {
+		return m.Overwrites.LockDevice(ctx, id)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.LockDevice(ctx, id)
+	}
+	panic("Client.LockDevice not implemented")
+}
+
 func (m *Client) UnlockDevice(ctx context.Context, id client.DeviceId) error {
 	if m.Pre != nil {
 		if err := m.Pre("UnlockDevice", map[string]any{"ctx": ctx, "id": id}); err != nil {

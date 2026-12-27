@@ -42,6 +42,7 @@ service AdminService {
 
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
   rpc AddDevice(AddDeviceRequest) returns (Device);
+  rpc LockDevice(LockDeviceRequest) returns (Empty);
   rpc UnlockDevice(UnlockDeviceRequest) returns (Empty);
   rpc RemoveDevice(RemoveDeviceRequest) returns (Empty);
   rpc DeviceActivity(DeviceActivityRequest) returns (DeviceActivityResponse);

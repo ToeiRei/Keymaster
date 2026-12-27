@@ -344,10 +344,14 @@ Until you set a password, devices cannot make these changes at all.
 
 ```bash
 keymaster device list                          # when and from where each was last seen
+keymaster device lock laptop                   # out at once, but still paired
 keymaster device remove laptop --rollback 24h
 ```
 
-This cuts the device off at once and then shows what it changed in the last 24
+Locking gives you time to look first; `keymaster device unlock laptop` lets it in again.
+If someone else may know the server's password, change it, too.
+
+Removing cuts the device off at once and then shows what it changed in the last 24
 hours. If you agree, those changes are undone; what someone else changed since
 stays. Deploy afterwards, as hosts only change then. What the device did on
 hosts cannot be undone from here, such as rotated keys or onboarded hosts; it is
@@ -408,7 +412,7 @@ server:
 > **Work in progress:** the admin UI is bare bones for now. Its functions work, but it has
 > no design yet, and pages may change.
 
-The server can show a small admin UI in the browser: add, remove and roll back devices,
+The server can show a small admin UI in the browser: add, lock, remove and roll back devices,
 see when each did something, who uses the server and what they lock, end sessions, set the
 password, make and restore backups, rotate all keys, clean up the database or move to another
 one, and look at the settings, the log and what happened. The status page warns, for example

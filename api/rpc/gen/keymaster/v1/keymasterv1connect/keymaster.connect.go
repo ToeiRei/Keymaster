@@ -198,6 +198,9 @@ const (
 	// KeymasterServiceAddDeviceProcedure is the fully-qualified name of the KeymasterService's
 	// AddDevice RPC.
 	KeymasterServiceAddDeviceProcedure = "/keymaster.v1.KeymasterService/AddDevice"
+	// KeymasterServiceLockDeviceProcedure is the fully-qualified name of the KeymasterService's
+	// LockDevice RPC.
+	KeymasterServiceLockDeviceProcedure = "/keymaster.v1.KeymasterService/LockDevice"
 	// KeymasterServiceUnlockDeviceProcedure is the fully-qualified name of the KeymasterService's
 	// UnlockDevice RPC.
 	KeymasterServiceUnlockDeviceProcedure = "/keymaster.v1.KeymasterService/UnlockDevice"
@@ -354,6 +357,7 @@ type KeymasterServiceClient interface {
 	ServerFingerprint(context.Context, *v1.ServerFingerprintRequest) (*v1.ServerFingerprintResponse, error)
 	ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error)
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
+	LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
 	ListDeviceAuditLogs(context.Context, *v1.ListDeviceAuditLogsRequest) (*v1.ListAuditLogsResponse, error)
@@ -721,6 +725,12 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("AddDevice")),
 			connect.WithClientOptions(opts...),
 		),
+		lockDevice: connect.NewClient[v1.LockDeviceRequest, v1.Empty](
+			httpClient,
+			baseURL+KeymasterServiceLockDeviceProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("LockDevice")),
+			connect.WithClientOptions(opts...),
+		),
 		unlockDevice: connect.NewClient[v1.UnlockDeviceRequest, v1.Empty](
 			httpClient,
 			baseURL+KeymasterServiceUnlockDeviceProcedure,
@@ -948,6 +958,7 @@ type keymasterServiceClient struct {
 	serverFingerprint     *connect.Client[v1.ServerFingerprintRequest, v1.ServerFingerprintResponse]
 	listDevices           *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
 	addDevice             *connect.Client[v1.AddDeviceRequest, v1.Device]
+	lockDevice            *connect.Client[v1.LockDeviceRequest, v1.Empty]
 	unlockDevice          *connect.Client[v1.UnlockDeviceRequest, v1.Empty]
 	removeDevice          *connect.Client[v1.RemoveDeviceRequest, v1.Empty]
 	listDeviceAuditLogs   *connect.Client[v1.ListDeviceAuditLogsRequest, v1.ListAuditLogsResponse]
@@ -1464,6 +1475,15 @@ func (c *keymasterServiceClient) AddDevice(ctx context.Context, req *v1.AddDevic
 	return nil, err
 }
 
+// LockDevice calls keymaster.v1.KeymasterService.LockDevice.
+func (c *keymasterServiceClient) LockDevice(ctx context.Context, req *v1.LockDeviceRequest) (*v1.Empty, error) {
+	response, err := c.lockDevice.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // UnlockDevice calls keymaster.v1.KeymasterService.UnlockDevice.
 func (c *keymasterServiceClient) UnlockDevice(ctx context.Context, req *v1.UnlockDeviceRequest) (*v1.Empty, error) {
 	response, err := c.unlockDevice.CallUnary(ctx, connect.NewRequest(req))
@@ -1726,6 +1746,7 @@ type KeymasterServiceHandler interface {
 	ServerFingerprint(context.Context, *v1.ServerFingerprintRequest) (*v1.ServerFingerprintResponse, error)
 	ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error)
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
+	LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
 	ListDeviceAuditLogs(context.Context, *v1.ListDeviceAuditLogsRequest) (*v1.ListAuditLogsResponse, error)
@@ -2089,6 +2110,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		connect.WithSchema(keymasterServiceMethods.ByName("AddDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keymasterServiceLockDeviceHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceLockDeviceProcedure,
+		svc.LockDevice,
+		connect.WithSchema(keymasterServiceMethods.ByName("LockDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keymasterServiceUnlockDeviceHandler := connect.NewUnaryHandlerSimple(
 		KeymasterServiceUnlockDeviceProcedure,
 		svc.UnlockDevice,
@@ -2367,6 +2394,8 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceListDevicesHandler.ServeHTTP(w, r)
 		case KeymasterServiceAddDeviceProcedure:
 			keymasterServiceAddDeviceHandler.ServeHTTP(w, r)
+		case KeymasterServiceLockDeviceProcedure:
+			keymasterServiceLockDeviceHandler.ServeHTTP(w, r)
 		case KeymasterServiceUnlockDeviceProcedure:
 			keymasterServiceUnlockDeviceHandler.ServeHTTP(w, r)
 		case KeymasterServiceRemoveDeviceProcedure:
@@ -2646,6 +2675,10 @@ func (UnimplementedKeymasterServiceHandler) ListDevices(context.Context, *v1.Lis
 
 func (UnimplementedKeymasterServiceHandler) AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.AddDevice is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.LockDevice is not implemented"))
 }
 
 func (UnimplementedKeymasterServiceHandler) UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error) {

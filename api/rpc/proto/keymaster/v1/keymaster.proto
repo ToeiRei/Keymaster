@@ -102,6 +102,7 @@ service KeymasterService {
   rpc ServerFingerprint(ServerFingerprintRequest) returns (ServerFingerprintResponse);
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
   rpc AddDevice(AddDeviceRequest) returns (Device);
+  rpc LockDevice(LockDeviceRequest) returns (Empty);
   rpc UnlockDevice(UnlockDeviceRequest) returns (Empty);
   rpc RemoveDevice(RemoveDeviceRequest) returns (Empty);
   rpc ListDeviceAuditLogs(ListDeviceAuditLogsRequest) returns (ListAuditLogsResponse);
@@ -699,6 +700,7 @@ message AddDeviceRequest {
   string name = 1;
   string public_key = 2;
 }
+message LockDeviceRequest { int64 id = 1; }
 message UnlockDeviceRequest { int64 id = 1; }
 message RemoveDeviceRequest { int64 id = 1; }
 message ListDeviceAuditLogsRequest {

@@ -513,6 +513,13 @@ func (h *handler) AddDevice(ctx context.Context, r *pb.AddDeviceRequest) (*pb.De
 	return one(d, err, rpc.FromDevice)
 }
 
+func (h *handler) LockDevice(ctx context.Context, r *pb.LockDeviceRequest) (*pb.Empty, error) {
+	if err := h.s.service.LockDevice(ctx, api.DeviceId(r.GetId())); err != nil {
+		return nil, err
+	}
+	return empty(h.s.dropRemoved(ctx))
+}
+
 func (h *handler) UnlockDevice(ctx context.Context, r *pb.UnlockDeviceRequest) (*pb.Empty, error) {
 	return empty(h.s.service.UnlockDevice(ctx, api.DeviceId(r.GetId())))
 }

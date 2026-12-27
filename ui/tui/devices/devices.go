@@ -52,6 +52,9 @@ func New(cl client.Client) *crud.List[client.Device, client.DeviceId] {
 		Create(crud.CreateForm(rows, func(ctx context.Context, p pairing) (client.Device, error) { return cl.AddDevice(ctx, p.Name, p.Key) })).
 		Delete(cl.RemoveDevice).
 		Actions(
+			crud.One(i18n.Text("devices.lock"), key.Binding{}, func(c *kit.Ctx, d client.Device) tea.Cmd {
+				return work(c, "devices.lock", func(ctx context.Context) (string, error) { return "", cl.LockDevice(ctx, d.Id) })
+			}),
 			crud.One(i18n.Text("devices.unlock"), key.Binding{}, func(c *kit.Ctx, d client.Device) tea.Cmd {
 				return work(c, "devices.unlock", func(ctx context.Context) (string, error) { return "", cl.UnlockDevice(ctx, d.Id) })
 			}),

@@ -17,7 +17,7 @@ var critical = map[string]bool{
 	"UpdateAccount": true, "EditAccount": true,
 	"DeleteAccounts": true, "DecommissionAccount": true,
 	"CreateAccountTransfer": true, "ExportData": true, "ImportData": true, "MaintainDatabase": true,
-	"AddDevice": true, "UnlockDevice": true, "RemoveDevice": true, "RollbackDevice": true, "SetServerPassword": true, "CreateAdminLink": true,
+	"AddDevice": true, "LockDevice": true, "UnlockDevice": true, "RemoveDevice": true, "RollbackDevice": true, "SetServerPassword": true, "CreateAdminLink": true,
 
 	"OpenSession": false, "KeepAlive": false, "CloseSession": false, "StartLogin": false, "Login": false, "Unlock": false,
 	"Answer": false, "Cancel": false,

@@ -43,6 +43,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   Keymaster for devices that only use a server.
 - `KEYMASTER_DATABASE_DSN_FILE` reads the DSN from a file, such as a Docker
   secret.
+- **Lock a device** with `keymaster device lock laptop`, or on the **Devices** page: it is out at
+  once until you unlock it.
 - **Undo what a device did**: if one is lost or stolen,
   `keymaster device remove laptop --rollback 24h` or the new **Devices** page cuts
   it off and takes back what it changed: exactly what the preview showed, or nothing.

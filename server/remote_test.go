@@ -138,6 +138,12 @@ func serveFar(t *testing.T, rules server.Remote) *far {
 		f.gate.devices[id-1].Removed = true
 		return nil
 	}
+	f.core.Overwrites.LockDevice = func(_ context.Context, id api.DeviceId) error {
+		f.gate.mu.Lock()
+		defer f.gate.mu.Unlock()
+		f.gate.devices[id-1].Locked = true
+		return nil
+	}
 	f.core.Overwrites.SetServerPassword = func(_ context.Context, password string) error {
 		f.gate.mu.Lock()
 		defer f.gate.mu.Unlock()
@@ -485,6 +491,27 @@ func TestBackupsStayOnTheServer(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestALockedDeviceIsOutAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := serveFar(t, server.Remote{NoSecondFactor: true})
+		c := f.login()
+		if err := list(t, c); err != nil {
+			t.Fatal(err)
+		}
+		// it may lock itself, and gets an answer
+		if err := c.LockDevice(t.Context(), 1); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := list(t, c); !errors.Is(err, api.ErrDeviceLocked) {
+			t.Errorf("its session goes on: %v", err)
+		}
+		if _, err := f.dial(f.phone, f.fingerprint(), nil); !errors.Is(err, api.ErrDeviceLocked) {
+			t.Errorf("it logs in again: %v", err)
+		}
+	})
 }
 
 func TestANewPasswordLocksAllSessions(t *testing.T) {

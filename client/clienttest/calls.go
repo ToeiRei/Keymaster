@@ -317,6 +317,7 @@ func (c calls) AddDevice(name, key string) (client.Device, error) {
 	return c.km.c.AddDevice(c.km.ctx, name, key)
 }
 
+func (c calls) LockDevice(id client.DeviceId) error   { return c.km.c.LockDevice(c.km.ctx, id) }
 func (c calls) UnlockDevice(id client.DeviceId) error { return c.km.c.UnlockDevice(c.km.ctx, id) }
 
 func (c calls) RemoveDevice(id client.DeviceId) error { return c.km.c.RemoveDevice(c.km.ctx, id) }

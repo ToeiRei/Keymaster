@@ -4,7 +4,7 @@
   This source code is licensed under the MIT license found in the LICENSE file.
 -->
 <script setup lang="ts">
-// The paired devices: add, unlock and remove them.
+// The paired devices: add, lock, unlock and remove them.
 import { type Device, formatTime, t, timestampDate, useCall } from '@keymaster/shared'
 import { computed, ref } from 'vue'
 import { admin, guarded } from '../api'
@@ -30,6 +30,9 @@ async function submit() {
 }
 
 const change = useCall((call: () => Promise<unknown>) => guarded(call()))
+async function lock(d: Device) {
+  if (await change.run(() => admin.lockDevice({ id: d.id }))) await load()
+}
 async function unlock(d: Device) {
   if (await change.run(() => admin.unlockDevice({ id: d.id }))) await load()
 }
@@ -68,6 +71,7 @@ const state = (d: Device) => t(d.removed ? 'devices.state_removed' : d.locked ? 
         <td>{{ d.lastAddress }}</td>
         <td><code>{{ d.fingerprint }}</code></td>
         <td>
+          <button v-if="!d.locked && !d.removed" type="button" @click="lock(d)">{{ t('devices.lock') }}</button>
           <button v-if="d.locked && !d.removed" type="button" @click="unlock(d)">{{ t('devices.unlock') }}</button>
           <button v-if="!d.removed" type="button" @click="remove(d)">{{ t('admin.remove') }}</button>
         </td>

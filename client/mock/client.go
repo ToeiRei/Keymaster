@@ -22,6 +22,7 @@ type ClientOverwrites struct {
 	ServerFingerprint   func(ctx context.Context) (string, error)
 	ListDevices         func(ctx context.Context) ([]client.Device, error)
 	AddDevice           func(ctx context.Context, name string, publicKey string) (client.Device, error)
+	LockDevice          func(ctx context.Context, id client.DeviceId) error
 	UnlockDevice        func(ctx context.Context, id client.DeviceId) error
 	RemoveDevice        func(ctx context.Context, id client.DeviceId) error
 	ListDeviceAuditLogs func(ctx context.Context, id client.DeviceId, after client.AuditLogId, limit int) ([]client.AuditLog, error)

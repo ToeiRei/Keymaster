@@ -2333,7 +2333,7 @@ const file_keymaster_v1_admin_proto_rawDesc = "" +
 	"\x11JOB_KIND_MAINTAIN\x10\x01\x12\x18\n" +
 	"\x14JOB_KIND_ROTATE_KEYS\x10\x02\x12\x14\n" +
 	"\x10JOB_KIND_RESTORE\x10\x03\x12\x11\n" +
-	"\rJOB_KIND_MOVE\x10\x042\xe1\x0e\n" +
+	"\rJOB_KIND_MOVE\x10\x042\xa5\x0f\n" +
 	"\fAdminService\x12=\n" +
 	"\x05Login\x12\x1f.keymaster.v1.AdminLoginRequest\x1a\x13.keymaster.v1.Empty\x12?\n" +
 	"\x06Logout\x12 .keymaster.v1.AdminLogoutRequest\x1a\x13.keymaster.v1.Empty\x12G\n" +
@@ -2346,7 +2346,9 @@ const file_keymaster_v1_admin_proto_rawDesc = "" +
 	"\tListLocks\x12\x1e.keymaster.v1.ListLocksRequest\x1a\x1f.keymaster.v1.ListLocksResponse\x12@\n" +
 	"\tBreakLock\x12\x1e.keymaster.v1.BreakLockRequest\x1a\x13.keymaster.v1.Empty\x12R\n" +
 	"\vListDevices\x12 .keymaster.v1.ListDevicesRequest\x1a!.keymaster.v1.ListDevicesResponse\x12A\n" +
-	"\tAddDevice\x12\x1e.keymaster.v1.AddDeviceRequest\x1a\x14.keymaster.v1.Device\x12F\n" +
+	"\tAddDevice\x12\x1e.keymaster.v1.AddDeviceRequest\x1a\x14.keymaster.v1.Device\x12B\n" +
+	"\n" +
+	"LockDevice\x12\x1f.keymaster.v1.LockDeviceRequest\x1a\x13.keymaster.v1.Empty\x12F\n" +
 	"\fUnlockDevice\x12!.keymaster.v1.UnlockDeviceRequest\x1a\x13.keymaster.v1.Empty\x12F\n" +
 	"\fRemoveDevice\x12!.keymaster.v1.RemoveDeviceRequest\x1a\x13.keymaster.v1.Empty\x12[\n" +
 	"\x0eDeviceActivity\x12#.keymaster.v1.DeviceActivityRequest\x1a$.keymaster.v1.DeviceActivityResponse\x12O\n" +
@@ -2419,18 +2421,19 @@ var file_keymaster_v1_admin_proto_goTypes = []any{
 	(*Text)(nil),                     // 39: keymaster.v1.Text
 	(*ListDevicesRequest)(nil),       // 40: keymaster.v1.ListDevicesRequest
 	(*AddDeviceRequest)(nil),         // 41: keymaster.v1.AddDeviceRequest
-	(*UnlockDeviceRequest)(nil),      // 42: keymaster.v1.UnlockDeviceRequest
-	(*RemoveDeviceRequest)(nil),      // 43: keymaster.v1.RemoveDeviceRequest
-	(*DeviceActivityRequest)(nil),    // 44: keymaster.v1.DeviceActivityRequest
-	(*PreviewRollbackRequest)(nil),   // 45: keymaster.v1.PreviewRollbackRequest
-	(*RollbackDeviceRequest)(nil),    // 46: keymaster.v1.RollbackDeviceRequest
-	(*SetServerPasswordRequest)(nil), // 47: keymaster.v1.SetServerPasswordRequest
-	(*UnlockRequest)(nil),            // 48: keymaster.v1.UnlockRequest
-	(*Empty)(nil),                    // 49: keymaster.v1.Empty
-	(*ListDevicesResponse)(nil),      // 50: keymaster.v1.ListDevicesResponse
-	(*Device)(nil),                   // 51: keymaster.v1.Device
-	(*DeviceActivityResponse)(nil),   // 52: keymaster.v1.DeviceActivityResponse
-	(*Rollback)(nil),                 // 53: keymaster.v1.Rollback
+	(*LockDeviceRequest)(nil),        // 42: keymaster.v1.LockDeviceRequest
+	(*UnlockDeviceRequest)(nil),      // 43: keymaster.v1.UnlockDeviceRequest
+	(*RemoveDeviceRequest)(nil),      // 44: keymaster.v1.RemoveDeviceRequest
+	(*DeviceActivityRequest)(nil),    // 45: keymaster.v1.DeviceActivityRequest
+	(*PreviewRollbackRequest)(nil),   // 46: keymaster.v1.PreviewRollbackRequest
+	(*RollbackDeviceRequest)(nil),    // 47: keymaster.v1.RollbackDeviceRequest
+	(*SetServerPasswordRequest)(nil), // 48: keymaster.v1.SetServerPasswordRequest
+	(*UnlockRequest)(nil),            // 49: keymaster.v1.UnlockRequest
+	(*Empty)(nil),                    // 50: keymaster.v1.Empty
+	(*ListDevicesResponse)(nil),      // 51: keymaster.v1.ListDevicesResponse
+	(*Device)(nil),                   // 52: keymaster.v1.Device
+	(*DeviceActivityResponse)(nil),   // 53: keymaster.v1.DeviceActivityResponse
+	(*Rollback)(nil),                 // 54: keymaster.v1.Rollback
 }
 var file_keymaster_v1_admin_proto_depIdxs = []int32{
 	36, // 0: keymaster.v1.ServerStatus.since:type_name -> google.protobuf.Timestamp
@@ -2469,47 +2472,49 @@ var file_keymaster_v1_admin_proto_depIdxs = []int32{
 	35, // 33: keymaster.v1.AdminService.BreakLock:input_type -> keymaster.v1.BreakLockRequest
 	40, // 34: keymaster.v1.AdminService.ListDevices:input_type -> keymaster.v1.ListDevicesRequest
 	41, // 35: keymaster.v1.AdminService.AddDevice:input_type -> keymaster.v1.AddDeviceRequest
-	42, // 36: keymaster.v1.AdminService.UnlockDevice:input_type -> keymaster.v1.UnlockDeviceRequest
-	43, // 37: keymaster.v1.AdminService.RemoveDevice:input_type -> keymaster.v1.RemoveDeviceRequest
-	44, // 38: keymaster.v1.AdminService.DeviceActivity:input_type -> keymaster.v1.DeviceActivityRequest
-	45, // 39: keymaster.v1.AdminService.PreviewRollback:input_type -> keymaster.v1.PreviewRollbackRequest
-	46, // 40: keymaster.v1.AdminService.RollbackDevice:input_type -> keymaster.v1.RollbackDeviceRequest
-	47, // 41: keymaster.v1.AdminService.SetServerPassword:input_type -> keymaster.v1.SetServerPasswordRequest
-	48, // 42: keymaster.v1.AdminService.Unlock:input_type -> keymaster.v1.UnlockRequest
-	8,  // 43: keymaster.v1.AdminService.StartJob:input_type -> keymaster.v1.StartJobRequest
-	9,  // 44: keymaster.v1.AdminService.GetJob:input_type -> keymaster.v1.GetJobRequest
-	11, // 45: keymaster.v1.AdminService.CancelJob:input_type -> keymaster.v1.CancelJobRequest
-	14, // 46: keymaster.v1.AdminService.GetDatabase:input_type -> keymaster.v1.GetDatabaseRequest
-	16, // 47: keymaster.v1.AdminService.CheckDatabase:input_type -> keymaster.v1.CheckDatabaseRequest
-	18, // 48: keymaster.v1.AdminService.MoveDatabase:input_type -> keymaster.v1.MoveDatabaseRequest
-	19, // 49: keymaster.v1.AdminService.ListLogs:input_type -> keymaster.v1.ListLogsRequest
-	49, // 50: keymaster.v1.AdminService.Login:output_type -> keymaster.v1.Empty
-	49, // 51: keymaster.v1.AdminService.Logout:output_type -> keymaster.v1.Empty
-	5,  // 52: keymaster.v1.AdminService.GetStatus:output_type -> keymaster.v1.ServerStatus
-	24, // 53: keymaster.v1.AdminService.ListSettings:output_type -> keymaster.v1.ListSettingsResponse
-	27, // 54: keymaster.v1.AdminService.ListActivity:output_type -> keymaster.v1.ListActivityResponse
-	29, // 55: keymaster.v1.AdminService.ListSessions:output_type -> keymaster.v1.ListSessionsResponse
-	49, // 56: keymaster.v1.AdminService.EndSession:output_type -> keymaster.v1.Empty
-	33, // 57: keymaster.v1.AdminService.ListLocks:output_type -> keymaster.v1.ListLocksResponse
-	49, // 58: keymaster.v1.AdminService.BreakLock:output_type -> keymaster.v1.Empty
-	50, // 59: keymaster.v1.AdminService.ListDevices:output_type -> keymaster.v1.ListDevicesResponse
-	51, // 60: keymaster.v1.AdminService.AddDevice:output_type -> keymaster.v1.Device
-	49, // 61: keymaster.v1.AdminService.UnlockDevice:output_type -> keymaster.v1.Empty
-	49, // 62: keymaster.v1.AdminService.RemoveDevice:output_type -> keymaster.v1.Empty
-	52, // 63: keymaster.v1.AdminService.DeviceActivity:output_type -> keymaster.v1.DeviceActivityResponse
-	53, // 64: keymaster.v1.AdminService.PreviewRollback:output_type -> keymaster.v1.Rollback
-	53, // 65: keymaster.v1.AdminService.RollbackDevice:output_type -> keymaster.v1.Rollback
-	49, // 66: keymaster.v1.AdminService.SetServerPassword:output_type -> keymaster.v1.Empty
-	49, // 67: keymaster.v1.AdminService.Unlock:output_type -> keymaster.v1.Empty
-	12, // 68: keymaster.v1.AdminService.StartJob:output_type -> keymaster.v1.Job
-	10, // 69: keymaster.v1.AdminService.GetJob:output_type -> keymaster.v1.GetJobResponse
-	49, // 70: keymaster.v1.AdminService.CancelJob:output_type -> keymaster.v1.Empty
-	15, // 71: keymaster.v1.AdminService.GetDatabase:output_type -> keymaster.v1.DatabaseStatus
-	17, // 72: keymaster.v1.AdminService.CheckDatabase:output_type -> keymaster.v1.CheckDatabaseResponse
-	12, // 73: keymaster.v1.AdminService.MoveDatabase:output_type -> keymaster.v1.Job
-	20, // 74: keymaster.v1.AdminService.ListLogs:output_type -> keymaster.v1.ListLogsResponse
-	50, // [50:75] is the sub-list for method output_type
-	25, // [25:50] is the sub-list for method input_type
+	42, // 36: keymaster.v1.AdminService.LockDevice:input_type -> keymaster.v1.LockDeviceRequest
+	43, // 37: keymaster.v1.AdminService.UnlockDevice:input_type -> keymaster.v1.UnlockDeviceRequest
+	44, // 38: keymaster.v1.AdminService.RemoveDevice:input_type -> keymaster.v1.RemoveDeviceRequest
+	45, // 39: keymaster.v1.AdminService.DeviceActivity:input_type -> keymaster.v1.DeviceActivityRequest
+	46, // 40: keymaster.v1.AdminService.PreviewRollback:input_type -> keymaster.v1.PreviewRollbackRequest
+	47, // 41: keymaster.v1.AdminService.RollbackDevice:input_type -> keymaster.v1.RollbackDeviceRequest
+	48, // 42: keymaster.v1.AdminService.SetServerPassword:input_type -> keymaster.v1.SetServerPasswordRequest
+	49, // 43: keymaster.v1.AdminService.Unlock:input_type -> keymaster.v1.UnlockRequest
+	8,  // 44: keymaster.v1.AdminService.StartJob:input_type -> keymaster.v1.StartJobRequest
+	9,  // 45: keymaster.v1.AdminService.GetJob:input_type -> keymaster.v1.GetJobRequest
+	11, // 46: keymaster.v1.AdminService.CancelJob:input_type -> keymaster.v1.CancelJobRequest
+	14, // 47: keymaster.v1.AdminService.GetDatabase:input_type -> keymaster.v1.GetDatabaseRequest
+	16, // 48: keymaster.v1.AdminService.CheckDatabase:input_type -> keymaster.v1.CheckDatabaseRequest
+	18, // 49: keymaster.v1.AdminService.MoveDatabase:input_type -> keymaster.v1.MoveDatabaseRequest
+	19, // 50: keymaster.v1.AdminService.ListLogs:input_type -> keymaster.v1.ListLogsRequest
+	50, // 51: keymaster.v1.AdminService.Login:output_type -> keymaster.v1.Empty
+	50, // 52: keymaster.v1.AdminService.Logout:output_type -> keymaster.v1.Empty
+	5,  // 53: keymaster.v1.AdminService.GetStatus:output_type -> keymaster.v1.ServerStatus
+	24, // 54: keymaster.v1.AdminService.ListSettings:output_type -> keymaster.v1.ListSettingsResponse
+	27, // 55: keymaster.v1.AdminService.ListActivity:output_type -> keymaster.v1.ListActivityResponse
+	29, // 56: keymaster.v1.AdminService.ListSessions:output_type -> keymaster.v1.ListSessionsResponse
+	50, // 57: keymaster.v1.AdminService.EndSession:output_type -> keymaster.v1.Empty
+	33, // 58: keymaster.v1.AdminService.ListLocks:output_type -> keymaster.v1.ListLocksResponse
+	50, // 59: keymaster.v1.AdminService.BreakLock:output_type -> keymaster.v1.Empty
+	51, // 60: keymaster.v1.AdminService.ListDevices:output_type -> keymaster.v1.ListDevicesResponse
+	52, // 61: keymaster.v1.AdminService.AddDevice:output_type -> keymaster.v1.Device
+	50, // 62: keymaster.v1.AdminService.LockDevice:output_type -> keymaster.v1.Empty
+	50, // 63: keymaster.v1.AdminService.UnlockDevice:output_type -> keymaster.v1.Empty
+	50, // 64: keymaster.v1.AdminService.RemoveDevice:output_type -> keymaster.v1.Empty
+	53, // 65: keymaster.v1.AdminService.DeviceActivity:output_type -> keymaster.v1.DeviceActivityResponse
+	54, // 66: keymaster.v1.AdminService.PreviewRollback:output_type -> keymaster.v1.Rollback
+	54, // 67: keymaster.v1.AdminService.RollbackDevice:output_type -> keymaster.v1.Rollback
+	50, // 68: keymaster.v1.AdminService.SetServerPassword:output_type -> keymaster.v1.Empty
+	50, // 69: keymaster.v1.AdminService.Unlock:output_type -> keymaster.v1.Empty
+	12, // 70: keymaster.v1.AdminService.StartJob:output_type -> keymaster.v1.Job
+	10, // 71: keymaster.v1.AdminService.GetJob:output_type -> keymaster.v1.GetJobResponse
+	50, // 72: keymaster.v1.AdminService.CancelJob:output_type -> keymaster.v1.Empty
+	15, // 73: keymaster.v1.AdminService.GetDatabase:output_type -> keymaster.v1.DatabaseStatus
+	17, // 74: keymaster.v1.AdminService.CheckDatabase:output_type -> keymaster.v1.CheckDatabaseResponse
+	12, // 75: keymaster.v1.AdminService.MoveDatabase:output_type -> keymaster.v1.Job
+	20, // 76: keymaster.v1.AdminService.ListLogs:output_type -> keymaster.v1.ListLogsResponse
+	51, // [51:77] is the sub-list for method output_type
+	25, // [25:51] is the sub-list for method input_type
 	25, // [25:25] is the sub-list for extension type_name
 	25, // [25:25] is the sub-list for extension extendee
 	0,  // [0:25] is the sub-list for field type_name

@@ -139,6 +139,23 @@ func (c *Core) AddDevice(ctx context.Context, name string, publicKey string) (ap
 	return modelToDevice(m), nil
 }
 
+// lockedByHand is more wrong passwords than anyone can give.
+const lockedByHand = 1000
+
+// LockDevice implements [api.Service].
+func (c *Core) LockDevice(ctx context.Context, id api.DeviceId) error {
+	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		m, err := getDevice(ctx, tx, id)
+		if err != nil || !m.IsActive || m.FailedUnlocks >= lockedByHand {
+			return err
+		}
+		if _, err := tx.NewUpdate().Model(&m).Set("failed_unlocks = ?", lockedByHand).WherePK().Exec(ctx); err != nil {
+			return err
+		}
+		return c.writeAuditLog(ctx, tx, "device.lock", deviceAudit(m))
+	})
+}
+
 // UnlockDevice implements [api.Service].
 func (c *Core) UnlockDevice(ctx context.Context, id api.DeviceId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
@@ -350,7 +367,8 @@ func (c *Core) CheckServerPassword(ctx context.Context, id api.DeviceId, passwor
 			return api.ErrDeviceLocked
 		}
 		m.FailedUnlocks++
-		_, err = tx.NewUpdate().Model(&m).Column("failed_unlocks").WherePK().Exec(ctx)
+		// not the value read above: the device may have been locked since
+		_, err = tx.NewUpdate().Model(&m).Set("failed_unlocks = failed_unlocks + 1").WherePK().Exec(ctx)
 		return err
 	})
 	if err != nil {
@@ -369,8 +387,12 @@ func (c *Core) CheckServerPassword(ctx context.Context, id api.DeviceId, passwor
 		return cmp.Or(err, api.ErrPasswordWrong)
 	}
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewUpdate().Model(&m).Set("failed_unlocks = 0").WherePK().Exec(ctx); err != nil {
+		if _, err := tx.NewUpdate().Model(&m).Set("failed_unlocks = 0").WherePK().Where("failed_unlocks < ?", lockedByHand).Exec(ctx); err != nil {
 			return err
+		}
+		// locked by hand while the password was checked
+		if m, err := getDevice(ctx, tx, id); err != nil || m.FailedUnlocks >= lockedByHand {
+			return cmp.Or(err, api.ErrDeviceLocked)
 		}
 		return c.writeAuditLog(ctx, tx, "device.unlock", deviceAudit(m))
 	})

@@ -208,7 +208,7 @@ var unguarded = map[string]bool{
 	"NewBootstrapKey": true, "CancelOnboarding": true, "ExportData": true,
 	"ServerFingerprint": true, "ListDevices": true, "ListDeviceAuditLogs": true, "DeviceActivity": true, "PreviewRollback": true,
 	// who may use the server does not wait for what a device is doing with it
-	"AddDevice": true, "UnlockDevice": true, "RemoveDevice": true, "SetServerPassword": true,
+	"AddDevice": true, "LockDevice": true, "UnlockDevice": true, "RemoveDevice": true, "SetServerPassword": true,
 }
 
 // TestEveryMethodIsDecided makes adding a method to api.Service a choice:

@@ -393,6 +393,14 @@ func (c *Service) AddDevice(ctx context.Context, name string, publicKey string) 
 	return result, err
 }
 
+// LockDevice logs the wrapped service's LockDevice.
+func (c *Service) LockDevice(ctx context.Context, id api.DeviceId) error {
+	done := start(ctx, "device.lock", "device_id", id)
+	err := c.Service.LockDevice(ctx, id)
+	done(err)
+	return err
+}
+
 // UnlockDevice logs the wrapped service's UnlockDevice.
 func (c *Service) UnlockDevice(ctx context.Context, id api.DeviceId) error {
 	done := start(ctx, "device.unlock", "device_id", id)
