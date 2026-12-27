@@ -107,7 +107,8 @@ func StateBar(s *stage.Stage, width float32, n [States]int) gg.View {
 		gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(gap), A11YCfg: gg.A11YCfg{A11YLabel: i18n.T("insight.bar_label")}, Content: bar})),
 		// the entries bring their own room for the hover and focus
 		stage.Flow(inner+12, 4, legend...))
-	c.Padding, c.Spacing = gg.PadAll(pad), gg.SpacingPx(10)
+	// the border takes its part of the room
+	c.Padding, c.Spacing = gg.PadAll(pad-.5), gg.SpacingPx(10)
 	stage.Seen(&c, "states")
 	return gg.Column(c)
 }
