@@ -115,7 +115,7 @@ func (m *remote) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// an operation takes longer, and lifts it
 	_ = response.SetReadDeadline(time.Now().Add(readTimeout))
 	c := &caller{remote: m}
-	address, direct := m.addressOf(r)
+	address, direct := addressOf(r, m.TrustedProxies)
 	if address.IsValid() {
 		c.address = address.String()
 		c.trusted = direct && contains(m.TrustedNetworks, address)
@@ -131,13 +131,13 @@ func contains(networks []netip.Prefix, a netip.Addr) bool {
 
 // addressOf finds the address of the caller, behind trusted proxies too;
 // known is false if all there is is the address of a proxy.
-func (m *remote) addressOf(r *http.Request) (_ netip.Addr, known bool) {
+func addressOf(r *http.Request, proxies []netip.Prefix) (_ netip.Addr, known bool) {
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		return netip.Addr{}, false
 	}
 	address := peer.Addr().Unmap().WithZone("")
-	if !contains(m.TrustedProxies, address) {
+	if !contains(proxies, address) {
 		return address, true
 	}
 	// each proxy appends its caller; what is left of ours anyone can write
@@ -153,7 +153,7 @@ func (m *remote) addressOf(r *http.Request) (_ netip.Addr, known bool) {
 			next = withPort.Addr()
 		}
 		address = next.Unmap().WithZone("")
-		if !contains(m.TrustedProxies, address) {
+		if !contains(proxies, address) {
 			return address, true
 		}
 	}
@@ -331,14 +331,18 @@ func (h *handler) Unlock(ctx context.Context, r *pb.UnlockRequest) (*pb.Empty, e
 	return empty(err)
 }
 
-// lockAll makes every session give the password again.
-func (s *Server) lockAll() {
+// lockAll makes every session give the password again, and every browser but
+// the calling one log in again.
+func (s *Server) lockAll(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, sess := range s.sessions {
 		sess.mu.Lock()
 		sess.unlocked = time.Time{}
 		sess.mu.Unlock()
+	}
+	if s.admin != nil {
+		s.admin.dropOthers(ctx)
 	}
 }
 
@@ -353,7 +357,7 @@ func (s *Server) dropRemoved(ctx context.Context) error {
 	for _, d := range devices {
 		allowed[d.Id] = !d.Removed && !d.Locked
 	}
-	own := sessionOf(ctx)
+	own, _ := ctx.Value(sessionKey{}).(*session) // none in the admin UI
 	var ending sync.WaitGroup
 	s.mu.Lock()
 	for _, sess := range s.sessions {
@@ -365,6 +369,9 @@ func (s *Server) dropRemoved(ctx context.Context) error {
 		} else {
 			ending.Go(sess.end)
 		}
+	}
+	if s.admin != nil {
+		s.admin.dropDevices(ctx, allowed)
 	}
 	s.mu.Unlock()
 	done := make(chan struct{})

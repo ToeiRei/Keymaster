@@ -125,6 +125,16 @@ or MySQL as your needs grow.
 
 </td>
 </tr>
+<tr>
+<td colspan="2" valign="top">
+
+**Use it from anywhere**<br>
+Run `keymaster serve` at home, on a machine or
+[in a container](DOCUMENTATION.md#in-a-container), and manage your hosts from
+any paired device.
+
+</td>
+</tr>
 </table>
 
 **Multi-language support:** the interface is fully internationalized. We are

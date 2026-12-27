@@ -6,15 +6,7 @@
 
 package cli
 
-import (
-	"errors"
-	"fmt"
-	"time"
-
-	"github.com/spf13/cobra"
-	"github.com/toeirei/keymaster/v2/config"
-	"github.com/toeirei/keymaster/v2/util/ipc"
-)
+import "github.com/spf13/cobra"
 
 var serverCmd = &cobra.Command{
 	Use:   "server",
@@ -25,93 +17,11 @@ after the last one closed. 'keymaster serve' takes its place and stays, for
 devices elsewhere, too.`,
 }
 
-var serverStatusCmd = &cobra.Command{
-	Use:   "status",
-	Short: "Show whether the background process runs",
-	Args:  cobra.NoArgs,
-	RunE: func(cmd *cobra.Command, _ []string) error {
-		b, err := configuredBackend()
-		if err != nil {
-			return err
-		}
-		s, err := b.status(noStart(cmd.Context()))
-		if errors.Is(err, ipc.ErrNotRunning) {
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "not running")
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		state := "running"
-		if s.Serving {
-			state = "serving"
-		}
-		if s.Closing {
-			state = "closing"
-		}
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\nversion: %s\npid: %d\nsince: %s\nin use by: %d\n", state, s.Version, s.PID, s.Since.Format(time.RFC3339), s.Sessions)
-		return nil
-	},
-}
-
-var serverStopCmd = &cobra.Command{
-	Use:   "stop",
-	Short: "Stop the background process",
-	Long: `Stops the background process if nothing uses it. With --force it stops in any
-case: what still runs, such as a deployment, is cancelled first.`,
-	Args: cobra.NoArgs,
-	RunE: func(cmd *cobra.Command, _ []string) error {
-		b, err := configuredBackend()
-		if err != nil {
-			return err
-		}
-		force, _ := cmd.Flags().GetBool("force")
-		stopped, err := b.stop(cmd.Context(), force)
-		if errors.Is(err, ipc.ErrNotRunning) {
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "not running")
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if !stopped {
-			if s, err := b.status(noStart(cmd.Context())); err == nil && s.Serving {
-				return errors.New("it was started with 'keymaster serve'; end it there, or use --force")
-			}
-			return errors.New("still in use; close the other windows and commands, or use --force")
-		}
-		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "stopped")
-		return nil
-	},
-}
-
-// configuredEndpoint is where the backend of the configured database listens.
-func configuredEndpoint() (endpoint, error) {
-	if appConfig.Remote != (config.ConfigRemote{}) {
-		return endpoint{}, errors.New("this profile uses a server elsewhere; run this there, or choose another --profile")
-	}
-	at, err := endpointOf(appConfig.Database)
-	if err == nil && at.name == "" {
-		err = errors.New("this database has no background process")
-	}
-	return at, err
-}
-
-// configuredBackend is the way to the backend of the configured database.
-func configuredBackend() (*backend, error) {
-	at, err := configuredEndpoint()
-	if err != nil {
-		return nil, err
-	}
-	return newBackend(appConfig, at), nil
-}
-
-func registerServerCommands() {
-	if serverStopCmd.Flags().Lookup("force") == nil {
-		serverStopCmd.Flags().Bool("force", false, "Stop even if it is in use")
-	}
-	serverCmd.AddCommand(serverStatusCmd, serverStopCmd, serverPasswordCmd)
+func registerServerCommands(root *cobra.Command) {
+	serverCmd.AddCommand(serverPasswordCmd, serverAdminCmd)
+	registerLocalCommands(root)
 	for _, c := range serverCmd.Commands() {
 		applyDefaultFlags(c)
 	}
+	root.AddCommand(serverCmd)
 }

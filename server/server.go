@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/user"
+	"slices"
 	"sync"
 	"time"
 
@@ -59,6 +60,10 @@ type Server struct {
 	mu       sync.Mutex
 	closed   bool
 	sessions map[string]*session
+	// numbers name sessions without giving their secret away.
+	numbers int64
+	// admin is the admin UI, nil without one.
+	admin *admin
 	// ending counts sessions being ended, see [Server.Close].
 	ending sync.WaitGroup
 }
@@ -135,6 +140,9 @@ func (s *Server) Close() {
 	open := make([]*session, 0, len(s.sessions))
 	for _, sess := range s.sessions {
 		open = append(open, sess)
+	}
+	if s.admin != nil {
+		s.admin.dropOthers(context.Background())
 	}
 	s.mu.Unlock()
 	for _, sess := range open {
@@ -219,11 +227,14 @@ func failure(err error) error {
 	if err == nil {
 		return nil
 	}
+	is := func(known ...error) bool {
+		return slices.ContainsFunc(known, func(k error) bool { return errors.Is(err, k) })
+	}
 	code := connect.CodeUnknown
-	if errors.Is(err, api.ErrPasswordNeeded) || errors.Is(err, api.ErrNoPassword) || errors.Is(err, api.ErrDeviceLocked) || errors.Is(err, api.ErrPasswordWrong) {
+	if is(api.ErrPasswordNeeded, api.ErrNoPassword, api.ErrDeviceLocked, api.ErrPasswordWrong, api.ErrAdminPIN, api.ErrAdminPaused) {
 		code = connect.CodePermissionDenied
 	}
-	if errors.Is(err, rpc.ErrSessionUnknown) || errors.Is(err, api.ErrLoginNeeded) || errors.Is(err, api.ErrLoginInvalid) || errors.Is(err, api.ErrDeviceUnknown) {
+	if is(rpc.ErrSessionUnknown, api.ErrLoginNeeded, api.ErrLoginInvalid, api.ErrDeviceUnknown, api.ErrAdminLogin, api.ErrAdminLink) {
 		code = connect.CodeUnauthenticated
 	} else if c, ok := map[string]connect.Code{
 		"canceled": connect.CodeCanceled, "timeout": connect.CodeDeadlineExceeded, "not_found": connect.CodeNotFound,

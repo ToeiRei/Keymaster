@@ -129,6 +129,9 @@ system key per account and uses it as a foothold to rewrite and
 version-control access. A database becomes the source of truth.
 
 This build contains: ` + strings.Join(frontendNames(), ", ") + "."
+	if !serverBuilt {
+		long += "\nIt works with a server, not with a database of its own; see 'keymaster profile add'."
+	}
 	switch {
 	case tuiBuilt && guiBuilt:
 		long += "\nRunning without a subcommand will launch the interactive TUI; --graphical opens the GUI."

@@ -46,8 +46,7 @@ Run `keymaster --help` for the available commands and
 same pages as the TUI: dashboard, public keys, accounts, analytics, tags and
 rules, verify, deploy, audit log, database, settings and help. It works on
 the same database with the same rules, so you can switch between the TUI,
-the GUI and the CLI as you like; only one of them can have a database open at
-a time.
+the GUI and the CLI as you like, also at the same time.
 
 On Windows, double-clicking `keymaster.exe` in the Explorer opens the window
 and closes the console window that comes with it. Started that way, the
@@ -247,7 +246,8 @@ can see which database you are working on. Neither shows the DSN.
 
 `--database.type` and `--database.dsn` (or `KEYMASTER_DATABASE_TYPE` and
 `KEYMASTER_DATABASE_DSN`) still work and override any profile for that run;
-they are never saved to the configuration.
+they are never saved to the configuration. `KEYMASTER_DATABASE_DSN_FILE` names a
+file that holds the DSN instead, such as a Docker secret.
 
 A configuration from before profiles, with a top-level `database` section,
 still works: Keymaster reads it as a profile named `default` and saves it in
@@ -413,12 +413,14 @@ server:
   trusted_networks: []       # paired devices there need no password
   trusted_proxies: []        # whose X-Forwarded-For counts
   keep_changes_days: 30      # -1 keeps no values, so nothing can be undone
+  admin_listen: ""           # for example 127.0.0.1:8444, see Admin UI
+  admin_url: ""              # where browsers find it, behind a proxy
 ```
 
 - **`tls: self`** needs no certificate of yours: the server makes one from its
   identity, and devices know its fingerprint. With **`files`**, devices check your
   certificate like a browser does, and the fingerprint as well.
-- **Behind a proxy** such as Nginx, use `tls: off` with a `listen` address that
+- **Behind a proxy** such as [Nginx](#behind-nginx), use `tls: off` with a `listen` address that
   only the proxy reaches, for example `127.0.0.1:8443`, and enter the proxy in
   `trusted_proxies`. The proxy sees all traffic, passwords and secrets
   included, so it has to be as trustworthy as the server.
@@ -427,6 +429,90 @@ server:
   check it with `keymaster device list` first. Behind Docker it can be the gateway
   of the bridge, and behind a Tailscale subnet router the address of that router,
   for *every* device. Never trust such an address.
+
+### Admin UI
+
+> **Work in progress:** the admin UI is bare bones for now. Its functions work, but it has
+> no design yet, and pages may change.
+
+The server can show a small admin UI in the browser: add, remove and roll back devices,
+see who uses the server and what they lock, end sessions, set the password, and look at
+the settings and what happened. Accounts and keys are not in there. It is off until you give it an
+address of its own:
+
+```yaml
+server:
+  admin_listen: "127.0.0.1:8444"
+```
+
+Restart `keymaster serve`, then get a link that logs your browser in. It works once,
+within a minute:
+
+```bash
+keymaster server admin
+```
+
+From a paired device, `keymaster --profile home server admin` does the same and needs the
+server's password. You can also log in with that password itself, if it has at least 10
+characters that are not all digits; a PIN is not enough. After 10 wrong ones only a link works.
+A login ends after 30 minutes without use, and after 12 hours.
+
+**Only browsers on the server itself and in `trusted_networks` get in**, and they have to
+log in there, too. From elsewhere, an SSH tunnel makes your browser one on the server:
+`ssh -L 8444:127.0.0.1:8444 server`, then open the link.
+
+- **On `127.0.0.1`** it is not encrypted, as nothing leaves the machine. On another address it
+  uses the `tls` setting. With `self`, browsers warn about the certificate, and again after
+  each restart; `files` avoids that.
+- **Behind a proxy**, enter it in `trusted_proxies`, have it pass `X-Forwarded-For` and the
+  `Host` header on, and set `admin_url` to the address in the browser. The proxy has to
+  take a path such as `/admin/` off.
+- **In a container**, `127.0.0.1` is the container's own. Use `:8444`, publish the port, and put your home
+  network into `trusted_networks`. If the page says that the server sees you at an address of
+  Docker, put a proxy in front instead: trusting that address would trust everyone.
+
+### In a container
+
+The image `ghcr.io/toeirei/keymaster` runs `keymaster serve`, for AMD64 and ARM64,
+without root and without a shell. With the
+[compose file](contrib/docker/compose.yaml) and its
+[settings](contrib/docker/.env.example):
+
+```bash
+cp .env.example .env      # optional settings
+docker compose up -d
+docker compose logs       # shows the fingerprint
+docker compose exec keymaster keymaster server password
+docker compose exec keymaster keymaster device add laptop "ssh-ed25519 AAAA..."
+```
+
+The database is SQLite in the volume `/data` unless you name another. The volume
+also holds the identity of the server: without it, devices refuse the server as
+a different one. The settings above come from the environment, such as
+`KEYMASTER_SERVER_TRUSTED_PROXIES`.
+
+To keep a backup outside the container, make it from a paired device:
+`keymaster --profile home backup`.
+
+### Behind Nginx
+
+[`contrib/nginx/keymaster.conf`](contrib/nginx/keymaster.conf) is an example, for a
+host name of its own or a path such as `/keymaster`. Two lines matter:
+`X-Forwarded-For`, as otherwise every device seems to be the proxy, and
+`client_max_body_size 5m`. The usual timeouts are fine, also for long
+deployments. The certificate has to be one that your devices trust.
+
+### As a systemd service
+
+[`contrib/systemd/keymaster.service`](contrib/systemd/keymaster.service) runs the
+server as a user of its own; the setup is described in the file.
+
+### Only the client
+
+A device that only uses a server needs no database engine and nothing that
+connects to hosts. The `client` build leaves both out; see
+[build profiles](CONTRIBUTING.md#build-profiles). It has all interfaces, and works
+with server profiles only.
 
 ## Onboarding an account
 

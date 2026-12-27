@@ -7215,6 +7215,104 @@ func (x *SetServerPasswordRequest) GetPassword() string {
 	return ""
 }
 
+type CreateAdminLinkRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAdminLinkRequest) Reset() {
+	*x = CreateAdminLinkRequest{}
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[116]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAdminLinkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAdminLinkRequest) ProtoMessage() {}
+
+func (x *CreateAdminLinkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[116]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAdminLinkRequest.ProtoReflect.Descriptor instead.
+func (*CreateAdminLinkRequest) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{116}
+}
+
+type AdminLink struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// url has no host if the server listens on all of its addresses.
+	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	// code is a secret; the page takes it from the fragment "#login=".
+	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	Expires       *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires,proto3" json:"expires,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminLink) Reset() {
+	*x = AdminLink{}
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[117]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminLink) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminLink) ProtoMessage() {}
+
+func (x *AdminLink) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[117]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminLink.ProtoReflect.Descriptor instead.
+func (*AdminLink) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{117}
+}
+
+func (x *AdminLink) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *AdminLink) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *AdminLink) GetExpires() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Expires
+	}
+	return nil
+}
+
 type ListAuditLogsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	After         int64                  `protobuf:"varint,1,opt,name=after,proto3" json:"after,omitempty"`
@@ -7225,7 +7323,7 @@ type ListAuditLogsRequest struct {
 
 func (x *ListAuditLogsRequest) Reset() {
 	*x = ListAuditLogsRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[116]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7237,7 +7335,7 @@ func (x *ListAuditLogsRequest) String() string {
 func (*ListAuditLogsRequest) ProtoMessage() {}
 
 func (x *ListAuditLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[116]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7250,7 +7348,7 @@ func (x *ListAuditLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditLogsRequest.ProtoReflect.Descriptor instead.
 func (*ListAuditLogsRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{116}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *ListAuditLogsRequest) GetAfter() int64 {
@@ -7276,7 +7374,7 @@ type ListAuditLogsResponse struct {
 
 func (x *ListAuditLogsResponse) Reset() {
 	*x = ListAuditLogsResponse{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[117]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7288,7 +7386,7 @@ func (x *ListAuditLogsResponse) String() string {
 func (*ListAuditLogsResponse) ProtoMessage() {}
 
 func (x *ListAuditLogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[117]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7301,7 +7399,7 @@ func (x *ListAuditLogsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditLogsResponse.ProtoReflect.Descriptor instead.
 func (*ListAuditLogsResponse) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{117}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *ListAuditLogsResponse) GetEntries() []*AuditLog {
@@ -7319,7 +7417,7 @@ type ListConnectorKeysRequest struct {
 
 func (x *ListConnectorKeysRequest) Reset() {
 	*x = ListConnectorKeysRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[118]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7331,7 +7429,7 @@ func (x *ListConnectorKeysRequest) String() string {
 func (*ListConnectorKeysRequest) ProtoMessage() {}
 
 func (x *ListConnectorKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[118]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7344,7 +7442,7 @@ func (x *ListConnectorKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectorKeysRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectorKeysRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{118}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{120}
 }
 
 type ListConnectorKeysResponse struct {
@@ -7356,7 +7454,7 @@ type ListConnectorKeysResponse struct {
 
 func (x *ListConnectorKeysResponse) Reset() {
 	*x = ListConnectorKeysResponse{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[119]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7368,7 +7466,7 @@ func (x *ListConnectorKeysResponse) String() string {
 func (*ListConnectorKeysResponse) ProtoMessage() {}
 
 func (x *ListConnectorKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[119]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7381,7 +7479,7 @@ func (x *ListConnectorKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectorKeysResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectorKeysResponse) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{119}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *ListConnectorKeysResponse) GetKeys() []string {
@@ -7400,7 +7498,7 @@ type ConnectorSecretFieldsRequest struct {
 
 func (x *ConnectorSecretFieldsRequest) Reset() {
 	*x = ConnectorSecretFieldsRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[120]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7412,7 +7510,7 @@ func (x *ConnectorSecretFieldsRequest) String() string {
 func (*ConnectorSecretFieldsRequest) ProtoMessage() {}
 
 func (x *ConnectorSecretFieldsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[120]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7425,7 +7523,7 @@ func (x *ConnectorSecretFieldsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorSecretFieldsRequest.ProtoReflect.Descriptor instead.
 func (*ConnectorSecretFieldsRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{120}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *ConnectorSecretFieldsRequest) GetConnector() string {
@@ -7444,7 +7542,7 @@ type ConnectorSecretFieldsResponse struct {
 
 func (x *ConnectorSecretFieldsResponse) Reset() {
 	*x = ConnectorSecretFieldsResponse{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[121]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7456,7 +7554,7 @@ func (x *ConnectorSecretFieldsResponse) String() string {
 func (*ConnectorSecretFieldsResponse) ProtoMessage() {}
 
 func (x *ConnectorSecretFieldsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[121]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7469,7 +7567,7 @@ func (x *ConnectorSecretFieldsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorSecretFieldsResponse.ProtoReflect.Descriptor instead.
 func (*ConnectorSecretFieldsResponse) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{121}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *ConnectorSecretFieldsResponse) GetFields() []*SecretField {
@@ -7488,7 +7586,7 @@ type NewBootstrapKeyRequest struct {
 
 func (x *NewBootstrapKeyRequest) Reset() {
 	*x = NewBootstrapKeyRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[122]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7500,7 +7598,7 @@ func (x *NewBootstrapKeyRequest) String() string {
 func (*NewBootstrapKeyRequest) ProtoMessage() {}
 
 func (x *NewBootstrapKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[122]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7513,7 +7611,7 @@ func (x *NewBootstrapKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NewBootstrapKeyRequest.ProtoReflect.Descriptor instead.
 func (*NewBootstrapKeyRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{122}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *NewBootstrapKeyRequest) GetConnector() string {
@@ -7533,7 +7631,7 @@ type NewBootstrapKeyResponse struct {
 
 func (x *NewBootstrapKeyResponse) Reset() {
 	*x = NewBootstrapKeyResponse{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[123]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7545,7 +7643,7 @@ func (x *NewBootstrapKeyResponse) String() string {
 func (*NewBootstrapKeyResponse) ProtoMessage() {}
 
 func (x *NewBootstrapKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[123]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7558,7 +7656,7 @@ func (x *NewBootstrapKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NewBootstrapKeyResponse.ProtoReflect.Descriptor instead.
 func (*NewBootstrapKeyResponse) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{123}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *NewBootstrapKeyResponse) GetPrivateKey() []byte {
@@ -7584,7 +7682,7 @@ type CancelOnboardingRequest struct {
 
 func (x *CancelOnboardingRequest) Reset() {
 	*x = CancelOnboardingRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[124]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7596,7 +7694,7 @@ func (x *CancelOnboardingRequest) String() string {
 func (*CancelOnboardingRequest) ProtoMessage() {}
 
 func (x *CancelOnboardingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[124]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7609,7 +7707,7 @@ func (x *CancelOnboardingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelOnboardingRequest.ProtoReflect.Descriptor instead.
 func (*CancelOnboardingRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{124}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *CancelOnboardingRequest) GetId() int64 {
@@ -7628,7 +7726,7 @@ type DeployAccountRequest struct {
 
 func (x *DeployAccountRequest) Reset() {
 	*x = DeployAccountRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[125]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7640,7 +7738,7 @@ func (x *DeployAccountRequest) String() string {
 func (*DeployAccountRequest) ProtoMessage() {}
 
 func (x *DeployAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[125]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7653,7 +7751,7 @@ func (x *DeployAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployAccountRequest.ProtoReflect.Descriptor instead.
 func (*DeployAccountRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{125}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *DeployAccountRequest) GetId() int64 {
@@ -7672,7 +7770,7 @@ type DeployAccountsRequest struct {
 
 func (x *DeployAccountsRequest) Reset() {
 	*x = DeployAccountsRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[126]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7684,7 +7782,7 @@ func (x *DeployAccountsRequest) String() string {
 func (*DeployAccountsRequest) ProtoMessage() {}
 
 func (x *DeployAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[126]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7697,7 +7795,7 @@ func (x *DeployAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployAccountsRequest.ProtoReflect.Descriptor instead.
 func (*DeployAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{126}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *DeployAccountsRequest) GetIds() []int64 {
@@ -7716,7 +7814,7 @@ type VerifyAccountRequest struct {
 
 func (x *VerifyAccountRequest) Reset() {
 	*x = VerifyAccountRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[127]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7728,7 +7826,7 @@ func (x *VerifyAccountRequest) String() string {
 func (*VerifyAccountRequest) ProtoMessage() {}
 
 func (x *VerifyAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[127]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7741,7 +7839,7 @@ func (x *VerifyAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyAccountRequest.ProtoReflect.Descriptor instead.
 func (*VerifyAccountRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{127}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *VerifyAccountRequest) GetId() int64 {
@@ -7760,7 +7858,7 @@ type VerifyAccountsRequest struct {
 
 func (x *VerifyAccountsRequest) Reset() {
 	*x = VerifyAccountsRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[128]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7772,7 +7870,7 @@ func (x *VerifyAccountsRequest) String() string {
 func (*VerifyAccountsRequest) ProtoMessage() {}
 
 func (x *VerifyAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[128]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7785,7 +7883,7 @@ func (x *VerifyAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyAccountsRequest.ProtoReflect.Descriptor instead.
 func (*VerifyAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{128}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *VerifyAccountsRequest) GetIds() []int64 {
@@ -7804,7 +7902,7 @@ type CompareAccountsRequest struct {
 
 func (x *CompareAccountsRequest) Reset() {
 	*x = CompareAccountsRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[129]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7816,7 +7914,7 @@ func (x *CompareAccountsRequest) String() string {
 func (*CompareAccountsRequest) ProtoMessage() {}
 
 func (x *CompareAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[129]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7829,7 +7927,7 @@ func (x *CompareAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareAccountsRequest.ProtoReflect.Descriptor instead.
 func (*CompareAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{129}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *CompareAccountsRequest) GetIds() []int64 {
@@ -7856,7 +7954,7 @@ type InspectHostRequest struct {
 
 func (x *InspectHostRequest) Reset() {
 	*x = InspectHostRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[130]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7868,7 +7966,7 @@ func (x *InspectHostRequest) String() string {
 func (*InspectHostRequest) ProtoMessage() {}
 
 func (x *InspectHostRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[130]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7881,7 +7979,7 @@ func (x *InspectHostRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectHostRequest.ProtoReflect.Descriptor instead.
 func (*InspectHostRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{130}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *InspectHostRequest) GetConnector() string {
@@ -7949,7 +8047,7 @@ type ProbeOnboardingRequest struct {
 
 func (x *ProbeOnboardingRequest) Reset() {
 	*x = ProbeOnboardingRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[131]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7961,7 +8059,7 @@ func (x *ProbeOnboardingRequest) String() string {
 func (*ProbeOnboardingRequest) ProtoMessage() {}
 
 func (x *ProbeOnboardingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[131]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7974,7 +8072,7 @@ func (x *ProbeOnboardingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeOnboardingRequest.ProtoReflect.Descriptor instead.
 func (*ProbeOnboardingRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{131}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *ProbeOnboardingRequest) GetId() int64 {
@@ -7996,7 +8094,7 @@ type OnboardAccountRequest struct {
 
 func (x *OnboardAccountRequest) Reset() {
 	*x = OnboardAccountRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[132]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8008,7 +8106,7 @@ func (x *OnboardAccountRequest) String() string {
 func (*OnboardAccountRequest) ProtoMessage() {}
 
 func (x *OnboardAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[132]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8021,7 +8119,7 @@ func (x *OnboardAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OnboardAccountRequest.ProtoReflect.Descriptor instead.
 func (*OnboardAccountRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{132}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *OnboardAccountRequest) GetId() int64 {
@@ -8062,7 +8160,7 @@ type DecommissionAccountRequest struct {
 
 func (x *DecommissionAccountRequest) Reset() {
 	*x = DecommissionAccountRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[133]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8074,7 +8172,7 @@ func (x *DecommissionAccountRequest) String() string {
 func (*DecommissionAccountRequest) ProtoMessage() {}
 
 func (x *DecommissionAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[133]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8087,7 +8185,7 @@ func (x *DecommissionAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DecommissionAccountRequest.ProtoReflect.Descriptor instead.
 func (*DecommissionAccountRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{133}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *DecommissionAccountRequest) GetId() int64 {
@@ -8114,7 +8212,7 @@ type RotateAccountKeyRequest struct {
 
 func (x *RotateAccountKeyRequest) Reset() {
 	*x = RotateAccountKeyRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[134]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8126,7 +8224,7 @@ func (x *RotateAccountKeyRequest) String() string {
 func (*RotateAccountKeyRequest) ProtoMessage() {}
 
 func (x *RotateAccountKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[134]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8139,7 +8237,7 @@ func (x *RotateAccountKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateAccountKeyRequest.ProtoReflect.Descriptor instead.
 func (*RotateAccountKeyRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{134}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *RotateAccountKeyRequest) GetId() int64 {
@@ -8165,7 +8263,7 @@ type ProbeAccountRequest struct {
 
 func (x *ProbeAccountRequest) Reset() {
 	*x = ProbeAccountRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[135]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8177,7 +8275,7 @@ func (x *ProbeAccountRequest) String() string {
 func (*ProbeAccountRequest) ProtoMessage() {}
 
 func (x *ProbeAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[135]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8190,7 +8288,7 @@ func (x *ProbeAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeAccountRequest.ProtoReflect.Descriptor instead.
 func (*ProbeAccountRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{135}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *ProbeAccountRequest) GetId() int64 {
@@ -8210,7 +8308,7 @@ type CreateAccountTransferRequest struct {
 
 func (x *CreateAccountTransferRequest) Reset() {
 	*x = CreateAccountTransferRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[136]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8222,7 +8320,7 @@ func (x *CreateAccountTransferRequest) String() string {
 func (*CreateAccountTransferRequest) ProtoMessage() {}
 
 func (x *CreateAccountTransferRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[136]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8235,7 +8333,7 @@ func (x *CreateAccountTransferRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAccountTransferRequest.ProtoReflect.Descriptor instead.
 func (*CreateAccountTransferRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{136}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *CreateAccountTransferRequest) GetId() int64 {
@@ -8263,7 +8361,7 @@ type ExportDataRequest struct {
 
 func (x *ExportDataRequest) Reset() {
 	*x = ExportDataRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[137]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8275,7 +8373,7 @@ func (x *ExportDataRequest) String() string {
 func (*ExportDataRequest) ProtoMessage() {}
 
 func (x *ExportDataRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[137]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8288,7 +8386,7 @@ func (x *ExportDataRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportDataRequest.ProtoReflect.Descriptor instead.
 func (*ExportDataRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{137}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *ExportDataRequest) GetAudit() bool {
@@ -8320,7 +8418,7 @@ type ImportDataRequest struct {
 
 func (x *ImportDataRequest) Reset() {
 	*x = ImportDataRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[138]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8332,7 +8430,7 @@ func (x *ImportDataRequest) String() string {
 func (*ImportDataRequest) ProtoMessage() {}
 
 func (x *ImportDataRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[138]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8345,7 +8443,7 @@ func (x *ImportDataRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportDataRequest.ProtoReflect.Descriptor instead.
 func (*ImportDataRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{138}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{140}
 }
 
 type MaintainDatabaseRequest struct {
@@ -8356,7 +8454,7 @@ type MaintainDatabaseRequest struct {
 
 func (x *MaintainDatabaseRequest) Reset() {
 	*x = MaintainDatabaseRequest{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[139]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8368,7 +8466,7 @@ func (x *MaintainDatabaseRequest) String() string {
 func (*MaintainDatabaseRequest) ProtoMessage() {}
 
 func (x *MaintainDatabaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[139]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8381,7 +8479,7 @@ func (x *MaintainDatabaseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MaintainDatabaseRequest.ProtoReflect.Descriptor instead.
 func (*MaintainDatabaseRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{139}
+	return file_keymaster_v1_keymaster_proto_rawDescGZIP(), []int{141}
 }
 
 type AccountsProgress_Account struct {
@@ -8395,7 +8493,7 @@ type AccountsProgress_Account struct {
 
 func (x *AccountsProgress_Account) Reset() {
 	*x = AccountsProgress_Account{}
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[141]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8407,7 +8505,7 @@ func (x *AccountsProgress_Account) String() string {
 func (*AccountsProgress_Account) ProtoMessage() {}
 
 func (x *AccountsProgress_Account) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_keymaster_proto_msgTypes[141]
+	mi := &file_keymaster_v1_keymaster_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8918,7 +9016,12 @@ const file_keymaster_v1_keymaster_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x121\n" +
 	"\x06within\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06within\"6\n" +
 	"\x18SetServerPasswordRequest\x12\x1a\n" +
-	"\bpassword\x18\x01 \x01(\tR\bpassword\"B\n" +
+	"\bpassword\x18\x01 \x01(\tR\bpassword\"\x18\n" +
+	"\x16CreateAdminLinkRequest\"g\n" +
+	"\tAdminLink\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x124\n" +
+	"\aexpires\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\aexpires\"B\n" +
 	"\x14ListAuditLogsRequest\x12\x14\n" +
 	"\x05after\x18\x01 \x01(\x03R\x05after\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x03R\x05limit\"I\n" +
@@ -9007,7 +9110,7 @@ const file_keymaster_v1_keymaster_proto_rawDesc = "" +
 	"\x13RECORD_KIND_ACCOUNT\x10\x02\x12\x13\n" +
 	"\x0fRECORD_KIND_TAG\x10\x03\x12\x14\n" +
 	"\x10RECORD_KIND_RULE\x10\x04\x12\x16\n" +
-	"\x12RECORD_KIND_DEVICE\x10\x052\x9a0\n" +
+	"\x12RECORD_KIND_DEVICE\x10\x052\xec0\n" +
 	"\x10KeymasterService\x12R\n" +
 	"\vOpenSession\x12 .keymaster.v1.OpenSessionRequest\x1a!.keymaster.v1.OpenSessionResponse\x12@\n" +
 	"\tKeepAlive\x12\x1e.keymaster.v1.KeepAliveRequest\x1a\x13.keymaster.v1.Empty\x12F\n" +
@@ -9074,7 +9177,8 @@ const file_keymaster_v1_keymaster_proto_rawDesc = "" +
 	"\fRemoveDevice\x12!.keymaster.v1.RemoveDeviceRequest\x1a\x13.keymaster.v1.Empty\x12H\n" +
 	"\x0fPreviewRollback\x12\x1d.keymaster.v1.RollbackRequest\x1a\x16.keymaster.v1.Rollback\x12G\n" +
 	"\x0eRollbackDevice\x12\x1d.keymaster.v1.RollbackRequest\x1a\x16.keymaster.v1.Rollback\x12P\n" +
-	"\x11SetServerPassword\x12&.keymaster.v1.SetServerPasswordRequest\x1a\x13.keymaster.v1.Empty\x12X\n" +
+	"\x11SetServerPassword\x12&.keymaster.v1.SetServerPasswordRequest\x1a\x13.keymaster.v1.Empty\x12P\n" +
+	"\x0fCreateAdminLink\x12$.keymaster.v1.CreateAdminLinkRequest\x1a\x17.keymaster.v1.AdminLink\x12X\n" +
 	"\rListAuditLogs\x12\".keymaster.v1.ListAuditLogsRequest\x1a#.keymaster.v1.ListAuditLogsResponse\x12d\n" +
 	"\x11ListConnectorKeys\x12&.keymaster.v1.ListConnectorKeysRequest\x1a'.keymaster.v1.ListConnectorKeysResponse\x12p\n" +
 	"\x15ConnectorSecretFields\x12*.keymaster.v1.ConnectorSecretFieldsRequest\x1a+.keymaster.v1.ConnectorSecretFieldsResponse\x12^\n" +
@@ -9111,7 +9215,7 @@ func file_keymaster_v1_keymaster_proto_rawDescGZIP() []byte {
 }
 
 var file_keymaster_v1_keymaster_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_keymaster_v1_keymaster_proto_msgTypes = make([]protoimpl.MessageInfo, 145)
+var file_keymaster_v1_keymaster_proto_msgTypes = make([]protoimpl.MessageInfo, 147)
 var file_keymaster_v1_keymaster_proto_goTypes = []any{
 	(Change)(0),                           // 0: keymaster.v1.Change
 	(ChangeReason)(0),                     // 1: keymaster.v1.ChangeReason
@@ -9232,83 +9336,85 @@ var file_keymaster_v1_keymaster_proto_goTypes = []any{
 	(*RemoveDeviceRequest)(nil),           // 116: keymaster.v1.RemoveDeviceRequest
 	(*RollbackRequest)(nil),               // 117: keymaster.v1.RollbackRequest
 	(*SetServerPasswordRequest)(nil),      // 118: keymaster.v1.SetServerPasswordRequest
-	(*ListAuditLogsRequest)(nil),          // 119: keymaster.v1.ListAuditLogsRequest
-	(*ListAuditLogsResponse)(nil),         // 120: keymaster.v1.ListAuditLogsResponse
-	(*ListConnectorKeysRequest)(nil),      // 121: keymaster.v1.ListConnectorKeysRequest
-	(*ListConnectorKeysResponse)(nil),     // 122: keymaster.v1.ListConnectorKeysResponse
-	(*ConnectorSecretFieldsRequest)(nil),  // 123: keymaster.v1.ConnectorSecretFieldsRequest
-	(*ConnectorSecretFieldsResponse)(nil), // 124: keymaster.v1.ConnectorSecretFieldsResponse
-	(*NewBootstrapKeyRequest)(nil),        // 125: keymaster.v1.NewBootstrapKeyRequest
-	(*NewBootstrapKeyResponse)(nil),       // 126: keymaster.v1.NewBootstrapKeyResponse
-	(*CancelOnboardingRequest)(nil),       // 127: keymaster.v1.CancelOnboardingRequest
-	(*DeployAccountRequest)(nil),          // 128: keymaster.v1.DeployAccountRequest
-	(*DeployAccountsRequest)(nil),         // 129: keymaster.v1.DeployAccountsRequest
-	(*VerifyAccountRequest)(nil),          // 130: keymaster.v1.VerifyAccountRequest
-	(*VerifyAccountsRequest)(nil),         // 131: keymaster.v1.VerifyAccountsRequest
-	(*CompareAccountsRequest)(nil),        // 132: keymaster.v1.CompareAccountsRequest
-	(*InspectHostRequest)(nil),            // 133: keymaster.v1.InspectHostRequest
-	(*ProbeOnboardingRequest)(nil),        // 134: keymaster.v1.ProbeOnboardingRequest
-	(*OnboardAccountRequest)(nil),         // 135: keymaster.v1.OnboardAccountRequest
-	(*DecommissionAccountRequest)(nil),    // 136: keymaster.v1.DecommissionAccountRequest
-	(*RotateAccountKeyRequest)(nil),       // 137: keymaster.v1.RotateAccountKeyRequest
-	(*ProbeAccountRequest)(nil),           // 138: keymaster.v1.ProbeAccountRequest
-	(*CreateAccountTransferRequest)(nil),  // 139: keymaster.v1.CreateAccountTransferRequest
-	(*ExportDataRequest)(nil),             // 140: keymaster.v1.ExportDataRequest
-	(*ImportDataRequest)(nil),             // 141: keymaster.v1.ImportDataRequest
-	(*MaintainDatabaseRequest)(nil),       // 142: keymaster.v1.MaintainDatabaseRequest
-	nil,                                   // 143: keymaster.v1.AccountData.SecretEntry
-	(*AccountsProgress_Account)(nil),      // 144: keymaster.v1.AccountsProgress.Account
-	nil,                                   // 145: keymaster.v1.AccountsProgress.AccountsEntry
-	nil,                                   // 146: keymaster.v1.CreateAccountRequest.SecretEntry
-	nil,                                   // 147: keymaster.v1.UpdateAccountRequest.SecretEntry
-	(*timestamppb.Timestamp)(nil),         // 148: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),           // 149: google.protobuf.Duration
+	(*CreateAdminLinkRequest)(nil),        // 119: keymaster.v1.CreateAdminLinkRequest
+	(*AdminLink)(nil),                     // 120: keymaster.v1.AdminLink
+	(*ListAuditLogsRequest)(nil),          // 121: keymaster.v1.ListAuditLogsRequest
+	(*ListAuditLogsResponse)(nil),         // 122: keymaster.v1.ListAuditLogsResponse
+	(*ListConnectorKeysRequest)(nil),      // 123: keymaster.v1.ListConnectorKeysRequest
+	(*ListConnectorKeysResponse)(nil),     // 124: keymaster.v1.ListConnectorKeysResponse
+	(*ConnectorSecretFieldsRequest)(nil),  // 125: keymaster.v1.ConnectorSecretFieldsRequest
+	(*ConnectorSecretFieldsResponse)(nil), // 126: keymaster.v1.ConnectorSecretFieldsResponse
+	(*NewBootstrapKeyRequest)(nil),        // 127: keymaster.v1.NewBootstrapKeyRequest
+	(*NewBootstrapKeyResponse)(nil),       // 128: keymaster.v1.NewBootstrapKeyResponse
+	(*CancelOnboardingRequest)(nil),       // 129: keymaster.v1.CancelOnboardingRequest
+	(*DeployAccountRequest)(nil),          // 130: keymaster.v1.DeployAccountRequest
+	(*DeployAccountsRequest)(nil),         // 131: keymaster.v1.DeployAccountsRequest
+	(*VerifyAccountRequest)(nil),          // 132: keymaster.v1.VerifyAccountRequest
+	(*VerifyAccountsRequest)(nil),         // 133: keymaster.v1.VerifyAccountsRequest
+	(*CompareAccountsRequest)(nil),        // 134: keymaster.v1.CompareAccountsRequest
+	(*InspectHostRequest)(nil),            // 135: keymaster.v1.InspectHostRequest
+	(*ProbeOnboardingRequest)(nil),        // 136: keymaster.v1.ProbeOnboardingRequest
+	(*OnboardAccountRequest)(nil),         // 137: keymaster.v1.OnboardAccountRequest
+	(*DecommissionAccountRequest)(nil),    // 138: keymaster.v1.DecommissionAccountRequest
+	(*RotateAccountKeyRequest)(nil),       // 139: keymaster.v1.RotateAccountKeyRequest
+	(*ProbeAccountRequest)(nil),           // 140: keymaster.v1.ProbeAccountRequest
+	(*CreateAccountTransferRequest)(nil),  // 141: keymaster.v1.CreateAccountTransferRequest
+	(*ExportDataRequest)(nil),             // 142: keymaster.v1.ExportDataRequest
+	(*ImportDataRequest)(nil),             // 143: keymaster.v1.ImportDataRequest
+	(*MaintainDatabaseRequest)(nil),       // 144: keymaster.v1.MaintainDatabaseRequest
+	nil,                                   // 145: keymaster.v1.AccountData.SecretEntry
+	(*AccountsProgress_Account)(nil),      // 146: keymaster.v1.AccountsProgress.Account
+	nil,                                   // 147: keymaster.v1.AccountsProgress.AccountsEntry
+	nil,                                   // 148: keymaster.v1.CreateAccountRequest.SecretEntry
+	nil,                                   // 149: keymaster.v1.UpdateAccountRequest.SecretEntry
+	(*timestamppb.Timestamp)(nil),         // 150: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),           // 151: google.protobuf.Duration
 }
 var file_keymaster_v1_keymaster_proto_depIdxs = []int32{
 	5,   // 0: keymaster.v1.Text.message:type_name -> keymaster.v1.Message
 	6,   // 1: keymaster.v1.Text.joined:type_name -> keymaster.v1.Joined
 	7,   // 2: keymaster.v1.Message.args:type_name -> keymaster.v1.Value
 	4,   // 3: keymaster.v1.Joined.parts:type_name -> keymaster.v1.Text
-	148, // 4: keymaster.v1.Value.time:type_name -> google.protobuf.Timestamp
-	149, // 5: keymaster.v1.Value.duration:type_name -> google.protobuf.Duration
+	150, // 4: keymaster.v1.Value.time:type_name -> google.protobuf.Timestamp
+	151, // 5: keymaster.v1.Value.duration:type_name -> google.protobuf.Duration
 	4,   // 6: keymaster.v1.Value.text:type_name -> keymaster.v1.Text
 	8,   // 7: keymaster.v1.Value.error:type_name -> keymaster.v1.Error
 	5,   // 8: keymaster.v1.Error.message:type_name -> keymaster.v1.Message
 	8,   // 9: keymaster.v1.Error.wraps:type_name -> keymaster.v1.Error
-	148, // 10: keymaster.v1.PublicKey.expires_at:type_name -> google.protobuf.Timestamp
+	150, // 10: keymaster.v1.PublicKey.expires_at:type_name -> google.protobuf.Timestamp
 	9,   // 11: keymaster.v1.PublicKeys.keys:type_name -> keymaster.v1.PublicKey
 	4,   // 12: keymaster.v1.SecretField.label:type_name -> keymaster.v1.Text
 	12,  // 13: keymaster.v1.SecretField.choices:type_name -> keymaster.v1.SecretChoice
 	4,   // 14: keymaster.v1.SecretChoice.label:type_name -> keymaster.v1.Text
 	11,  // 15: keymaster.v1.Account.connector_secret:type_name -> keymaster.v1.SecretField
 	13,  // 16: keymaster.v1.Accounts.accounts:type_name -> keymaster.v1.Account
-	143, // 17: keymaster.v1.AccountData.secret:type_name -> keymaster.v1.AccountData.SecretEntry
+	145, // 17: keymaster.v1.AccountData.secret:type_name -> keymaster.v1.AccountData.SecretEntry
 	9,   // 18: keymaster.v1.Access.public_key:type_name -> keymaster.v1.PublicKey
-	148, // 19: keymaster.v1.Access.expires_at:type_name -> google.protobuf.Timestamp
+	150, // 19: keymaster.v1.Access.expires_at:type_name -> google.protobuf.Timestamp
 	17,  // 20: keymaster.v1.Access.via:type_name -> keymaster.v1.AccessSource
-	148, // 21: keymaster.v1.AccessSource.expires_at:type_name -> google.protobuf.Timestamp
+	150, // 21: keymaster.v1.AccessSource.expires_at:type_name -> google.protobuf.Timestamp
 	19,  // 22: keymaster.v1.Differences.differences:type_name -> keymaster.v1.Difference
 	20,  // 23: keymaster.v1.Difference.keys:type_name -> keymaster.v1.KeyDifference
 	21,  // 24: keymaster.v1.Difference.lines:type_name -> keymaster.v1.LineDifference
 	0,   // 25: keymaster.v1.KeyDifference.change:type_name -> keymaster.v1.Change
 	1,   // 26: keymaster.v1.KeyDifference.reason:type_name -> keymaster.v1.ChangeReason
-	148, // 27: keymaster.v1.KeyDifference.host_expires_at:type_name -> google.protobuf.Timestamp
-	148, // 28: keymaster.v1.KeyDifference.expires_at:type_name -> google.protobuf.Timestamp
+	150, // 27: keymaster.v1.KeyDifference.host_expires_at:type_name -> google.protobuf.Timestamp
+	150, // 28: keymaster.v1.KeyDifference.expires_at:type_name -> google.protobuf.Timestamp
 	17,  // 29: keymaster.v1.KeyDifference.via:type_name -> keymaster.v1.AccessSource
 	0,   // 30: keymaster.v1.LineDifference.change:type_name -> keymaster.v1.Change
 	4,   // 31: keymaster.v1.HostInfo.label:type_name -> keymaster.v1.Text
 	4,   // 32: keymaster.v1.HostInfo.value:type_name -> keymaster.v1.Text
 	22,  // 33: keymaster.v1.HostInfos.infos:type_name -> keymaster.v1.HostInfo
-	148, // 34: keymaster.v1.AccountHealth.last_contact:type_name -> google.protobuf.Timestamp
-	148, // 35: keymaster.v1.AccountHealth.last_failure:type_name -> google.protobuf.Timestamp
+	150, // 34: keymaster.v1.AccountHealth.last_contact:type_name -> google.protobuf.Timestamp
+	150, // 35: keymaster.v1.AccountHealth.last_failure:type_name -> google.protobuf.Timestamp
 	25,  // 36: keymaster.v1.AccountHealth.findings:type_name -> keymaster.v1.Finding
-	148, // 37: keymaster.v1.Rule.expires_at:type_name -> google.protobuf.Timestamp
-	148, // 38: keymaster.v1.AuditLog.timestamp:type_name -> google.protobuf.Timestamp
+	150, // 37: keymaster.v1.Rule.expires_at:type_name -> google.protobuf.Timestamp
+	150, // 38: keymaster.v1.AuditLog.timestamp:type_name -> google.protobuf.Timestamp
 	33,  // 39: keymaster.v1.AuditLog.details:type_name -> keymaster.v1.AuditLogDetail
 	30,  // 40: keymaster.v1.AuditLog.changes:type_name -> keymaster.v1.AuditChange
 	2,   // 41: keymaster.v1.AuditChange.kind:type_name -> keymaster.v1.RecordKind
-	148, // 42: keymaster.v1.Device.added:type_name -> google.protobuf.Timestamp
-	148, // 43: keymaster.v1.Device.last_seen:type_name -> google.protobuf.Timestamp
+	150, // 42: keymaster.v1.Device.added:type_name -> google.protobuf.Timestamp
+	150, // 43: keymaster.v1.Device.last_seen:type_name -> google.protobuf.Timestamp
 	30,  // 44: keymaster.v1.Rollback.undone:type_name -> keymaster.v1.AuditChange
 	30,  // 45: keymaster.v1.Rollback.kept:type_name -> keymaster.v1.AuditChange
 	29,  // 46: keymaster.v1.Rollback.on_hosts:type_name -> keymaster.v1.AuditLog
@@ -9316,8 +9422,8 @@ var file_keymaster_v1_keymaster_proto_depIdxs = []int32{
 	22,  // 48: keymaster.v1.HostInspection.new_key:type_name -> keymaster.v1.HostInfo
 	22,  // 49: keymaster.v1.OnboardingProbe.found:type_name -> keymaster.v1.HostInfo
 	22,  // 50: keymaster.v1.OnboardingProbe.new_key:type_name -> keymaster.v1.HostInfo
-	149, // 51: keymaster.v1.OpenSessionResponse.timeout:type_name -> google.protobuf.Duration
-	149, // 52: keymaster.v1.LoginResponse.timeout:type_name -> google.protobuf.Duration
+	151, // 51: keymaster.v1.OpenSessionResponse.timeout:type_name -> google.protobuf.Duration
+	151, // 52: keymaster.v1.LoginResponse.timeout:type_name -> google.protobuf.Duration
 	46,  // 53: keymaster.v1.Event.started:type_name -> keymaster.v1.Started
 	47,  // 54: keymaster.v1.Event.progress:type_name -> keymaster.v1.Progress
 	48,  // 55: keymaster.v1.Event.accounts_progress:type_name -> keymaster.v1.AccountsProgress
@@ -9329,7 +9435,7 @@ var file_keymaster_v1_keymaster_proto_depIdxs = []int32{
 	54,  // 61: keymaster.v1.Event.agent_keys_request:type_name -> keymaster.v1.AgentKeysRequest
 	55,  // 62: keymaster.v1.Event.agent_sign_request:type_name -> keymaster.v1.AgentSignRequest
 	4,   // 63: keymaster.v1.Progress.status:type_name -> keymaster.v1.Text
-	145, // 64: keymaster.v1.AccountsProgress.accounts:type_name -> keymaster.v1.AccountsProgress.AccountsEntry
+	147, // 64: keymaster.v1.AccountsProgress.accounts:type_name -> keymaster.v1.AccountsProgress.AccountsEntry
 	8,   // 65: keymaster.v1.Result.error:type_name -> keymaster.v1.Error
 	13,  // 66: keymaster.v1.Result.account:type_name -> keymaster.v1.Account
 	34,  // 67: keymaster.v1.Result.inspection:type_name -> keymaster.v1.HostInspection
@@ -9342,195 +9448,198 @@ var file_keymaster_v1_keymaster_proto_depIdxs = []int32{
 	8,   // 74: keymaster.v1.AnswerRequest.error:type_name -> keymaster.v1.Error
 	57,  // 75: keymaster.v1.AnswerRequest.input:type_name -> keymaster.v1.Input
 	58,  // 76: keymaster.v1.AnswerRequest.agent_keys:type_name -> keymaster.v1.AgentKeys
-	148, // 77: keymaster.v1.CreatePublicKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
-	148, // 78: keymaster.v1.UpdatePublicKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
-	148, // 79: keymaster.v1.AddPublicKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
-	148, // 80: keymaster.v1.EditPublicKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
-	146, // 81: keymaster.v1.CreateAccountRequest.secret:type_name -> keymaster.v1.CreateAccountRequest.SecretEntry
+	150, // 77: keymaster.v1.CreatePublicKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	150, // 78: keymaster.v1.UpdatePublicKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	150, // 79: keymaster.v1.AddPublicKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	150, // 80: keymaster.v1.EditPublicKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	148, // 81: keymaster.v1.CreateAccountRequest.secret:type_name -> keymaster.v1.CreateAccountRequest.SecretEntry
 	16,  // 82: keymaster.v1.ListAccountAccessResponse.access:type_name -> keymaster.v1.Access
 	24,  // 83: keymaster.v1.ListServersResponse.servers:type_name -> keymaster.v1.Server
 	26,  // 84: keymaster.v1.ListAccountHealthResponse.health:type_name -> keymaster.v1.AccountHealth
 	15,  // 85: keymaster.v1.AddAccountRequest.data:type_name -> keymaster.v1.AccountData
 	15,  // 86: keymaster.v1.EditAccountRequest.data:type_name -> keymaster.v1.AccountData
-	147, // 87: keymaster.v1.UpdateAccountRequest.secret:type_name -> keymaster.v1.UpdateAccountRequest.SecretEntry
+	149, // 87: keymaster.v1.UpdateAccountRequest.secret:type_name -> keymaster.v1.UpdateAccountRequest.SecretEntry
 	27,  // 88: keymaster.v1.ListTagsResponse.tags:type_name -> keymaster.v1.Tag
 	27,  // 89: keymaster.v1.EditTagRequest.tag:type_name -> keymaster.v1.Tag
 	28,  // 90: keymaster.v1.CreateRuleRequest.rule:type_name -> keymaster.v1.Rule
 	28,  // 91: keymaster.v1.ListRulesResponse.rules:type_name -> keymaster.v1.Rule
-	148, // 92: keymaster.v1.UpdateRuleRequest.expires_at:type_name -> google.protobuf.Timestamp
+	150, // 92: keymaster.v1.UpdateRuleRequest.expires_at:type_name -> google.protobuf.Timestamp
 	2,   // 93: keymaster.v1.LeaseRecordRequest.kind:type_name -> keymaster.v1.RecordKind
 	31,  // 94: keymaster.v1.ListDevicesResponse.devices:type_name -> keymaster.v1.Device
-	149, // 95: keymaster.v1.RollbackRequest.within:type_name -> google.protobuf.Duration
-	29,  // 96: keymaster.v1.ListAuditLogsResponse.entries:type_name -> keymaster.v1.AuditLog
-	11,  // 97: keymaster.v1.ConnectorSecretFieldsResponse.fields:type_name -> keymaster.v1.SecretField
-	149, // 98: keymaster.v1.CreateAccountTransferRequest.ttl:type_name -> google.protobuf.Duration
-	148, // 99: keymaster.v1.ExportDataRequest.audit_since:type_name -> google.protobuf.Timestamp
-	47,  // 100: keymaster.v1.AccountsProgress.Account.progress:type_name -> keymaster.v1.Progress
-	8,   // 101: keymaster.v1.AccountsProgress.Account.error:type_name -> keymaster.v1.Error
-	144, // 102: keymaster.v1.AccountsProgress.AccountsEntry.value:type_name -> keymaster.v1.AccountsProgress.Account
-	36,  // 103: keymaster.v1.KeymasterService.OpenSession:input_type -> keymaster.v1.OpenSessionRequest
-	43,  // 104: keymaster.v1.KeymasterService.KeepAlive:input_type -> keymaster.v1.KeepAliveRequest
-	44,  // 105: keymaster.v1.KeymasterService.CloseSession:input_type -> keymaster.v1.CloseSessionRequest
-	38,  // 106: keymaster.v1.KeymasterService.StartLogin:input_type -> keymaster.v1.StartLoginRequest
-	40,  // 107: keymaster.v1.KeymasterService.Login:input_type -> keymaster.v1.LoginRequest
-	42,  // 108: keymaster.v1.KeymasterService.Unlock:input_type -> keymaster.v1.UnlockRequest
-	56,  // 109: keymaster.v1.KeymasterService.Answer:input_type -> keymaster.v1.AnswerRequest
-	59,  // 110: keymaster.v1.KeymasterService.Cancel:input_type -> keymaster.v1.CancelRequest
-	60,  // 111: keymaster.v1.KeymasterService.CreatePublicKey:input_type -> keymaster.v1.CreatePublicKeyRequest
-	61,  // 112: keymaster.v1.KeymasterService.GetPublicKey:input_type -> keymaster.v1.GetPublicKeyRequest
-	62,  // 113: keymaster.v1.KeymasterService.GetPublicKeys:input_type -> keymaster.v1.GetPublicKeysRequest
-	63,  // 114: keymaster.v1.KeymasterService.ListPublicKeys:input_type -> keymaster.v1.ListPublicKeysRequest
-	64,  // 115: keymaster.v1.KeymasterService.ListAccountKeys:input_type -> keymaster.v1.ListAccountKeysRequest
-	65,  // 116: keymaster.v1.KeymasterService.UpdatePublicKey:input_type -> keymaster.v1.UpdatePublicKeyRequest
-	66,  // 117: keymaster.v1.KeymasterService.DeletePublicKeys:input_type -> keymaster.v1.DeletePublicKeysRequest
-	67,  // 118: keymaster.v1.KeymasterService.SetPublicKeyTags:input_type -> keymaster.v1.SetPublicKeyTagsRequest
-	68,  // 119: keymaster.v1.KeymasterService.AddPublicKey:input_type -> keymaster.v1.AddPublicKeyRequest
-	69,  // 120: keymaster.v1.KeymasterService.EditPublicKey:input_type -> keymaster.v1.EditPublicKeyRequest
-	70,  // 121: keymaster.v1.KeymasterService.ChangeKeyTags:input_type -> keymaster.v1.ChangeKeyTagsRequest
-	71,  // 122: keymaster.v1.KeymasterService.CreateAccount:input_type -> keymaster.v1.CreateAccountRequest
-	72,  // 123: keymaster.v1.KeymasterService.GetAccount:input_type -> keymaster.v1.GetAccountRequest
-	73,  // 124: keymaster.v1.KeymasterService.GetAccounts:input_type -> keymaster.v1.GetAccountsRequest
-	74,  // 125: keymaster.v1.KeymasterService.ListAccounts:input_type -> keymaster.v1.ListAccountsRequest
-	75,  // 126: keymaster.v1.KeymasterService.ListAccountsDirty:input_type -> keymaster.v1.ListAccountsDirtyRequest
-	76,  // 127: keymaster.v1.KeymasterService.ListKeyAccounts:input_type -> keymaster.v1.ListKeyAccountsRequest
-	77,  // 128: keymaster.v1.KeymasterService.ListAccountAccess:input_type -> keymaster.v1.ListAccountAccessRequest
-	79,  // 129: keymaster.v1.KeymasterService.AccountHostInfo:input_type -> keymaster.v1.AccountHostInfoRequest
-	80,  // 130: keymaster.v1.KeymasterService.ListServers:input_type -> keymaster.v1.ListServersRequest
-	82,  // 131: keymaster.v1.KeymasterService.ListAccountHealth:input_type -> keymaster.v1.ListAccountHealthRequest
-	84,  // 132: keymaster.v1.KeymasterService.SetAccountTags:input_type -> keymaster.v1.SetAccountTagsRequest
-	85,  // 133: keymaster.v1.KeymasterService.ChangeAccountTags:input_type -> keymaster.v1.ChangeAccountTagsRequest
-	86,  // 134: keymaster.v1.KeymasterService.AddAccount:input_type -> keymaster.v1.AddAccountRequest
-	87,  // 135: keymaster.v1.KeymasterService.EditAccount:input_type -> keymaster.v1.EditAccountRequest
-	88,  // 136: keymaster.v1.KeymasterService.UpdateAccount:input_type -> keymaster.v1.UpdateAccountRequest
-	89,  // 137: keymaster.v1.KeymasterService.SetAccountActive:input_type -> keymaster.v1.SetAccountActiveRequest
-	90,  // 138: keymaster.v1.KeymasterService.SetAccountsActive:input_type -> keymaster.v1.SetAccountsActiveRequest
-	91,  // 139: keymaster.v1.KeymasterService.DeleteAccounts:input_type -> keymaster.v1.DeleteAccountsRequest
-	92,  // 140: keymaster.v1.KeymasterService.IsAccountDirty:input_type -> keymaster.v1.IsAccountDirtyRequest
-	94,  // 141: keymaster.v1.KeymasterService.ListTags:input_type -> keymaster.v1.ListTagsRequest
-	96,  // 142: keymaster.v1.KeymasterService.UpdateTag:input_type -> keymaster.v1.UpdateTagRequest
-	97,  // 143: keymaster.v1.KeymasterService.RenameTag:input_type -> keymaster.v1.RenameTagRequest
-	98,  // 144: keymaster.v1.KeymasterService.EditTag:input_type -> keymaster.v1.EditTagRequest
-	99,  // 145: keymaster.v1.KeymasterService.MergeTags:input_type -> keymaster.v1.MergeTagsRequest
-	100, // 146: keymaster.v1.KeymasterService.CreateRule:input_type -> keymaster.v1.CreateRuleRequest
-	101, // 147: keymaster.v1.KeymasterService.ListRules:input_type -> keymaster.v1.ListRulesRequest
-	103, // 148: keymaster.v1.KeymasterService.UpdateRule:input_type -> keymaster.v1.UpdateRuleRequest
-	104, // 149: keymaster.v1.KeymasterService.DeleteRule:input_type -> keymaster.v1.DeleteRuleRequest
-	105, // 150: keymaster.v1.KeymasterService.DeleteRules:input_type -> keymaster.v1.DeleteRulesRequest
-	106, // 151: keymaster.v1.KeymasterService.LeaseRecord:input_type -> keymaster.v1.LeaseRecordRequest
-	108, // 152: keymaster.v1.KeymasterService.RenewLease:input_type -> keymaster.v1.RenewLeaseRequest
-	109, // 153: keymaster.v1.KeymasterService.ReleaseLease:input_type -> keymaster.v1.ReleaseLeaseRequest
-	110, // 154: keymaster.v1.KeymasterService.ServerFingerprint:input_type -> keymaster.v1.ServerFingerprintRequest
-	112, // 155: keymaster.v1.KeymasterService.ListDevices:input_type -> keymaster.v1.ListDevicesRequest
-	114, // 156: keymaster.v1.KeymasterService.AddDevice:input_type -> keymaster.v1.AddDeviceRequest
-	115, // 157: keymaster.v1.KeymasterService.UnlockDevice:input_type -> keymaster.v1.UnlockDeviceRequest
-	116, // 158: keymaster.v1.KeymasterService.RemoveDevice:input_type -> keymaster.v1.RemoveDeviceRequest
-	117, // 159: keymaster.v1.KeymasterService.PreviewRollback:input_type -> keymaster.v1.RollbackRequest
-	117, // 160: keymaster.v1.KeymasterService.RollbackDevice:input_type -> keymaster.v1.RollbackRequest
-	118, // 161: keymaster.v1.KeymasterService.SetServerPassword:input_type -> keymaster.v1.SetServerPasswordRequest
-	119, // 162: keymaster.v1.KeymasterService.ListAuditLogs:input_type -> keymaster.v1.ListAuditLogsRequest
-	121, // 163: keymaster.v1.KeymasterService.ListConnectorKeys:input_type -> keymaster.v1.ListConnectorKeysRequest
-	123, // 164: keymaster.v1.KeymasterService.ConnectorSecretFields:input_type -> keymaster.v1.ConnectorSecretFieldsRequest
-	125, // 165: keymaster.v1.KeymasterService.NewBootstrapKey:input_type -> keymaster.v1.NewBootstrapKeyRequest
-	127, // 166: keymaster.v1.KeymasterService.CancelOnboarding:input_type -> keymaster.v1.CancelOnboardingRequest
-	128, // 167: keymaster.v1.KeymasterService.DeployAccount:input_type -> keymaster.v1.DeployAccountRequest
-	129, // 168: keymaster.v1.KeymasterService.DeployAccounts:input_type -> keymaster.v1.DeployAccountsRequest
-	130, // 169: keymaster.v1.KeymasterService.VerifyAccount:input_type -> keymaster.v1.VerifyAccountRequest
-	131, // 170: keymaster.v1.KeymasterService.VerifyAccounts:input_type -> keymaster.v1.VerifyAccountsRequest
-	132, // 171: keymaster.v1.KeymasterService.CompareAccounts:input_type -> keymaster.v1.CompareAccountsRequest
-	133, // 172: keymaster.v1.KeymasterService.InspectHost:input_type -> keymaster.v1.InspectHostRequest
-	134, // 173: keymaster.v1.KeymasterService.ProbeOnboarding:input_type -> keymaster.v1.ProbeOnboardingRequest
-	135, // 174: keymaster.v1.KeymasterService.OnboardAccount:input_type -> keymaster.v1.OnboardAccountRequest
-	136, // 175: keymaster.v1.KeymasterService.DecommissionAccount:input_type -> keymaster.v1.DecommissionAccountRequest
-	137, // 176: keymaster.v1.KeymasterService.RotateAccountKey:input_type -> keymaster.v1.RotateAccountKeyRequest
-	138, // 177: keymaster.v1.KeymasterService.ProbeAccount:input_type -> keymaster.v1.ProbeAccountRequest
-	139, // 178: keymaster.v1.KeymasterService.CreateAccountTransfer:input_type -> keymaster.v1.CreateAccountTransferRequest
-	140, // 179: keymaster.v1.KeymasterService.ExportData:input_type -> keymaster.v1.ExportDataRequest
-	141, // 180: keymaster.v1.KeymasterService.ImportData:input_type -> keymaster.v1.ImportDataRequest
-	142, // 181: keymaster.v1.KeymasterService.MaintainDatabase:input_type -> keymaster.v1.MaintainDatabaseRequest
-	37,  // 182: keymaster.v1.KeymasterService.OpenSession:output_type -> keymaster.v1.OpenSessionResponse
-	3,   // 183: keymaster.v1.KeymasterService.KeepAlive:output_type -> keymaster.v1.Empty
-	3,   // 184: keymaster.v1.KeymasterService.CloseSession:output_type -> keymaster.v1.Empty
-	39,  // 185: keymaster.v1.KeymasterService.StartLogin:output_type -> keymaster.v1.StartLoginResponse
-	41,  // 186: keymaster.v1.KeymasterService.Login:output_type -> keymaster.v1.LoginResponse
-	3,   // 187: keymaster.v1.KeymasterService.Unlock:output_type -> keymaster.v1.Empty
-	3,   // 188: keymaster.v1.KeymasterService.Answer:output_type -> keymaster.v1.Empty
-	3,   // 189: keymaster.v1.KeymasterService.Cancel:output_type -> keymaster.v1.Empty
-	9,   // 190: keymaster.v1.KeymasterService.CreatePublicKey:output_type -> keymaster.v1.PublicKey
-	9,   // 191: keymaster.v1.KeymasterService.GetPublicKey:output_type -> keymaster.v1.PublicKey
-	10,  // 192: keymaster.v1.KeymasterService.GetPublicKeys:output_type -> keymaster.v1.PublicKeys
-	10,  // 193: keymaster.v1.KeymasterService.ListPublicKeys:output_type -> keymaster.v1.PublicKeys
-	10,  // 194: keymaster.v1.KeymasterService.ListAccountKeys:output_type -> keymaster.v1.PublicKeys
-	9,   // 195: keymaster.v1.KeymasterService.UpdatePublicKey:output_type -> keymaster.v1.PublicKey
-	3,   // 196: keymaster.v1.KeymasterService.DeletePublicKeys:output_type -> keymaster.v1.Empty
-	3,   // 197: keymaster.v1.KeymasterService.SetPublicKeyTags:output_type -> keymaster.v1.Empty
-	9,   // 198: keymaster.v1.KeymasterService.AddPublicKey:output_type -> keymaster.v1.PublicKey
-	9,   // 199: keymaster.v1.KeymasterService.EditPublicKey:output_type -> keymaster.v1.PublicKey
-	3,   // 200: keymaster.v1.KeymasterService.ChangeKeyTags:output_type -> keymaster.v1.Empty
-	13,  // 201: keymaster.v1.KeymasterService.CreateAccount:output_type -> keymaster.v1.Account
-	13,  // 202: keymaster.v1.KeymasterService.GetAccount:output_type -> keymaster.v1.Account
-	14,  // 203: keymaster.v1.KeymasterService.GetAccounts:output_type -> keymaster.v1.Accounts
-	14,  // 204: keymaster.v1.KeymasterService.ListAccounts:output_type -> keymaster.v1.Accounts
-	14,  // 205: keymaster.v1.KeymasterService.ListAccountsDirty:output_type -> keymaster.v1.Accounts
-	14,  // 206: keymaster.v1.KeymasterService.ListKeyAccounts:output_type -> keymaster.v1.Accounts
-	78,  // 207: keymaster.v1.KeymasterService.ListAccountAccess:output_type -> keymaster.v1.ListAccountAccessResponse
-	23,  // 208: keymaster.v1.KeymasterService.AccountHostInfo:output_type -> keymaster.v1.HostInfos
-	81,  // 209: keymaster.v1.KeymasterService.ListServers:output_type -> keymaster.v1.ListServersResponse
-	83,  // 210: keymaster.v1.KeymasterService.ListAccountHealth:output_type -> keymaster.v1.ListAccountHealthResponse
-	3,   // 211: keymaster.v1.KeymasterService.SetAccountTags:output_type -> keymaster.v1.Empty
-	3,   // 212: keymaster.v1.KeymasterService.ChangeAccountTags:output_type -> keymaster.v1.Empty
-	13,  // 213: keymaster.v1.KeymasterService.AddAccount:output_type -> keymaster.v1.Account
-	13,  // 214: keymaster.v1.KeymasterService.EditAccount:output_type -> keymaster.v1.Account
-	13,  // 215: keymaster.v1.KeymasterService.UpdateAccount:output_type -> keymaster.v1.Account
-	13,  // 216: keymaster.v1.KeymasterService.SetAccountActive:output_type -> keymaster.v1.Account
-	3,   // 217: keymaster.v1.KeymasterService.SetAccountsActive:output_type -> keymaster.v1.Empty
-	3,   // 218: keymaster.v1.KeymasterService.DeleteAccounts:output_type -> keymaster.v1.Empty
-	93,  // 219: keymaster.v1.KeymasterService.IsAccountDirty:output_type -> keymaster.v1.IsAccountDirtyResponse
-	95,  // 220: keymaster.v1.KeymasterService.ListTags:output_type -> keymaster.v1.ListTagsResponse
-	3,   // 221: keymaster.v1.KeymasterService.UpdateTag:output_type -> keymaster.v1.Empty
-	3,   // 222: keymaster.v1.KeymasterService.RenameTag:output_type -> keymaster.v1.Empty
-	3,   // 223: keymaster.v1.KeymasterService.EditTag:output_type -> keymaster.v1.Empty
-	3,   // 224: keymaster.v1.KeymasterService.MergeTags:output_type -> keymaster.v1.Empty
-	28,  // 225: keymaster.v1.KeymasterService.CreateRule:output_type -> keymaster.v1.Rule
-	102, // 226: keymaster.v1.KeymasterService.ListRules:output_type -> keymaster.v1.ListRulesResponse
-	28,  // 227: keymaster.v1.KeymasterService.UpdateRule:output_type -> keymaster.v1.Rule
-	3,   // 228: keymaster.v1.KeymasterService.DeleteRule:output_type -> keymaster.v1.Empty
-	3,   // 229: keymaster.v1.KeymasterService.DeleteRules:output_type -> keymaster.v1.Empty
-	107, // 230: keymaster.v1.KeymasterService.LeaseRecord:output_type -> keymaster.v1.LeaseRecordResponse
-	3,   // 231: keymaster.v1.KeymasterService.RenewLease:output_type -> keymaster.v1.Empty
-	3,   // 232: keymaster.v1.KeymasterService.ReleaseLease:output_type -> keymaster.v1.Empty
-	111, // 233: keymaster.v1.KeymasterService.ServerFingerprint:output_type -> keymaster.v1.ServerFingerprintResponse
-	113, // 234: keymaster.v1.KeymasterService.ListDevices:output_type -> keymaster.v1.ListDevicesResponse
-	31,  // 235: keymaster.v1.KeymasterService.AddDevice:output_type -> keymaster.v1.Device
-	3,   // 236: keymaster.v1.KeymasterService.UnlockDevice:output_type -> keymaster.v1.Empty
-	3,   // 237: keymaster.v1.KeymasterService.RemoveDevice:output_type -> keymaster.v1.Empty
-	32,  // 238: keymaster.v1.KeymasterService.PreviewRollback:output_type -> keymaster.v1.Rollback
-	32,  // 239: keymaster.v1.KeymasterService.RollbackDevice:output_type -> keymaster.v1.Rollback
-	3,   // 240: keymaster.v1.KeymasterService.SetServerPassword:output_type -> keymaster.v1.Empty
-	120, // 241: keymaster.v1.KeymasterService.ListAuditLogs:output_type -> keymaster.v1.ListAuditLogsResponse
-	122, // 242: keymaster.v1.KeymasterService.ListConnectorKeys:output_type -> keymaster.v1.ListConnectorKeysResponse
-	124, // 243: keymaster.v1.KeymasterService.ConnectorSecretFields:output_type -> keymaster.v1.ConnectorSecretFieldsResponse
-	126, // 244: keymaster.v1.KeymasterService.NewBootstrapKey:output_type -> keymaster.v1.NewBootstrapKeyResponse
-	3,   // 245: keymaster.v1.KeymasterService.CancelOnboarding:output_type -> keymaster.v1.Empty
-	45,  // 246: keymaster.v1.KeymasterService.DeployAccount:output_type -> keymaster.v1.Event
-	45,  // 247: keymaster.v1.KeymasterService.DeployAccounts:output_type -> keymaster.v1.Event
-	45,  // 248: keymaster.v1.KeymasterService.VerifyAccount:output_type -> keymaster.v1.Event
-	45,  // 249: keymaster.v1.KeymasterService.VerifyAccounts:output_type -> keymaster.v1.Event
-	45,  // 250: keymaster.v1.KeymasterService.CompareAccounts:output_type -> keymaster.v1.Event
-	45,  // 251: keymaster.v1.KeymasterService.InspectHost:output_type -> keymaster.v1.Event
-	45,  // 252: keymaster.v1.KeymasterService.ProbeOnboarding:output_type -> keymaster.v1.Event
-	45,  // 253: keymaster.v1.KeymasterService.OnboardAccount:output_type -> keymaster.v1.Event
-	45,  // 254: keymaster.v1.KeymasterService.DecommissionAccount:output_type -> keymaster.v1.Event
-	45,  // 255: keymaster.v1.KeymasterService.RotateAccountKey:output_type -> keymaster.v1.Event
-	45,  // 256: keymaster.v1.KeymasterService.ProbeAccount:output_type -> keymaster.v1.Event
-	45,  // 257: keymaster.v1.KeymasterService.CreateAccountTransfer:output_type -> keymaster.v1.Event
-	45,  // 258: keymaster.v1.KeymasterService.ExportData:output_type -> keymaster.v1.Event
-	45,  // 259: keymaster.v1.KeymasterService.ImportData:output_type -> keymaster.v1.Event
-	45,  // 260: keymaster.v1.KeymasterService.MaintainDatabase:output_type -> keymaster.v1.Event
-	182, // [182:261] is the sub-list for method output_type
-	103, // [103:182] is the sub-list for method input_type
-	103, // [103:103] is the sub-list for extension type_name
-	103, // [103:103] is the sub-list for extension extendee
-	0,   // [0:103] is the sub-list for field type_name
+	151, // 95: keymaster.v1.RollbackRequest.within:type_name -> google.protobuf.Duration
+	150, // 96: keymaster.v1.AdminLink.expires:type_name -> google.protobuf.Timestamp
+	29,  // 97: keymaster.v1.ListAuditLogsResponse.entries:type_name -> keymaster.v1.AuditLog
+	11,  // 98: keymaster.v1.ConnectorSecretFieldsResponse.fields:type_name -> keymaster.v1.SecretField
+	151, // 99: keymaster.v1.CreateAccountTransferRequest.ttl:type_name -> google.protobuf.Duration
+	150, // 100: keymaster.v1.ExportDataRequest.audit_since:type_name -> google.protobuf.Timestamp
+	47,  // 101: keymaster.v1.AccountsProgress.Account.progress:type_name -> keymaster.v1.Progress
+	8,   // 102: keymaster.v1.AccountsProgress.Account.error:type_name -> keymaster.v1.Error
+	146, // 103: keymaster.v1.AccountsProgress.AccountsEntry.value:type_name -> keymaster.v1.AccountsProgress.Account
+	36,  // 104: keymaster.v1.KeymasterService.OpenSession:input_type -> keymaster.v1.OpenSessionRequest
+	43,  // 105: keymaster.v1.KeymasterService.KeepAlive:input_type -> keymaster.v1.KeepAliveRequest
+	44,  // 106: keymaster.v1.KeymasterService.CloseSession:input_type -> keymaster.v1.CloseSessionRequest
+	38,  // 107: keymaster.v1.KeymasterService.StartLogin:input_type -> keymaster.v1.StartLoginRequest
+	40,  // 108: keymaster.v1.KeymasterService.Login:input_type -> keymaster.v1.LoginRequest
+	42,  // 109: keymaster.v1.KeymasterService.Unlock:input_type -> keymaster.v1.UnlockRequest
+	56,  // 110: keymaster.v1.KeymasterService.Answer:input_type -> keymaster.v1.AnswerRequest
+	59,  // 111: keymaster.v1.KeymasterService.Cancel:input_type -> keymaster.v1.CancelRequest
+	60,  // 112: keymaster.v1.KeymasterService.CreatePublicKey:input_type -> keymaster.v1.CreatePublicKeyRequest
+	61,  // 113: keymaster.v1.KeymasterService.GetPublicKey:input_type -> keymaster.v1.GetPublicKeyRequest
+	62,  // 114: keymaster.v1.KeymasterService.GetPublicKeys:input_type -> keymaster.v1.GetPublicKeysRequest
+	63,  // 115: keymaster.v1.KeymasterService.ListPublicKeys:input_type -> keymaster.v1.ListPublicKeysRequest
+	64,  // 116: keymaster.v1.KeymasterService.ListAccountKeys:input_type -> keymaster.v1.ListAccountKeysRequest
+	65,  // 117: keymaster.v1.KeymasterService.UpdatePublicKey:input_type -> keymaster.v1.UpdatePublicKeyRequest
+	66,  // 118: keymaster.v1.KeymasterService.DeletePublicKeys:input_type -> keymaster.v1.DeletePublicKeysRequest
+	67,  // 119: keymaster.v1.KeymasterService.SetPublicKeyTags:input_type -> keymaster.v1.SetPublicKeyTagsRequest
+	68,  // 120: keymaster.v1.KeymasterService.AddPublicKey:input_type -> keymaster.v1.AddPublicKeyRequest
+	69,  // 121: keymaster.v1.KeymasterService.EditPublicKey:input_type -> keymaster.v1.EditPublicKeyRequest
+	70,  // 122: keymaster.v1.KeymasterService.ChangeKeyTags:input_type -> keymaster.v1.ChangeKeyTagsRequest
+	71,  // 123: keymaster.v1.KeymasterService.CreateAccount:input_type -> keymaster.v1.CreateAccountRequest
+	72,  // 124: keymaster.v1.KeymasterService.GetAccount:input_type -> keymaster.v1.GetAccountRequest
+	73,  // 125: keymaster.v1.KeymasterService.GetAccounts:input_type -> keymaster.v1.GetAccountsRequest
+	74,  // 126: keymaster.v1.KeymasterService.ListAccounts:input_type -> keymaster.v1.ListAccountsRequest
+	75,  // 127: keymaster.v1.KeymasterService.ListAccountsDirty:input_type -> keymaster.v1.ListAccountsDirtyRequest
+	76,  // 128: keymaster.v1.KeymasterService.ListKeyAccounts:input_type -> keymaster.v1.ListKeyAccountsRequest
+	77,  // 129: keymaster.v1.KeymasterService.ListAccountAccess:input_type -> keymaster.v1.ListAccountAccessRequest
+	79,  // 130: keymaster.v1.KeymasterService.AccountHostInfo:input_type -> keymaster.v1.AccountHostInfoRequest
+	80,  // 131: keymaster.v1.KeymasterService.ListServers:input_type -> keymaster.v1.ListServersRequest
+	82,  // 132: keymaster.v1.KeymasterService.ListAccountHealth:input_type -> keymaster.v1.ListAccountHealthRequest
+	84,  // 133: keymaster.v1.KeymasterService.SetAccountTags:input_type -> keymaster.v1.SetAccountTagsRequest
+	85,  // 134: keymaster.v1.KeymasterService.ChangeAccountTags:input_type -> keymaster.v1.ChangeAccountTagsRequest
+	86,  // 135: keymaster.v1.KeymasterService.AddAccount:input_type -> keymaster.v1.AddAccountRequest
+	87,  // 136: keymaster.v1.KeymasterService.EditAccount:input_type -> keymaster.v1.EditAccountRequest
+	88,  // 137: keymaster.v1.KeymasterService.UpdateAccount:input_type -> keymaster.v1.UpdateAccountRequest
+	89,  // 138: keymaster.v1.KeymasterService.SetAccountActive:input_type -> keymaster.v1.SetAccountActiveRequest
+	90,  // 139: keymaster.v1.KeymasterService.SetAccountsActive:input_type -> keymaster.v1.SetAccountsActiveRequest
+	91,  // 140: keymaster.v1.KeymasterService.DeleteAccounts:input_type -> keymaster.v1.DeleteAccountsRequest
+	92,  // 141: keymaster.v1.KeymasterService.IsAccountDirty:input_type -> keymaster.v1.IsAccountDirtyRequest
+	94,  // 142: keymaster.v1.KeymasterService.ListTags:input_type -> keymaster.v1.ListTagsRequest
+	96,  // 143: keymaster.v1.KeymasterService.UpdateTag:input_type -> keymaster.v1.UpdateTagRequest
+	97,  // 144: keymaster.v1.KeymasterService.RenameTag:input_type -> keymaster.v1.RenameTagRequest
+	98,  // 145: keymaster.v1.KeymasterService.EditTag:input_type -> keymaster.v1.EditTagRequest
+	99,  // 146: keymaster.v1.KeymasterService.MergeTags:input_type -> keymaster.v1.MergeTagsRequest
+	100, // 147: keymaster.v1.KeymasterService.CreateRule:input_type -> keymaster.v1.CreateRuleRequest
+	101, // 148: keymaster.v1.KeymasterService.ListRules:input_type -> keymaster.v1.ListRulesRequest
+	103, // 149: keymaster.v1.KeymasterService.UpdateRule:input_type -> keymaster.v1.UpdateRuleRequest
+	104, // 150: keymaster.v1.KeymasterService.DeleteRule:input_type -> keymaster.v1.DeleteRuleRequest
+	105, // 151: keymaster.v1.KeymasterService.DeleteRules:input_type -> keymaster.v1.DeleteRulesRequest
+	106, // 152: keymaster.v1.KeymasterService.LeaseRecord:input_type -> keymaster.v1.LeaseRecordRequest
+	108, // 153: keymaster.v1.KeymasterService.RenewLease:input_type -> keymaster.v1.RenewLeaseRequest
+	109, // 154: keymaster.v1.KeymasterService.ReleaseLease:input_type -> keymaster.v1.ReleaseLeaseRequest
+	110, // 155: keymaster.v1.KeymasterService.ServerFingerprint:input_type -> keymaster.v1.ServerFingerprintRequest
+	112, // 156: keymaster.v1.KeymasterService.ListDevices:input_type -> keymaster.v1.ListDevicesRequest
+	114, // 157: keymaster.v1.KeymasterService.AddDevice:input_type -> keymaster.v1.AddDeviceRequest
+	115, // 158: keymaster.v1.KeymasterService.UnlockDevice:input_type -> keymaster.v1.UnlockDeviceRequest
+	116, // 159: keymaster.v1.KeymasterService.RemoveDevice:input_type -> keymaster.v1.RemoveDeviceRequest
+	117, // 160: keymaster.v1.KeymasterService.PreviewRollback:input_type -> keymaster.v1.RollbackRequest
+	117, // 161: keymaster.v1.KeymasterService.RollbackDevice:input_type -> keymaster.v1.RollbackRequest
+	118, // 162: keymaster.v1.KeymasterService.SetServerPassword:input_type -> keymaster.v1.SetServerPasswordRequest
+	119, // 163: keymaster.v1.KeymasterService.CreateAdminLink:input_type -> keymaster.v1.CreateAdminLinkRequest
+	121, // 164: keymaster.v1.KeymasterService.ListAuditLogs:input_type -> keymaster.v1.ListAuditLogsRequest
+	123, // 165: keymaster.v1.KeymasterService.ListConnectorKeys:input_type -> keymaster.v1.ListConnectorKeysRequest
+	125, // 166: keymaster.v1.KeymasterService.ConnectorSecretFields:input_type -> keymaster.v1.ConnectorSecretFieldsRequest
+	127, // 167: keymaster.v1.KeymasterService.NewBootstrapKey:input_type -> keymaster.v1.NewBootstrapKeyRequest
+	129, // 168: keymaster.v1.KeymasterService.CancelOnboarding:input_type -> keymaster.v1.CancelOnboardingRequest
+	130, // 169: keymaster.v1.KeymasterService.DeployAccount:input_type -> keymaster.v1.DeployAccountRequest
+	131, // 170: keymaster.v1.KeymasterService.DeployAccounts:input_type -> keymaster.v1.DeployAccountsRequest
+	132, // 171: keymaster.v1.KeymasterService.VerifyAccount:input_type -> keymaster.v1.VerifyAccountRequest
+	133, // 172: keymaster.v1.KeymasterService.VerifyAccounts:input_type -> keymaster.v1.VerifyAccountsRequest
+	134, // 173: keymaster.v1.KeymasterService.CompareAccounts:input_type -> keymaster.v1.CompareAccountsRequest
+	135, // 174: keymaster.v1.KeymasterService.InspectHost:input_type -> keymaster.v1.InspectHostRequest
+	136, // 175: keymaster.v1.KeymasterService.ProbeOnboarding:input_type -> keymaster.v1.ProbeOnboardingRequest
+	137, // 176: keymaster.v1.KeymasterService.OnboardAccount:input_type -> keymaster.v1.OnboardAccountRequest
+	138, // 177: keymaster.v1.KeymasterService.DecommissionAccount:input_type -> keymaster.v1.DecommissionAccountRequest
+	139, // 178: keymaster.v1.KeymasterService.RotateAccountKey:input_type -> keymaster.v1.RotateAccountKeyRequest
+	140, // 179: keymaster.v1.KeymasterService.ProbeAccount:input_type -> keymaster.v1.ProbeAccountRequest
+	141, // 180: keymaster.v1.KeymasterService.CreateAccountTransfer:input_type -> keymaster.v1.CreateAccountTransferRequest
+	142, // 181: keymaster.v1.KeymasterService.ExportData:input_type -> keymaster.v1.ExportDataRequest
+	143, // 182: keymaster.v1.KeymasterService.ImportData:input_type -> keymaster.v1.ImportDataRequest
+	144, // 183: keymaster.v1.KeymasterService.MaintainDatabase:input_type -> keymaster.v1.MaintainDatabaseRequest
+	37,  // 184: keymaster.v1.KeymasterService.OpenSession:output_type -> keymaster.v1.OpenSessionResponse
+	3,   // 185: keymaster.v1.KeymasterService.KeepAlive:output_type -> keymaster.v1.Empty
+	3,   // 186: keymaster.v1.KeymasterService.CloseSession:output_type -> keymaster.v1.Empty
+	39,  // 187: keymaster.v1.KeymasterService.StartLogin:output_type -> keymaster.v1.StartLoginResponse
+	41,  // 188: keymaster.v1.KeymasterService.Login:output_type -> keymaster.v1.LoginResponse
+	3,   // 189: keymaster.v1.KeymasterService.Unlock:output_type -> keymaster.v1.Empty
+	3,   // 190: keymaster.v1.KeymasterService.Answer:output_type -> keymaster.v1.Empty
+	3,   // 191: keymaster.v1.KeymasterService.Cancel:output_type -> keymaster.v1.Empty
+	9,   // 192: keymaster.v1.KeymasterService.CreatePublicKey:output_type -> keymaster.v1.PublicKey
+	9,   // 193: keymaster.v1.KeymasterService.GetPublicKey:output_type -> keymaster.v1.PublicKey
+	10,  // 194: keymaster.v1.KeymasterService.GetPublicKeys:output_type -> keymaster.v1.PublicKeys
+	10,  // 195: keymaster.v1.KeymasterService.ListPublicKeys:output_type -> keymaster.v1.PublicKeys
+	10,  // 196: keymaster.v1.KeymasterService.ListAccountKeys:output_type -> keymaster.v1.PublicKeys
+	9,   // 197: keymaster.v1.KeymasterService.UpdatePublicKey:output_type -> keymaster.v1.PublicKey
+	3,   // 198: keymaster.v1.KeymasterService.DeletePublicKeys:output_type -> keymaster.v1.Empty
+	3,   // 199: keymaster.v1.KeymasterService.SetPublicKeyTags:output_type -> keymaster.v1.Empty
+	9,   // 200: keymaster.v1.KeymasterService.AddPublicKey:output_type -> keymaster.v1.PublicKey
+	9,   // 201: keymaster.v1.KeymasterService.EditPublicKey:output_type -> keymaster.v1.PublicKey
+	3,   // 202: keymaster.v1.KeymasterService.ChangeKeyTags:output_type -> keymaster.v1.Empty
+	13,  // 203: keymaster.v1.KeymasterService.CreateAccount:output_type -> keymaster.v1.Account
+	13,  // 204: keymaster.v1.KeymasterService.GetAccount:output_type -> keymaster.v1.Account
+	14,  // 205: keymaster.v1.KeymasterService.GetAccounts:output_type -> keymaster.v1.Accounts
+	14,  // 206: keymaster.v1.KeymasterService.ListAccounts:output_type -> keymaster.v1.Accounts
+	14,  // 207: keymaster.v1.KeymasterService.ListAccountsDirty:output_type -> keymaster.v1.Accounts
+	14,  // 208: keymaster.v1.KeymasterService.ListKeyAccounts:output_type -> keymaster.v1.Accounts
+	78,  // 209: keymaster.v1.KeymasterService.ListAccountAccess:output_type -> keymaster.v1.ListAccountAccessResponse
+	23,  // 210: keymaster.v1.KeymasterService.AccountHostInfo:output_type -> keymaster.v1.HostInfos
+	81,  // 211: keymaster.v1.KeymasterService.ListServers:output_type -> keymaster.v1.ListServersResponse
+	83,  // 212: keymaster.v1.KeymasterService.ListAccountHealth:output_type -> keymaster.v1.ListAccountHealthResponse
+	3,   // 213: keymaster.v1.KeymasterService.SetAccountTags:output_type -> keymaster.v1.Empty
+	3,   // 214: keymaster.v1.KeymasterService.ChangeAccountTags:output_type -> keymaster.v1.Empty
+	13,  // 215: keymaster.v1.KeymasterService.AddAccount:output_type -> keymaster.v1.Account
+	13,  // 216: keymaster.v1.KeymasterService.EditAccount:output_type -> keymaster.v1.Account
+	13,  // 217: keymaster.v1.KeymasterService.UpdateAccount:output_type -> keymaster.v1.Account
+	13,  // 218: keymaster.v1.KeymasterService.SetAccountActive:output_type -> keymaster.v1.Account
+	3,   // 219: keymaster.v1.KeymasterService.SetAccountsActive:output_type -> keymaster.v1.Empty
+	3,   // 220: keymaster.v1.KeymasterService.DeleteAccounts:output_type -> keymaster.v1.Empty
+	93,  // 221: keymaster.v1.KeymasterService.IsAccountDirty:output_type -> keymaster.v1.IsAccountDirtyResponse
+	95,  // 222: keymaster.v1.KeymasterService.ListTags:output_type -> keymaster.v1.ListTagsResponse
+	3,   // 223: keymaster.v1.KeymasterService.UpdateTag:output_type -> keymaster.v1.Empty
+	3,   // 224: keymaster.v1.KeymasterService.RenameTag:output_type -> keymaster.v1.Empty
+	3,   // 225: keymaster.v1.KeymasterService.EditTag:output_type -> keymaster.v1.Empty
+	3,   // 226: keymaster.v1.KeymasterService.MergeTags:output_type -> keymaster.v1.Empty
+	28,  // 227: keymaster.v1.KeymasterService.CreateRule:output_type -> keymaster.v1.Rule
+	102, // 228: keymaster.v1.KeymasterService.ListRules:output_type -> keymaster.v1.ListRulesResponse
+	28,  // 229: keymaster.v1.KeymasterService.UpdateRule:output_type -> keymaster.v1.Rule
+	3,   // 230: keymaster.v1.KeymasterService.DeleteRule:output_type -> keymaster.v1.Empty
+	3,   // 231: keymaster.v1.KeymasterService.DeleteRules:output_type -> keymaster.v1.Empty
+	107, // 232: keymaster.v1.KeymasterService.LeaseRecord:output_type -> keymaster.v1.LeaseRecordResponse
+	3,   // 233: keymaster.v1.KeymasterService.RenewLease:output_type -> keymaster.v1.Empty
+	3,   // 234: keymaster.v1.KeymasterService.ReleaseLease:output_type -> keymaster.v1.Empty
+	111, // 235: keymaster.v1.KeymasterService.ServerFingerprint:output_type -> keymaster.v1.ServerFingerprintResponse
+	113, // 236: keymaster.v1.KeymasterService.ListDevices:output_type -> keymaster.v1.ListDevicesResponse
+	31,  // 237: keymaster.v1.KeymasterService.AddDevice:output_type -> keymaster.v1.Device
+	3,   // 238: keymaster.v1.KeymasterService.UnlockDevice:output_type -> keymaster.v1.Empty
+	3,   // 239: keymaster.v1.KeymasterService.RemoveDevice:output_type -> keymaster.v1.Empty
+	32,  // 240: keymaster.v1.KeymasterService.PreviewRollback:output_type -> keymaster.v1.Rollback
+	32,  // 241: keymaster.v1.KeymasterService.RollbackDevice:output_type -> keymaster.v1.Rollback
+	3,   // 242: keymaster.v1.KeymasterService.SetServerPassword:output_type -> keymaster.v1.Empty
+	120, // 243: keymaster.v1.KeymasterService.CreateAdminLink:output_type -> keymaster.v1.AdminLink
+	122, // 244: keymaster.v1.KeymasterService.ListAuditLogs:output_type -> keymaster.v1.ListAuditLogsResponse
+	124, // 245: keymaster.v1.KeymasterService.ListConnectorKeys:output_type -> keymaster.v1.ListConnectorKeysResponse
+	126, // 246: keymaster.v1.KeymasterService.ConnectorSecretFields:output_type -> keymaster.v1.ConnectorSecretFieldsResponse
+	128, // 247: keymaster.v1.KeymasterService.NewBootstrapKey:output_type -> keymaster.v1.NewBootstrapKeyResponse
+	3,   // 248: keymaster.v1.KeymasterService.CancelOnboarding:output_type -> keymaster.v1.Empty
+	45,  // 249: keymaster.v1.KeymasterService.DeployAccount:output_type -> keymaster.v1.Event
+	45,  // 250: keymaster.v1.KeymasterService.DeployAccounts:output_type -> keymaster.v1.Event
+	45,  // 251: keymaster.v1.KeymasterService.VerifyAccount:output_type -> keymaster.v1.Event
+	45,  // 252: keymaster.v1.KeymasterService.VerifyAccounts:output_type -> keymaster.v1.Event
+	45,  // 253: keymaster.v1.KeymasterService.CompareAccounts:output_type -> keymaster.v1.Event
+	45,  // 254: keymaster.v1.KeymasterService.InspectHost:output_type -> keymaster.v1.Event
+	45,  // 255: keymaster.v1.KeymasterService.ProbeOnboarding:output_type -> keymaster.v1.Event
+	45,  // 256: keymaster.v1.KeymasterService.OnboardAccount:output_type -> keymaster.v1.Event
+	45,  // 257: keymaster.v1.KeymasterService.DecommissionAccount:output_type -> keymaster.v1.Event
+	45,  // 258: keymaster.v1.KeymasterService.RotateAccountKey:output_type -> keymaster.v1.Event
+	45,  // 259: keymaster.v1.KeymasterService.ProbeAccount:output_type -> keymaster.v1.Event
+	45,  // 260: keymaster.v1.KeymasterService.CreateAccountTransfer:output_type -> keymaster.v1.Event
+	45,  // 261: keymaster.v1.KeymasterService.ExportData:output_type -> keymaster.v1.Event
+	45,  // 262: keymaster.v1.KeymasterService.ImportData:output_type -> keymaster.v1.Event
+	45,  // 263: keymaster.v1.KeymasterService.MaintainDatabase:output_type -> keymaster.v1.Event
+	184, // [184:264] is the sub-list for method output_type
+	104, // [104:184] is the sub-list for method input_type
+	104, // [104:104] is the sub-list for extension type_name
+	104, // [104:104] is the sub-list for extension extendee
+	0,   // [0:104] is the sub-list for field type_name
 }
 
 func init() { file_keymaster_v1_keymaster_proto_init() }
@@ -9585,7 +9694,7 @@ func file_keymaster_v1_keymaster_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_keymaster_v1_keymaster_proto_rawDesc), len(file_keymaster_v1_keymaster_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   145,
+			NumMessages:   147,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

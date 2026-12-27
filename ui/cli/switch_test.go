@@ -5,6 +5,8 @@
 // This file tests that a running frontend can change from one database
 // profile to another.
 
+//go:build !noserver
+
 package cli
 
 import (

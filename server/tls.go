@@ -5,7 +5,9 @@
 package server
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -30,6 +32,24 @@ func Certificate(identity ed25519.PrivateKey) (tls.Certificate, error) {
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, identity.Public(), identity)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: identity}, err
+}
+
+// BrowserCertificate makes a certificate for the admin UI: browsers do not
+// take the Ed25519 one of the identity. They warn about this one, and again
+// after each start.
+func BrowserCertificate() (tls.Certificate, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	now := time.Now()
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(now.UnixNano()), Subject: pkix.Name{CommonName: "Keymaster admin"}, DNSNames: []string{"localhost"},
+		NotBefore: now.Add(-24 * time.Hour), NotAfter: now.AddDate(1, 0, 0),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, err
 }
 
 // certificateCheck is how often files are looked at for a renewed certificate.

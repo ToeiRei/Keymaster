@@ -545,6 +545,18 @@ func (h *handler) SetServerPassword(ctx context.Context, r *pb.SetServerPassword
 	if err := h.s.service.SetServerPassword(ctx, r.GetPassword()); err != nil {
 		return nil, err
 	}
-	h.s.lockAll()
+	h.s.lockAll(ctx)
 	return &pb.Empty{}, nil
+}
+
+func (h *handler) CreateAdminLink(ctx context.Context, _ *pb.CreateAdminLinkRequest) (*pb.AdminLink, error) {
+	h.s.mu.Lock()
+	a := h.s.admin
+	h.s.mu.Unlock()
+	if a == nil {
+		return nil, api.ErrAdminOff
+	}
+	actor, _ := api.ActorOf(ctx)
+	code, expires := a.link(actor)
+	return &pb.AdminLink{Url: a.URL, Code: code, Expires: rpc.FromTime(expires)}, nil
 }

@@ -1,0 +1,34 @@
+# Keymaster as a server; see "In a container" in DOCUMENTATION.md.
+#
+#   cp .env.example .env            # settings, all optional
+#   docker compose up -d
+#   docker compose logs             # shows the fingerprint
+#   docker compose exec keymaster keymaster server password
+#   docker compose exec keymaster keymaster device add laptop "ssh-ed25519 AAAA..."
+services:
+  keymaster:
+    image: ghcr.io/toeirei/keymaster:latest
+    # or from the source: build: ../..
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${KEYMASTER_PUBLISH:-8443}:8443"
+      # the admin UI, if KEYMASTER_SERVER_ADMIN_LISTEN is set in .env
+      #- "8444:8444"
+    volumes:
+      - data:/data
+    # it finishes open transactions and frees its database
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  # the database, with the private keys that reach your hosts: back it up with
+  # 'keymaster backup', and keep others out
+  data:

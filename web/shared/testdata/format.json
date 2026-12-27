@@ -1,0 +1,12 @@
+[
+  { "text": "no arguments, 100%", "args": [], "want": "no arguments, 100%" },
+  { "text": "%d of %d", "args": [2, 10], "want": "2 of 10" },
+  { "text": "%s on %v", "args": ["phone", "host"], "want": "phone on host" },
+  { "text": "%[2]s before %[1]s", "args": ["a", "b"], "want": "b before a" },
+  { "text": "%[2]s, then %s", "args": ["a", "b", "c"], "want": "b, then c" },
+  { "text": "no device %q", "args": ["my \"phone\"\n\\"], "want": "no device \"my \\\"phone\\\"\\n\\\\\"" },
+  { "text": "%q", "args": ["Schlüssel $& $1"], "want": "\"Schlüssel $& $1\"" },
+  { "text": "%s", "args": ["$& %d"], "want": "$& %d" },
+  { "text": "%d%%", "args": [50], "want": "50%" },
+  { "text": "%s and %s", "args": ["one"], "want": "one and %!s(MISSING)" }
+]

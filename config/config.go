@@ -92,6 +92,11 @@ type ConfigServer struct {
 	// KeepChangesDays is how long the audit log keeps old values: 0 for the
 	// default of 30 days, negative for not at all.
 	KeepChangesDays int `mapstructure:"keep_changes_days" yaml:"keep_changes_days,omitempty"`
+	// AdminListen is the address of the admin UI, such as "127.0.0.1:8444";
+	// empty for none. AdminURL is where browsers find it, if a proxy is in
+	// between.
+	AdminListen string `mapstructure:"admin_listen" yaml:"admin_listen,omitempty"`
+	AdminURL    string `mapstructure:"admin_url" yaml:"admin_url,omitempty"`
 }
 
 // TLSModes are how the server encrypts: with a certificate made from its own

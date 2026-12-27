@@ -121,3 +121,16 @@ is included in `third_party_licenses/` of every release archive.
 | Font | License |
 | ---- | ------- |
 | [Geist](https://github.com/vercel/geist-font) | OFL-1.1 |
+
+## npm packages in the admin UI
+
+| Package | License |
+| ------- | ------- |
+| [`@bufbuild/protobuf`](https://www.npmjs.com/package/@bufbuild/protobuf) | Apache-2.0 AND BSD-3-Clause |
+| [`@connectrpc/connect-web`](https://www.npmjs.com/package/@connectrpc/connect-web) | Apache-2.0 |
+| [`@connectrpc/connect`](https://www.npmjs.com/package/@connectrpc/connect) | Apache-2.0 |
+| [`@vue/reactivity`](https://www.npmjs.com/package/@vue/reactivity) | MIT |
+| [`@vue/runtime-core`](https://www.npmjs.com/package/@vue/runtime-core) | MIT |
+| [`@vue/runtime-dom`](https://www.npmjs.com/package/@vue/runtime-dom) | MIT |
+| [`@vue/shared`](https://www.npmjs.com/package/@vue/shared) | MIT |
+| [`vue-router`](https://www.npmjs.com/package/vue-router) | MIT |

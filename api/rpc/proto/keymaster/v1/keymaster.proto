@@ -107,6 +107,9 @@ service KeymasterService {
   rpc PreviewRollback(RollbackRequest) returns (Rollback);
   rpc RollbackDevice(RollbackRequest) returns (Rollback);
   rpc SetServerPassword(SetServerPasswordRequest) returns (Empty);
+  // CreateAdminLink makes a link that opens the admin UI in a browser. It
+  // works once and for a minute.
+  rpc CreateAdminLink(CreateAdminLinkRequest) returns (AdminLink);
 
   // --- Other ---
 
@@ -741,6 +744,14 @@ message RollbackRequest {
   google.protobuf.Duration within = 2;
 }
 message SetServerPasswordRequest { string password = 1; }
+message CreateAdminLinkRequest {}
+message AdminLink {
+  // url has no host if the server listens on all of its addresses.
+  string url = 1;
+  // code is a secret; the page takes it from the fragment "#login=".
+  string code = 2;
+  google.protobuf.Timestamp expires = 3;
+}
 
 message ListAuditLogsRequest {
   int64 after = 1;
