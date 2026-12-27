@@ -97,7 +97,7 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   never for a card or a control. On a page that covers the window it is weaker.
 - **A page that scrolls reaches the bottom of the window.** `kit.PageScroll`
   fades out there, from edge to edge and as high as the end of the navigation
-  beside it (`Stage.FadeBelow`).
+  beside it (`Stage.FadeBelow`). A `Stage.Frame` does so over its foot.
 - **Motion explains.** `stage.Move`, `Grow` and `Enter` show where something
   came from or went, in 120 to 500 ms. A click takes effect at once, nothing
   bounces, whole pages and rows do not fly in, and nothing moves when the system

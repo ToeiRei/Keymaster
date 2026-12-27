@@ -229,7 +229,15 @@ type Frame struct {
 	OnClick func(*gg.Window)
 }
 
-// Frame draws f.
+// lower moves l and all in it down by y.
+func lower(l *gg.Layout, y float32) {
+	l.Shape.Y += y
+	for i := range l.Children {
+		lower(&l.Children[i], y)
+	}
+}
+
+// Frame draws f. What does not fit fades out over the foot.
 func (s *Stage) Frame(f Frame) gg.View {
 	logo := []gg.View{s.Icon(IconKey, 20, s.Accent)}
 	if s.Width >= 760 {
@@ -251,13 +259,21 @@ func (s *Stage) Frame(f Frame) gg.View {
 	if f.Fill {
 		inside = []gg.View{gg.Column(Bare(gg.ContainerCfg{Width: f.Width, Sizing: gg.FixedFill, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Padding: gg.NewPadding(8, 0, 24, 0), Spacing: gg.SpacingPx(f.Spacing), Content: f.Content}))}
 	}
-	views := []gg.View{head, gg.Column(Bare(gg.ContainerCfg{ID: f.ID, Sizing: gg.FillFill, HAlign: gg.HAlignCenter, Spacing: gg.NoSpacing, Clip: true, Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(),
-		Content: inside}))}
+	list := gg.Column(Bare(gg.ContainerCfg{ID: f.ID, Sizing: gg.FillFill, HAlign: gg.HAlignCenter, Spacing: gg.NoSpacing, Clip: true, Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(),
+		Content: inside}))
+	ww, wh := s.W.WindowSize()
+	// takes no room, which a height of 0 would not mean, and lies over the
+	// end of the list above it
+	fade := gg.Column(Bare(gg.ContainerCfg{Width: float32(ww), Height: .01, Sizing: gg.FixedFixed, Content: []gg.View{s.FadeBelow(f.ID, float32(ww))}, AmendLayout: func(ctx gg.EventCtx) {
+		for i := range ctx.Layout.Children {
+			lower(&ctx.Layout.Children[i], -Below)
+		}
+	}}))
+	views := []gg.View{head, list, fade}
 	if f.Foot != nil {
 		views = append(views, f.Foot)
 	}
 	if name := BackdropOf(s.W); name != "" {
-		ww, wh := s.W.WindowSize()
 		views = []gg.View{s.Backdrop(name, frameVeil, float32(ww), float32(wh), gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Content: views})))}
 	}
 	return gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Color: s.Back, Radius: gg.NoRadius, Spacing: gg.NoSpacing, Content: views,
