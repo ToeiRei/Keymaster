@@ -145,6 +145,21 @@ The dashboard shows key-management status and recent activity at a glance.
 | Window | `keymaster --graphical` or `keymaster -g` |
 
 <details>
+<summary>More of the window: accounts and analytics</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/accounts-dark.png">
+  <img alt="The list of accounts with their tags, status and last contact, with example data" src="docs/logo/accounts-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/analytics-dark.png">
+  <img alt="Deploys and verifies of a year in the graphical interface, with example data" src="docs/logo/analytics-light.png">
+</picture>
+
+</details>
+
+<details>
 <summary>The dashboard in the terminal</summary>
 
 ```text
