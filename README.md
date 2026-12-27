@@ -24,7 +24,7 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
 
 - **Modern Interactive TUI:** A beautiful and responsive terminal UI built with
     `lipgloss` that makes key management intuitive and efficient.
-- **Graphical Interface:** `keymaster -g` opens the same features in a window
+- **Graphical Interface** (coming in the next release): `keymaster -g` opens the same features in a window
     on Windows, Linux and Apple-silicon Macs; on Windows, a double-click is
     enough.
 - **Agentless Deployment:** Uses standard SSH/SFTP to connect to hosts and manage
@@ -96,8 +96,9 @@ recorded details. Scroll with the arrow keys or `j`/`k`, and close with Esc.
 Press `f` to filter activity. The dashboard's activity filter is configurable
 under **Settings**; filtering does not delete audit entries.
 
-Prefer a window? `keymaster --graphical` (or `-g`) opens the
-[graphical interface](DOCUMENTATION.md#graphical-interface) with the same pages.
+Prefer a window? From the next release on, `keymaster --graphical` (or `-g`) opens
+the [graphical interface](DOCUMENTATION.md#graphical-interface) with the same pages.
+Version 2.1.0 does not have it yet.
 
 ## Quickstart
 
