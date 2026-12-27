@@ -143,3 +143,25 @@ func TestBackgroundAsksOnly(t *testing.T) {
 		t.Fatalf("result %+v, dialog %v", *result, w.DialogIsVisible())
 	}
 }
+
+// A fingerprint is drawn in groups, and Enter does not trust a host.
+func TestTheQuestionForAnUnknownHost(t *testing.T) {
+	const print = "SHA256:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
+	for _, id := range []string{"connector.ssh.hostkey.unknown.question", "connector.ssh.hostkey.mismatch.question"} {
+		w := testWindow(t)
+		got := make(chan int, 1)
+		op := func(_ context.Context, ur client.UserRequester, _ chan<- client.ProgressAccounts, _ ...client.AccountId) error {
+			got <- ur.RequestChoice(i18n.Text(id, "host.example:22", print), []fmt.Stringer{i18n.Text("connector.ssh.hostkey.once"), i18n.Text("connector.ssh.hostkey.trust")})
+			return nil
+		}
+		Background(w, "Connecting", op, []client.AccountId{1}, func(*gg.Window, client.ProgressAccounts) {}, func(*gg.Window, Result) {})
+		kittest.Pump(t, w, func() bool { return kittest.Shown(w, ChoiceID(1)) })
+		if s := kittest.Texts(w); !kittest.Shown(w, FingerprintID) || strings.Contains(s, print) || !strings.Contains(s, "host.example:22") || !strings.Contains(s, "abcd") {
+			t.Errorf("%s:\n%s", id, s)
+		}
+		kittest.Key(t, w, CancelID, gg.KeyEnter)
+		if v := <-got; v != -1 {
+			t.Errorf("Enter chose %d", v)
+		}
+	}
+}

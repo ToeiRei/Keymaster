@@ -7,9 +7,7 @@
 package run
 
 import (
-	"cmp"
 	"context"
-	"fmt"
 	"strconv"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -26,13 +24,14 @@ const (
 	AnswerID = "run_answer"
 	SubmitID = "run_submit"
 	rowsID   = "run_rows"
-	barID    = "run_progress"
 )
 
 const (
 	dialogWidth = 680
-	nameWidth   = 240
-	rowsHeight  = 360
+	// askWidth is for a question alone
+	askWidth = 520
+	// rowsChrome is the room the dialog needs around its rows
+	rowsChrome = 360
 )
 
 // ChoiceID is the ID of the button for choice i of a connector question.
@@ -144,9 +143,13 @@ func start(w *gg.Window, r *run) {
 // show opens the dialog, again if it is open, to move the focus to the
 // control focus names.
 func (r *run) show(w *gg.Window, focus string) {
+	width := float32(dialogWidth)
+	if r.onProgress != nil {
+		width = askWidth
+	}
 	kit.Dialog(w, gg.DialogCfg{
 		Title:      r.title,
-		Width:      dialogWidth,
+		Width:      width,
 		FocusID:    focus,
 		CustomView: r.view,
 		OnCancelNo: r.escape,
@@ -163,7 +166,8 @@ func (r *run) ask(w *gg.Window, q request) {
 	r.asking, r.answer = &q, ""
 	focus := AnswerID
 	if q.choices != nil {
-		focus = ChoiceID(0)
+		// so Enter agrees to nothing by accident
+		focus = CancelID
 	}
 	r.show(w, focus)
 }
@@ -239,30 +243,22 @@ func (r *run) result() Result {
 
 func (r *run) view(w *gg.Window) gg.View {
 	if r.onProgress != nil {
-		var question []gg.View
-		if r.asking != nil {
-			question = r.questionView()
+		if r.asking == nil {
+			return kit.DialogBody(w)
 		}
-		return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, Content: question})
+		return kit.DialogBody(w, r.questionView(w)...)
 	}
-	content := []gg.View{
-		gg.ProgressBar(gg.ProgressBarCfg{ID: barID, Percent: r.percent(), Sizing: gg.FillFit, TextShow: true}),
-		r.rowsView(),
-	}
-	if s, style := r.summary(); s != "" {
-		content = append(content, kit.Styled(s, style))
+	s, room := stage.New(w), kit.Room(w)
+	parts := []gg.View{s.Progress(room, r.title, int(r.percent()*100), 100), r.rowsView(w, s, room)}
+	if text, c := r.summary(s); text != "" {
+		parts = append(parts, s.Paragraph(text, c, stage.SizeText, false, room))
 	}
 	if r.asking != nil {
-		content = append(content, r.questionView()...)
+		parts = append(parts, r.questionView(w)...)
 	} else {
-		content = append(content, r.buttonsView())
+		parts = append(parts, r.buttonsView())
 	}
-	return gg.Column(gg.ContainerCfg{
-		Sizing:  gg.FillFit,
-		Padding: gg.NoPadding,
-		Spacing: gg.SpacingMedium,
-		Content: content,
-	})
+	return kit.DialogBody(w, parts...)
 }
 
 func (r *run) percent() float32 {
@@ -273,101 +269,54 @@ func (r *run) percent() float32 {
 }
 
 // rowsView lists the targets with their state.
-func (r *run) rowsView() gg.View {
-	rows := make([]gg.View, 0, len(r.targets))
-	for _, tg := range r.targets {
-		status, style := r.status(tg)
-		rows = append(rows, gg.Row(gg.ContainerCfg{
-			Sizing:  gg.FillFit,
-			Padding: gg.NoPadding,
-			Content: []gg.View{
-				gg.Column(gg.ContainerCfg{
-					Width:   nameWidth,
-					Sizing:  gg.FixedFit,
-					Padding: gg.NoPadding,
-					Content: []gg.View{gg.Text(gg.TextCfg{Text: tg.name, Mode: gg.TextModeWrap, Sizing: gg.FillFit})},
-				}),
-				gg.Text(gg.TextCfg{Text: status, TextStyle: style, Mode: gg.TextModeWrap, Sizing: gg.FillFit}),
-			},
-		}))
+func (r *run) rowsView(w *gg.Window, s *stage.Stage, room float32) gg.View {
+	inner := room - 2*stage.Pad - 18 - 12
+	rows := make([]gg.View, len(r.targets))
+	for i, tg := range r.targets {
+		icon, c, status := r.status(s, tg)
+		rows[i] = stage.ListLine(room, 48, s.Icon(icon, 18, c), stage.Column(inner, 2,
+			s.Paragraph(tg.name, s.Colors.Text, stage.SizeText, true, inner),
+			s.Paragraph(status, c, stage.SizeSmall, false, inner)))
 	}
-	return gg.Column(gg.ContainerCfg{
-		ID:         rowsID,
-		Sizing:     gg.FillFit,
-		MaxHeight:  rowsHeight,
-		Scrollable: true,
-		Padding:    gg.NewPadding(0, stage.BarRoom, 0, 0),
-		Spacing:    gg.SpacingSmall,
-		Content:    rows,
-	})
+	_, h := w.WindowSize()
+	list := s.Sheet(room, "", nil, rows...)
+	list.ID, list.Scrollable, list.ScrollMode, list.ScrollbarCfgY = rowsID, true, gg.ScrollVerticalOnly, s.Scrollbar()
+	list.MaxHeight = max(float32(h)-rowsChrome, 120)
+	return gg.Column(list)
 }
 
-// status is the state or error of t.
-func (r *run) status(t target) (string, gg.TextStyle) {
-	th := gg.CurrentTheme()
+// status is the state or error of t, with its icon and color.
+func (r *run) status(s *stage.Stage, t target) (icon string, c gg.Color, text string) {
 	p := r.last.Accounts[t.id]
 	switch {
 	case p == nil:
-		return "…", th.TextStyleSecondary
+		return stage.IconLog, s.Muted, "…"
 	case p.Err != nil:
-		return "✗ " + p.Err.Error(), th.TextStyleError
+		return stage.IconWarn, s.Bad, p.Err.Error()
 	case r.done && r.err == nil && !client.Aborted(r.err, r.cancelled, r.last):
-		return "✓ " + i18n.T("deploy.op_success"), th.TextStyleSuccess
+		return stage.IconCheck, s.Good, i18n.T("deploy.op_success")
 	case p.Status != nil:
-		return p.Status.String(), th.TextStyleDef
+		return stage.IconLog, s.Muted, p.Status.String()
 	}
-	return "…", th.TextStyleSecondary
+	return stage.IconLog, s.Muted, "…"
 }
 
 // summary describes the end of the run, or the cancelling in progress.
-func (r *run) summary() (string, gg.TextStyle) {
-	th := gg.CurrentTheme()
+func (r *run) summary(s *stage.Stage) (string, gg.Color) {
 	failed := r.last.Errors()
 	switch {
 	case !r.done && r.cancelled:
-		return i18n.T("deploy.op_cancelling"), th.TextStyleSecondary
+		return i18n.T("deploy.op_cancelling"), s.Muted
 	case !r.done:
-		return "", th.TextStyleSecondary
+		return "", s.Muted
 	case client.Aborted(r.err, r.cancelled, r.last):
-		return i18n.T("deploy.op_cancelled"), th.TextStyleWarning
+		return i18n.T("deploy.op_cancelled"), s.Warn
 	case r.err != nil:
-		return i18n.T("deploy.op_failed", r.err), th.TextStyleError
+		return i18n.T("deploy.op_failed", r.err), s.Bad
 	case failed > 0:
-		return i18n.T("deploy.op_some_failed", failed, len(r.targets)), th.TextStyleError
+		return i18n.T("deploy.op_some_failed", failed, len(r.targets)), s.Bad
 	}
-	return i18n.T("deploy.op_all_succeeded", len(r.targets)), th.TextStyleSuccess
-}
-
-// questionView asks the connector's question in place of the buttons.
-func (r *run) questionView() []gg.View {
-	q := r.asking
-	if q.choices != nil {
-		prompt := cmp.Or[fmt.Stringer](q.prompt, i18n.Text("deploy.op_connector_choice"))
-		buttons := make([]gg.View, 0, len(q.choices)+1)
-		for i, c := range q.choices {
-			buttons = append(buttons, gg.Button(gg.ButtonCfg{
-				ID:      ChoiceID(i),
-				Label:   c.String(),
-				OnClick: func(ctx gg.EventCtx) { r.reply(ctx.Window, i); ctx.Consume() },
-			}))
-		}
-		buttons = append(buttons, r.button(CancelID, "crud.btn_cancel", false, func(w *gg.Window) { r.reply(w, -1) }))
-		return []gg.View{kit.Wrapped(prompt.String()), gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: buttons})}
-	}
-	return []gg.View{
-		kit.Wrapped(q.prompt.String()),
-		gg.Input(gg.InputCfg{
-			ID:            AnswerID,
-			Text:          r.answer,
-			Sizing:        gg.FillFit,
-			OnTextChanged: func(s string, _ gg.EventCtx) { r.answer = s },
-			OnEnter:       func(ctx gg.EventCtx) { r.reply(ctx.Window, r.answer); ctx.Consume() },
-		}),
-		kit.Buttons(
-			r.button(CancelID, "crud.btn_cancel", false, func(w *gg.Window) { r.reply(w, "") }),
-			r.button(SubmitID, "deploy.op_submit", true, func(w *gg.Window) { r.reply(w, r.answer) }),
-		),
-	}
+	return i18n.T("deploy.op_all_succeeded", len(r.targets)), s.Good
 }
 
 func (r *run) buttonsView() gg.View {
