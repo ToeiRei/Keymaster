@@ -39,6 +39,9 @@ func fingerprint(k client.PublicKey) string {
 	return sshkey.Fingerprint(k.Data)
 }
 
+// iconsFrom is the width from which the buttons of the details have icons.
+const iconsFrom = 290
+
 // detail is the card beside the table for one key. It fills the height and
 // scrolls, so another key moves nothing around it.
 func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
@@ -60,11 +63,15 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 		}
 		return stage.Column(inner, 6, head...)
 	})
+	up, check := stage.IconUpload, stage.IconVerify
+	if inner < iconsFrom {
+		up, check = "", ""
+	}
 	content := []gg.View{
 		head,
 		stage.Row(inner, 8,
-			s.Button(stage.Button{ID: DetailDeployID, Label: i18n.T("menu.deploy"), Icon: stage.IconUpload, Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, []record{r}) }}),
-			s.Button(stage.Button{ID: DetailVerifyID, Label: i18n.T("menu.verify"), Icon: stage.IconVerify, Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, []record{r}) }}),
+			s.Button(stage.Button{ID: DetailDeployID, Label: i18n.T("menu.deploy"), Icon: up, Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, []record{r}) }}),
+			s.Button(stage.Button{ID: DetailVerifyID, Label: i18n.T("menu.verify"), Icon: check, Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, []record{r}) }}),
 			s.Button(stage.Button{ID: DetailEditID, Label: i18n.T("crud.btn_edit"), Icon: stage.IconEdit, Kind: stage.Symbol, Do: func(w *gg.Window) { p.list.StartEdit(w, r) }}),
 		),
 		fact(i18n.T("public_key.col_algorithm"), s.Paragraph(k.Algorithm, s.Colors.Text, stage.SizeText, false, inner)),

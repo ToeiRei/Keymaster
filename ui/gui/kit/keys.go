@@ -47,6 +47,11 @@ const (
 	Save
 	// Restart starts the program again.
 	Restart
+	// Back and Forward go through the pages one has seen.
+	Back
+	Forward
+	// Sidebar opens and closes the navigation.
+	Sidebar
 )
 
 // Commander is a page with shortcuts. Command does c and reports whether the
@@ -69,7 +74,18 @@ var pressed = map[gg.KeyCode]Command{
 }
 
 // chords are the commands of keys with Ctrl or Cmd.
-var chords = map[gg.KeyCode]Command{gg.KeyS: Save, gg.KeyN: New, gg.KeyA: SelectAll, gg.KeyD: HalfDown, gg.KeyU: HalfUp, gg.KeyR: Restart}
+var chords = map[gg.KeyCode]Command{gg.KeyS: Save, gg.KeyN: New, gg.KeyA: SelectAll, gg.KeyD: HalfDown, gg.KeyU: HalfUp, gg.KeyR: Restart, gg.KeyB: Sidebar}
+
+// ways are the commands of the keys that browsers have for them on this
+// system: with Cmd on a Mac, with Alt elsewhere.
+var ways = map[gg.KeyCode]Command{gg.KeyLeft: Back, gg.KeyRight: Forward}
+
+func wayKey() gg.Modifier {
+	if runtime.GOOS == "darwin" {
+		return gg.ModSuper
+	}
+	return gg.ModAlt
+}
 
 // CommandOf is the command of the event e, which no control has used.
 // [NoCommand] is returned for all others.
@@ -83,7 +99,11 @@ func CommandOf(e *gg.Event) Command {
 		}
 		return typed[rune(e.CharCode)]
 	case gg.EventKeyDown:
-		switch m := e.Modifiers & (chord | gg.ModAlt | gg.ModShift); m {
+		m := e.Modifiers & (chord | gg.ModAlt | gg.ModShift)
+		if c, ok := ways[e.KeyCode]; ok && m == wayKey() {
+			return c
+		}
+		switch m {
 		case gg.ModNone:
 			return pressed[e.KeyCode]
 		case gg.ModCtrl, gg.ModSuper:
@@ -96,8 +116,14 @@ func CommandOf(e *gg.Event) Command {
 // ShortcutOf is the key of c as menus and tooltips write it.
 func ShortcutOf(c Command) string {
 	switch c {
-	case Save, Restart:
-		key := map[Command]string{Save: "S", Restart: "R"}[c]
+	case Back, Forward:
+		key := map[Command]string{Back: "←", Forward: "→"}[c]
+		if runtime.GOOS == "darwin" {
+			return "⌘" + key
+		}
+		return "Alt+" + key
+	case Save, Restart, Sidebar:
+		key := map[Command]string{Save: "S", Restart: "R", Sidebar: "B"}[c]
 		if runtime.GOOS == "darwin" {
 			return "⌘" + key
 		}

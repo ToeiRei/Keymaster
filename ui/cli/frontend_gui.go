@@ -26,14 +26,17 @@ func runGUIFrontend(ctx context.Context, f frontendRun) error {
 		p := f.Prefs
 		p.Language, p.GUITheme, p.Activity = g.Language, g.Theme, g.Activity
 		p.GUIBackground, p.GUIName, p.GUIAvatar, p.GUIHiddenHints = g.Background, g.Person.Name, g.Person.Picture, g.HiddenHints
-		p.GUISound = ""
+		p.GUISound, p.GUISidebar = "", ""
 		if g.Sound {
 			p.GUISound = "on"
+		}
+		if g.NarrowNav {
+			p.GUISidebar = "narrow"
 		}
 		return f.SavePrefs(p)
 	}
 	prefs := gui.Prefs{f.Prefs.Language, f.Prefs.GUITheme, f.Prefs.Activity, f.Prefs.GUIBackground,
-		gui.Person{Name: f.Prefs.GUIName, Picture: f.Prefs.GUIAvatar}, f.Prefs.GUIHiddenHints, f.Prefs.GUISound == "on"}
+		gui.Person{Name: f.Prefs.GUIName, Picture: f.Prefs.GUIAvatar}, f.Prefs.GUIHiddenHints, f.Prefs.GUISound == "on", f.Prefs.GUISidebar == "narrow"}
 	open := func(profile string) (gui.Opened, error) {
 		o, err := f.Open(profile)
 		return gui.Opened(o), err

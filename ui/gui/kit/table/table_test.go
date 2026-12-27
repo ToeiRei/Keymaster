@@ -109,20 +109,44 @@ func TestFitFillsTheRoom(t *testing.T) {
 		room float32
 		want []slot
 	}{
-		{1000, []slot{{0, 100}, {1, 1000 - 300 - 3*between}, {2, 100}, {3, 100}}},
+		{1000, []slot{{0, 100, false}, {1, 1000 - 300 - 3*between, false}, {2, 100, false}, {3, 100, false}}},
 		// the highest rank goes first
-		{500, []slot{{0, 100}, {1, 500 - 200 - 2*between}, {2, 100}}},
-		{350, []slot{{0, 100}, {1, 350 - 100 - between}}},
+		{500, []slot{{0, 100, false}, {1, 500 - 200 - 2*between, false}, {2, 100, false}}},
+		{350, []slot{{0, 100, false}, {1, 350 - 100 - between, false}}},
 		// what stays shrinks alike
-		{166, []slot{{0, 50}, {1, 100}}},
+		{166, []slot{{0, 50, false}, {1, 100, false}}},
 	} {
 		if got := fit(c.room); !slices.Equal(got, c.want) {
 			t.Errorf("%v: %v, want %v", c.room, got, c.want)
 		}
 	}
 	tb.hidden["b"] = true
-	if got := fit(1000); got[0] != (slot{0, 1000 - 200 - 2*between}) {
+	if got := fit(1000); got[0] != (slot{0, 1000 - 200 - 2*between, false}) {
 		t.Errorf("without the filling column the first fills: %v", got)
+	}
+}
+
+func TestFitTurnsTitlesIntoIcons(t *testing.T) {
+	text := func(host) string { return "" }
+	tb := New("t", func(h host) string { return h.name },
+		Column[host]{ID: "name", Text: text, Width: 140},
+		Column[host]{ID: "about", Text: text, Width: 200, Fill: true, Rank: 3},
+		Column[host]{ID: "keys", Text: text, Width: 80, Rank: 1, Icon: stage.IconKey},
+		Column[host]{ID: "rules", Text: text, Width: 80, Rank: 2, Icon: stage.IconRule})
+	for _, c := range []struct {
+		room float32
+		want []slot
+	}{
+		{600, []slot{{0, 140, false}, {1, 600 - 300 - 3*between, false}, {2, 80, false}, {3, 80, false}}},
+		// the icons give their room to the text, which then gives way
+		{500, []slot{{0, 140, false}, {1, 500 - 200 - 3*between, false}, {2, iconWidth, true}, {3, iconWidth, true}}},
+		{350, []slot{{0, 140, false}, {1, 350 - 200 - 3*between, false}, {2, iconWidth, true}, {3, iconWidth, true}}},
+		// then the text goes, and the numbers stay
+		{300, []slot{{0, 300 - 60 - 2*between, false}, {2, iconWidth, true}, {3, iconWidth, true}}},
+	} {
+		if got := tb.fit(c.room, func(c Column[host]) float32 { return c.Width }); !slices.Equal(got, c.want) {
+			t.Errorf("%v: %v, want %v", c.room, got, c.want)
+		}
 	}
 }
 

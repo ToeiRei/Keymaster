@@ -102,6 +102,28 @@ func (p *Page) back(w *gg.Window) {
 	w.InvalidateLayout()
 }
 
+// Trace is the account whose details fill the page.
+func (p *Page) Trace() string {
+	if p.open == nil {
+		return ""
+	}
+	return accountKey(p.open.id)
+}
+
+// Retrace shows the details of an account again, or the list.
+func (p *Page) Retrace(w *gg.Window, key string) {
+	if key == p.Trace() {
+		return
+	}
+	for _, r := range p.list.All() {
+		if accountKey(r.account.Id) == key {
+			p.showDetails(w, r.account.Id)
+			return
+		}
+	}
+	p.back(w)
+}
+
 // readDetails reads what the details page shows beyond the list, again after
 // every load of the list.
 func (p *Page) readDetails(w *gg.Window, d *details, r record) {
@@ -298,8 +320,7 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 	parts = append(parts, line(s.Button(stage.Button{ID: CardDetailsID, Label: i18n.T("account.card.details"), Kind: stage.Link, FlushLeft: true, Do: func(w *gg.Window) { p.showDetails(w, r.account.Id) }})))
 
 	// as high as its content, scrolling where the window is lower
-	_, height := s.W.WindowSize()
-	card := s.Card(width, gg.Column(stage.Bare(gg.ContainerCfg{ID: CardID + "_" + accountKey(r.account.Id), Width: room, MaxHeight: max(float32(height)-cardChrome, 240), Sizing: gg.FixedFit,
+	card := s.Card(width, gg.Column(stage.Bare(gg.ContainerCfg{ID: CardID + "_" + accountKey(r.account.Id), Width: room, MaxHeight: max(stage.Under(s.W)-cardChrome, 240), Sizing: gg.FixedFit,
 		Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(), Spacing: gg.NoSpacing, Content: s.Divided(parts...)})))
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Content: []gg.View{gg.Column(card)}}))
 }

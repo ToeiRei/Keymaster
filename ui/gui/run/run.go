@@ -278,10 +278,9 @@ func (r *run) rowsView(w *gg.Window, s *stage.Stage, room float32) gg.View {
 			s.Paragraph(tg.name, s.Colors.Text, stage.SizeText, true, inner),
 			s.Paragraph(status, c, stage.SizeSmall, false, inner)))
 	}
-	_, h := w.WindowSize()
 	list := s.Sheet(room, "", nil, rows...)
 	list.ID, list.Scrollable, list.ScrollMode, list.ScrollbarCfgY = rowsID, true, gg.ScrollVerticalOnly, s.Scrollbar()
-	list.MaxHeight = max(float32(h)-rowsChrome, 120)
+	list.MaxHeight = max(stage.Under(w)-rowsChrome, 120)
 	return gg.Column(list)
 }
 

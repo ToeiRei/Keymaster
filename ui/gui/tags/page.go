@@ -36,22 +36,12 @@ const (
 	EditID     = "tags_detail_edit"
 )
 
-const (
-	// detailRoom is the width from which the details stand beside the list
-	// without squeezing it.
-	detailRoom = 1100
-	// narrowRoom is the width below which the description has no place.
-	narrowRoom = 700
-)
-
 // Page is the tag list: rename a tag, set its color and description, find
 // look-alike tags and merge them, add and delete tags. Typing a new one at a
 // key or an account makes it too.
 type Page struct {
 	cl   client.Client
 	list *crud.List[client.Tag]
-	// cols are the columns of the list, which shares them, see fit
-	cols []table.Column[client.Tag]
 
 	// the look-alikes of the last load, written off the frame thread
 	mu      sync.Mutex
@@ -68,11 +58,10 @@ var (
 // New is the tag page.
 func New(cl client.Client) *Page {
 	p := &Page{cl: cl}
-	p.cols = p.columns()
 	p.list = crud.New(ID, i18n.T("tags.entity_singular"), i18n.T("tags.entity_plural"),
-		func(t client.Tag) string { return t.Name }, p.load, p.cols...).
+		func(t client.Tag) string { return t.Name }, p.load, p.columns()...).
 		Headed().
-		Detail(p.detail).DetailFrom(detailRoom).
+		Detail(p.detail).
 		Groupings(byPrefix()).
 		Create(p.creator).CreateLabel(i18n.T("tags.add")).
 		Edit(p.editor).
@@ -100,23 +89,7 @@ func showUse(w *gg.Window, page, tag string) {
 
 // View is the page; in a wide window the details stand beside the list.
 func (p *Page) View(w *gg.Window) gg.View {
-	p.fit(kit.Room(w))
 	return p.list.View(w)
-}
-
-// fit drops the description where the columns do not fit beside it: the table
-// only drops a column that does not take the rest, so the name takes that then.
-// Without this the headers of the counts would be cut off.
-func (p *Page) fit(room float32) {
-	narrow := room < narrowRoom
-	for i, c := range p.cols {
-		switch c.ID {
-		case "name":
-			p.cols[i].Fill = narrow
-		case "description":
-			p.cols[i].Fill = !narrow
-		}
-	}
 }
 
 // Subtitle says what tags are for.
@@ -164,8 +137,8 @@ func (p *Page) like(name string) []string {
 	return p.similar[name]
 }
 
-func count(id, title string, rank int, n func(client.Tag) int) table.Column[client.Tag] {
-	return table.Column[client.Tag]{ID: id, Title: i18n.T(title), Width: 72, Rank: rank, Text: func(t client.Tag) string { return strconv.Itoa(n(t)) },
+func count(id, title, icon string, rank int, n func(client.Tag) int) table.Column[client.Tag] {
+	return table.Column[client.Tag]{ID: id, Title: i18n.T(title), Width: 72, Icon: icon, Rank: rank, Text: func(t client.Tag) string { return strconv.Itoa(n(t)) },
 		Compare: func(a, b client.Tag) int { return cmp.Compare(n(a), n(b)) },
 		Look: func(t client.Tag) table.Look {
 			if n(t) == 0 {
@@ -187,9 +160,9 @@ func (p *Page) columns() []table.Column[client.Tag] {
 		{ID: "description", Title: i18n.T("tags.col_description"), Width: 160, Fill: true, Rank: 4,
 			Text: func(t client.Tag) string { return cmp.Or(t.Description, "–") },
 			Look: func(client.Tag) table.Look { return table.Look{Tone: kit.ToneMuted} }},
-		count("keys", "tags.col_keys", 1, func(t client.Tag) int { return t.PublicKeys }),
-		count("accounts", "tags.col_accounts", 2, func(t client.Tag) int { return t.Accounts }),
-		count("rules", "tags.col_rules", 3, func(t client.Tag) int { return t.Rules }),
+		count("keys", "tags.col_keys", stage.IconKey, 1, func(t client.Tag) int { return t.PublicKeys }),
+		count("accounts", "tags.col_accounts", stage.IconAccount, 2, func(t client.Tag) int { return t.Accounts }),
+		count("rules", "tags.col_rules", stage.IconRule, 3, func(t client.Tag) int { return t.Rules }),
 		{ID: "similar", Title: i18n.T("tags.col_similar"), Width: 140, Hidden: true, Text: func(t client.Tag) string { return strings.Join(p.like(t.Name), ", ") }},
 	}
 }
@@ -209,6 +182,7 @@ func (p *Page) detail(s *stage.Stage, t client.Tag, width float32) gg.View {
 	if t.Description != "" {
 		views = append(views, s.Paragraph(t.Description, s.Muted, stage.SizeText, false, inner))
 	}
+	views = append(views, s.Button(stage.Button{ID: EditID, Label: i18n.T("crud.btn_edit"), Icon: stage.IconEdit, Do: func(w *gg.Window) { p.list.StartEdit(w, t) }}))
 	uses := []struct {
 		id, icon, title, page string
 		n                     int
@@ -231,8 +205,10 @@ func (p *Page) detail(s *stage.Stage, t client.Tag, width float32) gg.View {
 	if t.Uses() == 0 {
 		below = append(below, s.Paragraph(i18n.T("tags.unused"), s.Muted, stage.SizeSmall, false, inner))
 	}
-	below = append(below, s.Button(stage.Button{ID: EditID, Label: i18n.T("crud.btn_edit"), Icon: stage.IconEdit, Do: func(w *gg.Window) { p.list.StartEdit(w, t) }}))
-	c := s.Sheet(width, "", nil, append(parts, stage.Inset(width, stage.Rest, below...))...)
+	if len(below) > 0 {
+		parts = append(parts, stage.Inset(width, stage.Rest, below...))
+	}
+	c := s.Sheet(width, "", nil, parts...)
 	c.Sizing = gg.FixedFill
 	return gg.Column(c)
 }

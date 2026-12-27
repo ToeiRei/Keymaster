@@ -188,9 +188,9 @@ func (s *Stage) Button(b Button) gg.View {
 		if b.Kind == Link && (b.Flush || b.FlushLeft) {
 			// the area reaches past its place, so it has the same room on all sides
 			over := map[bool]float32{true: -linkPad}
-			return gg.Row(Bare(gg.ContainerCfg{Padding: gg.NewPadding(0, over[b.Flush], 0, over[b.FlushLeft]), Content: []gg.View{gg.Row(c)}}))
+			return gg.Row(Bare(gg.ContainerCfg{Padding: gg.NewPadding(0, over[b.Flush], 0, over[b.FlushLeft]), Content: []gg.View{Glow(c)}}))
 		}
-		return gg.Row(c)
+		return Glow(c)
 	})
 	if b.Kind == Symbol && b.Tip == "" {
 		b.Tip = b.Label

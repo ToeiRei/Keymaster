@@ -89,7 +89,8 @@ pages (`gui_background`: `grain`, `glow`, `contour`, `dots`, `grid`, `plus` or
 `weave`). A picture of your own is copied next to the configuration. The files
 Keymaster uses can be shown in their folder.
 
-Ctrl+R, on macOS ⌘R, starts the window again on the same profile. All shortcuts
+Ctrl+R, on macOS ⌘R, starts the window again on the same profile. Ctrl+B (⌘B)
+folds the navigation, Alt+← and Alt+→ (⌘← and ⌘→) go back and forward. All shortcuts
 are on the help page.
 
 **Tags** can be added and deleted on their own page. Deleting one takes it off

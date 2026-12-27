@@ -440,10 +440,10 @@ func (p *Page) columns() []table.Column[record] {
 			Text: func(r record) string { return r.account.Connector }},
 		{ID: "server", Title: i18n.T("account.col_server"), Width: 140, Rank: 4, Hidden: true,
 			Text: func(r record) string { return server(r.health) }},
-		{ID: "rules", Title: i18n.T("account.col_rules"), Width: 80, Rank: 4, Hidden: true,
+		{ID: "rules", Title: i18n.T("account.col_rules"), Width: 80, Icon: stage.IconRule, Rank: 4, Hidden: true,
 			Text:    func(r record) string { return ratio(r.ActiveRules, r.TotalRules) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveRules, b.ActiveRules) }},
-		{ID: "keys", Title: i18n.T("account.col_public_keys"), Width: 90, Rank: 4, Hidden: true,
+		{ID: "keys", Title: i18n.T("account.col_public_keys"), Width: 90, Icon: stage.IconKey, Rank: 4, Hidden: true,
 			Text:    func(r record) string { return ratio(r.ActiveKeys, r.TotalKeys) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveKeys, b.ActiveKeys) }},
 	}

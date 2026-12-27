@@ -17,7 +17,7 @@ const HintDelay = 250 * time.Millisecond
 // icon or a text that is cut. For numbers behind a mark of a chart there is
 // [Stage.Details].
 func (s *Stage) Hint(id, text string, v gg.View) gg.View {
-	return gg.WithTooltip(s.W, gg.WithTooltipCfg{ID: id, Text: text, Delay: HintDelay, Content: []gg.View{v}})
+	return hint{id, gg.WithTooltip(s.W, gg.WithTooltipCfg{ID: id, Text: text, Delay: HintDelay, Content: []gg.View{v}})}
 }
 
 // Detail is a line of [Stage.Details]; without a color it has no dot.
@@ -52,14 +52,16 @@ func (s *Stage) withDetails(id, title string, lines []Detail, anchor, tie gg.Flo
 			said = append(said, strings.TrimSpace(l.Value+" "+l.Label))
 		}
 		c := Bare(gg.ContainerCfg{A11YRole: gg.AccessRoleGroup, A11YCfg: gg.A11YCfg{A11YDescription: strings.Join(said, ", ")}, Spacing: gg.NoSpacing, Content: []gg.View{v}})
-		if w.IsHovered(w.EffID(id)) {
-			c.Content = append(c.Content, s.details(title, lines, anchor, tie))
+		path := w.EffID(id)
+		shown := w.IsHovered(path)
+		if p := tip(w, path, shown); shown {
+			c.Content = append(c.Content, s.details(title, lines, anchor, tie, p))
 		}
 		return gg.Column(c)
 	})
 }
 
-func (s *Stage) details(title string, lines []Detail, anchor, tie gg.FloatAttach) gg.View {
+func (s *Stage) details(title string, lines []Detail, anchor, tie gg.FloatAttach, p float32) gg.View {
 	const pad, dot, gap, between = 12, 8, 8, 20
 	width := s.TextWidth(title, SizeSmall, true)
 	for _, l := range lines {
@@ -89,7 +91,9 @@ func (s *Stage) details(title string, lines []Detail, anchor, tie gg.FloatAttach
 		x, y = 10, 0
 	}
 	// without any ID in it, so that it never counts as what is pointed at
-	return gg.Column(gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: anchor, FloatTieOff: tie, FloatOffsetX: x, FloatOffsetY: y, FloatZIndex: 10,
+	c := gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: anchor, FloatTieOff: tie, FloatOffsetX: x, FloatOffsetY: y, FloatZIndex: 10,
 		Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Padding: gg.PadVH(9, pad), Spacing: gg.SpacingPx(5),
-		Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 40), OffsetY: 4, BlurRadius: 14}, Content: content})
+		Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 40), OffsetY: 4, BlurRadius: 14}, Content: content}
+	Enter(&c, p, 3, .98)
+	return gg.Column(c)
 }

@@ -252,10 +252,10 @@ func (p *Page) columns() []table.Column[record] {
 				_, tone, pill := tags.ExpiryText(r.key.ExpiresAt)
 				return table.Look{Tone: tone, Pill: pill}
 			}},
-		{ID: "accounts", Title: i18n.T("public_key.col_accounts"), Width: 56, Rank: 2,
+		{ID: "accounts", Title: i18n.T("public_key.col_accounts"), Width: 56, Icon: stage.IconAccount, Rank: 2,
 			Text:    func(r record) string { return strconv.Itoa(r.ActiveAccounts) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveAccounts, b.ActiveAccounts) }},
-		{ID: "rules", Title: i18n.T("public_key.col_rules"), Width: 70, Rank: 5, Hidden: true,
+		{ID: "rules", Title: i18n.T("public_key.col_rules"), Width: 70, Icon: stage.IconRule, Rank: 5, Hidden: true,
 			Text:    func(r record) string { return fmt.Sprintf("%d/%d", r.ActiveRules, r.TotalRules) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveRules, b.ActiveRules) }},
 		{ID: "global", Title: i18n.T("public_key.col_global"), Width: 100, Rank: 6, Hidden: true, Text: func(r record) string {

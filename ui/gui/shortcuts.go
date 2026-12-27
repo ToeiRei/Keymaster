@@ -7,6 +7,7 @@ import (
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/sound"
 )
 
 // shortcuts gets the events no control has used, so a letter typed into a field
@@ -15,7 +16,8 @@ func shortcuts(e *gg.Event, w *gg.Window) {
 	if e.Type == gg.EventKeyDown {
 		stage.SkipOpening(w)
 	}
-	if c := kit.CommandOf(e); c != kit.NoCommand && gg.State[app](w).command(w, c) {
+	// held down, the keys would start one window after the other
+	if c := kit.CommandOf(e); c != kit.NoCommand && (c != kit.Restart || !e.KeyRepeat) && gg.State[app](w).command(w, c) {
 		e.IsHandled = true
 		w.InvalidateLayout()
 	}
@@ -25,10 +27,13 @@ func shortcuts(e *gg.Event, w *gg.Window) {
 // covers the window may be at work, so it asks first; a dialog has to be
 // answered before.
 func (a *app) restart(w *gg.Window) bool {
-	if a.opts.Restart == nil || w.DialogIsVisible() {
+	if a.opts.Restart == nil || a.restarting || w.DialogIsVisible() {
 		return false
 	}
 	again := func(w *gg.Window) {
+		// the keys may be pressed again before the window is gone
+		a.restarting = true
+		sound.Stop()
 		a.opts.Restart(a.opts.Profile)
 		w.Close()
 	}
@@ -52,6 +57,13 @@ func (a *app) command(w *gg.Window, c kit.Command) bool {
 		return a.restart(w)
 	case w.DialogIsVisible() || kit.Covered(w) != nil || stage.Typing(w) && c != kit.New:
 		return false
+	case c == kit.Back:
+		return a.back(w)
+	case c == kit.Forward:
+		return a.forward(w)
+	case c == kit.Sidebar:
+		a.toggleNav(w)
+		return true
 	case c == kit.Help:
 		a.show(w, "help")
 		return true

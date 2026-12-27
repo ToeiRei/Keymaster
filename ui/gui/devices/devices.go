@@ -40,9 +40,6 @@ const (
 	CloseID       = "devices_fingerprint_close"
 )
 
-// detailRoom is the width from which the details stand beside the list.
-const detailRoom = 960
-
 // states of a device, as the filter names them
 const (
 	active  = "active"
@@ -108,7 +105,7 @@ func New(cl client.Client) *Page {
 	p.list = crud.New(ID, i18n.T("device.entity_singular"), i18n.T("devices.entity_plural"),
 		func(d client.Device) string { return strconv.FormatInt(int64(d.Id), 10) }, cl.ListDevices, columns()...).
 		Headed().
-		Detail(p.detail).DetailFrom(detailRoom).
+		Detail(p.detail).
 		CreateLabel(i18n.T("gui.devices.add")).
 		Create(p.pair).
 		FilterBy("state", stage.IconVerify, i18n.T("devices.col_state"), states, func(d client.Device, values []string) bool {

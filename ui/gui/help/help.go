@@ -131,6 +131,8 @@ func (p *Page) shortcuts(s *stage.Stage, width float32) gg.View {
 	}{
 		{"open", keys(i18n.T("help.key_enter"))},
 		{"back", keys("Esc")},
+		{"history", of(kit.Back, kit.Forward)},
+		{"sidebar", of(kit.Sidebar)},
 		{"move", append(keys("↑", "↓"), of(kit.Up, kit.Down)...)},
 		{"page", of(kit.PageUp, kit.PageDown)},
 		{"ends", of(kit.First, kit.Last)},

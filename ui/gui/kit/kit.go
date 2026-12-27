@@ -124,14 +124,13 @@ const ScrollRoom = 2
 // window less chrome, the room needed around it, e.g. by a dialog's title
 // and buttons. id names the scroll state.
 func Scroll(w *gg.Window, id string, chrome float32, content ...gg.View) gg.View {
-	_, h := w.WindowSize()
 	return gg.Column(gg.ContainerCfg{
 		ID:            id,
 		Scrollable:    true,
 		ScrollMode:    gg.ScrollVerticalOnly,
 		ScrollbarCfgY: stage.New(w).Scrollbar(),
 		Width:         Room(w) + scrollBeside,
-		MaxHeight:     max(float32(h)-chrome, 120),
+		MaxHeight:     max(stage.Under(w)-chrome, 120),
 		Sizing:        gg.FixedFit,
 		SizeBorder:    gg.NoBorder,
 		// room for the focus ring

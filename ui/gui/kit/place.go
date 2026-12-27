@@ -31,6 +31,15 @@ type Backed interface {
 	Header(w *gg.Window) gg.View
 }
 
+// Traced is a page that shows more than one thing one can go back to, such as
+// the details of a record in place of the list.
+type Traced interface {
+	// Trace names what it shows, "" for the page as it opens.
+	Trace() string
+	// Retrace shows that again; what is gone since leaves the page as it opens.
+	Retrace(w *gg.Window, what string)
+}
+
 const places = "kit.places"
 
 // OnGoTo sets what [GoTo] does; the window's main view calls it each frame.

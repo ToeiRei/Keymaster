@@ -5,6 +5,8 @@ package gui
 
 import (
 	"cmp"
+	"errors"
+	"math"
 	"slices"
 	"strings"
 
@@ -26,20 +28,73 @@ const (
 // navItemID is the ID of the navigation entry id.
 func navItemID(id string) string { return "nav_" + id }
 
+// navOpen reports whether the navigation is to show the names of the pages.
+// Closed by the user it stays so; a window that is too small has it closed
+// until one opens it there.
+func (a *app) navOpen(w *gg.Window) bool {
+	if ww, _ := w.WindowSize(); ww <= narrowWindow {
+		return a.wideNav
+	}
+	a.wideNav = false
+	return !a.settings().Prefs().NarrowNav
+}
+
+// toggleNav opens or closes the navigation.
+func (a *app) toggleNav(w *gg.Window) {
+	open := a.navOpen(w)
+	if ww, _ := w.WindowSize(); ww <= narrowWindow {
+		a.wideNav = !open
+	} else if err := a.settings().Change(w, func(p *Prefs) { p.NarrowNav = open }); err != nil {
+		kit.Error(w, tr("menu.settings"), errors.New(i18n.T("settings.save_failed", err)))
+	}
+	w.InvalidateLayout()
+}
+
+// titleTools are the buttons beside those of the window.
+func (a *app) titleTools(w *gg.Window) []stage.TitleTool {
+	label := "gui.nav_open"
+	if a.navOpen(w) {
+		label = "gui.nav_close"
+	}
+	tools := []stage.TitleTool{
+		{ID: NavToggleID, Icon: stage.IconSidebar, Label: kit.WithShortcut(tr(label), kit.Sidebar), Do: a.toggleNav},
+		{ID: NavBackID, Icon: stage.IconLeft, Label: kit.WithShortcut(tr("gui.nav_back"), kit.Back)},
+		{ID: NavForwardID, Icon: stage.IconRight, Label: kit.WithShortcut(tr("gui.nav_forward"), kit.Forward)},
+	}
+	if len(a.history.past) > 0 {
+		tools[1].Do = func(w *gg.Window) { a.back(w) }
+	}
+	if len(a.history.ahead) > 0 {
+		tools[2].Do = func(w *gg.Window) { a.forward(w) }
+	}
+	return tools
+}
+
+// navShare is how far the navigation is open, from 0 to 1.
+func navShare(w *gg.Window) float32 {
+	to := float32(0)
+	if gg.State[app](w).navOpen(w) {
+		to = 1
+	}
+	return stage.Move(w, navID+":open", to, stage.Swift)
+}
+
 // navSize is the width of the navigation in the window w.
 func navSize(w *gg.Window) float32 {
-	if ww, _ := w.WindowSize(); ww <= narrowWindow {
-		return narrowNav
-	}
-	return navWidth
+	return float32(math.Round(float64(part(narrowNav, navWidth, navShare(w)))))
 }
+
+// part is what lies at the share p of the way from a to b.
+func part(a, b, p float32) float32 { return a + (b-a)*p }
 
 // navView is one control: the arrow keys move its cursor, Enter and Space
 // show the entry under it.
 func navView(w *gg.Window) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		a, s, width := gg.State[app](w), stage.New(w), navSize(w)
-		full := width == navWidth
+		// everything has its place at any share, so it glides as it opens
+		open := navShare(w)
+		full := open > 0
 		focused := w.IsFocus(navID)
 		if !focused {
 			a.cursor = a.page
@@ -48,14 +103,12 @@ func navView(w *gg.Window) gg.View {
 		if !full {
 			logo[0] = s.Beside("nav_version", "Keymaster "+buildvars.Version, gg.Row(stage.Bare(gg.ContainerCfg{ID: "nav_version", Width: 28, Height: 28, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Content: slices.Clone(logo)})))
 		} else {
-			logo = append(logo, stage.Column(0, 0, s.Text("Keymaster", s.Colors.Text, 16, true), s.Text(buildvars.Version, s.Muted, stage.SizeSmall, false)))
+			logo[0] = gg.Row(stage.Bare(gg.ContainerCfg{Width: part(28, 24, open), Height: 28, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Content: slices.Clone(logo)}))
+			logo = append(logo, stage.Column(0, 0, s.Text("Keymaster", stage.Faint(s.Colors.Text, open), 16, true), s.Text(buildvars.Version, stage.Faint(s.Muted, open), stage.SizeSmall, false)))
 		}
 		views := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Height: 36, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: logo}))}
 		// beside the entries; the lines between the groups go from edge to edge
-		pad := float32(10)
-		if !full {
-			pad = 6
-		}
+		pad := part(6, 10, open)
 		group := "-"
 		var entries []gg.View
 		// where the entries begin, for the mark behind the current one
@@ -65,8 +118,12 @@ func navView(w *gg.Window) gg.View {
 				group = p.group
 				switch {
 				case full && group != "":
-					entries = append(entries, gg.Row(stage.Bare(gg.ContainerCfg{Height: 32, Sizing: gg.FillFixed, Padding: gg.NewPadding(12, pad+14, 4, pad+14), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(tr(group), s.Muted, stage.SizeSmall, false)}})))
-					high += 32
+					tall := part(17, 32, open)
+					entries = append(entries, gg.Canvas(stage.Bare(gg.ContainerCfg{Width: width, Height: tall, Sizing: gg.FixedFixed, Content: []gg.View{
+						stage.At(0, 8, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 1, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Color: stage.Faint(s.Colors.Line, 1-open)}))),
+						stage.At(0, 0, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: tall, Sizing: gg.FixedFixed, Padding: gg.NewPadding(min(12, tall-4), 0, 4, pad+14), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(tr(group), stage.Faint(s.Muted, open), stage.SizeSmall, false)}}))),
+					}})))
+					high += tall
 				case group != "":
 					entries = append(entries, gg.Column(stage.Bare(gg.ContainerCfg{Height: 17, Sizing: gg.FillFixed, Padding: gg.PadVH(8, 0), Content: []gg.View{s.Line()}})))
 					high += 17
@@ -78,7 +135,7 @@ func navView(w *gg.Window) gg.View {
 			tops = append(tops, high)
 			high += navEntryHeight
 			entries = append(entries, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad+2), Content: []gg.View{
-				a.navEntry(s, p, full, stage.Focused(w, navID) && a.cursor == p.id)}})))
+				a.navEntry(s, p, width-2*(pad+2), open, stage.Focused(w, navID) && a.cursor == p.id)}})))
 		}
 		var mark []gg.View
 		if at >= 0 {
@@ -89,8 +146,8 @@ func navView(w *gg.Window) gg.View {
 		views = []gg.View{
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad), Content: views})),
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NewPadding(12, 0, 0, 0), Content: []gg.View{a.navScroll(s, width, high, append(mark, stage.At(0, 0, stage.Column(width, 0, entries...))))}})),
-			s.Line(), a.navFoot(s, width, full)}
-		return gg.Column(stage.Bare(gg.ContainerCfg{ID: navID, Focusable: true, Width: width, Sizing: gg.FixedFill, Color: s.Side, Radius: gg.NoRadius, Padding: gg.NewPadding(24, 0, 0, 0), Spacing: gg.NoSpacing,
+			s.Line(), a.navFoot(s, width, open)}
+		return gg.Column(stage.Bare(gg.ContainerCfg{ID: navID, Focusable: true, Width: width, Sizing: gg.FixedFill, Color: s.Side, Radius: gg.NoRadius, Clip: open > 0 && open < 1, Padding: gg.NewPadding(24, 0, 0, 0), Spacing: gg.NoSpacing,
 			A11YRole: gg.AccessRoleList, A11YCfg: gg.A11YCfg{A11YLabel: tr("menu.window_title")}, OnKeyDown: a.navKeys, Content: views}))
 	})
 }
@@ -98,9 +155,9 @@ func navView(w *gg.Window) gg.View {
 // navEntryHeight is how high an entry is.
 const navEntryHeight = 32
 
-func (a *app) navEntry(s *stage.Stage, p page, full, under bool) gg.View {
+func (a *app) navEntry(s *stage.Stage, p page, width, open float32, under bool) gg.View {
 	fg, on := s.Colors.Text, a.page == p.id
-	c := gg.ContainerCfg{ID: navItemID(p.id), Height: navEntryHeight, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(6), Hover: gg.HoverStyle{Color: s.SideHover},
+	c := gg.ContainerCfg{ID: navItemID(p.id), Width: width, Height: navEntryHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, part(11, 12, open)), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(6), Hover: gg.HoverStyle{Color: s.SideHover},
 		A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: p.name()},
 		OnClick: func(ctx gg.EventCtx) {
 			a.cursor = p.id
@@ -115,13 +172,12 @@ func (a *app) navEntry(s *stage.Stage, p page, full, under bool) gg.View {
 		s.Ring(&c)
 	}
 	icon := s.Icon(p.icon, 18, fg)
-	if !full {
-		c.Padding, c.HAlign, c.Width, c.Sizing = gg.NoPadding, gg.HAlignCenter, narrowNav-16, gg.FixedFixed
-		c.Content = []gg.View{icon}
-		return s.Beside(c.ID, p.name(), gg.Row(c))
+	c.Content = []gg.View{icon}
+	if open == 0 {
+		return s.Beside(c.ID, p.name(), stage.Glow(c))
 	}
-	c.Content = []gg.View{icon, s.Text(p.name(), fg, stage.SizeText, on)}
-	return gg.Row(c)
+	c.Content = append(c.Content, s.Text(p.name(), stage.Faint(fg, open), stage.SizeText, on))
+	return stage.Glow(c)
 }
 
 // navScroll is the list of the pages. Its scrollbar is in the space beside
@@ -139,6 +195,11 @@ const (
 	NavDatabaseID = "nav_connection"
 	// NavPersonID is the ID of who uses Keymaster.
 	NavPersonID = "nav_person"
+	// NavToggleID opens and closes the navigation; NavBackID and
+	// NavForwardID go through the pages one has seen.
+	NavToggleID  = "nav_toggle"
+	NavBackID    = "nav_back"
+	NavForwardID = "nav_forward"
 )
 
 // databaseNames are the types of databases as one writes them.
@@ -199,40 +260,36 @@ func (a *app) menu() []stage.Item {
 
 // navFoot is who uses Keymaster and the database they work on. It opens the
 // menu with all that is about them and not about the records.
-func (a *app) navFoot(s *stage.Stage, width float32, full bool) gg.View {
+func (a *app) navFoot(s *stage.Stage, width, open float32) gg.View {
 	const side, face, gap = 8, 32, 10
-	pad := float32(8)
-	if !full {
-		// a row as wide as the picture
-		pad = (width - face - 2*side) / 2
-	}
-	name, user, row := cmp.Or(a.person.Name(), tr("person.title")), a.person.User(), width-2*pad
-	place, kind, open := a.workspace()
+	full := open > 0
+	// closed, the row is as wide as the picture
+	pad := part((narrowNav-face-2*side)/2, 8, open)
+	name, row := cmp.Or(a.person.Name(), tr("person.title")), width-2*pad
+	place, kind, ready := a.workspace()
 	whole := strings.TrimPrefix(place+" · "+kind, " · ")
 	if place == "" {
 		place = kind
 	}
-	about := name
-	if user != "" && user != name {
-		about += "\n" + i18n.T("person.user", user)
-	}
-	about += "\n" + i18n.T("gui.database_in_use", whole)
 	content := []gg.View{s.Avatar(a.person.Avatar(), face)}
 	if full {
-		text, dot := row-2*side-face-2*gap-16, s.Good
-		if !open {
+		text, dot := float32(navWidth-2*8-2*side-face-2*gap-16), s.Good
+		if !ready {
 			dot = s.Control
 		}
 		if s.TextWidth(whole, stage.SizeSmall, false) <= text-14 {
 			place = whole
 		}
 		content = append(content, stage.Column(text, 1,
-			s.Text(shortUser(s, name, stage.SizeText, true, text), s.Colors.Text, stage.SizeText, true),
-			stage.Row(text, 6, stage.Dot(dot), s.Text(s.Short(place, stage.SizeSmall, false, text-14), s.Muted, stage.SizeSmall, false))),
+			s.Text(shortUser(s, name, stage.SizeText, true, text), stage.Faint(s.Colors.Text, open), stage.SizeText, true),
+			stage.Row(text, 6, stage.Dot(stage.Faint(dot, open)), s.Text(s.Short(place, stage.SizeSmall, false, text-14), stage.Faint(s.Muted, open), stage.SizeSmall, false))),
 			s.Icon(stage.IconUpDown, 16, s.Muted))
 	}
 	on := slices.ContainsFunc(aside, func(p page) bool { return p.id == a.page })
-	button := s.Hint(NavPersonID+"_tip", about, s.Switcher(NavPersonID, name+", "+i18n.T("gui.database_in_use", whole), row, 48, on, a.menu, content...))
+	button := s.Switcher(NavPersonID, name+", "+i18n.T("gui.database_in_use", whole), row, 48, on, a.menu, content...)
+	if !full {
+		button = s.Beside(NavPersonID, name+" · "+whole, button)
+	}
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(8, pad), Content: []gg.View{button}}))
 }
 
@@ -272,7 +329,7 @@ func (a *app) navKeys(ctx gg.EventCtx) {
 func pageView(w *gg.Window) gg.View {
 	a := gg.State[app](w)
 	s := stage.New(w)
-	ww, wh := w.WindowSize()
+	ww, _ := w.WindowSize()
 	room := float32(ww) - navSize(w) - 2*kit.Margin
 	return kit.Within(w, room, func() gg.View {
 		title := a.page
@@ -308,7 +365,7 @@ func pageView(w *gg.Window) gg.View {
 		}
 		// not as wide as the body, which has its scrollbar beside the room
 		head = gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, Content: []gg.View{head}}))
-		width, height := float32(ww)-navSize(w), float32(wh)
+		width, height := float32(ww)-navSize(w), stage.Under(w)
 		content := gg.Column(gg.ContainerCfg{
 			ID:         pageID,
 			Width:      width,

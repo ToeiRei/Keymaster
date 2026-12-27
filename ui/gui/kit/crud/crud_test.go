@@ -286,7 +286,7 @@ func TestDetailsShowOnlyForOneRecord(t *testing.T) {
 			return gg.Row(gg.ContainerCfg{ID: "about_" + n, Width: 50, Height: 20, Sizing: gg.FixedFixed})
 		})
 	})
-	w := kittest.Window(t, nil, func(w *gg.Window) gg.View { return kit.Within(w, 1000, func() gg.View { return l.View(w) }) })
+	w := kittest.Window(t, nil, func(w *gg.Window) gg.View { return kit.Within(w, 700, func() gg.View { return l.View(w) }) })
 	kittest.Pump(t, w, func() bool { return l.loaded })
 	want := func(when, name string) {
 		t.Helper()

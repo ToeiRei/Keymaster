@@ -40,9 +40,11 @@ const (
 	editorWidth = 600
 	// editorChrome is the height of the dialog around the fields
 	editorChrome = 220
-	// gap is between the parts of the page, detailWidth what the details
-	// take beside a table of at least detailRest
-	gap, detailWidth, detailRest = 12, 340, 520
+	// gap is between the parts of the page, detailGap beside the details.
+	gap, detailGap = 12, 16
+	// detailWidth is what the details take beside the table, detailLeast if
+	// that has less than tableRest else. They go with a tableLeast.
+	detailWidth, detailLeast, tableRest, tableLeast = 340, 292, 520, 384
 	// maxButtons are the actions beside the count, the others are in a menu
 	maxButtons = 4
 	// patience is how long loading goes unmentioned
@@ -151,10 +153,10 @@ type List[R any] struct {
 	group  int
 	blank  Blank
 	detail func(s *stage.Stage, r R, width float32) gg.View
-	// detailRoom is the width from which both fit; back focuses the way back
-	// from details alone
-	detailRoom float32
-	back       kit.Focuser
+	// sided is set while the details are beside the table; back focuses the
+	// way back from details alone
+	sided bool
+	back  kit.Focuser
 	// headed lists leave Create and Reload to the page's header
 	headed, noColumns bool
 	// ownOptions leaves the key of the view options to the page
@@ -284,12 +286,9 @@ func (l *List[R]) Detail(fn func(s *stage.Stage, r R, width float32) gg.View) *L
 	return l
 }
 
-// DetailFrom shows the details beside the table only from the width room.
-func (l *List[R]) DetailFrom(room float32) *List[R] { l.detailRoom = room; return l }
-
 // beside reports whether the details fit beside the table.
 func (l *List[R]) beside(room float32) bool {
-	return l.detail != nil && room >= max(l.detailRoom, detailWidth+16+detailRest)
+	return l.detail != nil && room >= detailLeast+detailGap+tableLeast
 }
 
 // Headed leaves the buttons that need no selection to the header of the
@@ -465,7 +464,7 @@ func (l *List[R]) View(w *gg.Window) gg.View {
 // drawn in the width it gets, with a button that closes the details at its
 // end. Where the details have the page for themselves they have [BackID].
 func (l *List[R]) DetailHead(s *stage.Stage, width, inner float32, head func(inner float32) gg.View) gg.View {
-	if width != detailWidth {
+	if !l.sided {
 		return head(inner)
 	}
 	const tool = 24
@@ -503,17 +502,19 @@ func (l *List[R]) body(w *gg.Window, s *stage.Stage, room float32) gg.View {
 	if p <= 0 {
 		return l.table.View(w)
 	}
-	const gap = 16
-	taken := float32(int((detailWidth + gap) * p))
+	wide := min(detailWidth, max(detailLeast, room-detailGap-tableRest))
+	taken := float32(int((wide + detailGap) * p))
 	list := kit.Within(w, room-taken, func() gg.View { return l.table.View(w) })
-	side := l.detail(s, l.last, detailWidth)
+	l.sided = true
+	side := l.detail(s, l.last, wide)
+	l.sided = false
 	if p < 1 {
 		// what is not there yet is cut off, and nothing in it can be hit
-		behind := stage.Bare(gg.ContainerCfg{Width: max(0, taken-gap), Sizing: gg.FixedFill, Radius: gg.NoRadius, Clip: true, Disabled: !ok, Content: []gg.View{side}})
+		behind := stage.Bare(gg.ContainerCfg{Width: max(0, taken-detailGap), Sizing: gg.FixedFill, Radius: gg.NoRadius, Clip: true, Disabled: !ok, Content: []gg.View{side}})
 		stage.Fade(&behind, p)
 		side = gg.Row(behind)
 	}
-	return gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFill, Spacing: gg.SpacingPx(min(gap, taken)), Content: []gg.View{list, side}}))
+	return gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFill, Spacing: gg.SpacingPx(min(detailGap, taken)), Content: []gg.View{list, side}}))
 }
 
 // skeleton stands in for the table while it loads; bars only if that is slow.

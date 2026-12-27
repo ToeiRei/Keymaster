@@ -6,6 +6,7 @@ package gui
 
 import (
 	"errors"
+	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 
@@ -21,17 +22,27 @@ const loudClicks = 10
 
 // open starts the window with its opening, which sounds if that was found.
 func (a *app) open(w *gg.Window) {
-	stage.BeginOpening(w)
-	if a.settings().Prefs().Sound {
-		a.play(sound.Opening())
+	if !a.settings().Prefs().Sound {
+		stage.BeginOpening(w, nil)
+		return
+	}
+	stage.BeginOpening(w, func() func() (time.Duration, bool) { return a.play(sound.Opening()) })
+}
+
+// uncover shows the buttons of the window as the opening gives way.
+func (a *app) uncover(w *gg.Window) {
+	if covered := 1 - stage.Opened(w); covered != a.covered {
+		a.covered = covered
+		showButtons(1 - covered)
 	}
 }
 
 // play plays a sound; a window in a test is silent.
-func (a *app) play(file []byte) {
-	if a.sounds != nil {
-		a.sounds(file)
+func (a *app) play(file []byte) func() (time.Duration, bool) {
+	if a.sounds == nil {
+		return nil
 	}
+	return a.sounds(file)
 }
 
 // logoClicked turns the sound on, which the opening shows at once, or off.

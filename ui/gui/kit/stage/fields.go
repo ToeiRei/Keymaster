@@ -132,7 +132,7 @@ func (s *Stage) tool(id, icon, label string, do func(gg.EventCtx)) gg.View {
 		// its dots are as wide as the line
 		weight = 3
 	}
-	view := gg.Row(Bare(gg.ContainerCfg{ID: id, Width: 24, Height: 24, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(5), Hover: gg.HoverStyle{Color: s.Soft}, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
+	view := Glow(Bare(gg.ContainerCfg{ID: id, Width: 24, Height: 24, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(5), Hover: gg.HoverStyle{Color: s.Soft}, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
 		A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: label}, OnClick: func(ctx gg.EventCtx) { do(ctx); ctx.Consume() }, Content: []gg.View{s.icon(icon, 16, weight, s.Muted)}}))
 	if label == "" {
 		return view

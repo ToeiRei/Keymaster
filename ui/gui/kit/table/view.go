@@ -26,7 +26,10 @@ const (
 	// defaultWidth is for a column without one, minWidth the narrowest one
 	// is squeezed to and fillWidth what the filling one gets at least
 	defaultWidth, minWidth, fillWidth = 120, 48, 160
-	rowsID                            = "rows"
+	// iconWidth is for a column with an icon for a title, tightFill what the
+	// filling column gets beside those before it goes, if it may
+	iconWidth, tightFill = 30, 100
+	rowsID               = "rows"
 )
 
 // RowID is the ID of the i-th line of a table, group headers included; its
@@ -36,27 +39,39 @@ func RowID(i int) string { return "row_" + strconv.Itoa(i) }
 // SortID is the ID of the header of the column col.
 func SortID(col string) string { return "sort_" + col }
 
-// slot is a column with the width it gets.
-type slot struct{ col, width int }
+// slot is a column with the width it gets, and whether its title is an icon.
+type slot struct {
+	col, width int
+	icon       bool
+}
 
-// fit chooses the columns to show in room and their widths: what is too much
-// goes by rank, then all shrink alike. The filling one takes what is left.
+// fit chooses the columns to show in room and their widths. Where there is too
+// little, titles turn into icons, then columns go by rank, then all shrink
+// alike. The filling one takes what is left.
 func (t *Table[R]) fit(room float32, needs func(Column[R]) float32) []slot {
 	var slots []slot
-	fill := -1
+	fill, first, tight := -1, -1, false
 	for i, c := range t.cols {
 		if t.hidden[c.ID] {
 			continue
 		}
+		if first < 0 {
+			first = i
+		}
 		if c.Fill || fill < 0 {
 			fill = i
 		}
-		slots = append(slots, slot{i, 0})
+		slots = append(slots, slot{col: i})
 	}
 	need := func(i int) float32 {
 		n := needs(t.cols[i])
-		if i == fill && t.cols[i].Fill {
-			n = max(n, fillWidth)
+		switch c := t.cols[i]; {
+		case tight && c.Icon != "":
+			return iconWidth
+		case tight && i == fill && c.Rank > 0:
+			return tightFill
+		case i == fill && c.Fill:
+			return max(n, fillWidth)
 		}
 		return n
 	}
@@ -66,15 +81,19 @@ func (t *Table[R]) fit(room float32, needs func(Column[R]) float32) []slot {
 		}
 		return sum - between
 	}
+	tight = total() > room
 	for total() > room {
 		worst := -1
 		for i, s := range slots {
-			if r := t.cols[s.col].Rank; r > 0 && s.col != fill && (worst < 0 || r >= t.cols[slots[worst].col].Rank) {
+			if r := t.cols[s.col].Rank; r > 0 && s.col != first && (worst < 0 || r >= t.cols[slots[worst].col].Rank) {
 				worst = i
 			}
 		}
 		if worst < 0 {
 			break
+		}
+		if slots[worst].col == fill {
+			fill = first
 		}
 		slots = append(slots[:worst], slots[worst+1:]...)
 	}
@@ -82,8 +101,12 @@ func (t *Table[R]) fit(room float32, needs func(Column[R]) float32) []slot {
 	scale := min(1, (room-gaps)/max(1, total()-gaps))
 	left := room - gaps
 	for i, s := range slots {
+		slots[i].icon = tight && t.cols[s.col].Icon != ""
 		if s.col != fill {
 			slots[i].width = int(max(minWidth, need(s.col)*scale))
+			if slots[i].icon {
+				slots[i].width = iconWidth
+			}
 			left -= float32(slots[i].width)
 		}
 	}
@@ -257,7 +280,14 @@ func (t *Table[R]) head(s *stage.Stage, slots []slot) gg.View {
 			fg = s.Colors.Text
 		}
 		title := s.Text(s.Short(c.Title, stage.SizeSmall, true, float32(sl.width)-18), fg, stage.SizeSmall, true)
-		views = append(views, Title(s, c.ID, c.Title, title, float32(sl.width)+TitlePad, fg, on, t.desc, func() { t.sort(c.ID) }))
+		if sl.icon {
+			title = s.Icon(c.Icon, 16, fg)
+		}
+		view := Title(s, c.ID, c.Title, title, float32(sl.width)+TitlePad, fg, on, t.desc, func() { t.sort(c.ID) })
+		if sl.icon {
+			view = s.Details(SortID(c.ID), c.Title, nil, view)
+		}
+		views = append(views, view)
 	}
 	titles := gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(0, side, 0, left), Spacing: gg.SpacingPx(between - TitlePad), VAlign: gg.VAlignMiddle, Content: views}))
 	return gg.Row(stage.Bare(gg.ContainerCfg{Height: headHeight, Sizing: gg.FillFixed, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: []gg.View{check, titles}}))
@@ -281,7 +311,7 @@ func Title(s *stage.Stage, col, name string, text gg.View, width float32, fg gg.
 	}
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		c := stage.Bare(gg.ContainerCfg{ID: SortID(col), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: name},
-			Width: width, Height: 28, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(6), Padding: gg.NewPadding(0, 0, 0, TitlePad), Spacing: gg.SpacingPx(4), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Soft},
+			Width: width, Height: 28, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(6), Padding: gg.NewPadding(0, 0, 0, TitlePad), Spacing: gg.SpacingPx(min(4, width-TitlePad-iconWidth)), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Soft},
 			OnClick: func(ctx gg.EventCtx) { sort(); ctx.Consume() }, Content: content})
 		if stage.Focused(w, w.EffID(c.ID)) {
 			s.Ring(&c)

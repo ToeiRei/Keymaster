@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !(darwin && arm64)
 
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
@@ -7,24 +7,38 @@
 package sound
 
 import (
+	"context"
 	"os"
 	"os/exec"
+	"time"
 )
 
-// players are the programs that play a file, those of macOS and Linux.
-var players = []string{"/usr/bin/afplay", "pw-play", "paplay", "aplay"}
+// players are the programs that play a file.
+var players = []string{"pw-play", "paplay", "aplay"}
 
-// Play plays a WAV file and does not wait for it. Without a player it is silent.
-func Play(file []byte) {
+// stop ends the player at work.
+var stop = func() {}
+
+// Play plays a WAV file in place of what sounds, and does not wait for it.
+// What it returns tells how much of it was heard, and whether it still sounds;
+// it is nil where nobody knows. All of this is for one thread.
+func Play(file []byte) func() (time.Duration, bool) {
+	Stop()
 	for _, name := range players {
 		if player, err := exec.LookPath(name); err == nil {
-			go play(player, file)
-			return
+			ctx, cancel := context.WithCancel(context.Background())
+			stop = cancel
+			go play(ctx, player, file)
+			break
 		}
 	}
+	return nil
 }
 
-func play(player string, file []byte) {
+// Stop ends what sounds.
+func Stop() { stop() }
+
+func play(ctx context.Context, player string, file []byte) {
 	f, err := os.CreateTemp("", "keymaster-*.wav")
 	if err != nil {
 		return
@@ -34,5 +48,5 @@ func play(player string, file []byte) {
 	if f.Close() != nil || err != nil {
 		return
 	}
-	_ = exec.Command(player, f.Name()).Run() //nolint:gosec // one of players
+	_ = exec.CommandContext(ctx, player, f.Name()).Run() //nolint:gosec // one of players
 }

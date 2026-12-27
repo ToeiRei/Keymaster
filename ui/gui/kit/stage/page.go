@@ -168,15 +168,43 @@ func (s *Stage) FadeBelow(id string, width float32) gg.View {
 	c := Bare(gg.ContainerCfg{Width: width, Height: Below, Sizing: gg.FixedFixed, Radius: gg.NoRadius,
 		Gradient: &gg.GradientDef{Direction: gg.GradientToBottom, Stops: []gg.GradientStop{{Color: clear, Pos: 0}, {Color: ground, Pos: 1}}}})
 	c.AmendLayout = func(ctx gg.EventCtx) {
-		ids, more := ctx.Window.ResolveID(id), float32(0)
-		if len(ids) == 1 {
-			if over, ok := ctx.Window.ScrollOverflowY(ids[0]); ok {
-				more = over + ctx.Window.ScrollVerticalOffset(ids[0])
-			}
-		}
-		ctx.Layout.Shape.Opacity *= max(0, min(1, more/Margin))
+		ctx.Layout.Shape.Opacity *= max(0, min(1, below(ctx.Layout, id)/Margin))
 	}
 	return gg.Row(c)
+}
+
+// below is how much there is below the end of the list called id, which is
+// in the same picture as l and before it. The window only knows how it was in
+// the last one, where the list may have been missing or of another size: the
+// end of a page would flicker as something moves.
+func below(l *gg.Layout, id string) float32 {
+	for l.Parent != nil {
+		l = l.Parent
+	}
+	list := listIn(l, id)
+	if list == nil {
+		return 0
+	}
+	end := list.Shape.Y
+	for i := range list.Children {
+		if c := list.Children[i].Shape; c != nil && !c.Float && !c.OverDraw {
+			end = max(end, c.Y+c.Height)
+		}
+	}
+	return end - list.Shape.Y - list.Shape.Height
+}
+
+// listIn is what scrolls in l and is called id.
+func listIn(l *gg.Layout, id string) *gg.Layout {
+	if s := l.Shape; s != nil && s.Scrollable && (s.ID == id || strings.HasSuffix(s.ID, gg.IDSep+id)) {
+		return l
+	}
+	for i := range l.Children {
+		if found := listIn(&l.Children[i], id); found != nil {
+			return found
+		}
+	}
+	return nil
 }
 
 // footWidth is the width of what is in a [Stage.Foot]: the same in every
@@ -261,7 +289,7 @@ func (s *Stage) Frame(f Frame) gg.View {
 	}
 	list := gg.Column(Bare(gg.ContainerCfg{ID: f.ID, Sizing: gg.FillFill, HAlign: gg.HAlignCenter, Spacing: gg.NoSpacing, Clip: true, Scrollable: true, ScrollMode: gg.ScrollVerticalOnly, ScrollbarCfgY: s.Scrollbar(),
 		Content: inside}))
-	ww, wh := s.W.WindowSize()
+	ww, _ := s.W.WindowSize()
 	// takes no room, which a height of 0 would not mean, and lies over the
 	// end of the list above it
 	fade := gg.Column(Bare(gg.ContainerCfg{Width: float32(ww), Height: .01, Sizing: gg.FixedFixed, Content: []gg.View{s.FadeBelow(f.ID, float32(ww))}, AmendLayout: func(ctx gg.EventCtx) {
@@ -274,7 +302,7 @@ func (s *Stage) Frame(f Frame) gg.View {
 		views = append(views, f.Foot)
 	}
 	if name := BackdropOf(s.W); name != "" {
-		views = []gg.View{s.Backdrop(name, frameVeil, float32(ww), float32(wh), gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Content: views})))}
+		views = []gg.View{s.Backdrop(name, frameVeil, float32(ww), Under(s.W), gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Content: views})))}
 	}
 	return gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Color: s.Back, Radius: gg.NoRadius, Spacing: gg.NoSpacing, Content: views,
 		OnClick: func(ctx gg.EventCtx) {

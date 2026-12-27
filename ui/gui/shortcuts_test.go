@@ -4,7 +4,9 @@
 package gui
 
 import (
+	"runtime"
 	"testing"
+	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client/testui"
@@ -169,6 +171,7 @@ func TestRestartClosesTheWindow(t *testing.T) {
 	// it runs while one types a search
 	types(w, '/')
 	presses(w, gg.KeyR, gg.ModCtrl)
+	presses(w, gg.KeyR, gg.ModCtrl)
 	if len(with) != 1 || with[0] != "prod" || !w.CloseRequested() {
 		t.Fatalf("restarted with %q", with)
 	}
@@ -196,7 +199,7 @@ func TestRestartAsksOnAPageThatCoversTheWindow(t *testing.T) {
 func TestTenClicksOnTheLogoTurnTheSoundOnAndOff(t *testing.T) {
 	w := onPage(t, "publickeys", keysTable)
 	a, played := gg.State[app](w), 0
-	a.sounds = func([]byte) { played++ }
+	a.sounds = func([]byte) func() (time.Duration, bool) { played++; return nil }
 	click := func(times int) {
 		for range times {
 			if err := w.TestClick(kittest.ID(t, w, navLogoID)); err != nil {
@@ -209,6 +212,8 @@ func TestTenClicksOnTheLogoTurnTheSoundOnAndOff(t *testing.T) {
 		t.Fatal("on too early")
 	}
 	click(1)
+	// the sound starts with the first picture, or in place of all of them
+	stage.Opening(w, mainView(w))
 	if !a.settings().Prefs().Sound || played != 1 {
 		t.Fatalf("not on, played %d", played)
 	}
@@ -217,5 +222,49 @@ func TestTenClicksOnTheLogoTurnTheSoundOnAndOff(t *testing.T) {
 	click(loudClicks)
 	if a.settings().Prefs().Sound || played != 2 {
 		t.Fatalf("not off, played %d", played)
+	}
+}
+
+func TestBackAndForwardGoWhereOneWas(t *testing.T) {
+	w := onPage(t, "publickeys", keysTable)
+	a := gg.State[app](w)
+	way := gg.ModAlt
+	if runtime.GOOS == "darwin" {
+		way = gg.ModSuper
+	}
+	for _, page := range []string{"tags", "rules"} {
+		a.show(w, page)
+		w.TestRender(nil)
+	}
+	for i, step := range []struct {
+		key  gg.KeyCode
+		page string
+	}{{gg.KeyLeft, "tags"}, {gg.KeyLeft, "publickeys"}, {gg.KeyRight, "tags"}, {gg.KeyRight, "rules"}, {gg.KeyRight, "rules"}} {
+		presses(w, step.key, way)
+		w.TestRender(nil)
+		if a.page != step.page {
+			t.Fatalf("step %d: on %s, not %s", i, a.page, step.page)
+		}
+	}
+	presses(w, gg.KeyLeft, way)
+	w.TestRender(nil)
+	a.show(w, "accounts")
+	w.TestRender(nil)
+	if len(a.history.ahead) != 0 {
+		t.Error("there is a way forward from a new page")
+	}
+}
+
+func TestTheNavigationOpensAndCloses(t *testing.T) {
+	w := onPage(t, "publickeys", keysTable)
+	a := gg.State[app](w)
+	open := a.navOpen(w)
+	presses(w, gg.KeyB, gg.ModCtrl)
+	if a.navOpen(w) == open {
+		t.Fatal("the shortcut does nothing")
+	}
+	presses(w, gg.KeyB, gg.ModCtrl)
+	if a.navOpen(w) != open {
+		t.Fatal("it does not go back")
 	}
 }

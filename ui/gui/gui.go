@@ -81,19 +81,26 @@ func Run(ctx context.Context, o Options) error {
 		State: newApp(o),
 		Title: windowTitle(o),
 		// all entries of the navigation fit without scrolling
-		Width:   1100,
-		Height:  603,
-		IconPNG: appIcon,
+		Width:       1100,
+		Height:      603 + stage.TitleRoom,
+		Decorations: gg.DecorationHiddenTitlebar,
+		IconPNG:     appIcon,
 		// finds the desktop entry in contrib
 		WMClass: "keymaster",
 		OnEvent: shortcuts,
 		OnInit: func(w *gg.Window) {
 			gg.SetLocale(kit.Locale())
 			kit.ApplyTheme(w, o.Prefs.Theme)
-			w.SetView(func(w *gg.Window) gg.View { return stage.Opening(w, mainView(w)) })
 			a := gg.State[app](w)
+			w.SetView(func(w *gg.Window) gg.View {
+				v := stage.Opening(w, mainView(w))
+				a.uncover(w)
+				return v
+			})
+			nameApp("Keymaster")
 			a.sounds = sound.Play
 			a.open(w)
+			a.uncover(w)
 			stage.WatchKeys(w)
 			client.OnPassword(o.Client, askPassword(w))
 		},
@@ -130,6 +137,7 @@ func open(ctx context.Context, cfg gg.WindowCfg) (err error) {
 		}
 	}()
 	err = start(w)
+	sound.Stop()
 	// the window's context is done: running operations are cancelled
 	kit.Wait()
 	return err

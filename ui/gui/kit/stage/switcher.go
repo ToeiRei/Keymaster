@@ -34,6 +34,6 @@ func (s *Stage) Switcher(id, label string, width, height float32, on bool, items
 		case Focused(w, path):
 			s.Ring(&c)
 		}
-		return gg.Row(c)
+		return Glow(c)
 	})
 }

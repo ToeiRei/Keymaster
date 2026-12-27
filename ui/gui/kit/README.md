@@ -71,8 +71,13 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   moment. `Stage.Details` tells the numbers behind a mark of a chart at once;
   `Stage.TextDetails` does so for a cut list, a line each and the many summed up,
   and `Stage.Beside` names an icon of the narrow navigation.
+- **Hover glides** with `stage.Glow` in place of `gui.Row` on buttons. Rows of
+  lists and menus change at once: the pointer runs along them.
+- **Narrow columns** of numbers have a `table.Column.Icon`, which takes the place
+  of the title when there is no room for it.
 - **The logo** is `Stage.Logo`. `Stage.Loading` moves it where something large
-  loads, after a moment; `stage.Opening` starts the window with it, once.
+  loads, after a moment; `stage.Opening` starts the window with it, once,
+  and follows the clock of its sound if there is one.
 - **Focus is marked for the keyboard only**, as in a browser: ask
   `stage.Focused`, not `w.IsFocus`. Fields to type in are always marked. A
   window needs `stage.WatchKeys` for it.
@@ -128,6 +133,12 @@ runs behind a menu, a dialog or a covering page, or while one types: ask
 `stage.Typing`. Name it where one looks: `Item.Note` in menus, `kit.Shortcut` in
 the tooltip of a symbol, and the list on the help page. `kit.Saves` marks the
 button Ctrl/Cmd+S presses.
+
+`stage.TitleBar` is the title bar of a window that draws its own, with the
+buttons of the window where the system has none. What fills the window is as
+high as `stage.Under`, not as the window. A page whose content is a place of its
+own, such as one account, has `Trace` and `Retrace` (`kit.Traced`), so that back
+and forward find it.
 
 What covers the window comes and goes with `kit.Arriving` and `kit.Leaving` at
 its root; a page does nothing for that. A hint the user can close for good asks

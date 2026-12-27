@@ -17,6 +17,11 @@ type opening struct {
 	ms    float32
 	last  time.Time
 	moves bool
+	// sound starts its sound with the first picture; clock is where that is,
+	// and began when it was started
+	sound func() func() (time.Duration, bool)
+	clock func() (time.Duration, bool)
+	began time.Time
 	// x, y and size are the place of the logo in the window
 	x, y, size float32
 	// tris and colors are kept for the next picture of the dots
@@ -38,15 +43,51 @@ func openingOf(w *gg.Window) *opening {
 	return nil
 }
 
-// BeginOpening lets the window start with [Opening].
-func BeginOpening(w *gg.Window) {
-	gg.StateMap[string, *opening](w, openings, 1).Set(openings, &opening{})
+// BeginOpening lets the window start with [Opening]. The function sound, which
+// may be nil, starts a sound with the first picture. It returns a clock that
+// tells what was heard of it so far, which the pictures then follow, or nil.
+func BeginOpening(w *gg.Window, sound func() func() (time.Duration, bool)) {
+	gg.StateMap[string, *opening](w, openings, 1).Set(openings, &opening{sound: sound})
+}
+
+// soundLate is how long the pictures wait for a sound to begin.
+const soundLate = 400 * time.Millisecond
+
+// tick moves the opening on to now.
+func (o *opening) tick(now time.Time) {
+	gone := now.Sub(o.last)
+	o.last = now
+	if o.sound != nil {
+		o.clock, o.sound, o.began = o.sound(), nil, now
+		return
+	}
+	if o.clock != nil {
+		if at, ok := o.clock(); ok && (at > 0 || now.Sub(o.began) < soundLate) {
+			o.ms = max(o.ms, float32(at.Microseconds())/1000)
+			return
+		}
+		o.clock = nil
+	}
+	// the first frames take longer; nothing is to be missed for that
+	o.ms += float32(min(gone, 2*logoTick).Microseconds()) / 1000
 }
 
 func (o *opening) end(w *gg.Window) {
 	w.AnimationRemove(openings)
 	gg.StateMap[string, *opening](w, openings, 1).Delete(openings)
 	w.InvalidateLayout()
+}
+
+// Opened tells how far the window shows behind its [Opening], from 0 to 1.
+func Opened(w *gg.Window) float32 {
+	if o := openingOf(w); o != nil {
+		return o.gone()
+	}
+	return 1
+}
+
+func (o *opening) gone() float32 {
+	return smooth(part(o.ms, openingHome+60, openingHome+520))
 }
 
 // SkipOpening goes on to the window at once: a click or a key does not wait.
@@ -132,16 +173,16 @@ func Opening(w *gg.Window, v gg.View) gg.View {
 		return v
 	}
 	if Reduced(w) {
+		if o.sound != nil {
+			o.sound()
+		}
 		o.end(w)
 		return v
 	}
 	if !o.moves {
 		o.moves, o.last = true, w.Now()
 		w.AnimationAdd(&gg.Animate{AnimID: openings, Repeat: true, Delay: everyFrame, Callback: func(_ *gg.Animate, w *gg.Window) {
-			now := w.Now()
-			// the first frames take longer; nothing is to be missed for that
-			o.ms += float32(min(now.Sub(o.last), 2*logoTick).Microseconds()) / 1000
-			o.last = now
+			o.tick(w.Now())
 			if o.ms >= openingLong {
 				o.end(w)
 			}
@@ -186,7 +227,7 @@ func inOut(t float32) float32 {
 // ground draws what is behind the logo and covers the window: a slow gradient
 // and the dots.
 func (o *opening) ground(dc *gg.DrawContext, s *Stage, width, height float32) {
-	there := 1 - smooth(part(o.ms, openingHome+60, openingHome+520))
+	there := 1 - o.gone()
 	if there <= 0 {
 		return
 	}

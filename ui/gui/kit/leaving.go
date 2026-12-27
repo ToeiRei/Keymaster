@@ -32,13 +32,14 @@ func Leaving(w *gg.Window, v gg.View) gg.View {
 		return v
 	}
 	ww, wh := w.WindowSize()
+	top := stage.TitleHeight(w)
 	picture := gg.ViewFunc(func(w *gg.Window) gg.View {
-		return gg.Row(stage.Bare(gg.ContainerCfg{Width: float32(ww), Height: float32(wh), Sizing: gg.FixedFixed, Radius: gg.NoRadius, Disabled: true,
+		return gg.Row(stage.Bare(gg.ContainerCfg{Width: float32(ww), Height: float32(wh) - top, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Disabled: true,
 			// go-gui passes over all that is in what is disabled; the look of
 			// that is only wanted for the parts
 			AmendLayout: func(ctx gg.EventCtx) { enabledLook(ctx.Layout) }, Content: []gg.View{draw(w, p)}}))
 	})
-	layer := gg.Row(stage.Bare(gg.ContainerCfg{Float: true, FloatAnchor: gg.FloatTopLeft, FloatTieOff: gg.FloatTopLeft, Width: float32(ww), Height: float32(wh), Sizing: gg.FixedFixed, Radius: gg.NoRadius,
+	layer := gg.Row(stage.Bare(gg.ContainerCfg{Float: true, FloatAnchor: gg.FloatTopLeft, FloatTieOff: gg.FloatTopLeft, Width: float32(ww), Height: float32(wh), Sizing: gg.FixedFixed, Radius: gg.NoRadius, Padding: gg.NewPadding(top, 0, 0, 0),
 		Content: []gg.View{picture}}))
 	return gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Radius: gg.NoRadius, Content: []gg.View{v, layer}}))
 }

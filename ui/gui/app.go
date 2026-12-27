@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
@@ -94,12 +95,19 @@ type app struct {
 	seen map[string]bool
 	// person is who uses it
 	person *person.Store
+	// covered is how far the opening hides the buttons of the window
+	covered float32
+	history history
+	// wideNav opens the navigation in a window that has only room for icons
+	wideNav bool
 	// opening is the profile that is being opened, "" for none
 	opening string
 	// title is that of the window, which follows the name of the profile
 	title string
-	// sounds plays a WAV file; nil is silent
-	sounds func([]byte)
+	// sounds plays a WAV file, see [sound.Play]; nil is silent
+	sounds func([]byte) func() (time.Duration, bool)
+	// restarting is set once the program is to start again
+	restarting bool
 }
 
 func newApp(o Options) *app {
@@ -188,7 +196,7 @@ func (a *app) build() {
 	if settings != nil {
 		a.pages["settings"] = settings
 	}
-	a.seen = map[string]bool{}
+	a.seen, a.history = map[string]bool{}, history{}
 }
 
 // applied takes changed settings: a new language rebuilds the pages.
@@ -221,16 +229,17 @@ func mainView(w *gg.Window) gg.View {
 	person.Use(w, a.person)
 	kit.UseHints(w, a.hints())
 	if p := kit.Covered(w); p != nil {
-		return kit.Leaving(w, kit.Arriving(w, p.View(w)))
+		return kit.Leaving(w, stage.TitleBar(w, a.title, nil, kit.Arriving(w, p.View(w))))
 	}
 	kit.OnGoTo(w, a.goTo)
-	return kit.Leaving(w, stage.WithMenu(w, kit.Arriving(w, gg.Row(gg.ContainerCfg{
+	a.track()
+	return kit.Leaving(w, stage.WithMenu(w, stage.TitleBar(w, a.title, a.titleTools(w), kit.Arriving(w, gg.Row(gg.ContainerCfg{
 		Sizing:     gg.FillFill,
 		SizeBorder: gg.NoBorder,
 		Padding:    gg.NoPadding,
 		Spacing:    gg.NoSpacing,
 		Content:    []gg.View{navView(w), pageView(w)},
-	}))))
+	})))))
 }
 
 // show switches to page id, refreshing it if it was shown before, or opens

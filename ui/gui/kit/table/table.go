@@ -41,8 +41,12 @@ type Column[R any] struct {
 	// Fill makes this column take the room the others leave; without one
 	// the first column does.
 	Fill bool
+	// Icon, one of the stage package, stands for the title of a column of
+	// short numbers where there is little room; the title is its tooltip.
+	Icon string
 	// Rank tells what goes first where the window is too narrow: the
-	// column with the highest rank. Rank 0 always stays.
+	// column with the highest rank. Rank 0 always stays. If the filling one
+	// goes, the first takes its place.
 	Rank int
 	// Hidden columns show once the user picks them.
 	Hidden bool
