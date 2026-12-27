@@ -34,6 +34,10 @@ var critical = map[string]bool{
 	"RotateAccountKey": false, "RotateAccountKeys": false, "ProbeAccount": false,
 }
 
+// serverOnly are calls no paired device may make, with or without the
+// password: they hand out every secret, or replace everything at once.
+var serverOnly = map[string]bool{"ExportData": true, "ImportData": true}
+
 // Critical tells whether a call needs more than a paired device; one that
 // nobody decided about does.
 func Critical(call string) bool {

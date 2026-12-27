@@ -102,6 +102,7 @@ var (
 	ErrPasswordNeeded  = api.ErrPasswordNeeded
 	ErrPasswordWrong   = api.ErrPasswordWrong
 	ErrNoPassword      = api.ErrNoPassword
+	ErrServerOnly      = api.ErrServerOnly
 	ErrRollbackChanged = api.ErrRollbackChanged
 )
 

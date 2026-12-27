@@ -32,6 +32,8 @@ var (
 	// ErrNoPassword refuses critical calls of other devices while the server
 	// has no password.
 	ErrNoPassword error = i18n.NewError("errors.client.no_password")
+	// ErrServerOnly refuses calls that only the server itself may make.
+	ErrServerOnly error = i18n.NewError("errors.client.server_only")
 	// ErrLoginNeeded refuses sessions without a login.
 	ErrLoginNeeded error = i18n.NewError("errors.client.login_needed")
 	// ErrLoginInvalid refuses a login that does not prove its key, or comes

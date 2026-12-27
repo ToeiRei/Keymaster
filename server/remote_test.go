@@ -118,7 +118,7 @@ type far struct {
 	// they claim.
 	from, forwarded string
 	mu              sync.Mutex
-	exports         []api.Actor
+	critical        []api.Actor
 }
 
 func serveFar(t *testing.T, rules server.Remote) *far {
@@ -144,13 +144,12 @@ func serveFar(t *testing.T, rules server.Remote) *far {
 		f.gate.password = password
 		return nil
 	}
-	f.core.Overwrites.ExportData = func(ctx context.Context, w io.Writer, _ api.ExportOptions) error {
+	f.core.Overwrites.MaintainDatabase = func(ctx context.Context) error {
 		actor, _ := api.ActorOf(ctx)
 		f.mu.Lock()
-		f.exports = append(f.exports, actor)
-		f.mu.Unlock()
-		_, err := w.Write([]byte("backup"))
-		return err
+		defer f.mu.Unlock()
+		f.critical = append(f.critical, actor)
+		return nil
 	}
 	f.served = &served{t: t, net: newNetwork(), api: server.New(guard.Wrap(f.core), server.Options{})}
 	rules.Gate = f.gate
@@ -197,14 +196,7 @@ func (f *far) login() *remote.Client {
 	return c
 }
 
-func export(t *testing.T, c client.Client) error {
-	var b bytes.Buffer
-	err := c.ExportData(t.Context(), &b, api.ExportOptions{})
-	if err == nil && b.String() != "backup" {
-		t.Errorf("got %q", b.String())
-	}
-	return err
-}
+func critical(t *testing.T, c client.Client) error { return c.MaintainDatabase(t.Context()) }
 
 func list(t *testing.T, c client.Client) error {
 	_, err := c.ListAccounts(t.Context())
@@ -375,34 +367,34 @@ func TestCriticalCallsNeedThePassword(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := serveFar(t, server.Remote{})
 		c := f.login()
-		if err := export(t, c); !errors.Is(err, api.ErrPasswordNeeded) {
+		if err := critical(t, c); !errors.Is(err, api.ErrPasswordNeeded) {
 			t.Fatalf("without asking: %v", err)
 		}
 		ask, asked := answers("wrong", "secret")
 		client.OnPassword(c, ask)
-		if err := export(t, c); err != nil || *asked != 2 {
+		if err := critical(t, c); err != nil || *asked != 2 {
 			t.Fatalf("asked %d times: %v", *asked, err)
 		}
 		time.Sleep(14 * time.Minute)
-		if err := export(t, c); err != nil {
+		if err := critical(t, c); err != nil {
 			t.Fatalf("after 14 minutes: %v", err)
 		}
 		time.Sleep(14 * time.Minute)
-		if err := export(t, c); err != nil {
+		if err := critical(t, c); err != nil {
 			t.Fatalf("each call starts the time again: %v", err)
 		}
 		time.Sleep(16 * time.Minute)
-		if err := export(t, c); !errors.Is(err, api.ErrPasswordNeeded) || *asked != 3 {
+		if err := critical(t, c); !errors.Is(err, api.ErrPasswordNeeded) || *asked != 3 {
 			t.Fatalf("after 16 minutes: %v", err)
 		}
-		if f.exports[0] != (api.Actor{User: "phone", Host: "100.64.0.7", Referer: "app", Device: 1}) {
-			t.Errorf("the actor is %+v", f.exports[0])
+		if f.critical[0] != (api.Actor{User: "phone", Host: "100.64.0.7", Referer: "app", Device: 1}) {
+			t.Errorf("the actor is %+v", f.critical[0])
 		}
-		if len(f.exports) != 3 {
-			t.Errorf("%d exports", len(f.exports))
+		if len(f.critical) != 3 {
+			t.Errorf("%d calls", len(f.critical))
 		}
 		// one device's password is not another session's
-		if err := export(t, f.login()); !errors.Is(err, api.ErrPasswordNeeded) {
+		if err := critical(t, f.login()); !errors.Is(err, api.ErrPasswordNeeded) {
 			t.Errorf("another session: %v", err)
 		}
 	})
@@ -420,7 +412,7 @@ func TestCallsAskForThePasswordTogether(t *testing.T) {
 		var all sync.WaitGroup
 		for range 5 {
 			all.Go(func() {
-				if err := export(t, c); err != nil && !errors.Is(err, api.ErrBusy) {
+				if err := critical(t, c); err != nil && !errors.Is(err, api.ErrBusy) {
 					t.Error(err)
 				}
 			})
@@ -438,7 +430,7 @@ func TestWrongPasswordsTakeLongerAndLock(t *testing.T) {
 		c := f.login()
 		client.OnPassword(c, func(context.Context, error) (string, error) { return "guess", nil })
 		start := time.Now()
-		if err := export(t, c); !errors.Is(err, api.ErrDeviceLocked) {
+		if err := critical(t, c); !errors.Is(err, api.ErrDeviceLocked) {
 			t.Fatalf("guessing ended with %v", err)
 		}
 		if took := time.Since(start); took < 2*time.Minute {
@@ -458,7 +450,7 @@ func TestWithoutAPasswordCriticalCallsAreRefused(t *testing.T) {
 		c := f.login()
 		ask, asked := answers("secret")
 		client.OnPassword(c, ask)
-		if err := export(t, c); !errors.Is(err, api.ErrNoPassword) || *asked != 0 {
+		if err := critical(t, c); !errors.Is(err, api.ErrNoPassword) || *asked != 0 {
 			t.Errorf("asked %d times: %v", *asked, err)
 		}
 		if err := c.SetServerPassword(t.Context(), "mine now"); !errors.Is(err, api.ErrNoPassword) {
@@ -467,19 +459,47 @@ func TestWithoutAPasswordCriticalCallsAreRefused(t *testing.T) {
 	})
 }
 
+// Not even the password, a trusted network or no second factor allow it.
+func TestBackupsStayOnTheServer(t *testing.T) {
+	anywhere := []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10")}
+	for name, rules := range map[string]server.Remote{"password": {}, "no second factor": {NoSecondFactor: true}, "trusted network": {TrustedNetworks: anywhere}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := serveFar(t, rules).login()
+				ask, asked := answers("secret")
+				client.OnPassword(c, ask)
+				if err := critical(t, c); err != nil {
+					t.Fatal(err)
+				}
+				before := *asked
+				// the mock panics if one gets through
+				if err := c.ExportData(t.Context(), io.Discard, api.ExportOptions{}); !errors.Is(err, api.ErrServerOnly) {
+					t.Errorf("a backup: %v", err)
+				}
+				if err := c.ImportData(t.Context(), strings.NewReader("{}")); !errors.Is(err, api.ErrServerOnly) {
+					t.Errorf("a restore: %v", err)
+				}
+				if *asked != before {
+					t.Error("it asked for the password in vain")
+				}
+			})
+		})
+	}
+}
+
 func TestANewPasswordLocksAllSessions(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := serveFar(t, server.Remote{})
 		c := f.login()
 		ask, _ := answers("secret")
 		client.OnPassword(c, ask)
-		if err := export(t, c); err != nil {
+		if err := critical(t, c); err != nil {
 			t.Fatal(err)
 		}
 		if err := c.SetServerPassword(t.Context(), "another"); err != nil {
 			t.Fatal(err)
 		}
-		if err := export(t, c); !errors.Is(err, api.ErrPasswordNeeded) {
+		if err := critical(t, c); !errors.Is(err, api.ErrPasswordNeeded) {
 			t.Errorf("after the change: %v", err)
 		}
 	})
@@ -488,7 +508,7 @@ func TestANewPasswordLocksAllSessions(t *testing.T) {
 func TestTheSecondFactorCanBeOff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := serveFar(t, server.Remote{NoSecondFactor: true})
-		if err := export(t, f.login()); err != nil {
+		if err := critical(t, f.login()); err != nil {
 			t.Error(err)
 		}
 		if _, err := f.dial(newSigner(t, newKey(t)), f.fingerprint(), nil); !errors.Is(err, api.ErrDeviceUnknown) {
@@ -521,15 +541,15 @@ func TestTrustedNetworks(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := serveFar(t, server.Remote{TrustedNetworks: lan, TrustedProxies: proxy})
 				f.from, f.forwarded = c.from, c.forwarded
-				err := export(t, f.login())
+				err := critical(t, f.login())
 				if c.trusted != (err == nil) || !c.trusted && !errors.Is(err, api.ErrPasswordNeeded) {
 					t.Errorf("got %v", err)
 				}
 				if f.gate.seen != c.address {
 					t.Errorf("seen from %q", f.gate.seen)
 				}
-				if c.trusted && (!f.exports[0].Trusted || f.exports[0].Host != c.address) {
-					t.Errorf("the actor is %+v", f.exports[0])
+				if c.trusted && (!f.critical[0].Trusted || f.critical[0].Host != c.address) {
+					t.Errorf("the actor is %+v", f.critical[0])
 				}
 				if _, err := f.dial(newSigner(t, newKey(t)), f.fingerprint(), nil); !errors.Is(err, api.ErrDeviceUnknown) {
 					t.Errorf("an unpaired device: %v", err)

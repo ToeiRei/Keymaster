@@ -329,7 +329,11 @@ A stolen laptop should not be enough to give someone access. A paired device can
 look at everything, deploy, verify, rotate keys, add accounts and take access
 away. The server's password or PIN is needed for what cannot be taken back once
 it got out: adding keys and rules, changing the tags of keys and accounts,
-editing or deleting accounts, transfers, backups, and managing devices.
+editing or deleting accounts, transfers, and managing devices.
+
+Backups, restoring them and `migrate` are not possible from a paired device at all,
+as they hand out or replace everything at once. Do that on the server itself or in
+its [admin UI](#admin-ui).
 
 It has at least 6 characters. Keymaster asks for it when needed, and again after
 15 minutes without such a change. After 10 wrong ones in a row the device is
@@ -483,8 +487,13 @@ also holds the identity of the server: without it, devices refuse the server as
 a different one. The settings above come from the environment, such as
 `KEYMASTER_SERVER_TRUSTED_PROXIES`.
 
-To keep a backup outside the container, make it from a paired device:
-`keymaster --profile home backup`.
+To keep a backup outside the container, download it in the [admin UI](#admin-ui), or
+make it in the container and copy it out:
+
+```bash
+docker compose exec keymaster keymaster backup /data/backup.json.zst
+docker compose cp keymaster:/data/backup.json.zst .
+```
 
 ### Behind Nginx
 
@@ -1012,7 +1021,8 @@ keymaster restore ./keymaster-backup.json.zst
 ```
 
 The TUI's **Database** page does the same: back up to a file, restore from
-one, or migrate into another database.
+one, or migrate into another database. With a profile on a server, all of this
+works only on the server itself or in its [admin UI](#admin-ui).
 
 Backups contain connector secrets, including system private keys. Protect them
 like the database. The audit log is included only with `--audit`;

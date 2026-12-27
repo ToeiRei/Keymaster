@@ -50,6 +50,7 @@ var (
 		{"password_needed", api.ErrPasswordNeeded},
 		{"password_wrong", api.ErrPasswordWrong},
 		{"no_password", api.ErrNoPassword},
+		{"server_only", api.ErrServerOnly},
 		{"login_needed", api.ErrLoginNeeded},
 		{"login_invalid", api.ErrLoginInvalid},
 		{"rollback_changed", api.ErrRollbackChanged},

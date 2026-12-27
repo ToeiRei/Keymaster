@@ -269,7 +269,11 @@ func refererOf(claimed string) string {
 // admit decides about a call of the session. trusted tells that the network
 // took the place of the password.
 func (c *caller) admit(ctx context.Context, sess *session, procedure string) (trusted bool, err error) {
-	if !Critical(path.Base(procedure)) || c.NoSecondFactor {
+	call := path.Base(procedure)
+	if serverOnly[call] {
+		return false, api.ErrServerOnly
+	}
+	if !Critical(call) || c.NoSecondFactor {
 		return false, nil
 	}
 	sess.mu.Lock()
