@@ -147,6 +147,7 @@ func (p *Page) shortcuts(s *stage.Stage, width float32) gg.View {
 		{"reload", of(kit.Reload)},
 		{"default", of(kit.Default)},
 		{"save", of(kit.Save)},
+		{"restart", of(kit.Restart)},
 		{"help", of(kit.Help)},
 		{"quit", of(kit.Quit)},
 	} {

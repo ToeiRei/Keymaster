@@ -20,6 +20,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - **A logo**: a key whose teeth come off and become the arms of a K. It opens
   the graphical interface, moves while something large loads, and is the icon
   of the window. With "reduce motion" set in your system it stands still.
+- **Restart with Ctrl+R**, on macOS ⌘R: the graphical interface closes and
+  opens again on the same profile. While a deploy or another step by step page
+  is open, it asks first.
 - **See what a deploy changes before it does**: in the graphical interface,
   Deploy and Verify take the whole window and go step by step. Keymaster reads
   the hosts first and shows, per account, per key or as the lines of

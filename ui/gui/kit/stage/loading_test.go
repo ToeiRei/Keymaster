@@ -4,6 +4,7 @@
 package stage
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -61,34 +62,37 @@ func TestLoadingMovesWithEveryFrame(t *testing.T) {
 	}
 }
 
-// Nothing in a round jumps or halts: from one picture to the next no part of the
-// logo goes far, and the ring runs on as long as it is open.
+// Nothing in a round jumps: from one picture to the next no part of the logo
+// goes far, also where it comes apart and where the round begins again.
 func TestLoadingRoundIsSmooth(t *testing.T) {
-	const frames = 576
-	at := func(i int) logoPose { return logoLoading(float32(i%frames) / frames) }
+	const frames = 840
+	at := func(i int) logoPose { return logoLoading(float32(i%frames) * loadingLong / frames) }
 	for i := range frames {
-		a, b := at(i), at(i+1)
-		run := b.from - a.from
-		if i == frames-1 {
-			run += 1440
-		}
-		if run <= 0 || run > 12 {
-			t.Errorf("frame %d: the ring runs %.1f degrees", i, run)
-		}
-		if head := run + b.sweep - a.sweep; head < 0 {
-			t.Errorf("frame %d: the head of the ring runs back %.1f degrees", i, head)
-		}
-		moves := []float32{b.x - a.x, b.y - a.y, b.r - a.r, b.foot - a.foot}
-		for n := range a.arms {
-			p, q := a.arms[n], b.arms[n]
-			if p.long > .5 && q.long > .5 {
-				moves = append(moves, q.x-p.x, q.y-p.y, q.long-p.long)
-			}
-		}
-		for n, d := range moves {
-			if d > 1.6 || d < -1.6 {
-				t.Errorf("frame %d: part %d goes %.2f", i, n, d)
+		a, b := ends(at(i)), ends(at(i+1))
+		for n := range min(len(a), len(b)) {
+			if d := math.Hypot(float64(b[n][0]-a[n][0]), float64(b[n][1]-a[n][1])); d > 3.5 {
+				t.Errorf("frame %d: end %d goes %.2f", i, n, d)
 			}
 		}
 	}
+}
+
+// ends are those of the key and of its arms, whether they are loose or not.
+func ends(p logoPose) [][2]float32 {
+	if p.loose != nil {
+		arm, key := p.loose[0].points, p.loose[2].points
+		return [][2]float32{{key[len(key)-2], key[len(key)-1]}, {arm[0], arm[1]}}
+	}
+	if p.sweep < 360 {
+		// a ring that runs: it ends where the key does and begins where the arms do
+		on := func(d float32) [2]float32 {
+			sin, cos := math.Sincos(float64(d) * math.Pi / 180)
+			return [2]float32{p.x + p.r*float32(cos), p.y + p.r*float32(sin)}
+		}
+		return [][2]float32{on(p.from), on(p.from + p.sweep)}
+	}
+	if p.arms[0].long < 27 {
+		return nil
+	}
+	return [][2]float32{{p.x, p.foot}, {p.arms[0].x, p.arms[0].y}}
 }

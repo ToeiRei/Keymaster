@@ -45,6 +45,8 @@ const (
 	Quit
 	// Save presses the button with [Saves].
 	Save
+	// Restart starts the program again.
+	Restart
 )
 
 // Commander is a page with shortcuts. Command does c and reports whether the
@@ -67,7 +69,7 @@ var pressed = map[gg.KeyCode]Command{
 }
 
 // chords are the commands of keys with Ctrl or Cmd.
-var chords = map[gg.KeyCode]Command{gg.KeyS: Save, gg.KeyN: New, gg.KeyA: SelectAll, gg.KeyD: HalfDown, gg.KeyU: HalfUp}
+var chords = map[gg.KeyCode]Command{gg.KeyS: Save, gg.KeyN: New, gg.KeyA: SelectAll, gg.KeyD: HalfDown, gg.KeyU: HalfUp, gg.KeyR: Restart}
 
 // CommandOf is the command of the event e, which no control has used.
 // [NoCommand] is returned for all others.
@@ -94,11 +96,12 @@ func CommandOf(e *gg.Event) Command {
 // ShortcutOf is the key of c as menus and tooltips write it.
 func ShortcutOf(c Command) string {
 	switch c {
-	case Save:
+	case Save, Restart:
+		key := map[Command]string{Save: "S", Restart: "R"}[c]
 		if runtime.GOOS == "darwin" {
-			return "⌘S"
+			return "⌘" + key
 		}
-		return i18n.T("gui.key_ctrl") + "+S"
+		return i18n.T("gui.key_ctrl") + "+" + key
 	case Delete:
 		return i18n.T("gui.key_delete")
 	case SortNextDown, Last:

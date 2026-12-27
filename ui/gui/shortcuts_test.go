@@ -147,3 +147,75 @@ func TestQuestionMarkShowsTheHelp(t *testing.T) {
 		t.Fatalf("page %q", got)
 	}
 }
+
+func TestRestartClosesTheWindow(t *testing.T) {
+	w := onPage(t, "publickeys", keysTable)
+	a := gg.State[app](w)
+	var with []string
+	a.opts.Profile, a.opts.Restart = "prod", func(profile string) { with = append(with, profile) }
+	types(w, 'r')
+	if with != nil {
+		t.Fatal("reloading the list started the program again")
+	}
+	// what a dialog holds is not thrown away
+	types(w, 'a')
+	kittest.Pump(t, w, w.DialogIsVisible)
+	presses(w, gg.KeyR, gg.ModCtrl)
+	if with != nil || w.CloseRequested() {
+		t.Fatal("it started again behind the dialog")
+	}
+	w.DialogDismiss()
+	w.TestRender(nil)
+	// it runs while one types a search
+	types(w, '/')
+	presses(w, gg.KeyR, gg.ModCtrl)
+	if len(with) != 1 || with[0] != "prod" || !w.CloseRequested() {
+		t.Fatalf("restarted with %q", with)
+	}
+}
+
+func TestRestartAsksOnAPageThatCoversTheWindow(t *testing.T) {
+	w := onPage(t, "publickeys", keysTable)
+	a := gg.State[app](w)
+	restarted := false
+	a.opts.Restart = func(string) { restarted = true }
+	kit.Cover(w, a.pages["publickeys"])
+	w.TestRender(nil)
+	presses(w, gg.KeyR, gg.ModSuper)
+	if restarted || !kittest.Shown(w, kit.YesID) {
+		t.Fatal("it did not ask")
+	}
+	if err := w.TestClick(kittest.ID(t, w, kit.YesID)); err != nil {
+		t.Fatal(err)
+	}
+	if !restarted || !w.CloseRequested() {
+		t.Fatal("Yes did not start it again")
+	}
+}
+
+func TestTenClicksOnTheLogoTurnTheSoundOnAndOff(t *testing.T) {
+	w := onPage(t, "publickeys", keysTable)
+	a, played := gg.State[app](w), 0
+	a.sounds = func([]byte) { played++ }
+	click := func(times int) {
+		for range times {
+			if err := w.TestClick(kittest.ID(t, w, navLogoID)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	click(loudClicks - 1)
+	if a.opts.Prefs.Sound || played != 0 {
+		t.Fatal("on too early")
+	}
+	click(1)
+	if !a.settings().Prefs().Sound || played != 1 {
+		t.Fatalf("not on, played %d", played)
+	}
+	stage.SkipOpening(w)
+	w.TestRender(nil)
+	click(loudClicks)
+	if a.settings().Prefs().Sound || played != 2 {
+		t.Fatalf("not off, played %d", played)
+	}
+}

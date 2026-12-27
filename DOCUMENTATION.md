@@ -89,6 +89,9 @@ pages (`gui_background`: `grain`, `glow`, `contour`, `dots`, `grid`, `plus` or
 `weave`). A picture of your own is copied next to the configuration. The files
 Keymaster uses can be shown in their folder.
 
+Ctrl+R, on macOS ⌘R, starts the window again on the same profile. All shortcuts
+are on the help page.
+
 **Tags** can be added and deleted on their own page. Deleting one takes it off
 all keys and accounts and deletes the rules that use it; Keymaster tells you
 before.

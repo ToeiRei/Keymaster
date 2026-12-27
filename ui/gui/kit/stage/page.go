@@ -239,7 +239,7 @@ func lower(l *gg.Layout, y float32) {
 
 // Frame draws f. What does not fit fades out over the foot.
 func (s *Stage) Frame(f Frame) gg.View {
-	logo := []gg.View{s.LogoHome("frame_logo", 26)}
+	logo := []gg.View{s.LogoHome("frame_logo", 26, nil)}
 	if s.Width >= 760 {
 		logo = append(logo, s.Text(f.Title, s.Colors.Text, 15, true))
 	}

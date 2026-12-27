@@ -18,6 +18,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/person"
 	"github.com/toeirei/keymaster/v2/ui/gui/settings"
+	"github.com/toeirei/keymaster/v2/ui/gui/sound"
 )
 
 // ErrUnsupported is returned where go-gui has no backend, such as Intel Macs.
@@ -66,6 +67,9 @@ type Options struct {
 	Profiles *ProfileStore
 	// ConfigFile and LogFile are shown in the settings.
 	ConfigFile, LogFile string
+	// Restart is told that the program shall start again, with profile, once
+	// the window is closed; nil offers no restart.
+	Restart func(profile string)
 }
 
 // Available reports why a window cannot open, before anything is set up.
@@ -87,7 +91,9 @@ func Run(ctx context.Context, o Options) error {
 			gg.SetLocale(kit.Locale())
 			kit.ApplyTheme(w, o.Prefs.Theme)
 			w.SetView(func(w *gg.Window) gg.View { return stage.Opening(w, mainView(w)) })
-			stage.BeginOpening(w)
+			a := gg.State[app](w)
+			a.sounds = sound.Play
+			a.open(w)
 			stage.WatchKeys(w)
 			client.OnPassword(o.Client, askPassword(w))
 		},

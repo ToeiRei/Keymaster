@@ -98,6 +98,8 @@ type app struct {
 	opening string
 	// title is that of the window, which follows the name of the profile
 	title string
+	// sounds plays a WAV file; nil is silent
+	sounds func([]byte)
 }
 
 func newApp(o Options) *app {

@@ -1,0 +1,31 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+package cli
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestArgsAgain(t *testing.T) {
+	for _, c := range []struct {
+		args    []string
+		profile string
+		want    []string
+	}{
+		{nil, "", []string{"--graphical"}},
+		{[]string{"-g"}, "prod", []string{"--graphical", "--profile=prod"}},
+		{[]string{"-g", "--profile", "one", "--config", "c.yaml"}, "two", []string{"--graphical", "--config", "c.yaml", "--profile=two"}},
+		{[]string{"--profile=one"}, "", []string{"--graphical", "--profile=one"}},
+	} {
+		got := argsAgain(c.args, c.profile)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q with %q: got %q, want %q", c.args, c.profile, got, c.want)
+		}
+		if again := argsAgain(got, c.profile); !slices.Equal(again, got) {
+			t.Errorf("a second restart changes %q to %q", got, again)
+		}
+	}
+}

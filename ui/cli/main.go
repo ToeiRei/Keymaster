@@ -177,7 +177,16 @@ func Execute() error {
 			"error", errorText(err, appConfig.Database.Dsn), "error_category", errcat.Of(err))
 	}
 	closed = true
-	return errors.Join(err, session.close())
+	err = errors.Join(err, session.close())
+	if again := restartArgs; again != nil && err == nil {
+		restartArgs = nil
+		stop()
+		if err = relaunch(again); err != nil {
+			err = fmt.Errorf("start again: %w", err)
+			fmt.Fprintln(os.Stderr, "Error:", err)
+		}
+	}
+	return err
 }
 
 func applyDefaultFlags(cmd *cobra.Command) {
@@ -259,7 +268,7 @@ func NewRootCmd() *cobra.Command {
 				return migrateTo(ctx, clients.current(), dbType, dsn, opts)
 			}
 			err = fe.run(cmd.Context(), frontendRun{clients.current(), test, cmd.Version, databaseType(), activeProfile,
-				currentPrefs(), savePrefs, clients.open, migrate, profileStore(), configFile, logFile(cmd.Context())})
+				currentPrefs(), savePrefs, clients.open, migrate, profileStore(), configFile, logFile(cmd.Context()), restartWith})
 			closed = true
 			if closeErr := clients.close(); closeErr != nil {
 				err = errors.Join(err, fmt.Errorf("close frontend client: %w", closeErr))

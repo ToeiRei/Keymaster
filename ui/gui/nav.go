@@ -44,7 +44,7 @@ func navView(w *gg.Window) gg.View {
 		if !focused {
 			a.cursor = a.page
 		}
-		logo := []gg.View{s.LogoHome(navLogoID, 24)}
+		logo := []gg.View{s.LogoHome(navLogoID, 24, a.logoClicked)}
 		if !full {
 			logo[0] = s.Beside("nav_version", "Keymaster "+buildvars.Version, gg.Row(stage.Bare(gg.ContainerCfg{ID: "nav_version", Width: 28, Height: 28, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Content: slices.Clone(logo)})))
 		} else {

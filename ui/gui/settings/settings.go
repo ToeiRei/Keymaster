@@ -52,6 +52,8 @@ type Prefs struct {
 	Person     person.Person
 	// HiddenHints are the hints that were closed, separated by commas.
 	HiddenHints string
+	// Sound lets the opening of the window sound.
+	Sound bool
 }
 
 // Hidden tells whether the hint name was closed.

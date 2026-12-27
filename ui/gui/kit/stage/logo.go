@@ -29,6 +29,14 @@ type logoPose struct {
 	// much of the second color it has
 	arms     [2]logoArm
 	armWidth float32
+	// loose is all of it, armWidth wide, when it has come apart
+	loose []logoThread
+}
+
+// logoThread is a line along points, x and y in turn.
+type logoThread struct {
+	points []float32
+	tint   float32
 }
 
 type logoArm struct{ x, y, angle, long, tint float32 }
@@ -83,15 +91,18 @@ const logoTick = 16 * time.Millisecond
 // display. A delay as long as a picture misses every other one of them.
 const everyFrame = 0
 
-// logoTurned is how long the key takes to turn in, logoDone until it is a K.
-const logoTurned, logoDone = 280, 900
+// logoKeyed is when the opening has a key, logoDone when that is a K.
+const logoKeyed, logoDone = 740, 1300
 
-// logoAt is the opening of the logo at ms: the key turns in, takes a swing and
-// moves to the left; its teeth stay behind and snap to the arms.
+// logoAt is the opening of the logo at ms: a ring grows out of a point and
+// becomes a key, which takes a swing and moves to the left; its teeth stay
+// behind and snap to the arms.
 func logoAt(ms float32) logoPose {
+	if ms < logoKeyed {
+		return logoGrowing(ms)
+	}
 	p := logoKey
-	p.turn = between(-80, 0, snap(part(ms, 0, logoTurned), 1.1))
-	p.ink = part(ms, 0, logoTurned*.45)
+	ms -= 400
 	swing := 2.5 * smooth(part(ms, 340, 480))
 	p.x += swing
 	if ms > 480 {
@@ -103,6 +114,22 @@ func logoAt(ms float32) logoPose {
 		t := part(ms, at[0], at[1])
 		over := snap(t, 2)
 		p.arms[i] = logoArm{between(a.x, b.x, ease(t)), between(a.y, b.y, ease(t)), b.angle * over, between(a.long, b.long, over), part(ms, 480, 640)}
+	}
+	return p
+}
+
+// logoGrowing is the way of the ring to the key.
+func logoGrowing(ms float32) logoPose {
+	const large, thin = 34.5, 9
+	outer := large * snap(part(ms, 0, 340), 1.1)
+	width := min(thin, outer)
+	small := smooth(part(ms, 320, 580))
+	p := logoKey
+	p.y, p.r, p.width = between(50, p.y, small), between(outer-width/2, p.r, small), between(width, p.width, small)
+	p.foot = p.y + p.r + (logoKey.foot-logoKey.y-logoKey.r)*smooth(part(ms, 400, 640))
+	for i := range p.arms {
+		late := 60 * float32(i)
+		p.arms[i].long *= snap(part(ms, 530+late, 690+late), 1.2)
 	}
 	return p
 }
@@ -119,6 +146,16 @@ func (p logoPose) draw(dc *gg.DrawContext, size float32, c, arm, ground gg.Color
 	}
 	round := gg.StrokeStyle{Cap: gg.StrokeRoundCap, Join: gg.StrokeRoundJoin}
 	inked := func(c gg.Color) gg.Color { return blend(ground, c, p.ink) }
+	for _, l := range p.loose {
+		points := make([]float32, len(l.points))
+		for i := 0; i < len(points); i += 2 {
+			points[i], points[i+1] = at(l.points[i], l.points[i+1])
+		}
+		dc.PolylineStyled(points, inked(blend(c, arm, l.tint)), p.armWidth*k, round)
+	}
+	if p.loose != nil {
+		return
+	}
 	for _, a := range p.arms {
 		if a.long <= .5 {
 			continue

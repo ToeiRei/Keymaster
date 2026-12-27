@@ -13,7 +13,7 @@ import (
 func opened(t *testing.T, still bool) *gg.Window {
 	t.Helper()
 	w := gg.NewTestWindow(t, gg.WindowCfg{Width: 400, Height: 300, OnInit: func(w *gg.Window) {
-		w.SetView(func(w *gg.Window) gg.View { return Opening(w, New(w).LogoHome("home", 24)) })
+		w.SetView(func(w *gg.Window) gg.View { return Opening(w, New(w).LogoHome("home", 24, nil)) })
 		// a new view forgets what was set
 		Still(w, still)
 		BeginOpening(w)

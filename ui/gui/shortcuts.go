@@ -21,6 +21,25 @@ func shortcuts(e *gg.Event, w *gg.Window) {
 	}
 }
 
+// restart starts the program again, on the database one works on. A page that
+// covers the window may be at work, so it asks first; a dialog has to be
+// answered before.
+func (a *app) restart(w *gg.Window) bool {
+	if a.opts.Restart == nil || w.DialogIsVisible() {
+		return false
+	}
+	again := func(w *gg.Window) {
+		a.opts.Restart(a.opts.Profile)
+		w.Close()
+	}
+	if kit.Covered(w) != nil {
+		kit.Confirm(w, tr("gui.restart_title"), tr("gui.restart_body"), again)
+	} else {
+		again(w)
+	}
+	return true
+}
+
 // command does c in the window and reports whether there was something to do.
 func (a *app) command(w *gg.Window, c kit.Command) bool {
 	switch {
@@ -29,6 +48,8 @@ func (a *app) command(w *gg.Window, c kit.Command) bool {
 	case c == kit.Save:
 		// also in a dialog and on a page that covers the window
 		return stage.PressSave(w)
+	case c == kit.Restart:
+		return a.restart(w)
 	case w.DialogIsVisible() || kit.Covered(w) != nil || stage.Typing(w) && c != kit.New:
 		return false
 	case c == kit.Help:
