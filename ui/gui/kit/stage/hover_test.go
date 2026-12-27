@@ -26,7 +26,7 @@ func TestNothingUnderAPopupIsHovered(t *testing.T) {
 				case "menu_button":
 					control = s.MenuButton(stage.Button{ID: id, Label: "Menu"}, []stage.Item{{ID: "off", Label: "Off"}, {ID: "on", Label: "On", Do: func(*gg.Window) {}}})
 				case "display":
-					control = s.DisplayButton(id, "Display", func() stage.Display {
+					control = s.DisplayButton(id, "Display", "", func() stage.Display {
 						return stage.Display{Sections: []stage.Picker{{ID: "sort", Label: "Sort", Options: options, Pick: none}}}
 					})
 				}

@@ -144,15 +144,12 @@ func ShortcutOf(c Command) string {
 	return ""
 }
 
-// WithShortcut is label, a tooltip, with the key of c.
-func WithShortcut(label string, c Command) string { return label + "  ·  " + ShortcutOf(c) }
-
-// Shortcut names the key of c in the tooltip of a [SymbolButton].
+// Shortcut names the key of c in the tooltip of a button.
 func Shortcut(c Command) ButtonOption {
-	return func(b *stage.Button) { b.Tip = WithShortcut(b.Label, c) }
+	return func(b *stage.Button) { b.Keys = ShortcutOf(c) }
 }
 
 // Saves makes [Save] press the button, and names the key in its tooltip.
 func Saves() ButtonOption {
-	return func(b *stage.Button) { b.Saves, b.Tip = true, ShortcutOf(Save) }
+	return func(b *stage.Button) { b.Saves, b.Keys = true, ShortcutOf(Save) }
 }

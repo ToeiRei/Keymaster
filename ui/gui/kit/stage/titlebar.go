@@ -31,7 +31,9 @@ const (
 // TitleTool is a button at the start of the [TitleBar]; it is pale without Do.
 type TitleTool struct {
 	ID, Icon, Label string
-	Do              func(*gg.Window)
+	// Keys is its shortcut.
+	Keys string
+	Do   func(*gg.Window)
 }
 
 // TitleHeight is the height of the [TitleBar], 0 where the system draws one.
@@ -134,7 +136,7 @@ func (s *Stage) titleTool(t TitleTool) gg.View {
 		c.Hover = gg.HoverStyle{Color: s.SideHover}
 		c.OnClick = func(ctx gg.EventCtx) { t.Do(ctx.Window); ctx.Consume() }
 	}
-	return gg.Row(Bare(gg.ContainerCfg{Width: titleTool, Height: titleTool, Sizing: gg.FixedFixed, Content: []gg.View{s.Hint(t.ID+"_tip", t.Label, Glow(c))}}))
+	return gg.Row(Bare(gg.ContainerCfg{Width: titleTool, Height: titleTool, Sizing: gg.FixedFixed, Content: []gg.View{s.HintKeys(t.ID+"_tip", t.Label, t.Keys, Glow(c))}}))
 }
 
 // closeFill is what other windows have behind the cross pointed at.

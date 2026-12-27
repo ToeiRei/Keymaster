@@ -61,9 +61,9 @@ func (a *app) titleTools(w *gg.Window) []stage.TitleTool {
 		label = "gui.nav_close"
 	}
 	tools := []stage.TitleTool{
-		{ID: NavToggleID, Icon: stage.IconSidebar, Label: kit.WithShortcut(tr(label), kit.Sidebar), Do: a.toggleNav},
-		{ID: NavBackID, Icon: stage.IconLeft, Label: kit.WithShortcut(tr("gui.nav_back"), kit.Back)},
-		{ID: NavForwardID, Icon: stage.IconRight, Label: kit.WithShortcut(tr("gui.nav_forward"), kit.Forward)},
+		{ID: NavToggleID, Icon: stage.IconSidebar, Label: tr(label), Keys: kit.ShortcutOf(kit.Sidebar), Do: a.toggleNav},
+		{ID: NavBackID, Icon: stage.IconLeft, Label: tr("gui.nav_back"), Keys: kit.ShortcutOf(kit.Back)},
+		{ID: NavForwardID, Icon: stage.IconRight, Label: tr("gui.nav_forward"), Keys: kit.ShortcutOf(kit.Forward)},
 	}
 	if len(a.history.past) > 0 {
 		tools[1].Do = func(w *gg.Window) { a.back(w) }

@@ -105,9 +105,3 @@ func (s *Stage) Setting(width float32, icon, label, hint string, control gg.View
 	}
 	return Inset(width, Rest, about, control)
 }
-
-// Key is a key of the keyboard, as in a text about shortcuts.
-func (s *Stage) Key(text string) gg.View {
-	return gg.Row(gg.ContainerCfg{Height: 24, MinWidth: 24, Sizing: gg.FitFixed, Color: s.Soft, ColorBorder: s.Field, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 7), Spacing: gg.NoSpacing,
-		HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(text, s.Colors.Text, SizeSmall, false)}})
-}

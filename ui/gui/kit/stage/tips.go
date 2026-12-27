@@ -17,7 +17,11 @@ const HintDelay = 250 * time.Millisecond
 // icon or a text that is cut. For numbers behind a mark of a chart there is
 // [Stage.Details].
 func (s *Stage) Hint(id, text string, v gg.View) gg.View {
-	return hint{id, gg.WithTooltip(s.W, gg.WithTooltipCfg{ID: id, Text: text, Delay: HintDelay, Content: []gg.View{v}})}
+	return hint{id: id, v: tooltip(s.W, id, text, v)}
+}
+
+func tooltip(w *gg.Window, id, text string, v gg.View) gg.View {
+	return gg.WithTooltip(w, gg.WithTooltipCfg{ID: id, Text: text, Delay: HintDelay, Content: []gg.View{v}})
 }
 
 // Detail is a line of [Stage.Details]; without a color it has no dot.

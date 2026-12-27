@@ -101,7 +101,7 @@ func TestAPressOnAnotherOpenerSwitches(t *testing.T) {
 		return stage.WithMenu(w, stage.Row(0, 60,
 			s.Picker(picker("pick")),
 			s.FilterButton("filters", "Filters", func() []stage.Picker { return []stage.Picker{picker("one"), picker("two")} }),
-			s.DisplayButton("display", "Display", func() stage.Display { return stage.Display{Sections: []stage.Picker{picker("group")}} }),
+			s.DisplayButton("display", "Display", "", func() stage.Display { return stage.Display{Sections: []stage.Picker{picker("group")}} }),
 			s.MoreButton("more", "More", items, nil)))
 	})
 	press := func(id string) {

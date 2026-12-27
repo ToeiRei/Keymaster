@@ -106,6 +106,8 @@ func tip(w *gg.Window, id string, shown bool) float32 {
 type hint struct {
 	id string
 	v  gg.View
+	// says is in the tooltip in place of its text
+	says gg.View
 }
 
 // GenerateLayout draws the view; the tooltip is what comes after it.
@@ -117,6 +119,9 @@ func (h hint) GenerateLayout(w *gg.Window) gg.Layout {
 		card := &l.Children[len(l.Children)-1]
 		// it would lie over the end of what it explains
 		card.Shape.FloatOffsetX, card.Shape.FloatOffsetY = 0, tipApart
+		if h.says != nil {
+			card.Children = []gg.Layout{gg.GenerateViewLayout(h.says, w)}
+		}
 		if p < 1 {
 			fade(card, p)
 		}

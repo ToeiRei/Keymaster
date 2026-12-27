@@ -598,11 +598,11 @@ func (l *List[R]) display() stage.Display {
 func (l *List[R]) toolbar(s *stage.Stage, room float32) gg.View {
 	set := func(_ *gg.Window, v string) { l.search = v; l.table.Search(v) }
 	field := min(280, room*.3)
-	options := i18n.T("gui.display")
+	keys := ""
 	if !l.ownOptions {
-		options = kit.WithShortcut(options, kit.Options)
+		keys = kit.ShortcutOf(kit.Options)
 	}
-	tools := []gg.View{s.DisplayButton(DisplayID(l.id), options, l.display)}
+	tools := []gg.View{s.DisplayButton(DisplayID(l.id), i18n.T("gui.display"), keys, l.display)}
 	left := room - field - 12 - 32 - 12
 	if len(l.pickers()) > 0 {
 		tools = append([]gg.View{s.FilterButton(FilterID(l.id), i18n.T("gui.filter"), l.pickers)}, tools...)
@@ -636,7 +636,7 @@ func (l *List[R]) reloadButton() gg.View {
 func (l *List[R]) creates() bool { return l.create != nil || l.createDo != nil }
 
 func (l *List[R]) createButton(id string) gg.View {
-	return kit.PrimaryButton(id, cmp.Or(l.createLabel, i18n.T("crud.btn_create")), l.startCreate, kit.Icon(stage.IconPlus), kit.Tip(kit.ShortcutOf(kit.New)))
+	return kit.PrimaryButton(id, cmp.Or(l.createLabel, i18n.T("crud.btn_create")), l.startCreate, kit.Icon(stage.IconPlus), kit.Shortcut(kit.New))
 }
 
 func (l *List[R]) startCreate(w *gg.Window) {

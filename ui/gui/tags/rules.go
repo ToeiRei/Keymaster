@@ -126,7 +126,7 @@ func (p *Rules) Actions(*gg.Window) []gg.View {
 	}
 	return []gg.View{
 		kit.SymbolButton(RulesID+"_reload", stage.IconReload, i18n.T("crud.reload"), p.Refresh, kit.Shortcut(kit.Reload)),
-		kit.PrimaryButton(RulesID+"_create", i18n.T("rules.add"), p.create, kit.Icon(stage.IconPlus), kit.Tip(kit.ShortcutOf(kit.New))),
+		kit.PrimaryButton(RulesID+"_create", i18n.T("rules.add"), p.create, kit.Icon(stage.IconPlus), kit.Shortcut(kit.New)),
 	}
 }
 

@@ -43,6 +43,8 @@ type Button struct {
 	Saves bool
 	// Tip is a tooltip, e.g. for why the button is disabled.
 	Tip string
+	// Keys is its shortcut, which the tooltip shows.
+	Keys string
 	// items are the menu of a [Stage.MenuButton]
 	items []Item
 	// Flush and FlushLeft put the text of a [Link], not its area, in line with
@@ -195,8 +197,8 @@ func (s *Stage) Button(b Button) gg.View {
 	if b.Kind == Symbol && b.Tip == "" {
 		b.Tip = b.Label
 	}
-	if b.Tip != "" {
-		return s.Hint(b.ID+"_tip", b.Tip, view)
+	if b.Tip != "" || b.Keys != "" {
+		return s.HintKeys(b.ID+"_tip", b.Tip, b.Keys, view)
 	}
 	return view
 }

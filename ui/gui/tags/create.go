@@ -309,9 +309,9 @@ func (n *newRule) View(w *gg.Window) gg.View {
 	// the matches of a picked side, to tell a rule that reaches nobody
 	nothing := n.keys != "" && len(keys) == 0 || n.accounts != "" && len(accounts) == 0
 	refused := n.refused()
-	save := stage.Button{ID: crud.SaveID, Label: i18n.T("rules.add_rule"), Kind: stage.Primary, Busy: n.saving, Do: n.save, Saves: true, Tip: kit.ShortcutOf(kit.Save)}
+	save := stage.Button{ID: crud.SaveID, Label: i18n.T("rules.add_rule"), Kind: stage.Primary, Busy: n.saving, Do: n.save, Saves: true, Keys: kit.ShortcutOf(kit.Save)}
 	if nothing {
-		save.Saves, save.Tip = false, ""
+		save.Saves, save.Keys = false, ""
 		save.ID, save.Label = crud.SaveAnywayID, i18n.T("rules.add_anyway")
 	}
 	var note gg.View

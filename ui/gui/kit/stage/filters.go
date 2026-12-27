@@ -40,9 +40,10 @@ const (
 	displayPad   = 14
 )
 
-// face is a square button with an icon; open and on tell its look.
-func (s *Stage) face(id, icon, label string, on bool, toggle func(gg.EventCtx, string), keys func(string, gg.EventCtx) bool) gg.View {
-	return s.Hint(id+"_tip", label, gg.ViewFunc(func(w *gg.Window) gg.View {
+// face is a square button with an icon; shortcut is in its tooltip, on tells
+// its look.
+func (s *Stage) face(id, icon, label, shortcut string, on bool, toggle func(gg.EventCtx, string), keys func(string, gg.EventCtx) bool) gg.View {
+	return s.HintKeys(id+"_tip", label, shortcut, gg.ViewFunc(func(w *gg.Window) gg.View {
 		path := w.EffID(id)
 		opens(w, path)
 		c := gg.ContainerCfg{ID: id, Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: controlHeight, Height: controlHeight, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Padding: gg.NoPadding,
@@ -76,7 +77,7 @@ func (s *Stage) face(id, icon, label string, on bool, toggle func(gg.EventCtx, s
 // be nil, runs on Escape while the menu is closed.
 func (s *Stage) MoreButton(id, label string, items []Item, onEscape func(*gg.Window)) gg.View {
 	open := func(ctx gg.EventCtx, path string) { OpenMenu(ctx.Window, path, SpotOf(ctx), items) }
-	return s.face(id, IconMore, label, false, open, func(path string, ctx gg.EventCtx) bool {
+	return s.face(id, IconMore, label, "", false, open, func(path string, ctx gg.EventCtx) bool {
 		switch k := ctx.Event.KeyCode; {
 		case menuKeys(path, items, ctx):
 			return true
@@ -96,12 +97,12 @@ func (s *Stage) MoreButton(id, label string, items []Item, onEscape func(*gg.Win
 // They are asked for again in each frame, so they show what was picked.
 func (s *Stage) FilterButton(id, label string, filters func() []Picker) gg.View {
 	on := slices.ContainsFunc(filters(), Picker.set)
-	return s.face(id, IconFilter, label, on, func(ctx gg.EventCtx, path string) { openFilters(ctx, path, filters) }, filterKeys)
+	return s.face(id, IconFilter, label, "", on, func(ctx gg.EventCtx, path string) { openFilters(ctx, path, filters) }, filterKeys)
 }
 
-// DisplayButton opens what changes the look of a list.
-func (s *Stage) DisplayButton(id, label string, display func() Display) gg.View {
-	return s.face(id, IconSliders, label, false, func(ctx gg.EventCtx, path string) {
+// DisplayButton opens what changes the look of a list; keys is its shortcut.
+func (s *Stage) DisplayButton(id, label, keys string, display func() Display) gg.View {
+	return s.face(id, IconSliders, label, keys, false, func(ctx gg.EventCtx, path string) {
 		if openAt(ctx.Window, path) != nil {
 			ClosePopups(ctx.Window)
 			return

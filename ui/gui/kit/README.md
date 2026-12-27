@@ -135,7 +135,7 @@ A page with a list also has `Command(*gui.Window, kit.Command) bool`
 `crud.List` has it ready. A shortcut only gets what no control used, and never
 runs behind a menu, a dialog or a covering page, or while one types: ask
 `stage.Typing`. Name it where one looks: `Item.Note` in menus, `kit.Shortcut` in
-the tooltip of a symbol, and the list on the help page. `kit.Saves` marks the
+the tooltip of a button (`Stage.HintKeys` for others), and the list on the help page. `kit.Saves` marks the
 button Ctrl/Cmd+S presses.
 
 `stage.TitleBar` is the title bar of a window that draws its own, with the
