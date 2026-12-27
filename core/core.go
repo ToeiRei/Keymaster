@@ -140,9 +140,10 @@ func (c *Core) runInTx(ctx context.Context, fn func(ctx context.Context, tx bun.
 // --- Helper functions ---
 
 // nullTime converts a time.Time into a sql.NullTime, treating the zero value as
-// NULL (i.e. "never expires").
+// NULL (i.e. "never expires"). It drops fractions of a second, which MySQL
+// cannot keep: a rollback has to find the same time after a move there.
 func nullTime(t time.Time) sql.NullTime {
-	return sql.NullTime{Time: t, Valid: !t.IsZero()}
+	return sql.NullTime{Time: t.Truncate(time.Second), Valid: !t.IsZero()}
 }
 
 // nullString converts a string into a sql.NullString, treating the empty string
