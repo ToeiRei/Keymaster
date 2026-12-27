@@ -25,7 +25,10 @@ func Glow(c gg.ContainerCfg) gg.View {
 }
 
 // near is how far the control id has taken the look of being pointed at.
-func near(w *gg.Window, id string) float32 {
+func near(w *gg.Window, id string) float32 { return nearIn(w, id, Quick) }
+
+// nearIn is [near] for a look that takes d, such as one that moves something.
+func nearIn(w *gg.Window, id string, d time.Duration) float32 {
 	key, to := "glow:"+id, float32(0)
 	if w.IsHovered(id) {
 		to = 1
@@ -42,7 +45,7 @@ func near(w *gg.Window, id string) float32 {
 		all.Delete(key)
 		return 0
 	}
-	return Move(w, key, to, Quick)
+	return Move(w, key, to, d)
 }
 
 // Toward is a on its way to b; what is not seen has no color to come from.

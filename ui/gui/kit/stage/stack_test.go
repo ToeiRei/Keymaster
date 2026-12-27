@@ -50,6 +50,28 @@ func TestStackShowsTheMostImportantNoteUntilItIsOpened(t *testing.T) {
 	if did != "muted" || open || place("notes").Height != height {
 		t.Errorf("did %q, open %v, %v high", did, open, place("notes").Height)
 	}
+	// the cards behind it end where they are told to: their edge is not cut off
+	var ends func(l *gg.Layout, clip float32)
+	seen := 0
+	ends = func(l *gg.Layout, clip float32) {
+		if l.Shape != nil {
+			end := l.Shape.Y + l.Shape.Height
+			if l.Shape.SizeBorder > 0 && l.Shape.Width > 700 && l.Shape.Width < 800 {
+				if seen++; end > clip-4 {
+					t.Errorf("a card ends at %v, cut off at %v", end, clip)
+				}
+			}
+			if l.Shape.Clip {
+				clip = end
+			}
+		}
+		for i := range l.Children {
+			ends(&l.Children[i], clip)
+		}
+	}
+	if ends(w.TestRender(nil), 1e6); seen != 2 {
+		t.Errorf("%d cards show behind the first", seen)
+	}
 	// anywhere else a click on the stack opens it as well
 	at := *place("notes")
 	for _, kind := range []gg.EventType{gg.EventMouseDown, gg.EventMouseUp} {

@@ -44,6 +44,8 @@ const (
 	stackGap = 12
 	// stackRoom is what the button that opens a stack takes of the text
 	stackRoom = 30
+	// stackShade is the room around a card for its edge and its shadow
+	stackShade = 8
 )
 
 // StackOpenID and StackCloseID are the buttons of the [Stage.Stack] id.
@@ -92,7 +94,7 @@ func (s *Stage) Stack(id string, width float32, open bool, turn func(*gg.Window)
 			first.Buttons = append([]gg.View{s.Button(Button{ID: StackOpenID(id), Label: label, Kind: Link, Icon: IconDown, Tip: strings.Join(titles, "\n"), Do: change(StackOpenID(id), StackCloseID(id))})}, first.Buttons...)
 		}
 		views := []gg.View{gg.Row(s.note(width, first, stackRoom))}
-		edge := between(stackEdge, stackOut, near(w, path))
+		edge := between(stackEdge, stackOut, nearIn(w, path, Gone))
 		shown := float32(0)
 		for i, n := range notes[1:] {
 			deep := float32(min(i+1, stackEdges))
@@ -103,18 +105,31 @@ func (s *Stage) Stack(id string, width float32, open bool, turn func(*gg.Window)
 				shown += edge
 			}
 			in := between(deep*stackInset, 0, p)
-			card := s.note(width-2*in, n, stackRoom)
+			// the text is wrapped as in the open stack all the way
+			card := s.note(width, n, stackRoom)
+			card.Width = width - 2*in
 			if p >= 1 {
 				views = append(views, gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FitFit, Padding: gg.NewPadding(stackGap, 0, 0, 0), Content: []gg.View{gg.Row(card)}})))
 				continue
 			}
 			// it comes out from below the one before it: its end shows first
 			// a card behind another one is a little darker and has a clear edge
-			card.Color, card.ColorBorder = Toward(s.Soft, card.Color, p), Toward(Faint(s.Control, .55), card.ColorBorder, p)
-			full := s.noteHeight(width-2*in, n, stackRoom)
+			card.Color, card.ColorBorder = Toward(Toward(card.Color, s.Soft, .5), card.Color, p), Toward(Faint(s.Control, .3), card.ColorBorder, p)
+			full := s.noteHeight(width, n, stackRoom)
 			seen := between(from, full, p)
+			// its end is where it is told to be, whatever the text takes
+			card.Height, card.Sizing = full, gg.FixedFixed
+			if p == 0 {
+				card.Content = nil
+			}
+			shade := float32(stackShade)
+			if seen == 0 {
+				shade = 0
+			}
 			views = append(views, gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FitFit, Padding: gg.NewPadding(between(0, stackGap, p), 0, 0, in), Content: []gg.View{
-				gg.Canvas(Bare(gg.ContainerCfg{Width: width - 2*in, Height: seen, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Clip: true, Disabled: true, Content: []gg.View{At(0, seen-full, gg.Row(card))}}))}})))
+				// cut off only at the top, where the one before it lies
+				gg.Canvas(Bare(gg.ContainerCfg{Width: width - 2*in, Height: seen, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Content: []gg.View{
+					At(-shade, 0, gg.Canvas(Bare(gg.ContainerCfg{Width: width - 2*in + 2*shade, Height: seen + shade, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Clip: true, Content: []gg.View{At(shade, seen-full, gg.Row(card))}})))}}))}})))
 		}
 		// what is below the stack stays where it is under the pointer
 		rest := float32(min(more, stackEdges)*stackOut) - shown
