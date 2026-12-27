@@ -1,13 +1,34 @@
-# 🔑 Keymaster
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/keymaster-dark.svg">
+    <img alt="Keymaster" src="docs/logo/keymaster-light.svg" width="380">
+  </picture>
+</h1>
 
-[![CI](https://github.com/ToeiRei/Keymaster/actions/workflows/ci.yml/badge.svg)](https://github.com/ToeiRei/Keymaster/actions/workflows/ci.yml)
-[![Coverage](coverage.svg)](coverage.svg)
-[![Release](https://img.shields.io/github/v/tag/ToeiRei/Keymaster?label=release)](https://github.com/ToeiRei/Keymaster/releases)
-[![Go](https://img.shields.io/badge/go-1.27.5-blue.svg)](https://golang.org)
-[![PkgGoDev](https://pkg.go.dev/badge/github.com/toeirei/keymaster/v2)](https://pkg.go.dev/github.com/toeirei/keymaster/v2)
-[![License](https://img.shields.io/github/license/ToeiRei/Keymaster)](LICENSE)
+<p align="center">A lightweight, agentless SSH key manager that just does the job.</p>
 
-A lightweight, agentless SSH key manager that just does the job.
+<p align="center">
+  <a href="https://github.com/ToeiRei/Keymaster/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ToeiRei/Keymaster/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="coverage.svg"><img alt="Coverage" src="coverage.svg"></a>
+  <a href="https://github.com/ToeiRei/Keymaster/releases"><img alt="Release" src="https://img.shields.io/github/v/tag/ToeiRei/Keymaster?label=release"></a>
+  <a href="https://golang.org"><img alt="Go" src="https://img.shields.io/badge/go-1.27.5-blue.svg"></a>
+  <a href="https://pkg.go.dev/github.com/toeirei/keymaster/v2"><img alt="PkgGoDev" src="https://pkg.go.dev/badge/github.com/toeirei/keymaster/v2"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/ToeiRei/Keymaster"></a>
+</p>
+
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#core-features">Features</a> ·
+  <a href="#the-interface">Interface</a> ·
+  <a href="DOCUMENTATION.md">Documentation</a> ·
+  <a href="FAQ.md">FAQ</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/window-dark.png">
+  <img alt="The dashboard of Keymaster's graphical interface with example data" src="docs/logo/window-light.png">
+</picture>
 
 ## What is Keymaster?
 
@@ -22,37 +43,109 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
 
 ## Core Features
 
-- **Modern Interactive TUI:** A beautiful and responsive terminal UI built with
-    `lipgloss` that makes key management intuitive and efficient.
-- **Graphical Interface:** `keymaster -g` opens the same features in a window
-    on Windows, Linux and Apple-silicon Macs; on Windows, a double-click is
-    enough.
-- **Agentless Deployment:** Uses standard SSH/SFTP to connect to hosts and manage
-    `authorized_keys` files. No remote agents required.
-- **Automatic System Key Hardening:** Adds SFTP-only restrictions to its own
-    system key on deployment, when supported by the SSH server.
-- **Database Portability:** `backup` accounts, keys, tags and rules to compressed
-    JSON, `restore` them, or `migrate` them from SQLite to PostgreSQL/MySQL.
-    The audit log can be included, trimmed by age or count.
-- **Robust Operations:**
-  - **Key Rotation:** `rotate-key` installs and tests a new per-account key
-      before removing the old one.
-  - **Fleet-Wide Actions:** Deploy key updates or `audit` your entire fleet for
-      configuration drift with a single command.
-  - **Guided Onboarding:** Adding a host verifies its host key, lets you keep
-      the keys already on it and never stores the login credential you used.
-- **Scriptable CLI:** Manage keys and accounts, deploy, audit, and run
-    maintenance commands from scripts.
-- **Flexible Backend:** Start with the default zero-config SQLite database, and
-    migrate to PostgreSQL or MySQL as your needs grow.
-- **Multi-Language Support:** The TUI is fully internationalized. We are actively
-    looking for translators! You can see the current status and contribute here:
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Agentless deployment**<br>
+Uses standard SSH/SFTP to connect to hosts and manage `authorized_keys` files.
+No remote agents required.
+
+</td>
+<td width="50%" valign="top">
+
+**Automatic system key hardening**<br>
+Adds SFTP-only restrictions to its own system key on deployment, when
+supported by the SSH server.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Modern interactive TUI**<br>
+A beautiful and responsive terminal UI built with `lipgloss` that makes key
+management intuitive and efficient.
+
+</td>
+<td valign="top">
+
+**Graphical interface**<br>
+`keymaster -g` opens the same features in a window on Windows, Linux and
+Apple-silicon Macs; on Windows, a double-click is enough.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Key rotation**<br>
+`rotate-key` installs and tests a new per-account key before removing the old
+one.
+
+</td>
+<td valign="top">
+
+**Fleet-wide actions**<br>
+Deploy key updates or `audit` your entire fleet for configuration drift with a
+single command.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Guided onboarding**<br>
+Adding a host verifies its host key, lets you keep the keys already on it and
+never stores the login credential you used.
+
+</td>
+<td valign="top">
+
+**Database portability**<br>
+`backup` accounts, keys, tags and rules to compressed JSON, `restore` them, or
+`migrate` them from SQLite to PostgreSQL/MySQL. The audit log can be included,
+trimmed by age or count.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Scriptable CLI**<br>
+Manage keys and accounts, deploy, audit, and run maintenance commands from
+scripts.
+
+</td>
+<td valign="top">
+
+**Flexible backend**<br>
+Start with the default zero-config SQLite database, and migrate to PostgreSQL
+or MySQL as your needs grow.
+
+</td>
+</tr>
+</table>
+
+**Multi-language support:** the interface is fully internationalized. We are
+actively looking for translators! You can see the current status and contribute
+here:
 
 [![Translation status](https://weblate.stargazer.at/widget/keymaster/multi-auto.svg)](https://weblate.stargazer.at/engage/keymaster/)
 
 ## The Interface
 
-Keymaster features a modern, intuitive Terminal User Interface (TUI) that makes managing your keys a pleasure. The dashboard shows key-management status and recent activity at a glance.
+Keymaster comes with a terminal interface (TUI) and a
+[graphical one](DOCUMENTATION.md#graphical-interface) with the same pages.
+The dashboard shows key-management status and recent activity at a glance.
+
+| | Start it with |
+| --- | --- |
+| Terminal | `keymaster` |
+| Window | `keymaster --graphical` or `keymaster -g` |
+
+<details>
+<summary>The dashboard in the terminal</summary>
 
 ```text
 🔑 Keymaster
@@ -88,13 +181,12 @@ An agentless SSH key manager that just does the job.
 ↑/k up • ↓/j down • →/enter open • r reload • q quit • ? help
 ```
 
+</details>
+
 In **Audit Log**, select an entry and press Enter to inspect its complete
 recorded details. Scroll with the arrow keys or `j`/`k`, and close with Esc.
 Press `f` to filter activity. The dashboard's activity filter is configurable
 under **Settings**; filtering does not delete audit entries.
-
-Prefer a window? `keymaster --graphical` (or `-g`) opens the
-[graphical interface](DOCUMENTATION.md#graphical-interface) with the same pages.
 
 ## Quickstart
 
@@ -120,9 +212,10 @@ Prefer a window? `keymaster --graphical` (or `-g`) opens the
    one-time login method, verify the host key, and select the existing keys
    you want to keep. Keymaster installs and verifies its system key.
 
-   **Onboarding rewrites `authorized_keys`:** unselected keys and skipped
-   lines are removed. Review the selection and keep independent recovery
-   access. See [onboarding](DOCUMENTATION.md#onboarding-an-account) for details.
+   > [!WARNING]
+   > **Onboarding rewrites `authorized_keys`:** unselected keys and skipped
+   > lines are removed. Review the selection and keep independent recovery
+   > access. See [onboarding](DOCUMENTATION.md#onboarding-an-account) for details.
 
 4. **Manage access:** Add or import public keys, give them to accounts with rules, and
    deploy changes from the TUI or the GUI. For CLI commands, backups, transfers, and
@@ -130,11 +223,12 @@ Prefer a window? `keymaster --graphical` (or `-g`) opens the
 
 ### A Note on Security & The System Key
 
-Keymaster stores its system private keys and other connector secrets
-unencrypted in the database and backups. Restrict access to both and keep
-independent recovery access. The system key's SFTP restrictions are not a
-filesystem sandbox. Read the [security guidance](DOCUMENTATION.md#system-key-and-security)
-before use.
+> [!IMPORTANT]
+> Keymaster stores its system private keys and other connector secrets
+> unencrypted in the database and backups. Restrict access to both and keep
+> independent recovery access. The system key's SFTP restrictions are not a
+> filesystem sandbox. Read the [security guidance](DOCUMENTATION.md#system-key-and-security)
+> before use.
 
 ## Philosophy
 
