@@ -101,26 +101,26 @@ func weekCard(s *stage.Stage, width, tall float32, d *data) gg.ContainerCfg {
 	}
 	keys := append(legend(colors.Series1, i18n.T("menu.deploy")), legend(colors.Series2, i18n.T("menu.verify"))...)
 	current := list[len(list)-1]
-	summary := i18n.T("dashboard.week_summary", i18n.T("insight.week", current.number), current.deploys, current.verifys)
+	summary := i18n.T("gui.dashboard.week_summary", i18n.T("gui.insight.week", current.number), current.deploys, current.verifys)
 	most := 0
 	for _, x := range list {
 		most = max(most, x.deploys+x.verifys)
 	}
 	if most == 0 {
-		summary = i18n.T("dashboard.weeks_none")
+		summary = i18n.T("gui.dashboard.weeks_none")
 	}
 	if d.history.Missing(insight.Monday(timeNow()).AddDate(0, 0, -7*(weeks-1))) {
-		summary = i18n.T("dashboard.weeks_partial")
+		summary = i18n.T("gui.dashboard.weeks_partial")
 	}
 	if most == 0 && !d.history.Missing(insight.Monday(timeNow()).AddDate(0, 0, -7*(weeks-1))) {
-		return card(s, width, i18n.T("dashboard.weeks"), nil, nothing(s, inner, 222, summary))
+		return card(s, width, i18n.T("gui.dashboard.weeks"), nil, nothing(s, inner, 222, summary))
 	}
 	used := s.TextWidth(i18n.T("menu.deploy"), stage.SizeSmall, false) + s.TextWidth(i18n.T("menu.verify"), stage.SizeSmall, false) + 2*18 + 16
 	views := []gg.View{stage.Row(inner, 16, keys...), s.Paragraph(summary, s.Muted, stage.SizeSmall, false, inner)}
 	if used+s.TextWidth(summary, stage.SizeSmall, false)+24 <= inner {
 		views = []gg.View{stage.Row(inner, 16, append(keys, stage.Gap(), s.Text(summary, s.Muted, stage.SizeSmall, false))...)}
 	}
-	return card(s, width, i18n.T("dashboard.weeks"), nil, append(views, weekChart(s, inner, tall, list, most))...)
+	return card(s, width, i18n.T("gui.dashboard.weeks"), nil, append(views, weekChart(s, inner, tall, list, most))...)
 }
 
 // nothing says in the middle of a card why it is empty.
@@ -171,13 +171,13 @@ func weekChart(s *stage.Stage, width, height float32, list []week, most int) gg.
 		if bottom < base {
 			// the whole column tells its numbers, low bars are hard to hit
 			id := "week_" + strconv.Itoa(i)
-			at(left, bottom, s.Details(id, i18n.T("insight.week", x.number), insight.OpLines(s, x.deploys, x.verifys, 0),
+			at(left, bottom, s.Details(id, i18n.T("gui.insight.week", x.number), insight.OpLines(s, x.deploys, x.verifys, 0),
 				gg.Row(stage.Bare(gg.ContainerCfg{ID: id, Width: bar, Height: base - bottom, Sizing: gg.FixedFixed}))))
 		}
 	}
 	labels := make([]gg.View, len(list))
 	for i, x := range list {
-		label := i18n.T("insight.week", x.number)
+		label := i18n.T("gui.insight.week", x.number)
 		if s.TextWidth(label, stage.SizeSmall, false) > slot-4 {
 			label = strconv.Itoa(x.number)
 		}
@@ -234,9 +234,9 @@ func (d *data) subject(l client.AuditLog) string {
 	if strings.Contains(ids, ",") {
 		n := strings.Count(ids, ",") + 1
 		if kind == "public_key" {
-			return insight.Count("dashboard.keys", n)
+			return insight.Count("gui.dashboard.keys", n)
 		}
-		return insight.Count("insight.accounts", n)
+		return insight.Count("gui.insight.accounts", n)
 	}
 	switch kind {
 	case "account":

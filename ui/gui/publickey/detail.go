@@ -79,27 +79,27 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 		fact(i18n.T("public_key.col_algorithm"), s.Paragraph(k.Algorithm, s.Colors.Text, stage.SizeText, false, inner)),
 	}
 	if f := fingerprint(k); f != "" {
-		content = append(content, s.Fingerprint(stage.Fingerprint{ID: FingerprintID, Value: f, Label: i18n.T("public_key.fingerprint"), Copy: i18n.T("gui.copy_fingerprint"), Copied: i18n.T("gui.flow.copied")}, inner))
+		content = append(content, s.Fingerprint(stage.Fingerprint{ID: FingerprintID, Value: f, Label: i18n.T("gui.public_key.fingerprint"), Copy: i18n.T("gui.copy_fingerprint"), Copied: i18n.T("gui.flow.copied")}, inner))
 	}
 	content = append(content, fact(i18n.T("tags.col"), p.editTags(r).View(s, inner)))
 	none := func(text string) gg.View {
 		return stage.ListLine(room, 44, s.Paragraph(text, s.Muted, stage.SizeText, false, inner))
 	}
-	parts := []gg.View{stage.Inset(room, 16, content...), heading(i18n.T("public_key.reached"), len(r.reached))}
+	parts := []gg.View{stage.Inset(room, 16, content...), heading(i18n.T("gui.public_key.reached"), len(r.reached))}
 	if len(r.reached) == 0 {
-		parts = append(parts, none(i18n.T("public_key.reached_none")))
+		parts = append(parts, none(i18n.T("gui.public_key.reached_none")))
 	}
 	for _, a := range r.reached {
 		row := accountRow(s, a, room, r.behind(a), func(w *gg.Window) { goToAccount(w, a) },
-			s.Button(stage.Button{ID: whyID(a), Label: i18n.T("why.title"), Icon: stage.IconHelp, Kind: stage.Symbol, Do: func(w *gg.Window) { tags.Why(w, k, a, r.behind(a)) }}))
+			s.Button(stage.Button{ID: whyID(a), Label: i18n.T("gui.why.title"), Icon: stage.IconHelp, Kind: stage.Symbol, Do: func(w *gg.Window) { tags.Why(w, k, a, r.behind(a)) }}))
 		parts = append(parts, row)
 	}
 	parts = append(parts, heading(i18n.T("public_key.col_rules"), len(r.rules)))
 	if len(r.rules) == 0 {
-		parts = append(parts, none(i18n.T("public_key.no_rules")))
+		parts = append(parts, none(i18n.T("gui.public_key.no_rules")))
 	}
 	for _, x := range r.rules {
-		label := tags.Sentence(x.rule, i18n.T("public_key.rule_this"), x.accounts)
+		label := tags.Sentence(x.rule, i18n.T("gui.public_key.rule_this"), x.accounts)
 		text := s.Paragraph(label, s.Colors.Text, stage.SizeText, false, inner)
 		if !x.rule.ExpiresAt.IsZero() {
 			text = stage.Column(inner, 4, text, tags.ExpiryBadge(s, ruleID(x.rule)+"_expires", x.rule.ExpiresAt))
@@ -116,7 +116,7 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 // editTags are the tags of the key of r, to add and remove in place.
 func (p *Page) editTags(r record) tags.Editable {
 	return tags.Editable{ID: DetailTagsID, Of: r.key.Tags, Meta: &p.tags,
-		ShowLabel: i18n.T("tags.show_keys"),
+		ShowLabel: i18n.T("gui.tags.show_keys"),
 		Show: func(w *gg.Window, tag string) {
 			kit.GoTo(w, kit.Place{Page: "publickeys", Filters: map[string][]string{"tag": {tag}}})
 		},
@@ -131,9 +131,9 @@ func (p *Page) editTags(r record) tags.Editable {
 			case 0:
 				return ""
 			case 1:
-				return i18n.T("public_key.tag_risk_one")
+				return i18n.T("gui.public_key.tag_risk_one")
 			}
-			return i18n.T("public_key.tag_risk_many", n)
+			return i18n.T("gui.public_key.tag_risk_many", n)
 		},
 		Save: func(ctx context.Context, add, remove []string) error {
 			return p.cl.ChangeKeyTags(ctx, []client.PublicKeyId{r.key.Id}, add, remove)
@@ -204,13 +204,13 @@ func (p *Page) showAccounts(w *gg.Window, rs []record) {
 	r := rs[0]
 	switch len(r.reached) {
 	case 0:
-		kit.Message(w, i18n.T("public_key.reached"), i18n.T("public_key.no_accounts_reached", subject(rs)))
+		kit.Message(w, i18n.T("gui.public_key.reached"), i18n.T("public_key.no_accounts_reached", subject(rs)))
 		return
 	case 1:
 		goToAccount(w, r.reached[0])
 		return
 	}
-	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("public_key.reached") + " · " + subject(rs), Width: 440, FocusID: CloseID, CustomView: func(w *gg.Window) gg.View {
+	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("gui.public_key.reached") + " · " + subject(rs), Width: 440, FocusID: CloseID, CustomView: func(w *gg.Window) gg.View {
 		s, room := stage.New(w), kit.Room(w)
 		var rows []gg.View
 		for _, a := range r.reached {

@@ -275,7 +275,7 @@ func (t *Table[R]) head(s *stage.Stage, slots []slot) gg.View {
 		left = 0
 		n := len(t.Selected())
 		all := n > 0 && n == len(t.visible)
-		check = s.CheckZone("all", i18n.T("crud.select_all"), all, lineWidth+checkWidth-TitlePad, boxed, func(ctx gg.EventCtx) { t.pickAll(ctx.Window) }, stage.Row(lineWidth, 0))
+		check = s.CheckZone("all", i18n.T("gui.crud.select_all"), all, lineWidth+checkWidth-TitlePad, boxed, func(ctx gg.EventCtx) { t.pickAll(ctx.Window) }, stage.Row(lineWidth, 0))
 	} else {
 		check = stage.Row(lineWidth, 0)
 	}

@@ -63,14 +63,14 @@ func (p *Page) calendarOf() stage.Period {
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, today.Location()) }
 	y, m := today.Year(), today.Month()
 	from, to := p.span(today)
-	return stage.Period{From: from, To: to, Last: today, Begin: i18n.T("analytics.from"), End: i18n.T("analytics.to"),
-		Days: func(n int) string { return insight.Count("analytics.days", n) },
+	return stage.Period{From: from, To: to, Last: today, Begin: i18n.T("gui.analytics.from"), End: i18n.T("gui.analytics.to"),
+		Days: func(n int) string { return insight.Count("gui.analytics.days", n) },
 		Quick: []stage.Span{
-			{Label: i18n.T("analytics.quick.week"), From: today.AddDate(0, 0, -6), To: today},
-			{Label: i18n.T("analytics.quick.month"), From: day(y, m, 1), To: today},
-			{Label: i18n.T("analytics.quick.quarter"), From: day(y, m-(m-1)%3, 1), To: today},
-			{Label: i18n.T("analytics.quick.12"), From: today.AddDate(-1, 0, 1), To: today},
-			{Label: i18n.T("analytics.quick.last_year"), From: day(y-1, 1, 1), To: day(y-1, 12, 31)},
+			{Label: i18n.T("gui.analytics.quick.week"), From: today.AddDate(0, 0, -6), To: today},
+			{Label: i18n.T("gui.analytics.quick.month"), From: day(y, m, 1), To: today},
+			{Label: i18n.T("gui.analytics.quick.quarter"), From: day(y, m-(m-1)%3, 1), To: today},
+			{Label: i18n.T("gui.analytics.quick.12"), From: today.AddDate(-1, 0, 1), To: today},
+			{Label: i18n.T("gui.analytics.quick.last_year"), From: day(y-1, 1, 1), To: day(y-1, 12, 31)},
 		},
 		Pick: func(_ *gg.Window, from, to time.Time) { p.own(from, to) }}
 }
@@ -129,7 +129,7 @@ func (p *Page) accountName(d *data) string {
 	if i := slices.IndexFunc(d.accounts, func(a client.Account) bool { return a.Id == p.account }); i >= 0 {
 		return d.accounts[i].Address()
 	}
-	return i18n.T("analytics.all_accounts")
+	return i18n.T("gui.analytics.all_accounts")
 }
 
 // activity is what was deployed and verified in a period.
@@ -140,10 +140,10 @@ func (p *Page) activity(w *gg.Window, s *stage.Stage, width float32, d *data) gg
 		p.readLog(w, p.history, from)
 	}
 	loading := !p.history.Covers(from)
-	title := s.Section(i18n.T("analytics.activity"))
+	title := s.Section(i18n.T("gui.analytics.activity"))
 	views := []gg.View{title}
 	if p.histErr != nil {
-		views = append(views, s.Banner(width, stage.ToneBad, stage.IconWarn, i18n.T("analytics.log_error"), p.histErr.Error(),
+		views = append(views, s.Banner(width, stage.ToneBad, stage.IconWarn, i18n.T("gui.analytics.log_error"), p.histErr.Error(),
 			s.Button(stage.Button{ID: RetryID + "_log", Label: i18n.T("gui.flow.retry"), Icon: stage.IconReload, Busy: p.histLoading, Do: func(w *gg.Window) {
 				p.histErr = nil
 				p.readLog(w, p.history, from)
@@ -165,7 +165,7 @@ func (p *Page) activity(w *gg.Window, s *stage.Stage, width float32, d *data) gg
 	views[0] = p.head(s, width, title, d)
 	views = append(views, p.tiles(s, width, own, loading))
 	if p.history.Missing(from) {
-		views = append(views, s.Paragraph(i18n.T("analytics.partial", p.history.Read, insight.Date(p.history.Since)), s.Warn, stage.SizeSmall, false, width))
+		views = append(views, s.Paragraph(i18n.T("gui.analytics.partial", p.history.Read, insight.Date(p.history.Since)), s.Warn, stage.SizeSmall, false, width))
 	}
 	inner := width - 32
 	var box []gg.View
@@ -185,7 +185,7 @@ func (p *Page) activity(w *gg.Window, s *stage.Stage, width float32, d *data) gg
 func (p *Page) accountPicker(s *stage.Stage, width float32, d *data) gg.View {
 	accounts := slices.Clone(d.accounts)
 	slices.SortStableFunc(accounts, func(a, b client.Account) int { return cmp.Compare(a.Address(), b.Address()) })
-	options := []stage.Option{{Value: "", Label: i18n.T("analytics.all_accounts")}}
+	options := []stage.Option{{Value: "", Label: i18n.T("gui.analytics.all_accounts")}}
 	for _, a := range accounts {
 		options = append(options, stage.Option{Value: insight.AccountKey(a.Id), Label: a.Address()})
 	}
@@ -209,12 +209,12 @@ func (p *Page) head(s *stage.Stage, width float32, title gg.View, d *data) gg.Vi
 	const between, picker = 12, 230
 	options := []stage.Option{}
 	for _, v := range []string{period30, period90, periodMonth, periodYear, periodCustom} {
-		options = append(options, stage.Option{Value: v, Label: i18n.T("analytics.period." + v)})
+		options = append(options, stage.Option{Value: v, Label: i18n.T("gui.analytics.period." + v)})
 	}
 	options[len(options)-1].Period = p.calendarOf
 	choose := s.Segment(PeriodID, options, p.period, width, func(_ *gg.Window, v string) { p.period = v })
 	account := p.accountPicker(s, min(picker, width/2), d)
-	if s.TextWidth(i18n.T("analytics.activity"), 17, true)+s.SegmentWidth(options)+picker+3*between <= width {
+	if s.TextWidth(i18n.T("gui.analytics.activity"), 17, true)+s.SegmentWidth(options)+picker+3*between <= width {
 		return stage.Row(width, between, title, stage.Gap(), choose, account)
 	}
 	return stage.Column(width, between, stage.Row(width, between, title, stage.Gap(), account), choose)
@@ -253,19 +253,19 @@ func count(ops []insight.Op) tally {
 // tiles are the four numbers of the period.
 func (p *Page) tiles(s *stage.Stage, width float32, ops []insight.Op, loading bool) gg.View {
 	t := count(ops)
-	on := func(m map[string]bool) string { return insight.Count("analytics.on_accounts", len(m)) }
-	failed, days := i18n.T("analytics.no_failures"), i18n.T("analytics.in_period")
+	on := func(m map[string]bool) string { return insight.Count("gui.analytics.on_accounts", len(m)) }
+	failed, days := i18n.T("gui.analytics.no_failures"), i18n.T("gui.analytics.in_period")
 	if t.failed > 0 {
 		failed = on(t.broken)
 	}
 	if !t.last.IsZero() {
-		days = i18n.T("analytics.last_on", insight.Day(t.last))
+		days = i18n.T("gui.analytics.last_on", insight.Day(t.last))
 	}
 	tiles := [4][3]string{
-		{strconv.Itoa(t.deploys), i18n.T("analytics.tile.deploys"), on(t.deployed)},
-		{strconv.Itoa(t.verifies), i18n.T("analytics.tile.verifies"), on(t.verified)},
-		{strconv.Itoa(t.failed), i18n.T("analytics.tile.failed"), failed},
-		{strconv.Itoa(len(t.days)), i18n.T("analytics.tile.days"), days},
+		{strconv.Itoa(t.deploys), i18n.T("gui.analytics.tile.deploys"), on(t.deployed)},
+		{strconv.Itoa(t.verifies), i18n.T("gui.analytics.tile.verifies"), on(t.verified)},
+		{strconv.Itoa(t.failed), i18n.T("gui.analytics.tile.failed"), failed},
+		{strconv.Itoa(len(t.days)), i18n.T("gui.analytics.tile.days"), days},
 	}
 	per := 4
 	if width < 620 {
@@ -290,7 +290,7 @@ func (p *Page) tiles(s *stage.Stage, width float32, ops []insight.Op, loading bo
 
 // never is shown while nothing was deployed or verified at all.
 func (p *Page) never(s *stage.Stage, width float32) gg.View {
-	c := s.Card(width, s.Empty(width-2, insight.ActivityPicture(s), i18n.T("analytics.never_title"), i18n.T("analytics.never_text"),
+	c := s.Card(width, s.Empty(width-2, insight.ActivityPicture(s), i18n.T("gui.analytics.never_title"), i18n.T("gui.analytics.never_text"),
 		s.Button(stage.Button{ID: FirstDeployID, Label: i18n.T("menu.deploy"), Kind: stage.Primary, Icon: stage.IconUpload,
 			Do: func(w *gg.Window) { deploy.Open(w, deploy.Deploy, p.cl, p.Refresh) }})))
 	c.Padding = gg.PadVH(24, 0)
@@ -300,17 +300,17 @@ func (p *Page) never(s *stage.Stage, width float32) gg.View {
 // quiet says that nothing happened in the period and offers the last one in
 // which something did.
 func (p *Page) quiet(s *stage.Stage, width float32) gg.View {
-	views := []gg.View{s.Centered(i18n.T("analytics.quiet_title"), s.Colors.Text, stage.SizeText, true, width)}
+	views := []gg.View{s.Centered(i18n.T("gui.analytics.quiet_title"), s.Colors.Text, stage.SizeText, true, width)}
 	// newest first
 	ops := p.selected(p.history.Ops)
-	text := i18n.T("analytics.quiet_unknown")
+	text := i18n.T("gui.analytics.quiet_unknown")
 	if len(ops) > 0 {
-		text = i18n.T("analytics.quiet_text", insight.Date(ops[0].At))
+		text = i18n.T("gui.analytics.quiet_text", insight.Date(ops[0].At))
 	}
 	views = append(views, s.Centered(text, s.Muted, stage.SizeText, false, min(460, width)))
 	if len(ops) > 0 {
 		last := insight.Midnight(ops[0].At)
-		views = append(views, s.Button(stage.Button{ID: LastID, Label: i18n.T("analytics.show_last"), Do: func(*gg.Window) { p.own(last.AddDate(0, 0, -29), last) }}))
+		views = append(views, s.Button(stage.Button{ID: LastID, Label: i18n.T("gui.analytics.show_last"), Do: func(*gg.Window) { p.own(last.AddDate(0, 0, -29), last) }}))
 	}
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, Padding: gg.PadVH(32, 0), Spacing: gg.SpacingPx(10), Content: views}))
 }

@@ -123,16 +123,16 @@ func New(cl client.Client) *Page {
 		Headed().
 		CreateWith(p.onboard).
 		Groupings(tags.Groupings(&p.tags, func(r record) []string { return r.account.Tags })...).
-		FilterBy("state", stage.IconVerify, i18n.T("account.col_state"), stateOptions, func(r record, values []string) bool {
+		FilterBy("state", stage.IconVerify, i18n.T("gui.account.col_state"), stateOptions, func(r record, values []string) bool {
 			return slices.Contains(values, r.state())
 		}).
-		FilterBy("contact", stage.IconOff, i18n.T("account.col_contact"), contactOptions, func(r record, values []string) bool {
+		FilterBy("contact", stage.IconOff, i18n.T("gui.account.col_contact"), contactOptions, func(r record, values []string) bool {
 			return slices.ContainsFunc(values, func(code string) bool { return insight.Has(r.health, code) })
 		}).
-		FilterBy("tag", stage.IconTag, i18n.T("account.filter_tag"), p.tagOptions, func(r record, values []string) bool {
+		FilterBy("tag", stage.IconTag, i18n.T("gui.account.filter_tag"), p.tagOptions, func(r record, values []string) bool {
 			return slices.ContainsFunc(r.account.Tags, func(t string) bool { return slices.Contains(values, t) })
 		}).
-		Blank(crud.Blank{Picture: emptyPicture, Title: i18n.T("account.blank_title"), Text: i18n.T("account.blank_text")}).
+		Blank(crud.Blank{Picture: emptyPicture, Title: i18n.T("gui.account.blank_title"), Text: i18n.T("gui.account.blank_text")}).
 		Detail(p.card).
 		Open(func(w *gg.Window, r record) { p.showDetails(w, r.account.Id) }).
 		Edit(p.editor).Hold(p.hold).
@@ -170,9 +170,9 @@ func (p *Page) View(w *gg.Window) gg.View {
 	}
 	// a long list of one's own: the header offers to add one only with it
 	if p.list.Loaded() && len(p.list.All()) == 0 {
-		p.list.CreateLabel(i18n.T("account.blank_button"))
+		p.list.CreateLabel(i18n.T("gui.account.blank_button"))
 	} else {
-		p.list.CreateLabel(i18n.T("account.btn_create"))
+		p.list.CreateLabel(i18n.T("gui.account.btn_create"))
 	}
 	return p.list.View(w)
 }
@@ -366,7 +366,7 @@ func stateLabel(state string) string {
 	if state == stateInactive {
 		return i18n.T("account.inactive")
 	}
-	return i18n.T("account.state." + state)
+	return i18n.T("gui.account.state." + state)
 }
 
 func stateTone(state string) kit.Tone {
@@ -411,13 +411,13 @@ func (p *Page) columns() []table.Column[record] {
 		{ID: "tags", Title: i18n.T("tags.form.label"), Width: 170, Rank: 2,
 			Text: func(r record) string { return strings.Join(r.account.Tags, " ") },
 			Tags: func(r record) []table.Chip { return p.tags.Chips(r.account.Tags) }},
-		{ID: "state", Title: i18n.T("account.col_state"), Width: 124, Rank: 1,
+		{ID: "state", Title: i18n.T("gui.account.col_state"), Width: 124, Rank: 1,
 			Text: func(r record) string { return stateLabel(r.state()) },
 			Look: func(r record) table.Look { return table.Look{Tone: stateTone(r.state()), Pill: true} },
 			Compare: func(a, b record) int {
 				return cmp.Compare(slices.Index(states, a.state()), slices.Index(states, b.state()))
 			}},
-		{ID: "contact", Title: i18n.T("account.col_contact"), Width: 140, Rank: 3,
+		{ID: "contact", Title: i18n.T("gui.account.col_contact"), Width: 140, Rank: 3,
 			Text:    func(r record) string { return ago(r.health.LastContact) },
 			Tip:     func(r record) string { return tags.Moment(r.health.LastContact) },
 			Compare: func(a, b record) int { return a.health.LastContact.Compare(b.health.LastContact) }},

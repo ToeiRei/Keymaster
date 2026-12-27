@@ -192,7 +192,7 @@ func (p *Page) actions(s *stage.Stage, width float32) gg.View {
 	icons := map[string]string{ActionBackup: stage.IconCopy, ActionRestore: stage.IconReload, ActionMigrate: stage.IconArrow}
 	options := make([]stage.Option, len(names))
 	for i, a := range names {
-		options[i] = stage.Option{Value: a, Label: i18n.T("database.tab_" + a), Hint: i18n.T("database.about_" + a), Icon: icons[a]}
+		options[i] = stage.Option{Value: a, Label: i18n.T("gui.database.tab_" + a), Hint: i18n.T("gui.database.about_" + a), Icon: icons[a]}
 	}
 	columns := len(names)
 	if width < 560 {
@@ -212,7 +212,7 @@ func (p *Page) task(w *gg.Window, s *stage.Stage, width float32) gg.View {
 	inner := width - 2*stage.Pad
 	var views []gg.View
 	if p.action == ActionRestore {
-		views = append(views, s.Banner(inner, stage.ToneBad, stage.IconWarn, i18n.T("database.restore_warning_title"), i18n.T("database.restore_warning")))
+		views = append(views, s.Banner(inner, stage.ToneBad, stage.IconWarn, i18n.T("gui.database.restore_warning_title"), i18n.T("gui.database.restore_warning")))
 	}
 	if p.action != ActionMigrate {
 		views = append(views, p.file(s, inner))
@@ -225,7 +225,7 @@ func (p *Page) task(w *gg.Window, s *stage.Stage, width float32) gg.View {
 		start = append(start, kit.Danger())
 	}
 	return gg.Column(s.Sheet(width, i18n.T("database.action_"+p.action), nil, stage.Inset(width, 16, views...),
-		stage.ListLine(width, 56, stage.Gap(), kit.PrimaryButton(StartID, i18n.T("database.tab_"+p.action), p.start, start...))))
+		stage.ListLine(width, 56, stage.Gap(), kit.PrimaryButton(StartID, i18n.T("gui.database.tab_"+p.action), p.start, start...))))
 }
 
 // file is the backup file with the button to pick it.
@@ -264,15 +264,15 @@ func (p *Page) contents(s *stage.Stage, width float32) gg.View {
 	}
 	parts := []gg.View{
 		row("accounts", stage.IconAccount, i18n.T("menu.accounts"), number(c.accounts, false)),
-		row("publickeys", stage.IconKey, i18n.T("database.count_keys"), number(c.keys, false)),
+		row("publickeys", stage.IconKey, i18n.T("gui.database.count_keys"), number(c.keys, false)),
 		row("rules", stage.IconRule, i18n.T("menu.rules"), number(c.rules, false)),
 		row("tags", stage.IconTag, i18n.T("menu.tags"), number(c.tags, false)),
 		row("auditlog", stage.IconLog, i18n.T("auditlog.entry_plural"), number(c.audit, c.more)),
 	}
 	if c.err != nil {
-		parts = append(parts, stage.Inset(width, 0, s.Paragraph(i18n.T("database.counts_failed", c.err), s.Bad, stage.SizeSmall, false, width-2*stage.Pad)))
+		parts = append(parts, stage.Inset(width, 0, s.Paragraph(i18n.T("gui.database.counts_failed", c.err), s.Bad, stage.SizeSmall, false, width-2*stage.Pad)))
 	}
-	return gg.Column(s.Sheet(width, i18n.T("database.in_database"), nil, parts...))
+	return gg.Column(s.Sheet(width, i18n.T("gui.database.in_database"), nil, parts...))
 }
 
 // browse picks the file in the system's file dialog.

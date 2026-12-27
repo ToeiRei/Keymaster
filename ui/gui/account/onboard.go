@@ -386,27 +386,27 @@ func (ob *onboarding) fail(w *gg.Window, o client.Onboarding, err error) {
 	f := failure{detail: i18n.T("onboarding.inspect_failed", err), retry: ob.retry}
 	check := func(keys ...string) {
 		for _, k := range keys {
-			f.checks = append(f.checks, i18n.T("onboarding.check_"+k))
+			f.checks = append(f.checks, i18n.T("gui.onboarding.check_"+k))
 		}
 	}
 	kind := client.FailureOf(err)
-	f.title = i18n.T("onboarding.fail_"+string(kind), o.Host)
+	f.title = i18n.T("gui.onboarding.fail_"+string(kind), o.Host)
 	text := ""
 	switch kind {
 	case client.FailureName:
-		text = i18n.T("onboarding.fail_name_text")
+		text = i18n.T("gui.onboarding.fail_name_text")
 		check("name", "network")
 	case client.FailureTimeout:
-		text = i18n.T("onboarding.fail_timeout_text", o.Port)
+		text = i18n.T("gui.onboarding.fail_timeout_text", o.Port)
 		check("host", "port", "firewall")
 	case client.FailureRoute:
-		text = i18n.T("onboarding.fail_route_text")
+		text = i18n.T("gui.onboarding.fail_route_text")
 		check("host", "network")
 	case client.FailureRefused:
-		text = i18n.T("onboarding.fail_refused_text", o.Port)
+		text = i18n.T("gui.onboarding.fail_refused_text", o.Port)
 		check("server", "port", "firewall")
 	case client.FailureLogin:
-		text = i18n.T("onboarding.fail_login_text")
+		text = i18n.T("gui.onboarding.fail_login_text")
 		check("user")
 		switch o.Method {
 		case client.OnboardPassword:
@@ -414,18 +414,18 @@ func (ob *onboarding) fail(w *gg.Window, o client.Onboarding, err error) {
 		case client.OnboardKey:
 			check("key")
 		case client.OnboardManual:
-			f.checks = append(f.checks, i18n.T("onboarding.check_line", o.User))
+			f.checks = append(f.checks, i18n.T("gui.onboarding.check_line", o.User))
 		default:
 			check("agent")
 		}
 	case client.FailureHostKey:
-		text = i18n.T("onboarding.fail_hostkey_text")
+		text = i18n.T("gui.onboarding.fail_hostkey_text")
 		check("fingerprint")
 	default:
-		text = i18n.T("onboarding.fail_other_text")
+		text = i18n.T("gui.onboarding.fail_other_text")
 	}
 	// the setup only read the host
-	f.text = text + " " + i18n.T("onboarding.unchanged")
+	f.text = text + " " + i18n.T("gui.onboarding.unchanged")
 	ob.failed = f
 	ob.enter(w, failedStep)
 }
@@ -497,7 +497,7 @@ func (ob *onboarding) finish(w *gg.Window) {
 			ob.enter(w, hostStep)
 		case res.Err != nil:
 			// the host may have been written: claim nothing about it
-			ob.failed = failure{title: i18n.T("onboarding.fail_finish", o.Target()), detail: i18n.T("onboarding.finish_failed", res.Err), retry: ob.retry}
+			ob.failed = failure{title: i18n.T("gui.onboarding.fail_finish", o.Target()), detail: i18n.T("onboarding.finish_failed", res.Err), retry: ob.retry}
 			ob.enter(w, failedStep)
 		default:
 			ob.end()

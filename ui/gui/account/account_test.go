@@ -187,9 +187,9 @@ func TestAccessListsTheKeys(t *testing.T) {
 		t.Fatalf("duplicate IDs: %v", dups)
 	}
 	for tab, text := range map[string]string{
-		tabRules:   i18n.T("account.rule_this"),
+		tabRules:   i18n.T("gui.account.rule_this"),
 		tabHistory: i18n.TAuditAction("rule.create"),
-		tabHost:    i18n.T("account.system_key"),
+		tabHost:    i18n.T("gui.account.system_key"),
 	} {
 		kittest.Click(t, w, TabsID+"_"+tab)
 		// the history is read on its own; without the text this times out

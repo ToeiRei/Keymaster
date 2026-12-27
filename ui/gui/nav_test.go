@@ -8,7 +8,7 @@ import "testing"
 // What tells about the past and the tool itself is in the last group, what
 // changes hosts in the one before.
 func TestNavigationGroups(t *testing.T) {
-	want := map[string]string{"deploy": "menu.group_work", "verify": "menu.group_work", "analytics": "menu.group_system", "auditlog": "menu.group_system", "database": "menu.group_system"}
+	want := map[string]string{"deploy": "gui.menu.group_work", "verify": "gui.menu.group_work", "analytics": "gui.menu.group_system", "auditlog": "gui.menu.group_system", "database": "gui.menu.group_system"}
 	last, seen := "-", map[string]bool{}
 	for _, p := range pages {
 		if g, ok := want[p.id]; ok && g != p.group {

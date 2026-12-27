@@ -43,7 +43,7 @@ func (p *Page) newSecret(k string, stored []client.SecretField, serial int) *sec
 	initial := client.SecretTemplate(fields, client.SecretValues(stored))
 	kept := client.SecretKept(stored)
 	if len(fields) > 0 {
-		s.fields = append(s.fields, form.Note(func() string { return i18n.T("account.form.login") }))
+		s.fields = append(s.fields, form.Note(func() string { return i18n.T("gui.account.form.login") }))
 	}
 	for _, f := range fields {
 		v := initial[f.Key]

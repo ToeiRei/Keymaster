@@ -33,7 +33,7 @@ var expiryGroups = []string{"expired", "soon", "later", "never"}
 
 // inventory is what there is today: expiries, servers and keys.
 func (p *Page) inventory(s *stage.Stage, width float32, d *data) gg.View {
-	views := []gg.View{s.Section(i18n.T("analytics.inventory"))}
+	views := []gg.View{s.Section(i18n.T("gui.analytics.inventory"))}
 	if groups := p.expiryCounts(s, width, d); groups != nil {
 		views = append(views, groups)
 	}
@@ -91,7 +91,7 @@ func (p *Page) expiryCounts(s *stage.Stage, width float32, d *data) gg.View {
 			if n == 0 {
 				color = s.Muted
 			}
-			label := i18n.T("analytics.group." + group)
+			label := i18n.T("gui.analytics.group." + group)
 			if j > from {
 				cells = append(cells, s.LineDown(0))
 			}
@@ -111,7 +111,7 @@ func (p *Page) expiryCounts(s *stage.Stage, width float32, d *data) gg.View {
 
 func (p *Page) expiries(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
 	inner := width - 32
-	link := s.Button(stage.Button{ID: AllKeysID, Label: i18n.T("analytics.all_keys"), Kind: stage.Link, Flush: true,
+	link := s.Button(stage.Button{ID: AllKeysID, Label: i18n.T("gui.analytics.all_keys"), Kind: stage.Link, Flush: true,
 		Do: func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "publickeys"}) }})
 	now := timeNow()
 	var rows []gg.View
@@ -141,9 +141,9 @@ func (p *Page) expiries(s *stage.Stage, width float32, d *data) gg.ContainerCfg 
 		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
-		rows = []gg.View{stage.Inset(width, 0, s.Paragraph(i18n.T("analytics.no_expiries"), s.Muted, stage.SizeText, false, inner))}
+		rows = []gg.View{stage.Inset(width, 0, s.Paragraph(i18n.T("gui.analytics.no_expiries"), s.Muted, stage.SizeText, false, inner))}
 	}
-	return s.Sheet(width, i18n.T("analytics.expiries"), link, rows...)
+	return s.Sheet(width, i18n.T("gui.analytics.expiries"), link, rows...)
 }
 
 // bar is a count with its share of the largest one.
@@ -211,7 +211,7 @@ func (p *Page) entryBar(s *stage.Stage, id string, e stats.Entry) bar {
 		b.tip = e.Explain
 	}
 	if e.Weak > 0 {
-		b.note = i18n.T("analytics.n_weak", e.Weak)
+		b.note = i18n.T("gui.analytics.n_weak", e.Weak)
 	}
 	if e.Accounts != nil || e.Keys != nil {
 		b.do = func(*gg.Window) { p.open(e) }
@@ -249,12 +249,12 @@ func (p *Page) keys(s *stage.Stage, width float32, d *data) gg.ContainerCfg {
 	}
 	content := bars(s, width, users)
 	if len(users) == 0 {
-		content = []gg.View{stage.Inset(width, 8, s.Paragraph(i18n.T("analytics.no_user_keys"), s.Muted, stage.SizeText, false, width-2*stage.Pad))}
+		content = []gg.View{stage.Inset(width, 8, s.Paragraph(i18n.T("gui.analytics.no_user_keys"), s.Muted, stage.SizeText, false, width-2*stage.Pad))}
 	}
 	switch {
 	case len(system) == 1:
 		e := entries[0]
-		label, count := i18n.T("analytics.system_all", e.Label), strconv.Itoa(e.Count)
+		label, count := i18n.T("gui.analytics.system_all", e.Label), strconv.Itoa(e.Count)
 		content = append(content, s.ListRow(RowID(secSystemKeys, 0), label+": "+count, width, rowHeight, func(*gg.Window) { p.open(e) },
 			s.Text(label, s.Muted, stage.SizeText, false), stage.Gap(), s.Text(count, s.Colors.Text, stage.SizeText, false)))
 	case len(system) > 1:

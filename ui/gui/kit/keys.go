@@ -131,7 +131,7 @@ func ShortcutOf(c Command) string {
 	case Delete:
 		return i18n.T("gui.key_delete")
 	case SortNextDown, Last:
-		return i18n.T("help.key_shift") + "+" + map[Command]string{SortNextDown: "S", Last: "G"}[c]
+		return i18n.T("gui.help.key_shift") + "+" + map[Command]string{SortNextDown: "S", Last: "G"}[c]
 	}
 	for r, x := range typed {
 		if x == c {

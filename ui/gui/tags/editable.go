@@ -44,7 +44,7 @@ func (e Editable) change(w *gg.Window, add, remove []string) {
 func (e Editable) remove(w *gg.Window, tag string) {
 	do := func(w *gg.Window) { e.change(w, nil, []string{tag}) }
 	if risk := e.Risk(tag); risk != "" {
-		kit.ConfirmDanger(w, i18n.T("tags.edit.remove", tag), risk, i18n.T("tags.edit.remove_btn"), do)
+		kit.ConfirmDanger(w, i18n.T("gui.tags.edit.remove", tag), risk, i18n.T("gui.tags.edit.remove_btn"), do)
 		return
 	}
 	do(w)
@@ -70,15 +70,15 @@ func (e Editable) View(s *stage.Stage, width float32) gg.View {
 	return s.EditTags(stage.TagEdit{
 		ID: e.ID, Tags: shown, OnEscape: e.OnEscape,
 		Remove:      e.remove,
-		RemoveLabel: func(tag string) string { return i18n.T("tags.edit.remove", tag) },
+		RemoveLabel: func(tag string) string { return i18n.T("gui.tags.edit.remove", tag) },
 		Items: func(tag string) []stage.Item {
 			return []stage.Item{
 				{ID: e.ID + "_show", Icon: stage.IconSearch, Label: e.ShowLabel, Do: func(w *gg.Window) { e.Show(w, tag) }},
-				{ID: e.ID + "_drop", Icon: stage.IconCross, Label: i18n.T("tags.edit.remove_btn"), Danger: true, Line: true, Do: func(w *gg.Window) { e.remove(w, tag) }},
+				{ID: e.ID + "_drop", Icon: stage.IconCross, Label: i18n.T("gui.tags.edit.remove_btn"), Danger: true, Line: true, Do: func(w *gg.Window) { e.remove(w, tag) }},
 			}
 		},
 		Add: stage.Picker{
-			Label: i18n.T("tags.edit.add"), Options: options, Search: true, SearchText: i18n.T("tags.edit.search"), NoMatches: i18n.T("tags.form.unknown"),
+			Label: i18n.T("gui.tags.edit.add"), Options: options, Search: true, SearchText: i18n.T("gui.tags.edit.search"), NoMatches: i18n.T("tags.form.unknown"),
 			Other: func(typed string) (stage.Option, bool) {
 				name, err := client.NormalizeTag(typed)
 				if err != nil || name == "" || slices.Contains(e.Of, name) || slices.Contains(e.Meta.Names(), name) {

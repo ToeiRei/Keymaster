@@ -27,7 +27,7 @@ const introW, introH = 176, 84
 func Intro(s *stage.Stage, width float32, close func(*gg.Window)) gg.View {
 	var end gg.View
 	if close != nil {
-		end = s.Button(stage.Button{ID: IntroCloseID, Label: i18n.T("rules.intro_close"), Kind: stage.Symbol, Icon: stage.IconCross, Do: close})
+		end = s.Button(stage.Button{ID: IntroCloseID, Label: i18n.T("gui.rules.intro_close"), Kind: stage.Symbol, Icon: stage.IconCross, Do: close})
 	}
 	const gap = 24
 	inner := width - 2*stage.Pad
@@ -36,7 +36,7 @@ func Intro(s *stage.Stage, width float32, close func(*gg.Window)) gg.View {
 	steps := make([]gg.View, len(pictures))
 	for i, draw := range pictures {
 		n := strconv.Itoa(i + 1)
-		title, text := i18n.T("rules.intro_title_"+n), i18n.T("rules.intro_text_"+n)
+		title, text := i18n.T("gui.rules.intro_title_"+n), i18n.T("gui.rules.intro_text_"+n)
 		words := func(room float32) gg.View {
 			return stage.Column(room, 2, s.Paragraph(n+". "+title, s.Colors.Text, stage.SizeText, true, room), s.Paragraph(text, s.Muted, stage.SizeSmall, false, room))
 		}
@@ -52,7 +52,7 @@ func Intro(s *stage.Stage, width float32, close func(*gg.Window)) gg.View {
 	if beside {
 		body = gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(gap), VAlign: gg.VAlignTop, Content: steps}))
 	}
-	return gg.Column(s.Sheet(width, i18n.T("rules.intro"), end, stage.Inset(width, 0, body)))
+	return gg.Column(s.Sheet(width, i18n.T("gui.rules.intro"), end, stage.Inset(width, 0, body)))
 }
 
 // introPanel is a picture in the middle of an area as wide as the words with

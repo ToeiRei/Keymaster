@@ -16,33 +16,33 @@ func Sentence(r client.Rule, keyName, accountName string) string {
 	who, where := keyName, accountName
 	switch {
 	case r.AllKeys():
-		who = i18n.T("rules.who_all")
+		who = i18n.T("gui.rules.who_all")
 	case r.PublicKeyTag != "":
-		who = i18n.T("rules.who_tag", r.PublicKeyTag)
+		who = i18n.T("gui.rules.who_tag", r.PublicKeyTag)
 	}
 	switch {
 	case r.AllAccounts():
-		where = i18n.T("rules.where_all")
+		where = i18n.T("gui.rules.where_all")
 	case r.AccountTag != "":
-		where = i18n.T("rules.where_tag", r.AccountTag)
+		where = i18n.T("gui.rules.where_tag", r.AccountTag)
 	}
-	return i18n.T("rules.sentence", who, where)
+	return i18n.T("gui.rules.sentence", who, where)
 }
 
 // Because says why r is about a key and about an account it matches.
 func Because(r client.Rule) (key, account string) {
-	key, account = i18n.T("rules.because_key"), i18n.T("rules.because_account")
+	key, account = i18n.T("gui.rules.because_key"), i18n.T("gui.rules.because_account")
 	switch {
 	case r.AllKeys():
-		key = i18n.T("rules.because_all_keys")
+		key = i18n.T("gui.rules.because_all_keys")
 	case r.PublicKeyTag != "":
-		key = i18n.T("rules.because_key_tag", r.PublicKeyTag)
+		key = i18n.T("gui.rules.because_key_tag", r.PublicKeyTag)
 	}
 	switch {
 	case r.AllAccounts():
-		account = i18n.T("rules.because_all_accounts")
+		account = i18n.T("gui.rules.because_all_accounts")
 	case r.AccountTag != "":
-		account = i18n.T("rules.because_account_tag", r.AccountTag)
+		account = i18n.T("gui.rules.because_account_tag", r.AccountTag)
 	}
 	return key, account
 }
@@ -55,17 +55,17 @@ func (r ruleRecord) idle(now time.Time) string {
 	case client.Expired(x.ExpiresAt, now):
 		return ""
 	case r.keys == 0 && r.expiredKeys > 0:
-		return i18n.T("rules.idle_keys_expired")
+		return i18n.T("gui.rules.idle_keys_expired")
 	case r.keys == 0 && x.PublicKeyTag != "":
-		return i18n.T("rules.idle_key_tag", x.PublicKeyTag)
+		return i18n.T("gui.rules.idle_key_tag", x.PublicKeyTag)
 	case r.keys == 0:
-		return i18n.T("rules.idle_no_key")
+		return i18n.T("gui.rules.idle_no_key")
 	case r.accounts == 0 && x.AccountTag != "":
-		return i18n.T("rules.idle_account_tag", x.AccountTag)
+		return i18n.T("gui.rules.idle_account_tag", x.AccountTag)
 	case r.accounts == 0 && x.AccountId != 0:
-		return i18n.T("rules.idle_account_off")
+		return i18n.T("gui.rules.idle_account_off")
 	case r.accounts == 0:
-		return i18n.T("rules.idle_no_account")
+		return i18n.T("gui.rules.idle_no_account")
 	}
 	return ""
 }
@@ -130,7 +130,7 @@ func (set *ruleSet) covered(r client.Rule) string {
 	if !ok {
 		return ""
 	}
-	return i18n.T("rules.covered", shortSide(KeySide(x, set.keys), x.PublicKeyTag), shortSide(AccountSide(x, set.accounts), x.AccountTag))
+	return i18n.T("gui.rules.covered", shortSide(KeySide(x, set.keys), x.PublicKeyTag), shortSide(AccountSide(x, set.accounts), x.AccountTag))
 }
 
 // shortSide is the tag of a side, or else its name.

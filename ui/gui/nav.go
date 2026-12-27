@@ -278,7 +278,7 @@ func (a *app) navFoot(s *stage.Stage, width, open float32) gg.View {
 	full := open > 0
 	// closed, the row is as wide as the picture
 	pad := part((narrowNav-face-2*side)/2, 8, open)
-	name, row := cmp.Or(a.person.Name(), tr("person.title")), width-2*pad
+	name, row := cmp.Or(a.person.Name(), tr("gui.person.title")), width-2*pad
 	place, kind, ready := a.workspace()
 	whole := strings.TrimPrefix(place+" · "+kind, " · ")
 	if place == "" {

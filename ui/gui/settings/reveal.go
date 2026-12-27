@@ -65,7 +65,7 @@ func reveal(path string) func(*gg.Window) {
 	return func(w *gg.Window) {
 		kit.Go(w, func(context.Context) error { return startReveal(path) }, func(w *gg.Window, err error) {
 			if err != nil {
-				kit.Error(w, i18n.T("settings.show_file"), err)
+				kit.Error(w, i18n.T("gui.settings.show_file"), err)
 			}
 		})
 	}

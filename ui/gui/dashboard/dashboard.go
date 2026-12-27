@@ -128,10 +128,10 @@ func (p *Page) Actions(w *gg.Window) []gg.View {
 	}
 	return []gg.View{
 		kit.SymbolButton(ReloadID, stage.IconReload, i18n.T("crud.reload"), p.Refresh, kit.Shortcut(kit.Reload), kit.Spinning(p.loading && p.data != nil)),
-		s.MenuButton(stage.Button{ID: AddID, Label: i18n.T("dashboard.add"), Icon: stage.IconPlus}, []stage.Item{
-			{ID: AddAccountID, Icon: stage.IconAccount, Label: i18n.T("dashboard.add_account"), Do: add("accounts")},
-			{ID: AddKeyID, Icon: stage.IconKey, Label: i18n.T("dashboard.add_key"), Do: add("publickeys")},
-			{ID: AddRuleID, Icon: stage.IconRule, Label: i18n.T("dashboard.add_rule"), Do: add("rules")},
+		s.MenuButton(stage.Button{ID: AddID, Label: i18n.T("gui.dashboard.add"), Icon: stage.IconPlus}, []stage.Item{
+			{ID: AddAccountID, Icon: stage.IconAccount, Label: i18n.T("gui.dashboard.add_account"), Do: add("accounts")},
+			{ID: AddKeyID, Icon: stage.IconKey, Label: i18n.T("gui.dashboard.add_key"), Do: add("publickeys")},
+			{ID: AddRuleID, Icon: stage.IconRule, Label: i18n.T("gui.dashboard.add_rule"), Do: add("rules")},
 		}),
 	}
 }
@@ -186,13 +186,13 @@ func emptyDatabase(s *stage.Stage, width float32, keys int) gg.View {
 	goNew := func(page string) func(*gg.Window) {
 		return func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: page, New: true}) }
 	}
-	c := s.Card(width, s.Empty(width-2, insight.AccountsPicture(s), i18n.T("dashboard.empty_title"), i18n.T("dashboard.empty_text"),
-		s.Button(stage.Button{ID: FirstAccountID, Label: i18n.T("dashboard.empty_account"), Kind: stage.Primary, Icon: stage.IconPlus, Do: goNew("accounts")}),
-		s.Button(stage.Button{ID: FirstKeyID, Label: i18n.T("dashboard.empty_key"), Icon: stage.IconKey, Do: goNew("publickeys")})))
+	c := s.Card(width, s.Empty(width-2, insight.AccountsPicture(s), i18n.T("gui.dashboard.empty_title"), i18n.T("gui.dashboard.empty_text"),
+		s.Button(stage.Button{ID: FirstAccountID, Label: i18n.T("gui.dashboard.empty_account"), Kind: stage.Primary, Icon: stage.IconPlus, Do: goNew("accounts")}),
+		s.Button(stage.Button{ID: FirstKeyID, Label: i18n.T("gui.dashboard.empty_key"), Icon: stage.IconKey, Do: goNew("publickeys")})))
 	c.Padding = gg.PadVH(24, 0)
 	views := []gg.View{gg.Column(c)}
 	if keys > 0 {
-		views = append(views, stage.Row(width, 0, stage.Gap(), s.Text(insight.Count("dashboard.keys", keys), s.Muted, stage.SizeSmall, false), stage.Gap()))
+		views = append(views, stage.Row(width, 0, stage.Gap(), s.Text(insight.Count("gui.dashboard.keys", keys), s.Muted, stage.SizeSmall, false), stage.Gap()))
 	}
 	return stage.Column(width, 8, views...)
 }

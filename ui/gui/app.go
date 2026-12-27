@@ -41,7 +41,7 @@ type page struct {
 }
 
 // testPage is the developer entry behind --test, untranslated like the TUI's.
-var testPage = page{"test", "", stage.IconSliders, "menu.group_system"}
+var testPage = page{"test", "", stage.IconSliders, "gui.menu.group_system"}
 
 // name is the entry's text.
 func (p page) name() string {
@@ -62,16 +62,16 @@ func (a *app) nav() []page {
 // pages are the navigation entries in menu order.
 var pages = []page{
 	{"dashboard", "menu.dashboard", stage.IconHome, ""},
-	{"accounts", "menu.accounts", stage.IconAccount, "menu.group_access"},
-	{"publickeys", "menu.public_keys", stage.IconKey, "menu.group_access"},
-	{"rules", "menu.rules", stage.IconRule, "menu.group_access"},
-	{"tags", "menu.tags", stage.IconTag, "menu.group_access"},
-	{"deploy", "menu.deploy", stage.IconUpload, "menu.group_work"},
-	{"verify", "menu.verify", stage.IconVerify, "menu.group_work"},
-	{"analytics", "menu.analytics", stage.IconChart, "menu.group_system"},
-	{"auditlog", "menu.auditlog", stage.IconLog, "menu.group_system"},
-	{"database", "menu.database", stage.IconData, "menu.group_system"},
-	{"devices", "menu.devices", stage.IconDevice, "menu.group_system"},
+	{"accounts", "menu.accounts", stage.IconAccount, "gui.menu.group_access"},
+	{"publickeys", "menu.public_keys", stage.IconKey, "gui.menu.group_access"},
+	{"rules", "menu.rules", stage.IconRule, "gui.menu.group_access"},
+	{"tags", "menu.tags", stage.IconTag, "gui.menu.group_access"},
+	{"deploy", "menu.deploy", stage.IconUpload, "gui.menu.group_work"},
+	{"verify", "menu.verify", stage.IconVerify, "gui.menu.group_work"},
+	{"analytics", "menu.analytics", stage.IconChart, "gui.menu.group_system"},
+	{"auditlog", "menu.auditlog", stage.IconLog, "gui.menu.group_system"},
+	{"database", "menu.database", stage.IconData, "gui.menu.group_system"},
+	{"devices", "menu.devices", stage.IconDevice, "gui.menu.group_system"},
 }
 
 // aside are the pages in the menu of who uses Keymaster.

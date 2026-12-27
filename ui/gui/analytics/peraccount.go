@@ -53,7 +53,7 @@ func (p *Page) perRows(d *data, ops []insight.Op) []perRow {
 		gone += c
 	}
 	if gone > 0 {
-		rows = append(rows, perRow{name: i18n.T("analytics.deleted"), n: gone})
+		rows = append(rows, perRow{name: i18n.T("gui.analytics.deleted"), n: gone})
 	}
 	return rows
 }
@@ -94,10 +94,10 @@ func (p *Page) perAccount(s *stage.Stage, width float32, d *data, ops []insight.
 		}
 		lists[c] = stage.Outset(each, perPad, stage.Column(each+2*perPad, 0, views...))
 	}
-	views := []gg.View{s.Text(i18n.T("analytics.per_account"), s.Colors.Text, stage.SizeText, true),
+	views := []gg.View{s.Text(i18n.T("gui.analytics.per_account"), s.Colors.Text, stage.SizeText, true),
 		gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(between), Content: lists}))}
 	if total > len(rows) {
-		views = append(views, s.Button(stage.Button{ID: AllAccountsID, Label: i18n.T("analytics.show_all", total), Kind: stage.Quiet,
+		views = append(views, s.Button(stage.Button{ID: AllAccountsID, Label: i18n.T("gui.analytics.show_all", total), Kind: stage.Quiet,
 			Do: func(*gg.Window) { p.allAccounts = true }}))
 	}
 	return stage.Column(width, 8, views...)

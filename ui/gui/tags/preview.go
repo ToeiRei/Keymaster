@@ -108,7 +108,7 @@ func tiles(s *stage.Stage, id, icon string, names []string, width float32) (gg.V
 		views = append(views, view)
 	}
 	if rest := len(names) - len(shown); rest > 0 {
-		views = append(views, gg.Row(box(stage.Bare(gg.ContainerCfg{Color: s.Soft, Content: []gg.View{s.Text(i18n.T("rules.preview_more", rest), s.Muted, stage.SizeText, false)}}))))
+		views = append(views, gg.Row(box(stage.Bare(gg.ContainerCfg{Color: s.Soft, Content: []gg.View{s.Text(i18n.T("gui.rules.preview_more", rest), s.Muted, stage.SizeText, false)}}))))
 	}
 	n := len(views)
 	if n == 0 {
@@ -125,7 +125,7 @@ func tiles(s *stage.Stage, id, icon string, names []string, width float32) (gg.V
 				}
 				dc.DashedPolyline(append(points, points[0], points[1]), line, 1, 4, 3)
 			}})
-		c := box(stage.Bare(gg.ContainerCfg{Content: []gg.View{outline, s.Text(i18n.T("rules.preview_none"), s.Muted, stage.SizeText, false)}}))
+		c := box(stage.Bare(gg.ContainerCfg{Content: []gg.View{outline, s.Text(i18n.T("gui.rules.preview_none"), s.Muted, stage.SizeText, false)}}))
 		c.HAlign, c.Padding = gg.HAlignCenter, gg.NoPadding
 		views = append(views, gg.Stack(c))
 	}

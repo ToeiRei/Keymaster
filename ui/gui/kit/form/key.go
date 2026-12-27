@@ -84,20 +84,20 @@ func (k *PrivateKey) draw(s *stage.Stage, width float32) gg.View {
 	path := s.W.EffID(k.id)
 	switch {
 	case k.parsed():
-		return s.Labelled(k.label, k.card(s, k.known, width, stage.Button{ID: RemoveID(k.id), Label: i18n.T("form.key_remove"), Icon: stage.IconCross, Kind: stage.Link,
-			Do: func(w *gg.Window) { *k.value, k.msg = "", "" }}), i18n.T("form.key_new"), k.msg, width)
+		return s.Labelled(k.label, k.card(s, k.known, width, stage.Button{ID: RemoveID(k.id), Label: i18n.T("gui.form.key_remove"), Icon: stage.IconCross, Kind: stage.Link,
+			Do: func(w *gg.Window) { *k.value, k.msg = "", "" }}), i18n.T("gui.form.key_new"), k.msg, width)
 	case k.stored != nil && !k.replacing && *k.value == "":
-		return s.Labelled(k.label, k.card(s, *k.stored, width, stage.Button{ID: ReplaceID(k.id), Label: i18n.T("form.key_replace"), Icon: stage.IconReload, Kind: stage.Link,
+		return s.Labelled(k.label, k.card(s, *k.stored, width, stage.Button{ID: ReplaceID(k.id), Label: i18n.T("gui.form.key_replace"), Icon: stage.IconReload, Kind: stage.Link,
 			Do: func(w *gg.Window) { k.replacing = true; w.SetFocus(path) }}), "", k.msg, width)
 	}
-	field := s.Labelled(k.label, s.Input(stage.Input{ID: k.id, Value: *k.value, Placeholder: i18n.T("form.key_paste"), Label: k.label, Width: width,
+	field := s.Labelled(k.label, s.Input(stage.Input{ID: k.id, Value: *k.value, Placeholder: i18n.T("gui.form.key_paste"), Label: k.label, Width: width,
 		Multiline: true, Hidden: true, Bad: k.msg != "",
 		Change: func(_ *gg.Window, v string) { *k.value, k.msg = v, "" },
-	}), i18n.T("form.key_hint"), k.msg, width)
+	}), i18n.T("gui.form.key_hint"), k.msg, width)
 	if k.stored == nil {
 		return field
 	}
-	return stage.Column(width, 6, field, s.Button(stage.Button{ID: k.id + "_keep", Label: i18n.T("form.key_keep"), Icon: stage.IconLeft, Kind: stage.Link, FlushLeft: true,
+	return stage.Column(width, 6, field, s.Button(stage.Button{ID: k.id + "_keep", Label: i18n.T("gui.form.key_keep"), Icon: stage.IconLeft, Kind: stage.Link, FlushLeft: true,
 		Do: func(*gg.Window) { *k.value, k.msg, k.replacing = "", "", false }}))
 }
 
@@ -107,21 +107,21 @@ func (k *PrivateKey) card(s *stage.Stage, key StoredKey, width float32, do stage
 	kind, data, _ := strings.Cut(key.Public, " ")
 	data, _, _ = strings.Cut(data, " ")
 	if kind == "" {
-		kind = i18n.T("form.key_unknown")
+		kind = i18n.T("gui.form.key_unknown")
 	}
 	const pad = 14
 	inner := width - 2*pad
 	text := inner - 36 - 2*12 - s.ButtonWidth(do.Label)
 	lines := []gg.View{s.Paragraph(kind, s.Colors.Text, stage.SizeText, true, text)}
 	if key.Serial != "" {
-		lines = append(lines, s.Text(i18n.T("form.key_serial", key.Serial), s.Muted, stage.SizeSmall, false))
+		lines = append(lines, s.Text(i18n.T("gui.form.key_serial", key.Serial), s.Muted, stage.SizeSmall, false))
 	}
 	inset := func(v gg.View) gg.View {
 		return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadVH(12, pad), Content: []gg.View{v}}))
 	}
 	parts := []gg.View{inset(stage.Row(inner, 12, s.Tile(stage.IconKey, 36, s.Accent, s.Selected), stage.Column(text, 2, lines...), s.Button(do)))}
 	if f := sshkey.Fingerprint(data); f != "" {
-		parts = append(parts, s.Line(), inset(s.Fingerprint(stage.Fingerprint{ID: FingerprintID(k.id), Value: f, Label: i18n.T("public_key.fingerprint"), Copy: i18n.T("gui.copy_fingerprint"), Copied: i18n.T("gui.flow.copied")}, inner)))
+		parts = append(parts, s.Line(), inset(s.Fingerprint(stage.Fingerprint{ID: FingerprintID(k.id), Value: f, Label: i18n.T("gui.public_key.fingerprint"), Copy: i18n.T("gui.copy_fingerprint"), Copied: i18n.T("gui.flow.copied")}, inner)))
 	}
 	return s.Boxed(width, parts...)
 }
@@ -136,7 +136,7 @@ func (k *PrivateKey) validate() string {
 			k.msg = i18n.T("form.required")
 		}
 	case !k.parsed():
-		k.msg = i18n.T("form.key_bad")
+		k.msg = i18n.T("gui.form.key_bad")
 	}
 	return k.msg
 }

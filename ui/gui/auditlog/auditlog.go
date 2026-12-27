@@ -85,13 +85,13 @@ func New(cl client.Client) *Page {
 		Headed().
 		OwnOptions().
 		Paged(p.load).
-		FilterBy(showFilter, stage.IconEye, i18n.T("crud.show"), filters, nil).
-		Blank(crud.Blank{Picture: picture, Title: i18n.T("auditlog.empty_title"), Text: i18n.T("auditlog.empty_text"), Buttons: func() []gg.View {
-			return []gg.View{kit.PrimaryButton(ConnectID, i18n.T("auditlog.connect"), func(w *gg.Window) {
+		FilterBy(showFilter, stage.IconEye, i18n.T("gui.crud.show"), filters, nil).
+		Blank(crud.Blank{Picture: picture, Title: i18n.T("gui.auditlog.empty_title"), Text: i18n.T("gui.auditlog.empty_text"), Buttons: func() []gg.View {
+			return []gg.View{kit.PrimaryButton(ConnectID, i18n.T("gui.auditlog.connect"), func(w *gg.Window) {
 				kit.GoTo(w, kit.Place{Page: "accounts", New: true})
 			}, kit.Icon(stage.IconPlus))}
 		}}).
-		Action(crud.Action[record]{ID: DetailsID, Label: i18n.T("auditlog.open_entry"), Icon: stage.IconEye, Main: true,
+		Action(crud.Action[record]{ID: DetailsID, Label: i18n.T("gui.auditlog.open_entry"), Icon: stage.IconEye, Main: true,
 			Do: func(w *gg.Window, rs []record) { show(w, rs[0]) }})
 	p.list.Table().OnActivate(show)
 	return p
@@ -143,9 +143,9 @@ func (p *Page) foot(w *gg.Window, room float32) gg.View {
 		}
 		return t
 	}
-	return s.Pager(room, stage.Pager{Text: i18n.T("auditlog.range", first, first+len(p.list.All())-1),
-		First: way(NewestID, "auditlog.newest", shown > 0, 0), Back: way(NewerID, "auditlog.newer", shown > 0, shown-1),
-		Next: way(OlderID, "auditlog.older", more, shown+1)})
+	return s.Pager(room, stage.Pager{Text: i18n.T("gui.auditlog.range", first, first+len(p.list.All())-1),
+		First: way(NewestID, "gui.auditlog.newest", shown > 0, 0), Back: way(NewerID, "gui.auditlog.newer", shown > 0, shown-1),
+		Next: way(OlderID, "gui.auditlog.older", more, shown+1)})
 }
 
 // turn goes to page n, at most one after the shown one.
@@ -207,14 +207,14 @@ func (p *Page) columns() []table.Column[record] {
 				return look
 			}},
 		{ID: "details", Title: i18n.T("auditlog.col_details"), Width: 160, Fill: true, Text: func(r record) string { return r.subject }},
-		{ID: "result", Title: i18n.T("auditlog.col_result"), Width: 120, Rank: 1,
+		{ID: "result", Title: i18n.T("gui.auditlog.col_result"), Width: 120, Rank: 1,
 			Text: func(r record) string { text, _ := outcome(r.entry); return text },
 			Look: func(r record) table.Look {
 				_, tone := outcome(r.entry)
 				return table.Look{Tone: tone, Pill: tone != kit.ToneMuted}
 			}},
 		// hidden, but the search looks through it
-		{ID: "more", Title: i18n.T("auditlog.col_more"), Width: 320, Rank: 3, Hidden: true, Text: func(r record) string { return r.details }},
+		{ID: "more", Title: i18n.T("gui.auditlog.col_more"), Width: 320, Rank: 3, Hidden: true, Text: func(r record) string { return r.details }},
 	}
 }
 

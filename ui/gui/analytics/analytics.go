@@ -205,7 +205,7 @@ func (p *Page) View(w *gg.Window) gg.View {
 	s, width := stage.New(w), kit.Room(w)
 	var content []gg.View
 	if p.err != nil {
-		content = append(content, s.Banner(width, stage.ToneBad, stage.IconWarn, i18n.T("analytics.error_title"), p.err.Error(),
+		content = append(content, s.Banner(width, stage.ToneBad, stage.IconWarn, i18n.T("gui.analytics.error_title"), p.err.Error(),
 			s.Button(stage.Button{ID: RetryID, Label: i18n.T("gui.flow.retry"), Icon: stage.IconReload, Busy: p.loading, Do: p.Refresh})))
 	}
 	switch d := p.data; {
@@ -236,8 +236,8 @@ func skeleton(s *stage.Stage, width float32) gg.View {
 }
 
 func noAccounts(s *stage.Stage, width float32) gg.View {
-	c := s.Card(width, s.Empty(width-2, insight.ActivityPicture(s), i18n.T("dashboard.empty_title"), i18n.T("analytics.empty_text"),
-		s.Button(stage.Button{ID: FirstAccountID, Label: i18n.T("dashboard.empty_account"), Kind: stage.Primary, Icon: stage.IconPlus,
+	c := s.Card(width, s.Empty(width-2, insight.ActivityPicture(s), i18n.T("gui.dashboard.empty_title"), i18n.T("gui.analytics.empty_text"),
+		s.Button(stage.Button{ID: FirstAccountID, Label: i18n.T("gui.dashboard.empty_account"), Kind: stage.Primary, Icon: stage.IconPlus,
 			Do: func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "accounts", New: true}) }})))
 	c.Padding = gg.PadVH(24, 0)
 	return gg.Column(c)

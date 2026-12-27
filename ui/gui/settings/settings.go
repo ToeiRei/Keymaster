@@ -266,13 +266,13 @@ func (p *Page) personCard(s *stage.Stage, st *person.Store, width float32) gg.Vi
 	text := inner - face - 16
 	var name gg.View
 	if beside := text - control - 16; beside >= 160 {
-		name = stage.Row(inner, 16, s.Avatar(st.Avatar(), face), head(beside, i18n.T("person.name"), i18n.T("person.name_hint")), st.NameField(s, control))
+		name = stage.Row(inner, 16, s.Avatar(st.Avatar(), face), head(beside, i18n.T("gui.person.name"), i18n.T("gui.person.name_hint")), st.NameField(s, control))
 	} else {
-		name = stage.Row(inner, 16, s.Avatar(st.Avatar(), face), stage.Column(text, 8, head(text, i18n.T("person.name"), i18n.T("person.name_hint")), st.NameField(s, text)))
+		name = stage.Row(inner, 16, s.Avatar(st.Avatar(), face), stage.Column(text, 8, head(text, i18n.T("gui.person.name"), i18n.T("gui.person.name_hint")), st.NameField(s, text)))
 	}
-	return gg.Column(s.Sheet(width, i18n.T("person.title"), nil,
+	return gg.Column(s.Sheet(width, i18n.T("gui.person.title"), nil,
 		stage.Inset(width, 0, name),
-		stage.Inset(width, stage.Rest, head(inner, i18n.T("person.picture"), i18n.T("person.picture_hint")), st.Pictures(s, inner))))
+		stage.Inset(width, stage.Rest, head(inner, i18n.T("gui.person.picture"), i18n.T("gui.person.picture_hint")), st.Pictures(s, inner))))
 }
 
 // choices are the controls of the prefs, width wide.
@@ -369,7 +369,7 @@ func (p *Page) path(s *stage.Stage, id, show, icon, label, path string, width fl
 	if canReveal {
 		room -= button + 4
 	}
-	short := i18n.T("settings.off")
+	short := i18n.T("gui.settings.off")
 	if path != "" {
 		short = middle(s, path, room)
 	}
@@ -387,9 +387,9 @@ func (p *Page) path(s *stage.Stage, id, show, icon, label, path string, width fl
 	}
 	var buttons []gg.View
 	if canReveal {
-		buttons = append(buttons, s.Button(stage.Button{ID: show, Label: i18n.T("settings.show_file"), Kind: stage.Symbol, Icon: stage.IconFolder, Do: reveal(path)}))
+		buttons = append(buttons, s.Button(stage.Button{ID: show, Label: i18n.T("gui.settings.show_file"), Kind: stage.Symbol, Icon: stage.IconFolder, Do: reveal(path)}))
 	}
-	buttons = append(buttons, s.Button(stage.Button{ID: id, Label: i18n.T("settings.copy_path"), Kind: stage.Symbol, Icon: copied, Do: func(w *gg.Window) {
+	buttons = append(buttons, s.Button(stage.Button{ID: id, Label: i18n.T("gui.settings.copy_path"), Kind: stage.Symbol, Icon: copied, Do: func(w *gg.Window) {
 		w.SetClipboard(path)
 		p.copied = id
 	}}))

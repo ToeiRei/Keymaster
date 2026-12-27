@@ -96,10 +96,10 @@ func New(cl client.Client) *Page {
 		Delete(p.delete).
 		Filter(i18n.T("public_key.col_global"), func(r record) bool { return r.AllAccounts }).
 		Detail(p.detail).
-		Blank(crud.Blank{Picture: blankPicture, Title: i18n.T("public_key.blank_title"), Text: i18n.T("public_key.blank_text")}).
+		Blank(crud.Blank{Picture: blankPicture, Title: i18n.T("gui.public_key.blank_title"), Text: i18n.T("gui.public_key.blank_text")}).
 		Action(crud.Action[record]{ID: DeployID, Label: i18n.T("menu.deploy"), Icon: stage.IconUpload, Main: true, Many: true, Do: p.runOn(deploy.Deploy)}).
 		Action(crud.Action[record]{ID: VerifyID, Label: i18n.T("menu.verify"), Icon: stage.IconVerify, Main: true, Many: true, Do: p.runOn(deploy.Verify)}).
-		Action(crud.Action[record]{ID: AccountsID, Label: i18n.T("public_key.btn_accounts"), Icon: stage.IconAccount, Do: p.showAccounts}).
+		Action(crud.Action[record]{ID: AccountsID, Label: i18n.T("gui.public_key.btn_accounts"), Icon: stage.IconAccount, Do: p.showAccounts}).
 		Action(crud.Action[record]{ID: ShowID, Label: i18n.T("public_key.btn_show"), Icon: stage.IconEye, Many: true, Do: p.show}).
 		Action(tags.Change(TagsID, &p.tags, func(r record) []string { return r.key.Tags },
 			func(ctx context.Context, rs []record, add, remove []string) error {
@@ -115,9 +115,9 @@ func New(cl client.Client) *Page {
 // View is the page.
 func (p *Page) View(w *gg.Window) gg.View {
 	// the one button of an empty page says what it adds
-	label := i18n.T("public_key.add")
+	label := i18n.T("gui.public_key.add")
 	if p.blank() {
-		label = i18n.T("public_key.add_key")
+		label = i18n.T("gui.public_key.add_key")
 	}
 	p.list.CreateLabel(label)
 	return p.list.View(w)
@@ -201,7 +201,7 @@ func (p *Page) knownAccounts() []client.Account {
 func expiryOptions() []stage.Option {
 	var opts []stage.Option
 	for _, v := range []string{expired, soon, later, never} {
-		opts = append(opts, stage.Option{Value: v, Label: i18n.T("public_key.expiry." + v)})
+		opts = append(opts, stage.Option{Value: v, Label: i18n.T("gui.public_key.expiry." + v)})
 	}
 	return opts
 }
@@ -234,7 +234,7 @@ func (p *Page) tagOptions() []stage.Option {
 }
 
 func description(k client.PublicKey) string {
-	return cmp.Or(k.Description, i18n.T("public_key.no_description"))
+	return cmp.Or(k.Description, i18n.T("gui.public_key.no_description"))
 }
 
 func (p *Page) columns() []table.Column[record] {

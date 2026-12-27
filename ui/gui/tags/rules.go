@@ -124,7 +124,7 @@ func NewRules(cl client.Client) *Rules {
 }
 
 // Subtitle says what a rule is.
-func (p *Rules) Subtitle() string { return i18n.T("rules.subtitle") }
+func (p *Rules) Subtitle() string { return i18n.T("gui.rules.subtitle") }
 
 // Actions are reload and add, in the header of the page; the blank page has
 // its own button.
@@ -134,7 +134,7 @@ func (p *Rules) Actions(*gg.Window) []gg.View {
 	}
 	return []gg.View{
 		kit.SymbolButton(RulesID+"_reload", stage.IconReload, i18n.T("crud.reload"), p.Refresh, kit.Shortcut(kit.Reload)),
-		kit.PrimaryButton(RulesID+"_create", i18n.T("rules.add"), p.create, kit.Icon(stage.IconPlus), kit.Shortcut(kit.New)),
+		kit.PrimaryButton(RulesID+"_create", i18n.T("gui.rules.add"), p.create, kit.Icon(stage.IconPlus), kit.Shortcut(kit.New)),
 	}
 }
 
@@ -427,9 +427,9 @@ func (p *Rules) askDelete(w *gg.Window, rs []ruleRecord) {
 		return
 	}
 	// an own question: the one of the lists does not fit the word for a rule
-	title, question := i18n.T("rules.delete_title"), i18n.T("rules.confirm_delete")
+	title, question := i18n.T("gui.rules.delete_title"), i18n.T("gui.rules.confirm_delete")
 	if len(rs) > 1 {
-		title, question = i18n.T("crud.delete"), i18n.T("rules.confirm_delete_many", len(rs))
+		title, question = i18n.T("crud.delete"), i18n.T("gui.rules.confirm_delete_many", len(rs))
 	}
 	kit.ConfirmDanger(w, title, question, i18n.T("crud.delete"), func(w *gg.Window) {
 		kit.Go(w, func(ctx context.Context) error { return p.delete(ctx, rs) }, func(w *gg.Window, err error) {
@@ -486,7 +486,7 @@ func (p *Rules) edit(w *gg.Window, r ruleRecord) {
 	}, func(w *gg.Window, h heldRule, err error) {
 		p.opening = false
 		if err != nil {
-			kit.Error(w, i18n.T("rules.edit_expiry"), errors.New(i18n.T("crud.error_opening", i18n.T("rules.entity_singular"), err)))
+			kit.Error(w, i18n.T("gui.rules.edit_expiry"), errors.New(i18n.T("crud.error_opening", i18n.T("rules.entity_singular"), err)))
 			return
 		}
 		r.rule = h.now
@@ -497,7 +497,7 @@ func (p *Rules) edit(w *gg.Window, r ruleRecord) {
 func (p *Rules) editHeld(w *gg.Window, r ruleRecord, release func()) {
 	ed := &ruleEdit{r: r, expiresAt: r.rule.ExpiresAt, release: release}
 	ed.form = form.New(form.Expiry(ExpiresID, i18n.T("rules.form.expires_at_label"), &ed.expiresAt))
-	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("rules.edit_expiry"), Width: 480, OnCancelNo: func(*gg.Window) { ed.close() }, CustomView: func(w *gg.Window) gg.View {
+	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("gui.rules.edit_expiry"), Width: 480, OnCancelNo: func(*gg.Window) { ed.close() }, CustomView: func(w *gg.Window) gg.View {
 		s, room := stage.New(w), kit.Room(w)
 		parts := []gg.View{s.Paragraph(ed.r.sentence(), s.Muted, stage.SizeText, false, room), ed.form.View(w)}
 		if ed.err != "" {

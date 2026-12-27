@@ -300,9 +300,9 @@ func sources(r record) []source {
 
 func keyCount(n int) string {
 	if n == 1 {
-		return i18n.T("account.card.key_one")
+		return i18n.T("gui.account.card.key_one")
 	}
-	return i18n.T("account.card.key_count", n)
+	return i18n.T("gui.account.card.key_count", n)
 }
 
 // card sums up the selected account beside the list.
@@ -319,11 +319,11 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 		return stage.Column(inner, 2, head...)
 	})
 	state := r.state()
-	facts := []stage.Fact{{Label: i18n.T("account.col_contact"), Said: since(CardID+"_contact", r.health.LastContact)}}
+	facts := []stage.Fact{{Label: i18n.T("gui.account.col_contact"), Said: since(CardID+"_contact", r.health.LastContact)}}
 	if insight.Has(r.health, client.FindingFailing) {
 		failed := since(CardID+"_failure", r.health.LastFailure)
-		failed.Text = i18n.T("account.last_try_failed", failed.Part)
-		facts = append(facts, stage.Fact{Label: i18n.T("account.last_try"), Said: failed})
+		failed.Text = i18n.T("gui.account.last_try_failed", failed.Part)
+		facts = append(facts, stage.Fact{Label: i18n.T("gui.account.last_try"), Said: failed})
 	}
 	facts = append(facts, stage.Fact{Label: i18n.T("account.col_port"), Said: stage.Said{Text: strconv.Itoa(r.account.Port)}}, stage.Fact{Label: i18n.T("account.col_server"), Said: stage.Said{Text: server(r.health)}})
 	up, check := stage.IconUpload, stage.IconVerify
@@ -336,7 +336,7 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 		stage.Row(inner, 8,
 			s.Button(stage.Button{ID: CardDeployID, Label: i18n.T("account.btn_deploy"), Icon: up, Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) }}),
 			s.Button(stage.Button{ID: CardVerifyID, Label: i18n.T("account.btn_verify"), Icon: check, Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, one) }}),
-			s.MoreButton(CardMoreID, i18n.T("crud.more"), p.menu(r, CardID+"_menu_"), nil),
+			s.MoreButton(CardMoreID, i18n.T("gui.crud.more"), p.menu(r, CardID+"_menu_"), nil),
 		),
 	}
 	about = append(about, p.editTags(r, CardTagsID, nil).View(s, inner))
@@ -345,7 +345,7 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 	parts := []gg.View{stage.Inset(room, stage.Rest, about...), s.FactsSaid(room, facts...),
 		s.SheetHead(room, i18n.T("account.btn_access"), s.Text(strconv.Itoa(len(r.access)), s.Colors.Text, stage.SizeText, true))}
 	if len(r.access) == 0 {
-		parts = append(parts, line(s.Paragraph(i18n.T("account.card.no_keys"), s.Muted, stage.SizeText, false, inner)))
+		parts = append(parts, line(s.Paragraph(i18n.T("gui.account.card.no_keys"), s.Muted, stage.SizeText, false, inner)))
 	}
 	all := sources(r)
 	for i, src := range all[:min(len(all), cardSources)] {
@@ -354,9 +354,9 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 			stage.Gap(), s.Text(count, s.Muted, stage.SizeText, false)))
 	}
 	if more := len(all) - cardSources; more > 0 {
-		parts = append(parts, line(s.Text(i18n.T("account.card.more_sources", more), s.Muted, stage.SizeText, false)))
+		parts = append(parts, line(s.Text(i18n.T("gui.account.card.more_sources", more), s.Muted, stage.SizeText, false)))
 	}
-	parts = append(parts, line(s.Button(stage.Button{ID: CardDetailsID, Label: i18n.T("account.card.details"), Kind: stage.Link, FlushLeft: true, Do: func(w *gg.Window) { p.showDetails(w, r.account.Id) }})))
+	parts = append(parts, line(s.Button(stage.Button{ID: CardDetailsID, Label: i18n.T("gui.account.card.details"), Kind: stage.Link, FlushLeft: true, Do: func(w *gg.Window) { p.showDetails(w, r.account.Id) }})))
 
 	// as high as the table beside it, so that both end on one line
 	card := s.Card(width, gg.Column(stage.Bare(gg.ContainerCfg{ID: CardID + "_" + accountKey(r.account.Id), Width: room, Sizing: gg.FixedFill, Clip: true,
@@ -373,7 +373,7 @@ func (p *Page) detailsHeader(w *gg.Window, r record) gg.View {
 	buttons := stage.Row(0, 8,
 		s.Button(stage.Button{ID: DetailDeployID, Label: i18n.T("account.btn_deploy"), Icon: stage.IconUpload, Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) }, OnEscape: p.back}),
 		s.Button(stage.Button{ID: DetailVerifyID, Label: i18n.T("account.btn_verify"), Icon: stage.IconVerify, Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, one) }, OnEscape: p.back}),
-		s.MoreButton(DetailMoreID, i18n.T("crud.more"), p.menu(r, detailMenu), p.back),
+		s.MoreButton(DetailMoreID, i18n.T("gui.crud.more"), p.menu(r, detailMenu), p.back),
 	)
 	state := r.state()
 	badge := s.TextWidth(stateLabel(state), stage.SizeSmall, true) + 32
@@ -425,7 +425,7 @@ func (p *Page) detailsView(w *gg.Window, r record) gg.View {
 	tabs := []stage.Option{
 		{Value: tabKeys, Label: i18n.T("account.btn_access"), Icon: stage.IconKey, Note: count(len(d.keys.Items()))},
 		{Value: tabRules, Label: i18n.T("rules.entity_plural"), Icon: stage.IconRule, Note: count(len(r.rules()))},
-		{Value: tabHistory, Label: i18n.T("account.tab.history"), Icon: stage.IconLog, Note: history},
+		{Value: tabHistory, Label: i18n.T("gui.account.tab.history"), Icon: stage.IconLog, Note: history},
 		{Value: tabHost, Label: i18n.T("account.col_host"), Icon: stage.IconGlobe},
 	}
 	bar := s.Segment(TabsID, tabs, d.tab, room, func(_ *gg.Window, v string) { d.tab = v })
@@ -472,17 +472,17 @@ func (p *Page) notes(s *stage.Stage, r record) []stage.Note {
 	for _, f := range h.Findings {
 		switch f.Code {
 		case client.FindingFailing:
-			tell(kit.ToneMuted, stage.IconInfo, insight.ContactName(f.Code), lately("account.banner.failing", h.LastFailure, h.Failures), "account.btn_verify", verify)
+			tell(kit.ToneMuted, stage.IconInfo, insight.ContactName(f.Code), lately("gui.account.banner.failing", h.LastFailure, h.Failures), "account.btn_verify", verify)
 		case client.FindingStale:
 			if h.Failures > 0 {
 				// that it does not answer says it, and the overview since when
 				continue
 			}
-			tell(kit.ToneMuted, stage.IconInfo, insight.ContactName(f.Code), lately("account.banner.stale", h.LastContact), "account.btn_verify", verify)
+			tell(kit.ToneMuted, stage.IconInfo, insight.ContactName(f.Code), lately("gui.account.banner.stale", h.LastContact), "account.btn_verify", verify)
 		case client.FindingNeverReached:
 			// a new account: the banner about the deploy says enough
 			if !r.dirty {
-				add(kit.ToneWarn, stage.IconWarn, stats.FindingName(f.Code), i18n.T("account.banner.never"), "account.btn_verify", verify)
+				add(kit.ToneWarn, stage.IconWarn, stats.FindingName(f.Code), i18n.T("gui.account.banner.never"), "account.btn_verify", verify)
 			}
 		default:
 			out = append(out, stage.Note{Tone: kit.ToneWarn, Icon: stage.IconWarn, Title: stats.FindingName(f.Code)})
@@ -490,9 +490,9 @@ func (p *Page) notes(s *stage.Stage, r record) []stage.Note {
 	}
 	switch {
 	case !r.account.IsActive:
-		add(kit.ToneMuted, stage.IconOff, i18n.T("account.inactive"), i18n.T("account.banner.inactive"), "account.btn_activate", func(w *gg.Window) { p.setActive(true)(w, one) })
+		add(kit.ToneMuted, stage.IconOff, i18n.T("account.inactive"), i18n.T("gui.account.banner.inactive"), "account.btn_activate", func(w *gg.Window) { p.setActive(true)(w, one) })
 	case r.dirty:
-		add(kit.ToneWarn, stage.IconUpload, i18n.T("account.state.dirty"), i18n.T("account.banner.dirty"), "account.btn_deploy", func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) })
+		add(kit.ToneWarn, stage.IconUpload, i18n.T("gui.account.state.dirty"), i18n.T("gui.account.banner.dirty"), "account.btn_deploy", func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) })
 	}
 	return out
 }
@@ -522,14 +522,14 @@ func keyTable(d *details) *table.Table[client.Access] {
 		kit.GoTo(w, kit.Place{Page: "publickeys", Key: strconv.Itoa(int(a.PublicKey.Id))})
 	}
 	return table.New(KeysID, func(a client.Access) string { return strconv.Itoa(int(a.PublicKey.Id)) },
-		table.Column[client.Access]{ID: "key", Title: i18n.T("account.col_key"), Fill: true, Width: 200,
+		table.Column[client.Access]{ID: "key", Title: i18n.T("gui.account.col_key"), Fill: true, Width: 200,
 			Text: func(a client.Access) string { return cmp.Or(a.PublicKey.Comment, a.PublicKey.Algorithm) },
 			Sub: func(a client.Access) string {
-				return cmp.Or(a.PublicKey.Description, i18n.T("account.no_description"))
+				return cmp.Or(a.PublicKey.Description, i18n.T("gui.account.no_description"))
 			}},
 		table.Column[client.Access]{ID: "algorithm", Title: i18n.T("analytics.col_algorithm"), Width: 160, Rank: 2,
 			Text: func(a client.Access) string { return a.PublicKey.Algorithm }},
-		table.Column[client.Access]{ID: "via", Title: i18n.T("account.col_why"), Width: 250, Rank: 1,
+		table.Column[client.Access]{ID: "via", Title: i18n.T("gui.account.col_why"), Width: 250, Rank: 1,
 			Text: func(a client.Access) string { key, _ := via(a); return key },
 			Sub:  func(a client.Access) string { _, account := via(a); return account }},
 		table.Column[client.Access]{ID: "expires", Title: i18n.T("gui.expires.title"), Width: 140, Rank: 3,
@@ -539,16 +539,16 @@ func keyTable(d *details) *table.Table[client.Access] {
 				return table.Look{Tone: tone, Pill: pill}
 			}, Tip: func(a client.Access) string { return tags.Moment(a.ExpiresAt) },
 			Compare: func(a, b client.Access) int { return a.ExpiresAt.Compare(b.ExpiresAt) }},
-	).MaxHeight(1 << 20).Empty(i18n.T("account.card.no_keys")).OnActivate(open).Menu(func(as []client.Access) []stage.Item {
+	).MaxHeight(1 << 20).Empty(i18n.T("gui.account.card.no_keys")).OnActivate(open).Menu(func(as []client.Access) []stage.Item {
 		if len(as) != 1 {
 			return nil
 		}
 		a := as[0]
 		var items []stage.Item
 		if rules := behind(a); len(rules) > 0 {
-			items = append(items, stage.Item{ID: KeysID + "_why", Label: i18n.T("why.title"), Icon: stage.IconHelp, Do: func(w *gg.Window) { tags.Why(w, a.PublicKey, d.account, rules) }})
+			items = append(items, stage.Item{ID: KeysID + "_why", Label: i18n.T("gui.why.title"), Icon: stage.IconHelp, Do: func(w *gg.Window) { tags.Why(w, a.PublicKey, d.account, rules) }})
 		}
-		return append(items, stage.Item{ID: KeysID + "_open", Label: i18n.T("why.open_key"), Icon: stage.IconKey, Do: func(w *gg.Window) { open(w, a) }})
+		return append(items, stage.Item{ID: KeysID + "_open", Label: i18n.T("gui.why.open_key"), Icon: stage.IconKey, Do: func(w *gg.Window) { open(w, a) }})
 	})
 }
 

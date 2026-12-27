@@ -73,8 +73,8 @@ func (p *Page) newKey(d *data) *crud.Editor {
 			Placeholder(i18n.T("public_key.form.comment_from_key")),
 	}, p.shared(d)...)
 	return &crud.Editor{
-		Title:     i18n.T("public_key.add_key"),
-		SaveLabel: i18n.T("public_key.add_key"),
+		Title:     i18n.T("gui.public_key.add_key"),
+		SaveLabel: i18n.T("gui.public_key.add_key"),
 		Form:      form.New(fields...),
 		Warn:      func() string { return warning(d.Line) },
 		Save: func(ctx context.Context) error {

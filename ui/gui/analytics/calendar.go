@@ -96,16 +96,16 @@ func (p *Page) calendar(s *stage.Stage, width float32, d *data, from, to time.Ti
 			matching++
 		}
 	}
-	title := insight.Count("analytics.ops", matching)
+	title := insight.Count("gui.analytics.ops", matching)
 	if loading {
-		title = i18n.T("analytics.loading_log")
+		title = i18n.T("gui.analytics.loading_log")
 	}
-	sub := p.accountName(d) + ", " + i18n.T("analytics.range", insight.Date(from), insight.Date(to))
+	sub := p.accountName(d) + ", " + i18n.T("gui.analytics.range", insight.Date(from), insight.Date(to))
 	kinds := []stage.Option{
-		{Value: kindAll, Label: i18n.T("analytics.kind.all")},
+		{Value: kindAll, Label: i18n.T("gui.analytics.kind.all")},
 		{Value: kindDeploy, Label: i18n.T("menu.deploy")},
 		{Value: kindVerify, Label: i18n.T("menu.verify")},
-		{Value: kindFailed, Label: i18n.T("analytics.kind.failed")},
+		{Value: kindFailed, Label: i18n.T("gui.analytics.kind.failed")},
 	}
 	segment := s.Segment(KindID, kinds, p.kind, width, func(_ *gg.Window, v string) { p.kind = v })
 	side := max(s.TextWidth(title, 17, true), s.TextWidth(sub, stage.SizeSmall, false))
@@ -120,7 +120,7 @@ func (p *Page) calendar(s *stage.Stage, width float32, d *data, from, to time.Ti
 	weeks, pitch := weeksFor(width)
 	views = append(views, p.grid(s, weeks, pitch, from, to, ops))
 	if covered := int(to.Sub(from).Hours()/24/7) + 1; covered > weeks {
-		views = append(views, s.Paragraph(i18n.T("analytics.calendar_cut", weeks), s.Muted, stage.SizeSmall, false, width))
+		views = append(views, s.Paragraph(i18n.T("gui.analytics.calendar_cut", weeks), s.Muted, stage.SizeSmall, false, width))
 	}
 	return append(views, p.calendarFoot(s, width, loading))
 }
@@ -192,14 +192,14 @@ func (p *Page) grid(s *stage.Stage, weeks int, pitch float32, from, to time.Time
 			case day.Before(from) || day.After(to):
 				cells[r] = square(gg.ContainerCfg{Color: faint})
 			case p.history.Missing(day):
-				cells[r] = s.Details(id, insight.Date(day), []stage.Detail{{Label: i18n.T("analytics.day_missing")}}, square(gg.ContainerCfg{ID: id, Color: s.Track}))
+				cells[r] = s.Details(id, insight.Date(day), []stage.Detail{{Label: i18n.T("gui.analytics.day_missing")}}, square(gg.ContainerCfg{ID: id, Color: s.Track}))
 			default:
 				x := days[key]
 				c := gg.ContainerCfg{ID: id}
 				if n := level(x.of(p.kind), most); n > 0 {
 					c.Color = shades[n-1]
 				}
-				lines := []stage.Detail{{Label: i18n.T("analytics.day_none")}}
+				lines := []stage.Detail{{Label: i18n.T("gui.analytics.day_none")}}
 				if x != (calDay{}) {
 					lines = insight.OpLines(s, x.deploys, x.verifies, x.failed)
 				}
@@ -213,7 +213,7 @@ func (p *Page) grid(s *stage.Stage, weeks int, pitch float32, from, to time.Time
 	label := func(x, y float32, text string) gg.View {
 		return stage.At(x, y, s.Text(text, s.Muted, stage.SizeSmall, false))
 	}
-	months := strings.Split(i18n.T("analytics.months"), ",")
+	months := strings.Split(i18n.T("gui.analytics.months"), ",")
 	var names []gg.View
 	last := float32(-100)
 	for i := range weeks {
@@ -230,7 +230,7 @@ func (p *Page) grid(s *stage.Stage, weeks int, pitch float32, from, to time.Time
 		}
 	}
 	var weekdays []gg.View
-	for i, name := range strings.Split(i18n.T("analytics.weekdays"), ",") {
+	for i, name := range strings.Split(i18n.T("gui.analytics.weekdays"), ",") {
 		weekdays = append(weekdays, label(0, float32(2*i)*(cell+gap)+cell/2-8, name))
 	}
 	height := 7*(cell+gap) - gap
@@ -249,25 +249,25 @@ func (p *Page) calendarFoot(s *stage.Stage, width float32, loading bool) gg.View
 		day := insight.Midnight(ops[0].At)
 		today := insight.Midnight(timeNow())
 		ago := int(today.Sub(day).Hours()+12) / 24
-		when := i18n.T("analytics.days_ago", ago)
+		when := i18n.T("gui.analytics.days_ago", ago)
 		switch ago {
 		case 0:
-			when = i18n.T("analytics.today")
+			when = i18n.T("gui.analytics.today")
 		case 1:
-			when = i18n.T("analytics.yesterday")
+			when = i18n.T("gui.analytics.yesterday")
 		}
-		text = i18n.T("analytics.last_active", insight.Date(day), when)
+		text = i18n.T("gui.analytics.last_active", insight.Date(day), when)
 	}
 	shades := ramp(s, p.kind == kindFailed)
-	legend := []gg.View{s.Text(i18n.T("analytics.less"), s.Muted, stage.SizeSmall, false),
+	legend := []gg.View{s.Text(i18n.T("gui.analytics.less"), s.Muted, stage.SizeSmall, false),
 		daySquare(s, gg.ContainerCfg{ID: "cal_legend"}, 12)}
 	for _, c := range shades {
 		legend = append(legend, daySquare(s, gg.ContainerCfg{Color: c}, 12))
 	}
 	// the last word needs a little room, or its end is cut
-	legend = append(legend, s.Text(i18n.T("analytics.more"), s.Muted, stage.SizeSmall, false), gg.Row(stage.Bare(gg.ContainerCfg{Width: 2, Height: 1, Sizing: gg.FixedFixed})))
+	legend = append(legend, s.Text(i18n.T("gui.analytics.more"), s.Muted, stage.SizeSmall, false), gg.Row(stage.Bare(gg.ContainerCfg{Width: 2, Height: 1, Sizing: gg.FixedFixed})))
 	scale := stage.Row(0, 4, legend...)
-	words := s.TextWidth(i18n.T("analytics.less"), stage.SizeSmall, false) + s.TextWidth(i18n.T("analytics.more"), stage.SizeSmall, false)
+	words := s.TextWidth(i18n.T("gui.analytics.less"), stage.SizeSmall, false) + s.TextWidth(i18n.T("gui.analytics.more"), stage.SizeSmall, false)
 	if s.TextWidth(text, stage.SizeSmall, false)+words+5*16+32 > width {
 		return stage.Column(width, 8, s.Paragraph(text, s.Muted, stage.SizeSmall, false, width), scale)
 	}

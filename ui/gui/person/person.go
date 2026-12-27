@@ -161,7 +161,7 @@ func (st *Store) change(w *gg.Window, fn func(*Person)) bool {
 		return true
 	}
 	if err := st.set(w, p); err != nil {
-		kit.Error(w, i18n.T("person.title"), errors.New(i18n.T("settings.save_failed", err)))
+		kit.Error(w, i18n.T("gui.person.title"), errors.New(i18n.T("settings.save_failed", err)))
 		return false
 	}
 	return true
@@ -184,7 +184,7 @@ func (st *Store) NameField(s *stage.Stage, width float32) gg.View {
 	if st.typed != nil {
 		value = *st.typed
 	}
-	return s.Input(stage.Input{ID: NameID, Value: value, Label: i18n.T("person.name"), Placeholder: st.user, Width: width, Enter: st.Commit,
+	return s.Input(stage.Input{ID: NameID, Value: value, Label: i18n.T("gui.person.name"), Placeholder: st.user, Width: width, Enter: st.Commit,
 		Change: func(w *gg.Window, v string) {
 			st.typed = &v
 			w.AnimationAdd(&gg.Animate{AnimID: NameID, Delay: 700 * time.Millisecond, Callback: func(_ *gg.Animate, w *gg.Window) { st.Commit(w) }})
@@ -206,12 +206,12 @@ func (st *Store) Pictures(s *stage.Stage, width float32) gg.View {
 	add := func(name, label string, a stage.Avatar) {
 		views = append(views, st.choice(s, name, label, now == name || name == "" && st.srcs[now] == "" && !slices.Contains(stage.Motifs, now), a))
 	}
-	add("", i18n.T("person.initials"), stage.Avatar{Name: st.named()})
+	add("", i18n.T("gui.person.initials"), stage.Avatar{Name: st.named()})
 	for _, m := range stage.Motifs {
-		add(m, i18n.T("person.motif_"+m), stage.Avatar{Motif: m, Name: st.Name()})
+		add(m, i18n.T("gui.person.motif_"+m), stage.Avatar{Motif: m, Name: st.Name()})
 	}
 	if src := st.srcs[now]; src != "" {
-		add(now, i18n.T("person.own"), stage.Avatar{Src: src, Name: st.Name()})
+		add(now, i18n.T("gui.person.own"), stage.Avatar{Src: src, Name: st.Name()})
 	}
 	per := max(1, int((width+gap)/(ring+gap)))
 	var rows []gg.View
@@ -219,9 +219,9 @@ func (st *Store) Pictures(s *stage.Stage, width float32) gg.View {
 		rows = append(rows, stage.Row(0, gap, part...))
 	}
 	if st.dir != "" {
-		label := i18n.T("person.pick")
+		label := i18n.T("gui.person.pick")
 		if st.srcs[now] != "" {
-			label = i18n.T("person.pick_other")
+			label = i18n.T("gui.person.pick_other")
 		}
 		rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Padding: gg.NewPadding(6, 0, 0, 0), Content: []gg.View{
 			s.Button(stage.Button{ID: OwnID, Label: label, Icon: stage.IconUpload, Busy: st.reading, Do: st.browse})}})))
@@ -250,7 +250,7 @@ func (st *Store) choice(s *stage.Stage, name, label string, on bool, a stage.Ava
 
 // browse picks a file in the system's dialog.
 func (st *Store) browse(w *gg.Window) {
-	w.NativeOpenDialog(gg.NativeOpenDialogCfg{Title: i18n.T("person.pick"), Filters: []gg.NativeFileFilter{{Name: i18n.T("person.pictures"), Extensions: []string{"png", "jpg", "jpeg", "gif"}}},
+	w.NativeOpenDialog(gg.NativeOpenDialogCfg{Title: i18n.T("gui.person.pick"), Filters: []gg.NativeFileFilter{{Name: i18n.T("gui.person.pictures"), Extensions: []string{"png", "jpg", "jpeg", "gif"}}},
 		OnDone: func(r gg.NativeDialogResult, w *gg.Window) {
 			if paths := r.PathStrings(); r.Status == gg.DialogOK && len(paths) == 1 {
 				st.Take(w, paths[0])
@@ -268,7 +268,7 @@ func (st *Store) Take(w *gg.Window, path string) {
 	kit.Load(w, func(context.Context) (made, error) {
 		data, err := round(path)
 		if err != nil {
-			return made{}, errors.New(i18n.T("person.unreadable", err))
+			return made{}, errors.New(i18n.T("gui.person.unreadable", err))
 		}
 		sum := sha256.Sum256(data)
 		name := "avatar-" + hex.EncodeToString(sum[:8]) + ".png"
@@ -279,7 +279,7 @@ func (st *Store) Take(w *gg.Window, path string) {
 	}, func(w *gg.Window, m made, err error) {
 		st.reading = false
 		if err != nil {
-			kit.Error(w, i18n.T("person.title"), err)
+			kit.Error(w, i18n.T("gui.person.title"), err)
 			return
 		}
 		before := st.get().Picture

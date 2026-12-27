@@ -51,7 +51,7 @@ func (st State) Filter() string {
 
 // Name is the state's name for a user.
 func (st State) Name() string {
-	return i18n.T("insight.state." + st.Filter())
+	return i18n.T("gui.insight.state." + st.Filter())
 }
 
 // Color is the state's color in p.
@@ -117,7 +117,7 @@ func Never(h client.AccountHealth) bool {
 }
 
 // ContactName is the name of a value of the "contact" filter.
-func ContactName(code string) string { return i18n.T("insight.contact." + code) }
+func ContactName(code string) string { return i18n.T("gui.insight.contact." + code) }
 
 // CountStates counts the accounts per state.
 func CountStates(accounts []client.Account, states map[client.AccountId]State) (n [States]int) {
@@ -128,13 +128,13 @@ func CountStates(accounts []client.Account, states map[client.AccountId]State) (
 }
 
 // Date is t as a day with its year, in local time.
-func Date(t time.Time) string { return t.Local().Format(i18n.T("insight.date")) }
+func Date(t time.Time) string { return t.Local().Format(i18n.T("gui.insight.date")) }
 
 // Day is t as a day without its year.
-func Day(t time.Time) string { return t.Local().Format(i18n.T("insight.day")) }
+func Day(t time.Time) string { return t.Local().Format(i18n.T("gui.insight.day")) }
 
 // Moment is t as a day with the time.
-func Moment(t time.Time) string { return t.Local().Format(i18n.T("insight.moment")) }
+func Moment(t time.Time) string { return t.Local().Format(i18n.T("gui.insight.moment")) }
 
 // Midnight is the start of t's day in local time.
 func Midnight(t time.Time) time.Time {

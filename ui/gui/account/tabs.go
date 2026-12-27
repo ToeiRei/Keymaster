@@ -41,13 +41,13 @@ const (
 // editTags are the tags of the account of r, to add and remove in place.
 func (p *Page) editTags(r record, id string, escape func(*gg.Window)) tags.Editable {
 	return tags.Editable{ID: id, Of: r.account.Tags, Meta: &p.tags, OnEscape: escape,
-		ShowLabel: i18n.T("tags.show_accounts"),
+		ShowLabel: i18n.T("gui.tags.show_accounts"),
 		Show: func(w *gg.Window, tag string) {
 			kit.GoTo(w, kit.Place{Page: "accounts", Filters: map[string][]string{"tag": {tag}}})
 		},
 		Risk: func(tag string) string {
 			if n := r.lost(tag); n > 0 {
-				return insight.Count("account.tag_risk", n)
+				return insight.Count("gui.account.tag_risk", n)
 			}
 			return ""
 		},
@@ -86,11 +86,11 @@ func (r record) rules() []client.Rule {
 func (p *Page) tabTool(s *stage.Stage, d *details, r record, width float32) gg.View {
 	switch d.tab {
 	case tabRules:
-		return s.Button(stage.Button{ID: AllRulesID, Label: i18n.T("account.all_rules"), Icon: stage.IconRule, Do: func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "rules"}) }})
+		return s.Button(stage.Button{ID: AllRulesID, Label: i18n.T("gui.account.all_rules"), Icon: stage.IconRule, Do: func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "rules"}) }})
 	case tabHistory:
 		return s.Button(stage.Button{ID: AuditLogID, Label: i18n.T("menu.auditlog"), Icon: stage.IconLog, Do: func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "auditlog"}) }})
 	case tabHost:
-		return s.Hint(ProbeTabID+"_tip", i18n.T("account.btn_probe"), s.Button(stage.Button{ID: ProbeTabID, Label: i18n.T("account.test_host"), Icon: stage.IconSearch, Do: func(w *gg.Window) { p.probe(w, r) }}))
+		return s.Hint(ProbeTabID+"_tip", i18n.T("account.btn_probe"), s.Button(stage.Button{ID: ProbeTabID, Label: i18n.T("gui.account.test_host"), Icon: stage.IconSearch, Do: func(w *gg.Window) { p.probe(w, r) }}))
 	}
 	return p.keysSearch(s, d, width)
 }
@@ -120,16 +120,16 @@ func since(id string, at time.Time) stage.Said {
 // overview is a line of what one asks about an account first, over the tabs.
 func (p *Page) overview(s *stage.Stage, d *details, r record, width float32) gg.View {
 	type fact struct{ id, icon, label, value, tip string }
-	deployed := fact{"deployed", stage.IconUpload, i18n.T("account.last_deploy"), "–", ""}
+	deployed := fact{"deployed", stage.IconUpload, i18n.T("gui.account.last_deploy"), "–", ""}
 	switch at := lastDeploy(d.logs); {
 	case !at.IsZero():
 		deployed.value, deployed.tip = ago(at), tags.Moment(at)
 	case d.logged && d.logsErr == nil && d.whole:
 		deployed.value = ago(at)
 	case d.logged && d.logsErr == nil:
-		deployed.tip = i18n.T("account.deploy_unknown", d.read)
+		deployed.tip = i18n.T("gui.account.deploy_unknown", d.read)
 	}
-	expires := fact{"expires", stage.IconDate, i18n.T("account.next_expiry"), i18n.T("account.no_expiry"), ""}
+	expires := fact{"expires", stage.IconDate, i18n.T("gui.account.next_expiry"), i18n.T("gui.account.no_expiry"), ""}
 	var next time.Time
 	for _, a := range r.access {
 		if !a.ExpiresAt.IsZero() && (next.IsZero() || a.ExpiresAt.Before(next)) {
@@ -140,7 +140,7 @@ func (p *Page) overview(s *stage.Stage, d *details, r record, width float32) gg.
 		expires.value, expires.tip = away(next), tags.Moment(next)
 	}
 	facts := []fact{
-		{"contact", stage.IconVerify, i18n.T("account.col_contact"), ago(r.health.LastContact), tags.Moment(r.health.LastContact)},
+		{"contact", stage.IconVerify, i18n.T("gui.account.col_contact"), ago(r.health.LastContact), tags.Moment(r.health.LastContact)},
 		deployed, expires,
 		{"server", stage.IconDevice, i18n.T("account.col_server"), server(r.health), ""},
 	}
@@ -186,7 +186,7 @@ func blank(s *stage.Stage, width float32, icon, text string) gg.View {
 func (p *Page) rulesTab(s *stage.Stage, r record, width float32) gg.View {
 	rules := r.rules()
 	if len(rules) == 0 {
-		return blank(s, width, stage.IconRule, i18n.T("account.rules_none"))
+		return blank(s, width, stage.IconRule, i18n.T("gui.account.rules_none"))
 	}
 	narrow := width < 600
 	list := make([]gg.View, len(rules))
@@ -226,7 +226,7 @@ func (p *Page) rulesTab(s *stage.Stage, r record, width float32) gg.View {
 		}
 		views := append([]gg.View{s.Tile(icon, rowTile, s.Accent, s.Selected),
 			stage.Column(room, 2, title, short(s, "accounts_rule_why_"+id, because, s.Muted, stage.SizeSmall, false, room)), stage.Gap()}, end...)
-		list[i] = s.ListRow("accounts_rule_"+id, tags.Sentence(rule, name, i18n.T("account.rule_this")), width, rowHigh, func(w *gg.Window) {
+		list[i] = s.ListRow("accounts_rule_"+id, tags.Sentence(rule, name, i18n.T("gui.account.rule_this")), width, rowHigh, func(w *gg.Window) {
 			kit.GoTo(w, kit.Place{Page: "rules", Key: id})
 		}, append(views, s.Icon(stage.IconRight, 16, s.Muted))...)
 	}
@@ -239,9 +239,9 @@ func (p *Page) historyTab(s *stage.Stage, d *details, r record, width float32) g
 	case !d.logged:
 		return stage.Column(width, 0)
 	case d.logsErr != nil:
-		return s.Banner(width, stage.ToneBad, stage.IconWarn, i18n.T("crud.not_loaded", i18n.T("account.tab.history")), d.logsErr.Error())
+		return s.Banner(width, stage.ToneBad, stage.IconWarn, i18n.T("gui.crud.not_loaded", i18n.T("gui.account.tab.history")), d.logsErr.Error())
 	case len(d.logs) == 0:
-		return blank(s, width, stage.IconLog, i18n.T("account.history_none"))
+		return blank(s, width, stage.IconLog, i18n.T("gui.account.history_none"))
 	}
 	logs := d.logs[:min(len(d.logs), historyPage*(d.older+1))]
 	var parts []gg.View
@@ -255,13 +255,13 @@ func (p *Page) historyTab(s *stage.Stage, d *details, r record, width float32) g
 		parts = append(parts, historyRow(s, l, "accounts_history_"+strconv.Itoa(i), width))
 	}
 	if len(logs) < len(d.logs) {
-		parts = append(parts, stage.ListLine(width, 44, s.Button(stage.Button{ID: OlderID, Label: i18n.T("account.history_older", len(d.logs)-len(logs)), Kind: stage.Link, FlushLeft: true, Do: func(*gg.Window) { d.older++ }})))
+		parts = append(parts, stage.ListLine(width, 44, s.Button(stage.Button{ID: OlderID, Label: i18n.T("gui.account.history_older", len(d.logs)-len(logs)), Kind: stage.Link, FlushLeft: true, Do: func(*gg.Window) { d.older++ }})))
 	}
 	view := gg.Column(s.Sheet(width, "", nil, parts...))
 	if d.whole {
 		return view
 	}
-	return stage.Column(width, 8, view, s.Paragraph(i18n.T("account.history_partial", d.read), s.Muted, stage.SizeSmall, false, width))
+	return stage.Column(width, 8, view, s.Paragraph(i18n.T("gui.account.history_partial", d.read), s.Muted, stage.SizeSmall, false, width))
 }
 
 // historyRow is what was done, by whom and, if it failed, why.
@@ -302,11 +302,11 @@ func (p *Page) hostTab(s *stage.Stage, d *details, r record, width float32) gg.V
 	}
 	known := []stage.Fact{
 		{Label: i18n.T("account.col_server"), Said: stage.Said{Text: server(h)}},
-		{Label: i18n.T("account.system_key"), Said: stage.Said{Text: stats.OrUnknown(h.SystemKeyType)}},
-		{Label: i18n.T("account.col_contact"), Said: since("accounts_host_contact", h.LastContact)},
+		{Label: i18n.T("gui.account.system_key"), Said: stage.Said{Text: stats.OrUnknown(h.SystemKeyType)}},
+		{Label: i18n.T("gui.account.col_contact"), Said: since("accounts_host_contact", h.LastContact)},
 	}
 	if h.Failures > 0 {
-		known = append(known, stage.Fact{Label: i18n.T("account.last_failure"), Said: since("accounts_host_failure", h.LastFailure)})
+		known = append(known, stage.Fact{Label: i18n.T("gui.account.last_failure"), Said: since("accounts_host_failure", h.LastFailure)})
 	}
 	for _, info := range d.info {
 		known = append(known, stage.Fact{Label: info.Label.String(), Said: stage.Said{Text: info.Value.String()}})
@@ -316,10 +316,10 @@ func (p *Page) hostTab(s *stage.Stage, d *details, r record, width float32) gg.V
 	if wide {
 		each = (width - between) / 2
 	}
-	copied := s.CopyTool(CopyHostID, r.account.Address(), i18n.T("account.copy_address"), i18n.T("gui.flow.copied"))
+	copied := s.CopyTool(CopyHostID, r.account.Address(), i18n.T("gui.account.copy_address"), i18n.T("gui.flow.copied"))
 	cards := []gg.View{
-		gg.Column(s.Sheet(each, i18n.T("account.host_reach"), copied, s.Facts(each, reach...))),
-		gg.Column(s.Sheet(each, i18n.T("account.host_known"), nil, s.FactsSaid(each, known...))),
+		gg.Column(s.Sheet(each, i18n.T("gui.account.host_reach"), copied, s.Facts(each, reach...))),
+		gg.Column(s.Sheet(each, i18n.T("gui.account.host_known"), nil, s.FactsSaid(each, known...))),
 	}
 	view := stage.Column(width, between, cards...)
 	if wide {

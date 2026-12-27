@@ -91,7 +91,7 @@ func (p *Rules) pager(s *stage.Stage, room float32, all int) []gg.View {
 		return t
 	}
 	from := p.page * pageRules
-	return []gg.View{s.Pager(room, stage.Pager{Text: i18n.T("rules.range", from+1, min(from+pageRules, all), all),
+	return []gg.View{s.Pager(room, stage.Pager{Text: i18n.T("gui.rules.range", from+1, min(from+pageRules, all), all),
 		First: way(FirstRulesID, "gui.page.first", 0), Back: way(BackRulesID, "gui.page.back", p.page-1),
 		Next: way(NextRulesID, "gui.page.next", p.page+1), Last: way(LastRulesID, "gui.page.last", last)})}
 }

@@ -36,10 +36,10 @@ func show(w *gg.Window, r record) {
 			s, room := stage.New(w), kit.Room(w)
 			var buttons []gg.View
 			if r.account != "" {
-				buttons = append(buttons, kit.Button(AccountID, i18n.T("auditlog.show_account"), to(kit.Place{Page: "accounts", Key: r.account}), kit.Icon(stage.IconAccount)))
+				buttons = append(buttons, kit.Button(AccountID, i18n.T("gui.auditlog.show_account"), to(kit.Place{Page: "accounts", Key: r.account}), kit.Icon(stage.IconAccount)))
 			}
 			if r.key != "" {
-				buttons = append(buttons, kit.Button(KeyID, i18n.T("auditlog.show_key"), to(kit.Place{Page: "publickeys", Key: r.key}), kit.Icon(stage.IconKey)))
+				buttons = append(buttons, kit.Button(KeyID, i18n.T("gui.auditlog.show_key"), to(kit.Place{Page: "publickeys", Key: r.key}), kit.Icon(stage.IconKey)))
 			}
 			buttons = append(buttons, kit.PrimaryButton(kit.DetailsCloseID, i18n.T("crud.close"), func(w *gg.Window) { w.DialogDismiss() }))
 			return kit.DialogBody(w,

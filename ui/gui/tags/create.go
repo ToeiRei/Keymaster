@@ -258,10 +258,10 @@ func (n *newRule) View(w *gg.Window) gg.View {
 	d, dated := n.data()
 	badge := ""
 	if dated && !d.expiresAt.IsZero() {
-		badge = i18n.T("rules.preview_until", Day(d.expiresAt))
+		badge = i18n.T("gui.rules.preview_until", Day(d.expiresAt))
 	}
 	title := gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, Spacing: gg.SpacingPx(4), Content: []gg.View{
-		s.Text(i18n.T("rules.add_rule"), s.Colors.Text, stage.SizeTitle, true), n.sentence(s, width)}}))
+		s.Text(i18n.T("gui.rules.add_rule"), s.Colors.Text, stage.SizeTitle, true), n.sentence(s, width)}}))
 
 	narrow := width < 560
 	wide := [3]float32{width, width, width}
@@ -291,15 +291,15 @@ func (n *newRule) View(w *gg.Window) gg.View {
 		wrong = i18n.T("form.invalid")
 	}
 	fields := []gg.View{
-		pick(KeySideID, i18n.T("rules.form.keys_label"), i18n.T("rules.keys_hint"), n.keys, n.p.keyOptions(), wide[0], func(v string) { n.keys = v }),
-		pick(AccSideID, i18n.T("rules.form.accounts_label"), i18n.T("rules.accounts_hint"), n.accounts, n.p.accountOptions(), wide[1], func(v string) { n.accounts = v }),
-		s.Labelled(i18n.T("rules.form.expires_at_label"), s.Input(stage.Input{ID: ExpiresID, Value: n.until, Placeholder: i18n.T("rules.date_placeholder"), Label: i18n.T("rules.form.expires_at_label"),
+		pick(KeySideID, i18n.T("rules.form.keys_label"), i18n.T("gui.rules.keys_hint"), n.keys, n.p.keyOptions(), wide[0], func(v string) { n.keys = v }),
+		pick(AccSideID, i18n.T("rules.form.accounts_label"), i18n.T("gui.rules.accounts_hint"), n.accounts, n.p.accountOptions(), wide[1], func(v string) { n.accounts = v }),
+		s.Labelled(i18n.T("rules.form.expires_at_label"), s.Input(stage.Input{ID: ExpiresID, Value: n.until, Placeholder: i18n.T("gui.rules.date_placeholder"), Label: i18n.T("rules.form.expires_at_label"),
 			Width: wide[2], Date: true, Clear: true, Bad: !dated, Change: change, Enter: n.save,
 			Quick: []stage.Option{
 				{Label: i18n.T("gui.in_30_days"), Value: now.AddDate(0, 0, 30).Format(time.DateOnly)},
 				{Label: i18n.T("gui.in_90_days"), Value: now.AddDate(0, 0, 90).Format(time.DateOnly)},
 				{Label: i18n.T("gui.in_1_year"), Value: now.AddDate(1, 0, 0).Format(time.DateOnly)},
-			}}), i18n.T("rules.expires_hint"), wrong, wide[2]),
+			}}), i18n.T("gui.rules.expires_hint"), wrong, wide[2]),
 	}
 	form := gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(16), Content: fields}))
 	if narrow {
@@ -309,10 +309,10 @@ func (n *newRule) View(w *gg.Window) gg.View {
 	// the matches of a picked side, to tell a rule that reaches nobody
 	nothing := n.keys != "" && len(keys) == 0 || n.accounts != "" && len(accounts) == 0
 	refused := n.refused()
-	save := stage.Button{ID: crud.SaveID, Label: i18n.T("rules.add_rule"), Kind: stage.Primary, Busy: n.saving, Do: n.save, Saves: true, Keys: kit.ShortcutOf(kit.Save)}
+	save := stage.Button{ID: crud.SaveID, Label: i18n.T("gui.rules.add_rule"), Kind: stage.Primary, Busy: n.saving, Do: n.save, Saves: true, Keys: kit.ShortcutOf(kit.Save)}
 	if nothing {
 		save.Saves, save.Keys = false, ""
-		save.ID, save.Label = crud.SaveAnywayID, i18n.T("rules.add_anyway")
+		save.ID, save.Label = crud.SaveAnywayID, i18n.T("gui.rules.add_anyway")
 	}
 	var note gg.View
 	switch {
@@ -320,12 +320,12 @@ func (n *newRule) View(w *gg.Window) gg.View {
 		note = s.Banner(width, stage.ToneBad, stage.IconWarn, cmp.Or(n.err, refused), "")
 	case nothing:
 		note = gg.Row(stage.Edged(stage.Bare(gg.ContainerCfg{Width: width, Height: 44, Sizing: gg.FixedFixed, Color: s.WarnArea, Radius: gg.RadiusPx(8), Padding: gg.PadVH(0, 16), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle,
-			Content: []gg.View{s.Icon(stage.IconWarn, 18, s.Warn), s.Text(i18n.T("rules.nothing"), s.Warn, stage.SizeText, true)}}), s.Warn))
+			Content: []gg.View{s.Icon(stage.IconWarn, 18, s.Warn), s.Text(i18n.T("gui.rules.nothing"), s.Warn, stage.SizeText, true)}}), s.Warn))
 	case n.covered() != "":
 		note = s.Banner(width, stage.ToneMuted, stage.IconInfo, n.covered(), "")
 	default:
 		note = gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 44, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
-			Content: []gg.View{s.Text(s.Short(i18n.T("rules.effect"), stage.SizeSmall, false, width), s.Muted, stage.SizeSmall, false)}}))
+			Content: []gg.View{s.Text(s.Short(i18n.T("gui.rules.effect"), stage.SizeSmall, false, width), s.Muted, stage.SizeSmall, false)}}))
 	}
 	f.Content = []gg.View{preview(s, width, keys, accounts, &n.light, badge), title, form, note}
 	f.Foot = s.Foot(cancel, "", s.Button(save))
@@ -334,7 +334,7 @@ func (n *newRule) View(w *gg.Window) gg.View {
 
 // sentence says in words what the picks allow.
 func (n *newRule) sentence(s *stage.Stage, width float32) gg.View {
-	text := i18n.T("rules.preview_pick")
+	text := i18n.T("gui.rules.preview_pick")
 	if d, _ := n.data(); n.keys != "" && n.accounts != "" {
 		if r, err := d.rule(); err == nil {
 			text = Sentence(r, KeySide(r, n.p.keys), AccountSide(r, n.p.accounts))

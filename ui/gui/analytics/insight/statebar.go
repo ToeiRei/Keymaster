@@ -42,7 +42,7 @@ func Names(names []string) []stage.Detail {
 // SumUp returns the first of lines and how many more there are.
 func SumUp(lines []stage.Detail) []stage.Detail {
 	if more := len(lines) - tipLines; more > 1 {
-		return append(lines[:tipLines:tipLines], stage.Detail{Label: i18n.T("insight.tip_more", more)})
+		return append(lines[:tipLines:tipLines], stage.Detail{Label: i18n.T("gui.insight.tip_more", more)})
 	}
 	return lines
 }
@@ -56,7 +56,7 @@ func OpLines(s *stage.Stage, deploys, verifies, failed int) []stage.Detail {
 		n    int
 		c    gg.Color
 		name string
-	}{{deploys, p.Series1, "analytics.tile.deploys"}, {verifies, p.Series2, "analytics.tile.verifies"}, {failed, s.Bad, "analytics.tile.failed"}} {
+	}{{deploys, p.Series1, "gui.analytics.tile.deploys"}, {verifies, p.Series2, "gui.analytics.tile.verifies"}, {failed, s.Bad, "gui.analytics.tile.failed"}} {
 		if l.n > 0 {
 			lines = append(lines, stage.Detail{Color: l.c, Label: i18n.T(l.name), Value: strconv.Itoa(l.n)})
 		}
@@ -90,21 +90,21 @@ func StateBar(s *stage.Stage, width float32, n [States]int) gg.View {
 			continue
 		}
 		text := strconv.Itoa(n[st]) + " " + st.Name()
-		bar = append(bar, s.Details(LegendID(st)+"_part", st.Name(), []stage.Detail{{Color: st.Color(p), Label: i18n.T("insight.accounts"), Value: strconv.Itoa(n[st])}}, gg.Row(stage.Bare(gg.ContainerCfg{ID: LegendID(st) + "_part", Width: widths[st] * grown, Height: height, Sizing: gg.FixedFixed, Color: st.Color(p), Radius: gg.RadiusPx(3),
+		bar = append(bar, s.Details(LegendID(st)+"_part", st.Name(), []stage.Detail{{Color: st.Color(p), Label: i18n.T("gui.insight.accounts"), Value: strconv.Itoa(n[st])}}, gg.Row(stage.Bare(gg.ContainerCfg{ID: LegendID(st) + "_part", Width: widths[st] * grown, Height: height, Sizing: gg.FixedFixed, Color: st.Color(p), Radius: gg.RadiusPx(3),
 			OnClick: func(ctx gg.EventCtx) { ShowState(ctx.Window, st); ctx.Consume() }}))))
 		legend = append(legend, legendEntry(s, st, n[st], text))
 	}
 	if total == 0 {
 		bar = append(bar, gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Height: height, Sizing: gg.FixedFixed, Color: s.Track, Radius: gg.RadiusPx(3)})))
 	}
-	title := Count("insight.accounts", total)
+	title := Count("gui.insight.accounts", total)
 	head := []gg.View{s.Text(title, s.Colors.Text, stage.SizeText, true), stage.Gap()}
-	if hint := i18n.T("insight.click_hint"); s.TextWidth(title, stage.SizeText, true)+s.TextWidth(hint, stage.SizeSmall, false)+24 < inner {
+	if hint := i18n.T("gui.insight.click_hint"); s.TextWidth(title, stage.SizeText, true)+s.TextWidth(hint, stage.SizeSmall, false)+24 < inner {
 		head = append(head, s.Text(hint, s.Muted, stage.SizeSmall, false))
 	}
 	c := s.Card(width,
 		gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, VAlign: gg.VAlignMiddle, Content: head})),
-		gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(gap), A11YCfg: gg.A11YCfg{A11YLabel: i18n.T("insight.bar_label")}, Content: bar})),
+		gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(gap), A11YCfg: gg.A11YCfg{A11YLabel: i18n.T("gui.insight.bar_label")}, Content: bar})),
 		// the entries bring their own room for the hover and focus
 		stage.Flow(inner+12, 4, legend...))
 	// the border takes its part of the room

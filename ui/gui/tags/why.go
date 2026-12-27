@@ -37,7 +37,7 @@ func Behind(access client.Access, rules []client.Rule) []client.Rule {
 // rules, which are those that allow it.
 func Why(w *gg.Window, key client.PublicKey, account client.Account, rules []client.Rule) {
 	keyName := cmp.Or(key.Comment, key.Algorithm)
-	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("why.title"), Width: 520, FocusID: WhyCloseID, CustomView: func(w *gg.Window) gg.View {
+	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("gui.why.title"), Width: 520, FocusID: WhyCloseID, CustomView: func(w *gg.Window) gg.View {
 		s, room := stage.New(w), kit.Room(w)
 		leave := func(to kit.Place) func(*gg.Window) {
 			return func(w *gg.Window) { w.DialogDismiss(); kit.GoTo(w, to) }
@@ -85,7 +85,7 @@ func Why(w *gg.Window, key client.PublicKey, account client.Account, rules []cli
 			between,
 			end("account", stage.IconAccount, account.Address(), kit.Place{Page: "accounts", Key: strconv.Itoa(int(account.Id))}))}
 		if len(rules) > 1 {
-			parts = append(parts, s.Paragraph(i18n.T("why.several", len(rules)), s.Muted, stage.SizeSmall, false, room))
+			parts = append(parts, s.Paragraph(i18n.T("gui.why.several", len(rules)), s.Muted, stage.SizeSmall, false, room))
 		}
 		return kit.DialogBody(w, append(parts, kit.Buttons(kit.Button(WhyCloseID, i18n.T("crud.close"), func(w *gg.Window) { w.DialogDismiss() })))...)
 	}}, kit.ClickAway)

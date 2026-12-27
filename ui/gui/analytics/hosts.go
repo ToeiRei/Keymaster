@@ -81,10 +81,10 @@ func look(code string) (name, icon string, tone stage.Tone) {
 
 // hosts are the findings, each opening to its accounts.
 func (p *Page) hosts(s *stage.Stage, width float32, d *data) gg.View {
-	title := i18n.T("analytics.hosts")
+	title := i18n.T("gui.analytics.hosts")
 	found := d.findings()
 	if len(found) == 0 {
-		return stage.Column(width, within, s.Section(title), s.Banner(width, stage.ToneGood, stage.IconCheck, i18n.T("analytics.hosts_none"), i18n.T("analytics.explain.all_good")))
+		return stage.Column(width, within, s.Section(title), s.Banner(width, stage.ToneGood, stage.IconCheck, i18n.T("gui.analytics.hosts_none"), i18n.T("analytics.explain.all_good")))
 	}
 	var rows []gg.View
 	for i, f := range found {
@@ -143,7 +143,7 @@ func (p *Page) hostDetails(s *stage.Stage, width float32, e stats.Entry, f findi
 	var lines []gg.View
 	for i, a := range f.accounts {
 		if i == shownHosts {
-			lines = append(lines, s.Text(i18n.T("analytics.hosts_more", len(f.accounts)-shownHosts), s.Muted, stage.SizeSmall, false))
+			lines = append(lines, s.Text(i18n.T("gui.analytics.hosts_more", len(f.accounts)-shownHosts), s.Muted, stage.SizeSmall, false))
 			break
 		}
 		lines = append(lines, p.hostLine(s, inner, a, f.health[i], f.code))
@@ -156,7 +156,7 @@ func (p *Page) hostDetails(s *stage.Stage, width float32, e stats.Entry, f findi
 			Do: func(w *gg.Window) { deploy.Run(w, deploy.Deploy, p.cl, accounts, done) }}),
 		s.Button(stage.Button{ID: RotateID, Label: i18n.T("analytics.btn_rotate"), Icon: stage.IconReload,
 			Do: func(w *gg.Window) { deploy.Rotate(w, p.cl, accounts, done) }}),
-		s.Button(stage.Button{ID: OpenID, Label: i18n.T("analytics.open_list"), Kind: stage.Link,
+		s.Button(stage.Button{ID: OpenID, Label: i18n.T("gui.analytics.open_list"), Kind: stage.Link,
 			Do: func(*gg.Window) { p.open(e) }})))
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.NewPadding(4, stage.Pad, stage.Pad, indent), Spacing: gg.SpacingPx(8), Content: views}))
 }
@@ -171,9 +171,9 @@ func (p *Page) hostLine(s *stage.Stage, width float32, a client.Account, h clien
 		}
 	}
 	if h.LastContact.IsZero() {
-		facts = append(facts, i18n.T("analytics.not_reached_yet"))
+		facts = append(facts, i18n.T("gui.analytics.not_reached_yet"))
 	} else {
-		facts = append(facts, i18n.T("analytics.last_reached", insight.Day(h.LastContact)))
+		facts = append(facts, i18n.T("gui.analytics.last_reached", insight.Day(h.LastContact)))
 	}
 	const tool, pad, spacing = 24, 8, 12
 	row := width - tool - 4

@@ -128,7 +128,7 @@ func newProfiles(s *ProfileStore, back func(*gg.Window)) *profiles {
 		table.Column[Profile]{ID: "type", Title: i18n.T("profiles.col_type"), Width: 110, Rank: 1, Text: func(p Profile) string { return p.Type }},
 		table.Column[Profile]{ID: "default", Title: i18n.T("profiles.col_default"), Width: 100, Text: func(p Profile) string { return badge(p.Default, "profiles.col_default") }, Look: pill(kit.ToneMuted)},
 		table.Column[Profile]{ID: "running", Title: i18n.T("profiles.col_running"), Width: 100, Text: func(p Profile) string { return badge(p.Running, "profiles.col_running") }, Look: pill(kit.ToneGood)},
-	).Headed().CreateLabel(i18n.T("profiles.add"))
+	).Headed().CreateLabel(i18n.T("gui.profiles.add"))
 	preset := "sqlite"
 	if len(s.Types) > 0 {
 		preset = s.Types[0]

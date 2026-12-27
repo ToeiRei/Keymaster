@@ -133,7 +133,7 @@ func pickerView(w *gg.Window) gg.View {
 	views := []gg.View{pickPicture(s), s.Centered("Keymaster", s.Colors.Text, stage.SizeTitle, true, width)}
 	text := tr("profile.pick")
 	if len(p.choices) == 0 {
-		text = tr("profile.none")
+		text = tr("gui.profile.none")
 	}
 	views = append(views, s.Centered(text, s.Muted, stage.SizeText, false, width))
 	if len(p.choices) > 0 {
@@ -143,7 +143,7 @@ func pickerView(w *gg.Window) gg.View {
 	buttons = append(buttons, kit.Button(PickQuitID, tr("gui.pick_quit"), func(w *gg.Window) { w.Close() }), stage.Gap())
 	if len(p.choices) == 0 {
 		// the message is to be passed on
-		buttons = append(buttons, kit.Button("pick_copy", tr("profile.copy_text"), func(w *gg.Window) { w.SetClipboard(text) }, kit.Icon(stage.IconCopy)))
+		buttons = append(buttons, kit.Button("pick_copy", tr("gui.profile.copy_text"), func(w *gg.Window) { w.SetClipboard(text) }, kit.Icon(stage.IconCopy)))
 	} else {
 		buttons = append(buttons, kit.PrimaryButton(PickStartID, tr("gui.pick_start"), p.start, kit.Disabled(p.selected == "")))
 	}

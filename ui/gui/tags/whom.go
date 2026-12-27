@@ -263,7 +263,7 @@ func (d whomSide) fill(s *stage.Stage, width float32, page string, n int, of fun
 			// all of them are on the page of the side, by the same tag
 			to.Filters = map[string][]string{"tag": {d.tag}}
 		}
-		text := i18n.T("rules.preview_more", rest)
+		text := i18n.T("gui.rules.preview_more", rest)
 		d.entries = append(d.entries, whomEntry{id: page + "_all", label: text, lines: []string{text}, link: true, to: to, height: whomName})
 	}
 	for _, e := range d.entries {
@@ -328,7 +328,7 @@ func (d whomSide) view(s *stage.Stage, id string, width float32, hue gg.Color) g
 				views = append(views, s.Hint(rowID+"_expires", Moment(e.expires), s.Badge(e.badge, e.tone)))
 			}
 			if e.waits {
-				views = append(views, s.Hint(rowID+"_waits", i18n.T("account.state.dirty"), s.Icon(stage.IconUpload, 14, s.Warn)))
+				views = append(views, s.Hint(rowID+"_waits", i18n.T("gui.account.state.dirty"), s.Icon(stage.IconUpload, 14, s.Warn)))
 			}
 		}
 		view := gg.Row(stage.Bare(gg.ContainerCfg{ID: rowID, Width: width - 2*4, Height: e.height, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, pad-4), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
@@ -340,7 +340,7 @@ func (d whomSide) view(s *stage.Stage, id string, width float32, hue gg.Color) g
 		rows = append(rows, view)
 	}
 	if len(rows) == 0 {
-		rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Height: whomName, Sizing: gg.FillFixed, Padding: gg.PadVH(0, pad-4), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(i18n.T("rules.preview_none"), s.Muted, stage.SizeText, false)}})))
+		rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Height: whomName, Sizing: gg.FillFixed, Padding: gg.PadVH(0, pad-4), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(i18n.T("gui.rules.preview_none"), s.Muted, stage.SizeText, false)}})))
 	}
 	c := s.Card(width,
 		gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: whomHead, Sizing: gg.FixedFixed, Padding: gg.PadVH(0, pad), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: head})),
@@ -389,7 +389,7 @@ func (p *Rules) whom(s *stage.Stage, width float32, r ruleRecord, o *whom) gg.Vi
 		content = append(content, space(4), fixed(z.inner, float32(len(z.hint))*whomLine, gg.VAlignTop, s.Icon(icon, 16, fg), s.Paragraph(text, fg, stage.SizeSmall, false, z.inner-22)))
 	}
 	// the end of the rule is beside what changes it
-	button := i18n.T("rules.edit_expiry")
+	button := i18n.T("gui.rules.edit_expiry")
 	until, wide := s.Text(ExpirySentence(r.rule.ExpiresAt), s.Muted, stage.SizeSmall, false), s.PillWidth(ExpirySentence(r.rule.ExpiresAt))
 	if !r.rule.ExpiresAt.IsZero() {
 		until = ExpiryBadge(s, id+"_expires", r.rule.ExpiresAt)

@@ -127,7 +127,7 @@ func TestRuleCreateChecksAndWarns(t *testing.T) {
 		t.Fatalf("all to all: %d keys, %d accounts, refused %q", len(keys), len(accounts), n.refused())
 	}
 	n.accounts = sideTag + "nobody"
-	if texts := kittest.Texts(w); !strings.Contains(texts, i18n.T("rules.nothing")) || !strings.Contains(texts, i18n.T("rules.preview_none")) {
+	if texts := kittest.Texts(w); !strings.Contains(texts, i18n.T("gui.rules.nothing")) || !strings.Contains(texts, i18n.T("gui.rules.preview_none")) {
 		t.Fatalf("no warning in sight: %s", texts)
 	}
 	if !kittest.Shown(w, crud.SaveAnywayID) {

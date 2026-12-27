@@ -34,11 +34,11 @@ func ActionIcon(action string) string {
 func ResultLabel(r string) (string, stage.Tone) {
 	switch r {
 	case "success":
-		return i18n.T("dashboard.result_success"), stage.ToneGood
+		return i18n.T("gui.dashboard.result_success"), stage.ToneGood
 	case "error", "failed":
-		return i18n.T("dashboard.result_failed"), stage.ToneBad
+		return i18n.T("gui.dashboard.result_failed"), stage.ToneBad
 	case "partial":
-		return i18n.T("dashboard.result_partial"), stage.ToneWarn
+		return i18n.T("gui.dashboard.result_partial"), stage.ToneWarn
 	}
 	return "", stage.ToneNone
 }

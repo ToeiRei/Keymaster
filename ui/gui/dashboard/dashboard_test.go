@@ -202,5 +202,5 @@ func TestTheTipSumsUpManyHosts(t *testing.T) {
 	find(w.TestRender(nil))
 	w.EventFn(&gg.Event{Type: gg.EventMouseMove, MouseX: x, MouseY: y})
 	w.FrameFn()
-	has(t, w, "host-0\nhost-1\nhost-2\n"+i18n.T("insight.tip_more", 14))
+	has(t, w, "host-0\nhost-1\nhost-2\n"+i18n.T("gui.insight.tip_more", 14))
 }

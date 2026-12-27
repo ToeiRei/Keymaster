@@ -477,16 +477,16 @@ outer:
 // records when the search for query lets none through, or the filters do not,
 // with a button that runs clear.
 func NoMatches(s *stage.Stage, id string, room float32, query string, filtered bool, clear func(*gg.Window)) gg.ContainerCfg {
-	title, hint, reset := i18n.T("gui.no_matches"), i18n.T("crud.no_matches_hint"), i18n.T("crud.clear_filters")
+	title, hint, reset := i18n.T("gui.no_matches"), i18n.T("gui.crud.no_matches_hint"), i18n.T("gui.crud.clear_filters")
 	query = strings.TrimSpace(query)
 	if query != "" {
-		title = i18n.T("crud.no_matches_for", s.Short(query, 17, true, min(room-200, 240)))
+		title = i18n.T("gui.crud.no_matches_for", s.Short(query, 17, true, min(room-200, 240)))
 	}
 	switch {
 	case !filtered:
-		hint, reset = i18n.T("crud.no_matches_search"), i18n.T("crud.clear_search")
+		hint, reset = i18n.T("gui.crud.no_matches_search"), i18n.T("gui.crud.clear_search")
 	case query == "":
-		hint, reset = i18n.T("crud.no_matches_filter"), i18n.T("crud.clear_filter")
+		hint, reset = i18n.T("gui.crud.no_matches_filter"), i18n.T("gui.crud.clear_filter")
 	}
 	c := s.Card(room, s.Empty(room-2, s.NothingFound(id, query, min(288, room-48)), title, hint,
 		s.Button(stage.Button{ID: ClearID(id), Label: reset, Do: clear})))
@@ -532,7 +532,7 @@ func (l *List[R]) View(w *gg.Window) gg.View {
 	l.back = kit.Focuser{}
 	content := []gg.View{l.toolbar(s, room)}
 	if l.err != nil {
-		content = append(content, s.Banner(room, stage.ToneBad, stage.IconWarn, i18n.T("crud.not_loaded", l.plural), l.err.Error(),
+		content = append(content, s.Banner(room, stage.ToneBad, stage.IconWarn, i18n.T("gui.crud.not_loaded", l.plural), l.err.Error(),
 			s.Button(stage.Button{ID: l.id + "_retry", Label: i18n.T("gui.flow.retry"), Icon: stage.IconReload, Busy: l.loading, Do: l.Reload})))
 	}
 	switch {
@@ -638,14 +638,14 @@ func (l *List[R]) empty(s *stage.Stage, room float32) gg.View {
 	} else if l.creates() {
 		buttons = append(buttons, l.createButton(l.id+"_create_first"))
 	}
-	return s.Empty(room, picture, cmp.Or(l.blank.Title, i18n.T("crud.none_yet", l.plural)), l.blank.Text, buttons...)
+	return s.Empty(room, picture, cmp.Or(l.blank.Title, i18n.T("gui.crud.none_yet", l.plural)), l.blank.Text, buttons...)
 }
 
 // pickers are the filters with something to choose.
 func (l *List[R]) pickers() []stage.Picker {
 	var out []stage.Picker
 	if len(l.toggles) > 0 {
-		p := stage.Picker{ID: ShowID(l.id), Label: i18n.T("crud.show"), Icon: stage.IconEye, Values: l.on, Many: true, Pick: func(_ *gg.Window, vs []string) { l.on = vs; l.apply() }}
+		p := stage.Picker{ID: ShowID(l.id), Label: i18n.T("gui.crud.show"), Icon: stage.IconEye, Values: l.on, Many: true, Pick: func(_ *gg.Window, vs []string) { l.on = vs; l.apply() }}
 		for i, label := range l.toggles {
 			p.Options = append(p.Options, stage.Option{Value: strconv.Itoa(i), Label: label})
 		}
@@ -718,7 +718,7 @@ func (l *List[R]) toolbar(s *stage.Stage, room float32) gg.View {
 			Enter: func(w *gg.Window) { stage.FocusOn(w, l.id+"_table") }, Escape: func(w *gg.Window) { set(w, "") }}),
 		l.status(s, left), stage.Gap()}, tools...)
 	bar := gg.View(gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Height: 32, Sizing: gg.FixedFixed, Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: views})))
-	clear := s.Button(stage.Button{ID: ClearID(l.id), Label: i18n.T("crud.clear_filters"), Kind: stage.Link, Icon: stage.IconCross, Do: l.clear})
+	clear := s.Button(stage.Button{ID: ClearID(l.id), Label: i18n.T("gui.crud.clear_filters"), Kind: stage.Link, Icon: stage.IconCross, Do: l.clear})
 	if len(l.table.Visible()) == 0 {
 		// the button is with the notice that nothing matches
 		clear = stage.Row(0, 0)
@@ -817,7 +817,7 @@ func (l *List[R]) entries(rs []R) []entry {
 		}
 	}
 	if l.openDo != nil && len(rs) == 1 {
-		put(kit.NoCommand, stage.Item{ID: l.id + "_open", Icon: stage.IconArrow, Label: i18n.T("crud.details"), Do: func(w *gg.Window) { l.openDo(w, rs[0]) }})
+		put(kit.NoCommand, stage.Item{ID: l.id + "_open", Icon: stage.IconArrow, Label: i18n.T("gui.crud.details"), Do: func(w *gg.Window) { l.openDo(w, rs[0]) }})
 	}
 	add(true)
 	if (l.edit != nil || l.editDo != nil) && len(rs) == 1 {
@@ -841,11 +841,11 @@ func (l *List[R]) status(s *stage.Stage, left float32) gg.View {
 		count := i18n.T("crud.selected_count", len(sel))
 		left -= s.TextWidth(count, stage.SizeText, true) + 4 + 48
 		return stage.Row(0, 8, append([]gg.View{stage.Row(0, 0), s.Text(count, s.Colors.Text, stage.SizeText, true),
-			s.Button(stage.Button{ID: l.id + "_unselect", Label: i18n.T("crud.unselect"), Kind: stage.Symbol, Icon: stage.IconCross, Do: func(*gg.Window) { l.table.Select() }})},
+			s.Button(stage.Button{ID: l.id + "_unselect", Label: i18n.T("gui.crud.unselect"), Kind: stage.Symbol, Icon: stage.IconCross, Do: func(*gg.Window) { l.table.Select() }})},
 			l.buttons(s, l.menu(sel), left)...)...)
 	}
 	n, all := len(l.table.Visible()), len(l.all)
-	text := i18n.T("crud.count", n, l.name(n))
+	text := i18n.T("gui.crud.count", n, l.name(n))
 	switch {
 	case l.slow:
 		text = i18n.T("crud.loading", l.plural)
@@ -853,7 +853,7 @@ func (l *List[R]) status(s *stage.Stage, left float32) gg.View {
 		// how many there are of a paged list, only its source knows
 		text = ""
 	case l.Narrowed():
-		text = i18n.T("crud.count_of", n, all, l.name(all))
+		text = i18n.T("gui.crud.count_of", n, all, l.name(all))
 	}
 	return stage.Row(0, 0, gg.Row(stage.Bare(gg.ContainerCfg{Width: 4})), s.Text(s.Short(text, stage.SizeText, false, left-4), s.Muted, stage.SizeText, false))
 }
@@ -874,7 +874,7 @@ func (l *List[R]) buttons(s *stage.Stage, items []stage.Item, left float32) []gg
 		}
 		return w
 	}
-	more := s.ButtonWidth(i18n.T("crud.more")) + 32
+	more := s.ButtonWidth(i18n.T("gui.crud.more")) + 32
 	n, used := 0, float32(0)
 	for i, it := range items {
 		used += width(it)
@@ -898,7 +898,7 @@ func (l *List[R]) buttons(s *stage.Stage, items []stage.Item, left float32) []gg
 	if n < len(items) {
 		rest := slices.Clone(items[n:])
 		rest[0].Line = false
-		views = append(views, s.MenuButton(stage.Button{ID: MoreID(l.id), Label: i18n.T("crud.more")}, rest))
+		views = append(views, s.MenuButton(stage.Button{ID: MoreID(l.id), Label: i18n.T("gui.crud.more")}, rest))
 	}
 	return views
 }
@@ -1001,7 +1001,7 @@ func (l *List[R]) editorView(w *gg.Window, ed *editing) gg.View {
 		content = append(content, s.Banner(room, stage.ToneWarn, stage.IconWarn, ed.warning, ""))
 	}
 	if ed.err != "" {
-		content = append(content, s.Banner(room, stage.ToneBad, stage.IconWarn, i18n.T("crud.not_saved"), ed.err))
+		content = append(content, s.Banner(room, stage.ToneBad, stage.IconWarn, i18n.T("gui.crud.not_saved"), ed.err))
 	}
 	cancel := kit.Button(CancelID, i18n.T("crud.btn_cancel"), func(w *gg.Window) { ed.closed = true; l.letGo(); w.DialogDismiss() })
 	save := kit.PrimaryButton(SaveID, cmp.Or(ed.e.SaveLabel, i18n.T("crud.btn_save")), func(w *gg.Window) { l.save(w, ed, false) }, kit.Spinning(ed.saving), kit.Saves())

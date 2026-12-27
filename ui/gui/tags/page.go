@@ -63,7 +63,7 @@ func New(cl client.Client) *Page {
 		Headed().
 		Detail(p.detail).
 		Groupings(byPrefix()).
-		Create(p.creator).CreateLabel(i18n.T("tags.add")).
+		Create(p.creator).CreateLabel(i18n.T("gui.tags.add")).
 		Edit(p.editor).
 		Delete(p.remove).Ask(removeQuestion).
 		Hold(func(ctx context.Context, t client.Tag) (client.Tag, func(), error) {
@@ -71,12 +71,12 @@ func New(cl client.Client) *Page {
 		}).
 		FilterBy("similar", stage.IconTag, i18n.T("tags.col_similar"), p.similarOptions,
 			func(t client.Tag, _ []string) bool { return len(p.like(t.Name)) > 0 }).
-		Blank(crud.Blank{Picture: tagPicture, Title: i18n.T("tags.blank_title"), Text: i18n.T("tags.blank_text")}).
-		Action(crud.Action[client.Tag]{ID: KeysID, Label: i18n.T("tags.show_keys"), Icon: stage.IconKey,
+		Blank(crud.Blank{Picture: tagPicture, Title: i18n.T("gui.tags.blank_title"), Text: i18n.T("gui.tags.blank_text")}).
+		Action(crud.Action[client.Tag]{ID: KeysID, Label: i18n.T("gui.tags.show_keys"), Icon: stage.IconKey,
 			Do: func(w *gg.Window, ts []client.Tag) { showUse(w, "publickeys", ts[0].Name) }}).
-		Action(crud.Action[client.Tag]{ID: AccountsID, Label: i18n.T("tags.show_accounts"), Icon: stage.IconAccount,
+		Action(crud.Action[client.Tag]{ID: AccountsID, Label: i18n.T("gui.tags.show_accounts"), Icon: stage.IconAccount,
 			Do: func(w *gg.Window, ts []client.Tag) { showUse(w, "accounts", ts[0].Name) }}).
-		Action(crud.Action[client.Tag]{ID: UsedID, Label: i18n.T("tags.show_rules"), Icon: stage.IconRule,
+		Action(crud.Action[client.Tag]{ID: UsedID, Label: i18n.T("gui.tags.show_rules"), Icon: stage.IconRule,
 			Do: func(w *gg.Window, ts []client.Tag) { showUse(w, RulesID, ts[0].Name) }}).
 		Action(crud.Action[client.Tag]{ID: MergeID, Label: i18n.T("tags.merge"), Icon: stage.IconMove, Many: true, Do: p.merge})
 	return p
@@ -93,7 +93,7 @@ func (p *Page) View(w *gg.Window) gg.View {
 }
 
 // Subtitle says what tags are for.
-func (p *Page) Subtitle() string { return i18n.T("tags.subtitle") }
+func (p *Page) Subtitle() string { return i18n.T("gui.tags.subtitle") }
 
 // Actions are the buttons of the header; the blank page has none.
 func (p *Page) Actions(w *gg.Window) []gg.View {
@@ -203,7 +203,7 @@ func (p *Page) detail(s *stage.Stage, t client.Tag, width float32) gg.View {
 		below = append(below, s.Paragraph(i18n.T("tags.col_similar")+": "+strings.Join(like, ", "), s.Warn, stage.SizeSmall, false, inner))
 	}
 	if t.Uses() == 0 {
-		below = append(below, s.Paragraph(i18n.T("tags.unused"), s.Muted, stage.SizeSmall, false, inner))
+		below = append(below, s.Paragraph(i18n.T("gui.tags.unused"), s.Muted, stage.SizeSmall, false, inner))
 	}
 	if len(below) > 0 {
 		parts = append(parts, stage.Inset(width, stage.Rest, below...))
@@ -225,9 +225,9 @@ func (p *Page) remove(ctx context.Context, ts []client.Tag) error {
 
 // removeQuestion tells what goes with the tags.
 func removeQuestion(ts []client.Tag) string {
-	question := i18n.T("tags.delete_one", ts[0].Name)
+	question := i18n.T("gui.tags.delete_one", ts[0].Name)
 	if len(ts) > 1 {
-		question = i18n.T("tags.delete_many", len(ts))
+		question = i18n.T("gui.tags.delete_many", len(ts))
 	}
 	used, rules := 0, 0
 	for _, t := range ts {
@@ -236,9 +236,9 @@ func removeQuestion(ts []client.Tag) string {
 	}
 	switch {
 	case rules > 0:
-		return question + "\n\n" + i18n.T("tags.delete_rules")
+		return question + "\n\n" + i18n.T("gui.tags.delete_rules")
 	case used > 0:
-		return question + "\n\n" + i18n.T("tags.delete_used")
+		return question + "\n\n" + i18n.T("gui.tags.delete_used")
 	}
 	return question
 }
@@ -246,9 +246,9 @@ func removeQuestion(ts []client.Tag) string {
 func (p *Page) creator() *crud.Editor {
 	d := client.Tag{}
 	return &crud.Editor{
-		Title:     i18n.T("tags.add"),
-		SaveLabel: i18n.T("tags.add"),
-		Form:      form.New(append([]form.Field{form.NewParsed(NameID, i18n.T("tags.form.name_label"), &d.Name, client.NormalizeTag, same).Placeholder(i18n.T("tags.form.name_placeholder")).Required()}, looks(&d)...)...),
+		Title:     i18n.T("gui.tags.add"),
+		SaveLabel: i18n.T("gui.tags.add"),
+		Form:      form.New(append([]form.Field{form.NewParsed(NameID, i18n.T("tags.form.name_label"), &d.Name, client.NormalizeTag, same).Placeholder(i18n.T("gui.tags.form.name_placeholder")).Required()}, looks(&d)...)...),
 		Save:      func(ctx context.Context) error { return client.CreateTag(ctx, p.cl, d) },
 	}
 }

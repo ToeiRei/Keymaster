@@ -89,12 +89,12 @@ func (p *Page) answers(s *stage.Stage, width float32) gg.View {
 	for i, q := range questions {
 		rows[i] = p.question(s, q, width)
 	}
-	return gg.Column(s.Sheet(width, i18n.T("help.quick"), nil, rows...))
+	return gg.Column(s.Sheet(width, i18n.T("gui.help.quick"), nil, rows...))
 }
 
 // question is a line that shows or hides its answer; both are one button.
 func (p *Page) question(s *stage.Stage, name string, width float32) gg.View {
-	title, icon := i18n.T("help.q_"+name), stage.IconDown
+	title, icon := i18n.T("gui.help.q_"+name), stage.IconDown
 	if p.open[name] {
 		icon = stage.IconUp
 	}
@@ -103,7 +103,7 @@ func (p *Page) question(s *stage.Stage, name string, width float32) gg.View {
 	parts := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, MinHeight: 32, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Content: []gg.View{
 		stage.Column(text, 0, s.Paragraph(title, s.Colors.Text, stage.SizeText, true, text)), s.Icon(icon, 16, s.Muted)}}))}
 	if p.open[name] {
-		parts = append(parts, gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, 0, 8, 0), Content: []gg.View{s.Paragraph(i18n.T("help.a_"+name), s.Muted, stage.SizeText, false, text)}})))
+		parts = append(parts, gg.Row(stage.Bare(gg.ContainerCfg{Width: inner, Sizing: gg.FixedFit, Padding: gg.NewPadding(0, 0, 8, 0), Content: []gg.View{s.Paragraph(i18n.T("gui.help.a_"+name), s.Muted, stage.SizeText, false, text)}})))
 	}
 	return s.ListRow(QuestionPrefix+name, title, width, 48, func(*gg.Window) { p.open[name] = !p.open[name] }, stage.Column(inner, 0, parts...))
 }
@@ -129,21 +129,21 @@ func (p *Page) shortcuts(s *stage.Stage, width float32) gg.View {
 		text string
 		keys []gg.View
 	}{
-		{"open", keys(i18n.T("help.key_enter"))},
+		{"open", keys(i18n.T("gui.help.key_enter"))},
 		{"back", keys("Esc")},
 		{"history", of(kit.Back, kit.Forward)},
 		{"sidebar", of(kit.Sidebar)},
 		{"move", append(keys("↑", "↓"), of(kit.Up, kit.Down)...)},
 		{"page", of(kit.PageUp, kit.PageDown)},
 		{"ends", of(kit.First, kit.Last)},
-		{"select", keys(i18n.T("help.key_shift"), i18n.T("help.key_ctrl"))},
-		{"toggle", keys(i18n.T("help.key_space"))},
+		{"select", keys(i18n.T("gui.help.key_shift"), i18n.T("gui.help.key_ctrl"))},
+		{"toggle", keys(i18n.T("gui.help.key_space"))},
 		{"search", of(kit.Search)},
 		{"new", of(kit.New)},
 		{"edit", of(kit.Edit)},
 		{"duplicate", of(kit.Duplicate)},
 		{"delete", of(kit.Delete)},
-		{"menu", append(of(kit.Menu), keys(i18n.T("help.key_right"))...)},
+		{"menu", append(of(kit.Menu), keys(i18n.T("gui.help.key_right"))...)},
 		{"sort", of(kit.SortNext, kit.SortNextDown)},
 		{"options", of(kit.Options)},
 		{"reload", of(kit.Reload)},
@@ -153,10 +153,10 @@ func (p *Page) shortcuts(s *stage.Stage, width float32) gg.View {
 		{"help", of(kit.Help)},
 		{"quit", of(kit.Quit)},
 	} {
-		text := i18n.T("help.shortcut_" + r.text)
+		text := i18n.T("gui.help.shortcut_" + r.text)
 		rows = append(rows, stage.ListLine(width, 40, s.Text(s.Short(text, stage.SizeText, false, width*.6), s.Colors.Text, stage.SizeText, false), stage.Gap(), stage.Row(0, 6, r.keys...)))
 	}
-	return gg.Column(s.Sheet(width, i18n.T("help.shortcuts"), nil, rows...))
+	return gg.Column(s.Sheet(width, i18n.T("gui.help.shortcuts"), nil, rows...))
 }
 
 // links are what opens in the browser, and the address of the documentation to
@@ -175,15 +175,15 @@ func (p *Page) links(s *stage.Stage, width float32) gg.View {
 				s.Paragraph(sub, s.Muted, stage.SizeSmall, false, text)),
 			s.Icon(stage.IconLink, 16, s.Muted))
 	}
-	copyIcon, copyLabel := stage.IconCopy, i18n.T("help.copy_docs")
+	copyIcon, copyLabel := stage.IconCopy, i18n.T("gui.help.copy_docs")
 	if p.copied {
 		copyIcon, copyLabel = stage.IconCheck, i18n.T("link.copied")
 	}
-	return gg.Column(s.Sheet(width, i18n.T("help.browser"), nil,
-		row(DocsID, stage.IconFile, stage.ToneNone, i18n.T("help.docs"), i18n.T("help.docs_sub"), doc(issuereport.DocumentationURL, "help.docs")),
-		row(FAQID, stage.IconHelp, stage.ToneNone, i18n.T("help.faq"), i18n.T("help.faq_sub"), doc(issuereport.FAQURL, "help.faq")),
-		row(BugID, stage.IconBug, stage.ToneBad, i18n.T("report.bug"), i18n.T("help.draft_sub"), p.report("bug")),
-		row(FeatureID, stage.IconPlus, stage.ToneGood, i18n.T("report.feature"), i18n.T("help.draft_sub"), p.report("feature")),
+	return gg.Column(s.Sheet(width, i18n.T("gui.help.browser"), nil,
+		row(DocsID, stage.IconFile, stage.ToneNone, i18n.T("help.docs"), i18n.T("gui.help.docs_sub"), doc(issuereport.DocumentationURL, "help.docs")),
+		row(FAQID, stage.IconHelp, stage.ToneNone, i18n.T("help.faq"), i18n.T("gui.help.faq_sub"), doc(issuereport.FAQURL, "help.faq")),
+		row(BugID, stage.IconBug, stage.ToneBad, i18n.T("report.bug"), i18n.T("gui.help.draft_sub"), p.report("bug")),
+		row(FeatureID, stage.IconPlus, stage.ToneGood, i18n.T("report.feature"), i18n.T("gui.help.draft_sub"), p.report("feature")),
 		stage.ListLine(width, 56, kit.Button(CopyDocsID, copyLabel, func(w *gg.Window) {
 			w.SetClipboard(issuereport.DocumentationURL)
 			p.copied = true
@@ -192,9 +192,9 @@ func (p *Page) links(s *stage.Stage, width float32) gg.View {
 
 // about is what one runs, as reports name it.
 func (p *Page) about(s *stage.Stage, width float32) gg.View {
-	return gg.Column(s.Sheet(width, i18n.T("help.about"), nil, s.Facts(width,
-		[2]string{i18n.T("help.version"), "Keymaster " + p.version},
-		[2]string{i18n.T("help.system"), runtime.GOOS + "/" + runtime.GOARCH},
+	return gg.Column(s.Sheet(width, i18n.T("gui.help.about"), nil, s.Facts(width,
+		[2]string{i18n.T("gui.help.version"), "Keymaster " + p.version},
+		[2]string{i18n.T("gui.help.system"), runtime.GOOS + "/" + runtime.GOARCH},
 		[2]string{i18n.T("menu.database"), cmp.Or(p.database, "–")})))
 }
 

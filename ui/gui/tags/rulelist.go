@@ -60,14 +60,14 @@ func (p *Rules) View(w *gg.Window) gg.View {
 		intro = append(intro, Intro(s, room, func(w *gg.Window) { kit.HideHint(w, introHint) }))
 	}
 	if p.blank() {
-		empty := s.Empty(room, rulePicture(s), i18n.T("rules.blank_title"), i18n.T("rules.blank_text"),
-			kit.PrimaryButton(RulesID+"_create_first", i18n.T("rules.add_rule"), p.create, kit.Icon(stage.IconPlus)))
+		empty := s.Empty(room, rulePicture(s), i18n.T("gui.rules.blank_title"), i18n.T("gui.rules.blank_text"),
+			kit.PrimaryButton(RulesID+"_create_first", i18n.T("gui.rules.add_rule"), p.create, kit.Icon(stage.IconPlus)))
 		return gg.Column(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFill, Spacing: gg.SpacingPx(16), Content: append(intro, empty)}))
 	}
 	rules := p.shown()
 	content := append(intro, p.toolbar(s, room, len(rules)))
 	if p.err != nil {
-		content = append(content, s.Banner(room, stage.ToneBad, stage.IconWarn, i18n.T("crud.not_loaded", i18n.T("rules.entity_plural")), p.err.Error(),
+		content = append(content, s.Banner(room, stage.ToneBad, stage.IconWarn, i18n.T("gui.crud.not_loaded", i18n.T("rules.entity_plural")), p.err.Error(),
 			s.Button(stage.Button{ID: RulesID + "_retry", Label: i18n.T("gui.flow.retry"), Icon: stage.IconReload, Busy: p.loading, Do: p.Refresh})))
 	}
 	switch {
@@ -90,7 +90,7 @@ func (p *Rules) pickers() []stage.Picker {
 		expired = expired || client.Expired(r.rule.ExpiresAt, now)
 	}
 	if expired {
-		out = append(out, stage.Picker{ID: crud.ShowID(RulesID), Label: i18n.T("crud.show"), Icon: stage.IconEye, Values: p.expired, Many: true,
+		out = append(out, stage.Picker{ID: crud.ShowID(RulesID), Label: i18n.T("gui.crud.show"), Icon: stage.IconEye, Values: p.expired, Many: true,
 			Options: []stage.Option{{Value: expiredValue, Label: i18n.T("rules.expired")}},
 			Pick:    func(_ *gg.Window, vs []string) { p.expired = vs }})
 	}
@@ -110,7 +110,7 @@ func (p *Rules) pickers() []stage.Picker {
 // with the selection, all in one line so that nothing moves.
 func (p *Rules) toolbar(s *stage.Stage, room float32, shown int) gg.View {
 	set := func(_ *gg.Window, v string) { p.search = v }
-	by := []stage.Option{{Value: "keys", Label: i18n.T("rules.by_keys")}, {Value: "accounts", Label: i18n.T("rules.by_accounts")}}
+	by := []stage.Option{{Value: "keys", Label: i18n.T("gui.rules.by_keys")}, {Value: "accounts", Label: i18n.T("gui.rules.by_accounts")}}
 	// the search gives way before the choice gets a line of its own, and what
 	// comes with a selection has its room from the start
 	const filter, least, most = 32, 120, 240
@@ -127,15 +127,15 @@ func (p *Rules) toolbar(s *stage.Stage, room float32, shown int) gg.View {
 	case n > 0:
 		views = append(views, stage.Row(0, 8,
 			s.Text(i18n.T("crud.selected_count", n), s.Colors.Text, stage.SizeText, true),
-			s.Button(stage.Button{ID: RulesID + "_unselect", Label: i18n.T("crud.unselect"), Kind: stage.Symbol, Icon: stage.IconCross, Do: func(*gg.Window) { clear(p.selected) }}),
+			s.Button(stage.Button{ID: RulesID + "_unselect", Label: i18n.T("gui.crud.unselect"), Kind: stage.Symbol, Icon: stage.IconCross, Do: func(*gg.Window) { clear(p.selected) }}),
 			s.Button(stage.Button{ID: RulesID + "_delete_selected", Label: i18n.T("crud.delete"), Icon: stage.IconTrash, Danger: true, Do: func(w *gg.Window) { p.askDelete(w, p.chosen()) }})))
 	case p.narrowed() && shown > 0:
 		name := i18n.T("rules.entity_plural")
 		if len(p.records) == 1 {
 			name = i18n.T("rules.entity_singular")
 		}
-		views = append(views, stage.Row(0, 8, s.Text(i18n.T("crud.count_of", shown, len(p.records), name), s.Muted, stage.SizeText, false),
-			s.Button(stage.Button{ID: crud.ClearID(RulesID), Label: i18n.T("crud.clear_filters"), Kind: stage.Quiet, Do: p.clearFilters})))
+		views = append(views, stage.Row(0, 8, s.Text(i18n.T("gui.crud.count_of", shown, len(p.records), name), s.Muted, stage.SizeText, false),
+			s.Button(stage.Button{ID: crud.ClearID(RulesID), Label: i18n.T("gui.crud.clear_filters"), Kind: stage.Quiet, Do: p.clearFilters})))
 	}
 	views = append(views, stage.Gap())
 	value := by[0].Value
@@ -260,13 +260,13 @@ func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.Vi
 		return cellOf(width, gg.HAlignLeft, table.Title(s, col, text, s.Text(text, s.Muted, stage.SizeSmall, sorted), width-table.TitlePad, s.Muted, sorted, p.desc, func() { p.sort(col) }))
 	}
 	// the titles make a sentence with what is below them
-	first, second := [2]string{"keys", i18n.T("rules.head_keys")}, [2]string{"accounts", i18n.T("rules.head_accounts")}
+	first, second := [2]string{"keys", i18n.T("gui.rules.head_keys")}, [2]string{"accounts", i18n.T("gui.rules.head_accounts")}
 	if p.byAccounts {
-		first, second = [2]string{"accounts", i18n.T("rules.head_accounts_first")}, [2]string{"keys", i18n.T("rules.head_keys_second")}
+		first, second = [2]string{"accounts", i18n.T("gui.rules.head_accounts_first")}, [2]string{"keys", i18n.T("gui.rules.head_keys_second")}
 	}
 	titles := []gg.View{
 		title(first[0], s.Short(first[1], stage.SizeText, false, z.shared-stage.Pad), z.shared-stage.Pad+ruleBranch+table.TitlePad),
-		s.CheckZone(RulesID+"_all", i18n.T("crud.select_all"), all, ruleCheck-table.TitlePad, ruleCheck, func(gg.EventCtx) { p.choose(rules, !all) }),
+		s.CheckZone(RulesID+"_all", i18n.T("gui.crud.select_all"), all, ruleCheck-table.TitlePad, ruleCheck, func(gg.EventCtx) { p.choose(rules, !all) }),
 		title(second[0], s.Short(second[1], stage.SizeText, false, z.name+z.reach-8), z.name+z.reach),
 	}
 	if z.expiry > 0 {
@@ -357,7 +357,7 @@ func (p *Rules) choose(rules []ruleRecord, on bool) {
 func (p *Rules) group(s *stage.Stage, room float32, z ruleSizes, path string, g ruleGroup, row func(ruleRecord) float32, part func(ruleRecord) (tall, line float32), last bool) gg.View {
 	r := g.rules[0]
 	id := RulesID + "_group_" + g.id
-	add := s.Tool(id+"_add", stage.IconPlus, i18n.T("rules.add_for", p.sideName(r, p.byAccounts)), func(w *gg.Window) {
+	add := s.Tool(id+"_add", stage.IconPlus, i18n.T("gui.rules.add_for", p.sideName(r, p.byAccounts)), func(w *gg.Window) {
 		if keys, accounts := sidesOf(r.rule); p.byAccounts {
 			p.createFrom(w, "", accounts)
 		} else {
@@ -431,8 +431,8 @@ func (p *Rules) items(r ruleRecord) []stage.Item {
 	}
 	var items []stage.Item
 	if len(rs) == 1 {
-		items = append(items, stage.Item{ID: RulesID + "_whom", Label: i18n.T("rules.whom"), Note: i18n.T("help.key_enter"), Icon: stage.IconInfo, Do: func(w *gg.Window) { p.toggle(w, r) }},
-			stage.Item{ID: RulesID + "_edit", Label: i18n.T("rules.edit_expiry"), Note: kit.ShortcutOf(kit.Edit), Icon: stage.IconEdit, Do: func(w *gg.Window) { p.edit(w, r) }})
+		items = append(items, stage.Item{ID: RulesID + "_whom", Label: i18n.T("gui.rules.whom"), Note: i18n.T("gui.help.key_enter"), Icon: stage.IconInfo, Do: func(w *gg.Window) { p.toggle(w, r) }},
+			stage.Item{ID: RulesID + "_edit", Label: i18n.T("gui.rules.edit_expiry"), Note: kit.ShortcutOf(kit.Edit), Icon: stage.IconEdit, Do: func(w *gg.Window) { p.edit(w, r) }})
 	}
 	return append(items, stage.Item{ID: RulesID + "_delete", Label: i18n.T("crud.delete"), Note: kit.ShortcutOf(kit.Delete), Icon: stage.IconTrash, Danger: true, Line: len(items) > 0, Do: func(w *gg.Window) { p.askDelete(w, rs) }})
 }
@@ -498,9 +498,9 @@ func (p *Rules) row(s *stage.Stage, width float32, z ruleSizes, path string, r r
 		}
 		views = append(views, cellOf(z.expiry, gg.HAlignLeft, until))
 	}
-	arrow, say := stage.IconDown, i18n.T("rules.whom")
+	arrow, say := stage.IconDown, i18n.T("gui.rules.whom")
 	if p.isOpen(id) {
-		arrow, say = stage.IconUp, i18n.T("rules.whom_close")
+		arrow, say = stage.IconUp, i18n.T("gui.rules.whom_close")
 	}
 	views = append(views,
 		cellOf(ruleOpen, gg.HAlignCenter, s.Tool(ruleOpenID(id), arrow, say, func(w *gg.Window) { p.click(w, path, r, 0) })),
@@ -538,17 +538,17 @@ func (p *Rules) row(s *stage.Stage, width float32, z ruleSizes, path string, r r
 func (r ruleRecord) count(accounts bool) (text string, none bool) {
 	if accounts {
 		if r.accounts == 1 {
-			return i18n.T("rules.accounts_one", 1), false
+			return i18n.T("gui.rules.accounts_one", 1), false
 		}
-		return i18n.T("rules.accounts_many", r.accounts), r.accounts == 0
+		return i18n.T("gui.rules.accounts_many", r.accounts), r.accounts == 0
 	}
 	// all the rule names, of which some may have expired
-	text = i18n.T("rules.keys_many", r.keys+r.expiredKeys)
+	text = i18n.T("gui.rules.keys_many", r.keys+r.expiredKeys)
 	if r.keys+r.expiredKeys == 1 {
-		text = i18n.T("rules.keys_one", 1)
+		text = i18n.T("gui.rules.keys_one", 1)
 	}
 	if r.expiredKeys > 0 {
-		text += ", " + i18n.T("rules.keys_expired", r.expiredKeys)
+		text += ", " + i18n.T("gui.rules.keys_expired", r.expiredKeys)
 	}
 	return text, r.keys == 0
 }
@@ -594,9 +594,9 @@ func (p *Rules) sideName(r ruleRecord, accounts bool) string {
 // are now. The icon of a tag has its color.
 func (p *Rules) shared(s *stage.Stage, id string, r ruleRecord, accounts bool, width float32) gg.View {
 	const indent = 16 + 8
-	tag, name, icon, with := r.rule.PublicKeyTag, r.keyName, stage.IconKey, "rules.keys_with"
+	tag, name, icon, with := r.rule.PublicKeyTag, r.keyName, stage.IconKey, "gui.rules.keys_with"
 	if accounts {
-		tag, name, icon, with = r.rule.AccountTag, r.accountName, stage.IconAccount, "rules.accounts_with"
+		tag, name, icon, with = r.rule.AccountTag, r.accountName, stage.IconAccount, "gui.rules.accounts_with"
 	}
 	color, hint := s.Muted, name
 	if tag != "" {
@@ -637,9 +637,9 @@ func (p *Rules) side(s *stage.Stage, id string, r ruleRecord, accounts, counted,
 		hue, _ := kit.Hue(p.meta.Color(tag))
 		short := s.Short(tag, stage.SizeSmall, false, min(150, width-30))
 		first = s.Tag(stage.Tag{Text: short, Color: hue})
-		with := i18n.T("rules.keys_with")
+		with := i18n.T("gui.rules.keys_with")
 		if accounts {
-			with = i18n.T("rules.accounts_with")
+			with = i18n.T("gui.rules.accounts_with")
 		}
 		if words && s.TextWidth(with, stage.SizeText, false)+min(s.TextWidth(tag, stage.SizeSmall, false), 150)+40 <= width {
 			first = stage.Row(0, 8, s.Text(with, s.Muted, stage.SizeText, false), first)

@@ -71,7 +71,7 @@ func TestAStoredKeyStaysUntilReplaced(t *testing.T) {
 	value := ""
 	f := New(NewPrivateKey("key", "Key", &value).Stored(StoredKey{Public: line, Serial: "7"}))
 	w := kittest.Window(t, nil, f.View)
-	if s := shown(w); !strings.Contains(s, fingerprint) || !strings.Contains(s, strings.ReplaceAll(i18n.T("form.key_serial", "7"), " ", "")) {
+	if s := shown(w); !strings.Contains(s, fingerprint) || !strings.Contains(s, strings.ReplaceAll(i18n.T("gui.form.key_serial", "7"), " ", "")) {
 		t.Fatalf("shows:\n%s", s)
 	}
 	if kittest.Shown(w, "key") {

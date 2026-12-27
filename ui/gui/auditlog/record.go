@@ -133,13 +133,13 @@ func actionName(l client.AuditLog) string {
 	if code == "account.set_active" {
 		switch fields(l)["active"] {
 		case "true":
-			name = i18n.T("auditlog.activated")
+			name = i18n.T("gui.auditlog.activated")
 		case "false":
-			name = i18n.T("auditlog.deactivated")
+			name = i18n.T("gui.auditlog.deactivated")
 		}
 	}
 	if requested {
-		return i18n.T("auditlog.requested", name)
+		return i18n.T("gui.auditlog.requested", name)
 	}
 	return name
 }
@@ -148,11 +148,11 @@ func actionName(l client.AuditLog) string {
 func outcome(l client.AuditLog) (string, kit.Tone) {
 	switch result := fields(l)["result"]; result {
 	case "success":
-		return i18n.T("auditlog.result_success"), kit.ToneGood
+		return i18n.T("gui.auditlog.result_success"), kit.ToneGood
 	case "error", "failed":
-		return i18n.T("auditlog.result_failed"), kit.ToneBad
+		return i18n.T("gui.auditlog.result_failed"), kit.ToneBad
 	case "partial":
-		return i18n.T("auditlog.result_partial"), kit.ToneWarn
+		return i18n.T("gui.auditlog.result_partial"), kit.ToneWarn
 	case "":
 		return "–", kit.ToneMuted
 	default:
@@ -164,7 +164,7 @@ func outcome(l client.AuditLog) (string, kit.Tone) {
 func when(t time.Time) string {
 	t = t.Local()
 	if t.Year() == time.Now().Year() {
-		return t.Format(i18n.T("auditlog.time_short"))
+		return t.Format(i18n.T("gui.auditlog.time_short"))
 	}
-	return t.Format(i18n.T("auditlog.time_long"))
+	return t.Format(i18n.T("gui.auditlog.time_long"))
 }
