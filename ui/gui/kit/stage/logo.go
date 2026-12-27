@@ -76,8 +76,12 @@ func snap(t, much float32) float32 {
 
 func smooth(t float32) float32 { return t * t * (3 - 2*t) }
 
-// logoTick is the time between two pictures of a logo that moves.
+// logoTick is about the time between two pictures of a logo that moves.
 const logoTick = 16 * time.Millisecond
+
+// everyFrame is the delay of an animation that moves with every picture of the
+// display. A delay as long as a picture misses every other one of them.
+const everyFrame = 0
 
 // logoTurned is how long the key takes to turn in, logoDone until it is a K.
 const logoTurned, logoDone = 280, 900
@@ -125,16 +129,25 @@ func (p logoPose) draw(dc *gg.DrawContext, size float32, c, arm, ground gg.Color
 		dc.LineStyled(x, y, tx, ty, inked(blend(c, arm, a.tint)), p.armWidth*k, round)
 	}
 	x, y := at(p.x, p.y)
-	const degree = math.Pi / 180
-	// a whole circle as well: go-gui's own has gaps between its parts when it
-	// is this thick
-	dc.ArcStyled(x, y, p.r*k, p.r*k, p.from*degree, p.sweep*degree, inked(c), p.width*k, round)
+	dc.PolylineStyled(ring(x, y, p.r*k, p.from, p.sweep), inked(c), p.width*k, round)
 	// a shaft that is only beginning is in the ring still
 	if p.foot > p.y+p.r {
 		x, y = at(p.x, p.y+p.r)
 		tx, ty := at(p.x, p.foot)
 		dc.LineStyled(x, y, tx, ty, inked(c), p.width*k, round)
 	}
+}
+
+// ring has the points of an arc, in degrees. The arcs of go-gui have so few that
+// the corners show in a line this thick, most of all while it runs.
+func ring(x, y, r, from, sweep float32) []float32 {
+	n := max(2, int(math.Ceil(float64(sweep)/5)))
+	points := make([]float32, 0, 2*n+2)
+	for i := range n + 1 {
+		sin, cos := math.Sincos(float64(from+sweep*float32(i)/float32(n)) * math.Pi / 180)
+		points = append(points, x+r*float32(cos), y+r*float32(sin))
+	}
+	return points
 }
 
 func blend(a, b gg.Color, t float32) gg.Color {
@@ -163,9 +176,18 @@ func (s *Stage) arm() gg.Color {
 }
 
 func (s *Stage) logo(id string, size float32, p logoPose) gg.View {
+	return s.logoMoving(id, size, func() (logoPose, bool) { return p, true })
+}
+
+// logoMoving asks for the pose with every picture; without one it is empty.
+func (s *Stage) logoMoving(id string, size float32, pose func() (logoPose, bool)) gg.View {
 	c, arm, ground := s.Accent, s.arm(), s.Back
 	return gg.DrawCanvas(gg.DrawCanvasCfg{ID: id, Width: size, Height: size, Sizing: gg.FixedFixed, Color: gg.ColorTransparent, AlwaysRedraw: true,
-		OnDraw: func(dc *gg.DrawContext) { p.draw(dc, size, c, arm, ground) }})
+		OnDraw: func(dc *gg.DrawContext) {
+			if p, ok := pose(); ok {
+				p.draw(dc, size, c, arm, ground)
+			}
+		}})
 }
 
 // Logo is the logo, size wide.

@@ -82,7 +82,7 @@ func Opening(w *gg.Window, v gg.View) gg.View {
 	}
 	if !o.moves {
 		o.moves, o.last = true, w.Now()
-		w.AnimationAdd(&gg.Animate{AnimID: openings, Repeat: true, Delay: logoTick, Callback: func(_ *gg.Animate, w *gg.Window) {
+		w.AnimationAdd(&gg.Animate{AnimID: openings, Repeat: true, Delay: everyFrame, Callback: func(_ *gg.Animate, w *gg.Window) {
 			now := w.Now()
 			// the first frames take longer; nothing is to be missed for that
 			o.ms += float32(min(now.Sub(o.last), 2*logoTick).Microseconds()) / 1000
