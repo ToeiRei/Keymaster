@@ -37,10 +37,25 @@ func (s *Stage) Tone(t Tone) (fg, area gg.Color) {
 	return s.Colors.Text, s.Soft
 }
 
+// Edged gives c the hairline a button has, in a hint of fg, the color of what is
+// on it.
+func Edged(c gg.ContainerCfg, fg gg.Color) gg.ContainerCfg {
+	c.SizeBorder, c.ColorBorder = gg.BorderPx(.5), gg.RGBA(fg.R, fg.G, fg.B, edgeShare)
+	return c
+}
+
+// edgeShare is how much of the color an edge has, of 255.
+const edgeShare = 84
+
 // Badge is a short state, such as "current", in a tone.
 func (s *Stage) Badge(text string, t Tone) gg.View {
 	fg, area := s.Tone(t)
-	return gg.Row(Bare(gg.ContainerCfg{Height: 22, Sizing: gg.FitFixed, Color: area, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(text, fg, SizeSmall, true)}}))
+	return s.badge(text, fg, area)
+}
+
+// badge is as wide as without its edge, for which the padding gives way.
+func (s *Stage) badge(text string, fg, area gg.Color) gg.View {
+	return gg.Row(Edged(Bare(gg.ContainerCfg{Height: 22, Sizing: gg.FitFixed, Color: area, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 7.5), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(text, fg, SizeSmall, true)}}), fg))
 }
 
 // Tag is a name with a color.

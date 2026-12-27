@@ -276,7 +276,7 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 		if at >= 0 {
 			// what is chosen lies behind the labels and glides to the next one
 			x, end := Between(starts, Move(w, w.EffID(id)+":mark", at, Swift))
-			whole = append([]gg.View{At(x, 0, gg.Row(Bare(gg.ContainerCfg{Width: end - x, Height: high, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(FieldRadius - segmentInset)})))}, whole...)
+			whole = append([]gg.View{At(x, 0, gg.Row(Edged(Bare(gg.ContainerCfg{Width: end - x, Height: high, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(FieldRadius - segmentInset)}), s.Accent)))}, whole...)
 		}
 		views = []gg.View{gg.Canvas(Bare(gg.ContainerCfg{Width: starts[len(options)], Height: high, Sizing: gg.FixedFixed, Content: whole}))}
 		return gg.Row(gg.ContainerCfg{Height: controlHeight, Sizing: gg.FitFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(FieldRadius), Shadow: s.lift(), VAlign: gg.VAlignMiddle,
@@ -376,7 +376,7 @@ func (s *Stage) Disclosure(id, icon, label string, width float32, open bool, tog
 // Pill is a short count or state in color on area, with a tooltip.
 func (s *Stage) Pill(id, text, tip string, c, area gg.Color) gg.View {
 	return s.Hint(id, tip,
-		gg.Row(Bare(gg.ContainerCfg{Height: 22, Sizing: gg.FitFixed, Color: area, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(text, c, SizeSmall, true)}})))
+		s.badge(text, c, area))
 }
 
 // Label is a quiet pill, for a name among others.

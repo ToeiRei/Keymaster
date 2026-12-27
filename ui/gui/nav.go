@@ -148,7 +148,7 @@ func navView(w *gg.Window) gg.View {
 		if at >= 0 {
 			// it glides to the page that is opened
 			y, _ := stage.Between(append(tops, high), stage.Move(w, navID+":mark", at, stage.Swift))
-			mark = []gg.View{stage.At(pad+2, y, gg.Row(stage.Bare(gg.ContainerCfg{Width: width - 2*(pad+2), Height: navEntryHeight, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(stage.ButtonRadius)})))}
+			mark = []gg.View{stage.At(pad+2, y, gg.Row(stage.Edged(stage.Bare(gg.ContainerCfg{Width: width - 2*(pad+2), Height: navEntryHeight, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(stage.ButtonRadius)}), s.Accent)))}
 		}
 		views = []gg.View{
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad), Content: views})),
