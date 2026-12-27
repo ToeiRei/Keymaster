@@ -156,12 +156,17 @@ func navView(w *gg.Window) gg.View {
 	})
 }
 
-// navEntryHeight is how high an entry is.
-const navEntryHeight = 32
+const (
+	// navEntryHeight is how high an entry is.
+	navEntryHeight = 32
+	// navIcon is the size of its icon, whose middle and whose text stay
+	// where they are at any size.
+	navIcon = 22
+)
 
 func (a *app) navEntry(s *stage.Stage, p page, width, open float32, under bool) gg.View {
 	fg, on := s.Colors.Text, a.page == p.id
-	c := gg.ContainerCfg{ID: navItemID(p.id), Width: width, Height: navEntryHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, part(11, 12, open)), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(stage.ButtonRadius), Hover: gg.HoverStyle{Color: s.SideHover},
+	c := gg.ContainerCfg{ID: navItemID(p.id), Width: width, Height: navEntryHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, part(20, 21, open)-navIcon/2), Spacing: gg.SpacingPx(19 - navIcon/2.), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(stage.ButtonRadius), Hover: gg.HoverStyle{Color: s.SideHover},
 		A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: p.name()},
 		OnClick: func(ctx gg.EventCtx) {
 			a.cursor = p.id
@@ -175,7 +180,7 @@ func (a *app) navEntry(s *stage.Stage, p page, width, open float32, under bool) 
 	if under {
 		s.Ring(&c)
 	}
-	icon := s.Icon(p.icon, 18, fg)
+	icon := s.Icon(p.icon, navIcon, fg)
 	c.Content = []gg.View{icon}
 	if open == 0 {
 		return s.Beside(c.ID, p.name(), stage.Glow(c))
