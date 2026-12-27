@@ -390,7 +390,7 @@ func (s *Stage) Picker(p Picker) gg.View {
 			if on && filter {
 				c = s.Accent
 			}
-			before, beside = append(before, s.Icon(icon, 16, c)), beside+24
+			before, beside = append(before, s.Icon(icon, controlIcon, c)), beside+controlIcon+8
 		}
 		if n := float32(len(colors)); n > 0 {
 			dots := make([]gg.View, len(colors))
@@ -494,11 +494,11 @@ func (s *Stage) optionSheet(p Picker, o *popup, path string, width float32) gg.C
 			views, inner = append(views, s.box(on)), inner-24
 		}
 		if icons {
-			v := Cell(16, Column(0, 0))
+			v := Cell(controlIcon, Column(0, 0))
 			if x.Icon != "" {
-				v = s.Icon(x.Icon, 16, s.Muted)
+				v = s.Icon(x.Icon, controlIcon, s.Muted)
 			}
-			views, inner = append(views, v), inner-24
+			views, inner = append(views, v), inner-controlIcon-8
 		} else if dots {
 			c := x.Color
 			if c == (gg.Color{}) {
@@ -613,7 +613,7 @@ type Item struct {
 func (s *Stage) MenuWidth(items []Item) float32 {
 	width := float32(180)
 	for _, it := range items {
-		width = max(width, s.TextWidth(it.Label, SizeText, false)+s.TextWidth(it.Note, SizeSmall, false)+16+24+8+24)
+		width = max(width, s.TextWidth(it.Label, SizeText, false)+s.TextWidth(it.Note, SizeSmall, false)+controlIcon+24+8+24)
 	}
 	return width
 }
@@ -636,7 +636,7 @@ func (s *Stage) menu(items []Item, o *popup) gg.ContainerCfg {
 		if it.Danger {
 			fg, ic = s.Bad, s.Bad
 		}
-		c := s.option(it.ID, optionRow, i == o.active, s.Icon(first(it.Icon, IconRight), 16, ic), s.Text(it.Label, fg, SizeText, false), Gap(), s.Text(it.Note, s.Muted, SizeSmall, false))
+		c := s.option(it.ID, optionRow, i == o.active, s.Icon(first(it.Icon, IconRight), controlIcon, ic), s.Text(it.Label, fg, SizeText, false), Gap(), s.Text(it.Note, s.Muted, SizeSmall, false))
 		c.A11YRole, c.A11YCfg = gg.AccessRoleMenuItem, gg.A11YCfg{A11YLabel: it.Label}
 		if it.Do == nil {
 			c.Opacity, c.Disabled, c.Hover = gg.Some[float32](.45), true, gg.HoverStyle{}

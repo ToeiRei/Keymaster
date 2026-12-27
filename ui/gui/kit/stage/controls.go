@@ -57,6 +57,9 @@ const controlHeight = 32
 // linkPad is the room between the text of a [Link] and the end of its area.
 const linkPad = 8
 
+// controlIcon is the size of the icons in buttons and menus.
+const controlIcon = 18
+
 // ButtonWidth is the width of a button without an icon.
 func (s *Stage) ButtonWidth(label string) float32 {
 	return s.TextWidth(label, SizeText, true) + 2*14 + 1
@@ -167,7 +170,11 @@ func (s *Stage) Button(b Button) gg.View {
 			}
 		}
 		if b.Icon != "" && !b.Busy {
-			c.Content = append(c.Content, s.Icon(b.Icon, 16, fg))
+			size := float32(controlIcon)
+			if b.Kind == Link {
+				size = 16 // it is a line of text
+			}
+			c.Content = append(c.Content, s.Icon(b.Icon, size, fg))
 		}
 		if b.Kind != Symbol {
 			c.Content = append(c.Content, s.Text(b.Label, fg, SizeText, true))

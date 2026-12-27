@@ -68,7 +68,7 @@ func (s *Stage) face(id, icon, label, shortcut string, on bool, toggle func(gg.E
 		if icon == IconMore {
 			weight = 3
 		}
-		c.Content = []gg.View{s.icon(icon, 16, weight, fg)}
+		c.Content = []gg.View{s.icon(icon, controlIcon, weight, fg)}
 		return gg.Row(c)
 	}))
 }
@@ -415,7 +415,7 @@ func (s *Stage) filterMenu(o *popup, ww, wh float32) []gg.View {
 		c.A11YRole = gg.AccessRoleMenuItem
 		if r.option == nil {
 			c.A11YCfg = gg.A11YCfg{A11YLabel: p.Label}
-			c.Content = []gg.View{s.Icon(first(p.Icon, IconFilter), 16, s.Muted), s.Text(s.Short(p.Label, SizeText, false, width-110), s.Colors.Text, SizeText, false), Gap()}
+			c.Content = []gg.View{s.Icon(first(p.Icon, IconFilter), controlIcon, s.Muted), s.Text(s.Short(p.Label, SizeText, false, width-110), s.Colors.Text, SizeText, false), Gap()}
 			if p.set() {
 				c.Content = append(c.Content, s.Text(strconv.Itoa(len(p.Values)), s.Accent, SizeSmall, true))
 			}

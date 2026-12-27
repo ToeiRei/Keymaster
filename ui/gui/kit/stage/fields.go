@@ -152,7 +152,7 @@ func (s *Stage) tool(id, icon, label string, lit bool, do func(gg.EventCtx)) gg.
 	if lit {
 		c.Color, c.Hover, c.A11YState, fg = hover, gg.HoverStyle{}, gg.AccessStateExpanded, s.Colors.Text
 	}
-	c.Content = []gg.View{s.icon(icon, 16, weight, fg)}
+	c.Content = []gg.View{s.icon(icon, controlIcon, weight, fg)}
 	view := Glow(c)
 	if label == "" {
 		return view

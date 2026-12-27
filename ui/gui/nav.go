@@ -164,7 +164,7 @@ const (
 	navEntryHeight = 32
 	// navIcon is the size of its icon, whose middle and whose text stay
 	// where they are at any size.
-	navIcon = 22
+	navIcon = 20
 )
 
 func (a *app) navEntry(s *stage.Stage, p page, width, open float32, under bool) gg.View {
