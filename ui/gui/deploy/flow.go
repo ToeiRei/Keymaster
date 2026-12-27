@@ -65,7 +65,9 @@ type flow struct {
 	targets []client.Account
 	last    client.ProgressAccounts
 	// again is set while the hosts are read once more behind the review
-	again     bool
+	again bool
+	// keeping is set while unknown keys are stored; a deploy would remove them
+	keeping   bool
 	runErr    error
 	cancel    func()
 	cancelled bool
@@ -328,6 +330,9 @@ func (f *flow) back(w *gg.Window) {
 // next goes on from the review. After a verify the hosts are read again as
 // the first step of a deploy, so that shows its changes first.
 func (f *flow) next(w *gg.Window) {
+	if f.keeping || f.again {
+		return
+	}
 	accounts := f.selected()
 	if f.kind == Deploy {
 		f.deploy(w, accounts)

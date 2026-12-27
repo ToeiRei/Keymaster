@@ -71,16 +71,43 @@ func TestCompareWithoutAFileHoldsNothing(t *testing.T) {
 func TestTargetKeysSplitsOptions(t *testing.T) {
 	for line, want := range map[string]connector.TargetKey{
 		`expiry-time="20270104235900Z" ssh-ed25519 ` + keyA + ` a b`: {Comment: "a b", ExpiresAt: time.Date(2027, 1, 4, 23, 59, 0, 0, time.UTC)},
+		`expiry-time="20270104235900utc" ssh-ed25519 ` + keyA + ` a`: {Comment: "a", ExpiresAt: time.Date(2027, 1, 4, 23, 59, 0, 0, time.UTC)},
 		`expiry-time="20270104Z",no-pty ssh-ed25519 ` + keyA:         {Options: "no-pty", ExpiresAt: time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)},
-		// the time zone of the host is not known
-		`expiry-time="20270104" ssh-ed25519 ` + keyA + ` a`: {Comment: "a", Options: `expiry-time="20270104"`},
-		`ssh-ed25519 ` + keyA + ` GLOBAL-KEY a`:             {Comment: "a"},
-		`ssh-ed25519 ` + keyA + ` GLOBAL-KEYRING`:           {Comment: "GLOBAL-KEYRING"},
-		`ssh-ed25519 ` + keyA + ` ` + sshInternalKeyComment: {Comment: sshInternalKeyComment, System: true},
+		`ssh-ed25519 ` + keyA + ` GLOBAL-KEY a`:                      {Comment: "a"},
+		`ssh-ed25519 ` + keyA + ` GLOBAL-KEYRING`:                    {Comment: "GLOBAL-KEYRING"},
+		// the time zone of the host is not known: it ends no later than there,
+		// and the option stays, for it is not what Keymaster writes
+		`expiry-time="20270104" ssh-ed25519 ` + keyA + ` a`: {Comment: "a", Options: `expiry-time="20270104"`, ExpiresAt: time.Date(2027, 1, 3, 10, 0, 0, 0, time.UTC)},
+		// sshd takes the first end there is
+		`expiry-time="20280104Z",expiry-time="202701040000Z" ssh-ed25519 ` + keyA: {Options: `expiry-time="202701040000Z"`, ExpiresAt: time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)},
 	} {
 		want.Algorithm, want.Data = "ssh-ed25519", keyA
-		if got := targetKeys(line); len(got) != 1 || got[0] != want {
+		if got := targetKeys(line, "ssh-ed25519 "+keyB); len(got) != 1 || got[0] != want {
 			t.Errorf("%s:\n got %+v\nwant %+v", line, got, want)
+		}
+	}
+}
+
+// A key someone else commented "do not remove" is not taken for Keymaster's:
+// that would remove it without a word.
+func TestTargetKeysTellsWhoseAKeyIs(t *testing.T) {
+	const a, b = "ssh-ed25519 " + keyA, "ssh-ed25519 " + keyB
+	for line, system := range map[string]bool{
+		a + " do not remove":             false,
+		"no-pty " + a + " do not remove": false,
+		`command="/usr/bin/backup",` + sshRestrictOptions + " " + a + " do not remove":      false,
+		`command="/opt/not-sftp-server",` + sshRestrictOptions + " " + a + " do not remove": false,
+		// the account's own, however it is written
+		b + " do not remove": true,
+		b + " renamed":       true,
+		// one from before, in what only Keymaster writes
+		hardening{}.line(a, sshInternalKeyComment):                                          true,
+		hardening{profileSFTPServer, "/usr/lib/sftp-server"}.line(a, sshInternalKeyComment): true,
+		hardening{Profile: profileRestricted}.line(a, sshInternalKeyComment):                true,
+		hardening{Profile: profilePlain}.line(a, sshRetiringKeyComment):                     true,
+	} {
+		if got := targetKeys(line, b); len(got) != 1 || got[0].System != system {
+			t.Errorf("%s: %+v, want system %t", line, got, system)
 		}
 	}
 }

@@ -486,7 +486,7 @@ func (f *flow) reviewFoot(s *stage.Stage) (back gg.View, hint string, next []gg.
 	switch {
 	case len(differing) == 0:
 		on = stage.Button{ID: DoneID, Label: i18n.T("gui.flow.done"), Kind: stage.Primary, Do: f.close}
-	case f.again:
+	case f.again || f.keeping:
 		// what is agreed to is about to change
 	case len(selected) > 0:
 		on.Do = f.next

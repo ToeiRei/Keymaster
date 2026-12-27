@@ -32,9 +32,11 @@ type TargetKey struct {
 	Algorithm string
 	Data      string
 	Comment   string
-	// Options restrict the key, without its expiry; empty if they do not.
+	// Options restrict the key, without an expiry that ExpiresAt has exactly;
+	// empty if they do not.
 	Options string
-	// ExpiresAt is when the target stops accepting it; zero never.
+	// ExpiresAt is when the target stops accepting it, or the earliest that
+	// may be; zero never.
 	ExpiresAt time.Time
 	// System is set for the keys Keymaster logs in with.
 	System bool

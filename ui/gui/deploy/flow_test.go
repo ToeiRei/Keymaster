@@ -223,10 +223,10 @@ func TestKeepAnUnknownKey(t *testing.T) {
 	kittest.Click(t, w, KeepKeyID(0))
 	w.TestRender(nil)
 	kittest.Click(t, w, KeepAddID)
-	kittest.Pump(t, w, func() bool { return f.step == comparing })
-	arrive(t, w, f, reviewing)
-	if len(f.unknownKeys()) != 0 {
-		t.Fatal("the key is still unknown")
+	// the review stays in sight while the hosts are read again
+	kittest.Pump(t, w, func() bool { return !f.again && len(f.unknownKeys()) == 0 })
+	if f.step != reviewing {
+		t.Fatalf("step %v after the key was stored", f.step)
 	}
 	keys, err := cl.ListPublicKeys(t.Context())
 	if err != nil {

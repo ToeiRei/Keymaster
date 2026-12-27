@@ -81,7 +81,11 @@ func (f *flow) unknownNotice(s *stage.Stage, width float32, keys []unknownKey) g
 		parts = append(parts, "+"+strconv.Itoa(more))
 	}
 	text := strings.Join(parts, ", ") + ". " + f.text("unknown_hint")
-	return s.Notice(width, stage.IconKey, count("gui.flow.unknown", len(keys)), text, stage.Button{ID: KeepID, Label: i18n.T("gui.flow.keep"), Do: func(w *gg.Window) { f.keep(w, keys) }})
+	keep := stage.Button{ID: KeepID, Label: i18n.T("gui.flow.keep"), Busy: f.keeping}
+	if !f.keeping {
+		keep.Do = func(w *gg.Window) { f.keep(w, keys) }
+	}
+	return s.Notice(width, stage.IconKey, count("gui.flow.unknown", len(keys)), text, keep)
 }
 
 // keep asks which of the unknown keys to take into Keymaster, with a rule
@@ -98,12 +102,22 @@ func (f *flow) keep(w *gg.Window, keys []unknownKey) {
 			}
 		}
 		w.DialogDismiss()
+		f.keeping = true
 		kit.Go(w, func(ctx context.Context) error { return adopt(ctx, f.cl, chosen) }, func(w *gg.Window, err error) {
+			f.keeping = false
 			if err != nil {
 				kit.Error(w, i18n.T("gui.flow.keep"), err)
 			}
-			if f.step == reviewing {
-				f.compare(w, f.read)
+			if kit.Covered(w) != kit.Page(f) {
+				return
+			}
+			// what was read, or is being read, does not know the keys yet
+			switch f.step {
+			case reviewing:
+				f.giveUp()
+				f.reread(w)
+			case comparing:
+				f.compare(w, f.targets)
 			}
 		})
 	}
