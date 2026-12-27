@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,12 +27,23 @@ import (
 
 func init() { atLeast = 0 }
 
-// slowly shows every run of the test for a while, so that what is on the page
-// meanwhile can be looked at however busy the machine is.
-func slowly(t *testing.T) {
+// holding makes runs that end wait as long as a test holds them, to look at
+// what is shown meanwhile, however slow the machine is.
+func holding(t *testing.T) *sync.RWMutex {
 	t.Helper()
-	atLeast = 400 * time.Millisecond
-	t.Cleanup(func() { atLeast = 0 })
+	var held sync.RWMutex
+	before := shownEnough
+	shownEnough = func(time.Time) <-chan time.Time {
+		on := make(chan time.Time)
+		go func() {
+			held.RLock()
+			defer held.RUnlock()
+			close(on)
+		}()
+		return on
+	}
+	t.Cleanup(func() { kit.Wait(); shownEnough = before })
+	return &held
 }
 
 // newClient is a client that does not take its time.
@@ -109,7 +121,7 @@ func contains(t *testing.T, w *gg.Window, texts ...string) {
 }
 
 func TestDeployShowsTheChangesBeforeItWrites(t *testing.T) {
-	slowly(t)
+	held := holding(t)
 	cl := newClient()
 	testui.AccessFixture(t, cl)
 	n := dirtyCount(t, cl)
@@ -132,9 +144,12 @@ func TestDeployShowsTheChangesBeforeItWrites(t *testing.T) {
 		arrive(t, w, f, reviewing)
 	}
 
+	held.Lock()
 	kittest.Click(t, w, NextID)
 	w.TestRender(nil)
-	if f.step != deploying || kittest.Shown(w, CloseID) {
+	step, closes := f.step, kittest.Shown(w, CloseID)
+	held.Unlock()
+	if step != deploying || closes {
 		t.Fatal("a deploy under way can be closed")
 	}
 	arrive(t, w, f, finished)
@@ -186,7 +201,7 @@ func inSync(t *testing.T, cl client.Client) {
 }
 
 func TestVerifyLeadsToADeployThatShowsItsChangesFirst(t *testing.T) {
-	slowly(t)
+	held := holding(t)
 	cl := newClient()
 	fx := testui.AccessFixture(t, cl)
 	inSync(t, cl)
@@ -197,9 +212,12 @@ func TestVerifyLeadsToADeployThatShowsItsChangesFirst(t *testing.T) {
 	kittest.Click(t, w, StartID)
 	arrive(t, w, f, reviewing)
 	contains(t, w, "1 host differs", "1 key Keymaster does not know", "3 hosts match", "Too many on the host", "Missing on the host")
+	held.Lock()
 	kittest.Click(t, w, NextID)
-	if f.kind != Deploy || f.step != comparing {
-		t.Fatalf("kind %v step %v, want a deploy that reads first", f.kind, f.step)
+	kind, step := f.kind, f.step
+	held.Unlock()
+	if kind != Deploy || step != comparing {
+		t.Fatalf("kind %v step %v, want a deploy that reads first", kind, step)
 	}
 	arrive(t, w, f, reviewing)
 	contains(t, w, "Is removed", "Deploying removes this access.")
@@ -343,7 +361,7 @@ func (c *brokenHosts) failing(errs map[client.AccountId]error, ids []client.Acco
 }
 
 func TestFailedHosts(t *testing.T) {
-	slowly(t)
+	held := holding(t)
 	cl := newClient()
 	fx := testui.AccessFixture(t, cl)
 	a1, a2, bare := fx.Accounts["a1"], fx.Accounts["a2"], fx.Accounts["bare"]
@@ -363,12 +381,15 @@ func TestFailedHosts(t *testing.T) {
 	press(t, w, copyID)
 
 	// trying again keeps the page and what was opened on it
+	held.Lock()
 	press(t, w, RetryID)
-	if f.step != reviewing || !f.again {
-		t.Fatalf("step %v, again %v", f.step, f.again)
-	}
+	step, again := f.step, f.again
 	w.TestRender(nil)
 	contains(t, w, "Trying again")
+	held.Unlock()
+	if step != reviewing || !again {
+		t.Fatalf("step %v, again %v", step, again)
+	}
 	kittest.Pump(t, w, func() bool { return !f.again && !f.loading })
 	arrive(t, w, f, reviewing)
 	contains(t, w, "Try again", "no route to host")

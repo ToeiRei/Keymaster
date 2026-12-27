@@ -355,6 +355,9 @@ func (f *flow) deploy(w *gg.Window, accounts []client.Account) {
 // flash. A variable for the tests.
 var atLeast = 700 * time.Millisecond
 
+// shownEnough tells when a run that began then was shown for that long.
+var shownEnough = func(began time.Time) <-chan time.Time { return time.After(atLeast - time.Since(began)) }
+
 // start runs op; the results of a run that was given up are dropped.
 func (f *flow) start(w *gg.Window, op client.Operation, accounts []client.Account, done func(*gg.Window, run.Result)) {
 	f.run++
@@ -366,7 +369,7 @@ func (f *flow) start(w *gg.Window, op client.Operation, accounts []client.Accoun
 		err := op(ctx, ur, progress, ids...)
 		select {
 		case <-ctx.Done():
-		case <-time.After(atLeast - time.Since(began)):
+		case <-shownEnough(began):
 		}
 		return err
 	}
