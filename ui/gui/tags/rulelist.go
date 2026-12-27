@@ -255,23 +255,8 @@ func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.Vi
 	z := sizes(room)
 	all := len(p.chosen()) == len(rules)
 	title := func(col, text string, width float32) gg.View {
-		content := []gg.View{s.Text(text, s.Muted, stage.SizeSmall, p.sortBy == col)}
-		if p.sortBy == col {
-			icon := stage.IconUp
-			if p.desc {
-				icon = stage.IconDown
-			}
-			content = append(content, s.Icon(icon, 14, s.Muted))
-		}
-		return cellOf(width, gg.HAlignLeft, gg.ViewFunc(func(w *gg.Window) gg.View {
-			cell := stage.Bare(gg.ContainerCfg{ID: table.SortID(col), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: text},
-				Height: 28, Sizing: gg.FitFixed, Radius: gg.RadiusPx(5), Spacing: gg.SpacingPx(4), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Soft},
-				OnClick: func(ctx gg.EventCtx) { p.sort(col); ctx.Consume() }, Content: content})
-			if stage.Focused(w, w.EffID(cell.ID)) {
-				s.Ring(&cell)
-			}
-			return gg.Row(cell)
-		}))
+		sorted := p.sortBy == col
+		return cellOf(width, gg.HAlignLeft, table.Title(s, col, text, s.Text(text, s.Muted, stage.SizeSmall, sorted), width-table.TitlePad, s.Muted, sorted, p.desc, func() { p.sort(col) }))
 	}
 	// the titles make a sentence with what is below them
 	first, second := [2]string{"keys", i18n.T("rules.head_keys")}, [2]string{"accounts", i18n.T("rules.head_accounts")}
@@ -279,14 +264,14 @@ func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.Vi
 		first, second = [2]string{"accounts", i18n.T("rules.head_accounts_first")}, [2]string{"keys", i18n.T("rules.head_keys_second")}
 	}
 	titles := []gg.View{
-		title(first[0], s.Short(first[1], stage.SizeText, false, z.shared-stage.Pad), z.shared-stage.Pad+ruleBranch),
-		s.CheckZone(RulesID+"_all", i18n.T("crud.select_all"), all, ruleCheck, ruleCheck, func(gg.EventCtx) { p.choose(rules, !all) }),
+		title(first[0], s.Short(first[1], stage.SizeText, false, z.shared-stage.Pad), z.shared-stage.Pad+ruleBranch+table.TitlePad),
+		s.CheckZone(RulesID+"_all", i18n.T("crud.select_all"), all, ruleCheck-table.TitlePad, ruleCheck, func(gg.EventCtx) { p.choose(rules, !all) }),
 		title(second[0], s.Short(second[1], stage.SizeText, false, z.name+z.reach-8), z.name+z.reach),
 	}
 	if z.expiry > 0 {
 		titles = append(titles, title("expires", i18n.T("rules.col_expires_at"), z.expiry))
 	}
-	head := gg.Row(stage.Bare(gg.ContainerCfg{Width: room - 1, Height: headHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, stage.Pad), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: titles}))
+	head := gg.Row(stage.Bare(gg.ContainerCfg{Width: room - 1, Height: headHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, stage.Pad-table.TitlePad), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: titles}))
 
 	leaving := len(p.closing) > 0
 	rules, part := p.drawn(s.W, rules)

@@ -241,12 +241,12 @@ func (t *Table[R]) draw(s *stage.Stage, width float32) gg.View {
 func (t *Table[R]) head(s *stage.Stage, slots []slot) gg.View {
 	var views []gg.View
 	var check gg.View
-	left := float32(side)
+	left := float32(side - TitlePad)
 	if t.multi {
 		left = 0
 		n := len(t.Selected())
 		all := n > 0 && n == len(t.visible)
-		check = s.CheckZone("all", i18n.T("crud.select_all"), all, lineWidth+checkWidth, checkWidth-between, func(ctx gg.EventCtx) { t.pickAll(ctx.Window) }, stage.Row(lineWidth, 0))
+		check = s.CheckZone("all", i18n.T("crud.select_all"), all, lineWidth+checkWidth-TitlePad, checkWidth-between, func(ctx gg.EventCtx) { t.pickAll(ctx.Window) }, stage.Row(lineWidth, 0))
 	} else {
 		check = stage.Row(lineWidth, 0)
 	}
@@ -256,26 +256,38 @@ func (t *Table[R]) head(s *stage.Stage, slots []slot) gg.View {
 		if on {
 			fg = s.Colors.Text
 		}
-		content := []gg.View{s.Text(s.Short(c.Title, stage.SizeSmall, true, float32(sl.width)-18), fg, stage.SizeSmall, true)}
-		if on {
-			icon := stage.IconUp
-			if t.desc {
-				icon = stage.IconDown
-			}
-			content = append(content, s.Icon(icon, 14, fg))
-		}
-		views = append(views, gg.ViewFunc(func(w *gg.Window) gg.View {
-			cell := stage.Bare(gg.ContainerCfg{ID: SortID(c.ID), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: c.Title},
-				Width: float32(sl.width), Height: 28, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(5), Spacing: gg.SpacingPx(4), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Soft},
-				OnClick: func(ctx gg.EventCtx) { t.sort(c.ID); ctx.Consume() }, Content: content})
-			if stage.Focused(w, w.EffID(cell.ID)) {
-				s.Ring(&cell)
-			}
-			return gg.Row(cell)
-		}))
+		title := s.Text(s.Short(c.Title, stage.SizeSmall, true, float32(sl.width)-18), fg, stage.SizeSmall, true)
+		views = append(views, Title(s, c.ID, c.Title, title, float32(sl.width)+TitlePad, fg, on, t.desc, func() { t.sort(c.ID) }))
 	}
-	titles := gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(0, side, 0, left), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: views}))
+	titles := gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(0, side, 0, left), Spacing: gg.SpacingPx(between - TitlePad), VAlign: gg.VAlignMiddle, Content: views}))
 	return gg.Row(stage.Bare(gg.ContainerCfg{Height: headHeight, Sizing: gg.FillFixed, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: []gg.View{check, titles}}))
+}
+
+// TitlePad is the room before the text of a [Title]. It begins that much before its column,
+// so that the text lines up with what is below it.
+const TitlePad = 8
+
+// Title is the head of the column col, called name, which sorts it. It is width
+// wide, [TitlePad] included, so that one sees all that can be clicked. It shows
+// text, and in the color fg which way the list is sorted if it is by col.
+func Title(s *stage.Stage, col, name string, text gg.View, width float32, fg gg.Color, sorted, desc bool, sort func()) gg.View {
+	content := []gg.View{text}
+	if sorted {
+		icon := stage.IconUp
+		if desc {
+			icon = stage.IconDown
+		}
+		content = append(content, s.Icon(icon, 14, fg))
+	}
+	return gg.ViewFunc(func(w *gg.Window) gg.View {
+		c := stage.Bare(gg.ContainerCfg{ID: SortID(col), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: name},
+			Width: width, Height: 28, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(6), Padding: gg.NewPadding(0, 0, 0, TitlePad), Spacing: gg.SpacingPx(4), VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Soft},
+			OnClick: func(ctx gg.EventCtx) { sort(); ctx.Consume() }, Content: content})
+		if stage.Focused(w, w.EffID(c.ID)) {
+			s.Ring(&c)
+		}
+		return gg.Row(c)
+	})
 }
 
 // lineWidth is the stripe at the left end of a selected row.
