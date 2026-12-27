@@ -112,11 +112,15 @@ func TestBackupCancels(t *testing.T) {
 func TestMigrateCopiesTheAuditLog(t *testing.T) {
 	var got []string
 	var audit bool
-	migrate := func(_ context.Context, dbType, dsn string, opts client.ExportOptions) error {
+	cl := (&fake{}).client()
+	migrate := func(_ context.Context, source client.Client, dbType, dsn string, opts client.ExportOptions) error {
+		if source != cl {
+			t.Error("copies another database than that of the page")
+		}
 		got, audit = []string{dbType, dsn}, opts.Audit
 		return nil
 	}
-	p := New((&fake{}).client(), migrate)
+	p := New(cl, migrate)
 	w := kittest.Window(t, nil, p.View)
 	w.TestRender(nil)
 	p.action = ActionMigrate

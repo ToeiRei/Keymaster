@@ -511,7 +511,7 @@ func (p *Rules) editHeld(w *gg.Window, r ruleRecord, release func()) {
 }
 
 func (p *Rules) save(w *gg.Window, ed *ruleEdit) {
-	if ed.saving || !ed.form.Validate() {
+	if ed.closed || ed.saving || !ed.form.Validate() {
 		return
 	}
 	ed.saving, ed.err = true, ""

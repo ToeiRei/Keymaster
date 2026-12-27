@@ -1015,6 +1015,9 @@ func (l *List[R]) editorView(w *gg.Window, ed *editing) gg.View {
 func (l *List[R]) OpenEditor(w *gg.Window, e *Editor) { l.open(w, e) }
 
 func (l *List[R]) save(w *gg.Window, ed *editing, anyway bool) {
+	if ed.closed || ed.saving {
+		return
+	}
 	ed.err = ""
 	if !ed.e.Form.Validate() {
 		ed.warning = ""

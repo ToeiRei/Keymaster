@@ -6,6 +6,7 @@ package devices
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +69,42 @@ func TestRollback(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), i18n.T("devices.rollback_done", 1)) })
 	if d := <-f.undone; d != 2*time.Hour {
 		t.Errorf("undid %v", d)
+	}
+}
+
+// late is a client whose rollback waits for a word and then may fail.
+type late struct {
+	*fake
+	begun, end chan struct{}
+	err        error
+}
+
+func (l *late) RollbackDevice(context.Context, client.DeviceId, time.Duration) (client.Rollback, error) {
+	close(l.begun)
+	<-l.end
+	return client.Rollback{Undone: make([]client.AuditChange, 1)}, l.err
+}
+
+// Leaving the dialog does not stop what runs, so what comes of it is told.
+func TestWhatARollbackCameToIsToldAfterItsDialogIsClosed(t *testing.T) {
+	for want, err := range map[string]error{"no space left": errors.New("no space left"), "": nil} {
+		l := &late{&fake{mock.NewClient(), make(chan time.Duration, 1), make(chan string, 1)}, make(chan struct{}), make(chan struct{}), err}
+		if want == "" {
+			want = i18n.T("devices.rollback_done", 1)
+		}
+		p := New(l)
+		w := kittest.Window(t, nil, p.View)
+		kittest.Pump(t, w, func() bool { return p.list.Loaded() })
+		p.rollback(w, p.list.All()[0])
+		kittest.Pump(t, w, func() bool { return kittest.Shown(w, UndoID) && w.TestClick(kittest.ID(t, w, UndoID)) == nil })
+		<-l.begun
+		kittest.Click(t, w, CancelID)
+		w.TestRender(nil)
+		if w.DialogIsVisible() {
+			t.Fatal("still open")
+		}
+		close(l.end)
+		kittest.Pump(t, w, func() bool { return w.DialogIsVisible() && strings.Contains(kittest.Texts(w), want) })
 	}
 }
 

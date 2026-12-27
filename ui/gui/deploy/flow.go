@@ -7,8 +7,12 @@
 package deploy
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -78,8 +82,12 @@ type flow struct {
 	dots stage.Rounds
 
 	// what the hosts read last hold, by account; unread ones failed
-	read        []client.Account
-	readAt      time.Time
+	read   []client.Account
+	readAt time.Time
+	// seen is what Keymaster wanted on the hosts when they were read
+	seen data
+	// outdated is set if that was no longer so when it was to be written
+	outdated    bool
 	differences map[client.AccountId]client.Difference
 	unreadErrs  map[client.AccountId]error
 	view        string
@@ -209,18 +217,24 @@ func (f *flow) compare(w *gg.Window, accounts []client.Account) {
 		return
 	}
 	f.giveUp()
+	f.outdated = false
 	f.readHosts(w, accounts)
 	f.enter(w, comparing)
 }
 
 func (f *flow) readHosts(w *gg.Window, accounts []client.Account) {
 	var differences []client.Difference
+	var seen data
 	op := func(ctx context.Context, ur client.UserRequester, progress chan<- client.ProgressAccounts, ids ...client.AccountId) (err error) {
+		// before the hosts, so that nothing is taken for seen that was not
+		if seen, err = f.fetch(ctx); err != nil {
+			return err
+		}
 		differences, err = f.cl.CompareAccounts(ctx, ur, progress, ids...)
 		return err
 	}
 	f.start(w, op, accounts, func(w *gg.Window, res run.Result) {
-		f.read, f.readAt, f.runErr = accounts, time.Now(), res.Err
+		f.read, f.readAt, f.runErr, f.seen = accounts, time.Now(), res.Err, seen
 		f.differences = make(map[client.AccountId]client.Difference, len(differences))
 		for _, d := range differences {
 			f.differences[d.Account] = d
@@ -243,18 +257,55 @@ func (f *flow) readHosts(w *gg.Window, accounts []client.Account) {
 	})
 }
 
-// deploy writes to accounts, which the user has seen the differences of.
+// errOutdated ends a deploy that would write something nobody has seen.
+var errOutdated = errors.New("changed since the review")
+
+// expects is what the keys and rules of d put on the hosts of accounts, and
+// until when: two that are alike lead to the same files.
+func (d data) expects(ids []client.AccountId) string {
+	accounts := slices.DeleteFunc(slices.Clone(d.accounts), func(a client.Account) bool { return !slices.Contains(ids, a.Id) })
+	slices.SortFunc(accounts, func(a, b client.Account) int { return cmp.Compare(a.Id, b.Id) })
+	access := client.ResolveAccess(client.AccessData{Keys: d.keys, Rules: d.rules}, accounts, time.Time{}, true)
+	var b strings.Builder
+	for _, a := range accounts {
+		fmt.Fprintf(&b, "%d %q %d\n", a.Id, a.Address(), a.Serial)
+		for _, x := range access[a.Id] {
+			fmt.Fprintf(&b, "\t%s %s %q %d\n", x.PublicKey.Algorithm, x.PublicKey.Data, x.PublicKey.Comment, x.ExpiresAt.Unix())
+		}
+	}
+	return b.String()
+}
+
+// deploy writes to accounts, which the user has seen the differences of. If
+// someone else has changed what goes there since, it shows that first.
 func (f *flow) deploy(w *gg.Window, accounts []client.Account) {
 	if len(accounts) == 0 {
 		return
 	}
-	f.start(w, f.cl.DeployAccounts, accounts, func(w *gg.Window, res run.Result) {
+	seen := f.seen
+	op := func(ctx context.Context, ur client.UserRequester, progress chan<- client.ProgressAccounts, ids ...client.AccountId) error {
+		now, err := f.fetch(ctx)
+		if err != nil {
+			return err
+		}
+		if now.expects(ids) != seen.expects(ids) {
+			return errOutdated
+		}
+		return f.cl.DeployAccounts(ctx, ur, progress, ids...)
+	}
+	f.start(w, op, accounts, func(w *gg.Window, res run.Result) {
+		if errors.Is(res.Err, errOutdated) {
+			f.compare(w, accounts)
+			f.outdated = true
+			return
+		}
+		f.outdated = false
 		f.runErr, f.failed = res.Err, map[client.AccountId]error{}
 		for _, a := range accounts {
 			switch p := f.last.Accounts[a.Id]; {
 			case p != nil && p.Err != nil:
 				f.failed[a.Id] = p.Err
-			case res.Err == nil && p != nil:
+			case p != nil && (res.Err == nil || p.Progress >= 1):
 				f.deployed[a.Id] = true
 			}
 		}

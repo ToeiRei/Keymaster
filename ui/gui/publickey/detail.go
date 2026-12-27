@@ -123,6 +123,7 @@ func (p *Page) editTags(r record) tags.Editable {
 		Show: func(w *gg.Window, tag string) {
 			kit.GoTo(w, kit.Place{Page: "publickeys", Filters: map[string][]string{"tag": {tag}}})
 		},
+		Busy: p.list.Loading,
 		Risk: func(tag string) string {
 			n := 0
 			for _, a := range r.reached {

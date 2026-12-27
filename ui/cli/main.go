@@ -264,11 +264,8 @@ func NewRootCmd() *cobra.Command {
 			}()
 			test, _ := cmd.Flags().GetBool("test")
 			configFile, _ := config.SavePath()
-			migrate := func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
-				return migrateTo(ctx, clients.current(), dbType, dsn, opts)
-			}
 			err = fe.run(cmd.Context(), frontendRun{clients.current(), test, cmd.Version, databaseType(), activeProfile,
-				currentPrefs(), savePrefs, appConfig.GUIWindow, saveWindow, clients.open, migrate, profileStore(), configFile, logFile(cmd.Context()), restartWith})
+				currentPrefs(), savePrefs, appConfig.GUIWindow, saveWindow, clients.open, migrateTo, profileStore(), configFile, logFile(cmd.Context()), restartWith})
 			closed = true
 			if closeErr := clients.close(); closeErr != nil {
 				err = errors.Join(err, fmt.Errorf("close frontend client: %w", closeErr))

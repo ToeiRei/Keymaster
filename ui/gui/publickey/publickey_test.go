@@ -169,3 +169,21 @@ func TestFingerprintIsThatOfSSH(t *testing.T) {
 		t.Fatalf("got %q for unreadable data", got)
 	}
 }
+
+// The table and the details go by the same accounts, a deactivated one too.
+func TestTheDetailsCountTheAccountsOfTheTable(t *testing.T) {
+	cl := testui.NewClient()
+	fx := testui.AccessFixture(t, cl)
+	if _, err := cl.SetAccountActive(t.Context(), fx.Accounts["a1"].Id, false); err != nil {
+		t.Fatal(err)
+	}
+	records, err := New(cl).load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range records {
+		if len(r.reached) != r.ActiveAccounts {
+			t.Errorf("%s: %d in the details, %d in the table", r.key.Comment, len(r.reached), r.ActiveAccounts)
+		}
+	}
+}

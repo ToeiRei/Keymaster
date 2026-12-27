@@ -36,14 +36,21 @@ func Leaving(w *gg.Window, v gg.View) gg.View {
 		return v
 	}
 	ww, wh := w.WindowSize()
+	release := func(*gg.Window) {}
 	picture := gg.ViewFunc(func(w *gg.Window) gg.View {
+		release = stage.HoldSave(w)
 		return gg.Row(stage.Bare(gg.ContainerCfg{Width: float32(ww), Height: float32(wh), Sizing: gg.FixedFixed, Radius: gg.NoRadius, Disabled: true,
 			// go-gui passes over all that is in what is disabled; the look of
 			// that is only wanted for the parts
 			AmendLayout: func(ctx gg.EventCtx) { enabledLook(ctx.Layout) }, Content: []gg.View{draw(w, p)}}))
 	})
+	// built after the picture: its button to save is none
+	after := gg.ViewFunc(func(w *gg.Window) gg.View {
+		release(w)
+		return gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FixedFixed}))
+	})
 	layer := gg.Row(stage.Bare(gg.ContainerCfg{Float: true, FloatAnchor: gg.FloatTopLeft, FloatTieOff: gg.FloatTopLeft, Width: float32(ww), Height: float32(wh), Sizing: gg.FixedFixed, Radius: gg.NoRadius,
-		Content: []gg.View{picture}}))
+		Content: []gg.View{picture, after}}))
 	return gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Radius: gg.NoRadius, Content: []gg.View{v, layer}}))
 }
 

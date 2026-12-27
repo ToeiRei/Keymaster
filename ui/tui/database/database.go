@@ -29,9 +29,9 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/popup/progress"
 )
 
-// Migrate copies the current database into the database dbType/dsn,
+// Migrate copies the database of source into the database dbType/dsn,
 // replacing its keys, accounts, tags and rules.
-type Migrate func(ctx context.Context, dbType, dsn string, opts client.ExportOptions) error
+type Migrate func(ctx context.Context, source client.Client, dbType, dsn string, opts client.ExportOptions) error
 
 // The actions of the page.
 const (
@@ -248,7 +248,7 @@ func (p *Page) migrateTo(d data, dbType, dsn string, opts client.ExportOptions) 
 		return
 	}
 	run := func() tea.Cmd {
-		work := func(ctx context.Context, _ progress.Report) error { return p.migrate(ctx, dbType, dsn, opts) }
+		work := func(ctx context.Context, _ progress.Report) error { return p.migrate(ctx, p.cl, dbType, dsn, opts) }
 		progress.New(progress.Spinner, i18n.Text("database.migrating"), work).Cancellable().Open(c, func(err error) tea.Cmd {
 			return p.done(d, err, "database.migrate_failed", "database.migrated")
 		})

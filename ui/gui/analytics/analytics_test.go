@@ -82,6 +82,8 @@ func (f *fake) client() client.Client {
 				{Id: 2, Algorithm: "ssh-dss", Comment: "museum", ExpiresAt: today.Add(-time.Hour)},
 			}, nil
 		},
+		ListTags:  func(context.Context) ([]client.Tag, error) { return nil, nil },
+		ListRules: func(context.Context, bool) ([]client.Rule, error) { return nil, nil },
 		ListAuditLogs: func(_ context.Context, after client.AuditLogId, _ int) ([]client.AuditLog, error) {
 			if after > 0 {
 				return nil, nil

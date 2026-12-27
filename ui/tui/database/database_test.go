@@ -45,7 +45,7 @@ func (f *fake) client() client.Client {
 	}))
 }
 
-func (f *fake) migrate(_ context.Context, dbType, dsn string, opts client.ExportOptions) error {
+func (f *fake) migrate(_ context.Context, _ client.Client, dbType, dsn string, opts client.ExportOptions) error {
 	f.migrated, f.opts = []string{dbType, dsn}, opts
 	return nil
 }

@@ -65,8 +65,8 @@ type Options struct {
 	// Open opens the database of another profile; the client before stays
 	// usable for work under way. Nil shows no profiles to change to.
 	Open func(profile string) (Opened, error)
-	// Migrate copies the database into another; nil hides migration.
-	Migrate func(ctx context.Context, dbType, dsn string, opts client.ExportOptions) error
+	// Migrate copies the database of source into another; nil hides migration.
+	Migrate func(ctx context.Context, source client.Client, dbType, dsn string, opts client.ExportOptions) error
 	// Profiles manages the database profiles in the settings; nil hides them.
 	Profiles *ProfileStore
 	// ConfigFile and LogFile are shown in the settings.

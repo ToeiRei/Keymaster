@@ -226,9 +226,12 @@ const (
 )
 
 // databaseNames are the types of databases as one writes them.
-var databaseNames = map[string]string{"sqlite": "SQLite", "postgres": "PostgreSQL", "mysql": "MySQL", "server": "Server"}
+var databaseNames = map[string]string{"sqlite": "SQLite", "postgres": "PostgreSQL", "mysql": "MySQL"}
 
 func databaseName(kind string) string {
+	if kind == "server" {
+		return tr("gui.database_server")
+	}
 	return cmp.Or(databaseNames[kind], kind, tr("gui.connected"))
 }
 

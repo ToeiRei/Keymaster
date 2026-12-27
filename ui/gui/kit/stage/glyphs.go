@@ -185,6 +185,9 @@ func (s *Stage) glyphs(width, height float32, preview bool) gg.View {
 	if v.since.IsZero() {
 		v.since = now
 	}
+	if Reduced(s.W) {
+		v.all = nil
+	}
 	for len(v.all) > 0 && now.Sub(v.all[0].at) > waveLasts {
 		v.all = v.all[1:]
 	}
@@ -206,7 +209,7 @@ func (s *Stage) glyphs(width, height float32, preview bool) gg.View {
 	fast := len(v.all) > 0
 	if !preview && !Reduced(s.W) {
 		s.W.AnimationAdd(&gg.Animate{AnimID: waving, Repeat: true, Delay: breeze, Refresh: gg.AnimationRefreshRenderOnly, Callback: func(_ *gg.Animate, w *gg.Window) {
-			if v := wavesOf(w); BackdropOf(w) != Glyphs {
+			if v := wavesOf(w); BackdropOf(w) != Glyphs || Reduced(w) {
 				w.AnimationRemove(waving)
 			} else if len(v.all) > 0 && w.Now().Sub(v.all[0].at) > waveLasts {
 				w.InvalidateLayout()

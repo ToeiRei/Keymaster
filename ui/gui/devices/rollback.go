@@ -51,6 +51,9 @@ type undo struct {
 	gen     int
 	err     string
 	running bool
+	// closed is set once the dialog is gone; what a run came to is then said
+	// on its own
+	closed bool
 	// done is what was undone, nil before
 	done *client.Rollback
 }
@@ -58,8 +61,19 @@ type undo struct {
 // rollback opens the dialog for d.
 func (p *Page) rollback(w *gg.Window, d client.Device) {
 	u := &undo{p: p, d: d}
-	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("devices.rollback") + " · " + d.Name, Width: 640, FocusID: CancelID, CustomView: u.view}, nil)
+	u.open(w)
 	u.pick(w, 24)
+}
+
+func (u *undo) open(w *gg.Window) {
+	u.closed = false
+	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("devices.rollback") + " · " + u.d.Name, Width: 640, FocusID: CancelID, CustomView: u.view,
+		OnCancelNo: func(*gg.Window) { u.closed = true }}, nil)
+}
+
+func (u *undo) close(w *gg.Window) {
+	u.closed = true
+	w.DialogDismiss()
 }
 
 func span(hours int) string {
@@ -105,6 +119,14 @@ func (u *undo) run(w *gg.Window) {
 			u.done = &r
 		}
 		u.p.list.Reload(w)
+		switch {
+		case !u.closed:
+		case err != nil:
+			kit.Error(w, i18n.T("devices.rollback")+" · "+u.d.Name, err)
+		case !w.DialogIsVisible():
+			// the hosts may still have to be told
+			u.open(w)
+		}
 	})
 }
 
@@ -124,7 +146,6 @@ func (u *undo) deploy(w *gg.Window) {
 
 func (u *undo) view(w *gg.Window) gg.View {
 	s, room := stage.New(w), kit.Room(w)
-	dismiss := func(w *gg.Window) { w.DialogDismiss() }
 	if u.done != nil {
 		return u.outcome(w, s, room)
 	}
@@ -147,7 +168,7 @@ func (u *undo) view(w *gg.Window) gg.View {
 	if u.shown == u.hours && len(u.preview.Undone) > 0 {
 		ok.Do = u.run
 	}
-	return kit.DialogBody(w, append(views, kit.Buttons(kit.Button(CancelID, i18n.T("crud.btn_cancel"), dismiss), s.Button(ok)))...)
+	return kit.DialogBody(w, append(views, kit.Buttons(kit.Button(CancelID, i18n.T("crud.btn_cancel"), u.close), s.Button(ok)))...)
 }
 
 // previewed keeps its height, so nothing moves when one picks another time.
@@ -207,7 +228,7 @@ func (u *undo) outcome(w *gg.Window, s *stage.Stage, room float32) gg.View {
 	if u.err != "" {
 		views = append(views, s.Banner(room, stage.ToneBad, stage.IconWarn, u.err, ""))
 	}
-	end := kit.Button(CancelID, i18n.T("crud.close"), func(w *gg.Window) { w.DialogDismiss() })
+	end := kit.Button(CancelID, i18n.T("crud.close"), u.close)
 	if n := len(u.done.Accounts); n > 0 {
 		text := i18n.T("devices.rollback_deploy", n)
 		if n == 1 {

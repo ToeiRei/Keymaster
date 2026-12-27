@@ -46,7 +46,7 @@ type frontendRun struct {
 	SaveWindow func(string)
 	// Open opens the database of another profile in place of Client.
 	Open     func(profile string) (opened, error)
-	Migrate  func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error
+	Migrate  func(ctx context.Context, source kmclient.Client, dbType, dsn string, opts kmclient.ExportOptions) error
 	Profiles profileOps
 	// ConfigFile and LogFile are shown in the settings.
 	ConfigFile, LogFile string

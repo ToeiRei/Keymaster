@@ -20,6 +20,8 @@ func TestArgsAgain(t *testing.T) {
 		{nil, "", []string{"--graphical"}},
 		{[]string{"-g"}, "prod", []string{"--graphical", "--profile=prod"}},
 		{[]string{"-g", "--profile", "one", "--config", "c.yaml"}, "two", []string{"--graphical", "--config", "c.yaml", "--profile=two"}},
+		{[]string{"--database.dsn", "one.db", "--database.type=sqlite", "--language=de"}, "two", []string{"--graphical", "--language=de", "--profile=two"}},
+		{[]string{"--database.dsn=one.db"}, "", []string{"--graphical", "--database.dsn=one.db"}},
 		{[]string{"--profile=one"}, "", []string{"--graphical", "--profile=one"}},
 	} {
 		got := argsAgain(c.args, c.profile)

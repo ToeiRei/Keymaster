@@ -25,8 +25,8 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
-// Migrate copies the current database into the database dbType/dsn.
-type Migrate func(ctx context.Context, dbType, dsn string, opts client.ExportOptions) error
+// Migrate copies the database of source into the database dbType/dsn.
+type Migrate func(ctx context.Context, source client.Client, dbType, dsn string, opts client.ExportOptions) error
 
 // The actions of the page.
 const (
@@ -377,7 +377,7 @@ func (p *Page) migrateTo(w *gg.Window, dbType, dsn string, opts client.ExportOpt
 	}
 	kit.Choose(w, i18n.T("database.title"), i18n.T(confirm, dbType), []string{i18n.T("database.btn_migrate")},
 		func(w *gg.Window, _ int) {
-			kit.Busy(w, i18n.T("database.migrating"), func(ctx context.Context) error { return p.migrate(ctx, dbType, dsn, opts) },
+			kit.Busy(w, i18n.T("database.migrating"), func(ctx context.Context) error { return p.migrate(ctx, p.cl, dbType, dsn, opts) },
 				func(w *gg.Window, err error) { p.done(w, err, "database.migrate_failed", "database.migrated") })
 		})
 }

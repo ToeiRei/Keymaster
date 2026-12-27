@@ -40,6 +40,7 @@ func Cover(w *gg.Window, p Page) {
 			}
 		},
 	})
+	stage.HideSecrets(w)
 	gg.StateMap[string, Page](w, covers, 1).Set(covers, p)
 	w.InvalidateLayout()
 }

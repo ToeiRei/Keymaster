@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -96,6 +97,50 @@ func TestCreateValidatesWarnsAndReloads(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 2 })
 	if !slices.Equal(s.get(), []string{"alpha", "xeno"}) || w.DialogIsVisible() {
 		t.Fatalf("stored %v, dialog %v", s.get(), w.DialogIsVisible())
+	}
+}
+
+// The key to save does nothing to a dialog that is saving, was cancelled or
+// is only seen fading out.
+func TestSavingByKeyHappensOnce(t *testing.T) {
+	s := &store{}
+	l := names(s)
+	w := kittest.Window(t, nil, func(w *gg.Window) gg.View { stage.FreshSave(w); return kit.Leaving(w, l.View(w)) })
+	kittest.Pump(t, w, func() bool { return l.loaded })
+	stage.Still(w, false)
+	open := func(name string) {
+		kittest.Pump(t, w, func() bool { return kittest.Shown(w, "names_create") })
+		kittest.Click(t, w, "names_create")
+		kittest.Pump(t, w, func() bool { return w.DialogIsVisible() && kittest.Shown(w, SaveID) })
+		kittest.Type(t, w, "name_field", name)
+		// a dialog that is not there yet has nothing to fade out
+		in := time.Now().Add(400 * time.Millisecond)
+		kittest.Pump(t, w, func() bool { return time.Now().After(in) })
+		w.TestRender(nil)
+	}
+	open("once")
+	stage.PressSave(w)
+	stage.PressSave(w)
+	kittest.Pump(t, w, func() bool { return !w.DialogIsVisible() })
+	w.TestRender(nil)
+	if !kittest.Shown(w, SaveID) {
+		t.Fatal("the dialog does not fade out")
+	}
+	if stage.PressSave(w) {
+		t.Error("the picture of the dialog saves")
+	}
+	kittest.Pump(t, w, func() bool { return !l.Loading() })
+
+	open("never")
+	kittest.Click(t, w, CancelID)
+	w.TestRender(nil)
+	if stage.PressSave(w) {
+		t.Error("saves what was cancelled")
+	}
+	kit.Wait()
+	w.FrameFn()
+	if got := s.get(); !slices.Equal(got, []string{"once"}) {
+		t.Errorf("stored %v", got)
 	}
 }
 

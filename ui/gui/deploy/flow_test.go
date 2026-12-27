@@ -25,6 +25,14 @@ import (
 
 func init() { atLeast = 0 }
 
+// slowly shows every run of the test for a while, so that what is on the page
+// meanwhile can be looked at however busy the machine is.
+func slowly(t *testing.T) {
+	t.Helper()
+	atLeast = 400 * time.Millisecond
+	t.Cleanup(func() { atLeast = 0 })
+}
+
 // newClient is a client that does not take its time.
 func newClient() *testui.Client {
 	cl := testui.NewClient()
@@ -100,6 +108,7 @@ func contains(t *testing.T, w *gg.Window, texts ...string) {
 }
 
 func TestDeployShowsTheChangesBeforeItWrites(t *testing.T) {
+	slowly(t)
 	cl := newClient()
 	testui.AccessFixture(t, cl)
 	n := dirtyCount(t, cl)
@@ -176,6 +185,7 @@ func inSync(t *testing.T, cl client.Client) {
 }
 
 func TestVerifyLeadsToADeployThatShowsItsChangesFirst(t *testing.T) {
+	slowly(t)
 	cl := newClient()
 	fx := testui.AccessFixture(t, cl)
 	inSync(t, cl)
@@ -332,6 +342,7 @@ func (c *brokenHosts) failing(errs map[client.AccountId]error, ids []client.Acco
 }
 
 func TestFailedHosts(t *testing.T) {
+	slowly(t)
 	cl := newClient()
 	fx := testui.AccessFixture(t, cl)
 	a1, a2, bare := fx.Accounts["a1"], fx.Accounts["a2"], fx.Accounts["bare"]
@@ -384,4 +395,71 @@ func TestFileLinesFoldWhatIsFarFromAChange(t *testing.T) {
 	if len(got) != 5 || got[0].Sign != "⋯" || got[4] != (stage.CodeLine{Sign: "+", Text: "new"}) {
 		t.Fatalf("%+v", got)
 	}
+}
+
+// What someone else changes after the review is shown before it is written.
+func TestADeployShowsWhatChangedSinceTheReview(t *testing.T) {
+	cl := newClient()
+	fx := testui.AccessFixture(t, cl)
+	a1 := fx.Accounts["a1"]
+	w := covered(t)
+	Run(w, Deploy, cl, []client.Account{a1}, nil)
+	f := flowOf(t, w)
+	arrive(t, w, f, reviewing)
+	before := dirtyCount(t, cl)
+
+	line, _ := testui.NewKey(t)
+	late, err := cl.CreatePublicKey(t.Context(), line, "late", "", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cl.CreateRule(t.Context(), client.Rule{PublicKeyId: late.Id, AccountId: a1.Id}); err != nil {
+		t.Fatal(err)
+	}
+	kittest.Click(t, w, NextID)
+	kittest.Pump(t, w, func() bool { return f.outdated && f.step == reviewing && !f.loading })
+	contains(t, w, "nothing was written yet")
+	if f.deployed[a1.Id] || dirtyCount(t, cl) < before {
+		t.Fatal("written without a look")
+	}
+	kittest.Click(t, w, NextID)
+	arrive(t, w, f, finished)
+	if !f.deployed[a1.Id] || f.outdated {
+		t.Fatalf("deployed %v, outdated %v", f.deployed, f.outdated)
+	}
+}
+
+// endsBadly is a client whose deploy fails as a whole after some hosts.
+type endsBadly struct {
+	*testui.Client
+	done client.AccountId
+}
+
+func (c *endsBadly) DeployAccounts(ctx context.Context, ur client.UserRequester, progress chan<- client.DeployProgressAccounts, ids ...client.AccountId) error {
+	if err := c.Client.DeployAccounts(ctx, ur, progress, c.done); err != nil {
+		return err
+	}
+	p := client.ProgressAccounts{Accounts: map[client.AccountId]*client.ProgressAccountWithError{}}
+	for _, id := range ids {
+		p.Accounts[id] = &client.ProgressAccountWithError{}
+	}
+	p.Accounts[c.done].Progress = 1
+	progress <- p
+	return errors.New("the connection to the server is gone")
+}
+
+func TestWhatWasWrittenCountsWhenTheRunFails(t *testing.T) {
+	cl := newClient()
+	fx := testui.AccessFixture(t, cl)
+	a1, a2 := fx.Accounts["a1"], fx.Accounts["a2"]
+	w := covered(t)
+	Run(w, Deploy, &endsBadly{cl, a1.Id}, []client.Account{a1, a2}, nil)
+	f := flowOf(t, w)
+	arrive(t, w, f, reviewing)
+	kittest.Click(t, w, NextID)
+	arrive(t, w, f, finished)
+	if !f.deployed[a1.Id] || f.deployed[a2.Id] {
+		t.Fatalf("deployed %v", f.deployed)
+	}
+	contains(t, w, "1 of 2 deployed", "the connection to the server is gone")
 }

@@ -29,8 +29,16 @@ func Play(file []byte) func() (time.Duration, bool) {
 	for _, name := range players {
 		if player, err := exec.LookPath(name); err == nil {
 			ctx, cancel := context.WithCancel(context.Background())
-			stop = cancel
-			go play(ctx, player, file)
+			over := make(chan struct{})
+			stop = func() {
+				cancel()
+				// the program may end right after, and the file has to go
+				<-over
+			}
+			go func() {
+				defer close(over)
+				play(ctx, player, file)
+			}()
 			break
 		}
 	}
@@ -50,5 +58,7 @@ func play(ctx context.Context, player string, file []byte) {
 	if f.Close() != nil || err != nil {
 		return
 	}
-	_ = exec.CommandContext(ctx, player, f.Name()).Run() //nolint:gosec // one of players
+	cmd := exec.CommandContext(ctx, player, f.Name()) //nolint:gosec // one of players
+	cmd.WaitDelay = time.Second
+	_ = cmd.Run()
 }

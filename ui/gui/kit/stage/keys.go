@@ -35,6 +35,22 @@ func FreshSave(w *gg.Window) {
 	}
 }
 
+// HoldSave takes the button [PressSave] presses now and gives back what makes
+// it that button again. It is for what is drawn in between, which only looks
+// as if it could be used.
+func HoldSave(w *gg.Window) (release func(*gg.Window)) {
+	var do func(*gg.Window)
+	if m := gg.StateMapRead[string, func(*gg.Window)](w, saving); m != nil {
+		do, _ = m.Get(saving)
+	}
+	return func(w *gg.Window) {
+		FreshSave(w)
+		if do != nil {
+			gg.StateMap[string, func(*gg.Window)](w, saving, 1).Set(saving, do)
+		}
+	}
+}
+
 // PressSave does what the button with Saves does, and reports whether there is
 // one now.
 func PressSave(w *gg.Window) bool {

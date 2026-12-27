@@ -107,6 +107,7 @@ func dress(w *gg.Window, cfg gg.DialogCfg, leave Leave) {
 	}
 	stage.ClosePopups(w)
 	if !w.DialogIsVisible() {
+		stage.HideSecrets(w)
 		stage.Begin(w, entered)
 	}
 	w.Dialog(cfg)

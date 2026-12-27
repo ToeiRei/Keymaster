@@ -9,7 +9,6 @@ package person
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -21,6 +20,8 @@ import (
 	"io"
 	"math"
 	"os"
+
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 const (
@@ -30,7 +31,7 @@ const (
 	mostBytes, mostPixels = 32 << 20, 64 << 20
 )
 
-var errTooLarge = errors.New("larger than 32 MB or 64 megapixels")
+func tooLarge() error { return i18n.NewError("gui.person.too_large", mostBytes>>20, mostPixels>>20) }
 
 // round reads the picture at path and makes a small round one of its middle,
 // as a PNG. Nothing else of the file, such as where it was taken, is kept.
@@ -49,7 +50,7 @@ func round(path string) ([]byte, error) {
 		return nil, err
 	}
 	if len(data) > mostBytes || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > mostPixels/cfg.Height {
-		return nil, errTooLarge
+		return nil, tooLarge()
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {

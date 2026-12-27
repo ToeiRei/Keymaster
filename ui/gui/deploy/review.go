@@ -46,6 +46,10 @@ func (f *flow) reviewView(s *stage.Stage, width float32) []gg.View {
 	if len(matching) > 0 {
 		same = f.matchingView(s, width, matching)
 	}
+	var outdated gg.View
+	if f.outdated {
+		outdated = s.Banner(width, stage.ToneWarn, stage.IconWarn, i18n.T("gui.flow.outdated"), "")
+	}
 	if len(differing) == 0 {
 		picture, title, text := good, f.text("same_title"), f.text("same_text")
 		if len(matching) == 0 {
@@ -54,7 +58,7 @@ func (f *flow) reviewView(s *stage.Stage, width float32) []gg.View {
 				text = f.runErr.Error()
 			}
 		}
-		return present(s.Heading(width, donePicture(s, picture), title, text), notice, same)
+		return present(s.Heading(width, donePicture(s, picture), title, text), outdated, notice, same)
 	}
 
 	title, text := i18n.T("gui.flow.deploy_review_title"), f.summary()
@@ -74,6 +78,9 @@ func (f *flow) reviewView(s *stage.Stage, width float32) []gg.View {
 		tools = stage.Column(width, 4, segment, reload)
 	}
 	views := []gg.View{s.Heading(width, diffPicture(s, f.kind), title, text), tools}
+	if outdated != nil {
+		views = append(views, outdated)
+	}
 	if f.view == viewFile {
 		views = append(views, stage.Row(width, 0, s.Text("− ", s.Bad, stage.SizeSmall, true), s.Text(i18n.T("gui.flow.legend_host")+"  ", s.Muted, stage.SizeSmall, false),
 			s.Text("+ ", s.Good, stage.SizeSmall, true), s.Text(f.text("legend"), s.Muted, stage.SizeSmall, false)))

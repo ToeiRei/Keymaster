@@ -76,6 +76,14 @@ type Input struct {
 // shownSecrets are the masked fields that show their value.
 const shownSecrets = "stage.shown"
 
+// HideSecrets masks every masked field again. Whatever opens in front of the
+// user calls it, or a secret would be read off the next time its field shows.
+func HideSecrets(w *gg.Window) {
+	if m := gg.StateMapRead[string, bool](w, shownSecrets); m != nil {
+		m.Clear()
+	}
+}
+
 // plain is the input without a frame.
 func (s *Stage) plain(in Input) gg.InputCfg {
 	tr, fg := gg.ColorTransparent, s.Colors.Text

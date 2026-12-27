@@ -35,7 +35,7 @@ type Options struct {
 	Prefs   Prefs
 	// SavePrefs persists changed settings; nil keeps them for the session.
 	SavePrefs func(Prefs) error
-	// Migrate copies the database into another; nil hides migration.
+	// Migrate copies the database of a client into another; nil hides migration.
 	Migrate database.Migrate
 	// Profiles manages the database profiles in the settings; nil hides them.
 	Profiles *ProfileStore

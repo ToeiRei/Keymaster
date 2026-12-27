@@ -73,6 +73,33 @@ func TestTheDatabaseIsSwitched(t *testing.T) {
 	}
 }
 
+// A flow and a dialog go on with the database they were opened on, so the
+// window names that one until they are closed.
+func TestTheDatabaseWaitsForWhatIsInFront(t *testing.T) {
+	w, two := profileWindow(t)
+	a := gg.State[app](w)
+	one := a.opts.Client
+	a.show(w, "verify")
+	w.TestRender(nil)
+	a.change(w, "two")
+	kittest.Pump(t, w, func() bool { return a.opened != nil })
+	w.TestRender(nil)
+	if a.opts.Client != one || a.title != "Keymaster · one" {
+		t.Fatalf("title %q while a flow works on one", a.title)
+	}
+	kit.Uncover(w)
+	kit.Message(w, "A", "dialog")
+	w.TestRender(nil)
+	if a.opts.Client != one {
+		t.Fatal("changed behind a dialog")
+	}
+	w.DialogDismiss()
+	w.TestRender(nil)
+	if a.opts.Client != two || a.title != "Keymaster · Summer event" || a.opening != "" {
+		t.Fatalf("title %q, still opening %q", a.title, a.opening)
+	}
+}
+
 func TestADatabaseThatDoesNotOpenChangesNothing(t *testing.T) {
 	w, _ := profileWindow(t)
 	a := gg.State[app](w)

@@ -48,6 +48,7 @@ func (p *Page) editTags(r record, id string, escape func(*gg.Window)) tags.Edita
 		Show: func(w *gg.Window, tag string) {
 			kit.GoTo(w, kit.Place{Page: "accounts", Filters: map[string][]string{"tag": {tag}}})
 		},
+		Busy: p.list.Loading,
 		Risk: func(tag string) string {
 			if n := r.lost(tag); n > 0 {
 				return insight.Count("gui.account.tag_risk", n)

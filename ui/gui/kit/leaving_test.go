@@ -82,3 +82,42 @@ func TestAClosedDialogStaysInItsPlace(t *testing.T) {
 		}
 	}
 }
+
+// A secret one looked at is masked again when a dialog opens the next time.
+func TestASecretIsMaskedAgainInTheNextDialog(t *testing.T) {
+	w := kittest.Window(t, nil, func(*gg.Window) gg.View { return gg.Row(gg.ContainerCfg{ID: "page", Sizing: gg.FillFill}) })
+	// eye is the icon of the button, which is another one while it is shown
+	eye := func() string {
+		l, ok := w.TestRender(nil).FindByID(kittest.ID(t, w, "secret_show"))
+		if !ok {
+			t.Fatal("no eye")
+		}
+		return resources(l)
+	}
+	open := func() string {
+		kit.Dialog(w, gg.DialogCfg{Title: "Title", Width: 400, FocusID: "secret", CustomView: func(w *gg.Window) gg.View {
+			return stage.New(w).Input(stage.Input{ID: "secret", Value: "x", Masked: true, Change: func(*gg.Window, string) {}})
+		}}, nil)
+		w.TestRender(nil)
+		return eye()
+	}
+	masked := open()
+	kittest.Click(t, w, "secret_show")
+	w.TestRender(nil)
+	if masked == "" || eye() == masked {
+		t.Fatal("the eye does nothing")
+	}
+	w.DialogDismiss()
+	w.TestRender(nil)
+	if open() != masked {
+		t.Fatal("still shown in the next dialog")
+	}
+}
+
+func resources(l *gg.Layout) string {
+	out := l.Shape.Resource
+	for i := range l.Children {
+		out += resources(&l.Children[i])
+	}
+	return out
+}

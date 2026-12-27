@@ -8,6 +8,7 @@ package cli
 
 import (
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -18,17 +19,23 @@ var restartArgs []string
 // restartWith makes the program start again, with the GUI and profile.
 func restartWith(profile string) { restartArgs = argsAgain(os.Args[1:], profile) }
 
+// databaseArgs say which database it is; they win over the profile, so they
+// must not come along to another one.
+var databaseArgs = []string{"--profile", "--database.type", "--database.dsn"}
+
 // argsAgain is args with the GUI and profile, "" for the one args name. A
 // restart after a restart gets the same.
 func argsAgain(args []string, profile string) []string {
 	again := []string{"--graphical"}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		name, _, joined := strings.Cut(a, "=")
 		switch {
 		case a == "--graphical" || a == "-g":
-		case profile != "" && a == "--profile":
-			i++
-		case profile != "" && strings.HasPrefix(a, "--profile="):
+		case profile != "" && slices.Contains(databaseArgs, name):
+			if !joined {
+				i++
+			}
 		default:
 			again = append(again, a)
 		}

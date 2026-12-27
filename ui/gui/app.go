@@ -101,6 +101,8 @@ type app struct {
 	history history
 	// opening is the profile that is being opened, "" for none
 	opening string
+	// opened is it once it is open, until nothing is in front of the pages
+	opened *Opened
 	// title is that of the window, which follows the name of the profile
 	title string
 	// sounds plays a WAV file, see [sound.Play]; nil is silent
@@ -148,16 +150,29 @@ func (a *app) change(w *gg.Window, name string) {
 	}
 	a.opening = name
 	kit.Load(w, func(context.Context) (Opened, error) { return a.opts.Open(name) }, func(w *gg.Window, o Opened, err error) {
-		a.opening = ""
 		if err != nil {
+			a.opening = ""
 			kit.Error(w, i18n.T("gui.profile_failed", a.opts.shown(name)), err)
 			return
 		}
-		a.opts.Client, a.opts.Database, a.opts.Profile = o.Client, o.Database, o.Profile
 		client.OnPassword(o.Client, askPassword(w))
-		a.build()
-		a.settings().Refresh(w)
+		a.opened = &o
+		w.InvalidateLayout()
 	})
+}
+
+// arrive goes over to the database that was opened. While a flow or a dialog
+// is in front it waits: that still works on the one before, and the window
+// must not name another.
+func (a *app) arrive(w *gg.Window) {
+	if a.opened == nil || kit.Covered(w) != nil || w.DialogIsVisible() {
+		return
+	}
+	o := *a.opened
+	a.opening, a.opened = "", nil
+	a.opts.Client, a.opts.Database, a.opts.Profile = o.Client, o.Database, o.Profile
+	a.build()
+	a.settings().Refresh(w)
 }
 
 // renamed takes the name of the profile in use, which can be changed in the
@@ -219,6 +234,7 @@ func (a *app) activity() client.AuditFilter {
 func mainView(w *gg.Window) gg.View {
 	stage.FreshSave(w)
 	a := gg.State[app](w)
+	a.arrive(w)
 	a.renamed()
 	if title := windowTitle(a.opts); title != a.title {
 		a.title = title
@@ -258,6 +274,7 @@ func (a *app) show(w *gg.Window, id string) {
 		return
 	}
 	a.page = id
+	stage.HideSecrets(w)
 	a.refresh(w)
 	// not only a click leads here, which draws the window anyway
 	w.InvalidateLayout()

@@ -30,13 +30,30 @@ type Editable struct {
 	// something, one is asked first.
 	Risk func(tag string) string
 	// Save changes the tags, Done is called once that is over.
+	// Busy tells that what Risk goes by is just being loaded again.
+	Busy     func() bool
 	Save     func(ctx context.Context, add, remove []string) error
 	Done     func(*gg.Window)
 	OnEscape func(*gg.Window)
 }
 
+// changing holds the IDs of the tags that are being saved.
+const changing = "tags.changing"
+
+// settled tells whether the last change is through. Until then nobody knows
+// who would lose access by the next one, so there is none.
+func (e Editable) settled(w *gg.Window) bool {
+	m := gg.StateMapRead[string, bool](w, changing)
+	return (m == nil || !m.Contains(e.ID)) && !e.Busy()
+}
+
 func (e Editable) change(w *gg.Window, add, remove []string) {
+	if !e.settled(w) {
+		return
+	}
+	gg.StateMap[string, bool](w, changing, 8).Set(e.ID, true)
 	kit.Go(w, func(ctx context.Context) error { return e.Save(ctx, add, remove) }, func(w *gg.Window, err error) {
+		gg.StateMap[string, bool](w, changing, 8).Delete(e.ID)
 		if err != nil {
 			kit.Error(w, i18n.T("tags.change.btn"), err)
 		}
@@ -45,6 +62,9 @@ func (e Editable) change(w *gg.Window, add, remove []string) {
 }
 
 func (e Editable) remove(w *gg.Window, tag string) {
+	if !e.settled(w) {
+		return
+	}
 	do := func(w *gg.Window) { e.change(w, nil, []string{tag}) }
 	if risk := e.Risk(tag); risk != "" {
 		kit.ConfirmDanger(w, i18n.T("gui.tags.edit.remove", tag), risk, i18n.T("gui.tags.edit.remove_btn"), do)

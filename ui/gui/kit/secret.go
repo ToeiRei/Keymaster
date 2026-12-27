@@ -129,6 +129,7 @@ func AskSecret(ctx context.Context, w *gg.Window, title, label, problem string) 
 	w.QueueCommand(func(w *gg.Window) {
 		s := slotOf(w)
 		s.ask = a
+		stage.HideSecrets(w)
 		s.show(w)
 	})
 	// a dialog that closed or was replaced took the question with it
