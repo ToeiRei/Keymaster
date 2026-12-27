@@ -67,8 +67,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   and a new rule. Rules are grouped by who gets access, or by where to, with
   how much each one reaches. Each rule tells in a sentence whom it lets in,
   and an account or a key tells why it has access. Tags can be added and deleted
-  on their page. The database is changed at the top of the navigation, and the
-  settings have an optional friendly name, a picture and a pattern for the
+  on their page. The database is changed in the menu at the end of the
+  navigation, and the settings have an optional name, a picture and a pattern for the
   background.
 - **Clients**: the page for paired laptops and phones has this name now, in the
   TUI and the GUI. The command is still `keymaster device`.
@@ -86,7 +86,7 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   connects. See
   [Keymaster on a server](DOCUMENTATION.md#keymaster-on-a-server).
 - **Undo what a device did**: if one is lost or stolen,
-  `keymaster device remove laptop --rollback 24h` or the new **Devices** page cuts
+  `keymaster device remove laptop --rollback 24h` or the new **Clients** page cuts
   it off and takes back what it changed.
 - The audit log shows what a change was, from which value to which.
 - `keymaster --version` lists the interfaces the binary contains.
@@ -97,6 +97,14 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   Manage them in **Settings → Manage profiles…** or with
   `keymaster profile list|add|set|rename|delete|default`. Each profile logs to
   its own file.
+- **Friendly names for profiles**: `keymaster profile set event --label "Summer
+  event"`, or the settings, give a profile a name that Keymaster shows in its
+  place. The name for `--profile` stays the same.
+- **The keys of the TUI work in the graphical interface too**: move with `j` and
+  `k`, search with `/`, edit with `e`, save with Ctrl+S (⌘S) and more. **Help**
+  lists them all.
+- **An app for macOS**: `scripts/macos_app.sh` builds `Keymaster.app` for Macs
+  with Apple silicon.
 - The TUI header shows the profile and the database type you are working on.
 - The settings page is easier to find your way around: framed sections with a
   short explanation per setting, a summary of your profiles, where the configuration
@@ -117,6 +125,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Fixed - Unreleased
 
+- Moving an account to another Keymaster no longer shows its private key on the
+  screen, neither in the TUI nor in the graphical interface; you see its type
+  and fingerprint.
 - The serial of an account tells which version of Keymaster's key is on the
   host: it goes up with every rotation instead of staying 0. The TUI shows it on
   the edit page, and the audit log with each rotation. Existing accounts start
