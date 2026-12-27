@@ -132,6 +132,7 @@ service KeymasterService {
   rpc OnboardAccount(OnboardAccountRequest) returns (stream Event);
   rpc DecommissionAccount(DecommissionAccountRequest) returns (stream Event);
   rpc RotateAccountKey(RotateAccountKeyRequest) returns (stream Event);
+  rpc RotateAccountKeys(RotateAccountKeysRequest) returns (stream Event);
   rpc ProbeAccount(ProbeAccountRequest) returns (stream Event);
   rpc CreateAccountTransfer(CreateAccountTransferRequest) returns (stream Event);
   rpc ExportData(ExportDataRequest) returns (stream Event);
@@ -773,6 +774,10 @@ message DecommissionAccountRequest {
 }
 message RotateAccountKeyRequest {
   int64 id = 1;
+  string key_type = 2;
+}
+message RotateAccountKeysRequest {
+  repeated int64 ids = 1;
   string key_type = 2;
 }
 message ProbeAccountRequest { int64 id = 1; }

@@ -325,6 +325,14 @@ func (c *Service) RotateAccountKey(ctx context.Context, userRequester api.UserRe
 	return err
 }
 
+// RotateAccountKeys logs the wrapped service's RotateAccountKeys.
+func (c *Service) RotateAccountKeys(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccounts, keyType string, ids ...api.AccountId) error {
+	done := start(ctx, "account.rotate_key", "count", len(ids), "key_type", keyType)
+	err := c.Service.RotateAccountKeys(ctx, userRequester, progress, keyType, ids...)
+	done(err)
+	return err
+}
+
 // ProbeOnboarding logs the wrapped service's ProbeOnboarding.
 func (c *Service) ProbeOnboarding(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccount, id api.OnboardingId) (api.OnboardingProbe, error) {
 	done := start(ctx, "account.probe", "onboarding_id", id)

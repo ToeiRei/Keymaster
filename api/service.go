@@ -322,6 +322,11 @@ type Service interface {
 	// caller owns progress and must close it.
 	RotateAccountKey(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, keyType string) error
 
+	// RotateAccountKeys is RotateAccountKey for several accounts at once. One
+	// that fails keeps its key and does not stop the others; its error is in
+	// the progress. Cancelling leaves out those that have not started.
+	RotateAccountKeys(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccounts, keyType string, ids ...AccountId) error
+
 	// ProbeAccount tests the target with temporary keys after asking and stores
 	// the result (nothing on error). Audits account.probe.requested and
 	// account.probe; the caller closes progress.

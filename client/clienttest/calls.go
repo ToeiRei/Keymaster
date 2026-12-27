@@ -257,6 +257,12 @@ func (c calls) RotateAccountKey(id client.AccountId, keyType string) (*ProgressL
 	})
 }
 
+func (c calls) RotateAccountKeys(keyType string, ids ...client.AccountId) (*ProgressLog, error) {
+	return collectAccounts(func(p chan<- client.ProgressAccounts) error {
+		return c.km.c.RotateAccountKeys(c.km.ctx, c.km.answers, p, keyType, ids...)
+	})
+}
+
 func (c calls) ProbeOnboarding(id client.OnboardingId) (client.OnboardingProbe, *ProgressLog, error) {
 	var info client.OnboardingProbe
 	log, err := collectAccount(0, func(p chan<- client.ProgressAccount) error {

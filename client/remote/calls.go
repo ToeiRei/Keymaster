@@ -350,6 +350,11 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	return err
 }
 
+func (c *Client) RotateAccountKeys(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccounts, keyType string, ids ...client.AccountId) error {
+	_, err := operate(ctx, c, c.rpc.RotateAccountKeys, &pb.RotateAccountKeysRequest{Ids: rpc.FromIds(ids), KeyType: keyType}, side{requester: userRequester, accounts: progress})
+	return err
+}
+
 func (c *Client) ProbeAccount(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error) {
 	result, err := operate(ctx, c, c.rpc.ProbeAccount, &pb.ProbeAccountRequest{Id: int64(id)}, side{requester: userRequester, progress: progress})
 	return each(result.GetHostInfos().GetInfos(), err, rpc.ToHostInfo)

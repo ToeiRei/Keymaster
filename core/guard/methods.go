@@ -367,6 +367,16 @@ func (s *Service) RotateAccountKey(ctx context.Context, userRequester api.UserRe
 	return s.Service.RotateAccountKey(ctx, userRequester, progress, id, keyType)
 }
 
+// RotateAccountKeys makes the database read-only while it runs.
+func (s *Service) RotateAccountKeys(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccounts, keyType string, ids ...api.AccountId) error {
+	done, err := s.operate(ctx, "operation.rotate", accountRecords(ids...)...)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return s.Service.RotateAccountKeys(ctx, userRequester, progress, keyType, ids...)
+}
+
 // ProbeAccount makes the database read-only while it runs.
 func (s *Service) ProbeAccount(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccount, id api.AccountId) ([]api.HostInfo, error) {
 	done, err := s.operate(ctx, "operation.probe")

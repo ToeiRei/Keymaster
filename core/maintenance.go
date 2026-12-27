@@ -12,8 +12,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/toeirei/keymaster/v2/api"
@@ -22,6 +24,7 @@ import (
 	"github.com/toeirei/keymaster/v2/core/db/migrations"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/internal/errcat"
+	"github.com/toeirei/keymaster/v2/util/slicest"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect"
 )
@@ -151,6 +154,56 @@ func (c *Core) RotateAccountKey(ctx context.Context, userRequester api.UserReque
 	}
 
 	return rotateErr
+}
+
+// RotateAccountKeys implements [api.Service].
+func (c *Core) RotateAccountKeys(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccounts, keyType string, ids ...api.AccountId) error {
+	accounts, err := c.GetAccounts(ctx, ids...)
+	if err != nil {
+		return err
+	}
+	all := slicest.ToMap(accounts, func(account api.Account) (api.AccountId, *api.ProgressAccountWithError) {
+		return account.Id, &api.ProgressAccountWithError{Progress: 0, Status: i18n.Text("client.status.not_started")}
+	})
+	updates := make(chan accountProgressUpdate)
+	slots := make(chan struct{}, runtime.GOMAXPROCS(0))
+	var wg sync.WaitGroup
+	for _, account := range accounts {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			send := func(p api.ProgressAccount, err error) {
+				updates <- accountProgressUpdate{account.Id, api.ProgressAccountWithError{ProgressAccount: p, Err: err}}
+			}
+			if err := ctx.Err(); err != nil {
+				send(api.ProgressAccount{Progress: 1, Status: i18n.Text("client.status.canceled")}, err)
+				return
+			}
+			steps := make(chan api.ProgressAccount)
+			var err error
+			go func() {
+				defer close(steps)
+				err = c.RotateAccountKey(ctx, userRequester, steps, account.Id, keyType)
+			}()
+			for p := range steps {
+				send(p, nil)
+			}
+			if err != nil {
+				send(api.ProgressAccount{Progress: 1, Status: i18n.Text("client.status.error")}, err)
+				return
+			}
+			send(api.ProgressAccount{Progress: 1, Status: i18n.Text("connector.status.done")}, nil)
+		})
+	}
+	go func() {
+		wg.Wait()
+		close(updates)
+	}()
+	for u := range updates {
+		*all[u.accountId] = u.progress
+		progress <- api.ProgressAccounts{Accounts: all}.Clone()
+	}
+	return nil
 }
 
 // rotateAndStore runs the connector's RotateKey, stores the new secret and
@@ -366,36 +419,55 @@ func (c *Core) readSnapshot(ctx context.Context, snap *snapshot, opts api.Export
 	return nil
 }
 
-// ImportData implements [api.Service].
-func (c *Core) ImportData(ctx context.Context, r io.Reader) error {
+// InspectBackup tells what is in a snapshot written by [Core.ExportData], and
+// fails if [Core.ImportData] would not take it.
+func InspectBackup(r io.Reader) (api.BackupInfo, error) {
+	snap, err := parseSnapshot(r)
+	if err != nil {
+		return api.BackupInfo{}, err
+	}
+	return api.BackupInfo{snap.ExportedAt, len(snap.PublicKeys), len(snap.Accounts), len(snap.Rules), len(snap.Tags), snap.Audit, len(snap.AuditLogs)}, nil
+}
+
+// parseSnapshot reads and checks a snapshot, brought up to date.
+func parseSnapshot(r io.Reader) (snapshot, error) {
+	var snap snapshot
 	raw, err := io.ReadAll(r)
 	if err != nil {
-		return err
+		return snap, err
 	}
-	var snap snapshot
 	if err := json.Unmarshal(raw, &snap); err != nil {
-		return i18n.WrapError(err, "errors.client.backup_invalid")
+		return snap, i18n.WrapError(err, "errors.client.backup_invalid")
 	}
 	if err := upgradeSnapshot(raw, &snap); err != nil {
-		return i18n.WrapError(err, "errors.client.backup_invalid")
+		return snap, i18n.WrapError(err, "errors.client.backup_invalid")
 	}
 	if snap.Version == 1 {
-		return i18n.NewError("errors.client.backup_legacy")
+		return snap, i18n.NewError("errors.client.backup_legacy")
 	}
 	if snap.Version != 2 && snap.Version != snapshotVersion {
-		return i18n.NewError("errors.client.backup_version", snap.Version)
+		return snap, i18n.NewError("errors.client.backup_version", snap.Version)
 	}
 
 	// migrations apply in order, so the latest one names the whole schema
 	if snap.Migration == "" {
-		return i18n.NewError("errors.client.backup_schema_invalid")
+		return snap, i18n.NewError("errors.client.backup_schema_invalid")
 	}
 	if !slices.Contains(registeredBackupMigrations(), snap.Migration) {
-		return i18n.NewError("errors.client.backup_schema_unknown", snap.Migration)
+		return snap, i18n.NewError("errors.client.backup_schema_unknown", snap.Migration)
 	}
 
 	if err := checkSnapshot(&snap); err != nil {
-		return i18n.WrapError(err, "errors.client.backup_invalid")
+		return snap, i18n.WrapError(err, "errors.client.backup_invalid")
+	}
+	return snap, nil
+}
+
+// ImportData implements [api.Service].
+func (c *Core) ImportData(ctx context.Context, r io.Reader) error {
+	snap, err := parseSnapshot(r)
+	if err != nil {
+		return err
 	}
 
 	apply := func(ctx context.Context, idb bun.IDB) error {

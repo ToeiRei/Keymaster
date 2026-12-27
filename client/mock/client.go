@@ -102,6 +102,7 @@ type ClientOverwrites struct {
 	CancelOnboarding      func(ctx context.Context, id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error
+	RotateAccountKeys     func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccounts, keyType string, ids ...client.AccountId) error
 	ProbeOnboarding       func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error)
 	ProbeAccount          func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error)
 	CreateAccountTransfer func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error
@@ -648,6 +649,21 @@ func (m *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 		return m.BaseClient.RotateAccountKey(ctx, userRequester, progress, id, keyType)
 	}
 	panic("Client.RotateAccountKey not implemented")
+}
+
+func (m *Client) RotateAccountKeys(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccounts, keyType string, ids ...client.AccountId) error {
+	if m.Pre != nil {
+		err := m.Pre("RotateAccountKeys", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "ids": ids, "keyType": keyType})
+		if err != nil {
+			return err
+		}
+	}
+	if m.Overwrites.RotateAccountKeys != nil {
+		return m.Overwrites.RotateAccountKeys(ctx, userRequester, progress, keyType, ids...)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.RotateAccountKeys(ctx, userRequester, progress, keyType, ids...)
+	}
+	panic("Client.RotateAccountKeys not implemented")
 }
 
 func (m *Client) ProbeOnboarding(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error) {

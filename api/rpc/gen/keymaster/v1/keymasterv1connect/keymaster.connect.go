@@ -264,6 +264,9 @@ const (
 	// KeymasterServiceRotateAccountKeyProcedure is the fully-qualified name of the KeymasterService's
 	// RotateAccountKey RPC.
 	KeymasterServiceRotateAccountKeyProcedure = "/keymaster.v1.KeymasterService/RotateAccountKey"
+	// KeymasterServiceRotateAccountKeysProcedure is the fully-qualified name of the KeymasterService's
+	// RotateAccountKeys RPC.
+	KeymasterServiceRotateAccountKeysProcedure = "/keymaster.v1.KeymasterService/RotateAccountKeys"
 	// KeymasterServiceProbeAccountProcedure is the fully-qualified name of the KeymasterService's
 	// ProbeAccount RPC.
 	KeymasterServiceProbeAccountProcedure = "/keymaster.v1.KeymasterService/ProbeAccount"
@@ -375,6 +378,7 @@ type KeymasterServiceClient interface {
 	OnboardAccount(context.Context, *v1.OnboardAccountRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	DecommissionAccount(context.Context, *v1.DecommissionAccountRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	RotateAccountKey(context.Context, *v1.RotateAccountKeyRequest) (*connect.ServerStreamForClient[v1.Event], error)
+	RotateAccountKeys(context.Context, *v1.RotateAccountKeysRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	ProbeAccount(context.Context, *v1.ProbeAccountRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	CreateAccountTransfer(context.Context, *v1.CreateAccountTransferRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	ExportData(context.Context, *v1.ExportDataRequest) (*connect.ServerStreamForClient[v1.Event], error)
@@ -849,6 +853,12 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("RotateAccountKey")),
 			connect.WithClientOptions(opts...),
 		),
+		rotateAccountKeys: connect.NewClient[v1.RotateAccountKeysRequest, v1.Event](
+			httpClient,
+			baseURL+KeymasterServiceRotateAccountKeysProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("RotateAccountKeys")),
+			connect.WithClientOptions(opts...),
+		),
 		probeAccount: connect.NewClient[v1.ProbeAccountRequest, v1.Event](
 			httpClient,
 			baseURL+KeymasterServiceProbeAccountProcedure,
@@ -960,6 +970,7 @@ type keymasterServiceClient struct {
 	onboardAccount        *connect.Client[v1.OnboardAccountRequest, v1.Event]
 	decommissionAccount   *connect.Client[v1.DecommissionAccountRequest, v1.Event]
 	rotateAccountKey      *connect.Client[v1.RotateAccountKeyRequest, v1.Event]
+	rotateAccountKeys     *connect.Client[v1.RotateAccountKeysRequest, v1.Event]
 	probeAccount          *connect.Client[v1.ProbeAccountRequest, v1.Event]
 	createAccountTransfer *connect.Client[v1.CreateAccountTransferRequest, v1.Event]
 	exportData            *connect.Client[v1.ExportDataRequest, v1.Event]
@@ -1615,6 +1626,11 @@ func (c *keymasterServiceClient) RotateAccountKey(ctx context.Context, req *v1.R
 	return c.rotateAccountKey.CallServerStream(ctx, connect.NewRequest(req))
 }
 
+// RotateAccountKeys calls keymaster.v1.KeymasterService.RotateAccountKeys.
+func (c *keymasterServiceClient) RotateAccountKeys(ctx context.Context, req *v1.RotateAccountKeysRequest) (*connect.ServerStreamForClient[v1.Event], error) {
+	return c.rotateAccountKeys.CallServerStream(ctx, connect.NewRequest(req))
+}
+
 // ProbeAccount calls keymaster.v1.KeymasterService.ProbeAccount.
 func (c *keymasterServiceClient) ProbeAccount(ctx context.Context, req *v1.ProbeAccountRequest) (*connect.ServerStreamForClient[v1.Event], error) {
 	return c.probeAccount.CallServerStream(ctx, connect.NewRequest(req))
@@ -1734,6 +1750,7 @@ type KeymasterServiceHandler interface {
 	OnboardAccount(context.Context, *v1.OnboardAccountRequest, *connect.ServerStream[v1.Event]) error
 	DecommissionAccount(context.Context, *v1.DecommissionAccountRequest, *connect.ServerStream[v1.Event]) error
 	RotateAccountKey(context.Context, *v1.RotateAccountKeyRequest, *connect.ServerStream[v1.Event]) error
+	RotateAccountKeys(context.Context, *v1.RotateAccountKeysRequest, *connect.ServerStream[v1.Event]) error
 	ProbeAccount(context.Context, *v1.ProbeAccountRequest, *connect.ServerStream[v1.Event]) error
 	CreateAccountTransfer(context.Context, *v1.CreateAccountTransferRequest, *connect.ServerStream[v1.Event]) error
 	ExportData(context.Context, *v1.ExportDataRequest, *connect.ServerStream[v1.Event]) error
@@ -2204,6 +2221,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		connect.WithSchema(keymasterServiceMethods.ByName("RotateAccountKey")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keymasterServiceRotateAccountKeysHandler := connect.NewServerStreamHandlerSimple(
+		KeymasterServiceRotateAccountKeysProcedure,
+		svc.RotateAccountKeys,
+		connect.WithSchema(keymasterServiceMethods.ByName("RotateAccountKeys")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keymasterServiceProbeAccountHandler := connect.NewServerStreamHandlerSimple(
 		KeymasterServiceProbeAccountProcedure,
 		svc.ProbeAccount,
@@ -2388,6 +2411,8 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceDecommissionAccountHandler.ServeHTTP(w, r)
 		case KeymasterServiceRotateAccountKeyProcedure:
 			keymasterServiceRotateAccountKeyHandler.ServeHTTP(w, r)
+		case KeymasterServiceRotateAccountKeysProcedure:
+			keymasterServiceRotateAccountKeysHandler.ServeHTTP(w, r)
 		case KeymasterServiceProbeAccountProcedure:
 			keymasterServiceProbeAccountHandler.ServeHTTP(w, r)
 		case KeymasterServiceCreateAccountTransferProcedure:
@@ -2709,6 +2734,10 @@ func (UnimplementedKeymasterServiceHandler) DecommissionAccount(context.Context,
 
 func (UnimplementedKeymasterServiceHandler) RotateAccountKey(context.Context, *v1.RotateAccountKeyRequest, *connect.ServerStream[v1.Event]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.RotateAccountKey is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) RotateAccountKeys(context.Context, *v1.RotateAccountKeysRequest, *connect.ServerStream[v1.Event]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.RotateAccountKeys is not implemented"))
 }
 
 func (UnimplementedKeymasterServiceHandler) ProbeAccount(context.Context, *v1.ProbeAccountRequest, *connect.ServerStream[v1.Event]) error {

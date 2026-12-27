@@ -49,6 +49,15 @@ type AdminLink struct {
 	Expires time.Time
 }
 
+// BackupInfo tells what is in a backup.
+type BackupInfo struct {
+	Created                           time.Time
+	PublicKeys, Accounts, Rules, Tags int
+	// Audit tells that restoring it replaces the audit log, too.
+	Audit        bool
+	AuditEntries int
+}
+
 // Lock is something that keeps others from changing the database: a lease on
 // a record, or a running operation.
 type Lock struct {

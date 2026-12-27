@@ -685,6 +685,19 @@ func (c *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 	return nil
 }
 
+func (c *Client) RotateAccountKeys(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccounts, keyType string, ids ...client.AccountId) error {
+	all := client.ProgressAccounts{Accounts: map[client.AccountId]*client.ProgressAccountWithError{}}
+	for _, id := range ids {
+		one := make(chan client.ProgressAccount, 1)
+		if err := c.RotateAccountKey(ctx, userRequester, one, id, keyType); err != nil {
+			return err
+		}
+		all.Accounts[id] = &client.ProgressAccountWithError{ProgressAccount: <-one}
+		progress <- all.Clone()
+	}
+	return nil
+}
+
 // ProbeOnboarding fails like InspectHost: the fake cannot onboard.
 func (c *Client) ProbeOnboarding(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error) {
 	return client.OnboardingProbe{}, errors.New("client.ProbeOnboarding not implemented")

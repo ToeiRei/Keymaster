@@ -447,6 +447,14 @@ func (h *handler) RotateAccountKey(ctx context.Context, r *pb.RotateAccountKeyRe
 	})
 }
 
+func (h *handler) RotateAccountKeys(ctx context.Context, r *pb.RotateAccountKeysRequest, stream *connect.ServerStream[pb.Event]) error {
+	return operate(ctx, stream, func(ctx context.Context, o *operation) (*pb.Result, error) {
+		return nil, o.accountsProgress(func(p chan<- api.ProgressAccounts) error {
+			return h.s.service.RotateAccountKeys(ctx, o, p, r.GetKeyType(), rpc.ToIds[api.AccountId](r.GetIds())...)
+		})
+	})
+}
+
 func (h *handler) ProbeAccount(ctx context.Context, r *pb.ProbeAccountRequest, stream *connect.ServerStream[pb.Event]) error {
 	return operate(ctx, stream, func(ctx context.Context, o *operation) (*pb.Result, error) {
 		var is []api.HostInfo

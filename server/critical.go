@@ -31,7 +31,7 @@ var critical = map[string]bool{
 	"CreateAccount": false, "AddAccount": false, "SetAccountActive": false, "SetAccountsActive": false,
 	"NewBootstrapKey": false, "InspectHost": false, "ProbeOnboarding": false, "OnboardAccount": false, "CancelOnboarding": false,
 	"DeployAccount": false, "DeployAccounts": false, "VerifyAccount": false, "VerifyAccounts": false,
-	"RotateAccountKey": false, "ProbeAccount": false,
+	"RotateAccountKey": false, "RotateAccountKeys": false, "ProbeAccount": false,
 }
 
 // Critical tells whether a call needs more than a paired device; one that
