@@ -201,7 +201,7 @@ func (p *Page) accountPicker(s *stage.Stage, width float32, d *data) gg.View {
 		Options: options, Values: []string{chosen}, Search: len(accounts) > 8, Pick: func(_ *gg.Window, values []string) {
 			p.account = 0
 			if len(values) > 0 {
-				id, _ := strconv.ParseInt(values[0], 10, 64)
+				id, _ := strconv.Atoi(values[0])
 				p.account = client.AccountId(id)
 			}
 		}})
