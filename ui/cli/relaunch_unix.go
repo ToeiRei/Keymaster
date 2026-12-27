@@ -6,6 +6,7 @@
 
 // This file starts the program again by replacing the running process, on
 // systems other than Windows.
+
 package cli
 
 import (
@@ -15,10 +16,10 @@ import (
 
 // relaunch puts the program, as it is on disk now, in the place of this
 // process, so a terminal or a launcher waiting for it goes on waiting.
-func relaunch(args []string) error {
+func relaunch(args, env []string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	return syscall.Exec(exe, append([]string{os.Args[0]}, args...), os.Environ())
+	return syscall.Exec(exe, append([]string{os.Args[0]}, args...), env)
 }

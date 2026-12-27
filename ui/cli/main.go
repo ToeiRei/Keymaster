@@ -181,7 +181,7 @@ func Execute() error {
 	if again := restartArgs; again != nil && err == nil {
 		restartArgs = nil
 		stop()
-		if err = relaunch(again); err != nil {
+		if err = relaunch(again, restartEnv); err != nil {
 			err = fmt.Errorf("start again: %w", err)
 			fmt.Fprintln(os.Stderr, "Error:", err)
 		}

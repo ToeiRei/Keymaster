@@ -4,6 +4,7 @@
 
 // This file starts the program again as a new process on Windows, which
 // cannot replace a running one.
+
 package cli
 
 import (
@@ -13,13 +14,14 @@ import (
 
 // relaunch starts the program, as it is on disk now, beside this process,
 // which ends: Windows cannot replace one.
-func relaunch(args []string) error {
+func relaunch(args, env []string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	for _, detach := range detached {
 		cmd := exec.Command(exe, args...)
+		cmd.Env = env
 		detach(cmd)
 		// a hidden window is for the backend, not for this one
 		cmd.SysProcAttr.HideWindow = false

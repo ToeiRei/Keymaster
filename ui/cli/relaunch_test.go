@@ -4,6 +4,7 @@
 
 // This file tests which arguments the program gets when it starts itself
 // again.
+
 package cli
 
 import (
@@ -31,5 +32,16 @@ func TestArgsAgain(t *testing.T) {
 		if again := argsAgain(got, c.profile); !slices.Equal(again, got) {
 			t.Errorf("a second restart changes %q to %q", got, again)
 		}
+	}
+}
+
+// Another profile must not get the database the environment names.
+func TestEnvAgain(t *testing.T) {
+	env := []string{"HOME=/root", "KEYMASTER_DATABASE_TYPE=sqlite", "KEYMASTER_DATABASE_DSN=one.db", "KEYMASTER_LANGUAGE=de"}
+	if got := envAgain(env, ""); !slices.Equal(got, env) {
+		t.Errorf("the same profile gets %q", got)
+	}
+	if got, want := envAgain(env, "two"), []string{"HOME=/root", "KEYMASTER_LANGUAGE=de"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
