@@ -39,6 +39,12 @@ func (s *Stage) TextDetails(id, title string, lines []Detail, v gg.View) gg.View
 	return s.withDetails(id, title, lines, gg.FloatTopLeft, gg.FloatBottomLeft, v)
 }
 
+// Beside is [Stage.Details] for the icon of a navigation without names: the
+// name is to its right, next to the icon and not over the one above.
+func (s *Stage) Beside(id, title string, v gg.View) gg.View {
+	return s.withDetails(id, title, nil, gg.FloatMiddleRight, gg.FloatMiddleLeft, v)
+}
+
 func (s *Stage) withDetails(id, title string, lines []Detail, anchor, tie gg.FloatAttach, v gg.View) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		said := []string{title}
@@ -78,8 +84,12 @@ func (s *Stage) details(title string, lines []Detail, anchor, tie gg.FloatAttach
 		}
 		content = append(content, Row(width+1, gap, line...))
 	}
+	x, y := float32(0), float32(-8)
+	if anchor == gg.FloatMiddleRight {
+		x, y = 10, 0
+	}
 	// without any ID in it, so that it never counts as what is pointed at
-	return gg.Column(gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: anchor, FloatTieOff: tie, FloatOffsetY: -8, FloatZIndex: 10,
+	return gg.Column(gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: anchor, FloatTieOff: tie, FloatOffsetX: x, FloatOffsetY: y, FloatZIndex: 10,
 		Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Padding: gg.PadVH(9, pad), Spacing: gg.SpacingPx(5),
 		Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 40), OffsetY: 4, BlurRadius: 14}, Content: content})
 }

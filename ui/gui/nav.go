@@ -99,7 +99,7 @@ const navEntryHeight = 32
 
 func (a *app) navEntry(s *stage.Stage, p page, full, under bool) gg.View {
 	fg, on := s.Colors.Text, a.page == p.id
-	c := gg.ContainerCfg{ID: navItemID(p.id), Height: navEntryHeight, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(6), Hover: gg.HoverStyle{Color: s.Track},
+	c := gg.ContainerCfg{ID: navItemID(p.id), Height: navEntryHeight, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 12), Spacing: gg.SpacingPx(10), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(6), Hover: gg.HoverStyle{Color: s.SideHover},
 		A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: p.name()},
 		OnClick: func(ctx gg.EventCtx) {
 			a.cursor = p.id
@@ -117,7 +117,7 @@ func (a *app) navEntry(s *stage.Stage, p page, full, under bool) gg.View {
 	if !full {
 		c.Padding, c.HAlign, c.Width, c.Sizing = gg.NoPadding, gg.HAlignCenter, narrowNav-16, gg.FixedFixed
 		c.Content = []gg.View{icon}
-		return gg.WithTooltip(s.W, gg.WithTooltipCfg{ID: c.ID + "_tip", Text: p.name(), Delay: stage.HintDelay, Anchor: gg.Some(gg.FloatMiddleRight), TieOff: gg.Some(gg.FloatMiddleLeft), Content: []gg.View{gg.Row(c)}})
+		return s.Beside(c.ID, p.name(), gg.Row(c))
 	}
 	c.Content = []gg.View{icon, s.Text(p.name(), fg, stage.SizeText, on)}
 	return gg.Row(c)

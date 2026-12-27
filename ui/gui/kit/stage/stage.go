@@ -30,9 +30,10 @@ type Colors struct {
 	// Back is behind everything, Card a surface on it, Soft a quiet fill
 	// and Hover a surface under the pointer.
 	Back, Card, Soft, Hover gg.Color
-	// Side is behind the navigation, Track behind bars and
+	// Side is behind the navigation, SideHover behind what is under the
+	// pointer there, Track behind bars and
 	// what stands in for something.
-	Side, Track gg.Color
+	Side, SideHover, Track gg.Color
 	// Line is a hairline, Field the outline of a field and Control that of
 	// something small like a checkbox.
 	Line, Field, Control gg.Color
@@ -52,7 +53,7 @@ func rgb(v uint32) gg.Color { return gg.RGB(uint8(v>>16), uint8(v>>8), uint8(v))
 
 var light = Colors{
 	Back: rgb(0xfbfbfc), Card: rgb(0xffffff), Soft: rgb(0xf2f4f7), Hover: rgb(0xf5f6f8),
-	Side: rgb(0xf4f5f7), Track: rgb(0xe9ecf1),
+	Side: rgb(0xf4f5f7), SideHover: rgb(0xe6e9ee), Track: rgb(0xe9ecf1),
 	Line: gg.RGBA(24, 32, 44, 36), Field: gg.RGBA(24, 32, 44, 80), Control: rgb(0x828c9c), Text: rgb(0x18202c), Muted: rgb(0x586273),
 	Accent: rgb(0x2857c5), Fill: rgb(0x2857c5), Mark: rgb(0x2857c5), Selected: rgb(0xe6edfb),
 	Good: rgb(0x1c6b47), GoodArea: rgb(0xe3f3ea), Warn: rgb(0x8a5a00), WarnArea: rgb(0xfdf1d6), Bad: rgb(0xb3261e), BadArea: rgb(0xfbe5e3),
@@ -62,7 +63,7 @@ var light = Colors{
 var dark = Colors{
 	Dark: true,
 	Back: rgb(0x17191d), Card: rgb(0x1e2126), Soft: rgb(0x262b33), Hover: rgb(0x272b32),
-	Side: rgb(0x131519), Track: rgb(0x111316),
+	Side: rgb(0x131519), SideHover: rgb(0x23272e), Track: rgb(0x111316),
 	Line: gg.RGBA(255, 255, 255, 33), Field: gg.RGBA(255, 255, 255, 72), Control: rgb(0x7d8796), Text: rgb(0xe9ecf1), Muted: rgb(0xa9b2bf),
 	Accent: rgb(0x97b8ff), Fill: rgb(0x3767d6), Mark: rgb(0x5b8cf0), Selected: rgb(0x283857),
 	Good: rgb(0x8fd3ae), GoodArea: rgb(0x1f3a2d), Warn: rgb(0xf3c667), WarnArea: rgb(0x42341a), Bad: rgb(0xffa49b), BadArea: rgb(0x4a2826),
