@@ -24,10 +24,10 @@ type rule struct {
 
 var rules = []rule{
 	{
-		"core has no presentation or persistence deps",
-		[]string{mod + "client", mod + "client/logged", mod + "client/mock", mod + "client/testui", mod + "connector/...", mod + "i18n", mod + "locales", mod + "util/..."},
-		nil,
-		append([]string{mod + "ui/", mod + "config", mod + "client/bunrewrite", "charm.land/", "github.com/charmbracelet/", "github.com/spf13/", "github.com/uptrace/bun"}, drivers...),
+		"api, client and connectors have no presentation or persistence deps",
+		[]string{mod + "api/...", mod + "client/...", mod + "connector/...", mod + "i18n", mod + "locales", mod + "util/..."},
+		[]string{mod + "client/clienttest"}, // brings its own databases
+		append([]string{mod + "ui/", mod + "config", mod + "core", "charm.land/", "github.com/charmbracelet/", "github.com/spf13/", "github.com/uptrace/bun"}, drivers...),
 	},
 	{
 		"config has no presentation or persistence deps",
@@ -36,10 +36,40 @@ var rules = []rule{
 		append([]string{mod + "ui/", mod + "client", "charm.land/", "github.com/charmbracelet/", "github.com/uptrace/bun"}, drivers...),
 	},
 	{
-		"connector does not know the client",
+		"connector does not know the contract or its users",
 		[]string{mod + "connector/..."},
 		nil,
-		[]string{mod + "client"},
+		[]string{mod + "api", mod + "client", mod + "core"},
+	},
+	{
+		"api knows neither side of it",
+		[]string{mod + "api/..."},
+		nil,
+		[]string{mod + "client", mod + "core", mod + "server"},
+	},
+	{
+		"the contract does not depend on its wire format",
+		[]string{mod + "api"},
+		nil,
+		[]string{mod + "api/rpc", "connectrpc.com/", "google.golang.org/protobuf"},
+	},
+	{
+		"server knows only the contract",
+		[]string{mod + "server/..."},
+		nil,
+		append([]string{mod + "client", mod + "core", mod + "config", mod + "ui/", "github.com/uptrace/bun"}, drivers...),
+	},
+	{
+		"a client of a server needs no connector",
+		[]string{mod + "client/remote"},
+		nil,
+		[]string{mod + "connector/", mod + "server"},
+	},
+	{
+		"core knows neither clients nor frontends",
+		[]string{mod + "core/..."},
+		nil,
+		[]string{mod + "client", mod + "server", mod + "ui/", "charm.land/", "github.com/charmbracelet/"},
 	},
 	{
 		"errcat depends on the standard library only",
@@ -51,13 +81,13 @@ var rules = []rule{
 		"tui talks to the client interface only",
 		[]string{mod + "ui/tui/..."},
 		[]string{mod + "ui/tui/maintest"},
-		append([]string{mod + "ui/cli", mod + "client/bunrewrite", "github.com/uptrace/bun", "github.com/spf13/", "github.com/go-gui-org/"}, drivers...),
+		append([]string{mod + "ui/cli", mod + "core", mod + "server", "github.com/uptrace/bun", "github.com/spf13/", "github.com/go-gui-org/"}, drivers...),
 	},
 	{
 		"gui talks to the client interface only",
 		[]string{mod + "ui/gui/..."},
 		nil,
-		append([]string{mod + "ui/cli", mod + "ui/tui", mod + "client/bunrewrite", "github.com/uptrace/bun", "github.com/spf13/", "charm.land/"}, drivers...),
+		append([]string{mod + "ui/cli", mod + "ui/tui", mod + "core", mod + "server", "github.com/uptrace/bun", "github.com/spf13/", "charm.land/"}, drivers...),
 	},
 }
 
@@ -86,6 +116,11 @@ var owned = []ownership{
 		[]string{mod + "internal/logging", mod + "ui/cli"},
 	},
 	{
+		[]string{"connectrpc.com/", "google.golang.org/protobuf", mod + "api/rpc"},
+		// core's tests run the scenarios through client and server
+		[]string{mod + "api/rpc", mod + "server", mod + "client/remote", mod + "core"},
+	},
+	{
 		[]string{"github.com/spf13/pflag", "github.com/spf13/viper"},
 		[]string{mod + "ui/cli", mod + "config"},
 	},
@@ -93,21 +128,25 @@ var owned = []ownership{
 
 type allowlist struct {
 	packages []string
+	skip     []string
 	allowed  []string
 }
 
 var internalImports = []allowlist{
 	{
 		[]string{mod + "ui/tui/..."},
+		[]string{mod + "ui/tui/maintest"}, // a test program that opens the core
 		[]string{mod + "ui/tui", mod + "util", mod + "client", mod + "i18n", mod + "buildvars"},
 	},
 	{
 		[]string{mod + "ui/gui/..."},
+		nil,
 		[]string{mod + "ui/gui", mod + "util", mod + "client", mod + "i18n", mod + "buildvars"},
 	},
 	{
 		// the kit knows no records, so every page can build on it
 		[]string{mod + "ui/gui/kit/..."},
+		nil,
 		[]string{mod + "ui/gui/kit", mod + "util", mod + "i18n", mod + "buildvars"},
 	},
 }
@@ -170,6 +209,9 @@ func TestLibraryOwnership(t *testing.T) {
 func TestInternalImports(t *testing.T) {
 	for _, a := range internalImports {
 		for pkg, imports := range listPackages(t, directImports, a.packages) {
+			if hasPrefix(pkg, a.skip) {
+				continue
+			}
 			for _, imp := range imports {
 				if strings.HasPrefix(imp, mod) && !hasPrefix(imp, a.allowed) {
 					t.Errorf("%s imports %s, allowed are %v", pkg, imp, a.allowed)

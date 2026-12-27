@@ -491,3 +491,42 @@ func TestCreateConfirm(t *testing.T) {
 		t.Fatalf("save anyway: depth=%d records=%v", router.Depth(), l.Records())
 	}
 }
+
+func TestHoldReservesTheRecordWhileItsPageIsOpen(t *testing.T) {
+	s := &store{recs: []rec{{1, "alpha", false}}}
+	var mu sync.Mutex
+	var fail error
+	held := 0
+	hold := func(_ context.Context, r rec) (rec, func(), error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if fail != nil {
+			return rec{}, nil, fail
+		}
+		held++
+		r.Name = "fresh"
+		return r, func() { mu.Lock(); defer mu.Unlock(); held-- }, nil
+	}
+	h, l, router := setup(t, s, func(l *list) {
+		l.Update(crud.UpdateForm(rows, func(r rec) data { return data{r.Name, r.Active} }, s.update).Hold(hold))
+	})
+	for _, closing := range []string{"esc", "ctrl+s"} {
+		h.Press("e")
+		h.Settle()
+		if held != 1 || !strings.Contains(screen(h), "fresh") {
+			t.Fatalf("held %d:\n%s", held, screen(h))
+		}
+		h.Press(closing)
+		h.Settle()
+		if held != 0 || router.Top() != kit.Component(l) {
+			t.Fatalf("%s: held %d:\n%s", closing, held, screen(h))
+		}
+	}
+
+	fail = errors.New("anna edits it")
+	h.Press("e")
+	h.Settle()
+	if !strings.Contains(screen(h), "anna edits it") || router.Top() != kit.Component(l) {
+		t.Fatalf("no refusal:\n%s", screen(h))
+	}
+}

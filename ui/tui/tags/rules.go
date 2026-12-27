@@ -75,7 +75,7 @@ func Rules(cl client.Client) *crud.List[ruleRecord, client.RuleId] {
 		func(r ruleRecord) client.RuleId { return r.rule.Id }, s.list).
 		Columns(s.columns()...).
 		Create(crud.CreateForm(s.createRows, s.create).Confirm(s.confirm)).
-		Update(crud.UpdateForm(expiryRows, func(r ruleRecord) expiryData { return expiryData{r.rule.ExpiresAt} }, s.update)).
+		Update(crud.UpdateForm(expiryRows, func(r ruleRecord) expiryData { return expiryData{r.rule.ExpiresAt} }, s.update).Hold(s.hold)).
 		Delete(func(ctx context.Context, id client.RuleId) error { return cl.DeleteRule(ctx, id) }).
 		Search().
 		Filters(crud.FlagFilter(i18n.Text("rules.expired"), func(r ruleRecord) bool {
@@ -116,6 +116,13 @@ func (s *ruleStore) list(ctx context.Context) ([]ruleRecord, error) {
 		records[i] = ruleRecord{r, ruleset.MatchedKeys(pks, r, time.Now()), ruleset.MatchedAccounts(accounts, r)}
 	}
 	return records, nil
+}
+
+// hold reserves the rule of r for its editor.
+func (s *ruleStore) hold(ctx context.Context, r ruleRecord) (ruleRecord, func(), error) {
+	rule, release, err := client.HoldRule(ctx, s.cl, r.rule.Id)
+	r.rule = rule
+	return r, release, err
 }
 
 func (s *ruleStore) keyText(r client.Rule) string {

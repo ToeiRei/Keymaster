@@ -19,6 +19,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/database"
 	"github.com/toeirei/keymaster/v2/ui/tui/demo"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
+	"github.com/toeirei/keymaster/v2/ui/tui/devices"
 	"github.com/toeirei/keymaster/v2/ui/tui/help"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
@@ -69,6 +70,7 @@ func newContent(o Options) *content {
 		menu.Entry("deploy", i18n.Text("menu.deploy")),
 		menu.Entry("auditlog", i18n.Text("menu.auditlog")),
 		menu.Entry("database", i18n.Text("menu.database")),
+		menu.Entry("devices", i18n.Text("menu.devices")),
 		menu.Entry("settings", i18n.Text("menu.settings")),
 		menu.Entry("help", i18n.Text("menu.help")),
 	}
@@ -180,6 +182,8 @@ func (ct *content) selected(c *kit.Ctx, item menu.Item) tea.Cmd {
 		return ct.show(c, auditlog.New(ct.opts.Client))
 	case "database":
 		return ct.show(c, database.New(ct.opts.Client, ct.opts.Migrate))
+	case "devices":
+		return ct.show(c, devices.New(ct.opts.Client))
 	case "settings":
 		return ct.show(c, settings.New(c.App().Theme(), ct.activity(), ct.savePrefs,
 			settings.Env{ct.opts.Profiles, ct.opts.ConfigFile, ct.opts.LogFile}))

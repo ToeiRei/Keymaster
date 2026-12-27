@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"os"
 
-	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
+	"github.com/toeirei/keymaster/v2/core"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui"
 )
@@ -27,7 +27,7 @@ func run() error {
 	// The TUI owns the terminal and the database is in memory: drop the
 	// client's operational log instead of printing it over the screen.
 	slog.SetDefault(slog.New(slog.DiscardHandler))
-	cm, err := bun.NewDefaultBunClient("keymaster tui")
+	cm, err := core.OpenMemory("keymaster tui")
 	if err != nil {
 		return err
 	}

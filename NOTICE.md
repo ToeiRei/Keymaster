@@ -24,6 +24,7 @@ is included in `third_party_licenses/` of every release archive.
 | [`charm.land/bubbles/v2`](https://github.com/charmbracelet/bubbles/blob/v2.2.2/LICENSE) | MIT |
 | [`charm.land/bubbletea/v2`](https://github.com/charmbracelet/bubbletea/blob/v2.4.1/LICENSE) | MIT |
 | [`charm.land/lipgloss/v2`](https://github.com/charmbracelet/lipgloss/blob/v2.1.1/LICENSE) | MIT |
+| [`connectrpc.com/connect`](https://github.com/connectrpc/connect-go/blob/v1.21.1/LICENSE) | Apache-2.0 |
 | [`filippo.io/edwards25519`](https://github.com/FiloSottile/edwards25519/blob/v1.2.0/LICENSE) | BSD-3-Clause |
 | [`github.com/Microsoft/go-winio`](https://github.com/Microsoft/go-winio/blob/v0.6.4/LICENSE) | MIT |
 | [`github.com/alecthomas/chroma/v2`](https://github.com/alecthomas/chroma/blob/v2.27.0/COPYING) | MIT / OFL-1.1 |
@@ -105,7 +106,9 @@ is included in `third_party_licenses/` of every release archive.
 | [`golang.org/x/mod`](https://cs.opensource.google/go/x/mod/+/v0.44.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sync`](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/sys`](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE) | BSD-3-Clause |
+| [`golang.org/x/term`](https://cs.opensource.google/go/x/term/+/v0.49.0:LICENSE) | BSD-3-Clause |
 | [`golang.org/x/text`](https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE) | BSD-3-Clause |
+| [`google.golang.org/protobuf`](https://github.com/protocolbuffers/protobuf-go/blob/v1.36.12/LICENSE) | BSD-3-Clause |
 | [`gopkg.in/yaml.v3`](https://github.com/go-yaml/yaml/blob/v3.0.1/LICENSE) | MIT |
 | [`modernc.org/libc`](https://gitlab.com/cznic/libc/-/blob/v1.80.1/LICENSE) | BSD-3-Clause |
 | [`modernc.org/mathutil`](https://gitlab.com/cznic/mathutil/-/blob/v1.7.1/LICENSE) | BSD-3-Clause |

@@ -29,16 +29,16 @@ decommissioning, backups and the audit log. The connector is not under test:
 how an SSH connector writes `authorized_keys` is the connector's job, so the
 stub only records what the client hands to it.
 
-Some tests need the internals of `bunrewrite`, such as statement counts, SQL
+Some tests need the internals of `core`, such as statement counts, SQL
 fault injection, legacy schemas or unexported functions. They stay white-box
-tests in `package bunrewrite`, next to the scenarios.
+tests in `package core`, next to the scenarios.
 
 ## Running
 
 ```sh
-go test ./client/bunrewrite/                                  # sqlite, postgres and mysql
-KEYMASTER_TEST_DATABASES=sqlite go test ./client/bunrewrite/  # without Docker
-KEYMASTER_TEST_DATABASES=postgres go test ./client/bunrewrite/ -run TestBulkDeploy
+go test ./core/                                  # sqlite, postgres and mysql
+KEYMASTER_TEST_DATABASES=sqlite go test ./core/  # without Docker
+KEYMASTER_TEST_DATABASES=postgres go test ./core/ -run TestBulkDeploy
 ```
 
 - **Locally**, scenarios run on all three engines. Postgres and MySQL start once
@@ -57,7 +57,9 @@ KEYMASTER_TEST_DATABASES=postgres go test ./client/bunrewrite/ -run TestBulkDepl
   `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal`.
 
 A package with scenarios calls `clienttest.Main` from its `TestMain`, with a
-factory that opens the client under test (see `client/bunrewrite/main_test.go`).
+factory that opens the client under test (see `core/main_test.go`). Further
+ways to it, there through client and server over HTTP/1.1 and HTTP/2, run every
+scenario again on SQLite.
 `clienttest` does not import any client implementation.
 
 ## Anatomy of a scenario
@@ -121,6 +123,7 @@ Specs are immutable values. Every modifier returns a changed copy.
 | `km.Given`, `km.Create`, `km.Update`, `km.Delete` | `km.Try().Create`, `.Update`, `.Delete`, `.CreateKeyFromLine` |
 | `km.Activate`, `km.Deactivate`, `km.SetTags(spec, tags...)`, `km.RenameTag(old, new)` | `km.Try().Activate`, `.SetTags`, `.RenameTag`, `.CreateRule(client.Rule{...})` |
 | `km.Deploy`, `km.DeployAll`, `km.Verify`, `km.VerifyAll` | `km.Try().Deploy`, `.DeployAll`, `.Verify`, `.VerifyAll` |
+| (each in one call) | `km.Try().Add(fact)`, `.ChangeTags(add, remove, facts...)`, `.SetActive(active, accounts...)`, `.EditTag(name, tag)`, `.MergeTags(keep, others...)` |
 | `km.Rotate`, `km.Decommission`, `km.ForceDecommission` | `km.Try().Rotate`, `.Decommission`, `.ForceDecommission` |
 | `km.Inspect`, `km.InspectWith`, `km.Onboard`, `km.CancelOnboarding` | `km.Try().Inspect`, `.InspectWith`, `.Onboard`, `.OnboardSelecting` |
 | `km.Transfer` | `km.Try().Transfer`, `.TransferInto(a, ttl, FailingWriter())` |

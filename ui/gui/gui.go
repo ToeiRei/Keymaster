@@ -67,8 +67,24 @@ func Run(ctx context.Context, o Options) error {
 			gg.SetLocale(kit.Locale())
 			kit.ApplyTheme(w, o.Prefs.Theme)
 			w.SetView(mainView)
+			client.OnPassword(o.Client, askPassword(w))
 		},
 	})
+}
+
+// askPassword asks for the server's password while a call waits for it.
+func askPassword(w *gg.Window) client.AskPassword {
+	return func(ctx context.Context, wrong error) (string, error) {
+		problem := ""
+		if wrong != nil {
+			problem = wrong.Error()
+		}
+		password, err := kit.AskSecret(ctx, w, tr("password.prompt"), problem)
+		if errors.Is(err, kit.ErrNoAnswer) {
+			err = client.ErrPasswordNeeded
+		}
+		return password, err
+	}
 }
 
 // open runs a window until it closes or ctx is done.

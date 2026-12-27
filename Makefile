@@ -1,4 +1,4 @@
-.PHONY: fmt vet lint test check staticcheck vulncheck fix housekeeping notice build release install clean tags
+.PHONY: fmt vet lint test check staticcheck vulncheck fix housekeeping notice build release install clean tags proto
 
 # Versioning
 VERSION ?= dev
@@ -38,6 +38,10 @@ vulncheck:
 
 fix:
 	go fix ./...
+
+# Generate the code of api/rpc from its proto files
+proto:
+	cd api/rpc && go tool -modfile=../../tools/proto/go.mod buf generate
 
 notice:
 	bash scripts/gen_notice.sh

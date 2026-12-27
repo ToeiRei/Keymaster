@@ -21,10 +21,19 @@ import (
 )
 
 // connectorData is the connector and its secret, keyed by
-// [client.SecretField.Key] as UpdateAccount wants it.
+// [client.SecretField.Key]. A stored credential is not in it: left empty, it
+// is kept by EditAccount.
 type connectorData struct {
 	Key    string
 	Secret map[string]string
+	Stored storedSecret
+}
+
+// storedSecret names the credentials the account has, and the connector they
+// belong to.
+type storedSecret struct {
+	Connector string
+	Kept      map[string]bool
 }
 
 type updateData struct {
@@ -38,7 +47,14 @@ type updateData struct {
 
 func toUpdate(r record) updateData {
 	a := r.account
-	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, client.SecretValues(a.ConnectorSecret)}, a.Tags}
+	return updateData{a.Username, a.Host, a.Port, a.Description, connectorData{a.Connector, client.SecretValues(a.ConnectorSecret), storedSecret{a.Connector, client.SecretKept(a.ConnectorSecret)}}, a.Tags}
+}
+
+// hold reserves the account of r for its editor.
+func (s *store) hold(ctx context.Context, r record) (record, func(), error) {
+	a, release, err := client.HoldAccount(ctx, s.cl, r.account.Id)
+	r.account = a
+	return r, release, err
 }
 
 func (s *store) rows() []form.Part {
@@ -85,16 +101,19 @@ func (s *store) pickConnector(c *kit.Ctx, current connectorData, set func(connec
 // editSecret edits the secret of connector k in a popup. The fields are only
 // known at runtime, so the form is a map keyed by the field keys.
 func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func(connectorData) tea.Cmd) tea.Cmd {
-	fields, err := s.cl.ConnectorSecretFields(k)
+	fields, err := s.cl.ConnectorSecretFields(context.Background(), k)
 	if err != nil {
 		message.Open(c, message.Error, i18n.Text("errors.account.connector_secret_fields", k, err), nil)
 		return nil
 	}
-	var stored map[string]string
+	// typed before in this form, not saved yet
+	var typed map[string]string
 	if k == current.Key {
-		stored = current.Secret
+		typed = current.Secret
 	}
-	kept := func(f client.SecretField) bool { return client.SecretKept(f, stored) }
+	kept := func(f client.SecretField) bool {
+		return f.Sensitive && typed[f.Key] != "" || k == current.Stored.Connector && current.Stored.Kept[f.Key]
+	}
 	parts := make([]form.Part, 0, len(fields)+1)
 	for _, f := range fields {
 		switch {
@@ -136,8 +155,8 @@ func (s *store) editSecret(c *kit.Ctx, k string, current connectorData, set func
 				return nil
 			}
 			c.Close()
-			// the stored credentials stay in memory, never in the form
-			return set(connectorData{k, client.KeepSecret(fields, stored, secret)})
+			// credentials typed before stay in memory, never in the form
+			return set(connectorData{k, client.KeepSecret(fields, typed, secret), current.Stored})
 		})
 	c.Open(f)
 	return nil

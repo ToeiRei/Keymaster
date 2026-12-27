@@ -21,6 +21,7 @@ import (
 	"github.com/pkg/sftp"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/util/security"
+	"github.com/toeirei/keymaster/v2/util/sshagent"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -107,6 +108,8 @@ type ConnectionConfig struct {
 	// HostKeyCallback verifies the target's host key. It is required: this
 	// package keeps no record of trusted host keys.
 	HostKeyCallback ssh.HostKeyCallback
+	// Agent is the SSH agent to fall back to; nil is the one of this process.
+	Agent sshagent.Borrowed
 }
 
 // DefaultConnectionConfig returns a ConnectionConfig with default timeout values
@@ -300,7 +303,26 @@ var closeSSHClient = func(c sshClientIface) error {
 
 // sshAgentGetter is an overrideable hook used to retrieve an SSH agent for
 // authentication. Tests may replace this to return a fake agent.Agent.
-var sshAgentGetter = getSSHAgent
+var sshAgentGetter = sshagent.Dial
+
+// signersOf is what logs in with the agent borrowed, or with the one of this
+// process.
+func signersOf(borrowed sshagent.Borrowed) (func() ([]ssh.Signer, error), error) {
+	if borrowed == nil {
+		if a := sshAgentGetter(); a != nil {
+			return a.Signers, nil
+		}
+		return nil, i18n.NewError("errors.ssh.no_auth_method")
+	}
+	signers, err := sshagent.Signers(borrowed)
+	if err != nil {
+		return nil, err
+	}
+	if len(signers) == 0 {
+		return nil, i18n.NewError("errors.ssh.no_auth_method")
+	}
+	return func() ([]ssh.Signer, error) { return signers, nil }, nil
+}
 
 // NewDeployerWithConfig connects with privateKey, falling back to the SSH agent
 // when the key is missing or rejected. config.HostKeyCallback is required.
@@ -379,19 +401,19 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 
 	// If no private key was provided, attempt to use the SSH agent.
 	// This is used for bootstrapping/importing keys.
-	agentClient := sshAgentGetter()
-	if agentClient == nil {
-		return nil, errors.Join(keyErr, i18n.NewError("errors.ssh.no_auth_method"))
+	agentSigners, err := signersOf(config.Agent)
+	if err != nil {
+		return nil, errors.Join(keyErr, err)
 	}
 
 	sshConfig := &ssh.ClientConfig{
 		User:            user,
-		Auth:            []ssh.AuthMethod{ssh.PublicKeysCallback(agentClient.Signers)},
+		Auth:            []ssh.AuthMethod{ssh.PublicKeysCallback(agentSigners)},
 		HostKeyCallback: hostKeyCallback,
 		Timeout:         config.ConnectionTimeout,
 	}
 
-	client, err := sshDial("tcp", addr, sshConfig)
+	client, err = sshDial("tcp", addr, sshConfig)
 	if err != nil {
 		err = ClassifyConnectionError(host, err)
 		return nil, i18n.WrapError(err, "errors.ssh.agent_connect_failed")

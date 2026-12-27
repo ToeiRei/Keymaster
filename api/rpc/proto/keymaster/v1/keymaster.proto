@@ -1,0 +1,747 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+// The Keymaster API. Each method of api.Service has a call of the same name,
+// whose contract is documented there; Close is CloseSession.
+syntax = "proto3";
+
+package keymaster.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/toeirei/keymaster/v2/api/rpc/gen/keymaster/v1;keymasterv1";
+
+service KeymasterService {
+  // --- Sessions ---
+
+  // OpenSession starts the session every other call names in its
+  // Keymaster-Session header. The session owns its running operations, its
+  // inspected hosts and its leases.
+  // Devices elsewhere cannot use it, they log in.
+  rpc OpenSession(OpenSessionRequest) returns (OpenSessionResponse);
+  // KeepAlive keeps a session without other calls.
+  rpc KeepAlive(KeepAliveRequest) returns (Empty);
+  rpc CloseSession(CloseSessionRequest) returns (Empty);
+  // StartLogin begins the login of a paired device: it returns the challenge
+  // to sign. Needs no session.
+  rpc StartLogin(StartLoginRequest) returns (StartLoginResponse);
+  // Login starts a session like OpenSession. Each challenge works once and
+  // for a minute.
+  rpc Login(LoginRequest) returns (LoginResponse);
+  // Unlock gives the server's password or PIN, so the session may make
+  // critical calls until it made none for 15 minutes.
+  rpc Unlock(UnlockRequest) returns (Empty);
+
+  // --- Running operations ---
+
+  // Answer replies to an event of a running operation that asks for it.
+  rpc Answer(AnswerRequest) returns (Empty);
+  // Cancel asks a running operation to stop. Its stream goes on until it has
+  // stopped, or has finished after all. Closing the stream cancels too.
+  rpc Cancel(CancelRequest) returns (Empty);
+
+  // --- Public keys ---
+
+  rpc CreatePublicKey(CreatePublicKeyRequest) returns (PublicKey);
+  rpc GetPublicKey(GetPublicKeyRequest) returns (PublicKey);
+  rpc GetPublicKeys(GetPublicKeysRequest) returns (PublicKeys);
+  rpc ListPublicKeys(ListPublicKeysRequest) returns (PublicKeys);
+  rpc ListAccountKeys(ListAccountKeysRequest) returns (PublicKeys);
+  rpc UpdatePublicKey(UpdatePublicKeyRequest) returns (PublicKey);
+  rpc DeletePublicKeys(DeletePublicKeysRequest) returns (Empty);
+  rpc SetPublicKeyTags(SetPublicKeyTagsRequest) returns (Empty);
+  rpc AddPublicKey(AddPublicKeyRequest) returns (PublicKey);
+  rpc EditPublicKey(EditPublicKeyRequest) returns (PublicKey);
+  rpc ChangeKeyTags(ChangeKeyTagsRequest) returns (Empty);
+
+  // --- Accounts ---
+
+  rpc CreateAccount(CreateAccountRequest) returns (Account);
+  rpc GetAccount(GetAccountRequest) returns (Account);
+  rpc GetAccounts(GetAccountsRequest) returns (Accounts);
+  rpc ListAccounts(ListAccountsRequest) returns (Accounts);
+  rpc ListAccountsDirty(ListAccountsDirtyRequest) returns (Accounts);
+  rpc ListKeyAccounts(ListKeyAccountsRequest) returns (Accounts);
+  rpc ListAccountAccess(ListAccountAccessRequest) returns (ListAccountAccessResponse);
+  rpc AccountHostInfo(AccountHostInfoRequest) returns (HostInfos);
+  rpc ListServers(ListServersRequest) returns (ListServersResponse);
+  rpc ListAccountHealth(ListAccountHealthRequest) returns (ListAccountHealthResponse);
+  rpc SetAccountTags(SetAccountTagsRequest) returns (Empty);
+  rpc ChangeAccountTags(ChangeAccountTagsRequest) returns (Empty);
+  rpc AddAccount(AddAccountRequest) returns (Account);
+  rpc EditAccount(EditAccountRequest) returns (Account);
+  rpc UpdateAccount(UpdateAccountRequest) returns (Account);
+  rpc SetAccountActive(SetAccountActiveRequest) returns (Account);
+  rpc SetAccountsActive(SetAccountsActiveRequest) returns (Empty);
+  rpc DeleteAccounts(DeleteAccountsRequest) returns (Empty);
+  rpc IsAccountDirty(IsAccountDirtyRequest) returns (IsAccountDirtyResponse);
+
+  // --- Tags and rules ---
+
+  rpc ListTags(ListTagsRequest) returns (ListTagsResponse);
+  rpc UpdateTag(UpdateTagRequest) returns (Empty);
+  rpc RenameTag(RenameTagRequest) returns (Empty);
+  rpc EditTag(EditTagRequest) returns (Empty);
+  rpc MergeTags(MergeTagsRequest) returns (Empty);
+  rpc CreateRule(CreateRuleRequest) returns (Rule);
+  rpc ListRules(ListRulesRequest) returns (ListRulesResponse);
+  rpc UpdateRule(UpdateRuleRequest) returns (Rule);
+  rpc DeleteRule(DeleteRuleRequest) returns (Empty);
+  rpc DeleteRules(DeleteRulesRequest) returns (Empty);
+
+  // --- Leases ---
+
+  rpc LeaseRecord(LeaseRecordRequest) returns (LeaseRecordResponse);
+  rpc RenewLease(RenewLeaseRequest) returns (Empty);
+  rpc ReleaseLease(ReleaseLeaseRequest) returns (Empty);
+
+  // --- Devices ---
+
+  rpc ServerFingerprint(ServerFingerprintRequest) returns (ServerFingerprintResponse);
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  rpc AddDevice(AddDeviceRequest) returns (Device);
+  rpc UnlockDevice(UnlockDeviceRequest) returns (Empty);
+  rpc RemoveDevice(RemoveDeviceRequest) returns (Empty);
+  rpc PreviewRollback(RollbackRequest) returns (Rollback);
+  rpc RollbackDevice(RollbackRequest) returns (Rollback);
+  rpc SetServerPassword(SetServerPasswordRequest) returns (Empty);
+
+  // --- Other ---
+
+  rpc ListAuditLogs(ListAuditLogsRequest) returns (ListAuditLogsResponse);
+  rpc ListConnectorKeys(ListConnectorKeysRequest) returns (ListConnectorKeysResponse);
+  rpc ConnectorSecretFields(ConnectorSecretFieldsRequest) returns (ConnectorSecretFieldsResponse);
+  rpc NewBootstrapKey(NewBootstrapKeyRequest) returns (NewBootstrapKeyResponse);
+  rpc CancelOnboarding(CancelOnboardingRequest) returns (Empty);
+
+  // --- Operations: they run as long as their stream ---
+
+  rpc DeployAccount(DeployAccountRequest) returns (stream Event);
+  rpc DeployAccounts(DeployAccountsRequest) returns (stream Event);
+  rpc VerifyAccount(VerifyAccountRequest) returns (stream Event);
+  rpc VerifyAccounts(VerifyAccountsRequest) returns (stream Event);
+  rpc InspectHost(InspectHostRequest) returns (stream Event);
+  rpc ProbeOnboarding(ProbeOnboardingRequest) returns (stream Event);
+  rpc OnboardAccount(OnboardAccountRequest) returns (stream Event);
+  rpc DecommissionAccount(DecommissionAccountRequest) returns (stream Event);
+  rpc RotateAccountKey(RotateAccountKeyRequest) returns (stream Event);
+  rpc ProbeAccount(ProbeAccountRequest) returns (stream Event);
+  rpc CreateAccountTransfer(CreateAccountTransferRequest) returns (stream Event);
+  rpc ExportData(ExportDataRequest) returns (stream Event);
+  rpc ImportData(ImportDataRequest) returns (stream Event);
+  rpc MaintainDatabase(MaintainDatabaseRequest) returns (stream Event);
+}
+
+message Empty {}
+
+// --- Texts and errors ---
+
+// Text is a text the receiver renders in its own language.
+message Text {
+  oneof kind {
+    // raw is the same in every language.
+    string raw = 1;
+    Message message = 2;
+    Joined joined = 3;
+  }
+}
+
+// Message names a text of the locale files and its printf arguments.
+message Message {
+  string id = 1;
+  repeated Value args = 2;
+}
+
+message Joined {
+  string separator = 1;
+  repeated Text parts = 2;
+}
+
+message Value {
+  oneof kind {
+    string string = 1;
+    int64 int = 2;
+    double double = 3;
+    bool bool = 4;
+    google.protobuf.Timestamp time = 5;
+    google.protobuf.Duration duration = 6;
+    Text text = 7;
+    Error error = 8;
+  }
+}
+
+// Error is an error with what it wraps. It never holds more than its text
+// tells.
+message Error {
+  // text is the error in the language of the sender, for receivers that do
+  // not know the message.
+  string text = 1;
+  // message is set for localized errors. With wraps_last, its last argument
+  // is the error it wraps.
+  Message message = 2;
+  bool wraps_last = 3;
+  // wraps are the errors wrapped otherwise.
+  repeated Error wraps = 4;
+  // code names an error both sides know, such as "canceled" or "busy".
+  string code = 5;
+  // origin numbers an error the receiver sent before in an answer.
+  uint32 origin = 6;
+}
+
+// --- Records ---
+
+message PublicKey {
+  int64 id = 1;
+  string algorithm = 2;
+  string data = 3;
+  string comment = 4;
+  string description = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  repeated string tags = 7;
+}
+
+message PublicKeys { repeated PublicKey keys = 1; }
+
+message SecretField {
+  string key = 1;
+  Text label = 2;
+  // value is empty for a stored credential, which has is_set instead.
+  string value = 3;
+  bool multiline = 4;
+  bool masked = 5;
+  bool sensitive = 6;
+  bool is_set = 7;
+  repeated SecretChoice choices = 8;
+}
+
+message SecretChoice {
+  string value = 1;
+  Text label = 2;
+}
+
+message Account {
+  int64 id = 1;
+  string username = 2;
+  string host = 3;
+  int64 port = 4;
+  string description = 5;
+  int64 serial = 6;
+  string connector = 7;
+  repeated SecretField connector_secret = 8;
+  bool is_active = 9;
+  repeated string tags = 10;
+  string unusual_server = 11;
+}
+
+message Accounts { repeated Account accounts = 1; }
+
+message AccountData {
+  string username = 1;
+  string host = 2;
+  int64 port = 3;
+  string description = 4;
+  string connector = 5;
+  map<string, string> secret = 6;
+  repeated string tags = 7;
+  repeated string clear_secret = 8;
+}
+
+message Access {
+  PublicKey public_key = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  bool all_accounts = 3;
+  repeated AccessSource via = 4;
+}
+
+message AccessSource {
+  int64 rule = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message HostInfo {
+  Text label = 1;
+  Text value = 2;
+}
+
+message HostInfos { repeated HostInfo infos = 1; }
+
+message Server {
+  string name = 1;
+  string version = 2;
+  bool unusual = 3;
+  repeated int64 accounts = 4;
+}
+
+message Finding {
+  string code = 1;
+  string detail = 2;
+}
+
+message AccountHealth {
+  int64 account = 1;
+  string server = 2;
+  string version = 3;
+  bool unusual = 4;
+  string system_key_type = 5;
+  google.protobuf.Timestamp last_contact = 6;
+  int64 failures = 7;
+  google.protobuf.Timestamp last_failure = 8;
+  string failure_category = 9;
+  repeated Finding findings = 10;
+}
+
+message Tag {
+  string name = 1;
+  string color = 2;
+  string description = 3;
+  int64 public_keys = 4;
+  int64 accounts = 5;
+  int64 rules = 6;
+}
+
+message Rule {
+  int64 id = 1;
+  int64 public_key_id = 2;
+  string public_key_tag = 3;
+  int64 account_id = 4;
+  string account_tag = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message AuditLog {
+  int64 id = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  string action = 3;
+  repeated AuditLogDetail details = 4;
+  string hostname = 5;
+  string hostuser = 6;
+  string referer = 7;
+  repeated AuditChange changes = 8;
+}
+
+message AuditChange {
+  RecordKind kind = 1;
+  int64 id = 2;
+  string name = 3;
+  string field = 4;
+  string before = 5;
+  string after = 6;
+  bool secret = 7;
+}
+
+message Device {
+  int64 id = 1;
+  string name = 2;
+  string public_key = 3;
+  string fingerprint = 4;
+  google.protobuf.Timestamp added = 5;
+  google.protobuf.Timestamp last_seen = 6;
+  string last_address = 7;
+  bool locked = 8;
+  bool removed = 9;
+}
+
+message Rollback {
+  repeated AuditChange undone = 1;
+  repeated AuditChange kept = 2;
+  repeated AuditLog on_hosts = 3;
+  repeated int64 accounts = 4;
+}
+
+message AuditLogDetail {
+  string key = 1;
+  string value = 2;
+}
+
+message HostInspection {
+  int64 id = 1;
+  repeated PublicKey keys = 2;
+  repeated string skipped = 3;
+  bool can_probe = 4;
+  repeated int64 doubtful = 5;
+  repeated HostInfo new_key = 6;
+}
+
+message OnboardingProbe {
+  repeated HostInfo found = 1;
+  repeated HostInfo new_key = 2;
+}
+
+// --- Sessions and operations ---
+
+message OpenSessionRequest {
+  // referer names the frontend for the audit log.
+  string referer = 1;
+}
+
+message OpenSessionResponse {
+  // session is a secret: whoever has it acts as the caller.
+  string session = 1;
+  // The session ends this long after its last call, running operations
+  // included: a caller that vanished must not keep others out.
+  google.protobuf.Duration timeout = 2;
+}
+
+message StartLoginRequest {}
+message StartLoginResponse {
+  bytes challenge = 1;
+  // server_key is the server's identity in SSH wire format. Compare it with
+  // the pinned one before signing.
+  bytes server_key = 2;
+}
+
+message LoginRequest {
+  bytes challenge = 1;
+  // nonce is random, chosen by the device.
+  bytes nonce = 2;
+  // device_key is the device's public key in SSH wire format.
+  bytes device_key = 3;
+  // signature is in SSH wire format, over the data ssh-keygen -Y sign would
+  // sign (SSHSIG, sha512) for the namespace "login@keymaster" and the message
+  // string challenge, string nonce, string server_key, string device_key.
+  bytes signature = 4;
+  string referer = 5;
+}
+
+message LoginResponse {
+  // session and timeout are as in OpenSessionResponse.
+  string session = 1;
+  google.protobuf.Duration timeout = 2;
+  // signature proves the server: as in LoginRequest, for the namespace
+  // "welcome@keymaster" and the same message followed by string session.
+  bytes signature = 3;
+}
+
+message UnlockRequest { string password = 1; }
+
+message KeepAliveRequest {}
+message CloseSessionRequest {}
+
+// Event is what a running operation sends. The first one is started, the last
+// one is result; empty ones only show that the connection lives.
+message Event {
+  oneof kind {
+    Started started = 1;
+    Progress progress = 2;
+    AccountsProgress accounts_progress = 3;
+    Result result = 4;
+    Output output = 5;
+    // The events below wait for an Answer.
+    TextQuestion text_question = 6;
+    ChoiceQuestion choice_question = 7;
+    InputRequest input_request = 8;
+    AgentKeysRequest agent_keys_request = 9;
+    AgentSignRequest agent_sign_request = 10;
+  }
+  // question numbers an event that waits for an Answer.
+  uint32 question = 15;
+}
+
+message Started {
+  // operation is what Answer and Cancel name.
+  uint64 operation = 1;
+}
+
+message Progress {
+  double progress = 1;
+  Text status = 2;
+}
+
+// AccountsProgress has the accounts that changed since the event before.
+message AccountsProgress {
+  message Account {
+    // progress is unset for an account that has none.
+    Progress progress = 1;
+    Error error = 2;
+  }
+  map<int64, Account> accounts = 1;
+}
+
+message Result {
+  Error error = 1;
+  oneof value {
+    Account account = 2;
+    HostInspection inspection = 3;
+    OnboardingProbe probe = 4;
+    HostInfos host_infos = 5;
+  }
+}
+
+// Output is data for the caller's writer. With a question number the
+// operation goes on only once the writer took it.
+message Output { bytes data = 1; }
+
+message TextQuestion { Text prompt = 1; }
+
+message ChoiceQuestion {
+  Text question = 1;
+  repeated Text choices = 2;
+}
+
+// InputRequest asks for the next part of the caller's reader.
+message InputRequest {}
+
+// AgentKeysRequest asks for the public keys in the caller's SSH agent.
+message AgentKeysRequest {}
+
+// AgentSignRequest asks the caller's SSH agent for a signature.
+message AgentSignRequest {
+  bytes key = 1;
+  bytes data = 2;
+  string algorithm = 3;
+}
+
+message AnswerRequest {
+  uint64 operation = 1;
+  uint32 question = 2;
+  // error is why the caller could not do what the event asks for.
+  Error error = 3;
+  // origin numbers error, so that the operation's result can name it.
+  uint32 origin = 4;
+  oneof value {
+    string text = 5;
+    // choice is an index, or -1 if the user aborted.
+    int32 choice = 6;
+    Input input = 7;
+    AgentKeys agent_keys = 8;
+    bytes signature = 9;
+  }
+}
+
+message Input {
+  bytes data = 1;
+  bool end = 2;
+}
+
+message AgentKeys { repeated bytes keys = 1; }
+
+message CancelRequest { uint64 operation = 1; }
+
+// --- Requests ---
+
+message CreatePublicKeyRequest {
+  string key = 1;
+  string comment = 2;
+  string description = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+message GetPublicKeyRequest { int64 id = 1; }
+message GetPublicKeysRequest { repeated int64 ids = 1; }
+message ListPublicKeysRequest {}
+message ListAccountKeysRequest {
+  int64 account_id = 1;
+  bool expired = 2;
+}
+message UpdatePublicKeyRequest {
+  int64 id = 1;
+  string comment = 2;
+  string description = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+message DeletePublicKeysRequest { repeated int64 ids = 1; }
+message SetPublicKeyTagsRequest {
+  int64 id = 1;
+  repeated string tags = 2;
+}
+message AddPublicKeyRequest {
+  string algorithm = 1;
+  string data = 2;
+  string comment = 3;
+  string description = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  repeated string tags = 6;
+  bool all_accounts = 7;
+}
+message EditPublicKeyRequest {
+  int64 id = 1;
+  string comment = 2;
+  string description = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  repeated string tags = 5;
+}
+message ChangeKeyTagsRequest {
+  repeated int64 ids = 1;
+  repeated string add = 2;
+  repeated string remove = 3;
+}
+
+message CreateAccountRequest {
+  string username = 1;
+  string host = 2;
+  int64 port = 3;
+  string description = 4;
+  string connector = 5;
+  map<string, string> secret = 6;
+}
+message GetAccountRequest { int64 id = 1; }
+message GetAccountsRequest { repeated int64 ids = 1; }
+message ListAccountsRequest {}
+message ListAccountsDirtyRequest {}
+message ListKeyAccountsRequest {
+  int64 public_key_id = 1;
+  bool expired = 2;
+}
+message ListAccountAccessRequest { int64 account_id = 1; }
+message ListAccountAccessResponse { repeated Access access = 1; }
+message AccountHostInfoRequest { int64 id = 1; }
+message ListServersRequest {}
+message ListServersResponse { repeated Server servers = 1; }
+message ListAccountHealthRequest {}
+message ListAccountHealthResponse { repeated AccountHealth health = 1; }
+message SetAccountTagsRequest {
+  int64 id = 1;
+  repeated string tags = 2;
+}
+message ChangeAccountTagsRequest {
+  repeated int64 ids = 1;
+  repeated string add = 2;
+  repeated string remove = 3;
+}
+message AddAccountRequest { AccountData data = 1; }
+message EditAccountRequest {
+  int64 id = 1;
+  AccountData data = 2;
+}
+message UpdateAccountRequest {
+  int64 id = 1;
+  string username = 2;
+  string host = 3;
+  int64 port = 4;
+  string description = 5;
+  string connector = 6;
+  map<string, string> secret = 7;
+}
+message SetAccountActiveRequest {
+  int64 id = 1;
+  bool active = 2;
+}
+message SetAccountsActiveRequest {
+  bool active = 1;
+  repeated int64 ids = 2;
+}
+message DeleteAccountsRequest { repeated int64 ids = 1; }
+message IsAccountDirtyRequest { int64 id = 1; }
+message IsAccountDirtyResponse { bool dirty = 1; }
+
+message ListTagsRequest {}
+message ListTagsResponse { repeated Tag tags = 1; }
+message UpdateTagRequest {
+  string name = 1;
+  string color = 2;
+  string description = 3;
+}
+message RenameTagRequest {
+  string old_name = 1;
+  string new_name = 2;
+}
+message EditTagRequest {
+  string name = 1;
+  Tag tag = 2;
+}
+message MergeTagsRequest {
+  repeated string others = 1;
+  string keep = 2;
+}
+message CreateRuleRequest { Rule rule = 1; }
+message ListRulesRequest { bool expired = 1; }
+message ListRulesResponse { repeated Rule rules = 1; }
+message UpdateRuleRequest {
+  int64 id = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+message DeleteRuleRequest { int64 id = 1; }
+message DeleteRulesRequest { repeated int64 ids = 1; }
+
+enum RecordKind {
+  RECORD_KIND_UNSPECIFIED = 0;
+  RECORD_KIND_PUBLIC_KEY = 1;
+  RECORD_KIND_ACCOUNT = 2;
+  RECORD_KIND_TAG = 3;
+  RECORD_KIND_RULE = 4;
+  RECORD_KIND_DEVICE = 5;
+}
+message LeaseRecordRequest {
+  RecordKind kind = 1;
+  int64 id = 2;
+  string name = 3;
+}
+message LeaseRecordResponse { int64 id = 1; }
+message RenewLeaseRequest { int64 id = 1; }
+message ReleaseLeaseRequest { int64 id = 1; }
+
+message ServerFingerprintRequest {}
+message ServerFingerprintResponse { string fingerprint = 1; }
+message ListDevicesRequest {}
+message ListDevicesResponse { repeated Device devices = 1; }
+message AddDeviceRequest {
+  string name = 1;
+  string public_key = 2;
+}
+message UnlockDeviceRequest { int64 id = 1; }
+message RemoveDeviceRequest { int64 id = 1; }
+message RollbackRequest {
+  int64 id = 1;
+  google.protobuf.Duration within = 2;
+}
+message SetServerPasswordRequest { string password = 1; }
+
+message ListAuditLogsRequest {
+  int64 after = 1;
+  int64 limit = 2;
+}
+message ListAuditLogsResponse { repeated AuditLog entries = 1; }
+message ListConnectorKeysRequest {}
+message ListConnectorKeysResponse { repeated string keys = 1; }
+message ConnectorSecretFieldsRequest { string connector = 1; }
+message ConnectorSecretFieldsResponse { repeated SecretField fields = 1; }
+message NewBootstrapKeyRequest { string connector = 1; }
+message NewBootstrapKeyResponse {
+  bytes private_key = 1;
+  string authorized_key = 2;
+}
+message CancelOnboardingRequest { int64 id = 1; }
+
+message DeployAccountRequest { int64 id = 1; }
+message DeployAccountsRequest { repeated int64 ids = 1; }
+message VerifyAccountRequest { int64 id = 1; }
+message VerifyAccountsRequest { repeated int64 ids = 1; }
+message InspectHostRequest {
+  string connector = 1;
+  string host = 2;
+  int64 port = 3;
+  string username = 4;
+  // use_agent logs in with the caller's SSH agent, through agent events.
+  bool use_agent = 5;
+  bytes private_key = 6;
+  bytes passphrase = 7;
+  bytes password = 8;
+}
+message ProbeOnboardingRequest { int64 id = 1; }
+message OnboardAccountRequest {
+  int64 id = 1;
+  string description = 2;
+  repeated string tags = 3;
+  repeated int64 selected_keys = 4;
+}
+message DecommissionAccountRequest {
+  int64 id = 1;
+  bool force = 2;
+}
+message RotateAccountKeyRequest {
+  int64 id = 1;
+  string key_type = 2;
+}
+message ProbeAccountRequest { int64 id = 1; }
+message CreateAccountTransferRequest {
+  int64 id = 1;
+  google.protobuf.Duration ttl = 2;
+}
+message ExportDataRequest {
+  bool audit = 1;
+  google.protobuf.Timestamp audit_since = 2;
+  int64 audit_max = 3;
+}
+message ImportDataRequest {}
+message MaintainDatabaseRequest {}

@@ -15,14 +15,16 @@ import (
 // actions fail the test unless they succeed; [Keymaster.Try] has the ones
 // expected to fail.
 type Keymaster struct {
-	t      testing.TB
-	ctx    context.Context
-	c      client.Client
-	engine Engine
-	dsn    string
-	scene  *scene
-	reg    *registry
-	mark   Mark
+	t       testing.TB
+	ctx     context.Context
+	c       client.Client
+	engine  Engine
+	factory Factory
+	way     string
+	dsn     string
+	scene   *scene
+	reg     *registry
+	mark    Mark
 	// answers is the scripted user of every call that may ask one.
 	answers *Answers
 	checks  *checks
@@ -54,7 +56,7 @@ func (km *Keymaster) AnotherOn(engine Engine) *Keymaster {
 	if !slices.Contains(Engines(), engine) {
 		km.t.Fatalf("%s is not among the engines scenarios run on (%v)", engine, Engines())
 	}
-	return open(km.t, engine, km.scene)
+	return open(km.t, engine, km.factory, km.scene)
 }
 
 // Cancelled is km with a context that is cancelled already.
@@ -64,6 +66,15 @@ func (km *Keymaster) Cancelled() *Keymaster {
 	cancelled := *km
 	cancelled.ctx = ctx
 	return &cancelled
+}
+
+// OnlyDirect skips the scenario on ways other than the first, for one that
+// needs what a client of a server cannot do; why says what.
+func (km *Keymaster) OnlyDirect(why string) {
+	km.t.Helper()
+	if km.way != "" {
+		km.t.Skip(why)
+	}
 }
 
 // Mark is the current point of the scenario, see [Keymaster.Given].

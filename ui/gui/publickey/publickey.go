@@ -65,7 +65,7 @@ func New(cl client.Client) *Page {
 		func(r record) string { return strconv.FormatInt(int64(r.key.Id), 10) }, p.load, columns()...).
 		Groupings(tags.Groupings(&p.tags, func(r record) []string { return r.key.Tags })...).
 		Create(p.createEditor).
-		Edit(p.editEditor).
+		Edit(p.editEditor).Hold(p.hold).
 		Duplicate(p.duplicateEditor).
 		Delete(p.delete).
 		Filter(i18n.T("public_key.col_global"), func(r record) bool { return r.AllAccounts }).
@@ -78,7 +78,7 @@ func New(cl client.Client) *Page {
 				for i, r := range rs {
 					ids[i] = r.key.Id
 				}
-				return client.ChangeKeyTags(ctx, p.cl, ids, add, remove)
+				return p.cl.ChangeKeyTags(ctx, ids, add, remove)
 			}))
 	p.list.Chips(i18n.T("gui.tag_chips"), func(r record) []table.Chip { return p.tags.Chips(r.key.Tags) })
 	return p
@@ -238,10 +238,17 @@ func (p *Page) newKey(d *data) *crud.Editor {
 			if err != nil {
 				return err
 			}
-			_, err = client.AddPublicKey(ctx, p.cl, client.NewPublicKey{algorithm, keyData, cmp.Or(d.Comment, comment), d.Description, d.ExpiresAt, d.Tags, false})
+			_, err = p.cl.AddPublicKey(ctx, client.NewPublicKey{algorithm, keyData, cmp.Or(d.Comment, comment), d.Description, d.ExpiresAt, d.Tags, false})
 			return err
 		},
 	}
+}
+
+// hold reserves the key of r for its editor.
+func (p *Page) hold(ctx context.Context, r record) (record, func(), error) {
+	k, release, err := client.HoldPublicKey(ctx, p.cl, r.key.Id)
+	r.key = k
+	return r, release, err
 }
 
 func (p *Page) editEditor(r record) *crud.Editor {
@@ -256,7 +263,7 @@ func (p *Page) editEditor(r record) *crud.Editor {
 		Title: i18n.T("crud.btn_edit") + " · " + subject([]record{r}),
 		Form:  form.New(fields...),
 		Save: func(ctx context.Context) error {
-			_, err := client.EditPublicKey(ctx, p.cl, k.Id, d.Comment, d.Description, d.ExpiresAt, d.Tags)
+			_, err := p.cl.EditPublicKey(ctx, k.Id, d.Comment, d.Description, d.ExpiresAt, d.Tags)
 			return err
 		},
 	}
@@ -312,7 +319,7 @@ func (p *Page) show(w *gg.Window, rs []record) {
 	}
 	text := strings.Join(lines, "\n\n")
 	status := ""
-	w.Dialog(gg.DialogCfg{
+	kit.Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      subject(rs),
 		Width:      720,

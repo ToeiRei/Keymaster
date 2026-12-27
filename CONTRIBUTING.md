@@ -61,6 +61,19 @@ The typical workflow is:
 
 We've established a consistent style throughout the project. Sticking to it makes the whole codebase feel cohesive.
 
+### Package layout
+
+| Package | What it is |
+|---|---|
+| `api` | The contract: the `Service` interface, the records and the rules both sides share |
+| `core` | Implements `api.Service`: business logic, database, connectors, audit log |
+| `client` | All a frontend needs: the types of `api` as aliases, and helpers |
+| `connector` | How hosts are reached (`ssh`, `cisco`) |
+| `ui/cli`, `ui/tui`, `ui/gui` | The frontends; they use `client` only |
+
+`ui/cli` is also the entry point that opens the core and picks the frontend.
+`go test ./internal/archtest` checks who may import whom.
+
 ### Go Formatting
 
 All Go code must be formatted with `gofmt`. Most editors can be configured to do this automatically on save.
@@ -72,6 +85,9 @@ vulnerability checks, and tests. The analyzers are declared separately in
 `tools/analyzers/go.mod` and built with the Go toolchain selected by the
 project, rather than relying on globally installed binaries. Dependabot tracks
 their releases. A new Go release can still require updated analyzer support.
+
+After changing a proto file in `api/rpc/proto`, run `make proto` and commit the
+generated code with it; CI fails if they differ.
 
 ### Documentation
 
@@ -104,11 +120,10 @@ widget.
 
 ### Database
 
-All database interactions are abstracted through the `Store` interface in `internal/db/store.go`.
+The database belongs to `core`; nothing outside it runs queries.
 
-*   Never interact with the `*sql.DB` object directly from the application logic (e.g., from `cmd` or `tui`).
-*   All database calls should go through the functions in the `internal/db` package (e.g., `db.GetAllAccounts()`).
-*   If you need to change the database schema, you must update the migration functions (`runMigrations`, `runPostgresMigrations`, etc.) in the respective driver files (`sqlite.go`, `postgres.go`).
+*   Queries go through the bun query builder, on the models in `core/db/models.go`.
+*   To change the schema, add a migration in `core/db/migrations`. Never edit one that was released.
 
 ### Error Handling
 

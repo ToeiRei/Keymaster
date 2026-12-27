@@ -15,7 +15,7 @@ import (
 )
 
 // TestReachesMatchClient compares the counts with the client calls they
-// replace. testui counts as the real client does (see bunrewrite's
+// replace. testui counts as the real client does (see the core's
 // TestAccessMatchesTestui).
 func TestReachesMatchClient(t *testing.T) {
 	ctx := context.Background()

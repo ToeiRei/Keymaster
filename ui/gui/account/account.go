@@ -79,7 +79,7 @@ func New(cl client.Client) *Page {
 	p.list = crud.New(ID, i18n.T("account.entity_singular"), i18n.T("account.entity_plural"),
 		func(r record) string { return strconv.FormatInt(int64(r.account.Id), 10) }, p.load, columns()...).
 		Groupings(tags.Groupings(&p.tags, func(r record) []string { return r.account.Tags })...).
-		Edit(p.editor).
+		Edit(p.editor).Hold(p.hold).
 		Action(crud.Action[record]{ID: AddID, Label: i18n.T("account.btn_add"), Always: true, Do: p.onboard}).
 		Filter(i18n.T("account.col_dirty"), func(r record) bool { return r.dirty }).
 		Filter(i18n.T("account.inactive"), func(r record) bool { return !r.account.IsActive }).
@@ -92,7 +92,7 @@ func New(cl client.Client) *Page {
 				for i, r := range rs {
 					ids[i] = r.account.Id
 				}
-				return client.ChangeAccountTags(ctx, p.cl, ids, add, remove)
+				return p.cl.ChangeAccountTags(ctx, ids, add, remove)
 			})).
 		Action(many(RotateID, "account.btn_rotate", p.rotate)).
 		Action(many(ActivateID, "account.btn_activate", p.setActive(true))).

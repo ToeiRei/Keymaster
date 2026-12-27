@@ -7,28 +7,74 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
-	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
-	"github.com/toeirei/keymaster/v2/client/logged"
 	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/core"
+	"github.com/toeirei/keymaster/v2/core/guard"
+	"github.com/toeirei/keymaster/v2/core/logged"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
+	"github.com/toeirei/keymaster/v2/util/ipc"
 )
 
-// newClient opens a client on the database cfg names, with operational
-// logging. Every client the CLI and the TUI use comes from here.
-func newClient(cfg config.Config) (client.Client, error) {
-	c, err := bun.NewBunClient(cfg, cliAuditReferrer())
+// newClient connects to the backend of the database cfg names and starts it if
+// there is none, or logs in to the server of the profile. Every client of the frontends comes from here.
+func newClient(ctx context.Context, cfg config.Config) (client.Client, error) {
+	if cfg.Remote != (config.ConfigRemote{}) {
+		return connectServer(ctx, cfg.Remote)
+	}
+	at, err := endpointOf(cfg.Database)
 	if err != nil {
 		return nil, err
 	}
-	return logged.Wrap(c), nil
+	switch mode := os.Getenv(envBackend); mode {
+	case "":
+		if at.name != "" {
+			return connectBackend(ctx, cfg, at)
+		}
+	case "inprocess":
+	default:
+		return nil, fmt.Errorf("unknown %s %q: leave it empty or set it to inprocess", envBackend, mode)
+	}
+	return openInProcess(ctx, cfg)
+}
+
+// openInProcess opens the database cfg names in this process, once a backend
+// that nobody uses anymore let go of it.
+func openInProcess(ctx context.Context, cfg config.Config) (client.Client, error) {
+	if at, err := endpointOf(cfg.Database); err == nil && at.name != "" {
+		if _, err := newBackend(cfg, at).stop(ctx, false); err != nil && !errors.Is(err, ipc.ErrNotRunning) {
+			// opening the database shows whether it matters
+			slog.Debug("cannot stop the idle backend", "error_category", errcat.Of(err))
+		}
+	}
+	_, c, err := openCore(cfg)
+	return c, err
+}
+
+// openCore opens the database cfg names, with locks and operational logging.
+func openCore(cfg config.Config) (*core.Core, client.Client, error) {
+	c, err := core.Open(cfg, cliAuditReferrer())
+	if errors.Is(err, client.ErrLocked) {
+		err = fmt.Errorf("%w. To share it, run 'keymaster serve' where it is in use and connect with a server profile", err)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return c, guard.Wrap(logged.Wrap(c)), nil
 }
 
 // openClient opens the configured Keymaster client for a command. The caller
 // must close it.
 func openClient(cmd *cobra.Command) (client.Client, error) {
-	c, err := newClient(appConfig)
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c, err := newClient(ctx, appConfig)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize client: %w", err)
 	}

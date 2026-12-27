@@ -17,6 +17,23 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   its own theme setting (`gui_theme`), which follows your desktop's light or
   dark mode by default. See
   [Graphical interface](DOCUMENTATION.md#graphical-interface).
+- **Use Keymaster in several places at once**: TUI, GUI and commands can work on
+  the same database at the same time, instead of failing because the
+  database is in use. While someone edits an entry or works on hosts, the
+  others can look but not change it. A background process does the work and
+  ends a minute after the last window closed; `keymaster server status` and
+  `keymaster server stop` show and stop it. See
+  [The background process](DOCUMENTATION.md#the-background-process).
+- **Keymaster on a server**: `keymaster serve` offers your database to your other
+  computers, so you can roll out accounts from anywhere. Devices log in with an
+  SSH key (`keymaster device add`), and giving out access needs a password or
+  PIN as well. On the device, `keymaster profile add home --server https://...`
+  connects. See
+  [Keymaster on a server](DOCUMENTATION.md#keymaster-on-a-server).
+- **Undo what a device did**: if one is lost or stolen,
+  `keymaster device remove laptop --rollback 24h` or the new **Devices** page cuts
+  it off and takes back what it changed.
+- The audit log shows what a change was, from which value to which.
 - `keymaster --version` lists the interfaces the binary contains.
 - **Profiles**: one configuration can name several databases, for example
   one per database server you test against, or a throwaway database for an

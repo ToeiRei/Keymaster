@@ -74,8 +74,13 @@ type List[R any] struct {
 	load                 func(context.Context) ([]R, error)
 	table                *table.Table[R]
 
-	create    func() *Editor
-	edit      func(R) *Editor
+	create func() *Editor
+	edit   func(R) *Editor
+	hold   Hold[R]
+	// opening is set while the record to edit is being reserved; release ends
+	// the reservation of the open editor
+	opening   bool
+	release   func()
 	duplicate func(R) *Editor
 	del       func(context.Context, []R) error
 	actions   []Action[R]
@@ -101,7 +106,7 @@ func New[R any](id, singular, plural string, key func(R) string, load func(conte
 	l.table = table.New(id+"_table", key, cols...).Multi().ColumnChooser().QuickFilter(i18n.T("crud.search_placeholder")).
 		OnActivate(func(w *gg.Window, r R) {
 			if l.edit != nil {
-				l.open(w, l.edit(r))
+				l.openEdit(w, r)
 			}
 		})
 	return l
@@ -112,6 +117,14 @@ func (l *List[R]) Create(fn func() *Editor) *List[R] { l.create = fn; return l }
 
 // Edit adds a button, Enter and double click to open fn's editor for one record.
 func (l *List[R]) Edit(fn func(R) *Editor) *List[R] { l.edit = fn; return l }
+
+// Hold reserves a record for an editor and returns it as it is now, with
+// what ends the reservation; it also ends when ctx is done.
+type Hold[R any] func(ctx context.Context, r R) (now R, release func(), err error)
+
+// Hold reserves the record with fn before the editor of [List.Edit] opens,
+// until it closes. If that fails, the error shows instead of the editor.
+func (l *List[R]) Hold(fn Hold[R]) *List[R] { l.hold = fn; return l }
 
 // Duplicate adds a button that opens fn's editor for a new record from one.
 func (l *List[R]) Duplicate(fn func(R) *Editor) *List[R] { l.duplicate = fn; return l }
@@ -230,7 +243,7 @@ func (l *List[R]) toolbar() gg.View {
 	if l.edit != nil {
 		buttons = append(buttons, kit.Button(l.id+"_edit", i18n.T("crud.btn_edit"), func(w *gg.Window) {
 			if s := l.table.Selected(); len(s) == 1 {
-				l.open(w, l.edit(s[0]))
+				l.openEdit(w, s[0])
 			}
 		}, kit.Disabled(!one)))
 	}
@@ -333,34 +346,72 @@ type editing struct {
 	err       string
 	saving    bool
 	closed    bool
-	focus     kit.Focuser
+}
+
+type held[R any] struct {
+	now     R
+	release func()
+}
+
+func (l *List[R]) openEdit(w *gg.Window, r R) {
+	if l.hold == nil {
+		l.open(w, l.edit(r))
+		return
+	}
+	if l.opening {
+		return
+	}
+	l.opening = true
+	kit.Load(w, func(ctx context.Context) (held[R], error) {
+		now, release, err := l.hold(ctx, r)
+		return held[R]{now, release}, err
+	}, func(w *gg.Window, h held[R], err error) {
+		l.opening = false
+		if err != nil {
+			kit.Error(w, i18n.T("crud.btn_edit"), errors.New(i18n.T("crud.error_opening", l.singular, err)))
+			return
+		}
+		l.open(w, l.edit(h.now))
+		l.release = h.release
+	})
+}
+
+// letGo ends the reservation of the open editor, if any.
+func (l *List[R]) letGo() {
+	if l.release != nil {
+		l.release()
+		l.release = nil
+	}
 }
 
 func (l *List[R]) open(w *gg.Window, e *Editor) {
+	// an editor that another dialog replaced never closed
+	l.letGo()
 	if e == nil {
 		return
 	}
 	ed := &editing{e: e}
-	l.show(w, ed, e.Form.First())
+	l.show(w, ed, "")
 	if e.Opened != nil {
 		e.Opened(w)
 	}
 }
 
+// show opens the dialog with the focus on the button called focus, or on the
+// first field if it is "".
 func (l *List[R]) show(w *gg.Window, ed *editing, focus string) {
-	w.Dialog(gg.DialogCfg{
+	kit.Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      ed.e.Title,
 		Width:      editorWidth,
 		FocusID:    focus,
-		CustomView: func(w *gg.Window) gg.View { return l.editorView(w, ed, focus) },
-		OnCancelNo: func(*gg.Window) { ed.closed = true },
+		CustomView: func(w *gg.Window) gg.View { return l.editorView(w, ed) },
+		OnCancelNo: func(*gg.Window) { ed.closed = true; l.letGo() },
 	})
 }
 
-func (l *List[R]) editorView(w *gg.Window, ed *editing, focus string) gg.View {
+func (l *List[R]) editorView(w *gg.Window, ed *editing) gg.View {
 	t := gg.CurrentTheme()
-	ed.focus.Focus(w, focus)
 	// the fields scroll, so the buttons stay in reach on small windows
 	content := []gg.View{kit.Scroll(w, l.id+"_editor", editorChrome, ed.e.Form.View(w))}
 	if ed.warning != "" {
@@ -369,7 +420,7 @@ func (l *List[R]) editorView(w *gg.Window, ed *editing, focus string) gg.View {
 	if ed.err != "" {
 		content = append(content, kit.Styled(ed.err, t.TextStyleError))
 	}
-	cancel := kit.Button(CancelID, i18n.T("crud.btn_cancel"), func(w *gg.Window) { ed.closed = true; w.DialogDismiss() })
+	cancel := kit.Button(CancelID, i18n.T("crud.btn_cancel"), func(w *gg.Window) { ed.closed = true; l.letGo(); w.DialogDismiss() })
 	save := kit.PrimaryButton(SaveID, i18n.T("crud.btn_save"), func(w *gg.Window) { l.save(w, ed, false) }, kit.Disabled(ed.saving))
 	if ed.warning != "" {
 		save = kit.PrimaryButton(SaveAnywayID, i18n.T("crud.btn_save_anyway"), func(w *gg.Window) { l.save(w, ed, true) }, kit.Disabled(ed.saving))
@@ -403,6 +454,7 @@ func (l *List[R]) save(w *gg.Window, ed *editing, anyway bool) {
 		}
 		if !ed.closed {
 			ed.closed = true
+			l.letGo()
 			w.DialogDismiss()
 		}
 		l.Reload(w)

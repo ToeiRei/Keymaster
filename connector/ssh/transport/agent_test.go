@@ -4,12 +4,17 @@
 package transport
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/toeirei/keymaster/v2/util/security"
+	"github.com/toeirei/keymaster/v2/util/sshagent"
 )
 
 func TestNewDeployer_NoAgentAvailable(t *testing.T) {
@@ -22,6 +27,32 @@ func TestNewDeployer_NoAgentAvailable(t *testing.T) {
 	_, err := NewDeployerWithConfig("example.com", "user", security.FromString(""), nil, testConfig())
 	if err == nil || !strings.Contains(err.Error(), "no authentication method available") {
 		t.Fatalf("expected no authentication method error, got: %v", err)
+	}
+}
+
+func TestNewDeployerBorrowsAnAgent(t *testing.T) {
+	origDial, origAgent := sshDial, sshAgentGetter
+	defer func() { sshDial, sshAgentGetter = origDial, origAgent }()
+	sshAgentGetter = func() agent.Agent { t.Error("asked the agent of this process"); return nil }
+	refused := errors.New("refused")
+	logins := 0
+	sshDial = func(string, string, *ssh.ClientConfig) (sshClientIface, error) { logins++; return nil, refused }
+
+	config := testConfig()
+	keyring := agent.NewKeyring()
+	config.Agent = sshagent.Lend(keyring)
+	if _, err := NewDeployerWithConfig("example.com", "user", nil, nil, config); err == nil || !strings.Contains(err.Error(), "no authentication method") {
+		t.Errorf("an empty agent: %v", err)
+	}
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := keyring.Add(agent.AddedKey{PrivateKey: &key}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewDeployerWithConfig("example.com", "user", nil, nil, config); !errors.Is(err, refused) || logins != 1 {
+		t.Errorf("%d logins, %v", logins, err)
 	}
 }
 

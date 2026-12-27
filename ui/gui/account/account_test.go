@@ -63,6 +63,7 @@ func TestEditKeepsTheSecret(t *testing.T) {
 	f := testui.AccessFixture(t, cl)
 	p, w := page(t, cl)
 	a := f.Accounts["a1"]
+	stored := cl.StoredSecret(a.Id)["private_key"]
 	pick(w, p, a)
 	kittest.Click(t, w, ID+"_edit")
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, PortID) && kittest.Shown(w, SecretID("private_key")) })
@@ -73,8 +74,7 @@ func TestEditKeepsTheSecret(t *testing.T) {
 	kittest.Type(t, w, PortID, "2") // 22 becomes 222
 	kittest.Click(t, w, crud.SaveID)
 	kittest.Pump(t, w, func() bool { return get(t, cl, a.Id).Port == 222 })
-	got := get(t, cl, a.Id)
-	if got.ConnectorSecret == nil || client.SecretValues(got.ConnectorSecret)["private_key"] != client.SecretValues(a.ConnectorSecret)["private_key"] {
+	if got := cl.StoredSecret(a.Id)["private_key"]; got == "" || got != stored {
 		t.Fatal("secret lost on save")
 	}
 }

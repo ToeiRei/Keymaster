@@ -4,18 +4,18 @@
 package client
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"strings"
 
+	"github.com/toeirei/keymaster/v2/api"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/util/keyfile"
 )
 
 // ErrTransferRefused is what a [Handover] answers when the user does not
 // take the key; CreateAccountTransfer then removes it again.
-var ErrTransferRefused = errors.New("transfer key not taken")
+var ErrTransferRefused = api.ErrTransferRefused
 
 // Handover is a writer for CreateAccountTransfer that offers the key to the
 // user through Requester until they are done: copy it, save it to a new

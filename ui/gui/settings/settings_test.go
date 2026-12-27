@@ -55,7 +55,7 @@ func (f *fake) store() *ProfileStore {
 }
 
 func newFake() *fake {
-	return &fake{[]Profile{{"main", "sqlite", "./main.db", true, true}, {"test", "postgres", "postgres://secret@x/db", false, false}}}
+	return &fake{[]Profile{{Name: "main", Type: "sqlite", DSN: "./main.db", Default: true, Running: true}, {Name: "test", Type: "postgres", DSN: "postgres://secret@x/db"}}}
 }
 
 func TestChangesApplyAndSave(t *testing.T) {
@@ -126,7 +126,7 @@ func TestProfiles(t *testing.T) {
 	kittest.Type(t, w, DSNID, "./event.db")
 	kittest.Click(t, w, crud.SaveID)
 	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 3 })
-	if got := f.profiles[2]; got != (Profile{"event", "sqlite", "./event.db", false, false}) {
+	if got := f.profiles[2]; got != (Profile{Name: "event", Type: "sqlite", DSN: "./event.db"}) {
 		t.Fatalf("created %+v", got)
 	}
 

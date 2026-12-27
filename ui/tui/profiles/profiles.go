@@ -24,13 +24,16 @@ import (
 
 // Profile is a database profile; Running marks the one Keymaster runs on.
 type Profile struct {
-	Name, Type, DSN  string
-	Default, Running bool
+	// Type is a database type, or "server" with the address as DSN.
+	Name, Type, DSN string
+	// Identity and Fingerprint are of a server.
+	Identity, Fingerprint string
+	Default, Running      bool
 }
 
 // Store reads and saves the profiles; the frontend validates and persists.
 type Store struct {
-	// Types are the database types a profile can use.
+	// Types are the database types a profile can use, and "server".
 	Types []string
 	List  func() ([]Profile, error)
 	// Put adds p, or replaces the profile old ("" adds), renaming it if the
@@ -42,16 +45,18 @@ type Store struct {
 }
 
 type data struct {
-	Name string `form:"name"`
-	Type string `form:"type"`
-	DSN  string `form:"dsn"`
+	Name        string `form:"name"`
+	Type        string `form:"type"`
+	DSN         string `form:"dsn"`
+	Identity    string `form:"identity"`
+	Fingerprint string `form:"fingerprint"`
 }
 
 // New is the profile list.
 func New(s *Store) *crud.List[Profile, string] {
 	list := func(context.Context) ([]Profile, error) { return s.List() }
 	put := func(old string, d data) (Profile, error) {
-		p := Profile{Name: d.Name, Type: d.Type, DSN: d.DSN}
+		p := Profile{Name: d.Name, Type: d.Type, DSN: d.DSN, Identity: d.Identity, Fingerprint: d.Fingerprint}
 		return p, s.Put(old, p)
 	}
 	rows := func() []form.Part {
@@ -59,9 +64,11 @@ func New(s *Store) *crud.List[Profile, string] {
 			form.NewText("name", i18n.Text("profiles.name")).Hint(i18n.Text("profiles.name_hint")),
 			form.NewRadio("type", i18n.Text("profiles.type"), s.Types, func(t string) string { return t }),
 			form.NewText("dsn", i18n.Text("profiles.dsn")).Hint(i18n.Text("profiles.dsn_hint")),
+			form.NewText("identity", i18n.Text("profiles.identity")).Hint(i18n.Text("profiles.identity_hint")),
+			form.NewText("fingerprint", i18n.Text("profiles.fingerprint")).Hint(i18n.Text("profiles.fingerprint_hint")),
 		}
 	}
-	toData := func(p Profile) data { return data{p.Name, p.Type, p.DSN} }
+	toData := func(p Profile) data { return data{p.Name, p.Type, p.DSN, p.Identity, p.Fingerprint} }
 	preset := data{Type: "sqlite"}
 	if len(s.Types) > 0 {
 		preset.Type = s.Types[0]

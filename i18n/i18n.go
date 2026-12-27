@@ -9,6 +9,7 @@ package i18n
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/nicksnyder/go-i18n/v2/i18n"
@@ -96,10 +97,28 @@ func GetAvailableLocales() map[string]string {
 	return availableLocales
 }
 
+// Localized is a text or error that names its message, so it can be sent
+// elsewhere and rendered there: [Text] and [NewError] make it again.
+type Localized interface {
+	MessageID() string
+	// Args are the printf arguments. They can be of any type, texts, errors
+	// and times among them.
+	Args() []any
+}
+
+// Joined is a text made by [Join].
+type Joined interface {
+	Separator() string
+	Parts() []fmt.Stringer
+}
+
+// RawText is a text that is the same in every language.
 type RawText string
 
 func (m RawText) String() string { return string(m) }
 
+// Text is the message messageID, resolved in the current language each time it
+// is rendered.
 func Text(messageID string, args ...any) text {
 	return text{messageID, args}
 }
@@ -114,6 +133,12 @@ func (m text) String() string { return T(string(m.messageID), m.args...) }
 // MessageID returns the i18n key backing this text, for tests and introspection.
 func (m text) MessageID() string { return m.messageID }
 
+// Args implements [Localized].
+func (m text) Args() []any { return slices.Clone(m.args) }
+
+// text implements [Localized].
+var _ Localized = text{}
+
 // Join returns a fmt.Stringer that joins parts' resolved strings with sep,
 // evaluated at String() call time so it stays lazy under a language switch.
 func Join(sep string, parts ...fmt.Stringer) fmt.Stringer {
@@ -124,6 +149,15 @@ type joinedText struct {
 	sep   string
 	parts []fmt.Stringer
 }
+
+// Separator implements [Joined].
+func (j joinedText) Separator() string { return j.sep }
+
+// Parts implements [Joined].
+func (j joinedText) Parts() []fmt.Stringer { return slices.Clone(j.parts) }
+
+// joinedText implements [Joined].
+var _ Joined = joinedText{}
 
 func (j joinedText) String() string {
 	strs := make([]string, len(j.parts))

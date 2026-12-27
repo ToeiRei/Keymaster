@@ -5,6 +5,7 @@ package crud
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -85,6 +86,9 @@ func TestCreateValidatesWarnsAndReloads(t *testing.T) {
 	kittest.Type(t, w, "name_field", "xeno")
 	kittest.Click(t, w, SaveID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, SaveAnywayID) })
+	if !strings.HasSuffix(w.FocusID(), SaveAnywayID) {
+		t.Fatalf("focus on %q", w.FocusID())
+	}
 	kittest.Click(t, w, SaveAnywayID)
 	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 2 })
 	if !slices.Equal(s.get(), []string{"alpha", "xeno"}) || w.DialogIsVisible() {
@@ -179,5 +183,74 @@ func TestChipLinesAndTheirToggle(t *testing.T) {
 	w.TestRender(nil)
 	if strings.Contains(kittest.Texts(w), "tag-alpha") {
 		t.Fatal("toggle did not hide the chip lines")
+	}
+}
+
+func TestHoldReservesTheRecordWhileItsEditorIsOpen(t *testing.T) {
+	s := &store{names: []string{"alpha"}}
+	var mu sync.Mutex
+	var fail error
+	held := 0
+	l := names(s)
+	l.Edit(func(n string) *Editor {
+		return &Editor{Title: "Edit " + n, Form: form.New(form.NewText("name_field", "Name", &n)), Save: func(context.Context) error { return nil }}
+	}).Hold(func(context.Context, string) (string, func(), error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if fail != nil {
+			return "", nil, fail
+		}
+		held++
+		return "fresh", func() { mu.Lock(); defer mu.Unlock(); held-- }, nil
+	})
+	count := func() int { mu.Lock(); defer mu.Unlock(); return held }
+	w := loaded(t, l)
+	l.Table().Select("alpha")
+	w.TestRender(nil)
+
+	for _, closing := range []string{CancelID, SaveID} {
+		kittest.Click(t, w, "names_edit")
+		kittest.Pump(t, w, func() bool { return kittest.Shown(w, SaveID) })
+		if !strings.Contains(kittest.Texts(w), "Edit fresh") || count() != 1 {
+			t.Fatalf("held %d, shown %q", count(), kittest.Texts(w))
+		}
+		kittest.Click(t, w, closing)
+		kittest.Pump(t, w, func() bool { return !w.DialogIsVisible() })
+		if count() != 0 {
+			t.Fatalf("still held after %s", closing)
+		}
+	}
+
+	mu.Lock()
+	fail = errors.New("anna edits it")
+	mu.Unlock()
+	kittest.Click(t, w, "names_edit")
+	kittest.Pump(t, w, w.DialogIsVisible)
+	if text := kittest.Texts(w); !strings.Contains(text, "anna edits it") || kittest.Shown(w, SaveID) {
+		t.Fatalf("shown %q", text)
+	}
+}
+
+// The focus is on the first field as soon as the editor shows, and nothing
+// moves it later: what is typed right away lands where it was typed.
+func TestTheFocusStaysWhereTheUserPutsIt(t *testing.T) {
+	first, second := "", ""
+	loading := make(chan struct{})
+	l := names(&store{names: []string{"alpha"}})
+	l.Edit(func(string) *Editor {
+		return &Editor{Title: "Edit", Form: form.New(form.NewText("first_field", "First", &first), form.NewText("second_field", "Second", &second))}
+	}).Hold(func(_ context.Context, n string) (string, func(), error) { <-loading; return n, func() {}, nil })
+	w := loaded(t, l)
+	l.Table().Select("alpha")
+	w.TestRender(nil)
+	kittest.Click(t, w, "names_edit")
+	close(loading)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, "second_field") })
+	if !strings.HasSuffix(w.FocusID(), "first_field") {
+		t.Fatalf("focus on %q", w.FocusID())
+	}
+	kittest.Type(t, w, "second_field", "xyz")
+	if first != "" || second != "xyz" {
+		t.Fatalf("first %q, second %q", first, second)
 	}
 }

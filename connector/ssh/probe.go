@@ -133,7 +133,7 @@ func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployDa
 		return nil, err
 	}
 
-	config := transport.DefaultConnectionConfig()
+	config := connectionConfig(ctx)
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.05, Status: i18n.Text("connector.status.checking_host_key")}

@@ -12,28 +12,6 @@ import (
 	"github.com/toeirei/keymaster/v2/client/testui"
 )
 
-func TestChangeTags(t *testing.T) {
-	for _, tc := range []struct {
-		name              string
-		have, add, remove []string
-		want              []string
-	}{
-		{"add", []string{"a"}, []string{"b"}, nil, []string{"a", "b"}},
-		{"add normalizes and dedupes", []string{"a"}, []string{" A ", "B"}, nil, []string{"a", "b"}},
-		{"remove", []string{"a", "b"}, nil, []string{"a"}, []string{"b"}},
-		{"remove absent", []string{"a"}, nil, []string{"x"}, []string{"a"}},
-		{"both", []string{"a", "b"}, []string{"c"}, []string{"a"}, []string{"b", "c"}},
-	} {
-		got, err := client.ChangeTags(tc.have, tc.add, tc.remove)
-		if err != nil || !slices.Equal(got, tc.want) {
-			t.Errorf("%s: got %v %v, want %v", tc.name, got, err, tc.want)
-		}
-	}
-	if _, err := client.ChangeTags(nil, []string{"bad tag"}, nil); err == nil {
-		t.Error("an invalid tag must fail")
-	}
-}
-
 func TestChangeKeyTagsRefusesBothAndSkipsUnchanged(t *testing.T) {
 	ctx := context.Background()
 	cl := testui.NewClient()
@@ -42,19 +20,15 @@ func TestChangeKeyTagsRefusesBothAndSkipsUnchanged(t *testing.T) {
 	for _, k := range f.Keys {
 		ids = append(ids, k.Id)
 	}
-	if err := client.ChangeKeyTags(ctx, cl, ids, []string{"x"}, []string{"x"}); err == nil {
+	if err := cl.ChangeKeyTags(ctx, ids, []string{"x"}, []string{"x"}); err == nil {
 		t.Fatal("adding and removing a tag at once must fail")
 	}
-	if err := client.ChangeKeyTags(ctx, cl, ids, []string{"bulk"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	tags, err := client.KeyTags(ctx, cl)
-	if err != nil {
+	if err := cl.ChangeKeyTags(ctx, ids, []string{"bulk"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range ids {
-		if !slices.Contains(tags[id], "bulk") {
-			t.Fatalf("key %d tags %v", id, tags[id])
+		if k, err := cl.GetPublicKey(ctx, id); err != nil || !slices.Contains(k.Tags, "bulk") {
+			t.Fatalf("key %+v, %v", k, err)
 		}
 	}
 }
@@ -68,13 +42,13 @@ func TestEditTagMergesAndMergeTags(t *testing.T) {
 		t.Fatalf("fixture tags %v, %v", before, err)
 	}
 	a, b := before[0], before[1]
-	if err := client.EditTag(ctx, cl, a.Name, client.Tag{Name: a.Name, Color: "red", Description: "  first  "}); err != nil {
+	if err := cl.EditTag(ctx, a.Name, client.Tag{Name: a.Name, Color: "red", Description: "  first  "}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := client.FindTag(ctx, cl, a.Name); got.Color != "red" || got.Description != "first" {
 		t.Fatalf("edited %+v", got)
 	}
-	if err := client.MergeTags(ctx, cl, []string{b.Name}, a.Name); err != nil {
+	if err := cl.MergeTags(ctx, []string{b.Name}, a.Name); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := cl.ListTags(ctx)

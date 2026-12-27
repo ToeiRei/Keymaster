@@ -4,6 +4,7 @@
 package auditdisplay
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -36,8 +37,41 @@ func Entry(l client.AuditLog, s Sections) []Group {
 		{i18n.T("auditlog.section_subject"), s.Subject},
 		{i18n.T("auditlog.section_outcome"), s.Outcome},
 		{i18n.T("auditlog.section_other"), s.Other},
+		{i18n.T("auditlog.section_changes"), changes(l.Changes)},
 		{i18n.T("auditlog.entry_fields"), l.Details},
 	}
+}
+
+// changes are rows such as "Account 3 · host": "old → new".
+func changes(list []client.AuditChange) []client.AuditLogDetail {
+	rows := make([]client.AuditLogDetail, len(list))
+	for i, c := range list {
+		rows[i] = client.AuditLogDetail{c.Record.Label().String(), ChangeValue(c)}
+		if c.Field != "" {
+			rows[i].Key += " · " + detailLabel(c.Field)
+		}
+	}
+	return rows
+}
+
+// Change is a change in one line.
+func Change(c client.AuditChange) string {
+	row := changes([]client.AuditChange{c})[0]
+	if row.Value == "" {
+		return row.Key
+	}
+	return row.Key + ": " + row.Value
+}
+
+// ChangeValue is what became of the value.
+func ChangeValue(c client.AuditChange) string {
+	if c.Secret {
+		return i18n.T("auditlog.secret_changed")
+	}
+	if c.Before == "" && c.After == "" {
+		return ""
+	}
+	return cmp.Or(c.Before, "–") + " → " + cmp.Or(c.After, "–")
 }
 
 // Window is how many entries a load reads at a time; the log has no retention.

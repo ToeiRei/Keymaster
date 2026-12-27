@@ -28,11 +28,14 @@ const RuntimeOS = runtime.GOOS
 type Config struct {
 	// Database comes from the database flags and environment, which override
 	// the profiles, else from the selected profile; it is never saved.
-	Database             ConfigDatabase           `mapstructure:"database" yaml:"database,omitempty"`
+	Database ConfigDatabase `mapstructure:"database" yaml:"database,omitempty"`
+	// Remote is the server of the selected profile, in place of a database.
+	Remote               ConfigRemote             `mapstructure:"-" yaml:"-"`
 	DefaultProfile       string                   `mapstructure:"default_profile" yaml:"default_profile,omitempty"`
 	Profiles             map[string]ConfigProfile `mapstructure:"profiles" yaml:"profiles,omitempty"`
 	Logging              ConfigLogging            `mapstructure:"logging"`
 	Language             string                   `mapstructure:"language"`
+	Server               ConfigServer             `mapstructure:"server" yaml:"server,omitempty"`
 	Theme                string                   `mapstructure:"theme" yaml:"theme,omitempty"`
 	DashboardAuditFilter string                   `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 	// GUITheme is the graphical interface's theme; "" follows the system.
@@ -49,15 +52,52 @@ type ConfigLogging struct {
 	RetentionDays int     `mapstructure:"retention_days" yaml:"retention_days"`
 }
 
+// ConfigServer is the server section: how "keymaster serve" offers the
+// database to other devices.
+type ConfigServer struct {
+	// Listen is the address, such as ":8443".
+	Listen string `mapstructure:"listen" yaml:"listen,omitempty"`
+	// Path is a prefix of all addresses, for a proxy that keeps it.
+	Path string `mapstructure:"path" yaml:"path,omitempty"`
+	// TLS is self, files or off, see [TLSModes].
+	TLS     string `mapstructure:"tls" yaml:"tls,omitempty"`
+	TLSCert string `mapstructure:"tls_cert" yaml:"tls_cert,omitempty"`
+	TLSKey  string `mapstructure:"tls_key" yaml:"tls_key,omitempty"`
+	// SecondFactor is required or off.
+	SecondFactor string `mapstructure:"second_factor" yaml:"second_factor,omitempty"`
+	// TrustedNetworks need no second factor; TrustedProxies are believed in
+	// X-Forwarded-For.
+	TrustedNetworks []string `mapstructure:"trusted_networks" yaml:"trusted_networks,omitempty"`
+	TrustedProxies  []string `mapstructure:"trusted_proxies" yaml:"trusted_proxies,omitempty"`
+	// KeepChangesDays is how long the audit log keeps old values: 0 for the
+	// default of 30 days, negative for not at all.
+	KeepChangesDays int `mapstructure:"keep_changes_days" yaml:"keep_changes_days,omitempty"`
+}
+
+// TLSModes are how the server encrypts: with a certificate made from its own
+// identity, with given files, or not, for a proxy that does.
+var TLSModes = []string{"self", "files", "off"}
+
 // ConfigDatabase is the database section of the configuration.
 type ConfigDatabase struct {
 	Type string `mapstructure:"type"`
 	Dsn  string `mapstructure:"dsn"`
 }
 
-// ConfigProfile is a named database, selected with --profile.
+// ConfigProfile is a named database, or a server that has one, selected with
+// --profile.
 type ConfigProfile struct {
-	Database ConfigDatabase `mapstructure:"database"`
+	Database ConfigDatabase `mapstructure:"database" yaml:"database,omitempty"`
+	Server   ConfigRemote   `mapstructure:"server" yaml:"server,omitempty"`
+}
+
+// ConfigRemote is a server elsewhere and how this device logs in there.
+type ConfigRemote struct {
+	URL string `mapstructure:"url" yaml:"url"`
+	// Fingerprint is the server's identity, pinned when pairing.
+	Fingerprint string `mapstructure:"fingerprint" yaml:"fingerprint"`
+	// Identity is the file of this device's SSH key, or "agent".
+	Identity string `mapstructure:"identity" yaml:"identity"`
 }
 
 // DatabaseTypes are the database types a profile can use.
@@ -68,11 +108,24 @@ func ValidateProfile(name string, p ConfigProfile) error {
 	if !ValidProfileName(name) {
 		return fmt.Errorf("invalid profile name %q: use lowercase letters, digits, '-' and '_'", name)
 	}
+	if p.Server != (ConfigRemote{}) {
+		return checkRemote(name, p)
+	}
 	if !slices.Contains(DatabaseTypes, p.Database.Type) {
 		return fmt.Errorf("unknown database type %q (one of %s)", p.Database.Type, strings.Join(DatabaseTypes, ", "))
 	}
 	if strings.TrimSpace(p.Database.Dsn) == "" {
 		return fmt.Errorf("profile %q needs a dsn", name)
+	}
+	return nil
+}
+
+func checkRemote(name string, p ConfigProfile) error {
+	switch {
+	case p.Database != (ConfigDatabase{}):
+		return fmt.Errorf("profile %q has both a database and a server", name)
+	case p.Server.URL == "" || p.Server.Fingerprint == "" || p.Server.Identity == "":
+		return fmt.Errorf("profile %q needs the url, fingerprint and identity of its server", name)
 	}
 	return nil
 }
@@ -137,6 +190,10 @@ func (c Config) SetDefaultProfile(name string) (Config, error) {
 func SaveProfiles(c Config) error {
 	profiles := make(map[string]any, len(c.Profiles))
 	for name, p := range c.Profiles {
+		if p.Server != (ConfigRemote{}) {
+			profiles[name] = map[string]any{"server": map[string]any{"url": p.Server.URL, "fingerprint": p.Server.Fingerprint, "identity": p.Server.Identity}}
+			continue
+		}
 		profiles[name] = map[string]any{"database": map[string]any{"type": p.Database.Type, "dsn": p.Database.Dsn}}
 	}
 	prevProfiles, prevDefault := viper.Get("profiles"), viper.Get("default_profile")
@@ -196,6 +253,12 @@ func (c Config) ResolveProfile(requested string) (name string, ambiguous bool, e
 	p, ok := c.Profiles[name]
 	if !ok {
 		return "", false, fmt.Errorf("unknown profile %q (profiles: %s)", name, strings.Join(names, ", "))
+	}
+	if p.Server != (ConfigRemote{}) {
+		if err := checkRemote(name, p); err != nil {
+			return "", false, err
+		}
+		return name, false, nil
 	}
 	if p.Database.Type == "" || p.Database.Dsn == "" {
 		return "", false, fmt.Errorf("profile %q needs a database type and dsn", name)
@@ -343,8 +406,15 @@ func LoadConfig[T any](flags *pflag.FlagSet, defaults map[string]any, additional
 	// TODO: consider whether flag/env parsing should run earlier for special
 	// cases (e.g., test harnesses or explicit pre-processing). Current flow
 	// binds CLI flags here and then unmarshals into the config object.
-	if err := viper.BindPFlags(flags); err != nil {
-		return c, err
+	var bindErr error
+	flags.VisitAll(func(f *pflag.Flag) {
+		// "profile add --server" is an address, not the section
+		if f.Name != "server" && bindErr == nil {
+			bindErr = viper.BindPFlag(f.Name, f)
+		}
+	})
+	if bindErr != nil {
+		return c, bindErr
 	}
 
 	// parse config
@@ -401,6 +471,26 @@ func WriteConfigFile[T any](c *T, system bool) error {
 	return writeFile(path, c)
 }
 
+// serverInFile is the server section as the config file has it: what the
+// environment changes for one start, such as switching the second factor off,
+// must not stay.
+func serverInFile() (s ConfigServer, err error) {
+	used := viper.ConfigFileUsed()
+	if used == "" {
+		return s, nil
+	}
+	file := viper.New()
+	file.SetConfigFile(used)
+	file.SetConfigType("yaml")
+	if err := file.ReadInConfig(); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return s, nil
+		}
+		return s, fmt.Errorf("failed to read the current config for saving: %w", err)
+	}
+	return s, file.UnmarshalKey("server", &s)
+}
+
 // SavePath is the file [Save] writes: the config file in use, else the
 // user configuration.
 func SavePath() (string, error) {
@@ -448,6 +538,11 @@ func Save() error {
 		return fmt.Errorf("failed to unmarshal profiles for saving: %w", err)
 	}
 	currentConfig.Profiles = profiles
+	server, err := serverInFile()
+	if err != nil {
+		return err
+	}
+	currentConfig.Server = server
 	path, err := SavePath()
 	if err != nil {
 		return err

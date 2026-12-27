@@ -15,15 +15,15 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/client"
-	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
+	"github.com/toeirei/keymaster/v2/core"
 	"golang.org/x/crypto/ssh"
 )
 
 func newTestClient(t *testing.T) client.Client {
 	t.Helper()
-	c, err := bun.NewDefaultBunClient("test.keymaster.cli")
+	c, err := core.OpenMemory("test.keymaster.cli")
 	if err != nil {
-		t.Fatalf("NewDefaultBunClient: %v", err)
+		t.Fatalf("OpenMemory: %v", err)
 	}
 	t.Cleanup(func() { _ = c.Close(context.Background()) })
 	return c

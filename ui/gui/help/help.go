@@ -76,7 +76,7 @@ func (p *Page) report(kind string) func(*gg.Window) {
 // it if the browser does not come up.
 func open(w *gg.Window, url, title, opening, opened, manual string) {
 	status := i18n.T(opening)
-	w.Dialog(gg.DialogCfg{
+	kit.Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      title,
 		Width:      560,

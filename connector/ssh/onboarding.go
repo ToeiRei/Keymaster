@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/util/sshagent"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -34,7 +35,12 @@ func bootstrapAuthMethods(creds *connector.BootstrapCredentials) ([]ssh.AuthMeth
 	}
 
 	var methods []ssh.AuthMethod
-	if creds.UseAgent {
+	switch {
+	case creds.UseAgent && creds.Agent != nil:
+		methods = append(methods, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+			return sshagent.Signers(creds.Agent)
+		}))
+	case creds.UseAgent:
 		if agentAuth := transport.AgentAuthMethod(); agentAuth != nil {
 			methods = append(methods, agentAuth)
 		}

@@ -11,7 +11,7 @@ import (
 
 func TestSecretPopupNeverShowsCredentials(t *testing.T) {
 	fields := []client.SecretField{{Key: "private_key", Multiline: true, Sensitive: true}, {Key: "key_line", Value: "sftp"}}
-	current := connectorData{"ssh", map[string]string{"private_key": "STORED", "key_line": "plain"}}
+	current := connectorData{"ssh", map[string]string{"private_key": "STORED", "key_line": "plain"}, storedSecret{}}
 	got := secretValues(fields, "ssh", current)
 	if got["private_key"] != "" || got["key_line"] != "plain" {
 		t.Fatalf("popup starts with %v", got)

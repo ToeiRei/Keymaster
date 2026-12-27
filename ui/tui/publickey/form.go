@@ -4,11 +4,13 @@
 package publickey
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 	"github.com/toeirei/keymaster/v2/ui/tui/tags"
@@ -60,6 +62,13 @@ type updateData struct {
 	Description string    `form:"description"`
 	ExpiresAt   time.Time `form:"expires_at"`
 	Tags        []string  `form:"tags"`
+}
+
+// hold reserves the key of r for its editor.
+func (k *store) hold(ctx context.Context, r record) (record, func(), error) {
+	key, release, err := client.HoldPublicKey(ctx, k.cl, r.key.Id)
+	r.key = key
+	return r, release, err
 }
 
 func toUpdate(r record) updateData {

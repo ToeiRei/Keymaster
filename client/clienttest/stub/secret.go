@@ -14,6 +14,9 @@ import (
 	"github.com/toeirei/keymaster/v2/i18n"
 )
 
+// WorldPrefix begins the name of every world a scenario runs in.
+const WorldPrefix = "clienttest-world-"
+
 // secret names the world and target it logs in to, and the generation of the
 // system key it holds.
 type secret struct {
@@ -33,9 +36,10 @@ func (s *secret) Serialize() (string, error) {
 	return string(raw), nil
 }
 
+// Fields has the world as the credential: WorldPrefix shows where it leaks.
 func (s *secret) Fields() []connector.SecretField {
 	return []connector.SecretField{
-		{Key: "world", Label: i18n.RawText("world"), Value: s.World},
+		{Key: "world", Label: i18n.RawText("world"), Value: s.World, Sensitive: true},
 		{Key: "target", Label: i18n.RawText("target"), Value: s.Target},
 		{Key: "gen", Label: i18n.RawText("gen"), Value: strconv.Itoa(s.Gen)},
 	}

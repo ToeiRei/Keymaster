@@ -23,7 +23,7 @@ const (
 )
 
 // Change is the action that adds and removes tags on the selected records
-// in one transaction, see [client.ChangeTagsOf]. meta has the tags to
+// in one transaction, see ChangeKeyTags of [client.Client]. meta has the tags to
 // offer, tagsOf a record's tags as the list loaded them, save the call
 // that changes them.
 func Change[R any](id string, meta *Meta, tagsOf func(R) []string,

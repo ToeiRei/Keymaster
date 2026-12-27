@@ -12,8 +12,8 @@ import (
 	"github.com/toeirei/keymaster/v2/client/testui"
 )
 
-// TestQueries pins the calls: the list reads all rules at once, saving writes
-// the key and its tags.
+// TestQueries pins the calls: the list reads all rules at once, saving is
+// one call.
 func TestQueries(t *testing.T) {
 	ctx := context.Background()
 	base := testui.NewClient()
@@ -33,7 +33,7 @@ func TestQueries(t *testing.T) {
 	if _, err := k.update(ctx, r.key.Id, toUpdate(r)); err != nil {
 		t.Fatal(err)
 	}
-	want = map[string]int{"WithTransaction": 1, "UpdatePublicKey": 1, "SetPublicKeyTags": 1}
+	want = map[string]int{"EditPublicKey": 1}
 	if calls := c.Take(); !testui.SameCounts(calls, want) {
 		t.Fatalf("update calls %v, want %v", testui.Counts(calls), want)
 	}
@@ -47,7 +47,7 @@ func TestQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = map[string]int{"WithTransaction": 1, "CreatePublicKey": 1}
+	want = map[string]int{"AddPublicKey": 1}
 	if calls := c.Take(); !testui.SameCounts(calls, want) {
 		t.Fatalf("create calls %v, want %v", testui.Counts(calls), want)
 	}

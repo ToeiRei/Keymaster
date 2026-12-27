@@ -239,9 +239,13 @@ func labeled(d client.AuditLogDetail) string {
 			value = t.Local().Format("2006-01-02 15:04")
 		}
 	}
-	label := d.Key
-	if id := "auditlog.detail." + d.Key; i18n.T(id) != id {
-		label = i18n.T(id)
+	return detailLabel(d.Key) + " " + value
+}
+
+// detailLabel is the key of a detail, translated where the locale has it.
+func detailLabel(key string) string {
+	if id := "auditlog.detail." + key; i18n.T(id) != id {
+		return i18n.T(id)
 	}
-	return label + " " + value
+	return key
 }

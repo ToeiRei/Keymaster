@@ -1,0 +1,12 @@
+# make proto; the generated code is committed, CI checks it is up to date
+version: v2
+clean: true
+plugins:
+  - local: ["go", "tool", "-modfile=../../tools/proto/go.mod", "protoc-gen-go"]
+    out: gen
+    opt: paths=source_relative
+  - local: ["go", "tool", "-modfile=../../tools/proto/go.mod", "protoc-gen-connect-go"]
+    out: gen
+    opt:
+      - paths=source_relative
+      - simple

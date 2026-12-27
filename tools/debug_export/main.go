@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"log"
 
-	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
 	_ "github.com/toeirei/keymaster/v2/connector/mock"
+	"github.com/toeirei/keymaster/v2/core"
 	"github.com/toeirei/keymaster/v2/i18n"
 )
 
@@ -23,7 +23,7 @@ func main() {
 func run() (err error) {
 	ctx := context.Background()
 	i18n.Init("en")
-	c, err := bun.NewDefaultBunClient("debug export")
+	c, err := core.OpenMemory("debug export")
 	if err != nil {
 		return fmt.Errorf("open client: %w", err)
 	}
