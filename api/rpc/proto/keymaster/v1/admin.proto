@@ -64,6 +64,17 @@ service AdminService {
   rpc GetJob(GetJobRequest) returns (GetJobResponse);
   // CancelJob stops the job where that leaves nothing half done.
   rpc CancelJob(CancelJobRequest) returns (Empty);
+
+  rpc GetDatabase(GetDatabaseRequest) returns (DatabaseStatus);
+  // CheckDatabase connects to another database without changing it. It needs
+  // Unlock first, as MoveDatabase does.
+  rpc CheckDatabase(CheckDatabaseRequest) returns (CheckDatabaseResponse);
+  // MoveDatabase copies everything into an unused database, puts that into
+  // the config file and ends the server for a restart. The old one stays as
+  // it is.
+  rpc MoveDatabase(MoveDatabaseRequest) returns (Job);
+  // ListLogs reads the server's log file, newest first.
+  rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
 }
 
 message AdminLoginRequest {
@@ -128,6 +139,8 @@ enum JobKind {
   JOB_KIND_ROTATE_KEYS = 2;
   // RESTORE is started by uploading a backup.
   JOB_KIND_RESTORE = 3;
+  // MOVE is started by MoveDatabase.
+  JOB_KIND_MOVE = 4;
 }
 message StartJobRequest {
   JobKind kind = 1;
@@ -156,6 +169,73 @@ message Job {
 message JobFailure {
   string account = 1;
   Error error = 2;
+}
+
+message GetDatabaseRequest {}
+message DatabaseStatus {
+  string type = 1;
+  // place is where it is, without credentials.
+  string place = 2;
+  // size is in bytes.
+  int64 size = 3;
+  // migration is the version of its schema.
+  string migration = 4;
+  // response_micros is how long a simple query took.
+  int64 response_micros = 5;
+  // maintained is when it was cleaned up last, unset for never.
+  google.protobuf.Timestamp maintained = 6;
+  // types are those the server can move to.
+  repeated string types = 7;
+  // fixed_by is the flag or variable that names the database. If there is
+  // one, the server cannot move by itself.
+  string fixed_by = 8;
+  // container tells that files outside of volumes do not last.
+  bool container = 9;
+}
+message CheckDatabaseRequest {
+  string type = 1;
+  // dsn may hold a password; no answer repeats it.
+  string dsn = 2;
+}
+message CheckDatabaseResponse {
+  string place = 1;
+  // unused tells that it is empty, so the server can move there.
+  bool unused = 2;
+}
+message MoveDatabaseRequest {
+  string type = 1;
+  string dsn = 2;
+}
+
+message ListLogsRequest {
+  // day is one of the days of an answer, empty for the newest.
+  string day = 1;
+  // level is the least serious one: DEBUG, INFO, WARN or ERROR.
+  string level = 2;
+  // text has to be in the entry, in any case.
+  string text = 3;
+  // before continues a list of the same day, 0 starts with the newest.
+  int64 before = 4;
+  int64 limit = 5;
+}
+message ListLogsResponse {
+  // file is false if the server writes no log file.
+  bool file = 1;
+  string day = 2;
+  repeated string days = 3;
+  repeated LogEntry entries = 4;
+  // next is the before of the rest, 0 if there is none.
+  int64 next = 5;
+}
+message LogEntry {
+  google.protobuf.Timestamp time = 1;
+  string level = 2;
+  string message = 3;
+  repeated LogField fields = 4;
+}
+message LogField {
+  string name = 1;
+  string value = 2;
 }
 
 message ListSettingsRequest {}

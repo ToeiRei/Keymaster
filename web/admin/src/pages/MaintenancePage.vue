@@ -5,10 +5,11 @@
 -->
 <script setup lang="ts">
 // Backups, restoring them, and work on everything at once.
-import { errorText, formatTime, type Job, JobKind, JobSchema, messageOf, post, t, timestampDate, useCall } from '@keymaster/shared'
+import { formatTime, JobKind, JobSchema, messageOf, post, t, timestampDate, useCall } from '@keymaster/shared'
 import { computed, ref } from 'vue'
 import { admin, guarded } from '../api'
 import ErrorNote from '../ErrorNote.vue'
+import JobNote from '../JobNote.vue'
 import { withPassword } from '../password'
 import { byItself, useRefresh } from '../refresh'
 
@@ -21,13 +22,6 @@ const running = computed(() => !!job.value && !job.value.ended)
 useRefresh(load, () => running.value)
 const action = useCall((call: () => Promise<unknown>) => call())
 const busy = computed(() => running.value || action.running.value)
-
-const titles: Partial<Record<JobKind, string>> = {
-  [JobKind.MAINTAIN]: 'admin.maintain',
-  [JobKind.ROTATE_KEYS]: 'admin.rotate',
-  [JobKind.RESTORE]: 'admin.restore',
-}
-const state = (j: Job) => (j.error ? t('admin.job_failed', errorText(j.error)) : t(j.ended ? 'admin.job_done' : 'admin.job_running'))
 
 async function start(kind: JobKind) {
   await action.run(() => withPassword(() => guarded(admin.startJob({ kind }))))
@@ -90,19 +84,7 @@ async function restore() {
   <ErrorNote :text="error" />
   <ErrorNote :text="action.error.value" />
 
-  <section v-if="job" role="status">
-    <h2>{{ t(titles[job.kind] ?? '') }}: {{ state(job) }}</h2>
-    <p>{{ t('admin.job_started', job.user, job.started ? formatTime(timestampDate(job.started)) : '') }}</p>
-    <template v-if="job.total">
-      <progress :value="Number(job.done)" :max="Number(job.total)"></progress>
-      {{ t('admin.job_progress', job.done, job.total, job.failures.length) }}
-      <ul>
-        <li v-for="f in job.failures" :key="f.account">{{ f.account }}: {{ f.error ? errorText(f.error) : '' }}</li>
-      </ul>
-    </template>
-    <p v-if="job.saved">{{ t('admin.job_saved', job.saved) }}</p>
-    <button v-if="running" type="button" @click="admin.cancelJob({ id: job.id })">{{ t('crud.btn_cancel') }}</button>
-  </section>
+  <JobNote v-if="job" :job="job" />
 
   <h2>{{ t('admin.backup') }}</h2>
   <p>{{ t('admin.backup_hint') }}</p>

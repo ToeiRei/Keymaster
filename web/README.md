@@ -5,7 +5,7 @@ TypeScript and [Vue 3](https://vuejs.org), built with Vite.
 | Folder | What it is |
 |---|---|
 | `shared/` | what every web frontend needs: the API, its texts and errors, the translations. `src/gen` is generated. |
-| `admin/` | the admin UI of `keymaster serve`: devices, sessions, locks, password, maintenance, settings, activity |
+| `admin/` | the admin UI of `keymaster serve`: devices, sessions, locks, password, maintenance, database, logs, settings, activity |
 | `web.go` | embeds `admin/dist` into the program |
 
 The admin UI is work in progress, a bare skeleton: every page works, none is designed.

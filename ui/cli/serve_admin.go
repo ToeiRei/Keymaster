@@ -87,6 +87,7 @@ func (f *front) openAdmin(ctx context.Context, c *core.Core, api *server.Server,
 		Gate: c, Files: web.Admin(), TrustedNetworks: f.rules.TrustedNetworks, TrustedProxies: f.rules.TrustedProxies,
 		URL: link, Encrypted: strings.HasPrefix(link, "https:"),
 		Version: buildvars.Full, NoSecondFactor: f.rules.NoSecondFactor, NotEncrypted: f.settings.TLS == "off", Settings: f.shown(), Name: name, Backups: f.adminBackups(),
+		Database: f.adminDatabase(c, failed), Logs: adminLogs(logFile(ctx)),
 	})
 	if err != nil {
 		return nil, errors.Join(err, listener.Close())

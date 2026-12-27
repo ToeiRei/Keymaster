@@ -44,6 +44,7 @@ var jobNames = map[pb.JobKind]string{
 	pb.JobKind_JOB_KIND_MAINTAIN:    "operation.maintain",
 	pb.JobKind_JOB_KIND_ROTATE_KEYS: "operation.rotate",
 	pb.JobKind_JOB_KIND_RESTORE:     "operation.import",
+	pb.JobKind_JOB_KIND_MOVE:        "operation.move",
 }
 
 // startJob runs work as the calling browser, which may leave.

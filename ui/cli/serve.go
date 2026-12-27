@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -58,6 +59,7 @@ backup.keep for backups the server makes by itself.`,
 		if err != nil {
 			return err
 		}
+		front.databaseSetBy = databaseSetBy(cmd)
 		front.started = func(address, fingerprint string) {
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "listening on %s\nfingerprint: %s\n", address, fingerprint)
 		}
@@ -68,7 +70,10 @@ backup.keep for backups the server makes by itself.`,
 		case !stopped:
 			return errors.New("the database is in use by another frontend or server of yours; see 'keymaster server status'")
 		}
-		return runBackend(cmd.Context(), at.name, buildID(), front)
+		if err := runBackend(cmd.Context(), at.name, buildID(), front); err != nil || !front.moved.Load() {
+			return err
+		}
+		return errMoved
 	},
 }
 
@@ -85,6 +90,10 @@ type front struct {
 	rules    server.Remote
 	files    *server.Files
 	backups  *backupFolder
+	// databaseSetBy is what overrides the profiles, see [databaseSetBy].
+	databaseSetBy string
+	// moved tells that the server ends to start on another database.
+	moved atomic.Bool
 	// started hears where it listens and its fingerprint.
 	started func(address, fingerprint string)
 }

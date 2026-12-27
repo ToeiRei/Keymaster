@@ -73,6 +73,9 @@ type Admin struct {
 	// Name is what the machine is called.
 	Name     string
 	Backups  Backups
+	Database Database
+	// Logs reads the log file, nil if there is none.
+	Logs     func(LogQuery) (LogPage, error)
 	Settings []Setting
 }
 

@@ -135,4 +135,6 @@ type Gate interface {
 	AdminLoggedIn(ctx context.Context) error
 	// BackupTaken audits server.backup, before a backup leaves the server.
 	BackupTaken(ctx context.Context) error
+	// DatabaseInfo tells about the database in use.
+	DatabaseInfo(ctx context.Context) (DatabaseInfo, error)
 }

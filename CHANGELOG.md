@@ -35,7 +35,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   [In a container](DOCUMENTATION.md#in-a-container).
 - **Admin UI for the server** (work in progress, bare bones for now): with `admin_listen` set, `keymaster server admin`
   prints a link to a page in your browser where you manage the devices of the
-  server, see who uses it, make and restore backups, and rotate all keys at once. See [Admin UI](DOCUMENTATION.md#admin-ui).
+  server, see who uses it, make and restore backups, rotate all keys at once, move to another
+  database, and read the log. See [Admin UI](DOCUMENTATION.md#admin-ui).
 - **Scheduled backups**: with `server.backup.dir` set, the server writes one every day and
   keeps the last seven.
 - **A client without a database**: the `client` build profile makes a smaller

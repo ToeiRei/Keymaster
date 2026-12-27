@@ -132,6 +132,10 @@ func (g *gate) BackupTaken(ctx context.Context) error {
 	return nil
 }
 
+func (g *gate) DatabaseInfo(context.Context) (api.DatabaseInfo, error) {
+	return api.DatabaseInfo{Type: "sqlite", Place: "/data/km.db"}, nil
+}
+
 func (g *gate) AdminLoggedIn(ctx context.Context) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -147,17 +151,21 @@ func serveAdmin(t *testing.T) (f *far, open func(from string) *browser) {
 	return serveAdminWith(t, server.Backups{})
 }
 
-func serveAdminWith(t *testing.T, backups server.Backups) (f *far, open func(from string) *browser) {
+func serveAdminWith(t *testing.T, backups server.Backups, more ...func(*server.Admin)) (f *far, open func(from string) *browser) {
 	t.Helper()
 	f = serveFar(t, server.Remote{NoSecondFactor: true})
 	f.gate.password = strong
 	f.core.Overwrites.ServerFingerprint = func(context.Context) (string, error) { return f.fingerprint(), nil }
-	handler, err := f.api.Admin(server.Admin{
+	rules := server.Admin{
 		Gate: f.gate, URL: "https://:8444/", Encrypted: true, Version: "1", Backups: backups,
 		Files:           fstest.MapFS{"index.html": {Data: []byte("page")}, "assets/a-1.js": {Data: []byte("script")}, "licenses.md": {Data: []byte("x")}},
 		TrustedNetworks: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")},
 		TrustedProxies:  []netip.Prefix{netip.MustParsePrefix("10.0.0.1/32")},
-	})
+	}
+	for _, change := range more {
+		change(&rules)
+	}
+	handler, err := f.api.Admin(rules)
 	if err != nil {
 		t.Fatal(err)
 	}

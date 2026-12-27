@@ -406,8 +406,8 @@ server:
 
 The server can show a small admin UI in the browser: add, remove and roll back devices,
 see when each did something, who uses the server and what they lock, end sessions, set the
-password, make and restore backups, rotate all keys, clean up the database, and look at the
-settings and what happened. The status page warns, for example
+password, make and restore backups, rotate all keys, clean up the database or move to another
+one, and look at the settings, the log and what happened. The status page warns, for example
 when a device is locked. Accounts and keys are not in there. It is off until you give it an
 address of its own:
 
@@ -428,11 +428,20 @@ server's password. You can also log in with that password itself, if it has at l
 characters that are not all digits; a PIN is not enough. After 10 wrong ones only a link works.
 A login ends after 30 minutes without use, even if the page stays open, and after 12 hours.
 
-**Backups, restoring them, rotating all keys and changing the password** need the server's
+**Backups, restoring them, rotating all keys, moving the database and changing the password** need the server's
 password again, and then every 15 minutes without such an action. Without a password they are
 off, so set one first. A restore starts with a backup of what is there: in `backup.dir`, or
 downloaded by your browser. Rotating all keys goes on when you close the page. Nobody is
 asked anything meanwhile, so a host whose key changed fails; its account keeps the old key.
+
+**To move to another database**, for example from SQLite to PostgreSQL, enter its DSN on the
+database page and test it. It has to be empty. The server copies everything, also what a backup
+leaves out: paired devices, the password, its identity, and what a rollback needs. Then it puts
+the new database into the profile it runs with and ends with an error, so that systemd or
+Docker start it again; otherwise start it yourself. The old database is not touched. To go
+back, stop the server and make its profile, such as `default-old`, the default; changes made
+since are only in the new one. If a flag or variable such as `KEYMASTER_DATABASE_DSN` names
+the database, as is usual in containers, the server cannot move by itself.
 
 **To undo what a device did**, open its page, pick the day it started, and look at the
 preview. The server undoes exactly that: if anything changed since, it refuses and you look

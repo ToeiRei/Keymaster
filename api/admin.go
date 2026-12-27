@@ -5,6 +5,7 @@
 package api
 
 import (
+	"context"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -79,4 +80,29 @@ type LockKeeper interface {
 	Locks() []Lock
 	// BreakLease ends a lease of anyone; its holder can no longer renew it.
 	BreakLease(id LeaseId)
+	// Operate makes the database read-only for the operation called name, an
+	// i18n id, until done.
+	Operate(ctx context.Context, name string) (done func(), err error)
+}
+
+// DatabaseInfo is about the database a server uses.
+type DatabaseInfo struct {
+	Type string
+	// Place is where it is, without credentials.
+	Place string
+	// Size is in bytes.
+	Size int64
+	// Migration is the version of its schema.
+	Migration string
+	// Response is how long a simple query took.
+	Response time.Duration
+	// Maintained is when it was cleaned up last, zero for never.
+	Maintained time.Time
+}
+
+// DatabaseCheck is what a test of another database found.
+type DatabaseCheck struct {
+	Place string
+	// Unused tells that it is empty, so everything can move there.
+	Unused bool
 }

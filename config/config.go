@@ -516,6 +516,29 @@ func SavePath() (string, error) {
 	return GetConfigPath(false)
 }
 
+// CanSave tells why [Save] would fail to write its file, without changing it.
+func CanSave() error {
+	path, err := SavePath()
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err == nil {
+		return f.Close()
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err = os.CreateTemp(filepath.Dir(path), ".keymaster-*.tmp")
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Close(), os.Remove(f.Name()))
+}
+
 // writeFile writes c to path as YAML, creating its directory.
 func writeFile(path string, c any) error {
 	data, err := yaml.Marshal(c)

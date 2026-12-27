@@ -673,21 +673,11 @@ func restoreSnapshot(ctx context.Context, idb bun.IDB, snap snapshot) error {
 		}
 	}
 
-	if idb.Dialect().Name() == dialect.PG {
-		// explicit ids do not advance the serial sequences
-		tables := []string{"public_keys", "accounts", "rules"}
-		if snap.Audit {
-			tables = append(tables, "audit_log")
-		}
-		for _, table := range tables {
-			if _, err := idb.NewSelect().Table(table).
-				ColumnExpr("setval(pg_get_serial_sequence(?, 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL)", table).
-				Exec(ctx); err != nil {
-				return err
-			}
-		}
+	tables := []string{"public_keys", "accounts", "rules"}
+	if snap.Audit {
+		tables = append(tables, "audit_log")
 	}
-	return nil
+	return db.ContinueIds(ctx, idb, tables...)
 }
 
 // MaintainDatabase implements [api.Service].
@@ -709,5 +699,5 @@ func (c *Core) MaintainDatabase(ctx context.Context) error {
 			return fmt.Errorf("%s: %w", statement, err)
 		}
 	}
-	return nil
+	return putSetting(ctx, c.bun, maintainedSetting, strconv.FormatInt(time.Now().Unix(), 10))
 }
