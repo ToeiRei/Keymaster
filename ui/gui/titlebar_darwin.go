@@ -62,6 +62,7 @@ func placeButtons(height float32) float32 {
 			// what the system still has to lay out would undo this later
 			all[0].Send(objc.RegisterName("superview")).Send(objc.RegisterName("layoutSubtreeIfNeeded"))
 		}
+		moved := false
 		for i, b := range all {
 			f := objc.Send[rect](b, objc.RegisterName("frame"))
 			if i == 0 {
@@ -71,8 +72,17 @@ func placeButtons(height float32) float32 {
 			to := point{f.X - first + lightsLeft, around.H - (float64(height)+f.H)/2}
 			if to != (point{f.X, f.Y}) {
 				b.Send(objc.RegisterName("setFrameOrigin:"), to)
+				moved = true
 			}
 			end = max(end, to.X+f.W)
+		}
+		if moved {
+			// the frame of the window keeps where the pointer is over them, and
+			// has only a method of its own to look again
+			frame, look := window.Send(objc.RegisterName("contentView")).Send(objc.RegisterName("superview")), objc.RegisterName("_updateMouseTracking")
+			if objc.Send[bool](frame, objc.RegisterName("respondsToSelector:"), look) {
+				frame.Send(look)
+			}
 		}
 	}
 	return float32(end)
