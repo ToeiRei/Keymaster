@@ -56,6 +56,8 @@ type Prefs struct {
 	Sound bool
 	// NarrowNav shows only the icons of the navigation.
 	NarrowNav bool
+	// OpenNav shows its names even in a window with little room for them.
+	OpenNav bool
 }
 
 // Hidden tells whether the hint name was closed.

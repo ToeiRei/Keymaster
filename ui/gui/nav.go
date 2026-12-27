@@ -33,18 +33,22 @@ func navItemID(id string) string { return "nav_" + id }
 // until one opens it there.
 func (a *app) navOpen(w *gg.Window) bool {
 	if ww, _ := w.WindowSize(); ww <= narrowWindow {
-		return a.wideNav
+		return a.settings().Prefs().OpenNav
 	}
-	a.wideNav = false
 	return !a.settings().Prefs().NarrowNav
 }
 
 // toggleNav opens or closes the navigation.
 func (a *app) toggleNav(w *gg.Window) {
 	open := a.navOpen(w)
-	if ww, _ := w.WindowSize(); ww <= narrowWindow {
-		a.wideNav = !open
-	} else if err := a.settings().Change(w, func(p *Prefs) { p.NarrowNav = open }); err != nil {
+	ww, _ := w.WindowSize()
+	if err := a.settings().Change(w, func(p *Prefs) {
+		if ww <= narrowWindow {
+			p.OpenNav = !open
+		} else {
+			p.NarrowNav = open
+		}
+	}); err != nil {
 		kit.Error(w, tr("menu.settings"), errors.New(i18n.T("settings.save_failed", err)))
 	}
 	w.InvalidateLayout()

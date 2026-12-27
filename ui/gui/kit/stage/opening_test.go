@@ -44,6 +44,14 @@ func TestOpeningIsNoWait(t *testing.T) {
 	w := opened(t, false)
 	SkipOpening(w)
 	w.TestRender(nil)
+	if len(w.ResolveID("opening_logo")) != 1 {
+		t.Error("a key for the window before ends it")
+	}
+	for range 30 {
+		w.TestStep(logoTick)
+	}
+	SkipOpening(w)
+	w.TestRender(nil)
 	if len(w.ResolveID("home")) != 1 {
 		t.Error("a key does not end it")
 	}

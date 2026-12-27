@@ -268,3 +268,17 @@ func TestTheNavigationOpensAndCloses(t *testing.T) {
 		t.Fatal("it does not go back")
 	}
 }
+
+func TestASmallWindowRemembersItsNavigation(t *testing.T) {
+	w := onPage(t, "publickeys", keysTable)
+	a := gg.State[app](w)
+	w.EventFn(&gg.Event{Type: gg.EventResized, WindowWidth: 800, WindowHeight: 700})
+	w.TestRender(nil)
+	if ww, _ := w.WindowSize(); ww != 800 || a.navOpen(w) {
+		t.Fatalf("%d wide, open %v", ww, a.navOpen(w))
+	}
+	presses(w, gg.KeyB, gg.ModCtrl)
+	if !a.navOpen(w) || !a.settings().Prefs().OpenNav || a.settings().Prefs().NarrowNav {
+		t.Fatalf("kept as %+v", a.settings().Prefs())
+	}
+}

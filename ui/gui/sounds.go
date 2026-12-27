@@ -32,6 +32,10 @@ func (a *app) open(w *gg.Window) {
 // uncover shows the buttons of the window as the opening gives way.
 func (a *app) uncover(w *gg.Window) {
 	if covered := 1 - stage.Opened(w); covered != a.covered {
+		if a.covered == 1 && covered == 0 && !stage.Reduced(w) && a.sounds != nil {
+			// it was skipped, and its sound with it
+			sound.Stop()
+		}
 		a.covered = covered
 		showButtons(1 - covered)
 	}

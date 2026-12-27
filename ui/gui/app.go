@@ -98,8 +98,6 @@ type app struct {
 	// covered is how far the opening hides the buttons of the window
 	covered float32
 	history history
-	// wideNav opens the navigation in a window that has only room for icons
-	wideNav bool
 	// opening is the profile that is being opened, "" for none
 	opening string
 	// title is that of the window, which follows the name of the profile

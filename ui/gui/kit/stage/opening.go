@@ -90,9 +90,13 @@ func (o *opening) gone() float32 {
 	return smooth(part(o.ms, openingHome+60, openingHome+520))
 }
 
+// tooSoon is how long nothing skips the opening, in milliseconds: what is
+// pressed then was meant for the window that was in front before.
+const tooSoon = 300
+
 // SkipOpening goes on to the window at once: a click or a key does not wait.
 func SkipOpening(w *gg.Window) {
-	if o := openingOf(w); o != nil {
+	if o := openingOf(w); o != nil && o.ms >= tooSoon {
 		o.end(w)
 	}
 }

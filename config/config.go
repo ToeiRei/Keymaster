@@ -52,7 +52,8 @@ type Config struct {
 	GUIHiddenHints string `mapstructure:"gui_hidden_hints" yaml:"gui_hidden_hints,omitempty"`
 	// GUISound is "on" if its window opens with a sound.
 	GUISound string `mapstructure:"gui_sound" yaml:"gui_sound,omitempty"`
-	// GUISidebar is "narrow" if its navigation shows only icons.
+	// GUISidebar has "narrow" if its navigation shows only icons, and "open"
+	// if it shows names in a small window as well.
 	GUISidebar string `mapstructure:"gui_sidebar" yaml:"gui_sidebar,omitempty"`
 }
 
