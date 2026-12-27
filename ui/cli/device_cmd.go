@@ -159,7 +159,8 @@ you to decide. This works for a device that is removed already, too.`,
 			if within <= 0 {
 				return nil
 			}
-			preview, err := c.PreviewRollback(ctx, d.Id, within)
+			since := time.Now().Add(-within)
+			preview, err := c.PreviewRollback(ctx, d.Id, since)
 			if err != nil {
 				return err
 			}
@@ -174,7 +175,7 @@ you to decide. This works for a device that is removed already, too.`,
 					return errors.New("nothing was undone; the device stays removed")
 				}
 			}
-			done, err := c.RollbackDevice(ctx, d.Id, within)
+			done, err := c.RollbackDevice(ctx, d.Id, since, preview.Digest)
 			if err != nil {
 				return err
 			}

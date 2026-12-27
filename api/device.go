@@ -37,6 +37,8 @@ var (
 	// ErrLoginInvalid refuses a login that does not prove its key, or comes
 	// too late.
 	ErrLoginInvalid error = i18n.NewError("errors.client.login_invalid")
+	// ErrRollbackChanged refuses a rollback that is not what its preview showed.
+	ErrRollbackChanged error = i18n.NewError("errors.client.rollback_changed")
 )
 
 // DeviceId identifies a paired device; it is never used again.
@@ -84,6 +86,28 @@ type Rollback struct {
 	OnHosts []AuditLog
 	// Accounts are those that need a deploy afterwards.
 	Accounts []AccountId
+	// Digest stands for all of this but Accounts; see RollbackDevice.
+	Digest string
+}
+
+// ActivityStep is how long each ActivityCount is: time zones differ by
+// multiples of it, so a frontend can add them up to its days.
+const ActivityStep = 15 * time.Minute
+
+// ActivityCount is how many audit entries were written in the ActivityStep
+// from Start on.
+type ActivityCount struct {
+	Start time.Time
+	Count int
+}
+
+// DeviceActivity is when a device did something; logins are not counted.
+type DeviceActivity struct {
+	// Counts are in order, without those that are 0.
+	Counts []ActivityCount
+	// KeptSince is from when on RollbackDevice can undo changes: the values
+	// of older ones are gone.
+	KeptSince time.Time
 }
 
 // Gate is what a server asks the core about devices that want in. It is not

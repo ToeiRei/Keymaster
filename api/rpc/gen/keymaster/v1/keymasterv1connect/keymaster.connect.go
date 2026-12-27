@@ -204,6 +204,12 @@ const (
 	// KeymasterServiceRemoveDeviceProcedure is the fully-qualified name of the KeymasterService's
 	// RemoveDevice RPC.
 	KeymasterServiceRemoveDeviceProcedure = "/keymaster.v1.KeymasterService/RemoveDevice"
+	// KeymasterServiceListDeviceAuditLogsProcedure is the fully-qualified name of the
+	// KeymasterService's ListDeviceAuditLogs RPC.
+	KeymasterServiceListDeviceAuditLogsProcedure = "/keymaster.v1.KeymasterService/ListDeviceAuditLogs"
+	// KeymasterServiceDeviceActivityProcedure is the fully-qualified name of the KeymasterService's
+	// DeviceActivity RPC.
+	KeymasterServiceDeviceActivityProcedure = "/keymaster.v1.KeymasterService/DeviceActivity"
 	// KeymasterServicePreviewRollbackProcedure is the fully-qualified name of the KeymasterService's
 	// PreviewRollback RPC.
 	KeymasterServicePreviewRollbackProcedure = "/keymaster.v1.KeymasterService/PreviewRollback"
@@ -347,8 +353,10 @@ type KeymasterServiceClient interface {
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
-	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
-	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	ListDeviceAuditLogs(context.Context, *v1.ListDeviceAuditLogsRequest) (*v1.ListAuditLogsResponse, error)
+	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
+	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error)
+	RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error)
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
 	// CreateAdminLink makes a link that opens the admin UI in a browser. It
 	// works once and for a minute.
@@ -721,13 +729,25 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("RemoveDevice")),
 			connect.WithClientOptions(opts...),
 		),
-		previewRollback: connect.NewClient[v1.RollbackRequest, v1.Rollback](
+		listDeviceAuditLogs: connect.NewClient[v1.ListDeviceAuditLogsRequest, v1.ListAuditLogsResponse](
+			httpClient,
+			baseURL+KeymasterServiceListDeviceAuditLogsProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("ListDeviceAuditLogs")),
+			connect.WithClientOptions(opts...),
+		),
+		deviceActivity: connect.NewClient[v1.DeviceActivityRequest, v1.DeviceActivityResponse](
+			httpClient,
+			baseURL+KeymasterServiceDeviceActivityProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("DeviceActivity")),
+			connect.WithClientOptions(opts...),
+		),
+		previewRollback: connect.NewClient[v1.PreviewRollbackRequest, v1.Rollback](
 			httpClient,
 			baseURL+KeymasterServicePreviewRollbackProcedure,
 			connect.WithSchema(keymasterServiceMethods.ByName("PreviewRollback")),
 			connect.WithClientOptions(opts...),
 		),
-		rollbackDevice: connect.NewClient[v1.RollbackRequest, v1.Rollback](
+		rollbackDevice: connect.NewClient[v1.RollbackDeviceRequest, v1.Rollback](
 			httpClient,
 			baseURL+KeymasterServiceRollbackDeviceProcedure,
 			connect.WithSchema(keymasterServiceMethods.ByName("RollbackDevice")),
@@ -920,8 +940,10 @@ type keymasterServiceClient struct {
 	addDevice             *connect.Client[v1.AddDeviceRequest, v1.Device]
 	unlockDevice          *connect.Client[v1.UnlockDeviceRequest, v1.Empty]
 	removeDevice          *connect.Client[v1.RemoveDeviceRequest, v1.Empty]
-	previewRollback       *connect.Client[v1.RollbackRequest, v1.Rollback]
-	rollbackDevice        *connect.Client[v1.RollbackRequest, v1.Rollback]
+	listDeviceAuditLogs   *connect.Client[v1.ListDeviceAuditLogsRequest, v1.ListAuditLogsResponse]
+	deviceActivity        *connect.Client[v1.DeviceActivityRequest, v1.DeviceActivityResponse]
+	previewRollback       *connect.Client[v1.PreviewRollbackRequest, v1.Rollback]
+	rollbackDevice        *connect.Client[v1.RollbackDeviceRequest, v1.Rollback]
 	setServerPassword     *connect.Client[v1.SetServerPasswordRequest, v1.Empty]
 	createAdminLink       *connect.Client[v1.CreateAdminLinkRequest, v1.AdminLink]
 	listAuditLogs         *connect.Client[v1.ListAuditLogsRequest, v1.ListAuditLogsResponse]
@@ -1449,8 +1471,26 @@ func (c *keymasterServiceClient) RemoveDevice(ctx context.Context, req *v1.Remov
 	return nil, err
 }
 
+// ListDeviceAuditLogs calls keymaster.v1.KeymasterService.ListDeviceAuditLogs.
+func (c *keymasterServiceClient) ListDeviceAuditLogs(ctx context.Context, req *v1.ListDeviceAuditLogsRequest) (*v1.ListAuditLogsResponse, error) {
+	response, err := c.listDeviceAuditLogs.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeviceActivity calls keymaster.v1.KeymasterService.DeviceActivity.
+func (c *keymasterServiceClient) DeviceActivity(ctx context.Context, req *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error) {
+	response, err := c.deviceActivity.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // PreviewRollback calls keymaster.v1.KeymasterService.PreviewRollback.
-func (c *keymasterServiceClient) PreviewRollback(ctx context.Context, req *v1.RollbackRequest) (*v1.Rollback, error) {
+func (c *keymasterServiceClient) PreviewRollback(ctx context.Context, req *v1.PreviewRollbackRequest) (*v1.Rollback, error) {
 	response, err := c.previewRollback.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -1459,7 +1499,7 @@ func (c *keymasterServiceClient) PreviewRollback(ctx context.Context, req *v1.Ro
 }
 
 // RollbackDevice calls keymaster.v1.KeymasterService.RollbackDevice.
-func (c *keymasterServiceClient) RollbackDevice(ctx context.Context, req *v1.RollbackRequest) (*v1.Rollback, error) {
+func (c *keymasterServiceClient) RollbackDevice(ctx context.Context, req *v1.RollbackDeviceRequest) (*v1.Rollback, error) {
 	response, err := c.rollbackDevice.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -1672,8 +1712,10 @@ type KeymasterServiceHandler interface {
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
-	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
-	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	ListDeviceAuditLogs(context.Context, *v1.ListDeviceAuditLogsRequest) (*v1.ListAuditLogsResponse, error)
+	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
+	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error)
+	RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error)
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
 	// CreateAdminLink makes a link that opens the admin UI in a browser. It
 	// works once and for a minute.
@@ -2042,6 +2084,18 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		connect.WithSchema(keymasterServiceMethods.ByName("RemoveDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keymasterServiceListDeviceAuditLogsHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceListDeviceAuditLogsProcedure,
+		svc.ListDeviceAuditLogs,
+		connect.WithSchema(keymasterServiceMethods.ByName("ListDeviceAuditLogs")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceDeviceActivityHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceDeviceActivityProcedure,
+		svc.DeviceActivity,
+		connect.WithSchema(keymasterServiceMethods.ByName("DeviceActivity")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keymasterServicePreviewRollbackHandler := connect.NewUnaryHandlerSimple(
 		KeymasterServicePreviewRollbackProcedure,
 		svc.PreviewRollback,
@@ -2294,6 +2348,10 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceUnlockDeviceHandler.ServeHTTP(w, r)
 		case KeymasterServiceRemoveDeviceProcedure:
 			keymasterServiceRemoveDeviceHandler.ServeHTTP(w, r)
+		case KeymasterServiceListDeviceAuditLogsProcedure:
+			keymasterServiceListDeviceAuditLogsHandler.ServeHTTP(w, r)
+		case KeymasterServiceDeviceActivityProcedure:
+			keymasterServiceDeviceActivityHandler.ServeHTTP(w, r)
 		case KeymasterServicePreviewRollbackProcedure:
 			keymasterServicePreviewRollbackHandler.ServeHTTP(w, r)
 		case KeymasterServiceRollbackDeviceProcedure:
@@ -2573,11 +2631,19 @@ func (UnimplementedKeymasterServiceHandler) RemoveDevice(context.Context, *v1.Re
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.RemoveDevice is not implemented"))
 }
 
-func (UnimplementedKeymasterServiceHandler) PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error) {
+func (UnimplementedKeymasterServiceHandler) ListDeviceAuditLogs(context.Context, *v1.ListDeviceAuditLogsRequest) (*v1.ListAuditLogsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.ListDeviceAuditLogs is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.DeviceActivity is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.PreviewRollback is not implemented"))
 }
 
-func (UnimplementedKeymasterServiceHandler) RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error) {
+func (UnimplementedKeymasterServiceHandler) RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.RollbackDevice is not implemented"))
 }
 

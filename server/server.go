@@ -242,6 +242,9 @@ func failure(err error) error {
 	}[errcat.Of(err)]; ok {
 		code = c
 	}
+	if is(api.ErrRollbackChanged) {
+		code = connect.CodeAborted
+	}
 	failed := connect.NewError(code, err)
 	if detail, err := connect.NewErrorDetail(rpc.FromError(err)); err == nil {
 		failed.AddDetail(detail)

@@ -36,6 +36,9 @@ const (
 	maxActivity = 200
 
 	adminCookie = "keymaster_admin"
+	// adminRefresh is the header of calls a page makes by itself; they do not
+	// keep the browser logged in.
+	adminRefresh = "Keymaster-Refresh"
 	// adminUser is who logged in with the password, for the audit log.
 	adminUser = "admin"
 	// adminReferer is what the admin UI is called there.
@@ -65,7 +68,9 @@ type Admin struct {
 
 	Version        string
 	NoSecondFactor bool
-	Settings       []Setting
+	// NotEncrypted tells that the server for devices leaves it to a proxy.
+	NotEncrypted bool
+	Settings     []Setting
 }
 
 // admin is the admin UI and its API.
@@ -256,7 +261,7 @@ func (h *adminHandler) Login(ctx context.Context, r *pb.AdminLoginRequest) (*pb.
 			a.end(id)
 			return nil, err
 		}
-		if a.find(id) == nil {
+		if a.find(id, true) == nil {
 			return nil, api.ErrAdminLink
 		}
 	}
@@ -325,14 +330,15 @@ func (a *admin) end(id string) {
 	}
 }
 
-// find returns the session a browser names in its cookie.
-func (a *admin) find(id string) *adminSession {
+// find returns the session a browser names in its cookie; used tells that
+// someone is at the browser.
+func (a *admin) find(id string, used bool) *adminSession {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now()
 	a.expire(now)
 	sess := a.sessions[id]
-	if sess != nil {
+	if sess != nil && used {
 		sess.seen = now
 	}
 	return sess
@@ -392,7 +398,7 @@ func (i adminCalls) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 			if cookies, err := http.ParseCookie(r.Header().Get("Cookie")); err == nil {
 				for _, c := range cookies {
 					if c.Name == adminCookie {
-						sess = i.a.find(c.Value)
+						sess = i.a.find(c.Value, r.Header().Get(adminRefresh) == "")
 					}
 				}
 			}
@@ -441,8 +447,32 @@ func (h *adminHandler) GetStatus(ctx context.Context, _ *pb.GetStatusRequest) (*
 	if err != nil {
 		return nil, err
 	}
+	devices, err := h.s.service.ListDevices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	devices = slices.DeleteFunc(devices, func(d api.Device) bool { return d.Removed })
 	return &pb.ServerStatus{Version: h.a.Version, Since: rpc.FromTime(h.a.since), Fingerprint: fingerprint, PasswordSet: has,
-		SecondFactor: !h.a.NoSecondFactor, User: adminSessionOf(ctx).actor.User}, nil
+		SecondFactor: !h.a.NoSecondFactor, User: adminSessionOf(ctx).actor.User, Devices: int64(len(devices)), Warnings: h.a.warnings(has, devices)}, nil
+}
+
+// warnings are what someone should look at, the most serious first.
+func (a *admin) warnings(password bool, devices []api.Device) []*pb.Warning {
+	var found []*pb.Warning
+	if a.NoSecondFactor {
+		found = append(found, &pb.Warning{Kind: pb.WarningKind_WARNING_KIND_NO_SECOND_FACTOR})
+	} else if !password {
+		found = append(found, &pb.Warning{Kind: pb.WarningKind_WARNING_KIND_NO_PASSWORD})
+	}
+	if a.NotEncrypted {
+		found = append(found, &pb.Warning{Kind: pb.WarningKind_WARNING_KIND_NOT_ENCRYPTED})
+	}
+	for _, d := range devices {
+		if d.Locked {
+			found = append(found, &pb.Warning{Kind: pb.WarningKind_WARNING_KIND_DEVICE_LOCKED, Device: d.Name})
+		}
+	}
+	return found
 }
 
 func (h *adminHandler) ListSettings(context.Context, *pb.ListSettingsRequest) (*pb.ListSettingsResponse, error) {
@@ -458,6 +488,19 @@ func (h *adminHandler) ListActivity(ctx context.Context, r *pb.ListActivityReque
 	}
 	res := &pb.ListActivityResponse{}
 	after := api.AuditLogId(r.GetAfter())
+	if r.GetDevice() != 0 {
+		// one more tells whether there is a rest
+		page, err := h.s.service.ListDeviceAuditLogs(ctx, api.DeviceId(r.GetDevice()), after, limit+1)
+		if err != nil {
+			return nil, err
+		}
+		if len(page) > limit {
+			page = page[:limit]
+			res.Next = int64(page[limit-1].Id)
+		}
+		res.Entries = rpc.Each(page, rpc.FromAuditLog)
+		return res, nil
+	}
 	for {
 		page, err := h.s.service.ListAuditLogs(ctx, after, maxActivity)
 		if err != nil {

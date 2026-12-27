@@ -82,30 +82,58 @@ func (m *Client) RemoveDevice(ctx context.Context, id client.DeviceId) error {
 	panic("Client.RemoveDevice not implemented")
 }
 
-func (m *Client) PreviewRollback(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error) {
+func (m *Client) ListDeviceAuditLogs(ctx context.Context, id client.DeviceId, after client.AuditLogId, limit int) ([]client.AuditLog, error) {
 	if m.Pre != nil {
-		if err := m.Pre("PreviewRollback", map[string]any{"ctx": ctx, "id": id, "within": within}); err != nil {
+		if err := m.Pre("ListDeviceAuditLogs", map[string]any{"ctx": ctx, "id": id, "after": after, "limit": limit}); err != nil {
+			return nil, err
+		}
+	}
+	if m.Overwrites.ListDeviceAuditLogs != nil {
+		return m.Overwrites.ListDeviceAuditLogs(ctx, id, after, limit)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ListDeviceAuditLogs(ctx, id, after, limit)
+	}
+	panic("Client.ListDeviceAuditLogs not implemented")
+}
+
+func (m *Client) DeviceActivity(ctx context.Context, id client.DeviceId, from time.Time) (client.DeviceActivity, error) {
+	if m.Pre != nil {
+		if err := m.Pre("DeviceActivity", map[string]any{"ctx": ctx, "id": id, "from": from}); err != nil {
+			return client.DeviceActivity{}, err
+		}
+	}
+	if m.Overwrites.DeviceActivity != nil {
+		return m.Overwrites.DeviceActivity(ctx, id, from)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.DeviceActivity(ctx, id, from)
+	}
+	panic("Client.DeviceActivity not implemented")
+}
+
+func (m *Client) PreviewRollback(ctx context.Context, id client.DeviceId, since time.Time) (client.Rollback, error) {
+	if m.Pre != nil {
+		if err := m.Pre("PreviewRollback", map[string]any{"ctx": ctx, "id": id, "since": since}); err != nil {
 			return client.Rollback{}, err
 		}
 	}
 	if m.Overwrites.PreviewRollback != nil {
-		return m.Overwrites.PreviewRollback(ctx, id, within)
+		return m.Overwrites.PreviewRollback(ctx, id, since)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.PreviewRollback(ctx, id, within)
+		return m.BaseClient.PreviewRollback(ctx, id, since)
 	}
 	panic("Client.PreviewRollback not implemented")
 }
 
-func (m *Client) RollbackDevice(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error) {
+func (m *Client) RollbackDevice(ctx context.Context, id client.DeviceId, since time.Time, digest string) (client.Rollback, error) {
 	if m.Pre != nil {
-		if err := m.Pre("RollbackDevice", map[string]any{"ctx": ctx, "id": id, "within": within}); err != nil {
+		if err := m.Pre("RollbackDevice", map[string]any{"ctx": ctx, "id": id, "since": since, "digest": digest}); err != nil {
 			return client.Rollback{}, err
 		}
 	}
 	if m.Overwrites.RollbackDevice != nil {
-		return m.Overwrites.RollbackDevice(ctx, id, within)
+		return m.Overwrites.RollbackDevice(ctx, id, since, digest)
 	} else if m.BaseClient != nil {
-		return m.BaseClient.RollbackDevice(ctx, id, within)
+		return m.BaseClient.RollbackDevice(ctx, id, since, digest)
 	}
 	panic("Client.RollbackDevice not implemented")
 }

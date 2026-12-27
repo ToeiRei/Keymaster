@@ -5,6 +5,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -82,8 +83,13 @@ func (s *story) state() string {
 
 func (s *story) rollback() api.Rollback {
 	s.Helper()
-	preview := must(s.PreviewRollback(s.Context(), s.id, time.Hour))(s)
-	done := must(s.RollbackDevice(s.Context(), s.id, time.Hour))(s)
+	return s.rollbackSince(time.Now().Add(-time.Hour))
+}
+
+func (s *story) rollbackSince(since time.Time) api.Rollback {
+	s.Helper()
+	preview := must(s.PreviewRollback(s.Context(), s.id, since))(s)
+	done := must(s.RollbackDevice(s.Context(), s.id, since, preview.Digest))(s)
 	if fmt.Sprint(preview.Undone, preview.Kept, preview.Accounts) != fmt.Sprint(done.Undone, done.Kept, done.Accounts) {
 		s.Errorf("the preview showed\n%+v\nbut it did\n%+v", preview, done)
 	}
@@ -226,7 +232,7 @@ func TestRollbackIsForOneDeviceAndTime(t *testing.T) {
 	if r := s.rollback(); len(r.Undone) != 0 || len(must(s.ListPublicKeys(s.Context()))(s)) != 2 {
 		t.Errorf("undone %+v", r.Undone)
 	}
-	r := must(s.RollbackDevice(s.Context(), s.id, 3*time.Hour))(s)
+	r := s.rollbackSince(time.Now().Add(-3 * time.Hour))
 	if len(r.Undone) == 0 || len(must(s.ListPublicKeys(s.Context()))(s)) != 1 {
 		t.Errorf("undone %+v", r.Undone)
 	}
@@ -386,5 +392,83 @@ func TestBackupsLeaveTheServerOut(t *testing.T) {
 	}
 	if r := s.rollback(); len(r.OnHosts) != 1 || r.OnHosts[0].Action != "data.import" {
 		t.Errorf("left to a human: %+v", r.OnHosts)
+	}
+}
+
+func TestRollbackDoesOnlyWhatThePreviewShowed(t *testing.T) {
+	s := newStory(t)
+	since := time.Now().Add(-time.Hour)
+	k := must(s.CreatePublicKey(s.Context(), key1, "alice", "", time.Time{}))(s)
+	a := s.account(s.Context(), "web")
+	must(s.UpdatePublicKey(s.phone, k.Id, "mallory", "", time.Time{}))(s)
+	secret := func(ctx context.Context) {
+		must(s.UpdateAccount(ctx, a.Id, "root", "web", 22, "", "ssh", map[string]string{"private_key": testPrivateKeyPEM(t)}))(s)
+	}
+	secret(s.phone)
+	refused := func(why, digest string) {
+		t.Helper()
+		before := s.state()
+		if _, err := s.RollbackDevice(s.Context(), s.id, since, digest); !errors.Is(err, api.ErrRollbackChanged) || s.state() != before {
+			t.Errorf("%s: %v", why, err)
+		}
+	}
+	preview := func() string { t.Helper(); return must(s.PreviewRollback(s.Context(), s.id, since))(s).Digest }
+	refused("without a preview", "")
+
+	seen := preview()
+	if seen != preview() {
+		t.Error("the same preview has another digest")
+	}
+	must(s.UpdatePublicKey(s.Context(), k.Id, "bob", "", time.Time{}))(s)
+	refused("someone else changed a name", seen)
+
+	seen = preview()
+	secret(s.phone)
+	refused("the device changed a secret again", seen)
+
+	seen = preview()
+	must(s.CreatePublicKey(s.Context(), key2, "carol", "", time.Time{}))(s)
+	must(s.RollbackDevice(s.Context(), s.id, since, seen))(s)
+}
+
+func TestDeviceActivityCountsWhatADeviceDid(t *testing.T) {
+	s := newStory(t)
+	ctx := s.Context()
+	must(s.CreatePublicKey(s.phone, key1, "early", "", time.Time{}))(s)
+	must(s.CreatePublicKey(s.phone, key2, "late", "", time.Time{}))(s)
+	s.ok(s.AdminLoggedIn(s.phone))
+	must(s.CreatePublicKey(ctx, key3, "mine", "", time.Time{}))(s)
+
+	logs := must(s.ListDeviceAuditLogs(ctx, s.id, 0, 0))(s)
+	if len(logs) != 3 || logs[0].Action != "server.login" {
+		t.Fatalf("logs %+v", logs)
+	}
+	if rest := must(s.ListDeviceAuditLogs(ctx, s.id, logs[0].Id, 1))(s); len(rest) != 1 || rest[0].Id != logs[1].Id {
+		t.Errorf("the next page: %+v", rest)
+	}
+	at := time.Date(2026, 3, 1, 10, 20, 0, 0, time.UTC)
+	for i, when := range []time.Time{at.Add(40 * time.Hour), at} {
+		_, err := s.bun.NewUpdate().Model((*db.AuditLogModel)(nil)).Set("timestamp = ?", when).Where("id = ?", logs[i+1].Id).Exec(ctx)
+		s.ok(err)
+	}
+	a := must(s.DeviceActivity(ctx, s.id, at.Add(-time.Hour)))(s)
+	if len(a.Counts) != 2 || !a.Counts[0].Start.Equal(at.Add(-5*time.Minute)) || a.Counts[0].Count != 1 {
+		t.Errorf("activity %+v", a.Counts)
+	}
+	if a := must(s.DeviceActivity(ctx, s.id, at.Add(time.Hour)))(s); len(a.Counts) != 1 {
+		t.Errorf("since later: %+v", a.Counts)
+	}
+	if days := time.Since(a.KeptSince).Hours() / 24; days < 29 || days > 31 {
+		t.Errorf("kept for %v days", days)
+	}
+
+	var backup bytes.Buffer
+	s.ok(s.ExportData(ctx, &backup, api.ExportOptions{}))
+	s.ok(s.ImportData(ctx, &backup))
+	if a := must(s.DeviceActivity(ctx, s.id, at))(s); time.Since(a.KeptSince) > time.Hour {
+		t.Errorf("after a restore, kept since %v", a.KeptSince)
+	}
+	if _, err := s.DeviceActivity(ctx, 99, at); err == nil {
+		t.Error("an unknown device was active")
 	}
 }

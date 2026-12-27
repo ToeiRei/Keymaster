@@ -73,6 +73,9 @@ const (
 	// AdminServiceRemoveDeviceProcedure is the fully-qualified name of the AdminService's RemoveDevice
 	// RPC.
 	AdminServiceRemoveDeviceProcedure = "/keymaster.v1.AdminService/RemoveDevice"
+	// AdminServiceDeviceActivityProcedure is the fully-qualified name of the AdminService's
+	// DeviceActivity RPC.
+	AdminServiceDeviceActivityProcedure = "/keymaster.v1.AdminService/DeviceActivity"
 	// AdminServicePreviewRollbackProcedure is the fully-qualified name of the AdminService's
 	// PreviewRollback RPC.
 	AdminServicePreviewRollbackProcedure = "/keymaster.v1.AdminService/PreviewRollback"
@@ -94,7 +97,8 @@ type AdminServiceClient interface {
 	// ListSettings shows the effective settings. They come from the config file
 	// and the environment, and can only be changed there.
 	ListSettings(context.Context, *v1.ListSettingsRequest) (*v1.ListSettingsResponse, error)
-	// ListActivity lists the audit entries about devices and the server.
+	// ListActivity lists the audit entries about devices and the server, or all
+	// that one device wrote.
 	ListActivity(context.Context, *v1.ListActivityRequest) (*v1.ListActivityResponse, error)
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// EndSession cancels what the session runs and waits for it.
@@ -107,8 +111,9 @@ type AdminServiceClient interface {
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
-	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
-	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
+	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error)
+	RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error)
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
 }
 
@@ -201,13 +206,19 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("RemoveDevice")),
 			connect.WithClientOptions(opts...),
 		),
-		previewRollback: connect.NewClient[v1.RollbackRequest, v1.Rollback](
+		deviceActivity: connect.NewClient[v1.DeviceActivityRequest, v1.DeviceActivityResponse](
+			httpClient,
+			baseURL+AdminServiceDeviceActivityProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("DeviceActivity")),
+			connect.WithClientOptions(opts...),
+		),
+		previewRollback: connect.NewClient[v1.PreviewRollbackRequest, v1.Rollback](
 			httpClient,
 			baseURL+AdminServicePreviewRollbackProcedure,
 			connect.WithSchema(adminServiceMethods.ByName("PreviewRollback")),
 			connect.WithClientOptions(opts...),
 		),
-		rollbackDevice: connect.NewClient[v1.RollbackRequest, v1.Rollback](
+		rollbackDevice: connect.NewClient[v1.RollbackDeviceRequest, v1.Rollback](
 			httpClient,
 			baseURL+AdminServiceRollbackDeviceProcedure,
 			connect.WithSchema(adminServiceMethods.ByName("RollbackDevice")),
@@ -237,8 +248,9 @@ type adminServiceClient struct {
 	addDevice         *connect.Client[v1.AddDeviceRequest, v1.Device]
 	unlockDevice      *connect.Client[v1.UnlockDeviceRequest, v1.Empty]
 	removeDevice      *connect.Client[v1.RemoveDeviceRequest, v1.Empty]
-	previewRollback   *connect.Client[v1.RollbackRequest, v1.Rollback]
-	rollbackDevice    *connect.Client[v1.RollbackRequest, v1.Rollback]
+	deviceActivity    *connect.Client[v1.DeviceActivityRequest, v1.DeviceActivityResponse]
+	previewRollback   *connect.Client[v1.PreviewRollbackRequest, v1.Rollback]
+	rollbackDevice    *connect.Client[v1.RollbackDeviceRequest, v1.Rollback]
 	setServerPassword *connect.Client[v1.SetServerPasswordRequest, v1.Empty]
 }
 
@@ -359,8 +371,17 @@ func (c *adminServiceClient) RemoveDevice(ctx context.Context, req *v1.RemoveDev
 	return nil, err
 }
 
+// DeviceActivity calls keymaster.v1.AdminService.DeviceActivity.
+func (c *adminServiceClient) DeviceActivity(ctx context.Context, req *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error) {
+	response, err := c.deviceActivity.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // PreviewRollback calls keymaster.v1.AdminService.PreviewRollback.
-func (c *adminServiceClient) PreviewRollback(ctx context.Context, req *v1.RollbackRequest) (*v1.Rollback, error) {
+func (c *adminServiceClient) PreviewRollback(ctx context.Context, req *v1.PreviewRollbackRequest) (*v1.Rollback, error) {
 	response, err := c.previewRollback.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -369,7 +390,7 @@ func (c *adminServiceClient) PreviewRollback(ctx context.Context, req *v1.Rollba
 }
 
 // RollbackDevice calls keymaster.v1.AdminService.RollbackDevice.
-func (c *adminServiceClient) RollbackDevice(ctx context.Context, req *v1.RollbackRequest) (*v1.Rollback, error) {
+func (c *adminServiceClient) RollbackDevice(ctx context.Context, req *v1.RollbackDeviceRequest) (*v1.Rollback, error) {
 	response, err := c.rollbackDevice.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -396,7 +417,8 @@ type AdminServiceHandler interface {
 	// ListSettings shows the effective settings. They come from the config file
 	// and the environment, and can only be changed there.
 	ListSettings(context.Context, *v1.ListSettingsRequest) (*v1.ListSettingsResponse, error)
-	// ListActivity lists the audit entries about devices and the server.
+	// ListActivity lists the audit entries about devices and the server, or all
+	// that one device wrote.
 	ListActivity(context.Context, *v1.ListActivityRequest) (*v1.ListActivityResponse, error)
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// EndSession cancels what the session runs and waits for it.
@@ -409,8 +431,9 @@ type AdminServiceHandler interface {
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
-	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
-	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
+	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error)
+	RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error)
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
 }
 
@@ -499,6 +522,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("RemoveDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceDeviceActivityHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceDeviceActivityProcedure,
+		svc.DeviceActivity,
+		connect.WithSchema(adminServiceMethods.ByName("DeviceActivity")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServicePreviewRollbackHandler := connect.NewUnaryHandlerSimple(
 		AdminServicePreviewRollbackProcedure,
 		svc.PreviewRollback,
@@ -545,6 +574,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceUnlockDeviceHandler.ServeHTTP(w, r)
 		case AdminServiceRemoveDeviceProcedure:
 			adminServiceRemoveDeviceHandler.ServeHTTP(w, r)
+		case AdminServiceDeviceActivityProcedure:
+			adminServiceDeviceActivityHandler.ServeHTTP(w, r)
 		case AdminServicePreviewRollbackProcedure:
 			adminServicePreviewRollbackHandler.ServeHTTP(w, r)
 		case AdminServiceRollbackDeviceProcedure:
@@ -612,11 +643,15 @@ func (UnimplementedAdminServiceHandler) RemoveDevice(context.Context, *v1.Remove
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.RemoveDevice is not implemented"))
 }
 
-func (UnimplementedAdminServiceHandler) PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error) {
+func (UnimplementedAdminServiceHandler) DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.DeviceActivity is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.PreviewRollback is not implemented"))
 }
 
-func (UnimplementedAdminServiceHandler) RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error) {
+func (UnimplementedAdminServiceHandler) RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.RollbackDevice is not implemented"))
 }
 

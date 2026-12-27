@@ -24,7 +24,7 @@ var critical = map[string]bool{
 	"GetPublicKey": false, "GetPublicKeys": false, "ListPublicKeys": false, "ListAccountKeys": false,
 	"GetAccount": false, "GetAccounts": false, "ListAccounts": false, "ListAccountsDirty": false, "ListKeyAccounts": false,
 	"ListAccountAccess": false, "AccountHostInfo": false, "ListServers": false, "ListAccountHealth": false, "IsAccountDirty": false,
-	"ServerFingerprint": false, "ListDevices": false, "PreviewRollback": false,
+	"ServerFingerprint": false, "ListDevices": false, "ListDeviceAuditLogs": false, "DeviceActivity": false, "PreviewRollback": false,
 	"ListTags": false, "ListRules": false, "ListAuditLogs": false, "ListConnectorKeys": false, "ConnectorSecretFields": false,
 	"LeaseRecord": false, "RenewLease": false, "ReleaseLease": false,
 	"DeletePublicKeys": false, "DeleteRule": false, "DeleteRules": false, "UpdateTag": false,

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -262,6 +263,20 @@ func TestABrowserIsLoggedInForAWhile(t *testing.T) {
 			t.Errorf("after a pause: %v", err)
 		}
 		login()
+		for range 3 {
+			time.Sleep(10 * time.Minute)
+			// the page asks by itself; nobody has to be there
+			b.header = http.Header{"Keymaster-Refresh": {"1"}}
+			err := b.status()
+			b.header = nil
+			if errors.Is(err, api.ErrAdminLogin) {
+				break
+			}
+		}
+		if err := b.status(); !errors.Is(err, api.ErrAdminLogin) {
+			t.Errorf("a page kept it logged in: %v", err)
+		}
+		login()
 		for range 47 {
 			time.Sleep(15 * time.Minute)
 			if err := b.status(); err != nil {
@@ -503,6 +518,68 @@ func TestActivityIsAboutTheServer(t *testing.T) {
 	if len(got) != 10 || got[0] != 1000 || got[9] != 100 {
 		t.Errorf("got %v", got)
 	}
+}
+
+func TestActivityOfOneDevice(t *testing.T) {
+	f, open := serveAdmin(t)
+	f.core.Overwrites.ListDeviceAuditLogs = func(_ context.Context, id api.DeviceId, after api.AuditLogId, limit int) ([]api.AuditLog, error) {
+		if id != 7 {
+			t.Errorf("asked for %d", id)
+		}
+		all := []api.AuditLog{{Id: 3, Action: "account.create"}, {Id: 2, Action: "rule.create"}, {Id: 1, Action: "tag.update"}}
+		if after != 0 {
+			all = all[3-int(after)+1:]
+		}
+		return all[:min(limit, len(all))], nil
+	}
+	b := open("127.0.0.1:1")
+	if err := b.login(withPassword(strong)); err != nil {
+		t.Fatal(err)
+	}
+	first, err := b.calls().ListActivity(t.Context(), &pb.ListActivityRequest{Limit: 2, Device: 7})
+	if err != nil || len(first.GetEntries()) != 2 || first.GetNext() != 2 {
+		t.Fatal(first, err)
+	}
+	rest, err := b.calls().ListActivity(t.Context(), &pb.ListActivityRequest{Limit: 2, Device: 7, After: first.GetNext()})
+	if err != nil || len(rest.GetEntries()) != 1 || rest.GetNext() != 0 {
+		t.Error(rest, err)
+	}
+}
+
+func TestTheStatusWarns(t *testing.T) {
+	f := serveFar(t, server.Remote{})
+	f.gate.password = strong
+	f.core.Overwrites.ServerFingerprint = func(context.Context) (string, error) { return f.fingerprint(), nil }
+	f.core.Overwrites.ListDevices = func(context.Context) ([]api.Device, error) {
+		return []api.Device{{Id: 1, Name: "laptop"}, {Id: 2, Name: "phone", Locked: true}, {Id: 3, Name: "old", Locked: true, Removed: true}}, nil
+	}
+	handler, err := f.api.Admin(server.Admin{Gate: f.gate, NotEncrypted: true, Files: fstest.MapFS{"index.html": {Data: []byte("page")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &browser{t: t, handler: handler, from: "127.0.0.1:1"}
+	if err := b.login(withPassword(strong)); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want ...string) {
+		t.Helper()
+		status, err := b.calls().GetStatus(t.Context(), &pb.GetStatusRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, w := range status.GetWarnings() {
+			got = append(got, strings.TrimPrefix(w.GetKind().String(), "WARNING_KIND_")+w.GetDevice())
+		}
+		if status.GetDevices() != 2 || !slices.Equal(got, want) {
+			t.Errorf("%d devices, warnings %v, want %v", status.GetDevices(), got, want)
+		}
+	}
+	check("NOT_ENCRYPTED", "DEVICE_LOCKEDphone")
+	f.gate.mu.Lock()
+	f.gate.password = ""
+	f.gate.mu.Unlock()
+	check("NO_PASSWORD", "NOT_ENCRYPTED", "DEVICE_LOCKEDphone")
 }
 
 var _ client.AdminLinker = (*remote.Client)(nil)

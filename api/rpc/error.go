@@ -52,6 +52,7 @@ var (
 		{"no_password", api.ErrNoPassword},
 		{"login_needed", api.ErrLoginNeeded},
 		{"login_invalid", api.ErrLoginInvalid},
+		{"rollback_changed", api.ErrRollbackChanged},
 		{"admin_off", api.ErrAdminOff},
 		{"admin_login", api.ErrAdminLogin},
 		{"admin_link", api.ErrAdminLink},

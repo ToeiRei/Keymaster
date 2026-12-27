@@ -20,7 +20,8 @@ import (
 
 type fake struct {
 	client.Client
-	undone   chan time.Duration
+	shown    time.Time
+	undone   chan time.Time
 	password chan string
 }
 
@@ -28,12 +29,16 @@ func (f *fake) ListDevices(context.Context) ([]client.Device, error) {
 	return []client.Device{{Id: 4, Name: "phone", Locked: true}}, nil
 }
 
-func (f *fake) PreviewRollback(context.Context, client.DeviceId, time.Duration) (client.Rollback, error) {
-	return client.Rollback{Undone: []client.AuditChange{{Record: client.Record{Kind: client.AccountRecord, Id: 1}, Field: "host", Before: "evil", After: "good"}}}, nil
+func (f *fake) PreviewRollback(_ context.Context, _ client.DeviceId, since time.Time) (client.Rollback, error) {
+	f.shown = since
+	return client.Rollback{Digest: "seen", Undone: []client.AuditChange{{Record: client.Record{Kind: client.AccountRecord, Id: 1}, Field: "host", Before: "evil", After: "good"}}}, nil
 }
 
-func (f *fake) RollbackDevice(_ context.Context, _ client.DeviceId, within time.Duration) (client.Rollback, error) {
-	f.undone <- within
+func (f *fake) RollbackDevice(_ context.Context, _ client.DeviceId, since time.Time, digest string) (client.Rollback, error) {
+	if digest != "seen" {
+		return client.Rollback{}, client.ErrRollbackChanged
+	}
+	f.undone <- since
 	return client.Rollback{Undone: make([]client.AuditChange, 1)}, nil
 }
 
@@ -43,7 +48,7 @@ func (f *fake) SetServerPassword(_ context.Context, password string) error {
 }
 
 func TestRollbackAndPassword(t *testing.T) {
-	f := &fake{mock.NewClient(), make(chan time.Duration, 1), make(chan string, 1)}
+	f := &fake{mock.NewClient(), time.Time{}, make(chan time.Time, 1), make(chan string, 1)}
 	p := New(f)
 	w := kittest.Window(t, nil, kittest.Page(p))
 	kittest.Pump(t, w, func() bool { return len(p.list.Table().Items()) == 1 })
@@ -57,8 +62,8 @@ func TestRollbackAndPassword(t *testing.T) {
 	}
 	kittest.Click(t, w, kit.ChooseID(0))
 	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), i18n.T("devices.rollback_done", 1)) })
-	if d := <-f.undone; d != 2*time.Hour {
-		t.Errorf("undid %v", d)
+	if since := <-f.undone; since != f.shown || time.Since(since) < 2*time.Hour || time.Since(since) > 3*time.Hour {
+		t.Errorf("undid %v, showed %v", since, f.shown)
 	}
 	w.DialogDismiss()
 

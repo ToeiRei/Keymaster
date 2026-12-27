@@ -135,9 +135,9 @@ func (p *Page) rollback(w *gg.Window, ds []client.Device) {
 		labels[i] = i18n.T("devices.rollback_span", h)
 	}
 	kit.Choose(w, title+" · "+d.Name, i18n.T("devices.rollback_hours")+"\n"+i18n.T("devices.rollback_hint"), labels, func(w *gg.Window, i int) {
-		within := time.Duration(spans[i]) * time.Hour
+		since := time.Now().Add(-time.Duration(spans[i]) * time.Hour)
 		var r client.Rollback
-		kit.Busy(w, title, func(ctx context.Context) (err error) { r, err = p.cl.PreviewRollback(ctx, d.Id, within); return err }, func(w *gg.Window, err error) {
+		kit.Busy(w, title, func(ctx context.Context) (err error) { r, err = p.cl.PreviewRollback(ctx, d.Id, since); return err }, func(w *gg.Window, err error) {
 			switch {
 			case err != nil:
 				kit.Error(w, title, errors.New(i18n.T("devices.failed", err)))
@@ -146,7 +146,7 @@ func (p *Page) rollback(w *gg.Window, ds []client.Device) {
 			default:
 				kit.Choose(w, title+" · "+d.Name, auditdisplay.Rollback(r), []string{title}, func(w *gg.Window, _ int) {
 					p.work(w, "devices.rollback", func(ctx context.Context) (string, error) {
-						done, err := p.cl.RollbackDevice(ctx, d.Id, within)
+						done, err := p.cl.RollbackDevice(ctx, d.Id, since, r.Digest)
 						return auditdisplay.RolledBack(done), err
 					})
 				})

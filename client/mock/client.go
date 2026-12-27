@@ -19,14 +19,16 @@ type Client struct {
 
 type ClientOverwrites struct {
 	// --- Devices ---
-	ServerFingerprint func(ctx context.Context) (string, error)
-	ListDevices       func(ctx context.Context) ([]client.Device, error)
-	AddDevice         func(ctx context.Context, name string, publicKey string) (client.Device, error)
-	UnlockDevice      func(ctx context.Context, id client.DeviceId) error
-	RemoveDevice      func(ctx context.Context, id client.DeviceId) error
-	PreviewRollback   func(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error)
-	RollbackDevice    func(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error)
-	SetServerPassword func(ctx context.Context, password string) error
+	ServerFingerprint   func(ctx context.Context) (string, error)
+	ListDevices         func(ctx context.Context) ([]client.Device, error)
+	AddDevice           func(ctx context.Context, name string, publicKey string) (client.Device, error)
+	UnlockDevice        func(ctx context.Context, id client.DeviceId) error
+	RemoveDevice        func(ctx context.Context, id client.DeviceId) error
+	ListDeviceAuditLogs func(ctx context.Context, id client.DeviceId, after client.AuditLogId, limit int) ([]client.AuditLog, error)
+	DeviceActivity      func(ctx context.Context, id client.DeviceId, from time.Time) (client.DeviceActivity, error)
+	PreviewRollback     func(ctx context.Context, id client.DeviceId, since time.Time) (client.Rollback, error)
+	RollbackDevice      func(ctx context.Context, id client.DeviceId, since time.Time, digest string) (client.Rollback, error)
+	SetServerPassword   func(ctx context.Context, password string) error
 
 	// --- Lifecycle & Initialization ---
 	Close func(ctx context.Context) error

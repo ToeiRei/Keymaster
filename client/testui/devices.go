@@ -65,15 +65,27 @@ func (c *Client) RemoveDevice(_ context.Context, id client.DeviceId) error {
 	return c.writeAuditLog("device.delete", client.AuditLogDetails{{Key: "id", Value: strconv.Itoa(int(id))}, {Key: "name", Value: d.Name}})
 }
 
+// ListDeviceAuditLogs implements [client.Client].
+func (c *Client) ListDeviceAuditLogs(_ context.Context, id client.DeviceId, _ client.AuditLogId, _ int) ([]client.AuditLog, error) {
+	_, err := c.device(id)
+	return nil, err
+}
+
+// DeviceActivity implements [client.Client].
+func (c *Client) DeviceActivity(_ context.Context, id client.DeviceId, _ time.Time) (client.DeviceActivity, error) {
+	_, err := c.device(id)
+	return client.DeviceActivity{}, err
+}
+
 // PreviewRollback implements [client.Client].
-func (c *Client) PreviewRollback(_ context.Context, id client.DeviceId, _ time.Duration) (client.Rollback, error) {
+func (c *Client) PreviewRollback(_ context.Context, id client.DeviceId, _ time.Time) (client.Rollback, error) {
 	_, err := c.device(id)
 	return client.Rollback{}, err
 }
 
 // RollbackDevice implements [client.Client].
-func (c *Client) RollbackDevice(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error) {
-	return c.PreviewRollback(ctx, id, within)
+func (c *Client) RollbackDevice(ctx context.Context, id client.DeviceId, since time.Time, _ string) (client.Rollback, error) {
+	return c.PreviewRollback(ctx, id, since)
 }
 
 // SetServerPassword implements [client.Client].

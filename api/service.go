@@ -236,13 +236,22 @@ type Service interface {
 	// once, with what they run. Removing it again does nothing.
 	RemoveDevice(ctx context.Context, id DeviceId) error
 
-	// PreviewRollback tells what RollbackDevice would do now.
-	PreviewRollback(ctx context.Context, id DeviceId, within time.Duration) (Rollback, error)
+	// ListDeviceAuditLogs is ListAuditLogs for what the device did, removed or
+	// not. What was done about it, such as removing it, is not among it.
+	ListDeviceAuditLogs(ctx context.Context, id DeviceId, after AuditLogId, limit int) ([]AuditLog, error)
 
-	// RollbackDevice undoes what the device, removed or not, changed within
-	// the given time, in one transaction with one audit entry. A value that
-	// someone else changed since stays. Nothing happens on hosts.
-	RollbackDevice(ctx context.Context, id DeviceId, within time.Duration) (Rollback, error)
+	// DeviceActivity counts what the device did since from.
+	DeviceActivity(ctx context.Context, id DeviceId, from time.Time) (DeviceActivity, error)
+
+	// PreviewRollback tells what RollbackDevice would do now.
+	PreviewRollback(ctx context.Context, id DeviceId, since time.Time) (Rollback, error)
+
+	// RollbackDevice undoes what the device, removed or not, changed since the
+	// given second, in one transaction with one audit entry. A value that
+	// someone else changed since stays. Nothing happens on hosts. digest is
+	// that of the preview: if it would do anything else by now, it does
+	// nothing and fails with ErrRollbackChanged.
+	RollbackDevice(ctx context.Context, id DeviceId, since time.Time, digest string) (Rollback, error)
 
 	// SetServerPassword sets the password or PIN that devices need for
 	// critical calls (see MinServerPassword); an empty one removes it.

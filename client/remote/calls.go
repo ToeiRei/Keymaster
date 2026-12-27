@@ -402,13 +402,23 @@ func (c *Client) RemoveDevice(ctx context.Context, id client.DeviceId) error {
 	return err
 }
 
-func (c *Client) PreviewRollback(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error) {
-	r, err := call(ctx, c, c.rpc.PreviewRollback, &pb.RollbackRequest{Id: int64(id), Within: durationpb.New(within)})
+func (c *Client) ListDeviceAuditLogs(ctx context.Context, id client.DeviceId, after client.AuditLogId, limit int) ([]client.AuditLog, error) {
+	r, err := call(ctx, c, c.rpc.ListDeviceAuditLogs, &pb.ListDeviceAuditLogsRequest{Id: int64(id), After: int64(after), Limit: int64(limit)})
+	return each(r.GetEntries(), err, rpc.ToAuditLog)
+}
+
+func (c *Client) DeviceActivity(ctx context.Context, id client.DeviceId, from time.Time) (client.DeviceActivity, error) {
+	r, err := call(ctx, c, c.rpc.DeviceActivity, &pb.DeviceActivityRequest{Id: int64(id), From: rpc.FromTime(from)})
+	return one(r, err, rpc.ToDeviceActivity)
+}
+
+func (c *Client) PreviewRollback(ctx context.Context, id client.DeviceId, since time.Time) (client.Rollback, error) {
+	r, err := call(ctx, c, c.rpc.PreviewRollback, &pb.PreviewRollbackRequest{Id: int64(id), Since: rpc.FromTime(since)})
 	return one(r, err, rpc.ToRollback)
 }
 
-func (c *Client) RollbackDevice(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error) {
-	r, err := call(ctx, c, c.rpc.RollbackDevice, &pb.RollbackRequest{Id: int64(id), Within: durationpb.New(within)})
+func (c *Client) RollbackDevice(ctx context.Context, id client.DeviceId, since time.Time, digest string) (client.Rollback, error) {
+	r, err := call(ctx, c, c.rpc.RollbackDevice, &pb.RollbackDeviceRequest{Id: int64(id), Since: rpc.FromTime(since), Digest: digest})
 	return one(r, err, rpc.ToRollback)
 }
 

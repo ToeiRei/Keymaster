@@ -398,13 +398,13 @@ func (s *Service) ImportData(ctx context.Context, r io.Reader) error {
 }
 
 // RollbackDevice is refused while others edit, as it may change any record.
-func (s *Service) RollbackDevice(ctx context.Context, id api.DeviceId, within time.Duration) (api.Rollback, error) {
+func (s *Service) RollbackDevice(ctx context.Context, id api.DeviceId, since time.Time, digest string) (api.Rollback, error) {
 	done, err := s.write(ctx, anyRecord)
 	if err != nil {
 		return api.Rollback{}, err
 	}
 	defer done()
-	return s.Service.RollbackDevice(ctx, id, within)
+	return s.Service.RollbackDevice(ctx, id, since, digest)
 }
 
 // MaintainDatabase makes the database read-only while it runs.

@@ -402,9 +402,9 @@ func (c *Service) RemoveDevice(ctx context.Context, id api.DeviceId) error {
 }
 
 // RollbackDevice logs the wrapped service's RollbackDevice.
-func (c *Service) RollbackDevice(ctx context.Context, id api.DeviceId, within time.Duration) (api.Rollback, error) {
+func (c *Service) RollbackDevice(ctx context.Context, id api.DeviceId, since time.Time, digest string) (api.Rollback, error) {
 	done := start(ctx, "device.rollback", "device_id", id)
-	result, err := c.Service.RollbackDevice(ctx, id, within)
+	result, err := c.Service.RollbackDevice(ctx, id, since, digest)
 	done(err)
 	return result, err
 }

@@ -104,8 +104,10 @@ service KeymasterService {
   rpc AddDevice(AddDeviceRequest) returns (Device);
   rpc UnlockDevice(UnlockDeviceRequest) returns (Empty);
   rpc RemoveDevice(RemoveDeviceRequest) returns (Empty);
-  rpc PreviewRollback(RollbackRequest) returns (Rollback);
-  rpc RollbackDevice(RollbackRequest) returns (Rollback);
+  rpc ListDeviceAuditLogs(ListDeviceAuditLogsRequest) returns (ListAuditLogsResponse);
+  rpc DeviceActivity(DeviceActivityRequest) returns (DeviceActivityResponse);
+  rpc PreviewRollback(PreviewRollbackRequest) returns (Rollback);
+  rpc RollbackDevice(RollbackDeviceRequest) returns (Rollback);
   rpc SetServerPassword(SetServerPasswordRequest) returns (Empty);
   // CreateAdminLink makes a link that opens the admin UI in a browser. It
   // works once and for a minute.
@@ -351,6 +353,20 @@ message Rollback {
   repeated AuditChange kept = 2;
   repeated AuditLog on_hosts = 3;
   repeated int64 accounts = 4;
+  // digest stands for what the rollback does, for RollbackDeviceRequest.
+  string digest = 5;
+}
+
+// DeviceActivityResponse is when a device did something.
+message DeviceActivityResponse {
+  repeated ActivityCount counts = 1;
+  // kept_since is from when on changes can be undone.
+  google.protobuf.Timestamp kept_since = 2;
+}
+// ActivityCount is for the quarter of an hour from start on.
+message ActivityCount {
+  google.protobuf.Timestamp start = 1;
+  int64 count = 2;
 }
 
 message AuditLogDetail {
@@ -684,9 +700,24 @@ message AddDeviceRequest {
 }
 message UnlockDeviceRequest { int64 id = 1; }
 message RemoveDeviceRequest { int64 id = 1; }
-message RollbackRequest {
+message ListDeviceAuditLogsRequest {
   int64 id = 1;
-  google.protobuf.Duration within = 2;
+  int64 after = 2;
+  int64 limit = 3;
+}
+message DeviceActivityRequest {
+  int64 id = 1;
+  google.protobuf.Timestamp from = 2;
+}
+message PreviewRollbackRequest {
+  int64 id = 1;
+  google.protobuf.Timestamp since = 2;
+}
+message RollbackDeviceRequest {
+  int64 id = 1;
+  google.protobuf.Timestamp since = 2;
+  // digest is that of the preview; a rollback that would differ is refused.
+  string digest = 3;
 }
 message SetServerPasswordRequest { string password = 1; }
 message CreateAdminLinkRequest {}

@@ -24,7 +24,8 @@ service AdminService {
   // ListSettings shows the effective settings. They come from the config file
   // and the environment, and can only be changed there.
   rpc ListSettings(ListSettingsRequest) returns (ListSettingsResponse);
-  // ListActivity lists the audit entries about devices and the server.
+  // ListActivity lists the audit entries about devices and the server, or all
+  // that one device wrote.
   rpc ListActivity(ListActivityRequest) returns (ListActivityResponse);
 
   // --- Who uses the server ---
@@ -43,8 +44,9 @@ service AdminService {
   rpc AddDevice(AddDeviceRequest) returns (Device);
   rpc UnlockDevice(UnlockDeviceRequest) returns (Empty);
   rpc RemoveDevice(RemoveDeviceRequest) returns (Empty);
-  rpc PreviewRollback(RollbackRequest) returns (Rollback);
-  rpc RollbackDevice(RollbackRequest) returns (Rollback);
+  rpc DeviceActivity(DeviceActivityRequest) returns (DeviceActivityResponse);
+  rpc PreviewRollback(PreviewRollbackRequest) returns (Rollback);
+  rpc RollbackDevice(RollbackDeviceRequest) returns (Rollback);
   rpc SetServerPassword(SetServerPasswordRequest) returns (Empty);
 }
 
@@ -68,6 +70,26 @@ message ServerStatus {
   bool second_factor = 5;
   // user is who the browser is logged in as.
   string user = 6;
+  // devices counts the paired ones.
+  int64 devices = 7;
+  repeated Warning warnings = 8;
+}
+// Warning is something about the server that someone should look at.
+message Warning {
+  WarningKind kind = 1;
+  // device is the name of the one it is about, if any.
+  string device = 2;
+}
+enum WarningKind {
+  WARNING_KIND_UNSPECIFIED = 0;
+  // NO_PASSWORD: devices cannot make critical changes.
+  WARNING_KIND_NO_PASSWORD = 1;
+  // NO_SECOND_FACTOR: every paired device can change everything.
+  WARNING_KIND_NO_SECOND_FACTOR = 2;
+  // NOT_ENCRYPTED: the server for devices leaves encryption to a proxy.
+  WARNING_KIND_NOT_ENCRYPTED = 3;
+  // DEVICE_LOCKED: it gave too many wrong passwords.
+  WARNING_KIND_DEVICE_LOCKED = 4;
 }
 
 message ListSettingsRequest {}
@@ -83,6 +105,8 @@ message ListActivityRequest {
   // after continues a list, 0 starts with the newest.
   int64 after = 1;
   int64 limit = 2;
+  // device is 0 for the entries about devices and the server.
+  int64 device = 3;
 }
 message ListActivityResponse {
   repeated AuditLog entries = 1;

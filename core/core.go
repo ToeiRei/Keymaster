@@ -1415,6 +1415,11 @@ func modelToClientAuditLog(auditLogModel db.AuditLogModel) api.AuditLog {
 }
 
 func (c *Core) ListAuditLogs(ctx context.Context, after api.AuditLogId, limit int) ([]api.AuditLog, error) {
+	return c.listAuditLogs(ctx, after, limit, 0)
+}
+
+// listAuditLogs lists the entries that device wrote, or all for 0.
+func (c *Core) listAuditLogs(ctx context.Context, after api.AuditLogId, limit int, device api.DeviceId) ([]api.AuditLog, error) {
 	var auditLogModels []*db.AuditLogModel
 	query := c.bun.NewSelect().
 		Model(&auditLogModels).
@@ -1424,6 +1429,9 @@ func (c *Core) ListAuditLogs(ctx context.Context, after api.AuditLogId, limit in
 		OrderExpr("id DESC")
 	if after > 0 {
 		query = query.Where("id < ?", after)
+	}
+	if device != 0 {
+		query = query.Where("device_id = ?", device)
 	}
 	if limit > 0 {
 		query = query.Limit(int64(limit))
