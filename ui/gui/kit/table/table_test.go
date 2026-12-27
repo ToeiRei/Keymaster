@@ -257,6 +257,9 @@ func TestMenuOfARow(t *testing.T) {
 	w.TestRender(nil)
 	kittest.Click(t, w, RowID(1)+"_more")
 	w.TestRender(nil)
+	if path := w.FocusID(); !stage.MenuFrom(w, path) {
+		t.Errorf("the menu of %s is not from its button", path)
+	}
 	kittest.Click(t, w, "ping")
 	if !slices.Equal(got, []string{"beta"}) {
 		t.Fatalf("menu ran on %v", got)

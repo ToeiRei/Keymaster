@@ -114,26 +114,46 @@ func (s *Stage) centered(v gg.View) gg.View {
 // Tool is a small button inside a field or row; label is its tooltip. The
 // keyboard does without it.
 func (s *Stage) Tool(id, icon, label string, do func(*gg.Window)) gg.View {
-	return s.tool(id, icon, label, func(ctx gg.EventCtx) { do(ctx.Window) })
+	return s.tool(id, icon, label, false, func(ctx gg.EventCtx) { do(ctx.Window) })
 }
 
 // MoreTool is the [Stage.Tool] with the dots that opens a menu; open gets
-// where the button is.
+// where the button is. It keeps the look of being pointed at while that is open.
 func (s *Stage) MoreTool(id string, open func(*gg.Window, Spot)) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
-		opens(w, w.EffID(id))
-		return s.tool(id, IconMore, "", func(ctx gg.EventCtx) { open(ctx.Window, SpotOf(ctx)) })
+		path := w.EffID(id)
+		opens(w, path)
+		return s.tool(id, IconMore, "", openFrom(w, path) != nil, func(ctx gg.EventCtx) {
+			open(ctx.Window, SpotOf(ctx))
+			if m := gg.StateMapRead[string, *popup](ctx.Window, popups); m != nil {
+				if o, ok := m.Get(popups); ok {
+					o.from = path
+				}
+			}
+		})
 	})
 }
 
-func (s *Stage) tool(id, icon, label string, do func(gg.EventCtx)) gg.View {
+// toolShare is how much of the color of the text is on a tool that is pointed
+// at, of 255: it shows on any ground, such as a selected row.
+const toolShare = 24
+
+// tool draws a [Stage.Tool]; lit gives it the look of being pointed at. What it
+// is in, such as a row, has none itself while the pointer is on the tool.
+func (s *Stage) tool(id, icon, label string, lit bool, do func(gg.EventCtx)) gg.View {
 	weight := float32(1.6)
 	if icon == IconMore {
 		// its dots are as wide as the line
 		weight = 3
 	}
-	view := Glow(Bare(gg.ContainerCfg{ID: id, Width: 24, Height: 24, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(ItemRadius), Hover: gg.HoverStyle{Color: s.Soft}, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
-		A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: label}, OnClick: func(ctx gg.EventCtx) { do(ctx); ctx.Consume() }, Content: []gg.View{s.icon(icon, 16, weight, s.Muted)}}))
+	fg, hover := s.Muted, Faint(s.Colors.Text, toolShare/255.)
+	c := Bare(gg.ContainerCfg{ID: id, Width: 24, Height: 24, Sizing: gg.FixedFixed, Radius: gg.RadiusPx(ItemRadius), Hover: gg.HoverStyle{Color: hover}, OnHover: keepHover, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
+		A11YRole: gg.AccessRoleButton, A11YCfg: gg.A11YCfg{A11YLabel: label}, OnClick: func(ctx gg.EventCtx) { do(ctx); ctx.Consume() }})
+	if lit {
+		c.Color, c.Hover, c.A11YState, fg = hover, gg.HoverStyle{}, gg.AccessStateExpanded, s.Colors.Text
+	}
+	c.Content = []gg.View{s.icon(icon, 16, weight, fg)}
+	view := Glow(c)
 	if label == "" {
 		return view
 	}

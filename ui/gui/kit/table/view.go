@@ -389,6 +389,10 @@ func (t *Table[R]) row(s *stage.Stage, x item[R], slots []slot, path string, foc
 	if stage.MenuOpen(s.W, path) {
 		// the menu may be for a row that is not the active one
 		under = t.menuAt == l.id()
+		if stage.MenuFrom(s.W, path) {
+			// its button is lit
+			under = t.opened == l.key
+		}
 	}
 	stripe := gg.ColorTransparent
 	switch {

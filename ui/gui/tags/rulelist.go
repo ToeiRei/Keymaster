@@ -432,7 +432,8 @@ func (p *Rules) row(s *stage.Stage, width float32, z ruleSizes, path string, r r
 	id := r.rule.Id
 	on, under := p.selected[id], stage.Focused(s.W, path) && p.active == id
 	if stage.MenuOpen(s.W, path) {
-		under = p.menuAt == id
+		// the button that opened it is lit in place of the row
+		under = p.menuAt == id && !stage.MenuFrom(s.W, path)
 	}
 	rowID := ruleRowID(id)
 	hint, warns := r.hint()

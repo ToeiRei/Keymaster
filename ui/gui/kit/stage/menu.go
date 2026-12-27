@@ -18,6 +18,8 @@ const popups = "stage.popup"
 // popup is what an open list, menu or calendar remembers. path is the ID of
 // the control it belongs to.
 type popup struct {
+	// from is the [Stage.MoreTool] that opened it for the control path
+	from   string
 	path   string
 	active int
 	// scrolls is set while the list is longer than the room for it
@@ -702,6 +704,23 @@ func OpenMenu(w *gg.Window, path string, at Spot, items []Item) {
 
 // MenuOpen reports whether the control path has its menu open.
 func MenuOpen(w *gg.Window, path string) bool { return openAt(w, path) != nil }
+
+// MenuFrom reports whether the open menu of path is from a [Stage.MoreTool]: that
+// shows then where it belongs, and what the menu is for needs no look of its own.
+func MenuFrom(w *gg.Window, path string) bool {
+	o := openAt(w, path)
+	return o != nil && o.from != ""
+}
+
+// openFrom is the popup the tool from opened, nil if it has none open.
+func openFrom(w *gg.Window, from string) *popup {
+	if m := gg.StateMapRead[string, *popup](w, popups); m != nil {
+		if o, ok := m.Get(popups); ok && o.from == from {
+			return openAt(w, o.path)
+		}
+	}
+	return nil
+}
 
 // MenuKeys lets the open menu of path have a key first.
 func MenuKeys(path string, ctx gg.EventCtx) bool {
