@@ -219,7 +219,7 @@ type Option struct {
 func SegmentID(id, value string) string { return id + "_" + value }
 
 func (s *Stage) segmentWidth(label string) float32 {
-	return float32(math.Ceil(float64(s.TextWidth(label, SizeText, true)))) + 28
+	return float32(math.Ceil(float64(s.TextWidth(label, SizeText, false)))) + 28
 }
 
 // segmentInset is the track seen around the segments.
@@ -256,12 +256,12 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 			}
 			if each > 0 {
 				wide = each
-				label = s.Short(label, SizeText, on, each-8)
+				label = s.Short(label, SizeText, false, each-8)
 			}
 			c := Bare(gg.ContainerCfg{ID: SegmentID(id, o.Value), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: wide, Height: controlHeight - 2*segmentInset, Sizing: gg.FixedFixed,
 				Radius: gg.RadiusPx(FieldRadius - segmentInset), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: o.Label},
 				Hover: gg.HoverStyle{Color: s.Hover}, OnClick: func(ctx gg.EventCtx) { pick(ctx.Window, o.Value); ctx.Consume() },
-				Content: []gg.View{s.Text(label, fg, SizeText, on)}})
+				Content: []gg.View{s.Text(label, fg, SizeText, false)}})
 			if on {
 				c.Hover, c.A11YState = gg.HoverStyle{}, gg.AccessStateSelected
 			}

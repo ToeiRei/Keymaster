@@ -218,14 +218,15 @@ type Subtitled interface {
 // Header is a page's title with actions at the right end of its row.
 func Header(title string, actions ...gg.View) gg.View { return HeaderWith(title, "", actions...) }
 
-// HeaderWith is a [Header] with a sentence under the title.
+// HeaderWith is a [Header] with a sentence under the title. The actions are
+// beside the title in both, so they have the same place on every page.
 func HeaderWith(title, subtitle string, actions ...gg.View) gg.View {
-	texts := []gg.View{Title(title)}
+	texts := []gg.View{gg.Row(gg.ContainerCfg{Sizing: gg.FillFixed, Height: 32, VAlign: gg.VAlignMiddle, SizeBorder: gg.NoBorder, Padding: gg.NoPadding, Content: []gg.View{Title(title)}})}
 	if subtitle != "" {
 		texts = append(texts, Muted(subtitle))
 	}
-	row := gg.ContainerCfg{Sizing: gg.FillFit, MinHeight: 32, VAlign: gg.VAlignMiddle, SizeBorder: gg.NoBorder, Padding: gg.NoPadding, Spacing: gg.SpacingPx(8),
-		Content: append([]gg.View{gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, SizeBorder: gg.NoBorder, Padding: gg.NoPadding, Spacing: gg.SpacingPx(6), Content: texts})}, actions...)}
+	row := gg.ContainerCfg{Sizing: gg.FillFit, MinHeight: 32, VAlign: gg.VAlignTop, SizeBorder: gg.NoBorder, Padding: gg.NoPadding, Spacing: gg.SpacingPx(8),
+		Content: append([]gg.View{gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, SizeBorder: gg.NoBorder, Padding: gg.NoPadding, Spacing: gg.SpacingPx(2), Content: texts})}, actions...)}
 	return gg.Row(row)
 }
 

@@ -91,6 +91,9 @@ func navSize(w *gg.Window) float32 {
 // part is what lies at the share p of the way from a to b.
 func part(a, b, p float32) float32 { return a + (b-a)*p }
 
+// logoAt is how far the logo is from the left edge of the window.
+func logoAt(w *gg.Window) float32 { return part(16, 18, navShare(w)) }
+
 // navView is one control: the arrow keys move its cursor, Enter and Space
 // show the entry under it.
 func navView(w *gg.Window) gg.View {
@@ -103,14 +106,14 @@ func navView(w *gg.Window) gg.View {
 		if !focused {
 			a.cursor = a.page
 		}
-		logo := []gg.View{s.LogoHome(navLogoID, 24, a.logoClicked)}
+		logo := []gg.View{s.LogoHome(navLogoID, stage.LogoSize, a.logoClicked)}
 		if !full {
 			logo[0] = s.Beside("nav_version", "Keymaster "+buildvars.Version, gg.Row(stage.Bare(gg.ContainerCfg{ID: "nav_version", Width: 28, Height: 28, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Content: slices.Clone(logo)})))
 		} else {
-			logo[0] = gg.Row(stage.Bare(gg.ContainerCfg{Width: part(28, 24, open), Height: 28, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Content: slices.Clone(logo)}))
-			logo = append(logo, stage.Column(0, 0, s.Text("Keymaster", stage.Faint(s.Colors.Text, open), 16, true), s.Text(buildvars.Version, stage.Faint(s.Muted, open), stage.SizeSmall, false)))
+			logo[0] = gg.Row(stage.Bare(gg.ContainerCfg{Width: part(28, stage.LogoSize, open), Height: 28, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Content: slices.Clone(logo)}))
+			logo = append(logo, s.Named("Keymaster", buildvars.Version, open))
 		}
-		views := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Height: 36, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: logo}))}
+		views := []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Height: stage.LogoHeight, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: logo}))}
 		// beside the entries; the lines between the groups go from edge to edge
 		pad := part(6, 10, open)
 		group := "-"
@@ -151,7 +154,7 @@ func navView(w *gg.Window) gg.View {
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad), Content: views})),
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NewPadding(12, 0, 0, 0), Content: []gg.View{a.navScroll(s, width, high, append(mark, stage.At(0, 0, stage.Column(width, 0, entries...))))}})),
 			s.Line(), a.navFoot(s, width, open)}
-		return gg.Column(stage.Bare(gg.ContainerCfg{ID: navID, Focusable: true, Width: width, Sizing: gg.FixedFill, Color: s.Side, Radius: gg.NoRadius, Clip: open > 0 && open < 1, Padding: gg.NewPadding(24, 0, 0, 0), Spacing: gg.NoSpacing,
+		return gg.Column(stage.Bare(gg.ContainerCfg{ID: navID, Focusable: true, Width: width, Sizing: gg.FixedFill, Color: s.Side, Radius: gg.NoRadius, Clip: open > 0 && open < 1, Padding: gg.NewPadding(stage.Margin, 0, 0, 0), Spacing: gg.NoSpacing,
 			A11YRole: gg.AccessRoleList, A11YCfg: gg.A11YCfg{A11YLabel: tr("menu.window_title")}, OnKeyDown: a.navKeys, Content: views}))
 	})
 }
@@ -173,6 +176,7 @@ func (a *app) navEntry(s *stage.Stage, p page, width, open float32, under bool) 
 			a.show(ctx.Window, p.id)
 			ctx.Consume()
 		}}
+	// not bold as well: the name would jump as one goes there
 	if on {
 		c.Hover, c.A11YState = gg.HoverStyle{}, gg.AccessStateSelected
 		fg = s.Accent
@@ -185,7 +189,7 @@ func (a *app) navEntry(s *stage.Stage, p page, width, open float32, under bool) 
 	if open == 0 {
 		return s.Beside(c.ID, p.name(), stage.Glow(c))
 	}
-	c.Content = append(c.Content, s.Text(p.name(), stage.Faint(fg, open), stage.SizeText, on))
+	c.Content = append(c.Content, s.Text(p.name(), stage.Faint(fg, open), stage.SizeText, false))
 	return stage.Glow(c)
 }
 

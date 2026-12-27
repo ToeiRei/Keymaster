@@ -51,12 +51,52 @@ func (s *Stage) Steps(names []string, current int) gg.View {
 	return Row(0, 8, views...)
 }
 
-// HeadHeight is the height of a [Stage.Frame]'s head, Margin what it and the
-// pages leave free at the sides.
+// Margin is what the pages and a [Stage.Frame] leave free at the top and the
+// sides. LogoSize is the logo's in the navigation and in a Frame's head,
+// LogoHeight that of the row it is in: both have it in the same place, so it
+// stays where it is as one covers the other.
 const (
-	HeadHeight = 64
 	Margin     = 24
+	LogoSize   = 24
+	LogoHeight = 36
+
+	// underHead is what is free under a Frame's head.
+	underHead = 12
 )
+
+// brand is what [PlaceLogo] keeps.
+type brand struct {
+	x       float32
+	version string
+}
+
+const brandKey = "stage_brand"
+
+// PlaceLogo tells the [Frame]s of w how far the logo of the navigation is from
+// the left edge and which version is under the name; the window's view calls it
+// each frame.
+func PlaceLogo(w *gg.Window, x float32, version string) {
+	gg.StateMap[string, brand](w, brandKey, 1).Set(brandKey, brand{x, version})
+}
+
+func brandOf(w *gg.Window) brand {
+	if m := gg.StateMapRead[string, brand](w, brandKey); m != nil {
+		if b, ok := m.Get(brandKey); ok {
+			return b
+		}
+	}
+	return brand{x: 18}
+}
+
+// Named is the name beside the logo over the version, if there is one; shown
+// from 0 to 1.
+func (s *Stage) Named(name, version string, shown float32) gg.View {
+	views := []gg.View{s.Text(name, Faint(s.Colors.Text, shown), 16, true)}
+	if version != "" {
+		views = append(views, s.Text(version, Faint(s.Muted, shown), SizeSmall, false))
+	}
+	return Column(0, 0, views...)
+}
 
 // Heading is a picture over a title and a sentence, centered.
 func (s *Stage) Heading(width float32, picture gg.View, title, text string) gg.View {
@@ -267,19 +307,25 @@ func lower(l *gg.Layout, y float32) {
 
 // Frame draws f. What does not fit fades out over the foot.
 func (s *Stage) Frame(f Frame) gg.View {
-	logo := []gg.View{s.LogoHome("frame_logo", 26, nil)}
+	mark := brandOf(s.W)
+	logo := []gg.View{s.LogoHome("frame_logo", LogoSize, nil)}
 	if s.Width >= 760 {
-		logo = append(logo, s.Text(f.Title, s.Colors.Text, 15, true))
+		logo = append(logo, s.Named(f.Title, mark.version, 1))
 	}
 	var close []gg.View
 	if f.Close.Do != nil {
 		close = append(close, s.Button(f.Close))
 	}
-	side := func(align gg.HorizontalAlign, views ...gg.View) gg.View {
-		return gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit, HAlign: align, VAlign: gg.VAlignMiddle, Spacing: gg.SpacingPx(8), Content: views}))
+	side := func(align gg.HorizontalAlign, height, end float32, views ...gg.View) gg.View {
+		return gg.Row(Bare(gg.ContainerCfg{Height: height, Sizing: gg.FillFixed, Padding: gg.NewPadding(0, end, 0, 0), HAlign: align, VAlign: gg.VAlignMiddle, Spacing: gg.SpacingPx(8), Content: views}))
 	}
-	head := gg.Row(Bare(gg.ContainerCfg{Height: HeadHeight, Sizing: gg.FillFixed, Padding: gg.PadVH(0, Margin), Spacing: gg.SpacingPx(16), VAlign: gg.VAlignMiddle,
-		Content: []gg.View{side(gg.HAlignLeft, logo...), s.Steps(f.Steps, f.Step), side(gg.HAlignRight, close...)}}))
+	// both sides are as wide, so the steps are in the middle of the window
+	head := gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(Margin, mark.x, underHead, mark.x), Spacing: gg.SpacingPx(16), VAlign: gg.VAlignTop,
+		// the steps are on one line with the button, both where a page has
+		// its title and its buttons
+		Content: []gg.View{side(gg.HAlignLeft, LogoHeight, 0, logo...),
+			gg.Row(Bare(gg.ContainerCfg{Height: controlHeight, Sizing: gg.FitFixed, VAlign: gg.VAlignMiddle, Content: []gg.View{s.Steps(f.Steps, f.Step)}})),
+			side(gg.HAlignRight, controlHeight, Margin-mark.x, close...)}}))
 	// springs center what is lower than the window
 	spring := func() gg.View { return gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFill})) }
 	content := gg.Column(Bare(gg.ContainerCfg{Width: f.Width, Sizing: gg.FixedFit, HAlign: gg.HAlignCenter, Padding: gg.NewPadding(8, 0, 24, 0), Spacing: gg.SpacingPx(f.Spacing), Content: f.Content}))

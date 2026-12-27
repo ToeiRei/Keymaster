@@ -12,6 +12,7 @@ import (
 	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/buildvars"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/account"
@@ -224,6 +225,7 @@ func mainView(w *gg.Window) gg.View {
 		w.SetTitle(title)
 	}
 	stage.UseBackdrop(w, a.opts.Prefs.Background)
+	stage.PlaceLogo(w, logoAt(w), buildvars.Version)
 	person.Use(w, a.person)
 	kit.UseHints(w, a.hints())
 	lights := lightsEnd(w)
