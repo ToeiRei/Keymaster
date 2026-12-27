@@ -27,6 +27,26 @@ func Hover(s *stage.Stage, id, text string, v gg.View) gg.View {
 	return s.Hint(id, text, v)
 }
 
+// tipLines is how many lines a tip has; the page behind it shows them all.
+const tipLines = 5
+
+// Names are the lines of a [stage.Stage.TextDetails] on names, summed up.
+func Names(names []string) []stage.Detail {
+	lines := make([]stage.Detail, len(names))
+	for i, n := range names {
+		lines[i].Label = n
+	}
+	return SumUp(lines)
+}
+
+// SumUp returns the first of lines and how many more there are.
+func SumUp(lines []stage.Detail) []stage.Detail {
+	if more := len(lines) - tipLines; more > 1 {
+		return append(lines[:tipLines:tipLines], stage.Detail{Label: i18n.T("insight.tip_more", more)})
+	}
+	return lines
+}
+
 // OpLines are the lines of a [stage.Stage.Details] on what was done; what
 // did not happen is left out.
 func OpLines(s *stage.Stage, deploys, verifies, failed int) []stage.Detail {

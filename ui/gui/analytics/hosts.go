@@ -120,7 +120,8 @@ func (p *Page) hostRow(s *stage.Stage, width float32, i int, f finding) gg.View 
 	fg, area := s.Tone(tone)
 	texts := stage.Column(room, 2, s.Text(s.Short(name, stage.SizeText, true, room), s.Colors.Text, stage.SizeText, true), s.Text(sub, s.Muted, stage.SizeSmall, false))
 	if sub != all {
-		texts = insight.Hover(s, RowID(secHosts, i)+"_tip", strings.Join(names, "\n"), texts)
+		id := RowID(secHosts, i) + "_tip"
+		texts = s.TextDetails(id, name, insight.Names(names), gg.Column(stage.Bare(gg.ContainerCfg{ID: id, Width: room, Sizing: gg.FixedFit, Content: []gg.View{texts}})))
 	}
 	code := f.code
 	return s.ListRow(RowID(secHosts, i), name+": "+count, width, 60, func(*gg.Window) {

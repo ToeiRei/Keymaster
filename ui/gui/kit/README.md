@@ -68,7 +68,8 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   with `kit.Within`. Shorten a text with `Stage.Short`, and show all of it in a
   tooltip.
 - **Tooltips**: `Stage.Hint` explains a control or shows a cut text, after a
-  moment. `Stage.Details` tells the numbers behind a mark of a chart at once.
+  moment. `Stage.Details` tells the numbers behind a mark of a chart at once;
+  `Stage.TextDetails` does so for a cut list, a line each and the many summed up.
 - **Focus is marked for the keyboard only**, as in a browser: ask
   `stage.Focused`, not `w.IsFocus`. Fields to type in are always marked. A
   window needs `stage.WatchKeys` for it.

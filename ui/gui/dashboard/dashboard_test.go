@@ -6,6 +6,7 @@ package dashboard
 import (
 	"context"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/mock"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/analytics/insight"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
@@ -174,4 +176,31 @@ func TestExpiredAndSoon(t *testing.T) {
 	if want := filtered("publickeys", "expiry", "expired"); !reflect.DeepEqual(*went, want) {
 		t.Errorf("went to %+v, want %+v", *went, want)
 	}
+}
+
+func TestTheTipSumsUpManyHosts(t *testing.T) {
+	o := sample()
+	o.dirty, o.accounts = nil, nil
+	for i := range 17 {
+		a := client.Account{Id: client.AccountId(i + 1), Username: "root", Host: "host-" + strconv.Itoa(i), Port: 22, IsActive: true}
+		o.accounts, o.dirty = append(o.accounts, a), append(o.dirty, a)
+	}
+	_, w, _ := shown(t, o)
+	id := kittest.ID(t, w, "todo_dirty_tip")
+	w.ScrollToView(id)
+	w.TestRender(nil)
+	var x, y float32
+	var find func(l *gg.Layout)
+	find = func(l *gg.Layout) {
+		if l.Shape != nil && (l.Shape.ID == id || l.Shape.ID == "todo_dirty_tip") {
+			x, y = l.Shape.X+10, l.Shape.Y+10
+		}
+		for i := range l.Children {
+			find(&l.Children[i])
+		}
+	}
+	find(w.TestRender(nil))
+	w.EventFn(&gg.Event{Type: gg.EventMouseMove, MouseX: x, MouseY: y})
+	w.FrameFn()
+	has(t, w, "host-0\nhost-1\nhost-2\nhost-3\nhost-4\n"+i18n.T("insight.tip_more", 12))
 }

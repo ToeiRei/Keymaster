@@ -30,6 +30,16 @@ type Detail struct {
 // above it as long as the pointer is on it. It is there at once: looking
 // along the marks compares them.
 func (s *Stage) Details(id, title string, lines []Detail, v gg.View) gg.View {
+	return s.withDetails(id, title, lines, gg.FloatTopCenter, gg.FloatBottomCenter, v)
+}
+
+// TextDetails is [Stage.Details] for a text that is cut: the card begins
+// where the text does. It is for a few lines; more are to be summed up.
+func (s *Stage) TextDetails(id, title string, lines []Detail, v gg.View) gg.View {
+	return s.withDetails(id, title, lines, gg.FloatTopLeft, gg.FloatBottomLeft, v)
+}
+
+func (s *Stage) withDetails(id, title string, lines []Detail, anchor, tie gg.FloatAttach, v gg.View) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		said := []string{title}
 		for _, l := range lines {
@@ -37,13 +47,13 @@ func (s *Stage) Details(id, title string, lines []Detail, v gg.View) gg.View {
 		}
 		c := Bare(gg.ContainerCfg{A11YRole: gg.AccessRoleGroup, A11YCfg: gg.A11YCfg{A11YDescription: strings.Join(said, ", ")}, Spacing: gg.NoSpacing, Content: []gg.View{v}})
 		if w.IsHovered(w.EffID(id)) {
-			c.Content = append(c.Content, s.details(title, lines))
+			c.Content = append(c.Content, s.details(title, lines, anchor, tie))
 		}
 		return gg.Column(c)
 	})
 }
 
-func (s *Stage) details(title string, lines []Detail) gg.View {
+func (s *Stage) details(title string, lines []Detail, anchor, tie gg.FloatAttach) gg.View {
 	const pad, dot, gap, between = 12, 8, 8, 20
 	width := s.TextWidth(title, SizeSmall, true)
 	for _, l := range lines {
@@ -69,7 +79,7 @@ func (s *Stage) details(title string, lines []Detail) gg.View {
 		content = append(content, Row(width+1, gap, line...))
 	}
 	// without any ID in it, so that it never counts as what is pointed at
-	return gg.Column(gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: gg.FloatTopCenter, FloatTieOff: gg.FloatBottomCenter, FloatOffsetY: -8, FloatZIndex: 10,
+	return gg.Column(gg.ContainerCfg{Float: true, FloatAutoFlip: true, FloatAnchor: anchor, FloatTieOff: tie, FloatOffsetY: -8, FloatZIndex: 10,
 		Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(8), Padding: gg.PadVH(9, pad), Spacing: gg.SpacingPx(5),
 		Shadow: &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 40), OffsetY: 4, BlurRadius: 14}, Content: content})
 }

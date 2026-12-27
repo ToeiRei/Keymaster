@@ -1636,3 +1636,6 @@ profiles.label_hint: "Hē stent on þæs naman stede. Behātas brūcað gīet þ
 profiles.col_label: "Ætīewed swā"
 gui.databases: "Hordcofan"
 gui.database_in_use: "Hordcofa: %s"
+dashboard.tip_last: "Ȳtemest ġerǣht %s"
+dashboard.tip_never: "Nǣfre ġerǣht"
+insight.tip_more: "and %d mā"

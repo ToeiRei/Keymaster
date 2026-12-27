@@ -1672,3 +1672,6 @@ profiles.label_hint: "Steht überall statt des Namens. Befehle nutzen weiter den
 profiles.col_label: "Anzeigename"
 gui.databases: "Datenbanken"
 gui.database_in_use: "Datenbank: %s"
+dashboard.tip_last: "Zuletzt am %s erreicht"
+dashboard.tip_never: "Noch nie erreicht"
+insight.tip_more: "und %d weitere"

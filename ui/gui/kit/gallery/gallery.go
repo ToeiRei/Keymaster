@@ -202,6 +202,8 @@ func (p *Page) View(w *gg.Window) gg.View {
 				s.Hint("gallery_hint", "Explains it after a moment", stage.Row(0, 0, kit.Muted("Hint"))),
 				s.Details("gallery_mark", "Mark", []stage.Detail{{Color: s.Good, Label: "good", Value: "3"}, {Color: s.Bad, Label: "bad", Value: "1"}},
 					gg.Row(stage.Bare(gg.ContainerCfg{ID: "gallery_mark", Width: 40, Height: 16, Sizing: gg.FixedFixed, Color: s.Accent, Radius: gg.RadiusPx(3)}))),
+				s.TextDetails("gallery_cut", "Cut list", []stage.Detail{{Label: "one"}, {Label: "two"}, {Label: "and 3 more"}},
+					gg.Row(stage.Bare(gg.ContainerCfg{ID: "gallery_cut", Content: []gg.View{kit.Muted("one, two…")}}))),
 				s.MoreButton("gallery_more", "More", []stage.Item{{ID: "gallery_more_entry", Label: "Entry", Do: say("entry")}}, nil),
 				s.MenuButton(stage.Button{ID: "gallery_menu", Label: "Menu"}, []stage.Item{{ID: "gallery_entry", Label: "Entry", Do: say("entry")}})),
 		),

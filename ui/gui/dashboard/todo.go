@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
@@ -26,6 +27,10 @@ type todo struct {
 	tone       stage.Tone
 	title, sub string
 	button     stage.Button
+	// note and lines are what sub tells in one line, for the pointer on it;
+	// without a note the title is above the lines
+	note  string
+	lines []stage.Detail
 }
 
 // view is a link to the place that shows the matter.
@@ -78,27 +83,35 @@ func (p *Page) todos(d *data, now time.Time) []todo {
 		}
 	}
 	if n := len(waiting); n > 0 {
-		sub := strings.Join(hosts(waiting), ", ")
+		sub, note := strings.Join(hosts(waiting), ", "), ""
 		if silent > 0 {
-			sub = i18n.T("dashboard.of_these_not_reached", silent) + ": " + sub
+			of := i18n.T("dashboard.of_these_not_reached", silent)
+			sub = of + ": " + sub
+			// above the names it would speak of all of them
+			if silent == len(waiting) {
+				first := []rune(of)
+				first[0] = unicode.ToUpper(first[0])
+				note = string(first)
+			}
 		}
 		out = append(out, todo{"todo_dirty", stage.IconUpload, stage.ToneWarn, insight.Count("dashboard.dirty", n), sub,
 			stage.Button{ID: DeployID, Label: insight.Count("dashboard.deploy", n), Kind: stage.Primary,
-				Do: func(w *gg.Window) { deploy.Run(w, deploy.Deploy, p.cl, waiting, p.Refresh) }}})
+				Do: func(w *gg.Window) { deploy.Run(w, deploy.Deploy, p.cl, waiting, p.Refresh) }}, note, insight.Names(hosts(waiting))})
 	}
 
-	reached := func(hs []client.AccountHealth, key string) string {
+	reached := func(hs []client.AccountHealth) (sub, note string, lines []stage.Detail) {
 		var last time.Time
 		for _, h := range hs {
 			if h.LastContact.After(last) {
 				last = h.LastContact
 			}
 		}
-		names := strings.Join(hosts(accounts(hs)), ", ")
+		all := hosts(accounts(hs))
+		names := strings.Join(all, ", ")
 		if last.IsZero() {
-			return i18n.T("dashboard.never_reached", names)
+			return i18n.T("dashboard.never_reached", names), i18n.T("dashboard.tip_never"), insight.Names(all)
 		}
-		return i18n.T(key, names, insight.Day(last))
+		return i18n.T("dashboard.last_reached", names, insight.Day(last)), i18n.T("dashboard.tip_last", insight.Day(last)), insight.Names(all)
 	}
 	// the other serious findings, each on its own
 	for _, code := range client.FindingCodes[:client.SeriousFindings] {
@@ -106,7 +119,7 @@ func (p *Page) todos(d *data, now time.Time) []todo {
 			id := "todo_" + code
 			out = append(out, todo{id, stage.IconWarn, stage.ToneBad,
 				i18n.T("dashboard.finding", stats.FindingName(code), insight.Count("insight.accounts", len(hs))), strings.Join(hosts(accounts(hs)), ", "),
-				view(id, kit.Place{Page: "analytics", Key: code})})
+				view(id, kit.Place{Page: "analytics", Key: code}), "", insight.Names(hosts(accounts(hs)))})
 		}
 	}
 
@@ -125,25 +138,33 @@ func (p *Page) todos(d *data, now time.Time) []todo {
 	byExpiry := func(a, b client.PublicKey) int { return a.ExpiresAt.Compare(b.ExpiresAt) }
 	slices.SortStableFunc(expired, byExpiry)
 	slices.SortStableFunc(soon, byExpiry)
+	dated := func(keys []client.PublicKey) []stage.Detail {
+		lines := make([]stage.Detail, len(keys))
+		for i, k := range keys {
+			lines[i] = stage.Detail{Label: keyName(k), Value: insight.Day(k.ExpiresAt)}
+		}
+		return insight.SumUp(lines)
+	}
 	if len(expired) > 0 {
 		subs := make([]string, len(expired))
 		for i, k := range expired {
 			subs[i] = i18n.T("dashboard.expired_since", keyName(k), insight.Day(k.ExpiresAt))
 		}
 		out = append(out, todo{"todo_expired", stage.IconKey, stage.ToneBad, insight.Count("dashboard.expired", len(expired)), strings.Join(subs, ", "),
-			view("todo_expired", filtered("publickeys", "expiry", "expired"))})
+			view("todo_expired", filtered("publickeys", "expiry", "expired")), "", dated(expired)})
 	}
 	if len(soon) > 0 {
 		out = append(out, todo{"todo_soon", stage.IconDate, stage.ToneWarn, insight.Count("dashboard.soon", len(soon)),
 			i18n.T("dashboard.soon_next", insight.Day(soon[0].ExpiresAt), keyName(soon[0])),
-			view("todo_soon", filtered("publickeys", "expiry", "soon"))})
+			view("todo_soon", filtered("publickeys", "expiry", "soon")), "", dated(soon)})
 	}
 
 	// it may just be behind a VPN, so this comes after what needs work
 	if hs := found[client.FindingFailing]; len(hs) > 0 {
+		sub, note, lines := reached(hs)
 		out = append(out, todo{"todo_not_reached", stage.IconOff, stage.ToneMuted,
-			insight.Count("dashboard.not_reached", len(hosts(accounts(hs)))), reached(hs, "dashboard.last_reached"),
-			view("todo_not_reached", filtered("accounts", "contact", insight.ContactFailing))})
+			insight.Count("dashboard.not_reached", len(hosts(accounts(hs)))), sub,
+			view("todo_not_reached", filtered("accounts", "contact", insight.ContactFailing)), note, lines})
 	}
 	// a failing host is told already; only those merely quiet for long here
 	var stale []client.AccountHealth
@@ -153,9 +174,10 @@ func (p *Page) todos(d *data, now time.Time) []todo {
 		}
 	}
 	if len(stale) > 0 {
+		sub, note, lines := reached(stale)
 		out = append(out, todo{"todo_stale", stage.IconVerify, stage.ToneWarn,
-			insight.Count("dashboard.stale", len(hosts(accounts(stale)))), reached(stale, "dashboard.last_reached"),
-			view("todo_stale", filtered("accounts", "contact", insight.ContactStale))})
+			insight.Count("dashboard.stale", len(hosts(accounts(stale)))), sub,
+			view("todo_stale", filtered("accounts", "contact", insight.ContactStale)), note, lines})
 	}
 	if len(weak) > 0 {
 		names := make([]string, len(weak))
@@ -167,7 +189,7 @@ func (p *Page) todos(d *data, now time.Time) []todo {
 			place.Key = strconv.FormatInt(int64(weak[0].Id), 10)
 		}
 		out = append(out, todo{"todo_weak", stage.IconWarn, stage.ToneWarn, insight.Count("dashboard.weak", len(weak)), strings.Join(names, ", "),
-			view("todo_weak", place)})
+			view("todo_weak", place), "", insight.Names(names)})
 	}
 
 	n, names := 0, []string{}
@@ -179,7 +201,7 @@ func (p *Page) todos(d *data, now time.Time) []todo {
 	}
 	if n > 0 {
 		out = append(out, todo{"todo_hints", stage.IconInfo, stage.ToneMuted, insight.Count("dashboard.hints", n), strings.Join(names, " · "),
-			view("todo_hints", kit.Place{Page: "analytics"})})
+			view("todo_hints", kit.Place{Page: "analytics"}), "", insight.Names(names)})
 	}
 	return out
 }
@@ -203,7 +225,7 @@ func (p *Page) todoList(s *stage.Stage, width float32, d *data) gg.ContainerCfg 
 	title := i18n.T("dashboard.tile_attention")
 	if len(todos) == 0 {
 		return s.Sheet(width, title, nil, todoRow(s, width, todo{"todo_none", stage.IconCheck, stage.ToneGood, i18n.T("dashboard.quiet_title"), i18n.T("dashboard.quiet_text"),
-			stage.Button{ID: VerifyID, Label: i18n.T("menu.verify"), Icon: stage.IconVerify, Do: p.verify}}))
+			stage.Button{ID: VerifyID, Label: i18n.T("menu.verify"), Icon: stage.IconVerify, Do: p.verify}, "", nil}))
 	}
 	rows := make([]gg.View, len(todos))
 	for i, t := range todos {
@@ -227,8 +249,10 @@ func todoRow(s *stage.Stage, width float32, t todo) gg.View {
 	title := s.Short(t.title, stage.SizeText, true, room)
 	sub := s.Short(t.sub, stage.SizeSmall, false, room)
 	texts := stage.Column(room, 3, s.Text(title, s.Colors.Text, stage.SizeText, true), s.Text(sub, s.Muted, stage.SizeSmall, false))
-	if title != t.title || sub != t.sub {
-		texts = insight.Hover(s, t.id+"_tip", t.title+"\n"+t.sub, texts)
+	// the next key to expire stands for several
+	if title != t.title || sub != t.sub || t.id == "todo_soon" && len(t.lines) > 1 {
+		id := t.id + "_tip"
+		texts = s.TextDetails(id, cmp.Or(t.note, t.title), t.lines, gg.Column(stage.Bare(gg.ContainerCfg{ID: id, Width: room, Sizing: gg.FixedFit, Content: []gg.View{texts}})))
 	}
 	return gg.Row(stage.Bare(gg.ContainerCfg{ID: t.id, Width: width, Sizing: gg.FixedFit, MinHeight: 64, Padding: gg.PadVH(stage.Rest, stage.Pad), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: []gg.View{
 		s.Tile(t.icon, tile, fg, area), texts, stage.Gap(), s.Button(t.button),
