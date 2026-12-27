@@ -219,6 +219,10 @@ func (t *Table[R]) draw(s *stage.Stage, width float32) gg.View {
 		}
 	} else {
 		tr := gg.ColorTransparent
+		if t.top {
+			t.top = false
+			w.ScrollVerticalTo(path+":"+rowsID, 0)
+		}
 		items, ended := t.drawn(w, path)
 		list := gg.VirtualListCfg{ID: rowsID, ItemCount: len(items), Sizing: gg.FillFill, FocusDisabled: true, Padding: gg.NoPadding, SizeBorder: gg.NoBorder, Radius: gg.NoRadius,
 			Colors:     gg.ColorSet{Base: tr, Border: tr, BorderFocus: tr, Hover: tr, Focus: tr, Click: tr},
@@ -285,7 +289,12 @@ func (t *Table[R]) head(s *stage.Stage, slots []slot) gg.View {
 		if sl.icon {
 			title = s.Icon(c.Icon, 16, fg)
 		}
-		view := Title(s, c.ID, c.Title, title, float32(sl.width)+TitlePad, fg, on, t.desc, func() { t.sort(c.ID) })
+		var view gg.View
+		if t.ordered {
+			view = gg.Row(stage.Bare(gg.ContainerCfg{Width: float32(sl.width) + TitlePad, Height: 28, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, TitlePad), VAlign: gg.VAlignMiddle, Content: []gg.View{title}}))
+		} else {
+			view = Title(s, c.ID, c.Title, title, float32(sl.width)+TitlePad, fg, on, t.desc, func() { t.sort(c.ID) })
+		}
 		if sl.icon {
 			view = s.Details(SortID(c.ID), c.Title, nil, view)
 		}

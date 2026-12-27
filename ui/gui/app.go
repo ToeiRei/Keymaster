@@ -263,6 +263,16 @@ func (a *app) show(w *gg.Window, id string) {
 	w.InvalidateLayout()
 }
 
+// enter is [app.show] for the navigation, which leads to the page as it opens:
+// from the details of a record back to the list.
+func (a *app) enter(w *gg.Window, id string) {
+	if t, ok := a.pages[id].(kit.Traced); ok && t.Trace() != "" {
+		t.Retrace(w, "")
+		w.InvalidateLayout()
+	}
+	a.show(w, id)
+}
+
 // goTo is [app.show] with something to show there.
 func (a *app) goTo(w *gg.Window, p kit.Place) {
 	a.show(w, p.Page)

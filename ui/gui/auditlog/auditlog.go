@@ -3,19 +3,17 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package auditlog is the read-only audit log page: the newest entries
-// first, older ones loaded on request, details in a dialog.
+// first, page by page, details in a dialog.
 package auditlog
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strconv"
 	"sync"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
-	"github.com/toeirei/keymaster/v2/client/auditdisplay"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
@@ -28,6 +26,8 @@ import (
 const (
 	ID        = "auditlog"
 	DetailsID = "auditlog_details"
+	NewestID  = "auditlog_newest"
+	NewerID   = "auditlog_newer"
 	OlderID   = "auditlog_older"
 	ReloadID  = "auditlog_reload"
 	AccountID = "auditlog_account"
@@ -41,24 +41,33 @@ const narrowRoom = 700
 // showFilter is the ID of the activity filter, as in [kit.Place].
 const showFilter = "show"
 
-// Page lists the log. A load reads the newest window, or down to reach once
-// older windows were loaded; loading older entries hands the loaded ones
-// plus the next window to the following load as pending.
+const (
+	// pageSize is how many entries a page has
+	pageSize = 50
+	// scanSize is how many are read at a time to find those that match
+	scanSize = 250
+)
+
+// Page lists the log one page at a time and reads no more than that. The log
+// has no end one could count to, so there are only the ways to newer and older
+// entries. A search or filter reads on until the page is full.
 type Page struct {
 	cl   client.Client
 	list *crud.List[record]
-	// busy is set while older entries load; narrow while there is no room
-	// for the result; frame thread only
-	busy, narrow bool
+	// below are the entries the pages up to this one begin after, 0 for the
+	// newest; frame thread only, like narrow, set while there is no room for
+	// the result
+	below  []client.AuditLogId
+	narrow bool
 
-	mu       sync.Mutex
-	reach    client.AuditLogId
-	complete bool
-	loaded   []record
-	format   *formatter
-	// gen counts full loads; older entries fetched for another load are dropped
-	gen     int
-	pending []record
+	mu sync.Mutex
+	// shown is the page the list has, more tells there is one after it
+	shown int
+	more  bool
+	// gen counts the loads; only the newest one tells what is shown
+	gen int
+	// format names accounts and keys as of the last full load
+	format *formatter
 }
 
 // *[Page] is a page that refreshes, takes a place and has header buttons.
@@ -70,14 +79,13 @@ var (
 
 // New is the audit log page.
 func New(cl client.Client) *Page {
-	p := &Page{cl: cl}
+	p := &Page{cl: cl, below: []client.AuditLogId{0}}
 	p.list = crud.New(ID, i18n.T("auditlog.entry_singular"), i18n.T("auditlog.entry_plural"),
-		func(r record) string { return strconv.FormatInt(int64(r.entry.Id), 10) }, p.load, p.columns()...).
+		func(r record) string { return strconv.FormatInt(int64(r.entry.Id), 10) }, nil, p.columns()...).
 		Headed().
 		OwnOptions().
-		FilterBy(showFilter, stage.IconEye, i18n.T("crud.show"), filters, func(r record, values []string) bool {
-			return slices.ContainsFunc(values, func(v string) bool { return client.AuditFilter(v).Matches(r.entry) })
-		}).
+		Paged(p.load).
+		FilterBy(showFilter, stage.IconEye, i18n.T("crud.show"), filters, nil).
 		Blank(crud.Blank{Picture: picture, Title: i18n.T("auditlog.empty_title"), Text: i18n.T("auditlog.empty_text"), Buttons: func() []gg.View {
 			return []gg.View{kit.PrimaryButton(ConnectID, i18n.T("auditlog.connect"), func(w *gg.Window) {
 				kit.GoTo(w, kit.Place{Page: "accounts", New: true})
@@ -86,7 +94,6 @@ func New(cl client.Client) *Page {
 		Action(crud.Action[record]{ID: DetailsID, Label: i18n.T("auditlog.open_entry"), Icon: stage.IconEye, Main: true,
 			Do: func(w *gg.Window, rs []record) { show(w, rs[0]) }})
 	p.list.Table().OnActivate(show)
-	p.list.Table().SortBy("time", true)
 	return p
 }
 
@@ -104,59 +111,80 @@ func (p *Page) Place(w *gg.Window, pl kit.Place) { p.list.Place(w, pl) }
 
 // Actions is the reload button of the header; an empty log has none.
 func (p *Page) Actions(*gg.Window) []gg.View {
-	if p.list.Loaded() && len(p.list.All()) == 0 && p.isComplete() {
+	if p.list.Loaded() && len(p.list.All()) == 0 && !p.list.Narrowed() {
 		return nil
 	}
 	return []gg.View{kit.Button(ReloadID, i18n.T("crud.reload"), p.Refresh, kit.Icon(stage.IconReload))}
 }
 
-// View is the list with, below it, the way to older entries.
+// View is the list with, below it, the ways to other pages.
 func (p *Page) View(w *gg.Window) gg.View {
 	room := kit.Room(w)
 	p.narrow = room < narrowRoom
 	body := p.list.View(w)
-	if p.list.Loaded() && len(p.list.All()) == 0 {
+	if !p.list.Loaded() || len(p.list.All()) == 0 {
 		return body
 	}
 	return gg.Column(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFill, Spacing: gg.SpacingPx(12),
 		Content: []gg.View{body, p.foot(w, room)}}))
 }
 
-// foot tells how much of the log is loaded and loads more. It keeps its
-// height, so that the list does not jump.
+// foot tells which entries are shown and turns the page.
 func (p *Page) foot(w *gg.Window, room float32) gg.View {
 	s := stage.New(w)
-	var views []gg.View
-	switch n := len(p.list.All()); {
-	case n == 0:
-	case p.isComplete():
-		views = []gg.View{s.Text(i18n.T("auditlog.all_loaded"), s.Muted, stage.SizeSmall, false)}
-	default:
-		views = []gg.View{
-			s.Button(stage.Button{ID: OlderID, Label: i18n.T("auditlog.load_older"), Busy: p.busy, Do: p.loadOlder}),
-			s.Text(i18n.T("auditlog.loaded", n), s.Muted, stage.SizeSmall, false),
-		}
-	}
-	return gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Height: 32, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle,
-		Spacing: gg.SpacingPx(16), Content: views}))
-}
-
-func (p *Page) isComplete() bool {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.complete
+	shown, more := p.shown, p.more
+	p.mu.Unlock()
+	first := shown*pageSize + 1
+	way := func(id, label string, on bool, to int) stage.Turn {
+		t := stage.Turn{ID: id, Label: i18n.T(label)}
+		if on {
+			t.Do = func(w *gg.Window) { p.turn(w, to) }
+		}
+		return t
+	}
+	return s.Pager(room, stage.Pager{Text: i18n.T("auditlog.range", first, first+len(p.list.All())-1),
+		First: way(NewestID, "auditlog.newest", shown > 0, 0), Back: way(NewerID, "auditlog.newer", shown > 0, shown-1),
+		Next: way(OlderID, "auditlog.older", more, shown+1)})
 }
 
-// Refresh loads the log again.
-func (p *Page) Refresh(w *gg.Window) { p.list.Reload(w) }
+// turn goes to page n, at most one after the shown one.
+func (p *Page) turn(w *gg.Window, n int) {
+	p.mu.Lock()
+	shown, more := p.shown, p.more
+	p.mu.Unlock()
+	all := p.list.All()
+	if p.list.Loading() || n < 0 || n > shown && (!more || len(all) == 0) {
+		return
+	}
+	p.below = p.below[:shown+1]
+	if n > shown {
+		p.below = append(p.below, all[len(all)-1].entry.Id)
+	}
+	p.below = p.below[:n+1]
+	p.list.Turn(w)
+}
+
+// Refresh loads the page again, with the names of now.
+func (p *Page) Refresh(w *gg.Window) {
+	p.mu.Lock()
+	p.format = nil
+	p.mu.Unlock()
+	p.list.Reload(w)
+}
 
 // Command does what a shortcut asks of the list. As in the terminal interface
-// the key of the view options loads older entries here.
+// the key of the view options shows older entries here.
 func (p *Page) Command(w *gg.Window, c kit.Command) bool {
+	if c == kit.Reload {
+		p.Refresh(w)
+		return true
+	}
 	if c == kit.Options {
-		if !p.busy && !p.isComplete() {
-			p.loadOlder(w)
-		}
+		p.mu.Lock()
+		next := p.shown + 1
+		p.mu.Unlock()
+		p.turn(w, next)
 		return true
 	}
 	return p.list.Command(w, c)
@@ -190,14 +218,38 @@ func (p *Page) columns() []table.Column[record] {
 	}
 }
 
-func (p *Page) load(ctx context.Context) ([]record, error) {
+// load is the load of the page to show for q, the first one if q is fresh.
+func (p *Page) load(q crud.Query, fresh bool) func(context.Context) ([]record, error) {
 	p.mu.Lock()
-	reach, pending := p.reach, p.pending
-	p.pending = nil
-	p.mu.Unlock()
-	if pending != nil {
-		return pending, nil
+	defer p.mu.Unlock()
+	if fresh {
+		p.below, p.shown, p.more = p.below[:1], 0, false
 	}
+	n, below := len(p.below)-1, p.below[len(p.below)-1]
+	p.gen++
+	gen, format := p.gen, p.format
+	return func(ctx context.Context) ([]record, error) {
+		if format == nil {
+			f, err := p.names(ctx)
+			if err != nil {
+				return nil, err
+			}
+			format = f
+		}
+		records, more, err := p.read(ctx, *format, q, below)
+		if err != nil {
+			return nil, err
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.gen == gen {
+			p.shown, p.more, p.format = n, more, format
+		}
+		return records, nil
+	}
+}
+
+func (p *Page) names(ctx context.Context) (*formatter, error) {
 	accounts, err := p.cl.ListAccounts(ctx)
 	if err != nil {
 		return nil, err
@@ -206,69 +258,39 @@ func (p *Page) load(ctx context.Context) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
-	logs, complete, err := auditdisplay.Newest(ctx, p.cl, reach)
-	if err != nil {
-		return nil, err
-	}
 	f := newFormatter(accounts, keys)
-	records := make([]record, len(logs))
-	for i, l := range logs {
-		records[i] = f.record(l)
-	}
-	p.mu.Lock()
-	p.complete, p.loaded, p.format = complete, records, &f
-	p.gen++
-	p.mu.Unlock()
-	return records, nil
+	return &f, nil
 }
 
-// older is what a load of older entries brings.
-type older struct {
-	records  []record
-	complete bool
-}
-
-func (p *Page) loadOlder(w *gg.Window) {
-	p.mu.Lock()
-	complete, loaded, format, gen := p.complete, p.loaded, p.format, p.gen
-	p.mu.Unlock()
-	if p.busy || complete || format == nil || len(loaded) == 0 {
-		return
+// read is a page of the entries q asks for older than below, and whether
+// there are more. It reads one entry more than the page has to tell.
+func (p *Page) read(ctx context.Context, f formatter, q crud.Query, below client.AuditLogId) (records []record, more bool, err error) {
+	size := pageSize + 1
+	if q.Any() {
+		size = scanSize
 	}
-	p.busy = true
-	f := *format
-	kit.Load(w, func(ctx context.Context) (older, error) {
-		logs, complete, err := auditdisplay.Older(ctx, p.cl, loaded[len(loaded)-1].entry.Id)
+	show := q.Filters[showFilter]
+	for {
+		logs, err := p.cl.ListAuditLogs(ctx, below, size)
 		if err != nil {
-			return older{}, err
+			return nil, false, err
 		}
-		records := slices.Clip(loaded)
 		for _, l := range logs {
-			records = append(records, f.record(l))
+			if len(show) > 0 && !slices.ContainsFunc(show, func(v string) bool { return client.AuditFilter(v).Matches(l) }) {
+				continue
+			}
+			r := f.record(l)
+			if !p.list.Table().Matches(r, q.Text) {
+				continue
+			}
+			if len(records) == pageSize {
+				return records, true, nil
+			}
+			records = append(records, r)
 		}
-		return older{records, complete}, nil
-	}, func(w *gg.Window, o older, err error) {
-		p.busy = false
-		switch {
-		case errors.Is(err, context.Canceled):
-		case err != nil:
-			kit.Error(w, i18n.T("auditlog.load_older"), errors.New(i18n.T("crud.error_loading", i18n.T("auditlog.entry_plural"), err)))
-		case p.apply(gen, o):
-			p.list.Reload(w)
+		if len(logs) < size {
+			return records, false, nil
 		}
-	})
-}
-
-// apply hands o, fetched for the full load gen, to the next load; it is
-// false when another full load came in between.
-func (p *Page) apply(gen int, o older) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.gen != gen {
-		return false
+		below = logs[len(logs)-1].Id
 	}
-	// a full reload reaches as far down as this one did
-	p.reach = o.records[len(o.records)-1].entry.Id
-	p.complete, p.loaded, p.pending = o.complete, o.records, o.records
-	return true
 }

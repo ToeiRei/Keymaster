@@ -444,7 +444,8 @@ func (s *Stage) PillWidth(text string) float32 { return s.TextWidth(text, SizeSm
 const BarRoom = 12
 
 // Scrollbar is the thin scrollbar of everything that scrolls. What scrolls
-// ends [BarRoom] or more before it, whether the bar shows or not.
+// ends [BarRoom] or more before it, whether the bar shows or not. However long
+// that is, there is enough of the bar to see and to grab.
 func (s *Stage) Scrollbar() *gg.ScrollbarCfg {
-	return &gg.ScrollbarCfg{Size: 4, ColorThumb: s.Control, ColorBackground: gg.ColorTransparent}
+	return &gg.ScrollbarCfg{Size: 4, MinThumbSize: 40, ColorThumb: s.Control, ColorBackground: gg.ColorTransparent}
 }

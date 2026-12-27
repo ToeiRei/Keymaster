@@ -10,6 +10,7 @@ import (
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/ui/gui/account"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
@@ -252,6 +253,30 @@ func TestBackAndForwardGoWhereOneWas(t *testing.T) {
 	w.TestRender(nil)
 	if len(a.history.ahead) != 0 {
 		t.Error("there is a way forward from a new page")
+	}
+}
+
+func TestTheNavigationLeadsBackToTheList(t *testing.T) {
+	w := onPage(t, "accounts", account.ID+"_table")
+	a := gg.State[app](w)
+	page := a.pages["accounts"].(*account.Page)
+	for _, from := range []string{"accounts", "tags"} {
+		page.Retrace(w, "1")
+		w.TestRender(nil)
+		if page.Trace() == "" {
+			t.Fatal("no details to come back from")
+		}
+		a.show(w, from)
+		w.TestRender(nil)
+		kittest.Click(t, w, navItemID("accounts"))
+		w.TestRender(nil)
+		if a.page != "accounts" || page.Trace() != "" {
+			t.Fatalf("from %s to %s with the details of %q", from, a.page, page.Trace())
+		}
+	}
+	// and the way back leads to the details again
+	if a.back(w); a.page != "tags" {
+		t.Fatalf("back to %s", a.page)
 	}
 }
 

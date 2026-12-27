@@ -180,7 +180,7 @@ func (a *app) navEntry(s *stage.Stage, p page, width, open, marked float32, unde
 		A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: p.name()},
 		OnClick: func(ctx gg.EventCtx) {
 			a.cursor = p.id
-			a.show(ctx.Window, p.id)
+			a.enter(ctx.Window, p.id)
 			ctx.Consume()
 		}}
 	// not bold as well: the name would jump as one goes there
@@ -330,7 +330,7 @@ func (a *app) navKeys(ctx gg.EventCtx) {
 	case gg.KeyEnd:
 		i = len(nav) - 1
 	case gg.KeyEnter, gg.KeySpace:
-		a.show(ctx.Window, a.cursor)
+		a.enter(ctx.Window, a.cursor)
 	default:
 		return
 	}

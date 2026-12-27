@@ -15,11 +15,14 @@ import (
 
 // paint are the colors of a picture.
 type paint struct {
+	// logo draws the logo at x, y
+	logo func(x, y, size float32) string
+
 	card, line, control, selected, mark, good, goodArea, bad, badArea string
 }
 
 func paintOf(s *stage.Stage) paint {
-	return paint{s.Hex(s.Colors.Card), s.Hex(s.Colors.Line), s.Hex(s.Control), s.Hex(s.Selected), s.Hex(s.Mark),
+	return paint{s.LogoPicture, s.Hex(s.Colors.Card), s.Hex(s.Colors.Line), s.Hex(s.Control), s.Hex(s.Selected), s.Hex(s.Mark),
 		s.Hex(s.Good), s.Hex(s.GoodArea), s.Hex(s.Bad), s.Hex(s.BadArea)}
 }
 
@@ -45,7 +48,7 @@ func keyShape(x, y, scale float32, color string) string {
 
 // window is a program window with its navigation at x, y.
 func (c paint) window(x, y, w, h float32) string {
-	out := rect(x, y, w, h, 10, c.card, outline(c.control)) + stroke(fmt.Sprintf("M%g %gV%g", x+32, y, y+h), c.line, 1.5) + circle(x+12, y+13, 3.5, c.mark, "")
+	out := rect(x, y, w, h, 10, c.card, outline(c.control)) + stroke(fmt.Sprintf("M%g %gV%g", x+32, y, y+h), c.line, 1.5) + c.logo(x+6, y+6, 15)
 	for i := range 4 {
 		fill := c.line
 		if i == 0 {
@@ -167,7 +170,7 @@ func emptyPicture(s *stage.Stage) gg.View {
 	c := paintOf(s)
 	var b strings.Builder
 	b.WriteString(rect(16, 40, 288, 100, 50, c.selected, "") + rect(40, 16, 240, 168, 12, c.card, outline(c.control)) +
-		stroke("M88 16V184", c.line, 1.5) + circle(58, 32, 4, c.mark, "") + rect(52, 48, 24, 6, 3, c.mark, ""))
+		stroke("M88 16V184", c.line, 1.5) + s.LogoPicture(50, 23, 18) + rect(52, 48, 24, 6, 3, c.mark, ""))
 	for i := range 4 {
 		b.WriteString(rect(52, 64+float32(i)*16, 24, 6, 3, c.line, ""))
 	}

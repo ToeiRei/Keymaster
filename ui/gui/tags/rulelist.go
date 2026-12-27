@@ -72,7 +72,8 @@ func (p *Rules) View(w *gg.Window) gg.View {
 	}
 	switch {
 	case len(rules) > 0:
-		content = append(content, p.list(room, rules))
+		page := p.onPage(rules)
+		content = append(append(content, p.list(room, page)), p.pager(s, room, len(rules))...)
 	case p.loaded && len(p.records) > 0:
 		c := crud.NoMatches(s, RulesID, room, p.search, len(p.tag)+len(p.expired) > 0, p.clearFilters)
 		content = append(content, gg.Column(c))
@@ -295,6 +296,11 @@ func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.Vi
 		// the list asks for heights only when their number changes, and goes then
 		// by the first line in sight, which is a whole group
 		s.W.InvalidateListHeights(path + ":" + ruleRows)
+	}
+	if p.top {
+		p.top = false
+		at = 0
+		s.W.ScrollVerticalTo(path+":"+ruleRows, 0)
 	}
 	tr := gg.ColorTransparent
 	rows := gg.VirtualList(gg.VirtualListCfg{ID: ruleRows, ItemCount: len(groups), Sizing: gg.FillFill, FocusDisabled: true, Padding: gg.NoPadding, SizeBorder: gg.NoBorder, Radius: gg.NoRadius,
@@ -648,7 +654,7 @@ func (p *Rules) key(path string, ctx gg.EventCtx) {
 	if stage.MenuKeys(path, ctx) {
 		return
 	}
-	rules := p.shown()
+	rules := p.onPage(p.shown())
 	i := -1
 	for j, r := range rules {
 		if r.rule.Id == p.active {

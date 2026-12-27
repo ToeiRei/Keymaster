@@ -127,6 +127,8 @@ type Table[R any] struct {
 
 	all    []R
 	search string
+	// ordered keeps the order of the items; top is set to scroll there
+	ordered, top bool
 	// sortBy is a column's ID, "" for the order of the items
 	sortBy string
 	desc   bool
@@ -214,6 +216,21 @@ func (t *Table[R]) Search(text string) { t.search, t.stale = text, true }
 // SortBy orders by the column col, descending if desc; "" keeps the order of
 // the items.
 func (t *Table[R]) SortBy(col string, desc bool) { t.sortBy, t.desc, t.stale = col, desc, true }
+
+// Ordered keeps the order of the items: the columns do not sort them.
+func (t *Table[R]) Ordered() *Table[R] { t.ordered = true; return t }
+
+// Matches reports whether [Table.Search] for text shows r. It may run off the
+// frame thread.
+func (t *Table[R]) Matches(r R, text string) bool {
+	needle := strings.ToLower(text)
+	return needle == "" || slices.ContainsFunc(t.cols, func(c Column[R]) bool {
+		return strings.Contains(strings.ToLower(c.text(r)), needle) || c.Sub != nil && strings.Contains(strings.ToLower(c.Sub(r)), needle)
+	})
+}
+
+// Top scrolls to the first row.
+func (t *Table[R]) Top() { t.top = true }
 
 // GroupBy groups the records by g; nil shows them ungrouped.
 func (t *Table[R]) GroupBy(g *Grouping[R]) {
@@ -384,11 +401,8 @@ func (t *Table[R]) refresh() {
 	if leave {
 		defer func() { t.away(was) }()
 	}
-	needle := strings.ToLower(t.search)
 	shown := slices.DeleteFunc(slices.Clone(t.all), func(r R) bool {
-		return needle != "" && !slices.ContainsFunc(t.cols, func(c Column[R]) bool {
-			return strings.Contains(strings.ToLower(c.text(r)), needle) || c.Sub != nil && strings.Contains(strings.ToLower(c.Sub(r)), needle)
-		})
+		return !t.Matches(r, t.search)
 	})
 	if i := slices.IndexFunc(t.cols, func(c Column[R]) bool { return c.ID == t.sortBy }); i >= 0 {
 		c := t.cols[i]

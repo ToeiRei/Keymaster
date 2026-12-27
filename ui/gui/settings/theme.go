@@ -112,8 +112,10 @@ func preview(name string, width float32) gg.View {
 		}
 		rect(1, 1, 94, 58, 6, l.back)
 		rect(1, 1, 24, 58, 6, l.side)
-		rect(6, 8, 13, 4, 2, l.mark)
-		for _, y := range []float32{16, 24, 32} {
+		if from < 6 {
+			b.WriteString(stage.LogoDrawing(5, 5, 10, l.mark, l.mark))
+		}
+		for _, y := range []float32{20, 28, 36} {
 			rect(6, y, 13, 4, 2, l.line)
 		}
 		rect(31, 8, 28, 5, 2.5, l.bar)

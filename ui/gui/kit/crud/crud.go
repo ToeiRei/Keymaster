@@ -16,6 +16,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,6 +50,8 @@ const (
 	maxButtons = 4
 	// patience is how long loading goes unmentioned
 	patience = 250 * time.Millisecond
+	// typing is how long a [List.Paged] list waits for more of the search
+	typing = 200 * time.Millisecond
 )
 
 // Editor is the dialog that creates or edits one record.
@@ -159,6 +162,11 @@ type List[R any] struct {
 	back  kit.Focuser
 	// headed lists leave Create and Reload to the page's header
 	headed, noColumns bool
+	// page replaces load for a [List.Paged] list; asked is what it was last
+	// asked for, stop ends the load it began
+	page  func(q Query, fresh bool) func(context.Context) ([]R, error)
+	asked string
+	stop  context.CancelFunc
 	// ownOptions leaves the key of the view options to the page
 	ownOptions bool
 
@@ -187,6 +195,73 @@ func New[R any](id, singular, plural string, key func(R) string, load func(conte
 			}
 		})
 	return l
+}
+
+// Query is what the search and the filters of a [List.Paged] list ask for.
+type Query struct {
+	Text string
+	// Filters are the chosen values by the id given to [List.FilterBy].
+	Filters map[string][]string
+}
+
+// Any reports whether it asks for less than everything.
+func (q Query) Any() bool { return q.Text != "" || len(q.Filters) > 0 }
+
+// Paged is for records there may be any number of: the list shows one page of
+// them, in the order they come. page returns the load of the page to show for
+// q; it is asked on the frame thread before each load, with fresh set once q
+// is another one. The page has its own way to turn, see [List.Turn].
+func (l *List[R]) Paged(page func(q Query, fresh bool) func(context.Context) ([]R, error)) *List[R] {
+	l.page = page
+	l.table.Ordered()
+	return l
+}
+
+// Turn loads another page of a [List.Paged] list and shows it from its top.
+func (l *List[R]) Turn(w *gg.Window) {
+	l.table.Select()
+	l.table.Top()
+	l.Reload(w)
+}
+
+// Loading reports whether a load is under way.
+func (l *List[R]) Loading() bool { return l.loading }
+
+func (l *List[R]) query() Query {
+	q := Query{Text: strings.TrimSpace(l.search), Filters: map[string][]string{}}
+	for _, f := range l.filters {
+		if len(f.values) > 0 {
+			q.Filters[strings.TrimPrefix(f.id, l.id+"_")] = slices.Clone(f.values)
+		}
+	}
+	return q
+}
+
+// nextPage is the load of a [List.Paged] list; the one before it ends.
+func (l *List[R]) nextPage() func(context.Context) ([]R, error) {
+	q := l.query()
+	now := fmt.Sprint(q)
+	load := l.page(q, now != l.asked)
+	l.asked = now
+	if l.stop != nil {
+		l.stop()
+	}
+	over, stop := context.WithCancel(context.Background())
+	l.stop = stop
+	return func(ctx context.Context) ([]R, error) {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(over, cancel)()
+		if q.Text != "" {
+			// one is still typing
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(typing):
+			}
+		}
+		return load(ctx)
+	}
 }
 
 // Create adds a button that opens fn's editor for a new record.
@@ -355,14 +430,20 @@ func (l *List[R]) Reload(w *gg.Window) {
 	w.AnimationAdd(&gg.Animate{AnimID: l.id + "_patience", Delay: patience, Callback: func(*gg.Animate, *gg.Window) {
 		l.slow = l.loading
 	}})
-	kit.Load(w, l.load, func(_ *gg.Window, rs []R, err error) {
+	load := l.load
+	if l.page != nil {
+		load = l.nextPage()
+	}
+	kit.Load(w, load, func(_ *gg.Window, rs []R, err error) {
 		if gen != l.gen {
 			return
 		}
 		l.loading, l.slow, l.loaded, l.err = false, false, true, err
 		if err == nil {
 			l.all = rs
-			l.table.Leave()
+			if l.page == nil {
+				l.table.Leave()
+			}
 			l.apply()
 		}
 	})
@@ -370,6 +451,10 @@ func (l *List[R]) Reload(w *gg.Window) {
 
 // apply hands the records the filters let through to the table.
 func (l *List[R]) apply() {
+	if l.page != nil {
+		l.table.SetItems(l.all)
+		return
+	}
 	shown := make([]R, 0, len(l.all))
 outer:
 	for _, r := range l.all {
@@ -421,8 +506,8 @@ func (l *List[R]) clear(*gg.Window) {
 	l.apply()
 }
 
-// narrowed reports whether the search or a filter is on.
-func (l *List[R]) narrowed() bool {
+// Narrowed reports whether the search or a filter is on.
+func (l *List[R]) Narrowed() bool {
 	return l.search != "" || len(l.on) > 0 || slices.ContainsFunc(l.filters, func(f *filter[R]) bool { return len(f.values) > 0 })
 }
 
@@ -431,8 +516,11 @@ func (l *List[R]) View(w *gg.Window) gg.View {
 	if !l.loaded && !l.loading {
 		l.Reload(w)
 	}
+	if l.page != nil && l.loaded && fmt.Sprint(l.query()) != l.asked {
+		l.Turn(w)
+	}
 	s, room := stage.New(w), kit.Room(w)
-	if l.loaded && l.err == nil && len(l.all) == 0 {
+	if l.loaded && l.err == nil && len(l.all) == 0 && (l.page == nil || !l.loading && !l.Narrowed()) {
 		return l.empty(s, room)
 	}
 	l.table.Details(l.detail != nil && l.openDo == nil)
@@ -451,6 +539,8 @@ func (l *List[R]) View(w *gg.Window) gg.View {
 	case !l.loaded:
 		content = append(content, skeleton(s, room, l.slow))
 	case l.err != nil && len(l.all) == 0:
+	case len(l.table.Visible()) == 0 && l.page != nil && l.loading:
+		content = append(content, skeleton(s, room, l.slow))
 	case len(l.table.Visible()) == 0:
 		c := NoMatches(s, l.id, room, l.search, len(l.on) > 0 || slices.ContainsFunc(l.filters, func(f *filter[R]) bool { return len(f.values) > 0 }), l.clear)
 		content = append(content, gg.Column(c))
@@ -585,7 +675,9 @@ func (l *List[R]) display() stage.Display {
 		}
 		d.Sections = append(d.Sections, p)
 	}
-	d.Sections = append(d.Sections, l.table.Sorting(i18n.T("gui.sort_by")))
+	if l.page == nil {
+		d.Sections = append(d.Sections, l.table.Sorting(i18n.T("gui.sort_by")))
+	}
 	if !l.noColumns {
 		d.Sections = append(d.Sections, l.table.Columns(i18n.T("crud.columns")))
 	}
@@ -596,7 +688,12 @@ func (l *List[R]) display() stage.Display {
 // with the selected ones, and what changes the shown ones. The filters that
 // are set have a second one.
 func (l *List[R]) toolbar(s *stage.Stage, room float32) gg.View {
-	set := func(_ *gg.Window, v string) { l.search = v; l.table.Search(v) }
+	set := func(_ *gg.Window, v string) {
+		l.search = v
+		if l.page == nil {
+			l.table.Search(v)
+		}
+	}
 	field := min(280, room*.3)
 	keys := ""
 	if !l.ownOptions {
@@ -752,9 +849,10 @@ func (l *List[R]) status(s *stage.Stage, left float32) gg.View {
 	switch {
 	case l.slow:
 		text = i18n.T("crud.loading", l.plural)
-	case !l.loaded:
+	case !l.loaded, l.page != nil:
+		// how many there are of a paged list, only its source knows
 		text = ""
-	case l.narrowed():
+	case l.Narrowed():
 		text = i18n.T("crud.count_of", n, all, l.name(all))
 	}
 	return stage.Row(0, 0, gg.Row(stage.Bare(gg.ContainerCfg{Width: 4})), s.Text(s.Short(text, stage.SizeText, false, left-4), s.Muted, stage.SizeText, false))

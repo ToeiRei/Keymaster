@@ -19,7 +19,7 @@ func window(s *stage.Stage, content, symbol string) gg.View {
 	card, line, control, mark := s.Hex(s.Colors.Card), s.Hex(s.Colors.Line), s.Hex(s.Control), s.Hex(s.Mark)
 	var b strings.Builder
 	fmt.Fprintf(&b, `<rect x="16" y="48" width="288" height="112" rx="56" fill="%s"/><rect x="40" y="20" width="240" height="168" rx="12" fill="%s" stroke="%s" stroke-width="1.5"/>`, s.Hex(s.Selected), card, control)
-	fmt.Fprintf(&b, `<path d="M88 20V188" stroke="%s" stroke-width="1.5"/><circle cx="58" cy="36" r="4" fill="%s"/><rect x="104" y="40" width="56" height="8" rx="4" fill="%s"/>`, line, mark, control)
+	fmt.Fprintf(&b, `<path d="M88 20V188" stroke="%s" stroke-width="1.5"/>%s<rect x="104" y="40" width="56" height="8" rx="4" fill="%s"/>`, line, s.SketchLogo(), control)
 	for i := range 5 {
 		c := line
 		if i == 0 {

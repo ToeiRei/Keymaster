@@ -19,7 +19,8 @@ func (s *Stage) Sketch(icon string, drawing func(ink Ink) string, width float32)
 	var b strings.Builder
 	b.WriteString(ink.Rect(16, 48, 288, 112, 56, ink.Selected, ""))
 	b.WriteString(ink.Rect(40, 20, 240, 168, 12, ink.Card, `stroke="`+ink.Control+`" stroke-width="1.5"`))
-	fmt.Fprintf(&b, `<path d="M88 20V188" stroke="%s" stroke-width="1.5"/><circle cx="58" cy="36" r="4" fill="%s"/>`, ink.Line, ink.Mark)
+	fmt.Fprintf(&b, `<path d="M88 20V188" stroke="%s" stroke-width="1.5"/>`, ink.Line)
+	b.WriteString(s.SketchLogo())
 	for i := range 5 {
 		c := ink.Line
 		if i == 0 {
@@ -35,6 +36,10 @@ func (s *Stage) Sketch(icon string, drawing func(ink Ink) string, width float32)
 	}
 	return Picture(b.String(), 320, 208, width)
 }
+
+// SketchLogo is the logo above the navigation of the small window in a
+// [Stage.Sketch] and in what else draws one like it.
+func (s *Stage) SketchLogo() string { return s.LogoPicture(50, 27, 18) }
 
 // Ink are the colors of a [Sketch], as SVG writes them.
 type Ink struct {

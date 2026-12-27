@@ -75,6 +75,9 @@ func (t *Table[R]) selectAll(w *gg.Window) {
 // turns, else the next shown one is sorted; after the last comes the order of
 // the items.
 func (t *Table[R]) sortNext(desc bool) {
+	if t.ordered {
+		return
+	}
 	cols := slices.DeleteFunc(slices.Clone(t.cols), func(c Column[R]) bool { return t.hidden[c.ID] })
 	i := slices.IndexFunc(cols, func(c Column[R]) bool { return c.ID == t.sortBy })
 	switch {

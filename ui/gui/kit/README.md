@@ -130,6 +130,11 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
 - **Nothing jumps.** Loading shows only when it takes a while, and what is on
   screen stays until there is something to replace it.
 
+- **A list that only grows is loaded in pages.** `List.Paged` instead of
+  `Load`: the page gets the search and the filters (`crud.Query`) and reads on
+  until it is full; `List.Turn` loads the next one. Its order is that of the
+  source, so the columns do not sort. `Stage.Pager` is the line below, also for
+  a list that has all its records but shows a page of them.
 - **What has nothing to show has a picture.** `Stage.Sketch` draws the small
   window all of them have in common, `Stage.Empty` puts it over the text and the
   button. A search or filter without a match is `crud.NoMatches`.

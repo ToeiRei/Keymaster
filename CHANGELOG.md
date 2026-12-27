@@ -23,6 +23,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - **Restart with Ctrl+R**, on macOS ⌘R: the graphical interface closes and
   opens again on the same profile. While a deploy or another step by step page
   is open, it asks first.
+- **The audit log in pages of 50** in the graphical interface, loaded as you
+  turn them, however long the log is. Search and filters look through all of
+  it, not only what is on screen.
+- **The rules in pages of 25** in the graphical interface, looking as before.
+  A tag with more rules than that goes on on the next page.
 - **Rounder corners in the graphical interface**, the larger a thing, the
   rounder: buttons, fields, menus, cards and dialogs.
 - **Geist as the font of the graphical interface**, the same on macOS, Windows

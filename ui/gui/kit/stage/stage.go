@@ -335,6 +335,8 @@ const (
 	IconOff     = "M5.600 5.600l12.800 12.800 M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9z"
 	IconRight   = "M9 6l6 6-6 6"
 	IconLeft    = "M15 6l-6 6 6 6"
+	IconFirst   = "M11 6l-6 6 6 6M19 6l-6 6 6 6"
+	IconLast    = "M13 6l6 6-6 6M5 6l6 6-6 6"
 	IconSearch  = "M11 4a7 7 0 1 0 7 7 7 7 0 0 0-7-7z M16 16l4 4"
 	IconEdit    = "M4 20l4-1 11-11-3-3L5 16z"
 	IconTrash   = "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13"

@@ -101,6 +101,12 @@ type Rules struct {
 	open   map[client.RuleId]*whom
 	layout [2]float32
 	want   client.RuleId
+	// page is the one shown, pageOf what it is a page of, top is set to show it
+	// from its top and seek the rule whose page to go to
+	page   int
+	pageOf string
+	top    bool
+	seek   client.RuleId
 	// the rule whose context menu is open
 	menuAt client.RuleId
 }
@@ -138,6 +144,7 @@ func (p *Rules) Place(w *gg.Window, pl kit.Place) {
 	clear(p.selected)
 	if id, err := strconv.Atoi(pl.Key); err == nil {
 		p.want = client.RuleId(id)
+		p.seek = p.want
 	}
 	if pl.New {
 		p.create(w)
@@ -202,7 +209,7 @@ func (p *Rules) leave(w *gg.Window, now []ruleRecord) {
 	}
 	stage.Begin(w, rulesLeaving)
 	if p.fresh != 0 && at[p.fresh] {
-		p.drawing, p.fresh = p.fresh, 0
+		p.drawing, p.seek, p.fresh = p.fresh, p.fresh, 0
 		stage.Begin(w, ruleDrawn)
 	}
 }
@@ -213,7 +220,7 @@ func (p *Rules) drawn(w *gg.Window, rules []ruleRecord) ([]ruleRecord, func(rule
 	left := float32(0)
 	if len(p.closing) > 0 {
 		if left = 1 - stage.Move(w, rulesLeaving, 1, stage.Gone); left > 0 {
-			rules = p.arranged(p.held)
+			rules = p.around(p.arranged(p.held), rules)
 		} else {
 			p.closing = nil
 		}
@@ -390,7 +397,7 @@ func (p *Rules) chosen() []ruleRecord {
 
 // pick selects the rule id: alone, toggled or from the active one up to it.
 func (p *Rules) pick(id client.RuleId, toggle, extend bool) {
-	rs := p.shown()
+	rs := p.onPage(p.shown())
 	at := func(id client.RuleId) int {
 		return slices.IndexFunc(rs, func(r ruleRecord) bool { return r.rule.Id == id })
 	}

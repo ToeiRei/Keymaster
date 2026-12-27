@@ -50,7 +50,7 @@ func (p *Rules) Command(w *gg.Window, c kit.Command) bool {
 		p.sortNext(c == kit.SortNextDown)
 		return true
 	}
-	path, rules := stage.PathOf(w, ruleList), p.shown()
+	path, rules := stage.PathOf(w, ruleList), p.onPage(p.shown())
 	if path == "" || len(rules) == 0 {
 		return false
 	}

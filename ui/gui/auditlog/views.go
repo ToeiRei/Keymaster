@@ -87,7 +87,7 @@ func picture(s *stage.Stage) gg.View {
 	rect(16, 48, 288, 112, 56, selected)
 	fmt.Fprintf(&b, `<rect x="40" y="20" width="240" height="168" rx="12" fill="%s" stroke="%s" stroke-width="1.5"/>`, card, control)
 	fmt.Fprintf(&b, `<path d="M88 20V188" stroke="%s" stroke-width="1.5"/>`, line)
-	circle(58, 36, 4, mark, mark, "")
+	b.WriteString(s.SketchLogo())
 	rect(52, 52, 24, 6, 3, mark)
 	for y := float32(68); y <= 116; y += 16 {
 		rect(52, y, 24, 6, 3, line)
