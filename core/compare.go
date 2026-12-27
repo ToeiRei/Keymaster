@@ -7,8 +7,10 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -61,6 +63,10 @@ func (c *Core) CompareAccounts(ctx context.Context, userRequester api.UserReques
 	now := time.Now()
 	access := api.ResolveAccess(data, accounts, now, false)
 	expired := api.ResolveAccess(data, accounts, now, true)
+	// the database gives them in an order of its own
+	slices.SortFunc(accounts, func(a, b api.Account) int {
+		return cmp.Compare(slices.Index(accountIds, a.Id), slices.Index(accountIds, b.Id))
+	})
 	var differences []api.Difference
 	for _, a := range accounts {
 		target := accountConnectionData(a)

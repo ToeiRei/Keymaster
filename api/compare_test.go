@@ -93,6 +93,30 @@ func TestCompareFindsTheOddLineOfADoubledKey(t *testing.T) {
 	}
 }
 
+// The same key stored twice, with a comment each, is on the host twice too.
+func TestCompareADoubledKeyOfKeymaster(t *testing.T) {
+	old, renamed := HostKey{Algorithm: "a", Data: "d", Comment: "old"}, HostKey{Algorithm: "a", Data: "d", Comment: "new"}
+	stored := []PublicKey{{Id: 1, Algorithm: "a", Data: "d", Comment: "old"}, {Id: 2, Algorithm: "a", Data: "d", Comment: "new"}}
+	access := []Access{{PublicKey: stored[0]}, {PublicKey: stored[1]}}
+	both := []HostKey{old, renamed}
+	for name, c := range map[string]struct {
+		held, wanted []HostKey
+		change       Change
+		key          PublicKeyId
+	}{
+		"both are there":     {both, both, Unchanged, 1},
+		"in another order":   {[]HostKey{renamed, old}, both, Unchanged, 1},
+		"one is missing":     {[]HostKey{old}, both, Changed, 2},
+		"one is too many":    {both, []HostKey{old}, Changed, 1},
+		"only the other one": {[]HostKey{renamed}, []HostKey{renamed}, Unchanged, 2},
+	} {
+		d := Compare(1, Comparison{Held: c.held, Wanted: c.wanted}, CompareData{Access: access, Keys: stored})
+		if len(d.Keys) != 1 || d.Keys[0].Change != c.change || d.Keys[0].PublicKey != c.key {
+			t.Errorf("%s: %+v", name, d.Keys)
+		}
+	}
+}
+
 func TestCompareLines(t *testing.T) {
 	render := func(lines []LineDifference) string {
 		var b strings.Builder

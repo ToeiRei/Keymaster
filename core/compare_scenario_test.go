@@ -52,6 +52,27 @@ func TestCompareTellsWhatDiffersOnEachTarget(t *testing.T) {
 	})
 }
 
+func TestCompareKeepsTheOrderAskedFor(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		web, db, mail := Account("web"), Account("db"), Account("mail")
+		km.Given(web, db, mail, Deployed(web, db, mail))
+
+		there, run := km.Compare(web, db, mail)
+		run.ShouldSucceedFor(web, db, mail)
+		back, run := km.Compare(mail, db, web)
+		run.ShouldSucceedFor(web, db, mail)
+
+		if len(there) != 3 || len(back) != 3 {
+			t.Fatalf("%d and %d differences, want 3", len(there), len(back))
+		}
+		for i := range there {
+			if there[i].Account != back[2-i].Account {
+				t.Fatalf("%d is %d one way, %d the other", i, there[i].Account, back[2-i].Account)
+			}
+		}
+	})
+}
+
 func TestCompareBeforeADeployShowsTheRuleChanges(t *testing.T) {
 	Run(t, func(t *testing.T, km *Keymaster) {
 		alice, bob, carol := Key("alice"), Key("bob"), Key("carol")

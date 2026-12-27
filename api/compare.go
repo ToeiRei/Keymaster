@@ -146,22 +146,42 @@ func Compare(account AccountId, c Comparison, data CompareData) Difference {
 	type id struct{ algorithm, data string }
 	idOf := func(k HostKey) id { return id{k.Algorithm, k.Data} }
 
-	known := make(map[id]PublicKeyId, len(data.Keys))
+	known := make(map[id][]PublicKey, len(data.Keys))
 	for _, k := range data.Keys {
-		known[id{k.Algorithm, k.Data}] = k.Id
+		known[id{k.Algorithm, k.Data}] = append(known[id{k.Algorithm, k.Data}], k)
 	}
 	access := make(map[PublicKeyId]Access, len(data.Access))
 	for _, a := range data.Access {
 		access[a.PublicKey.Id] = a
 	}
-	held := map[id][]HostKey{}
+	held, want := map[id][]HostKey{}, map[id][]HostKey{}
 	for _, k := range c.Held {
 		held[idOf(k)] = append(held[idOf(k)], k)
+	}
+	for _, k := range c.Wanted {
+		want[idOf(k)] = append(want[idOf(k)], k)
+	}
+	// Keymaster may have a key more than once, with other comments
+	storedAs := func(k HostKey) (best PublicKeyId) {
+		most := -1
+		for _, p := range known[idOf(k)] {
+			fits := 0
+			if _, ok := access[p.Id]; ok {
+				fits += 2
+			}
+			if p.Comment == k.Comment {
+				fits++
+			}
+			if fits > most {
+				best, most = p.Id, fits
+			}
+		}
+		return best
 	}
 
 	d := Difference{Account: account, InSync: c.InSync, Detailed: true, Lines: compareLines(c.HeldFile, c.WantedFile)}
 	entry := func(k HostKey) KeyDifference {
-		return KeyDifference{PublicKey: known[idOf(k)], Algorithm: printable(k.Algorithm), Data: k.Data, Comment: printable(k.Comment), System: k.System}
+		return KeyDifference{PublicKey: storedAs(k), Algorithm: printable(k.Algorithm), Data: k.Data, Comment: printable(k.Comment), System: k.System}
 	}
 	wanted := map[id]bool{}
 	for _, k := range c.Wanted {
@@ -169,20 +189,20 @@ func Compare(account AccountId, c Comparison, data CompareData) Difference {
 			continue
 		}
 		wanted[idOf(k)] = true
+		// a key may be there twice, on either side; a line that has no like on
+		// the other one is the news
+		on := held[idOf(k)]
+		h, odd := oddLine(on, want[idOf(k)])
+		if news, ok := oddLine(want[idOf(k)], on); ok {
+			k = news
+		} else if !odd && len(on) > 0 {
+			h = on[slices.IndexFunc(on, func(o HostKey) bool { return alike(o, k) })]
+		}
 		e := entry(k)
 		e.ExpiresAt, e.Via = k.ExpiresAt, access[e.PublicKey].Via
-		on := held[idOf(k)]
 		if len(on) == 0 {
 			e.Change, e.Reason = Added, ReasonRule
 		} else {
-			// a key may be there twice; a line that differs is the news
-			h := on[0]
-			for _, o := range on {
-				if !o.ExpiresAt.Equal(k.ExpiresAt) || o.Comment != k.Comment || o.Options != k.Options {
-					h = o
-					break
-				}
-			}
 			e.HostExpiresAt, e.HostComment, e.HostOptions = h.ExpiresAt, printable(h.Comment), printable(h.Options)
 			switch {
 			case !h.ExpiresAt.Equal(k.ExpiresAt):
@@ -221,6 +241,25 @@ func Compare(account AccountId, c Comparison, data CompareData) Difference {
 		return strings.Compare(strings.ToLower(a.Comment), strings.ToLower(b.Comment))
 	})
 	return d
+}
+
+// alike tells whether two lines for the same key say the same.
+func alike(a, b HostKey) bool {
+	return a.ExpiresAt.Equal(b.ExpiresAt) && a.Comment == b.Comment && a.Options == b.Options
+}
+
+// oddLine is the first of lines that none of others is like, if there is one,
+// else the first of all.
+func oddLine(lines, others []HostKey) (line HostKey, odd bool) {
+	for _, l := range lines {
+		if !slices.ContainsFunc(others, func(o HostKey) bool { return alike(l, o) }) {
+			return l, true
+		}
+	}
+	if len(lines) > 0 {
+		line = lines[0]
+	}
+	return line, false
 }
 
 // compareLines turns the lines of old into those of new with as few changes

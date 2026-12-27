@@ -42,7 +42,7 @@ var failureTexts = []struct {
 	texts   []string
 }{
 	{FailureName, []string{"no such host", "lookup "}},
-	{FailureLogin, []string{"unable to authenticate", "permission denied"}},
+	{FailureLogin, []string{"unable to authenticate"}},
 	{FailureRoute, []string{"no route to host", "network is unreachable", "host is down"}},
 	{FailureRefused, []string{"connection refused"}},
 	{FailureTimeout, []string{"i/o timeout", "timed out", "deadline exceeded"}},
@@ -56,6 +56,8 @@ var failureIDs = map[string]Failure{
 	"errors.ssh.unknown_hostkey":             FailureHostKey,
 	"errors.ssh.hostkey_mismatch":            FailureHostKey,
 	"errors.ssh.hostkey_mismatch_expected":   FailureHostKey,
+	"errors.connector.hostkey_unknown":       FailureHostKey,
+	"errors.connector.hostkey_mismatch":      FailureHostKey,
 	"errors.ssh.auth_failed":                 FailureLogin,
 	"errors.ssh.no_auth_method":              FailureLogin,
 	"errors.ssh.connect_refused":             FailureRefused,
@@ -71,8 +73,13 @@ func FailureOf(err error) Failure {
 	if strings.Contains(text, failureTexts[0].texts[0]) {
 		return FailureName
 	}
+	otherwise := FailureOther
 	for e := err; e != nil; e = errors.Unwrap(e) {
 		if l, ok := e.(*i18n.LocalizedError); ok {
+			if l.MessageID() == "errors.connector.hostkey_probe" {
+				// what it wraps may know better
+				otherwise = FailureHostKey
+			}
 			if f, ok := failureIDs[l.MessageID()]; ok {
 				return f
 			}
@@ -85,5 +92,5 @@ func FailureOf(err error) Failure {
 			}
 		}
 	}
-	return FailureOther
+	return otherwise
 }
