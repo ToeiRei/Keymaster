@@ -29,8 +29,8 @@ func TestLogoMovesOnAClickAndComesToRest(t *testing.T) {
 		if w.HasAnimation(moving) == reduced {
 			t.Fatalf("reduced motion %v: moves %v", reduced, !reduced)
 		}
-		for range 20 {
-			w.TestStep(100 * time.Millisecond)
+		for range 100 {
+			w.TestStep(20 * time.Millisecond)
 		}
 		if w.HasAnimation(moving) {
 			t.Fatal("it does not come to rest")

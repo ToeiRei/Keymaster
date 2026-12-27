@@ -19,6 +19,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
+	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
 // IDs of the lists' own controls.
@@ -129,8 +130,12 @@ func newKeys(cl client.Client, e stats.Entry, back func(*gg.Window)) *sublist[cl
 		table.Column[client.PublicKey]{ID: "comment", Title: i18n.T("analytics.col_comment"), Width: 200, Text: func(k client.PublicKey) string { return k.Comment }},
 		table.Column[client.PublicKey]{ID: "description", Title: i18n.T("analytics.col_description"), Width: 260, Text: func(k client.PublicKey) string { return k.Description }},
 		table.Column[client.PublicKey]{ID: "algorithm", Title: i18n.T("analytics.col_algorithm"), Width: 160, Text: func(k client.PublicKey) string { return k.Algorithm }},
-		table.Column[client.PublicKey]{ID: "expires", Title: i18n.T("analytics.col_expires"), Width: 150,
-			Text:    func(k client.PublicKey) string { return when(k.ExpiresAt) },
+		table.Column[client.PublicKey]{ID: "expires", Title: i18n.T("gui.expires.title"), Width: 150,
+			Text: func(k client.PublicKey) string { text, _, _ := tags.ExpiryText(k.ExpiresAt); return text },
+			Look: func(k client.PublicKey) table.Look {
+				_, tone, pill := tags.ExpiryText(k.ExpiresAt)
+				return table.Look{Tone: tone, Pill: pill}
+			}, Tip: func(k client.PublicKey) string { return tags.Moment(k.ExpiresAt) },
 			Compare: func(a, b client.PublicKey) int { return a.ExpiresAt.Compare(b.ExpiresAt) }},
 	)
 	return s

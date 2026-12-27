@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/analytics/insight"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/tags"
 )
 
 // The next expiries shown, and of them the ones already past.
@@ -92,7 +93,7 @@ func (p *Page) expiryCounts(s *stage.Stage, width float32, d *data) gg.View {
 			}
 			label := i18n.T("analytics.group." + group)
 			if j > from {
-				cells = append(cells, gg.Row(stage.Bare(gg.ContainerCfg{Width: 1, Sizing: gg.FixedFill, Color: s.Colors.Line, Radius: gg.NoRadius})))
+				cells = append(cells, s.LineDown(0))
 			}
 			views := []gg.View{s.Text(strconv.Itoa(n), color, 20, true), s.Text(s.Short(label, stage.SizeText, false, each-2*stage.Pad-12-s.TextWidth(strconv.Itoa(n), 20, true)), s.Muted, stage.SizeText, false)}
 			if n == 0 {
@@ -122,7 +123,7 @@ func (p *Page) expiries(s *stage.Stage, width float32, d *data) gg.ContainerCfg 
 		case client.ExpirySoon:
 			tone = stage.ToneWarn
 		}
-		date := insight.Date(k.ExpiresAt)
+		date, _, _ := tags.ExpiryText(k.ExpiresAt)
 		full := k.Comment
 		if full == "" {
 			full = k.Description
@@ -132,8 +133,8 @@ func (p *Page) expiries(s *stage.Stage, width float32, d *data) gg.ContainerCfg 
 		}
 		id := strconv.FormatInt(int64(k.Id), 10)
 		name := s.Short(full, stage.SizeText, false, inner-2*12-s.PillWidth(date)-2)
-		row := s.ListRow("expiry_"+id, full+": "+date, width, rowHeight, func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "publickeys", Key: id}) },
-			s.Text(name, s.Colors.Text, stage.SizeText, false), stage.Gap(), s.Badge(date, tone))
+		row := s.ListRow("expiry_"+id, full+": "+tags.ExpirySentence(k.ExpiresAt), width, rowHeight, func(w *gg.Window) { kit.GoTo(w, kit.Place{Page: "publickeys", Key: id}) },
+			s.Text(name, s.Colors.Text, stage.SizeText, false), stage.Gap(), s.Hint("expiry_"+id+"_at", tags.Moment(k.ExpiresAt), s.Badge(date, tone)))
 		if name != full {
 			row = insight.Hover(s, "expiry_"+id+"_tip", full, row)
 		}

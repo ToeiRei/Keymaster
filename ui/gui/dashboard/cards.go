@@ -202,7 +202,7 @@ func (d *data) entries() []entry {
 		if strings.HasSuffix(l.Action, ".requested") {
 			continue
 		}
-		e := entry{id: l.Id, icon: actionIcon(l.Action), action: i18n.TAuditAction(l.Action), subject: d.subject(l), result: insight.Result(l), when: insight.Moment(l.Timestamp)}
+		e := entry{id: l.Id, icon: insight.ActionIcon(l.Action), action: i18n.TAuditAction(l.Action), subject: d.subject(l), result: insight.Result(l), when: insight.Moment(l.Timestamp)}
 		if l.Metadata.Hostuser != "" {
 			e.when += ", " + l.Metadata.Hostuser
 		}
@@ -268,26 +268,6 @@ func (p *Page) recentCard(s *stage.Stage, width float32, d *data) gg.ContainerCf
 	return s.Sheet(width, title, link, rows...)
 }
 
-// actionIcon is the symbol of an action of the audit log.
-func actionIcon(action string) string {
-	switch {
-	case strings.Contains(action, "deploy"):
-		return stage.IconUpload
-	case strings.Contains(action, "verif"):
-		return stage.IconVerify
-	case strings.Contains(action, "rotate"):
-		return stage.IconReload
-	}
-	kind, _, _ := strings.Cut(action, ".")
-	for prefix, icon := range map[string]string{"account": stage.IconAccount, "public_key": stage.IconKey, "system_key": stage.IconReload, "rule": stage.IconRule, "link": stage.IconRule,
-		"tag": stage.IconTag, "device": stage.IconDevice, "data": stage.IconData} {
-		if strings.HasPrefix(kind, prefix) {
-			return icon
-		}
-	}
-	return stage.IconLog
-}
-
 // recentRow is a symbol, what was done to what over when, and how it ended if
 // that is worth a word.
 func recentRow(s *stage.Stage, width float32, i int, e entry) gg.View {
@@ -295,7 +275,7 @@ func recentRow(s *stage.Stage, width float32, i int, e entry) gg.View {
 	fg, area := s.Accent, s.Selected
 	var badge gg.View
 	room := width - 2*cardPad - tile - between
-	if label, tone := result(e.result); label != "" {
+	if label, tone := insight.ResultLabel(e.result); label != "" {
 		if badge = s.Badge(label, tone); tone != stage.ToneGood {
 			fg, area = s.Tone(tone)
 		}
@@ -325,16 +305,4 @@ func recentRow(s *stage.Stage, width float32, i int, e entry) gg.View {
 		row = append(row, stage.Gap(), badge)
 	}
 	return gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: recentHeight, Sizing: gg.FixedFixed, Padding: gg.PadVH(0, cardPad), Spacing: gg.SpacingPx(between), VAlign: gg.VAlignMiddle, Content: row}))
-}
-
-func result(r string) (string, stage.Tone) {
-	switch r {
-	case "success":
-		return i18n.T("dashboard.result_success"), stage.ToneGood
-	case "error", "failed":
-		return i18n.T("dashboard.result_failed"), stage.ToneBad
-	case "partial":
-		return i18n.T("dashboard.result_partial"), stage.ToneWarn
-	}
-	return "", stage.ToneNone
 }

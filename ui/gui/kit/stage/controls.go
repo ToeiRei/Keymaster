@@ -5,6 +5,7 @@ package stage
 
 import (
 	"math"
+	"slices"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 )
@@ -220,14 +221,28 @@ type Option struct {
 	Value, Label     string
 	Hint, Icon, Note string
 	Color            gg.Color
+	// Period makes this segment open a calendar under it.
+	Period func() Period
 }
 
 // SegmentID is the ID of the segment called id for value.
 func SegmentID(id, value string) string { return id + "_" + value }
 
-func (s *Stage) segmentWidth(label string) float32 {
-	return float32(math.Ceil(float64(s.TextWidth(label, SizeText, false)))) + 28
+func (s *Stage) segmentWidth(o Option) float32 {
+	width := s.TextWidth(o.Label, SizeText, false) + 28
+	if o.Icon != "" {
+		width += segmentIcon + segmentGap
+	}
+	if o.Note != "" {
+		width += s.TextWidth(o.Note, SizeSmall, false) + segmentGap
+	}
+	return float32(math.Ceil(float64(width)))
 }
+
+const (
+	segmentIcon = 16
+	segmentGap  = 6
+)
 
 // segmentInset is the track seen around the segments.
 const segmentInset = 3
@@ -236,14 +251,21 @@ const segmentInset = 3
 func (s *Stage) SegmentWidth(options []Option) float32 {
 	w := float32(2 * segmentInset)
 	for _, o := range options {
-		w += s.segmentWidth(o.Label)
+		w += s.segmentWidth(o)
 	}
 	return w
 }
 
-// Segment chooses one of a few options that are all in sight. If it does not
-// fit width, the segments share it.
+// Segment chooses one of a few options that are all in sight, which may have an
+// Icon and a Note, such as a count. If it does not fit width, these are left
+// out, and if that is not enough, the segments share it.
 func (s *Stage) Segment(id string, options []Option, value string, width float32, pick func(*gg.Window, string)) gg.View {
+	if s.SegmentWidth(options) > width && width > 0 {
+		options = slices.Clone(options)
+		for i := range options {
+			options[i].Icon, options[i].Note = "", ""
+		}
+	}
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		each := float32(0)
 		if s.SegmentWidth(options) > width {
@@ -256,7 +278,7 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 			if on {
 				at = float32(i)
 			}
-			fg, wide := s.Muted, s.segmentWidth(o.Label)
+			fg, wide := s.Muted, s.segmentWidth(o)
 			label := o.Label
 			if on {
 				fg = s.Accent
@@ -265,12 +287,32 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 				wide = each
 				label = s.Short(label, SizeText, false, each-8)
 			}
+			face := []gg.View{s.Text(label, fg, SizeText, false)}
+			if o.Icon != "" {
+				face = append([]gg.View{s.Icon(o.Icon, segmentIcon, fg)}, face...)
+			}
+			if o.Note != "" {
+				face = append(face, s.Text(o.Note, s.Muted, SizeSmall, false))
+			}
 			c := Bare(gg.ContainerCfg{ID: SegmentID(id, o.Value), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: wide, Height: controlHeight - 2*segmentInset, Sizing: gg.FixedFixed,
 				Radius: gg.RadiusPx(FieldRadius - segmentInset), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: o.Label},
 				Hover: gg.HoverStyle{Color: s.Hover}, OnClick: func(ctx gg.EventCtx) { pick(ctx.Window, o.Value); ctx.Consume() },
-				Content: []gg.View{s.Text(label, fg, SizeText, false)}})
+				Spacing: gg.SpacingPx(segmentGap), Content: face})
 			if on {
 				c.Hover, c.A11YState = gg.HoverStyle{}, gg.AccessStateSelected
+			}
+			if o.Period != nil {
+				path := w.EffID(c.ID)
+				opens(w, path)
+				c.OnClick = func(ctx gg.EventCtx) { openPeriod(ctx, path, o.Period); ctx.Consume() }
+				c.OnKeyDown = func(ctx gg.EventCtx) { periodKeys(path, ctx) }
+				if openAt(w, path) != nil {
+					// Enter chooses a day then
+					c.ClickOnSpace, c.ClickOnEnter = false, false
+					if !on {
+						c.Color = s.Hover
+					}
+				}
 			}
 			if Focused(w, w.EffID(c.ID)) {
 				s.Ring(&c)

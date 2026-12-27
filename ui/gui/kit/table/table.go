@@ -52,6 +52,9 @@ type Column[R any] struct {
 	Hidden bool
 	// Look, if set, makes a record's cell stand out.
 	Look func(R) Look
+	// Tip, if set, is what a tooltip says about a cell, such as the exact time
+	// of one that is "4 days"; the search looks through it, too.
+	Tip func(R) string
 }
 
 // Look is how a cell stands out: a dot in Color, see [kit.Hue], or its text
@@ -362,7 +365,11 @@ func (c Column[R]) text(r R) string {
 		}
 		return strings.Join(names, "\n")
 	}
-	return c.Text(r)
+	text := c.Text(r)
+	if c.Tip != nil {
+		text += "\n" + c.Tip(r)
+	}
+	return text
 }
 
 // refresh applies the search, the order and the grouping to the items when

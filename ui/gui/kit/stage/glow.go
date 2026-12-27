@@ -17,7 +17,7 @@ func Glow(c gg.ContainerCfg) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
 		if c.Hover.Color.IsSet() {
 			id := w.EffID(c.ID)
-			c.Color = toward(c.Color, c.Hover.Color, near(w, id))
+			c.Color = Toward(c.Color, c.Hover.Color, near(w, id))
 			c.Hover.Color = gg.Color{}
 		}
 		return gg.Row(c)
@@ -45,8 +45,8 @@ func near(w *gg.Window, id string) float32 {
 	return Move(w, key, to, Quick)
 }
 
-// toward is a on its way to b; what is not seen has no color to come from.
-func toward(a, b gg.Color, p float32) gg.Color {
+// Toward is a on its way to b; what is not seen has no color to come from.
+func Toward(a, b gg.Color, p float32) gg.Color {
 	if a.A == 0 {
 		return Faint(b, p)
 	}

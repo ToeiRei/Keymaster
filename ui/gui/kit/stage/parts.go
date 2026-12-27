@@ -77,13 +77,16 @@ func (s *Stage) tagWidth(text string) float32 {
 }
 
 // Tag draws t.
-func (s *Stage) Tag(t Tag) gg.View {
+func (s *Stage) Tag(t Tag) gg.View { return s.tag(t, tagMost) }
+
+// tag is [Stage.Tag] no wider than most.
+func (s *Stage) tag(t Tag, most float32) gg.View {
 	c := t.Color
 	if c == (gg.Color{}) {
 		c = s.Control
 	}
 	return gg.Row(Edged(Bare(gg.ContainerCfg{Height: tagHeight, Sizing: gg.FitFixed, Color: s.Soft, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), Spacing: gg.SpacingPx(6), VAlign: gg.VAlignMiddle,
-		Content: []gg.View{Dot(c), s.Text(s.Short(t.Text, SizeSmall, false, tagMost-30), s.Colors.Text, SizeSmall, false)}}), c))
+		Content: []gg.View{Dot(c), s.Text(s.Short(t.Text, SizeSmall, false, most-30), s.Colors.Text, SizeSmall, false)}}), c))
 }
 
 // TagToggle is a [Stage.Tag] that turns on and off with a click or Space.
@@ -141,7 +144,7 @@ func (s *Stage) Swatch(id, name string, hue gg.Color, on, named bool, pick func(
 }
 
 // Tags is as many of tags as fit a line of width, and "+n" with the others
-// in a tooltip. id is that of the "+n".
+// in a tooltip, drawn as they would be in the line. id is that of the "+n".
 func (s *Stage) Tags(id string, tags []Tag, width float32) gg.View {
 	if len(tags) == 0 {
 		return Row(0, 0)
@@ -163,20 +166,71 @@ func (s *Stage) Tags(id string, tags []Tag, width float32) gg.View {
 		used += need
 		n++
 	}
-	views := make([]gg.View, 0, n+1)
+	views := make([]gg.View, 0, n+2)
 	for _, t := range tags[:n] {
 		views = append(views, s.Tag(t))
 	}
-	if n < len(tags) {
-		rest := make([]string, 0, len(tags)-n)
-		for _, t := range tags[n:] {
+	from := n
+	if room := width - more - tagGap; n == 0 && room >= 60 {
+		// a number alone says nothing; the tooltip has the name in full
+		views = append(views, s.tag(tags[0], room))
+		n = 1
+	}
+	if from < len(tags) {
+		rest := make([]string, 0, len(tags)-from)
+		for _, t := range tags[from:] {
 			rest = append(rest, t.Text)
 		}
-		views = append(views, s.Hint(id, strings.Join(rest, "\n"),
-			gg.Row(gg.ContainerCfg{Height: tagHeight, Sizing: gg.FitFixed, Color: gg.ColorTransparent, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 7), VAlign: gg.VAlignMiddle,
-				Content: []gg.View{s.Text("+"+strconv.Itoa(len(tags)-n), s.Muted, SizeSmall, true)}})))
+		count := "…"
+		if n < len(tags) {
+			count = "+" + strconv.Itoa(len(tags)-n)
+		}
+		views = append(views, s.hintView(id, strings.Join(rest, ", "), s.moreTags(tags[from:]),
+			gg.Row(Edged(Bare(gg.ContainerCfg{Height: tagHeight, Sizing: gg.FitFixed, Color: s.Soft, Radius: gg.RadiusPx(6), Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle,
+				Content: []gg.View{s.Text(count, s.Colors.Text, SizeSmall, false)}}), s.Control))))
 	}
 	return Row(0, tagGap, views...)
+}
+
+// moreTags is the inside of the tooltip of [Stage.Tags]: no wider than its
+// longest line, and with a number for what would be too much to read.
+func (s *Stage) moreTags(tags []Tag) gg.View {
+	const widest, most, gap = 264, 20, 6
+	over := 0
+	if len(tags) > most {
+		tags, over = tags[:most-1], len(tags)-most+1
+	}
+	views := make([]gg.View, 0, len(tags)+1)
+	width, line := float32(0), float32(0)
+	add := func(v gg.View, need float32) {
+		if line > 0 && line+gap+need > widest {
+			line = 0
+		}
+		if line > 0 {
+			line += gap
+		}
+		line += need
+		width = max(width, line)
+		views = append(views, v)
+	}
+	for _, t := range tags {
+		need := s.TextWidth(t.Text, SizeSmall, false) + 8 + 6 + 16
+		if need <= widest {
+			add(s.tag(t, need+1), need)
+			continue
+		}
+		c := t.Color
+		if c == (gg.Color{}) {
+			c = s.Control
+		}
+		add(gg.Row(Edged(Bare(gg.ContainerCfg{Width: widest, Sizing: gg.FixedFit, Color: s.Soft, Radius: gg.RadiusPx(6), Padding: gg.PadVH(3, 8), Spacing: gg.SpacingPx(6), VAlign: gg.VAlignMiddle,
+			Content: []gg.View{Dot(c), s.Paragraph(t.Text, s.Colors.Text, SizeSmall, false, widest-30)}}), c)), widest)
+	}
+	if over > 0 {
+		text := "+" + strconv.Itoa(over)
+		add(s.Text(text, s.Muted, SizeSmall, false), s.TextWidth(text, SizeSmall, false))
+	}
+	return Flow(width+1, gap, views...)
 }
 
 // AllTags shows every tag, in as many lines as it takes.
@@ -197,32 +251,37 @@ func Flow(width, spacing float32, views ...gg.View) gg.View {
 func (s *Stage) Section(title string) gg.View { return s.Text(title, s.Colors.Text, 17, true) }
 
 // Banner tells something about the whole page: a title, a text and buttons,
-// which may be left out.
+// which may be left out. Only its symbol has the color of the tone, so that it
+// is seen but does not outshine the page.
 func (s *Stage) Banner(width float32, t Tone, icon, title, text string, buttons ...gg.View) gg.View {
+	const tile = 32
 	fg, area := s.Tone(t)
 	if t == ToneNone {
 		fg, area = s.Accent, s.Selected
 	}
-	inner := width - 32 - 18 - 12
+	inner := width - 2*Pad - tile - 12
 	tight := width < 560
 	if len(buttons) > 0 && !tight {
 		inner -= 220
 	}
-	texts := []gg.View{s.Paragraph(title, fg, SizeText, true, inner)}
+	bold := text != "" || len(buttons) > 0
+	texts := []gg.View{s.Paragraph(title, s.Colors.Text, SizeText, bold, inner)}
 	if text != "" {
-		texts = append(texts, s.Paragraph(text, fg, SizeSmall, false, inner))
+		texts = append(texts, s.Paragraph(text, s.Muted, SizeSmall, false, inner))
 	}
-	c := Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Color: area, Radius: gg.RadiusPx(CardRadius), Padding: gg.PadVH(12, 16), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleGroup, A11YCfg: gg.A11YCfg{A11YLabel: title}})
+	c := s.Card(width)
+	c.Padding, c.Spacing, c.VAlign, c.A11YRole, c.A11YCfg = gg.PadVH(12, Pad), gg.SpacingPx(12), gg.VAlignMiddle, gg.AccessRoleGroup, gg.A11YCfg{A11YLabel: title}
+	mark := s.Tile(icon, tile, fg, area)
 	switch {
 	case len(buttons) == 0:
-		c.Content = []gg.View{s.Icon(icon, 18, fg), Column(inner, 2, texts...)}
+		c.Content = []gg.View{mark, Column(inner, 2, texts...)}
 	case tight:
 		c.VAlign = gg.VAlignTop
-		c.Content = []gg.View{s.Icon(icon, 18, fg), Column(inner, 8, append(texts, Row(0, 8, buttons...))...)}
+		c.Content = []gg.View{mark, Column(inner, 10, Column(inner, 2, texts...), Row(0, 8, buttons...))}
 	default:
-		c.Content = append([]gg.View{s.Icon(icon, 18, fg), Column(inner, 2, texts...), Gap()}, buttons...)
+		c.Content = append([]gg.View{mark, Column(inner, 2, texts...), Gap()}, buttons...)
 	}
-	return gg.Row(Edged(c, fg))
+	return gg.Row(c)
 }
 
 // Empty fills a place that has nothing to show yet: a picture, what would be

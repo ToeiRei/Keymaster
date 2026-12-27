@@ -42,6 +42,23 @@ func TestMoveGlidesFromWhereItIs(t *testing.T) {
 	}
 }
 
+// A page that takes long to draw is not to swallow the motion that leads to it.
+func TestALongFrameDoesNotEndAMotion(t *testing.T) {
+	w := moving(t)
+	Begin(w, "a")
+	Move(w, "a", 1, Swift)
+	w.TestStep(3 * Swift)
+	if got := Move(w, "a", 1, Swift); got <= 0 || got >= 1 {
+		t.Fatalf("at %v after a long frame", got)
+	}
+	for range 15 {
+		w.TestStep(16 * time.Millisecond)
+	}
+	if got := Move(w, "a", 1, Swift); got != 1 || w.HasAnimation("motion:a") {
+		t.Fatalf("ends at %v, still moving %v", got, w.HasAnimation("motion:a"))
+	}
+}
+
 func TestNothingMovesWhenStill(t *testing.T) {
 	w := moving(t)
 	Still(w, true)

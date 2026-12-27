@@ -563,7 +563,7 @@ func (l *List[R]) pickers() []stage.Picker {
 	}
 	for _, f := range l.filters {
 		if options := f.options(); len(options) > 0 {
-			out = append(out, stage.Picker{ID: f.id, Label: f.label, Icon: f.icon, Options: options, Values: f.values, Many: true, SearchText: i18n.T("crud.search_placeholder"), NoMatches: i18n.T("gui.no_matches"),
+			out = append(out, stage.Picker{ID: f.id, Label: f.label, Icon: f.icon, Options: options, Values: f.values, Many: true, SearchText: i18n.T("gui.search"), NoMatches: i18n.T("gui.no_matches"),
 				Pick: func(_ *gg.Window, vs []string) { f.values = vs; l.apply() }})
 		}
 	}
@@ -574,7 +574,7 @@ func (l *List[R]) pickers() []stage.Picker {
 func (l *List[R]) display() stage.Display {
 	d := stage.Display{ResetLabel: i18n.T("gui.display_reset"), Reset: func(*gg.Window) { l.SetGroup(-1); l.table.ResetView() }}
 	if len(l.groupings) > 0 {
-		p := stage.Picker{ID: GroupID(l.id), Label: i18n.T("crud.group_by"), Values: []string{strconv.Itoa(l.group)}, Options: []stage.Option{{Value: "-1", Label: i18n.T("crud.group_none")}},
+		p := stage.Picker{ID: GroupID(l.id), Label: i18n.T("crud.group_by"), Values: []string{strconv.Itoa(l.group)}, Options: []stage.Option{{Value: "-1", Label: i18n.T("gui.ungrouped")}},
 			Pick: func(_ *gg.Window, vs []string) {
 				if i, err := strconv.Atoi(vs[0]); err == nil {
 					l.SetGroup(i)
@@ -617,7 +617,7 @@ func (l *List[R]) toolbar(s *stage.Stage, room float32) gg.View {
 		}
 	}
 	views := append([]gg.View{
-		s.Input(stage.Input{ID: SearchID(l.id), Value: l.search, Placeholder: i18n.T("crud.search_placeholder"), Label: i18n.T("crud.search_placeholder"), Icon: stage.IconSearch, Width: field, Clear: true, Change: set,
+		s.Input(stage.Input{ID: SearchID(l.id), Value: l.search, Placeholder: i18n.T("gui.search"), Label: i18n.T("gui.search"), Icon: stage.IconSearch, Width: field, Clear: true, Change: set,
 			Enter: func(w *gg.Window) { stage.FocusOn(w, l.id+"_table") }, Escape: func(w *gg.Window) { set(w, "") }}),
 		l.status(s, left), stage.Gap()}, tools...)
 	bar := gg.View(gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Height: 32, Sizing: gg.FixedFixed, Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Content: views})))

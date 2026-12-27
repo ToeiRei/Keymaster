@@ -20,6 +20,11 @@ func (s *Stage) Hint(id, text string, v gg.View) gg.View {
 	return hint{id: id, v: tooltip(s.W, id, text, v)}
 }
 
+// hintView is [Stage.Hint] that shows says; text is what a screen reader says.
+func (s *Stage) hintView(id, text string, says, v gg.View) gg.View {
+	return hint{id: id, v: tooltip(s.W, id, text, v), says: says}
+}
+
 func tooltip(w *gg.Window, id, text string, v gg.View) gg.View {
 	return gg.WithTooltip(w, gg.WithTooltipCfg{ID: id, Text: text, Delay: HintDelay, Content: []gg.View{v}})
 }

@@ -22,7 +22,9 @@ const (
 	// more than [stage.BarRoom]
 	between, side = 16, 16
 	// checkWidth and menuWidth are for the checkbox and the menu button
-	checkWidth, menuWidth = 44, 56
+	checkWidth, menuWidth = 48, 56
+	// boxed is what the box is in the middle of: a little off the edge
+	boxed = checkWidth - between + 4
 	// defaultWidth is for a column without one, minWidth the narrowest one
 	// is squeezed to and fillWidth what the filling one gets at least
 	defaultWidth, minWidth, fillWidth = 120, 48, 160
@@ -248,7 +250,7 @@ func (t *Table[R]) draw(s *stage.Stage, width float32) gg.View {
 		}
 		views = append(views, gg.VirtualList(list))
 		if ended {
-			views = append(views, stage.StayScrolled(w, path+":"+rowsID))
+			views = append(views, stage.StayScrolled(path+":"+rowsID, w.ScrollVerticalOffset(path+":"+rowsID)))
 		}
 	}
 	c := s.Card(width, views...)
@@ -269,7 +271,7 @@ func (t *Table[R]) head(s *stage.Stage, slots []slot) gg.View {
 		left = 0
 		n := len(t.Selected())
 		all := n > 0 && n == len(t.visible)
-		check = s.CheckZone("all", i18n.T("crud.select_all"), all, lineWidth+checkWidth-TitlePad, checkWidth-between, func(ctx gg.EventCtx) { t.pickAll(ctx.Window) }, stage.Row(lineWidth, 0))
+		check = s.CheckZone("all", i18n.T("crud.select_all"), all, lineWidth+checkWidth-TitlePad, boxed, func(ctx gg.EventCtx) { t.pickAll(ctx.Window) }, stage.Row(lineWidth, 0))
 	} else {
 		check = stage.Row(lineWidth, 0)
 	}
@@ -407,7 +409,7 @@ func (t *Table[R]) row(s *stage.Stage, x item[R], slots []slot, path string, foc
 	if t.multi {
 		left = 0
 		// all of the row's left end selects, not only the box
-		views = []gg.View{s.CheckZone(id+"_check", t.Name(l.r), on, lineWidth+checkWidth, checkWidth-between, func(ctx gg.EventCtx) {
+		views = []gg.View{s.CheckZone(id+"_check", t.Name(l.r), on, lineWidth+checkWidth, boxed, func(ctx gg.EventCtx) {
 			stage.ClosePopups(ctx.Window)
 			ctx.Window.SetFocus(path)
 			t.pick(ctx.Window, i, true, ctx.Event.Modifiers&gg.ModShift != 0)
@@ -553,7 +555,11 @@ func (t *Table[R]) cell(s *stage.Stage, row string, c Column[R], r R, width floa
 		look = c.Look(r)
 	}
 	if look.Pill && text != "" {
-		return s.Badge(s.Short(text, stage.SizeSmall, true, width-16), look.Tone)
+		badge := s.Badge(s.Short(text, stage.SizeSmall, true, width-16), look.Tone)
+		if c.Tip != nil {
+			badge = s.Hint(id, c.Tip(r), badge)
+		}
+		return badge
 	}
 	fg := s.Colors.Text
 	if look.Tone != kit.ToneNone {
@@ -579,6 +585,9 @@ func (t *Table[R]) cell(s *stage.Stage, row string, c Column[R], r R, width floa
 	}
 	if dot != nil {
 		view = stage.Row(0, 8, dot, view)
+	}
+	if c.Tip != nil && c.Tip(r) != "" {
+		text, cut = c.Tip(r), true
 	}
 	if cut {
 		return s.Hint(id, text, view)

@@ -2,7 +2,7 @@
 
 Keymaster is licensed under the MIT License, see [LICENSE](LICENSE).
 
-The release binaries include the third-party Go packages listed below. The
+The release binaries include the third-party Go packages and fonts listed below. The
 full licence texts are shipped in the `third_party_licenses/` folder of every
 release archive.
 
@@ -115,3 +115,9 @@ is included in `third_party_licenses/` of every release archive.
 | [`modernc.org/memory`](https://gitlab.com/cznic/memory/-/blob/v1.12.1/LICENSE) | BSD-3-Clause |
 | [`modernc.org/sqlite`](https://gitlab.com/cznic/sqlite/-/blob/v1.64.0/LICENSE) | BSD-3-Clause |
 | [`rsc.io/qr`](https://github.com/rsc/qr/blob/v0.2.0/LICENSE) | BSD-3-Clause |
+
+## Fonts
+
+| Font | License |
+| ---- | ------- |
+| [Geist](https://github.com/vercel/geist-font) | OFL-1.1 |

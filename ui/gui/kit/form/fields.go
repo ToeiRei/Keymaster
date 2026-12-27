@@ -96,7 +96,7 @@ func (s *Select) view(st *stage.Stage, width float32) gg.View {
 		control = st.Choices(s.id, options, *s.value, width, columns, func(_ *gg.Window, v string) { s.pick(v) })
 	} else {
 		control = st.Picker(stage.Picker{ID: s.id, Label: s.label, Empty: s.placeholder, Options: options, Values: []string{*s.value}, Search: len(options) > searchable, Width: width, Bad: s.msg != "",
-			SearchText: i18n.T("crud.search_placeholder"), NoMatches: i18n.T("gui.no_matches"), Pick: func(_ *gg.Window, vs []string) { s.pick(vs[0]) }})
+			SearchText: i18n.T("gui.search"), NoMatches: i18n.T("gui.no_matches"), Pick: func(_ *gg.Window, vs []string) { s.pick(vs[0]) }})
 	}
 	return st.Labelled(s.label, control, "", s.msg, width)
 }

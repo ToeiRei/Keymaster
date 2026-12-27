@@ -93,7 +93,7 @@ func (p *Rules) pickers() []stage.Picker {
 			Options: []stage.Option{{Value: expiredValue, Label: i18n.T("rules.expired")}},
 			Pick:    func(_ *gg.Window, vs []string) { p.expired = vs }})
 	}
-	tag := stage.Picker{ID: RulesID + "_tag", Label: i18n.T("tags.entity_singular"), Icon: stage.IconTag, Values: p.tag, Many: true, SearchText: i18n.T("crud.search_placeholder"), NoMatches: i18n.T("gui.no_matches"),
+	tag := stage.Picker{ID: RulesID + "_tag", Label: i18n.T("tags.entity_singular"), Icon: stage.IconTag, Values: p.tag, Many: true, SearchText: i18n.T("gui.search"), NoMatches: i18n.T("gui.no_matches"),
 		Pick: func(_ *gg.Window, vs []string) { p.tag = vs }}
 	for _, t := range p.tags {
 		hue, _ := kit.Hue(p.meta.Color(t.Name))
@@ -119,7 +119,7 @@ func (p *Rules) toolbar(s *stage.Stage, room float32, shown int) gg.View {
 	if narrow {
 		field = room - filter - 2*8
 	}
-	views := []gg.View{s.Input(stage.Input{ID: crud.SearchID(RulesID), Value: p.search, Placeholder: i18n.T("crud.search_placeholder"), Label: i18n.T("crud.search_placeholder"),
+	views := []gg.View{s.Input(stage.Input{ID: crud.SearchID(RulesID), Value: p.search, Placeholder: i18n.T("gui.search"), Label: i18n.T("gui.search"),
 		Icon: stage.IconSearch, Width: float32(int(min(most, field))), Clear: true, Change: set,
 		Enter: func(w *gg.Window) { stage.FocusOn(w, ruleList) }, Escape: func(w *gg.Window) { set(w, "") }})}
 	switch n := len(p.chosen()); {
@@ -269,7 +269,7 @@ func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.Vi
 		title(second[0], s.Short(second[1], stage.SizeText, false, z.name+z.reach-8), z.name+z.reach),
 	}
 	if z.expiry > 0 {
-		titles = append(titles, title("expires", i18n.T("rules.col_expires_at"), z.expiry))
+		titles = append(titles, title("expires", i18n.T("gui.expires.title"), z.expiry))
 	}
 	head := gg.Row(stage.Bare(gg.ContainerCfg{Width: room - 1, Height: headHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, stage.Pad-table.TitlePad), Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: titles}))
 
@@ -290,8 +290,10 @@ func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.Vi
 		places += high * float32(i%64+1)
 	}
 	moved := p.layout != [2]float32{tall, places}
+	at := s.W.ScrollVerticalOffset(path + ":" + ruleRows)
 	if p.layout = [2]float32{tall, places}; moved {
-		// the list asks for heights only when their number changes
+		// the list asks for heights only when their number changes, and goes then
+		// by the first line in sight, which is a whole group
 		s.W.InvalidateListHeights(path + ":" + ruleRows)
 	}
 	tr := gg.ColorTransparent
@@ -307,8 +309,8 @@ func (p *Rules) drawList(s *stage.Stage, room float32, rules []ruleRecord) gg.Vi
 	if p.want != 0 && !p.loading {
 		p.meet(s.W, path, groups)
 	}
-	if leaving && len(p.closing) == 0 || moved && len(p.open) > 0 {
-		content = append(content, stage.StayScrolled(s.W, path+":"+ruleRows))
+	if leaving && len(p.closing) == 0 {
+		content = append(content, stage.StayScrolled(path+":"+ruleRows, at))
 	}
 	c := s.Card(room, content...)
 	c.ID, c.Focusable, c.A11YRole, c.Sizing, c.MaxHeight = ruleList, true, gg.AccessRoleList, gg.FixedFill, tall
@@ -390,6 +392,7 @@ type branch struct{ tall, at, line float32 }
 func branches(s *stage.Stage, ways []branch) gg.View {
 	const w, r, trunk = ruleBranch, 8, 14
 	var b strings.Builder
+	// each goes on where the one before leaves the trunk
 	high, before := float32(0), float32(0)
 	for i, way := range ways {
 		y := high + float32(int(way.at))
@@ -407,7 +410,9 @@ func branches(s *stage.Stage, ways []branch) gg.View {
 			}
 			fmt.Fprintf(&b, "M%d %g V%g Q%d %g %g %g H%g", trunk, before, max(before, y-r), trunk, y, from, y, from+(w-4-from)*line)
 		}
-		before = y
+		if before = y; i > 0 {
+			before = y - r
+		}
 	}
 	return stage.Picture(fmt.Sprintf(`<path d="%s" fill="none" stroke="%s" stroke-width="1.5" stroke-linecap="round"/>`, b.String(), s.Hex(s.Control)), w, high, w)
 }
@@ -458,7 +463,8 @@ func (p *Rules) row(s *stage.Stage, width float32, z ruleSizes, path string, r r
 			fg = s.Warn
 		}
 		if !r.rule.ExpiresAt.IsZero() {
-			until, tone, _ := ExpiryText(r.rule.ExpiresAt)
+			until := ExpirySentence(r.rule.ExpiresAt)
+			_, tone, _ := ExpiryText(r.rule.ExpiresAt)
 			if text += " · " + until; s.TextWidth(text, stage.SizeSmall, false) > z.name-4 {
 				text = until
 			}
@@ -482,7 +488,7 @@ func (p *Rules) row(s *stage.Stage, width float32, z ruleSizes, path string, r r
 	if z.expiry > 0 {
 		until := s.Text(i18n.T("crud.never"), s.Muted, stage.SizeSmall, false)
 		if !r.rule.ExpiresAt.IsZero() {
-			until = ExpiryView(s, r.rule.ExpiresAt)
+			until = ExpiryView(s, rowID+"_expires", r.rule.ExpiresAt)
 		}
 		views = append(views, cellOf(z.expiry, gg.HAlignLeft, until))
 	}
@@ -610,7 +616,12 @@ func (p *Rules) side(s *stage.Stage, id string, r ruleRecord, accounts, counted,
 		if none {
 			fg = s.Warn
 		}
-		view = stage.Column(0, 1, view, s.Text(s.Short(text, stage.SizeSmall, false, width), fg, stage.SizeSmall, false))
+		short := s.Short(text, stage.SizeSmall, false, width)
+		line := s.Text(short, fg, stage.SizeSmall, false)
+		if short != text {
+			line = s.Hint(id+"_count", text, line)
+		}
+		view = stage.Column(0, 1, view, line)
 	}
 	if cut {
 		return s.Hint(id+"_name", full, view)

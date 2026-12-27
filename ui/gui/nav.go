@@ -91,6 +91,8 @@ func navSize(w *gg.Window) float32 {
 // part is what lies at the share p of the way from a to b.
 func part(a, b, p float32) float32 { return a + (b-a)*p }
 
+func abs(x float32) float32 { return max(x, -x) }
+
 // logoAt is how far the logo is from the left edge of the window.
 func logoAt(w *gg.Window) float32 { return part(16, 18, navShare(w)) }
 
@@ -119,15 +121,22 @@ func navView(w *gg.Window) gg.View {
 		group := "-"
 		var entries []gg.View
 		// where the entries begin, for the mark behind the current one
-		at, high, tops := float32(-1), float32(0), []float32(nil)
-		for _, p := range a.nav() {
+		high, tops := float32(0), []float32(nil)
+		pages := a.nav()
+		at := slices.IndexFunc(pages, func(p page) bool { return p.id == a.page })
+		mark := float32(-2)
+		if at >= 0 {
+			// it glides to the page that is opened
+			mark = stage.Move(w, navID+":mark", float32(at), stage.Swift)
+		}
+		for i, p := range pages {
 			if p.group != group {
 				group = p.group
 				switch {
 				case full && group != "":
 					tall := part(17, 32, open)
 					entries = append(entries, gg.Canvas(stage.Bare(gg.ContainerCfg{Width: width, Height: tall, Sizing: gg.FixedFixed, Content: []gg.View{
-						stage.At(0, 8, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 1, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Color: stage.Faint(s.Colors.Line, 1-open)}))),
+						stage.At(0, 8, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: 1, Sizing: gg.FixedFixed, Radius: gg.NoRadius, Color: stage.Faint(s.Divider(), 1-open)}))),
 						stage.At(0, 0, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: tall, Sizing: gg.FixedFixed, Padding: gg.NewPadding(min(12, tall-4), 0, 4, pad+14), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(tr(group), stage.Faint(s.Muted, open), stage.SizeSmall, false)}}))),
 					}})))
 					high += tall
@@ -136,23 +145,19 @@ func navView(w *gg.Window) gg.View {
 					high += 17
 				}
 			}
-			if a.page == p.id {
-				at = float32(len(tops))
-			}
 			tops = append(tops, high)
 			high += navEntryHeight
 			entries = append(entries, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad+2), Content: []gg.View{
-				a.navEntry(s, p, width-2*(pad+2), open, stage.Focused(w, navID) && a.cursor == p.id)}})))
+				a.navEntry(s, p, width-2*(pad+2), open, max(0, 1-abs(mark-float32(i))), stage.Focused(w, navID) && a.cursor == p.id)}})))
 		}
-		var mark []gg.View
+		var behind []gg.View
 		if at >= 0 {
-			// it glides to the page that is opened
-			y, _ := stage.Between(append(tops, high), stage.Move(w, navID+":mark", at, stage.Swift))
-			mark = []gg.View{stage.At(pad+2, y, gg.Row(stage.Edged(stage.Bare(gg.ContainerCfg{Width: width - 2*(pad+2), Height: navEntryHeight, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(stage.ButtonRadius)}), s.Accent)))}
+			y, _ := stage.Between(append(tops, high), mark)
+			behind = []gg.View{stage.At(pad+2, y, gg.Row(stage.Edged(stage.Bare(gg.ContainerCfg{Width: width - 2*(pad+2), Height: navEntryHeight, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(stage.ButtonRadius)}), s.Accent)))}
 		}
 		views = []gg.View{
 			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.PadVH(0, pad), Content: views})),
-			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NewPadding(12, 0, 0, 0), Content: []gg.View{a.navScroll(s, width, high, append(mark, stage.At(0, 0, stage.Column(width, 0, entries...))))}})),
+			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FillFill, Padding: gg.NewPadding(12, 0, 0, 0), Content: []gg.View{a.navScroll(s, width, high, append(behind, stage.At(0, 0, stage.Column(width, 0, entries...))))}})),
 			s.Line(), a.navFoot(s, width, open)}
 		return gg.Column(stage.Bare(gg.ContainerCfg{ID: navID, Focusable: true, Width: width, Sizing: gg.FixedFill, Color: s.Side, Radius: gg.NoRadius, Clip: open > 0 && open < 1, Padding: gg.NewPadding(stage.Margin, 0, 0, 0), Spacing: gg.NoSpacing,
 			A11YRole: gg.AccessRoleList, A11YCfg: gg.A11YCfg{A11YLabel: tr("menu.window_title")}, OnKeyDown: a.navKeys, Content: views}))
@@ -167,9 +172,11 @@ const (
 	navIcon = 20
 )
 
-func (a *app) navEntry(s *stage.Stage, p page, width, open float32, under bool) gg.View {
-	fg, on := s.Colors.Text, a.page == p.id
-	c := gg.ContainerCfg{ID: navItemID(p.id), Width: width, Height: navEntryHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, part(20, 21, open)-navIcon/2), Spacing: gg.SpacingPx(19 - navIcon/2.), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(stage.ButtonRadius), Hover: gg.HoverStyle{Color: s.SideHover},
+// navEntry is the entry of p. marked is how far the mark is behind it, from 0
+// to 1: its color comes and goes with it, and so does that of the pointer.
+func (a *app) navEntry(s *stage.Stage, p page, width, open, marked float32, under bool) gg.View {
+	fg := stage.Toward(s.Colors.Text, s.Accent, marked)
+	c := gg.ContainerCfg{ID: navItemID(p.id), Width: width, Height: navEntryHeight, Sizing: gg.FixedFixed, Padding: gg.NewPadding(0, 0, 0, part(20, 21, open)-navIcon/2), Spacing: gg.SpacingPx(19 - navIcon/2.), VAlign: gg.VAlignMiddle, Color: gg.ColorTransparent, SizeBorder: gg.NoBorder, Radius: gg.RadiusPx(stage.ButtonRadius), Hover: gg.HoverStyle{Color: stage.Faint(s.SideHover, 1-marked)},
 		A11YRole: gg.AccessRoleListItem, A11YCfg: gg.A11YCfg{A11YLabel: p.name()},
 		OnClick: func(ctx gg.EventCtx) {
 			a.cursor = p.id
@@ -177,9 +184,8 @@ func (a *app) navEntry(s *stage.Stage, p page, width, open float32, under bool) 
 			ctx.Consume()
 		}}
 	// not bold as well: the name would jump as one goes there
-	if on {
-		c.Hover, c.A11YState = gg.HoverStyle{}, gg.AccessStateSelected
-		fg = s.Accent
+	if a.page == p.id {
+		c.A11YState = gg.AccessStateSelected
 	}
 	if under {
 		s.Ring(&c)
@@ -231,24 +237,17 @@ func (a *app) workspace() (name, kind string, open bool) {
 	return a.opts.shown(a.opts.Profile), databaseName(a.opts.Database), true
 }
 
-// menu is what belongs to who uses Keymaster: the user name, the databases to
-// change to, the settings and the help.
+// menu is what belongs to who uses Keymaster: the databases to change to, the
+// settings and the help. Who it is stands on its button.
 func (a *app) menu() []stage.Item {
 	var items []stage.Item
-	if user := a.person.User(); user != "" {
-		items = append(items, stage.Item{ID: NavPersonID + "_user", Label: user, Head: true})
-	}
 	if a.opts.Profiles != nil {
-		items = append(items, stage.Item{ID: NavDatabaseID, Label: tr("gui.databases"), Head: true, Line: true})
+		items = append(items, stage.Item{ID: NavDatabaseID, Label: tr("gui.databases"), Head: true})
 		if a.opts.Open != nil {
 			// an unreadable list tells why where one manages it
 			ps, _ := a.opts.Profiles.List()
 			for _, p := range ps {
-				icon := stage.IconData
-				if p.Name == a.opts.Profile {
-					icon = stage.IconCheck
-				}
-				items = append(items, stage.Item{ID: NavDatabaseID + "_" + p.Name, Icon: icon, Label: p.Shown(), Note: databaseName(p.Type), Do: func(w *gg.Window) { a.change(w, p.Name) }})
+				items = append(items, stage.Item{ID: NavDatabaseID + "_" + p.Name, Icon: stage.IconData, Label: p.Shown(), Note: databaseName(p.Type), On: p.Name == a.opts.Profile, Do: func(w *gg.Window) { a.change(w, p.Name) }})
 			}
 		}
 		items = append(items, stage.Item{ID: NavDatabaseID + "_manage", Icon: stage.IconEdit, Label: tr("settings.manage_profiles"), Do: func(w *gg.Window) {

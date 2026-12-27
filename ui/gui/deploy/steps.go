@@ -212,7 +212,7 @@ func (f *flow) filterView(s *stage.Stage, width float32) gg.View {
 		return segment
 	}
 	menu := func(width float32) gg.View {
-		return s.Picker(stage.Picker{ID: TagsID, Label: i18n.T("menu.tags"), Empty: i18n.T("gui.flow.all_tags"), Icon: stage.IconTag, Options: options, Values: f.tags, Many: true, Search: len(options) > 8, SearchText: i18n.T("crud.search_placeholder"), NoMatches: i18n.T("gui.no_matches"), Width: width,
+		return s.Picker(stage.Picker{ID: TagsID, Label: i18n.T("menu.tags"), Empty: i18n.T("gui.flow.all_tags"), Icon: stage.IconTag, Options: options, Values: f.tags, Many: true, Search: len(options) > 8, SearchText: i18n.T("gui.search"), NoMatches: i18n.T("gui.no_matches"), Width: width,
 			Pick: func(_ *gg.Window, tags []string) { f.tags = tags }})
 	}
 	left := s.SegmentWidth(scopes)

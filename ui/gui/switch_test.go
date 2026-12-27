@@ -140,7 +140,8 @@ func TestTheMenuOfThePerson(t *testing.T) {
 			t.Errorf("no %s", id)
 		}
 	}
-	if s := kittest.Texts(w); !strings.Contains(s, a.person.User()) || !strings.Contains(s, "one · SQLite") {
+	user := a.person.User()
+	if s := kittest.Texts(w); !strings.Contains(s, user[strings.LastIndex(user, `\`)+1:]) || !strings.Contains(s, "one · SQLite") {
 		t.Errorf("who and where is missing:\n%s", s)
 	}
 	kittest.Click(t, w, NavDatabaseID+"_manage")

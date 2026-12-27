@@ -65,7 +65,7 @@ func Why(w *gg.Window, key client.PublicKey, account client.Account, rules []cli
 			sentence := Sentence(r, keyName, account.Address())
 			words := []gg.View{s.Paragraph(sentence, s.Colors.Text, stage.SizeText, false, text-60)}
 			if !r.ExpiresAt.IsZero() {
-				words = append(words, ExpiryView(s, r.ExpiresAt))
+				words = append(words, ExpiryBadge(s, WhyID+"_expires_"+id, r.ExpiresAt))
 			}
 			return stage.Column(width, 0, step(fromKey),
 				s.RowButton(WhyID+"_rule_"+id, sentence, width, 48, false, leave(kit.Place{Page: "rules", Key: id}),

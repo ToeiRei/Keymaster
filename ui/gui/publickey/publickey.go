@@ -83,7 +83,7 @@ func New(cl client.Client) *Page {
 	p.list = crud.New(ID, i18n.T("public_key.entity_singular"), i18n.T("public_key.entity_plural"),
 		func(r record) string { return strconv.FormatInt(int64(r.key.Id), 10) }, p.load, p.columns()...).
 		Headed().
-		FilterBy("expiry", stage.IconDate, i18n.T("public_key.col_expires_at"), expiryOptions, func(r record, vs []string) bool {
+		FilterBy("expiry", stage.IconDate, i18n.T("gui.expires.filter"), expiryOptions, func(r record, vs []string) bool {
 			return slices.Contains(vs, expiryValue(r.key))
 		}).
 		FilterBy("tag", stage.IconTag, i18n.T("tags.entity_singular"), p.tagOptions, func(r record, vs []string) bool {
@@ -246,12 +246,12 @@ func (p *Page) columns() []table.Column[record] {
 			Tags: func(r record) []table.Chip { return p.tags.Chips(r.key.Tags) }},
 		{ID: "algorithm", Title: i18n.T("public_key.col_algorithm"), Width: 130, Rank: 4, Look: muted,
 			Text: func(r record) string { return r.key.Algorithm }},
-		{ID: "expires", Title: i18n.T("public_key.col_expires_at"), Width: 84, Rank: 1, Compare: compareExpiry,
+		{ID: "expires", Title: i18n.T("gui.expires.title"), Width: 112, Rank: 1, Compare: compareExpiry,
 			Text: func(r record) string { text, _, _ := tags.ExpiryText(r.key.ExpiresAt); return text },
 			Look: func(r record) table.Look {
 				_, tone, pill := tags.ExpiryText(r.key.ExpiresAt)
 				return table.Look{Tone: tone, Pill: pill}
-			}},
+			}, Tip: func(r record) string { return tags.Moment(r.key.ExpiresAt) }},
 		{ID: "accounts", Title: i18n.T("public_key.col_accounts"), Width: 56, Icon: stage.IconAccount, Rank: 2,
 			Text:    func(r record) string { return strconv.Itoa(r.ActiveAccounts) },
 			Compare: func(a, b record) int { return cmp.Compare(a.ActiveAccounts, b.ActiveAccounts) }},

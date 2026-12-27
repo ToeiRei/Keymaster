@@ -370,7 +370,7 @@ func filterKeys(path string, ctx gg.EventCtx) bool {
 		step(&o.active, -1, len(rows))
 		o.child, o.sub = nil, -1
 	case category && (enter || k == gg.KeyRight || k == gg.KeyLeft && o.query == ""):
-		o.sub, o.child = rows[o.active].f, &popup{path: path}
+		o.beside(w, rows[o.active].f, 0)
 	case enter && o.active >= 0 && o.active < len(rows):
 		filters[rows[o.active].f].choose(w, path, rows[o.active].option.Value)
 	default:
@@ -426,12 +426,16 @@ func (s *Stage) filterMenu(o *popup, ww, wh float32) []gg.View {
 					return
 				}
 				if o.sub != r.f {
-					o.sub, o.active, o.child = r.f, i, &popup{path: o.path, active: -1}
+					o.active = i
+					o.beside(ctx.Window, r.f, -1)
 					ctx.Window.InvalidateLayout()
 				}
 			}
 			c.OnClick = func(ctx gg.EventCtx) {
-				o.sub, o.active, o.child = r.f, i, &popup{path: o.path, active: -1}
+				o.active = i
+				if o.sub != r.f || o.child == nil {
+					o.beside(ctx.Window, r.f, -1)
+				}
 				focusFilters(ctx.Window, o)
 				ctx.Consume()
 			}
@@ -498,6 +502,15 @@ func (s *Stage) filterMenu(o *popup, ww, wh float32) []gg.View {
 	return out
 }
 
+// besides is how far the options beside the filters have come.
+const besides = "stage.popup:sub"
+
+// beside shows the options of the filter f, active among them.
+func (o *popup) beside(w *gg.Window, f, active int) {
+	o.sub, o.child = f, &popup{path: o.path, active: active}
+	Begin(w, besides)
+}
+
 // filterOptions are those of p, beside the filters at x with its entry at y.
 func (s *Stage) filterOptions(p Picker, o *popup, x, y, width, ww, wh float32) gg.View {
 	p.Search = false
@@ -505,9 +518,14 @@ func (s *Stage) filterOptions(p Picker, o *popup, x, y, width, ww, wh float32) g
 		return func(w *gg.Window, vs []string) { pick(w, vs); focusFilters(w, o) }
 	}(p.Pick)
 	c := s.optionSheet(p, o.child, o.path, 200)
-	at := x - c.Width - 4
+	at, from := x-c.Width-4, float32(5)
 	if at < menuEdge {
-		at = x + width + 4
+		at, from = x+width+4, -5
+	}
+	if share := Move(s.W, besides, 1, Quick); share < 1 {
+		// it comes out of the filters
+		Fade(&c, share)
+		c.Transform = gg.Translate(from*(1-share), 0)
 	}
 	tall := min(height(p.Options), listHeight) + 8
 	return gg.Column(s.floating(subID, max(menuEdge, min(at, ww-menuEdge-c.Width)), max(menuEdge, min(y, wh-menuEdge-tall)), c))

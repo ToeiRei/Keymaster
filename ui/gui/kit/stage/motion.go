@@ -24,8 +24,20 @@ const (
 	Grown = 420 * time.Millisecond
 )
 
-// motion is a value on its way; t is the share of the time that is over.
-type motion struct{ from, to, t float32 }
+// motion is a value on its way; t is the share of the time that is over, run
+// counts its starts.
+type motion struct {
+	from, to, t float32
+	run         int
+}
+
+const (
+	// longFrame is the most a motion goes on between two frames. A page that
+	// takes long to draw would else swallow the motion that leads to it.
+	longFrame = 40 * time.Millisecond
+	// late is by how much a motion may take longer for that.
+	late = 2 * time.Second
+)
 
 func (m *motion) value() float32 { return m.from + (m.to-m.from)*ease(m.t) }
 
@@ -56,11 +68,24 @@ func Reduced(w *gg.Window) bool {
 
 func (m *motion) start(w *gg.Window, id string, from, to float32, d time.Duration) {
 	m.from, m.to, m.t = from, to, 0
+	m.run++
 	if Reduced(w) {
 		m.t = 1
 		return
 	}
-	w.AnimationAdd(&gg.TweenAnimation{AnimID: "motion:" + id, To: 1, Duration: d, Easing: gg.EaseLinear, OnValue: func(t float32, _ *gg.Window) { m.t = t }})
+	run, key, all, before := m.run, "motion:"+id, d+late, float32(0)
+	w.AnimationAdd(&gg.TweenAnimation{AnimID: key, To: 1, Duration: all, Easing: gg.EaseLinear, OnValue: func(t float32, w *gg.Window) {
+		if m.run != run {
+			// it turned round meanwhile
+			return
+		}
+		step := min((t-before)*float32(all), float32(longFrame))
+		before = t
+		if m.t += step / float32(d); m.t >= 1 || t >= 1 {
+			m.t = 1
+			w.AnimationRemove(key)
+		}
+	}})
 }
 
 // Move is the value called id on its way to to. It is there at once the first
@@ -154,13 +179,16 @@ func fade(l *gg.Layout, p float32) {
 	}
 }
 
-// StayScrolled, put behind the virtual list called list, keeps it where it is
-// now while lines that have closed are taken out of it. The list itself keeps
+// StayScrolled, put behind the virtual list called list, keeps it at the offset
+// at while lines that have closed are taken out of it. The list itself keeps
 // the number of its first line, and so would jump by those above it.
-func StayScrolled(w *gg.Window, list string) gg.View {
-	at := w.ScrollVerticalOffset(list)
+func StayScrolled(list string, at float32) gg.View {
 	return gg.ViewFunc(func(w *gg.Window) gg.View {
-		w.ScrollVerticalTo(list, at)
+		// go-gui limits what is set here by a layout it is about to reuse, so
+		// nothing is set that is right already
+		if w.ScrollVerticalOffset(list) != at {
+			w.ScrollVerticalTo(list, at)
+		}
 		return gg.Row(Bare(gg.ContainerCfg{}))
 	})
 }

@@ -145,7 +145,7 @@ func has(t *testing.T, w *gg.Window, wants ...string) {
 
 func TestShowsTheAnalysis(t *testing.T) {
 	_, w, went := shown(t, &fake{logs: history()})
-	has(t, w, "2 accounts", "Hosts that stand out", "router", "Activity", "This year", "2026-01-01 to 2026-12-26",
+	has(t, w, "2 accounts", "Hosts that stand out", "router", "Activity", "YTD", "2026-01-01 to 2026-12-26",
 		"3 operations", "Operations per account", "root@web", "admin@router", "Inventory today", "Next expiries", "museum",
 		"SSH servers", "Dropbear 2025.89", "OpenSSH 10.0p2", "User keys", "ssh-dss (1 weak)", "expired", "without expiry",
 		"Last active on 2026-12-26, today.")
@@ -268,18 +268,24 @@ func TestActivityFollowsTheChoices(t *testing.T) {
 		t.Errorf("account %d, want 2", p.account)
 	}
 
-	reach(t, w, stage.SegmentID(PeriodID, periodCustom))
-	span("2026-11-27", "2026-12-26")
-	p.fromText, p.toText = "2026-12-01", "2026-12-10"
-	p.from, p.to, _ = p.typed()
+	// one's own is chosen with two presses, whichever is earlier
+	day := func(m time.Month, d int) string { return stage.DayID(time.Date(2026, m, d, 0, 0, 0, 0, time.Local)) }
+	custom := stage.SegmentID(PeriodID, periodCustom)
+	reach(t, w, custom)
+	if p.period != period30 {
+		t.Error("opening the calendar changes the period")
+	}
+	kittest.Click(t, w, day(12, 10))
 	w.TestRender(nil)
+	kittest.Click(t, w, day(12, 1))
+	w.TestRender(nil)
+	span("2026-12-01", "2026-12-10")
 	has(t, w, "Nothing happened in this period", "2026-12-26")
 	reach(t, w, LastID)
 	span("2026-11-27", "2026-12-26")
-
-	p.toText = "nonsense"
-	w.TestRender(nil)
-	has(t, w, "Write both dates")
+	reach(t, w, custom)
+	kittest.Click(t, w, stage.QuickID(4))
+	span("2025-01-01", "2025-12-31")
 }
 
 func TestNothingEverDone(t *testing.T) {
@@ -295,9 +301,9 @@ func TestNothingEverDone(t *testing.T) {
 }
 
 func TestCalendarFits(t *testing.T) {
-	for width, want := range map[float32]int{980: 53, 624: 53, 400: 36} {
+	for width, want := range map[float32]int{2400: 70, 1500: 53, 980: 53, 624: 53, 400: 36} {
 		weeks, pitch := weeksFor(width)
-		if weeks != want || calLabels+float32(weeks)*pitch > width {
+		if weeks != want || calLabels+float32(weeks)*pitch > width+.1 || width > 600 && calLabels+float32(weeks)*pitch < width-.1 {
 			t.Errorf("%g: %d weeks of %g, want %d", width, weeks, pitch, want)
 		}
 	}

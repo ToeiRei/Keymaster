@@ -31,8 +31,6 @@ const (
 	// the activity: whose, when and what kind
 	AccountID = "analytics_account"
 	PeriodID  = "analytics_period"
-	FromID    = "analytics_from"
-	ToID      = "analytics_to"
 	KindID    = "analytics_kind"
 	// LastID shows the period of the last activity.
 	LastID = "analytics_last"
@@ -84,10 +82,9 @@ type Page struct {
 	account client.AccountId
 	period  string
 	kind    string
-	// from and to are the own period, fromText and toText its fields
-	from, to         time.Time
-	fromText, toText string
-	allAccounts      bool
+	// from and to are the own period
+	from, to    time.Time
+	allAccounts bool
 
 	history     insight.History
 	histErr     error

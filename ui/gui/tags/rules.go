@@ -58,6 +58,8 @@ type ruleSet struct {
 	keys     []client.PublicKey
 	accounts []client.Account
 	tags     []client.Tag
+	// dirty are the accounts that have yet to be deployed to
+	dirty map[client.AccountId]bool
 	// how many there are that a rule can reach
 	validKeys, activeAccounts int
 	covers                    covers
@@ -246,6 +248,14 @@ func (p *Rules) load(ctx context.Context) (ruleSet, error) {
 	if set.tags, err = p.cl.ListTags(ctx); err != nil {
 		return set, err
 	}
+	dirty, err := p.cl.ListAccountsDirty(ctx)
+	if err != nil {
+		return set, err
+	}
+	set.dirty = map[client.AccountId]bool{}
+	for _, a := range dirty {
+		set.dirty[a.Id] = true
+	}
 	rules, err := p.cl.ListRules(ctx, true)
 	if err != nil {
 		return set, err
@@ -317,7 +327,7 @@ func (p *Rules) sorted(records []ruleRecord) []ruleRecord {
 		}
 		text := r.keyName + "\n" + r.accountName
 		if !r.rule.ExpiresAt.IsZero() {
-			text += "\n" + Day(r.rule.ExpiresAt)
+			text += "\n" + Moment(r.rule.ExpiresAt) + "\n" + ExpirySentence(r.rule.ExpiresAt)
 		}
 		if !strings.Contains(strings.ToLower(text), query) {
 			continue

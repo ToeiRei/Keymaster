@@ -71,10 +71,16 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   view itself, not in a `gui.ViewFunc`, which runs later. Pass a part of it on
   with `kit.Within`. Shorten a text with `Stage.Short`, and show all of it in a
   tooltip.
+- **Dividers** are `Stage.Line`, between what is side by side `Stage.LineDown`:
+  one pixel in the one color `Stage.Divider`, from edge to edge without a gap,
+  in tables, cards, menus and the frame alike.
+- **Times that matter by how far away they are**, such as an expiry, are
+  written that way, with the exact one as the tooltip: `Column.Tip` in tables.
 - **Tooltips**: `Stage.Hint` explains a control or shows a cut text, after a
   moment. `Stage.Details` tells the numbers behind a mark of a chart at once;
   `Stage.TextDetails` does so for a cut list, a line each and the many summed up,
-  and `Stage.Beside` names an icon of the narrow navigation.
+  and `Stage.Beside` names an icon of the narrow navigation. What is cut from
+  `Stage.Tags` is in its tooltip as tags, not as a list of names.
 - **Hover glides** with `stage.Glow` in place of `gui.Row` on buttons. Rows of
   lists and menus change at once: the pointer runs along them.
 - **Narrow columns** of numbers have a `table.Column.Icon`, which takes the place
@@ -92,6 +98,16 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   end instead of moving the page, a press beside it only closes it, and the
   wheel beside it closes it and scrolls on. `Stage.Picker` stays inside the
   window: above its field or shorter where there is no room below.
+- **What is in use in a menu** has `Item.On`: a check at the right end, while its
+  icon stays what it is. A menu is as wide as the `Stage.Switcher` it is of.
+- **Tags are edited where they are shown** with `tags.Editable`, which draws
+  `Stage.EditTags` and asks first if someone would lose access.
+- **A notice about a page** is `Stage.Banner`, with a button for what helps. Only
+  its symbol has a color.
+- **Tabs** are a `Stage.Segment` with an `Icon` and, if it can be counted, the
+  number as the `Note` of each `Option`; both go where there is no room.
+- **A list whose rows change their height** keeps its place: read the offset
+  before `InvalidateListHeights`.
 - **A click on a row opens it, one in the column of checkboxes selects it**:
   `Stage.CheckZone` is that column, as high as the row. `table.Table` does both.
 - **What a row opens belongs to the row**, also for its hover: give

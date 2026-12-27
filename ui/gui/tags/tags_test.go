@@ -251,6 +251,25 @@ func TestExpiryText(t *testing.T) {
 	}
 }
 
+func TestAway(t *testing.T) {
+	now := time.Date(2026, 12, 27, 18, 0, 0, 0, time.Local)
+	for at, want := range map[time.Time]string{
+		now.Add(5 * time.Hour):   "today",
+		now.Add(-17 * time.Hour): "today",
+		now.Add(7 * time.Hour):   "1 day",
+		now.AddDate(0, 0, -13):   "13 days ago",
+		now.AddDate(0, 0, 59):    "59 days",
+		now.AddDate(0, 6, 0):     "6 months",
+		now.AddDate(1, 0, 0):     "12 months",
+		now.AddDate(2, 0, 0):     "2 years",
+		now.AddDate(-3, 0, 0):    "3 years ago",
+	} {
+		if got := Away(at, now); got != want {
+			t.Errorf("%v: %q, want %q", at, got, want)
+		}
+	}
+}
+
 func TestChangeTagsAddsToTheSelection(t *testing.T) {
 	ctx := context.Background()
 	cl := testui.NewClient()
@@ -328,6 +347,60 @@ func TestRulesAreGroupedByTheSideTheyShare(t *testing.T) {
 	kittest.Click(t, w, RulesID+"_group_"+g.id+"_add")
 	if n, ok := kit.Covered(w).(*newRule); !ok || n.keys != g.id || n.accounts != "" {
 		t.Fatalf("new rule %+v for %s", n, g.id)
+	}
+}
+
+// What opens below a rule is as high as reckoned and nothing sticks out of it,
+// whatever the names and however little room there is.
+func TestOpenRuleHoldsWhateverThereIs(t *testing.T) {
+	p := NewRules(testui.NewClient())
+	long := strings.Repeat("W", 120)
+	past, soon := time.Now().AddDate(-6, 0, 0), time.Now().AddDate(0, 0, 4)
+	key := func(comment string, at time.Time) client.PublicKey {
+		return client.PublicKey{Id: 1, Algorithm: "ssh-ed25519", Comment: comment, ExpiresAt: at}
+	}
+	many := make([]client.PublicKey, 500)
+	hosts := make([]client.Account, 300)
+	for i := range many {
+		many[i] = key(fmt.Sprintf("user-%03d.with-a-long-name@workstation-%03d.office.example", i, i), soon)
+		many[i].Id = client.PublicKeyId(i + 1)
+	}
+	for i := range hosts {
+		hosts[i] = client.Account{Id: client.AccountId(i + 1), Username: "automation-service", Host: fmt.Sprintf("node-%03d.cluster.datacenter.example", i), Port: 22222}
+	}
+	p.dirty = map[client.AccountId]bool{1: true}
+	for name, o := range map[string]*whom{
+		"none": {},
+		"many": {keys: many, accounts: hosts},
+		"odd": {keys: []client.PublicKey{key(long, past), key("", past), key("one\ntwo\tthree", soon), key("🔑 ключ 鍵 مفتاح", soon), key("@", soon)},
+			accounts: []client.Account{{Id: 1, Username: "root", Host: "2001:0db8:85a3:0000:0000:8a2e:0370:7334", Port: 22}, {Id: 2, Username: long, Host: long, Port: 22}}},
+	} {
+		o.share = 1
+		for i, k := range o.keys {
+			if k.Id == 1 {
+				o.keys[i].Id = client.PublicKeyId(i + 1)
+			}
+		}
+		r := ruleRecord{rule: client.Rule{Id: 1, PublicKeyTag: long[:64], ExpiresAt: soon}, keyName: long[:64], accountName: "all accounts", keys: len(o.keys), accounts: len(o.accounts), coveredText: long}
+		for width := float32(240); width <= 1000; width += 95 {
+			w := kittest.Window(t, nil, func(w *gg.Window) gg.View { return p.whom(stage.New(w), width, r, o) })
+			root := w.TestRender(nil)
+			var check func(l *gg.Layout)
+			check = func(l *gg.Layout) {
+				for i := range l.Children {
+					c := &l.Children[i]
+					if c.Shape == nil || l.Shape == nil || c.Shape.Float {
+						continue
+					}
+					// the font of tests is wider and a little higher than ours
+					if l != root && c.Shape.Y+c.Shape.Height > l.Shape.Y+l.Shape.Height+8 {
+						t.Errorf("%s, %g wide: %q (%g high) sticks out of %q (%g high)", name, width, c.Shape.ID, c.Shape.Height, l.Shape.ID, l.Shape.Height)
+					}
+					check(c)
+				}
+			}
+			check(root)
+		}
 	}
 }
 

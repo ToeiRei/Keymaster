@@ -25,6 +25,19 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   is open, it asks first.
 - **Rounder corners in the graphical interface**, the larger a thing, the
   rounder: buttons, fields, menus, cards and dialogs.
+- **Geist as the font of the graphical interface**, the same on macOS, Windows
+  and Linux.
+- **How long a key or rule still lasts**: lists in the graphical interface say
+  "4 days" or "13 days ago"; point at it for the exact date.
+- **Tags are changed where one sees them**: point at a tag on the page of an
+  account or a key to remove it, or add one with "+ Tag". If someone would lose
+  access by that, Keymaster asks first.
+- **The page of an account** starts with the last contact, the last deploy, the
+  next key that expires and the server. What needs attention has the button that
+  helps, and the history is grouped by day.
+- **Any period in the activity of analytics**: pick two days in a calendar, type
+  them, or take the last 7 days, this month and others. The map of the year
+  fills wide windows.
 - **Back, forward and the navigation in the title bar**: go back to where you
   were, account by account, with ⌘← and ⌘→ on macOS, Alt+← and Alt+→ elsewhere.
   The button beside them, or Ctrl+B (⌘B), folds the navigation to its icons.

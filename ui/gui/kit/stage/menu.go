@@ -37,6 +37,8 @@ type popup struct {
 	display func() Display
 	sub     int
 	child   *popup
+	// dates is a period being chosen
+	dates *choosing
 }
 
 // IDs of what is over the window: the menu and what opens beside it.
@@ -200,6 +202,9 @@ type Picker struct {
 	// SearchText is in the empty search field, NoMatches instead of the
 	// options if it finds none.
 	SearchText, NoMatches string
+	// Other is the option for what was typed in the search and is none of the
+	// Options, if that can be chosen.
+	Other func(typed string) (Option, bool)
 	// Pick gets the new values, in the order of the options.
 	Pick func(w *gg.Window, values []string)
 }
@@ -228,6 +233,11 @@ func (p Picker) matching(query string) []Option {
 	var out []Option
 	for _, o := range p.Options {
 		if strings.Contains(strings.ToLower(o.Label+" "+o.Hint), strings.ToLower(query)) {
+			out = append(out, o)
+		}
+	}
+	if p.Other != nil {
+		if o, ok := p.Other(query); ok {
 			out = append(out, o)
 		}
 	}
@@ -604,16 +614,24 @@ type Item struct {
 	Note string
 	// Danger marks what cannot be undone, Line has a line above it.
 	Danger, Line bool
-	// Head is no entry but names the ones below it.
-	Head bool
-	Do   func(*gg.Window)
+	// Head is no entry but names the ones below it, On marks the one in use.
+	Head, On bool
+	Do       func(*gg.Window)
 }
 
 // MenuWidth is the width of a menu of items.
 func (s *Stage) MenuWidth(items []Item) float32 {
 	width := float32(180)
 	for _, it := range items {
-		width = max(width, s.TextWidth(it.Label, SizeText, false)+s.TextWidth(it.Note, SizeSmall, false)+controlIcon+24+8+24)
+		if it.Head {
+			width = max(width, s.TextWidth(it.Label, SizeSmall, false)+24)
+			continue
+		}
+		end := s.TextWidth(it.Note, SizeSmall, false)
+		if it.On {
+			end = controlIcon
+		}
+		width = max(width, s.TextWidth(it.Label, SizeText, false)+end+controlIcon+24+8+24)
 	}
 	return width
 }
@@ -621,23 +639,43 @@ func (s *Stage) MenuWidth(items []Item) float32 {
 // menuPad is the room around the entries of a menu; its lines go through it.
 const menuPad = 4
 
+// headRow is the height of a name in a menu, close to what it names.
+const headRow = 26
+
+// menuWidth is that of the menu o: under or over a wide control, such as a
+// [Stage.Switcher], it is as wide as that.
+func (s *Stage) menuWidth(o *popup) float32 {
+	width := s.MenuWidth(o.items)
+	if at := o.spot; at.Height > 0 && at.Width <= 280 {
+		width = max(width, at.Width)
+	}
+	return width
+}
+
 func (s *Stage) menu(items []Item, o *popup) gg.ContainerCfg {
-	width := s.MenuWidth(items)
+	width := s.menuWidth(o)
 	var rows []gg.View
 	for i, it := range items {
 		if it.Line && i > 0 {
 			rows = append(rows, gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NewPadding(4, -menuPad, 4, -menuPad), Content: []gg.View{s.Line()}})))
 		}
 		if it.Head {
-			rows = append(rows, gg.Row(Bare(gg.ContainerCfg{ID: it.ID, Height: optionRow, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(it.Label, s.Muted, SizeSmall, false)}})))
+			rows = append(rows, gg.Row(Bare(gg.ContainerCfg{ID: it.ID, Height: headRow, Sizing: gg.FillFixed, Padding: gg.PadVH(0, 8), VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(it.Label, s.Muted, SizeSmall, false)}})))
 			continue
 		}
 		fg, ic := s.Colors.Text, s.Muted
 		if it.Danger {
 			fg, ic = s.Bad, s.Bad
 		}
-		c := s.option(it.ID, optionRow, i == o.active, s.Icon(first(it.Icon, IconRight), controlIcon, ic), s.Text(it.Label, fg, SizeText, false), Gap(), s.Text(it.Note, s.Muted, SizeSmall, false))
+		end := s.Text(it.Note, s.Muted, SizeSmall, false)
+		if it.On {
+			ic, end = s.Accent, s.Icon(IconCheck, controlIcon, s.Accent)
+		}
+		c := s.option(it.ID, optionRow, i == o.active, s.Icon(first(it.Icon, IconRight), controlIcon, ic), s.Text(it.Label, fg, SizeText, false), Gap(), end)
 		c.A11YRole, c.A11YCfg = gg.AccessRoleMenuItem, gg.A11YCfg{A11YLabel: it.Label}
+		if it.On {
+			c.A11YState = gg.AccessStateChecked
+		}
 		if it.Do == nil {
 			c.Opacity, c.Disabled, c.Hover = gg.Some[float32](.45), true, gg.HoverStyle{}
 		} else {
@@ -740,7 +778,7 @@ func WithMenu(w *gg.Window, v gg.View) gg.View {
 		return v
 	}
 	o, ok := m.Get(popups)
-	if !ok || len(o.items) == 0 && o.filters == nil && o.display == nil || openAt(w, o.path) == nil {
+	if !ok || len(o.items) == 0 && o.filters == nil && o.display == nil && o.dates == nil || openAt(w, o.path) == nil {
 		return v
 	}
 	// drawn last, when all it is over has its state
@@ -754,8 +792,10 @@ func WithMenu(w *gg.Window, v gg.View) gg.View {
 			views = s.filterMenu(o, ww, wh)
 		case o.display != nil:
 			views = []gg.View{s.displayMenu(o, ww, wh)}
+		case o.dates != nil:
+			views = []gg.View{s.periodMenu(o, ww, wh)}
 		default:
-			x, y := o.place(s.MenuWidth(o.items), menuHeight(o.items), ww, wh)
+			x, y := o.place(s.menuWidth(o), menuHeight(o.items), ww, wh)
 			views = []gg.View{gg.Column(s.floating(layerID, x, y, s.menu(o.items, o)))}
 		}
 		// like the shield of a list: a press beside it only closes it, the
@@ -803,6 +843,9 @@ func menuHeight(items []Item) float32 {
 	for i, it := range items {
 		if it.Line && i > 0 {
 			h += 9
+		}
+		if it.Head {
+			h -= optionRow - headRow
 		}
 	}
 	return h

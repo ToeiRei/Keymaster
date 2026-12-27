@@ -41,6 +41,11 @@ const (
 	detailMenu     = "accounts_detail_menu_"
 	TabsID         = "accounts_tab"
 	KeysID         = "accounts_keys"
+	// DetailTagsID and CardTagsID are the tags, see [stage.TagEdit].
+	DetailTagsID = "accounts_detail_tags"
+	CardTagsID   = CardID + "_tags"
+	// BannerID with the index of a banner is its button.
+	BannerID = "accounts_banner_"
 )
 
 // The tabs of the details page.
@@ -56,8 +61,10 @@ const (
 const (
 	cardSources = 6
 	cardChrome  = 200
-	// detailButtons is the room the buttons of the details head take
-	detailButtons = 280
+	// logWindows is how many windows of the log a page reads at most
+	logWindows = 4
+	// cardIcons is the width from which its buttons have icons
+	cardIcons = 290
 )
 
 // detailTitleID is the head of the details, which has the focus at first.
@@ -73,6 +80,8 @@ type details struct {
 	account client.Account
 	find    string
 	focus   kit.Focuser
+	// older is how many times more of the history was asked for
+	older int
 
 	// what is read for this page alone, as of the load numbered load
 	load     int64
@@ -84,6 +93,8 @@ type details struct {
 	whole    bool
 	logsErr  error
 	logged   bool
+	// read is how many entries of the log were looked through
+	read int
 }
 
 // showDetails fills the page with the account id.
@@ -141,6 +152,7 @@ func (p *Page) readDetails(w *gg.Window, d *details, r record) {
 		infoErr error
 		logs    []client.AuditLog
 		whole   bool
+		read    int
 		logsErr error
 	}
 	id, load := d.id, d.load
@@ -148,6 +160,19 @@ func (p *Page) readDetails(w *gg.Window, d *details, r record) {
 		out.access, out.accErr = p.cl.ListAccountAccess(ctx, id)
 		out.info, out.infoErr = p.cl.AccountHostInfo(ctx, id)
 		out.logs, out.whole, out.logsErr = auditdisplay.Newest(ctx, p.cl, 0)
+		var below client.AuditLogId
+		if n := len(out.logs); n > 0 {
+			below = out.logs[n-1].Id
+		}
+		out.read, out.logs = len(out.logs), concerning(out.logs, id)
+		// further back only for the last deploy, and not without end
+		for i := 1; i < logWindows && out.logsErr == nil && !out.whole && lastDeploy(out.logs).IsZero(); i++ {
+			var older []client.AuditLog
+			if older, out.whole, out.logsErr = auditdisplay.Older(ctx, p.cl, below); len(older) > 0 {
+				below = older[len(older)-1].Id
+				out.read, out.logs = out.read+len(older), append(out.logs, concerning(older, id)...)
+			}
+		}
 		return out, nil
 	}, func(_ *gg.Window, out read, _ error) {
 		if d.load != load {
@@ -158,8 +183,19 @@ func (p *Page) readDetails(w *gg.Window, d *details, r record) {
 			d.keys.SetItems(out.access)
 		}
 		d.info, d.infoErr = out.info, out.infoErr
-		d.logs, d.whole, d.logsErr, d.logged = concerning(out.logs, id), out.whole, out.logsErr, true
+		d.logs, d.whole, d.logsErr, d.logged = out.logs, out.whole, out.logsErr, true
+		d.read = out.read
 	})
+}
+
+// lastDeploy is when the last deploy among logs, the newest first, succeeded.
+func lastDeploy(logs []client.AuditLog) time.Time {
+	for _, l := range logs {
+		if l.Action == "account.deploy" && insight.Result(l) == "success" {
+			return l.Timestamp
+		}
+	}
+	return time.Time{}
 }
 
 // concerning are the finished entries of logs about the account id.
@@ -289,18 +325,20 @@ func (p *Page) card(s *stage.Stage, r record, width float32) gg.View {
 		facts = append(facts, [2]string{i18n.T("account.last_try"), i18n.T("account.last_try_failed", form.FormatTime(r.health.LastFailure))})
 	}
 	facts = append(facts, [2]string{i18n.T("account.col_port"), strconv.Itoa(r.account.Port)}, [2]string{i18n.T("account.col_server"), server(r.health)})
+	up, check := stage.IconUpload, stage.IconVerify
+	if inner < cardIcons {
+		up, check = "", ""
+	}
 	about := []gg.View{
 		head,
 		s.Badge(stateLabel(state), stateTone(state)),
 		stage.Row(inner, 8,
-			s.Button(stage.Button{ID: CardDeployID, Label: i18n.T("account.btn_deploy"), Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) }}),
-			s.Button(stage.Button{ID: CardVerifyID, Label: i18n.T("account.btn_verify"), Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, one) }}),
+			s.Button(stage.Button{ID: CardDeployID, Label: i18n.T("account.btn_deploy"), Icon: up, Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) }}),
+			s.Button(stage.Button{ID: CardVerifyID, Label: i18n.T("account.btn_verify"), Icon: check, Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, one) }}),
 			s.MoreButton(CardMoreID, i18n.T("crud.more"), p.menu(r, CardID+"_menu_"), nil),
 		),
 	}
-	if len(r.account.Tags) > 0 {
-		about = append(about, s.AllTags(p.stageTags(r.account), inner))
-	}
+	about = append(about, p.editTags(r, CardTagsID, nil).View(s, inner))
 
 	line := func(views ...gg.View) gg.View { return stage.ListLine(room, 44, views...) }
 	parts := []gg.View{stage.Inset(room, stage.Rest, about...), s.Facts(room, facts...),
@@ -331,14 +369,14 @@ func (p *Page) detailsHeader(w *gg.Window, r record) gg.View {
 	s, room := stage.New(w), kit.Room(w)
 	one := []record{r}
 	buttons := stage.Row(0, 8,
-		s.Button(stage.Button{ID: DetailDeployID, Label: i18n.T("account.btn_deploy"), Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) }, OnEscape: p.back}),
-		s.Button(stage.Button{ID: DetailVerifyID, Label: i18n.T("account.btn_verify"), Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, one) }, OnEscape: p.back}),
+		s.Button(stage.Button{ID: DetailDeployID, Label: i18n.T("account.btn_deploy"), Icon: stage.IconUpload, Kind: stage.Primary, Do: func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) }, OnEscape: p.back}),
+		s.Button(stage.Button{ID: DetailVerifyID, Label: i18n.T("account.btn_verify"), Icon: stage.IconVerify, Do: func(w *gg.Window) { p.runOn(deploy.Verify)(w, one) }, OnEscape: p.back}),
 		s.MoreButton(DetailMoreID, i18n.T("crud.more"), p.menu(r, detailMenu), p.back),
 	)
 	state := r.state()
 	badge := s.TextWidth(stateLabel(state), stage.SizeSmall, true) + 32
 	// the buttons go below where the name would be cut beside them
-	width := room - detailButtons
+	width := room - s.ButtonWidth(i18n.T("account.btn_deploy")) - s.ButtonWidth(i18n.T("account.btn_verify")) - 2*26 - 36 - 2*8 - 2*16
 	stacked := width < min(s.TextWidth(r.account.Address(), stage.SizeTitle, true), 420)+badge
 	if stacked {
 		width = room
@@ -347,9 +385,7 @@ func (p *Page) detailsHeader(w *gg.Window, r record) gg.View {
 	if r.account.Description != "" {
 		title = append(title, short(s, "accounts_detail_description", r.account.Description, s.Muted, stage.SizeSmall, false, width))
 	}
-	if len(r.account.Tags) > 0 {
-		title = append(title, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FitFit, Padding: gg.NewPadding(8, 0, 0, 0), Content: []gg.View{s.AllTags(p.stageTags(r.account), width)}})))
-	}
+	title = append(title, gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FitFit, Padding: gg.NewPadding(8, 0, 0, 0), Content: []gg.View{p.editTags(r, DetailTagsID, p.back).View(s, width)}})))
 	// it takes the focus, so Esc leads back without a ring on any button
 	head := gg.Column(stage.Bare(gg.ContainerCfg{ID: detailTitleID, Focusable: true, Width: width, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(2), Content: title,
 		A11YRole: gg.AccessRoleHeading, A11YCfg: gg.A11YCfg{A11YLabel: r.account.Address()},
@@ -374,26 +410,26 @@ func (p *Page) detailsView(w *gg.Window, r record) gg.View {
 	d.focus.Focus(w, detailTitleID)
 	p.readDetails(w, d, r)
 	s, room := stage.New(w), kit.Room(w)
-	content := p.banners(s, r, room)
+	content := append(p.banners(s, r, room), p.overview(s, d, r, room))
+	count := func(n int) string { return strconv.Itoa(n) }
+	history := ""
+	if d.logged && d.logsErr == nil && d.whole {
+		history = count(len(d.logs))
+	}
 	tabs := []stage.Option{
-		{Value: tabKeys, Label: i18n.T("account.btn_access")},
-		{Value: tabRules, Label: i18n.T("rules.entity_plural")},
-		{Value: tabHistory, Label: i18n.T("account.tab.history")},
-		{Value: tabHost, Label: i18n.T("account.col_host")},
+		{Value: tabKeys, Label: i18n.T("account.btn_access"), Icon: stage.IconKey, Note: count(len(d.keys.Items()))},
+		{Value: tabRules, Label: i18n.T("rules.entity_plural"), Icon: stage.IconRule, Note: count(len(r.rules()))},
+		{Value: tabHistory, Label: i18n.T("account.tab.history"), Icon: stage.IconLog, Note: history},
+		{Value: tabHost, Label: i18n.T("account.col_host"), Icon: stage.IconGlobe},
 	}
-	pills := min(s.SegmentWidth(tabs), room)
-	bar := []gg.View{s.Segment(TabsID, tabs, d.tab, room, func(_ *gg.Window, v string) { d.tab = v })}
-	if d.tab == tabKeys {
-		// the search is at the end of the line, or below where it is too short
-		left := room - pills - 16
-		if left < 180 {
-			left = room
-		}
-		bar = append(bar, stage.Gap(), p.keysSearch(s, d, min(280, left)))
-	}
-	content = append(content, stage.Flow(room, 8, bar...))
-	if d.tab != tabKeys || room-pills-16 >= 180 {
-		content[len(content)-1] = stage.Row(room, 0, bar...)
+	bar := s.Segment(TabsID, tabs, d.tab, room, func(_ *gg.Window, v string) { d.tab = v })
+	// what belongs to the tab is at the end of the line, or below where it is
+	// too short
+	left := room - min(s.SegmentWidth(tabs), room) - 16
+	if end := p.tabTool(s, d, r, min(280, max(left, 180))); left >= 180 {
+		content = append(content, stage.Row(room, 0, bar, stage.Gap(), end))
+	} else {
+		content = append(content, stage.Column(room, 8, bar, end))
 	}
 	switch d.tab {
 	case tabRules:
@@ -408,49 +444,42 @@ func (p *Page) detailsView(w *gg.Window, r record) gg.View {
 	return kit.PageScroll(w, "accounts_detail_"+accountKey(r.account.Id), content...)
 }
 
-// banners tell what is to be done about the account, nothing if all is well.
+// banners tell what is to be done about the account, with the button that does
+// it, nothing if all is well.
 func (p *Page) banners(s *stage.Stage, r record, width float32) []gg.View {
 	var out []gg.View
-	add := func(tone kit.Tone, title, text string) {
-		icon := stage.IconWarn
-		if tone == kit.ToneMuted {
-			tone, icon = stage.ToneNone, stage.IconInfo
-		}
-		out = append(out, s.Banner(width, tone, icon, title, text))
+	one := []record{r}
+	add := func(tone kit.Tone, icon, title, text, do string, fn func(*gg.Window)) {
+		out = append(out, s.Banner(width, tone, icon, title, text, s.Button(stage.Button{ID: BannerID + strconv.Itoa(len(out)), Label: i18n.T(do), Do: fn, OnEscape: p.back})))
 	}
+	verify := func(w *gg.Window) { p.runOn(deploy.Verify)(w, one) }
 	h := r.health
 	for _, f := range h.Findings {
-		text := ""
-		tone := kit.ToneWarn
 		switch f.Code {
 		case client.FindingFailing:
-			text, tone = i18n.T("account.banner.failing", h.Failures, cmp.Or(form.FormatTime(h.LastFailure), i18n.T("crud.never"))), kit.ToneMuted
+			add(kit.ToneMuted, stage.IconInfo, insight.ContactName(f.Code), i18n.T("account.banner.failing", h.Failures, cmp.Or(form.FormatTime(h.LastFailure), i18n.T("crud.never"))), "account.btn_verify", verify)
 		case client.FindingStale:
-			text, tone = i18n.T("account.banner.stale", contact(h)), kit.ToneMuted
-		case client.FindingNeverReached:
-			// a new account: the banner about the deploy says enough
-			if r.dirty {
+			if h.Failures > 0 {
+				// that it does not answer says it, and the overview since when
 				continue
 			}
-			text = i18n.T("account.banner.never")
+			add(kit.ToneMuted, stage.IconInfo, insight.ContactName(f.Code), i18n.T("account.banner.stale", contact(h)), "account.btn_verify", verify)
+		case client.FindingNeverReached:
+			// a new account: the banner about the deploy says enough
+			if !r.dirty {
+				add(kit.ToneWarn, stage.IconWarn, stats.FindingName(f.Code), i18n.T("account.banner.never"), "account.btn_verify", verify)
+			}
+		default:
+			out = append(out, s.Banner(width, kit.ToneWarn, stage.IconWarn, stats.FindingName(f.Code), ""))
 		}
-		title := stats.FindingName(f.Code)
-		if f.Code == client.FindingFailing || f.Code == client.FindingStale {
-			title = insight.ContactName(f.Code)
-		}
-		add(tone, title, text)
 	}
 	switch {
 	case !r.account.IsActive:
-		add(kit.ToneMuted, i18n.T("account.inactive"), i18n.T("account.banner.inactive"))
+		add(kit.ToneMuted, stage.IconOff, i18n.T("account.inactive"), i18n.T("account.banner.inactive"), "account.btn_activate", func(w *gg.Window) { p.setActive(true)(w, one) })
 	case r.dirty:
-		add(kit.ToneWarn, i18n.T("account.state.dirty"), i18n.T("account.banner.dirty"))
+		add(kit.ToneWarn, stage.IconUpload, i18n.T("account.state.dirty"), i18n.T("account.banner.dirty"), "account.btn_deploy", func(w *gg.Window) { p.runOn(deploy.Deploy)(w, one) })
 	}
 	return out
-}
-
-func expiry(a client.Access) string {
-	return cmp.Or(form.FormatTime(a.ExpiresAt), i18n.T("crud.never"))
 }
 
 // keyTable lists the keys that reach the account of d, with the rule that
@@ -488,7 +517,12 @@ func keyTable(d *details) *table.Table[client.Access] {
 		table.Column[client.Access]{ID: "via", Title: i18n.T("account.col_why"), Width: 250, Rank: 1,
 			Text: func(a client.Access) string { key, _ := via(a); return key },
 			Sub:  func(a client.Access) string { _, account := via(a); return account }},
-		table.Column[client.Access]{ID: "expires", Title: i18n.T("analytics.col_expires"), Width: 140, Rank: 3, Text: expiry,
+		table.Column[client.Access]{ID: "expires", Title: i18n.T("gui.expires.title"), Width: 140, Rank: 3,
+			Text: func(a client.Access) string { text, _, _ := tags.ExpiryText(a.ExpiresAt); return text },
+			Look: func(a client.Access) table.Look {
+				_, tone, pill := tags.ExpiryText(a.ExpiresAt)
+				return table.Look{Tone: tone, Pill: pill}
+			}, Tip: func(a client.Access) string { return tags.Moment(a.ExpiresAt) },
 			Compare: func(a, b client.Access) int { return a.ExpiresAt.Compare(b.ExpiresAt) }},
 	).MaxHeight(1 << 20).Empty(i18n.T("account.card.no_keys")).OnActivate(open).Menu(func(as []client.Access) []stage.Item {
 		if len(as) != 1 {
@@ -507,116 +541,6 @@ func keyTable(d *details) *table.Table[client.Access] {
 func (p *Page) keysSearch(s *stage.Stage, d *details, width float32) gg.View {
 	find := func(_ *gg.Window, v string) { d.find = v; d.keys.Search(v) }
 	return stage.Row(width, 0, s.Input(stage.Input{ID: KeysID + "_search", Value: d.find,
-		Placeholder: i18n.T("crud.search_placeholder"), Label: i18n.T("crud.search_placeholder"), Icon: stage.IconSearch, Width: width, Clear: true,
+		Placeholder: i18n.T("gui.search"), Label: i18n.T("gui.search"), Icon: stage.IconSearch, Width: width, Clear: true,
 		Change: find, Escape: func(w *gg.Window) { find(w, "") }}))
-}
-
-// rows frames rows in a card, a line between them.
-func rows(s *stage.Stage, width float32, views []gg.View) gg.View {
-	return gg.Column(s.Sheet(width, "", nil, views...))
-}
-
-func note(s *stage.Stage, width float32, text string) gg.View {
-	return rows(s, width, []gg.View{gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Sizing: gg.FixedFit, Padding: gg.PadAll(16), Content: []gg.View{
-		s.Paragraph(text, s.Muted, stage.SizeText, false, width-32)}}))})
-}
-
-// rulesTab lists the rules that name the account, the expired ones marked.
-func (p *Page) rulesTab(s *stage.Stage, r record, width float32) gg.View {
-	var list []gg.View
-	for _, rule := range r.data.rules {
-		if !rule.MatchesAccount(r.account.Id, r.account.Tags) {
-			continue
-		}
-		id := strconv.Itoa(int(rule.Id))
-		expires := i18n.T("account.expires", cmp.Or(form.FormatTime(rule.ExpiresAt), i18n.T("crud.never")))
-		text := tags.Sentence(rule, ruleKeys(rule, r.data.keys), i18n.T("account.rule_this"))
-		views := []gg.View{short(s, "accounts_rule_text_"+id, text, s.Colors.Text, stage.SizeText, false, width-280), stage.Gap()}
-		if !rule.ExpiresAt.IsZero() && client.Expired(rule.ExpiresAt, time.Now()) {
-			views = append(views, s.Badge(i18n.T("rules.expired"), stage.ToneMuted))
-		}
-		views = append(views, s.Text(expires, s.Muted, stage.SizeSmall, false))
-		list = append(list, s.ListRow("accounts_rule_"+id, text, width, 44, func(w *gg.Window) {
-			kit.GoTo(w, kit.Place{Page: "rules", Key: id})
-		}, views...))
-	}
-	if len(list) == 0 {
-		return note(s, width, i18n.T("account.rules_none"))
-	}
-	return rows(s, width, list)
-}
-
-// historyTab lists what the audit log says about the account.
-func (p *Page) historyTab(s *stage.Stage, d *details, r record, width float32) gg.View {
-	switch {
-	case !d.logged:
-		return stage.Column(width, 0)
-	case d.logsErr != nil:
-		return s.Banner(width, stage.ToneBad, stage.IconWarn, i18n.T("crud.not_loaded", i18n.T("account.tab.history")), d.logsErr.Error())
-	}
-	narrow := width < 600
-	var list []gg.View
-	for i, l := range d.logs {
-		id := "accounts_history_" + strconv.Itoa(i)
-		result := stage.Row(0, 0)
-		for _, detail := range l.Details {
-			if detail.Key != "result" {
-				continue
-			}
-			if detail.Value == "success" {
-				result = s.Badge(i18n.T("account.result_ok"), stage.ToneGood)
-			} else {
-				result = s.Badge(i18n.T("account.result_failed"), stage.ToneBad)
-			}
-		}
-		when := form.FormatTime(l.Timestamp.Local())
-		action := i18n.TAuditAction(l.Action)
-		row := []gg.View{
-			stage.Row(130, 0, s.Text(when, s.Muted, stage.SizeSmall, false)),
-			short(s, id, action, s.Colors.Text, stage.SizeText, true, width-430),
-			stage.Gap(),
-			s.Text(l.Metadata.Hostuser, s.Muted, stage.SizeSmall, false),
-			result,
-		}
-		if narrow {
-			row = []gg.View{stage.Column(width-160, 2, short(s, id, action, s.Colors.Text, stage.SizeText, true, width-160),
-				s.Text(strings.TrimSpace(when+"  "+l.Metadata.Hostuser), s.Muted, stage.SizeSmall, false)), stage.Gap(), result}
-		}
-		list = append(list, gg.Row(stage.Bare(gg.ContainerCfg{Width: width, MinHeight: 44, Sizing: gg.FixedFit, Padding: gg.PadVH(8, 16), Spacing: gg.SpacingPx(12), VAlign: gg.VAlignMiddle, Content: row})))
-	}
-	var view gg.View
-	if len(list) == 0 {
-		view = note(s, width, i18n.T("account.history_none"))
-	} else {
-		view = rows(s, width, list)
-	}
-	if d.whole {
-		return view
-	}
-	return stage.Column(width, 8, view, s.Paragraph(i18n.T("account.history_partial", auditdisplay.Window), s.Muted, stage.SizeSmall, false, width))
-}
-
-// hostTab shows what is known about the host.
-func (p *Page) hostTab(s *stage.Stage, d *details, r record, width float32) gg.View {
-	h := r.health
-	facts := [][2]string{
-		{i18n.T("account.col_host"), r.account.Host},
-		{i18n.T("account.col_port"), strconv.Itoa(r.account.Port)},
-		{i18n.T("account.col_connector"), r.account.Connector},
-		{i18n.T("account.col_server"), server(h)},
-		{i18n.T("account.system_key"), stats.OrUnknown(h.SystemKeyType)},
-		{i18n.T("account.col_contact"), contact(h)},
-	}
-	if h.Failures > 0 {
-		facts = append(facts, [2]string{i18n.T("account.last_failure"), cmp.Or(form.FormatTime(h.LastFailure), i18n.T("crud.never"))})
-	}
-	for _, info := range d.info {
-		facts = append(facts, [2]string{info.Label.String(), info.Value.String()})
-	}
-	inner := min(width, 640)
-	view := []gg.View{rows(s, inner, []gg.View{s.Facts(inner, facts...)})}
-	if d.infoErr != nil {
-		view = append(view, s.Paragraph(i18n.T("account.form.host_info_error", d.infoErr), s.Bad, stage.SizeSmall, false, inner))
-	}
-	return stage.Column(width, 8, view...)
 }

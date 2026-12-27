@@ -18,7 +18,7 @@ const (
 	calWeeks    = 53
 	calLabels   = 32
 	leastPitch  = 10
-	mostPitch   = 18
+	mostPitch   = 34
 	monthHeight = 18
 )
 
@@ -64,13 +64,27 @@ func (d calDay) of(kind string) int {
 	return d.deploys + d.verifies
 }
 
-// weeksFor are the columns that fit width, with their pitch.
+// weeksFor are the columns that fill width, with their pitch: a year where
+// that is neither too narrow nor too wide for it.
 func weeksFor(width float32) (weeks int, pitch float32) {
-	weeks, pitch = calWeeks, float32(int((width-calLabels)/calWeeks))
-	if pitch < leastPitch {
-		return int((width - calLabels) / leastPitch), leastPitch
+	width -= calLabels
+	pitch = width / calWeeks
+	switch {
+	case pitch < leastPitch:
+		return int(width / leastPitch), leastPitch
+	case pitch > mostPitch:
+		weeks = int(width/mostPitch) + 1
+		return weeks, width / float32(weeks)
 	}
-	return weeks, min(pitch, mostPitch)
+	return calWeeks, pitch
+}
+
+// dayRadius is that of the square of a day as large as size.
+func dayRadius(size float32) float32 {
+	if size < 16 {
+		return 2
+	}
+	return 4
 }
 
 // calendar is the head, the days and the foot of the calendar of ops, which
@@ -118,7 +132,7 @@ func daySquare(s *stage.Stage, c gg.ContainerCfg, size float32) gg.View {
 	if empty {
 		c.Color = s.Soft
 	}
-	c.Width, c.Height, c.Sizing, c.Radius = size, size, gg.FixedFixed, gg.RadiusPx(2)
+	c.Width, c.Height, c.Sizing, c.Radius = size, size, gg.FixedFixed, gg.RadiusPx(dayRadius(size))
 	c = stage.Bare(c)
 	if empty {
 		c.ColorBorder, c.SizeBorder = s.Colors.Line, gg.BorderPx(1)
@@ -133,7 +147,11 @@ func (p *Page) grid(s *stage.Stage, weeks int, pitch float32, from, to time.Time
 	if pitch < 13 {
 		gap = 2
 	}
-	cell := pitch - gap
+	// the squares are whole pixels; what that leaves goes between the weeks
+	cell := float32(int(pitch)) - gap
+	at := func(week int) float32 {
+		return float32(int(float32(week)*(pitch*float32(weeks)-cell)/float32(max(1, weeks-1)) + .01))
+	}
 	days := map[string]calDay{}
 	for _, op := range ops {
 		key := op.At.Local().Format(dateLayout)
@@ -188,10 +206,10 @@ func (p *Page) grid(s *stage.Stage, weeks int, pitch float32, from, to time.Time
 				cells[r] = s.Details(id, insight.Date(day), lines, square(c))
 			}
 		}
-		columns[i] = stage.Column(cell, gap, cells...)
+		columns[i] = stage.At(at(i), 0, stage.Column(cell, gap, cells...))
 	}
 
-	width := calLabels + float32(weeks)*pitch - gap
+	width := calLabels + float32(weeks)*pitch
 	label := func(x, y float32, text string) gg.View {
 		return stage.At(x, y, s.Text(text, s.Muted, stage.SizeSmall, false))
 	}
@@ -200,7 +218,7 @@ func (p *Page) grid(s *stage.Stage, weeks int, pitch float32, from, to time.Time
 	last := float32(-100)
 	for i := range weeks {
 		monday := start.AddDate(0, 0, 7*i)
-		x := calLabels + float32(i)*pitch
+		x := calLabels + at(i)
 		// a month is named over the week it starts in; the first column only
 		// if the next name is far enough
 		starts := monday.AddDate(0, 0, 6).Month() != monday.AddDate(0, 0, -1).Month()
@@ -213,14 +231,14 @@ func (p *Page) grid(s *stage.Stage, weeks int, pitch float32, from, to time.Time
 	}
 	var weekdays []gg.View
 	for i, name := range strings.Split(i18n.T("analytics.weekdays"), ",") {
-		weekdays = append(weekdays, label(0, float32(2*i)*pitch+cell/2-8, name))
+		weekdays = append(weekdays, label(0, float32(2*i)*(cell+gap)+cell/2-8, name))
 	}
-	height := 7*pitch - gap
+	height := 7*(cell+gap) - gap
 	return stage.Column(width, 4,
 		gg.Canvas(stage.Bare(gg.ContainerCfg{Width: width, Height: monthHeight, Sizing: gg.FixedFixed, Content: names})),
 		gg.Row(stage.Bare(gg.ContainerCfg{Width: width, Height: height, Sizing: gg.FixedFixed, Spacing: gg.SpacingPx(0), Content: []gg.View{
 			gg.Canvas(stage.Bare(gg.ContainerCfg{Width: calLabels, Height: height, Sizing: gg.FixedFixed, Content: weekdays})),
-			gg.Row(stage.Bare(gg.ContainerCfg{Sizing: gg.FitFit, Spacing: gg.SpacingPx(gap), Content: columns})),
+			gg.Canvas(stage.Bare(gg.ContainerCfg{Width: width - calLabels, Height: height, Sizing: gg.FixedFixed, Content: columns})),
 		}})))
 }
 

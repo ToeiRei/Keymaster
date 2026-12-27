@@ -19,6 +19,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/run"
 )
 
@@ -310,4 +311,53 @@ func TestEscLeavesTheDetails(t *testing.T) {
 	if p.open != nil {
 		t.Fatal("still on the details")
 	}
+}
+
+// A tag is added and removed where it is shown; if someone loses access by
+// that, one is asked first.
+func TestTagsAreEditedInPlace(t *testing.T) {
+	cl := testui.NewClient()
+	f := testui.AccessFixture(t, cl)
+	p, w := page(t, cl)
+	a := f.Accounts["a1"]
+	pick(w, p, a)
+	act(t, w, ID+"_open")
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, DetailTagsID+"_add") })
+	have := func() []string {
+		for _, r := range p.list.All() {
+			if r.account.Id == a.Id {
+				return r.account.Tags
+			}
+		}
+		return nil
+	}
+	before := len(have())
+
+	kittest.Click(t, w, DetailTagsID+"_add")
+	w.TestRender(nil)
+	kittest.Type(t, w, "search", "Brand:New")
+	w.TestRender(nil)
+	kittest.Click(t, w, stage.OptionID(0))
+	kittest.Pump(t, w, func() bool { return slices.Contains(have(), "brand:new") })
+
+	// nobody loses access by that one
+	i := slices.Index(have(), "brand:new")
+	kittest.Click(t, w, stage.TagID(DetailTagsID, i))
+	w.TestRender(nil)
+	kittest.Click(t, w, DetailTagsID+"_drop")
+	kittest.Pump(t, w, func() bool { return len(have()) == before })
+
+	for i, tag := range have() {
+		r, _ := p.shown()
+		if r.lost(tag) == 0 {
+			continue
+		}
+		kittest.Key(t, w, stage.TagID(DetailTagsID, i), gg.KeyDelete)
+		w.TestRender(nil)
+		if !w.DialogIsVisible() || len(have()) != before {
+			t.Fatalf("removing %s takes access away without a question", tag)
+		}
+		return
+	}
+	t.Fatal("no tag gives access")
 }

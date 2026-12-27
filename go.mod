@@ -14,6 +14,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.2
 	github.com/davidmz/go-pageant v1.1.0
 	github.com/ebitengine/purego v0.11.3
+	github.com/go-gui-org/go-glyph v1.31.0
 	github.com/go-gui-org/go-gui v0.102.0
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/inconshreveable/mousetrap v1.1.0
@@ -73,7 +74,6 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
-	github.com/go-gui-org/go-glyph v1.31.0 // indirect
 	github.com/go-logfmt/logfmt v0.6.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect

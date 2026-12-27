@@ -277,7 +277,7 @@ func (n *newRule) View(w *gg.Window) gg.View {
 	}
 	pick := func(id, label, hint, value string, options []stage.Option, width float32, set func(string)) gg.View {
 		return s.Labelled(label, s.Picker(stage.Picker{ID: id, Label: label, Empty: i18n.T("rules.form.pick"), Options: options, Values: []string{value}, Width: width,
-			Search: true, SearchText: i18n.T("crud.search_placeholder"), NoMatches: i18n.T("gui.no_matches"), Bad: required(value) != "",
+			Search: true, SearchText: i18n.T("gui.search"), NoMatches: i18n.T("gui.no_matches"), Bad: required(value) != "",
 			Pick: func(w *gg.Window, vs []string) {
 				set(vs[0])
 				n.err = ""

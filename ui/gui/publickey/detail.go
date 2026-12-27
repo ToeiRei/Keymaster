@@ -4,7 +4,9 @@
 package publickey
 
 import (
+	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -23,6 +25,7 @@ const (
 	DetailDeployID = "publickeys_detail_deploy"
 	DetailVerifyID = "publickeys_detail_verify"
 	DetailEditID   = "publickeys_detail_edit"
+	DetailTagsID   = "publickeys_detail_tags"
 	detailID       = "publickeys_detail"
 	// FingerprintID is the fingerprint, with "_copy" its button.
 	FingerprintID = "publickeys_detail_fingerprint"
@@ -58,8 +61,7 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 	head := p.list.DetailHead(s, width, inner, func(inner float32) gg.View {
 		head := []gg.View{s.Paragraph(k.Comment, s.Colors.Text, 17, true, inner), s.Paragraph(description(k), s.Muted, stage.SizeSmall, false, inner)}
 		if !k.ExpiresAt.IsZero() {
-			text, tone, _ := tags.ExpiryText(k.ExpiresAt)
-			head = append(head, s.Badge(i18n.T("public_key.col_expires_at")+" "+text, tone))
+			head = append(head, tags.ExpiryBadge(s, detailID+"_expires", k.ExpiresAt))
 		}
 		return stage.Column(inner, 6, head...)
 	})
@@ -79,15 +81,7 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 	if f := fingerprint(k); f != "" {
 		content = append(content, s.Fingerprint(stage.Fingerprint{ID: FingerprintID, Value: f, Label: i18n.T("public_key.fingerprint"), Copy: i18n.T("gui.copy_fingerprint"), Copied: i18n.T("gui.flow.copied")}, inner))
 	}
-	if len(k.Tags) > 0 {
-		chips := p.tags.Chips(k.Tags)
-		ts := make([]stage.Tag, len(chips))
-		for i, c := range chips {
-			hue, _ := kit.Hue(c.Color)
-			ts[i] = stage.Tag{Text: c.Text, Color: hue}
-		}
-		content = append(content, fact(i18n.T("tags.col"), s.AllTags(ts, inner)))
-	}
+	content = append(content, fact(i18n.T("tags.col"), p.editTags(r).View(s, inner)))
 	none := func(text string) gg.View {
 		return stage.ListLine(room, 44, s.Paragraph(text, s.Muted, stage.SizeText, false, inner))
 	}
@@ -108,7 +102,7 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 		label := tags.Sentence(x.rule, i18n.T("public_key.rule_this"), x.accounts)
 		text := s.Paragraph(label, s.Colors.Text, stage.SizeText, false, inner)
 		if !x.rule.ExpiresAt.IsZero() {
-			text = stage.Column(inner, 4, text, tags.ExpiryView(s, x.rule.ExpiresAt))
+			text = stage.Column(inner, 4, text, tags.ExpiryBadge(s, ruleID(x.rule)+"_expires", x.rule.ExpiresAt))
 		}
 		parts = append(parts, s.ListRow(ruleID(x.rule), label, room, 44, func(w *gg.Window) { goToRules(w, x.rule) }, text))
 	}
@@ -117,6 +111,35 @@ func (p *Page) detail(s *stage.Stage, r record, width float32) gg.View {
 	c := s.Card(width, scroll)
 	c.Sizing = gg.FixedFill
 	return gg.Column(c)
+}
+
+// editTags are the tags of the key of r, to add and remove in place.
+func (p *Page) editTags(r record) tags.Editable {
+	return tags.Editable{ID: DetailTagsID, Of: r.key.Tags, Meta: &p.tags,
+		ShowLabel: i18n.T("tags.show_keys"),
+		Show: func(w *gg.Window, tag string) {
+			kit.GoTo(w, kit.Place{Page: "publickeys", Filters: map[string][]string{"tag": {tag}}})
+		},
+		Risk: func(tag string) string {
+			n := 0
+			for _, a := range r.reached {
+				if !slices.ContainsFunc(r.behind(a), func(x client.Rule) bool { return x.PublicKeyTag != tag }) {
+					n++
+				}
+			}
+			switch n {
+			case 0:
+				return ""
+			case 1:
+				return i18n.T("public_key.tag_risk_one")
+			}
+			return i18n.T("public_key.tag_risk_many", n)
+		},
+		Save: func(ctx context.Context, add, remove []string) error {
+			return p.cl.ChangeKeyTags(ctx, []client.PublicKeyId{r.key.Id}, add, remove)
+		},
+		Done: p.list.Reload,
+	}
 }
 
 // whyID is the ID of the button that tells why the key reaches a.

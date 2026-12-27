@@ -86,8 +86,7 @@ func TitleBar(w *gg.Window, lights float32, title string, tools []TitleTool, v g
 	parts = append(parts, drag(middle, gg.Row(Bare(gg.ContainerCfg{Padding: gg.NewPadding(0, 0, 0, at), Content: []gg.View{s.Text(name, s.Muted, SizeSmall, true)}}))))
 	bar := gg.Row(Bare(gg.ContainerCfg{Height: height - 1, Sizing: gg.FillFixed, Padding: gg.NewPadding(1, 0, 0, 0), Color: s.Side, Radius: gg.NoRadius, Spacing: gg.NoSpacing, VAlign: gg.VAlignMiddle, Content: append(parts, controls...)}))
 	return gg.Column(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Radius: gg.NoRadius, Content: []gg.View{bar,
-		// fainter than other lines: it only sets the frame apart
-		gg.Row(Bare(gg.ContainerCfg{Height: 1, Sizing: gg.FillFixed, Color: Faint(s.Colors.Line, .45), Radius: gg.NoRadius})),
+		s.Line(),
 		gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFill, Spacing: gg.NoSpacing, Radius: gg.NoRadius, Content: []gg.View{v}}))}}))
 }
 

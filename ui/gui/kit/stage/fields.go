@@ -332,22 +332,17 @@ func DayID(d time.Time) string { return "day_" + d.Format(dayLayout) }
 
 // calendar is a month to pick a day from.
 func (s *Stage) calendar(in Input, o *popup, path string) gg.View {
-	const cell, width = 36, 7*36 + 16
+	const cell, width = dayCell, monthWidth + 16
 	loc := gg.CurrentLocale()
 	month := o.month
 	turn := func(d int) func(*gg.Window) { return func(*gg.Window) { o.month = month.AddDate(0, d, 0) } }
 	views := []gg.View{gg.Row(Bare(gg.ContainerCfg{Height: 32, Sizing: gg.FillFixed, Padding: gg.NewPadding(0, 4, 0, 10), VAlign: gg.VAlignMiddle, Spacing: gg.SpacingPx(4),
 		Content: []gg.View{s.Text(loc.MonthsFull[month.Month()-1]+" "+strconv.Itoa(month.Year()), s.Colors.Text, SizeText, true), Gap(),
 			s.Tool("month_before", IconLeft, "‹", turn(-1)), s.Tool("month_after", IconRight, "›", turn(1))}}))}
-	start := int(loc.Date.FirstDayOfWeek)
-	row := make([]gg.View, 7)
-	for i := range row {
-		row[i] = gg.Row(Bare(gg.ContainerCfg{Width: cell, Height: 28, Sizing: gg.FixedFixed, HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Content: []gg.View{s.Text(loc.WeekdaysShort[(start+i)%7], s.Muted, SizeSmall, false)}}))
-	}
-	views = append(views, Row(0, 0, row...))
+	views = append(views, s.weekdays())
 	picked, has := in.day()
 	now := time.Now()
-	d := month.AddDate(0, 0, -((int(month.Weekday()) - start + 7) % 7))
+	d := weekStart(month)
 	for range 6 {
 		row := make([]gg.View, 7)
 		for i := range row {
@@ -378,7 +373,7 @@ func (s *Stage) calendar(in Input, o *popup, path string) gg.View {
 	if len(in.Quick) > 0 {
 		quick := make([]gg.View, len(in.Quick))
 		for i, q := range in.Quick {
-			quick[i] = gg.Row(Bare(gg.ContainerCfg{ID: "quick_" + strconv.Itoa(i), Height: 28, Sizing: gg.FillFixed, Radius: gg.RadiusPx(6), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
+			quick[i] = gg.Row(Bare(gg.ContainerCfg{ID: QuickID(i), Height: 28, Sizing: gg.FillFixed, Radius: gg.RadiusPx(6), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, Hover: gg.HoverStyle{Color: s.Hover},
 				OnClick: func(ctx gg.EventCtx) {
 					ClosePopups(ctx.Window)
 					in.Change(ctx.Window, q.Value)

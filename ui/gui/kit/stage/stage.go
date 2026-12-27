@@ -95,10 +95,10 @@ func New(w *gg.Window) *Stage {
 func (s *Stage) Narrow() bool { return s.Width < 640 }
 
 // style is the text style of the theme's font in the given look.
-func style(c gg.Color, size float32, bold bool) gg.TextStyle {
+func style(c gg.Color, size float32, heavy bool) gg.TextStyle {
 	t := gg.CurrentTheme().TextStyleDef
-	if bold {
-		t = t.Bold()
+	if heavy {
+		t = bold(t)
 	}
 	t.Color, t.Size = c, size
 	return t
@@ -255,9 +255,22 @@ func across(width float32) gg.Sizing {
 // Gap takes the room left in a row.
 func Gap() gg.View { return gg.Row(Bare(gg.ContainerCfg{Sizing: gg.FillFit})) }
 
-// Line is a hairline across a surface.
+// Divider is the color of every line that divides something. The edge of a
+// card is half as thick, so a divider is fainter to look as strong.
+func (s *Stage) Divider() gg.Color { return Faint(s.Colors.Line, .6) }
+
+// Line is a divider across a surface.
 func (s *Stage) Line() gg.View {
-	return gg.Row(Bare(gg.ContainerCfg{Height: 1, Sizing: gg.FillFixed, Color: s.Colors.Line, Radius: gg.NoRadius}))
+	return gg.Row(Bare(gg.ContainerCfg{Height: 1, Sizing: gg.FillFixed, Color: s.Divider(), Radius: gg.NoRadius}))
+}
+
+// LineDown is a divider between what is side by side; height 0 fills the row.
+func (s *Stage) LineDown(height float32) gg.View {
+	c := Bare(gg.ContainerCfg{Width: 1, Height: height, Sizing: gg.FixedFixed, Color: s.Divider(), Radius: gg.NoRadius})
+	if height == 0 {
+		c.Sizing = gg.FixedFill
+	}
+	return gg.Row(c)
 }
 
 // Card is a surface with a hairline border and a soft shadow.

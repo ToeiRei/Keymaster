@@ -21,7 +21,7 @@ func theme(cfg gg.ThemeCfg, c Colors) gg.Theme {
 	cfg.ColorAccent, cfg.ColorTextOnAccent = c.Fill, white
 	cfg.ColorSelect, cfg.ColorTextOnSelect = c.Selected, c.Text
 	cfg.ColorSuccess, cfg.ColorWarning, cfg.ColorError = c.Good, c.Warn, c.Bad
-	cfg.TextStyleDef.Color, cfg.TextStyleDef.Size = c.Text, SizeText
+	cfg.TextStyleDef.Family, cfg.TextStyleDef.Color, cfg.TextStyleDef.Size = fontFamily, c.Text, SizeText
 	cfg.SizeBorder = 1
 	cfg.RadiusSmall, cfg.RadiusMedium, cfg.RadiusLarge = ButtonRadius, FieldRadius, DialogRadius
 	cfg.ShadowPopover = &gg.BoxShadow{Color: gg.RGBA(0, 0, 0, 46), OffsetY: 6, BlurRadius: 20}

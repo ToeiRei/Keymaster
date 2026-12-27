@@ -127,6 +127,7 @@ func open(ctx context.Context, cfg gg.WindowCfg) (err error) {
 	if err := available(); err != nil {
 		return err
 	}
+	stage.AddFont()
 	w := gg.NewWindow(cfg)
 	stop := context.AfterFunc(ctx, func() { w.QueueCommand(func(w *gg.Window) { w.Close() }) })
 	defer stop()

@@ -58,6 +58,16 @@ for entry in ${readme_licensed[@]+"${readme_licensed[@]}"}; do
   fi
 done
 
+# Fonts built into the binary, as "name,url,SPDX id,licence text".
+fonts=("Geist,https://github.com/vercel/geist-font,OFL-1.1,ui/gui/kit/stage/geist/OFL.txt")
+for entry in "${fonts[@]}"; do
+  IFS=, read -r name _ _ text <<<"$entry"
+  if [[ -n "$save_dir" ]]; then
+    mkdir -p "$save_dir/fonts/$name"
+    cp "$text" "$save_dir/fonts/$name/OFL.txt"
+  fi
+done
+
 tr '\\' '/' <"$tmp/report.csv" | tr -d '\r' | LC_ALL=C sort -u >"$tmp/sorted.csv"
 
 {
@@ -66,7 +76,7 @@ tr '\\' '/' <"$tmp/report.csv" | tr -d '\r' | LC_ALL=C sort -u >"$tmp/sorted.csv
 
 Keymaster is licensed under the MIT License, see [LICENSE](LICENSE).
 
-The release binaries include the third-party Go packages listed below. The
+The release binaries include the third-party Go packages and fonts listed below. The
 full licence texts are shipped in the `third_party_licenses/` folder of every
 release archive.
 
@@ -104,4 +114,10 @@ EOF
         print "| " name " | " lic[p] " |"
       }
     }' "$tmp/sorted.csv"
+
+  printf '\n## Fonts\n\n| Font | License |\n| ---- | ------- |\n'
+  for entry in "${fonts[@]}"; do
+    IFS=, read -r name url id _ <<<"$entry"
+    echo "| [$name]($url) | $id |"
+  done
 } >NOTICE.md

@@ -56,20 +56,25 @@ func (s *Stage) Fingerprint(f Fingerprint, width float32) gg.View {
 	label := strings.TrimSpace(f.Label + "  " + kind)
 	head := []gg.View{s.Text(label, s.Muted, SizeSmall, false), Gap()}
 	if f.Copy != "" {
-		head = append(head, gg.ViewFunc(func(w *gg.Window) gg.View {
-			copied := gg.StateMap[string, string](w, "stage.copied", 1)
-			icon, text := IconCopy, f.Copy
-			if last, _ := copied.Get("stage.copied"); last == f.Value {
-				icon, text = IconCheck, f.Copied
-			}
-			return s.Tool(f.ID+"_copy", icon, text, func(w *gg.Window) {
-				w.SetClipboard(f.Value)
-				copied.Set("stage.copied", f.Value)
-			})
-		}))
+		head = append(head, s.CopyTool(f.ID+"_copy", f.Value, f.Copy, f.Copied))
 	}
 	return gg.Column(Bare(gg.ContainerCfg{ID: f.ID, Width: width, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(6), A11YRole: gg.AccessRoleGroup, A11YCfg: gg.A11YCfg{A11YLabel: f.Label, A11YDescription: f.Value},
 		Content: []gg.View{Row(width, 8, head...), Column(width, 6, lines...)}}))
+}
+
+// CopyTool is a [Stage.Tool] that copies value; label says so, done that it has.
+func (s *Stage) CopyTool(id, value, label, done string) gg.View {
+	return gg.ViewFunc(func(w *gg.Window) gg.View {
+		copied := gg.StateMap[string, string](w, "stage.copied", 1)
+		icon, text := IconCopy, label
+		if last, _ := copied.Get("stage.copied"); last == value {
+			icon, text = IconCheck, done
+		}
+		return s.Tool(id, icon, text, func(w *gg.Window) {
+			w.SetClipboard(value)
+			copied.Set("stage.copied", value)
+		})
+	})
 }
 
 // runs is text with its digits, letters and signs in a color each.

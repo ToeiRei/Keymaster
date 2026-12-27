@@ -347,15 +347,6 @@ func (p *Page) tagOptions() []stage.Option {
 	return options
 }
 
-func (p *Page) stageTags(a client.Account) []stage.Tag {
-	var out []stage.Tag
-	for _, c := range p.tags.Chips(a.Tags) {
-		hue, _ := kit.Hue(c.Color)
-		out = append(out, stage.Tag{Text: c.Text, Color: hue})
-	}
-	return out
-}
-
 // state is the last known state of the account. A host that did not answer
 // keeps it: it may just be behind a VPN. [insight.NotReached] tells of that.
 func (r record) state() string {

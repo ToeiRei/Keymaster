@@ -43,6 +43,19 @@ type (
 	rect  struct{ X, Y, W, H float64 }
 )
 
+// keepSize has the system no longer zoom the window on a double click where it
+// would have its title bar. It does so wherever one clicks up there, also on a
+// button of ours; the free parts of the title bar do it themselves.
+func keepSize(window objc.ID) {
+	list := window.Send(objc.RegisterName("contentView")).Send(objc.RegisterName("superview")).Send(objc.RegisterName("gestureRecognizers"))
+	for i := range objc.Send[uint](list, objc.RegisterName("count")) {
+		g := list.Send(objc.RegisterName("objectAtIndex:"), i)
+		if objc.Send[objc.SEL](g, objc.RegisterName("action")) == objc.RegisterName("_handleTitledFrameDoubleClickGesture:") && objc.Send[bool](g, objc.RegisterName("isEnabled")) {
+			g.Send(objc.RegisterName("setEnabled:"), false)
+		}
+	}
+}
+
 // lightsLeft is the room left of the buttons.
 const lightsLeft = 16
 
@@ -57,6 +70,7 @@ func placeButtons(height float32) float32 {
 		if objc.Send[uint](window, objc.RegisterName("styleMask"))&fullContent == 0 || objc.Send[int](window, objc.RegisterName("titleVisibility")) != titleHidden {
 			continue // a dialog of the system
 		}
+		keepSize(window)
 		all, first := lights(window), 0.0
 		if len(all) > 0 {
 			// what the system still has to lay out would undo this later
