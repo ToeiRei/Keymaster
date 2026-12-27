@@ -420,8 +420,8 @@ func startTransfer(t *testing.T, f *fake) *kittest.Harness {
 	h.Press("right")
 	h.Press("enter") // prepare transfer
 	await(h, "deactivated only when")
-	if s := screen(h); !strings.Contains(s, "PRIVATE-KEY") {
-		t.Fatalf("key not offered:\n%s", s)
+	if s := screen(h); strings.Contains(s, "PRIVATE-KEY") {
+		t.Fatalf("the private key is on screen:\n%s", s)
 	}
 	return h
 }
