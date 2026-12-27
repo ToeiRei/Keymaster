@@ -4,6 +4,7 @@
 
 // This file tests showing a file in the file manager and picking a background
 // pattern.
+
 package settings
 
 import (

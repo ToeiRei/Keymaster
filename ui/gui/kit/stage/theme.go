@@ -4,6 +4,7 @@
 
 // This file applies the app's light and dark colors to the parts that go-gui
 // draws itself.
+
 package stage
 
 import (

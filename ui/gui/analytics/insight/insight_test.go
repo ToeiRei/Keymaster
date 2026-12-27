@@ -4,6 +4,7 @@
 
 // This file tests reading the history, sorting accounts into states and
 // sizing the parts of bars.
+
 package insight
 
 import (

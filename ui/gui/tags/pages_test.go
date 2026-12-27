@@ -4,6 +4,7 @@
 
 // This file tests that each rule is on one page and that a selection holds no
 // hidden rule.
+
 package tags
 
 import (

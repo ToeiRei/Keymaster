@@ -4,6 +4,7 @@
 
 // This file provides the animations of the window and turns them off when
 // less motion is wanted.
+
 package stage
 
 import (

@@ -4,6 +4,7 @@
 
 // This file carries out the keyboard shortcuts that apply to the whole
 // window.
+
 package gui
 
 import (

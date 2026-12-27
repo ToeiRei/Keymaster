@@ -4,6 +4,7 @@
 
 // This file draws the hidden background pattern of pale characters that
 // ripple when something is chosen.
+
 package stage
 
 import (

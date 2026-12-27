@@ -4,6 +4,7 @@
 
 // This file reads the authorized_keys file of a host over SSH and tells which
 // keys it lets in, without writing.
+
 package ssh
 
 import (

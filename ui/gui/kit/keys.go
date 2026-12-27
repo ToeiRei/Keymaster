@@ -4,6 +4,7 @@
 
 // This file defines the keyboard shortcuts and which command each key press
 // stands for.
+
 package kit
 
 import (

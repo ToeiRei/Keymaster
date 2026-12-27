@@ -4,6 +4,7 @@
 
 // This file tests that the opening is short, can be skipped, follows its
 // sound and ends as the logo.
+
 package stage
 
 import (

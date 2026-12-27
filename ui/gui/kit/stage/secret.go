@@ -4,6 +4,7 @@
 
 // This file watches for the secret key sequence that unlocks the hidden
 // pattern.
+
 package stage
 
 import gg "github.com/go-gui-org/go-gui/gui"

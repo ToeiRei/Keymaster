@@ -4,6 +4,7 @@
 
 // This file tests the character sheet and the shader of the pattern of
 // characters.
+
 package stage
 
 import (

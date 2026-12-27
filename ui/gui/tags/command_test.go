@@ -3,6 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // This file tests the keyboard shortcuts of the rules.
+
 package tags
 
 import (

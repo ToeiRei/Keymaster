@@ -4,6 +4,7 @@
 
 // This file gives the test client a comparison of hosts and lets a test edit
 // what a host holds.
+
 package testui
 
 import (

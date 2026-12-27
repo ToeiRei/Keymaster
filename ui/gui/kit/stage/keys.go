@@ -4,6 +4,7 @@
 
 // This file lets keyboard shortcuts press the save button, move the focus or
 // open menus of controls.
+
 package stage
 
 import (

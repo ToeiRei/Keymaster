@@ -4,6 +4,7 @@
 
 // This file has the colors of charts, drawings and previews, so that no page
 // names a color itself.
+
 package stage
 
 import gg "github.com/go-gui-org/go-gui/gui"

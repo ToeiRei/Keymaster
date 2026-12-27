@@ -4,6 +4,7 @@
 
 // This file draws the overview and the tabs for rules, history and host on
 // the details page of an account.
+
 package account
 
 import (

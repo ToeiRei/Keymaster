@@ -4,6 +4,7 @@
 
 // This file finds the usable screen size on Windows, to keep the window on
 // the screen.
+
 package gui
 
 import (

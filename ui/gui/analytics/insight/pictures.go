@@ -4,6 +4,7 @@
 
 // This file draws the pictures shown while there are no accounts or no
 // activity yet.
+
 package insight
 
 import (

@@ -3,6 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // This file tests that the logo moves on a click and then comes to rest.
+
 package stage
 
 import (

@@ -4,6 +4,7 @@
 
 // This file defines the optional interface for connectors that can tell which
 // keys a target holds.
+
 package connector
 
 import (

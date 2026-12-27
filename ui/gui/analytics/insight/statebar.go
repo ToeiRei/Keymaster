@@ -4,6 +4,7 @@
 
 // This file draws the bar of accounts by state and the tooltip and legend
 // helpers used with charts.
+
 package insight
 
 import (

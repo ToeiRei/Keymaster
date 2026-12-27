@@ -4,6 +4,7 @@
 
 // This file draws the table with its columns, group rows, selection, sorting
 // and row menus.
+
 package table
 
 import (

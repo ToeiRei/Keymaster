@@ -4,6 +4,7 @@
 
 // This file draws the row that shows what is in use and opens a menu to
 // change it.
+
 package stage
 
 import (

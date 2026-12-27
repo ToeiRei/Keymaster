@@ -4,6 +4,7 @@
 
 // This file shows a question from a connector in the host dialog, such as
 // trusting a host fingerprint.
+
 package run
 
 import (

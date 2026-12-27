@@ -4,6 +4,7 @@
 
 // This file draws the screens of a deploy or verify for choosing accounts,
 // running and the final result.
+
 package deploy
 
 import (

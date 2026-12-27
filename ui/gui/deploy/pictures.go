@@ -4,6 +4,7 @@
 
 // This file draws the pictures of the deploy and verify steps, from the start
 // to the outcome.
+
 package deploy
 
 import (

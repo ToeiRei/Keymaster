@@ -4,6 +4,7 @@
 
 // This file tests that focus is marked for keyboard use only and that details
 // show at once.
+
 package stage_test
 
 import (

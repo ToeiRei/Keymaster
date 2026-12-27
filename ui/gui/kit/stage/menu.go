@@ -4,6 +4,7 @@
 
 // This file draws drop-down lists, menus and the popups they open in, with
 // mouse and keyboard handling.
+
 package stage
 
 import (

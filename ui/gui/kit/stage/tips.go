@@ -3,6 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // This file draws the tooltips, from short hints to small cards with details.
+
 package stage
 
 import (

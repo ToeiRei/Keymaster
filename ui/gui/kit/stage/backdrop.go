@@ -4,6 +4,7 @@
 
 // This file makes and draws the background patterns that can lie behind the
 // pages.
+
 package stage
 
 import (

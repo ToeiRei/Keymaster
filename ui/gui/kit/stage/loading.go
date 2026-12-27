@@ -4,6 +4,7 @@
 
 // This file draws the moving logo shown while something large is still
 // loading.
+
 package stage
 
 import (

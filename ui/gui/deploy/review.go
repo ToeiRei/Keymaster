@@ -4,6 +4,7 @@
 
 // This file shows the differences found on the hosts, by account or by key,
 // before anything is written.
+
 package deploy
 
 import (

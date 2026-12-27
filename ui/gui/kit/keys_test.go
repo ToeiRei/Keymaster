@@ -3,6 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // This file tests which command each key press stands for.
+
 package kit
 
 import (

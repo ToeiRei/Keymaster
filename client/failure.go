@@ -4,6 +4,7 @@
 
 // This file sorts errors from reaching a host into a few kinds that a
 // frontend can explain in plain words.
+
 package client
 
 import (

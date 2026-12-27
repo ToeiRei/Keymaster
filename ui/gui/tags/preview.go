@@ -4,6 +4,7 @@
 
 // This file draws the preview of a rule with keys on the left, accounts on
 // the right and lines between.
+
 package tags
 
 import (

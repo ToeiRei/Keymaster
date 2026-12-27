@@ -4,6 +4,7 @@
 
 // This file draws the full window task that creates a new rule, with a
 // preview of what it allows.
+
 package tags
 
 import (

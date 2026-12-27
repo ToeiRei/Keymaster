@@ -4,6 +4,7 @@
 
 // This file draws the pictures of the account setup and of the empty account
 // list.
+
 package account
 
 import (

@@ -4,6 +4,7 @@
 
 // This file draws the details of a public key, with its tags, rules and the
 // accounts it reaches.
+
 package publickey
 
 import (

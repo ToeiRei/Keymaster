@@ -4,6 +4,7 @@
 
 // This file tests hover under open popups, busy buttons and the keeping of
 // line breaks.
+
 package stage_test
 
 import (

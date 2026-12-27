@@ -4,6 +4,7 @@
 
 // This file draws the app's own title bar, with its tools and the window
 // buttons where needed.
+
 package stage
 
 import (

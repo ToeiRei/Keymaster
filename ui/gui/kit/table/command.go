@@ -4,6 +4,7 @@
 
 // This file handles keyboard shortcut commands for tables, such as moving,
 // selecting and sorting.
+
 package table
 
 import (

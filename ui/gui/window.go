@@ -4,6 +4,7 @@
 
 // This file remembers the size of the window and fits it to the screen at the
 // next start.
+
 package gui
 
 import (

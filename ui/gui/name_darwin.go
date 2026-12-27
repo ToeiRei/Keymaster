@@ -5,6 +5,7 @@
 //go:build darwin && arm64
 
 // This file sets the name the program has in the macOS Dock and app switcher.
+
 package gui
 
 import (

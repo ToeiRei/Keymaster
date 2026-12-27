@@ -4,6 +4,7 @@
 
 // This file plays the opening animation of the window and the logo that
 // reacts to the pointer.
+
 package stage
 
 import (

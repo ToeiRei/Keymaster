@@ -4,6 +4,7 @@
 
 // This file provides the editors that create, duplicate and change public
 // keys and shows key lines.
+
 package publickey
 
 import (

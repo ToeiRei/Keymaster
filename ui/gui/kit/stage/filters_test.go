@@ -4,6 +4,7 @@
 
 // This file tests that the filter menu stays open and that filter chips
 // appear and go as expected.
+
 package stage_test
 
 import (

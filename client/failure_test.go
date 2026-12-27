@@ -4,6 +4,7 @@
 
 // This file tests that errors from reaching a host are sorted into the right
 // kind of failure.
+
 package client
 
 import (

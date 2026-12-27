@@ -4,6 +4,7 @@
 
 // This file defines how an account's host differs from Keymaster and works
 // out what a deploy would change there.
+
 package api
 
 import (

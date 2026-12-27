@@ -3,6 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // This file tests that an outset view reaches past both edges of its width.
+
 package stage
 
 import (

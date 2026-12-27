@@ -4,6 +4,7 @@
 
 // This file embeds the app icon used on macOS, with the margin the Dock
 // expects.
+
 package gui
 
 import _ "embed"

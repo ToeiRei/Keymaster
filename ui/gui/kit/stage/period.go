@@ -4,6 +4,7 @@
 
 // This file draws the calendar for choosing the first and last day of a
 // period.
+
 package stage
 
 import (

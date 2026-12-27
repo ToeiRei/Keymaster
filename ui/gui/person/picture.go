@@ -4,6 +4,7 @@
 
 // This file makes a small round picture from an image file, turned the way
 // the camera was held.
+
 package person
 
 import (

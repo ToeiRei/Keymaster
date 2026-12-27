@@ -4,6 +4,7 @@
 
 // This file says in words what a rule allows, why it matches and whether it
 // lets anyone in.
+
 package tags
 
 import (

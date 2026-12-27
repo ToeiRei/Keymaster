@@ -4,6 +4,7 @@
 
 // This file tests the user's name and picture, such as how an image is
 // cropped, turned and stored.
+
 package person
 
 import (

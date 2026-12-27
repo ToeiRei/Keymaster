@@ -4,6 +4,7 @@
 
 // This file tests that a running frontend can change from one database
 // profile to another.
+
 package cli
 
 import (

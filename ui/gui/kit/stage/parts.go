@@ -4,6 +4,7 @@
 
 // This file draws shared parts of pages such as tones, badges, tags, banners,
 // empty states and rows.
+
 package stage
 
 import (

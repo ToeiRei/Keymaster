@@ -4,6 +4,7 @@
 
 // This file draws what opens below a rule: the keys it names and the accounts
 // it lets them into.
+
 package tags
 
 import (

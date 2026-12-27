@@ -4,6 +4,7 @@
 
 // This file tests changing the database, the menu of the person and related
 // settings in the app window.
+
 package gui
 
 import (

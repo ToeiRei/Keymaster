@@ -4,6 +4,7 @@
 
 // This file draws the logo and the poses that turn a ring into a key and the
 // key into a K.
+
 package stage
 
 import (

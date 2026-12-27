@@ -4,6 +4,7 @@
 
 // This file draws the card and the details page of one account, with its keys
 // and the actions on it.
+
 package account
 
 import (

@@ -4,6 +4,7 @@
 
 // This file draws the details of a device beside the list and the picture of
 // the devices page.
+
 package devices
 
 import (

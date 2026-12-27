@@ -4,6 +4,7 @@
 
 // This file starts the window with its opening and turns the opening sound on
 // or off by logo clicks.
+
 package gui
 
 import (

@@ -4,6 +4,7 @@
 
 // This file tests how the SSH connector reads a host's keys and tells whose
 // each one is.
+
 package ssh
 
 import (

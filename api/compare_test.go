@@ -4,6 +4,7 @@
 
 // This file tests that the comparison of a host tells what a deploy changes
 // and why.
+
 package api
 
 import (

@@ -4,6 +4,7 @@
 
 // This file tests that the rule list keeps its place while a rule opens and
 // closes.
+
 package tags
 
 import (

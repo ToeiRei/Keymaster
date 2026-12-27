@@ -4,6 +4,7 @@
 
 // This file draws the side navigation with the pages, the current user and
 // the database in use.
+
 package gui
 
 import (

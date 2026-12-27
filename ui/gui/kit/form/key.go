@@ -4,6 +4,7 @@
 
 // This file provides the form field that takes a private key and only ever
 // shows its type and fingerprint.
+
 package form
 
 import (

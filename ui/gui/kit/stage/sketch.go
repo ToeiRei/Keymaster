@@ -4,6 +4,7 @@
 
 // This file draws the small sketched pictures for empty pages and searches
 // without a match.
+
 package stage
 
 import (

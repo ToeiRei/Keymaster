@@ -4,6 +4,7 @@
 
 // This file tests that an open list keeps the pointer from the page and
 // another opener takes over.
+
 package stage_test
 
 import (

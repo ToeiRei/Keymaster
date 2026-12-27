@@ -4,6 +4,7 @@
 
 // This file tests that a closed dialog only fades as a picture and does not
 // move.
+
 package kit_test
 
 import (

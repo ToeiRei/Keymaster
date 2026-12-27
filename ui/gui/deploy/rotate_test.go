@@ -3,6 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // This file tests the choice of the type of a new system key and its rotation.
+
 package deploy
 
 import (

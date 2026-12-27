@@ -4,6 +4,7 @@
 
 // This file draws form fields such as text and date inputs, checkboxes,
 // switches and choice cards.
+
 package stage
 
 import (

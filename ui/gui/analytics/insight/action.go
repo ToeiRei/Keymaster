@@ -4,6 +4,7 @@
 
 // This file gives actions of the audit log their icons and their results a
 // word and a color.
+
 package insight
 
 import (

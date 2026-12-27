@@ -4,6 +4,7 @@
 
 // This file tests the host dialog: failures, retrying, cancelling and where
 // the way broke.
+
 package run
 
 import (

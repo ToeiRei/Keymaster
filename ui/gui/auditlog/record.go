@@ -4,6 +4,7 @@
 
 // This file turns an audit log entry into what the page shows, with its name,
 // outcome and links.
+
 package auditlog
 
 import (

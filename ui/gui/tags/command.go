@@ -4,6 +4,7 @@
 
 // This file handles keyboard shortcut commands for the rule list, such as
 // moving and sorting.
+
 package tags
 
 import (

@@ -4,6 +4,7 @@
 
 // This file lists what stands out about the accounts, each finding opening to
 // its hosts and what helps.
+
 package analytics
 
 import (

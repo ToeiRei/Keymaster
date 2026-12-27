@@ -4,6 +4,7 @@
 
 // This file draws a key fingerprint in groups that are easy to compare, with
 // a button to copy it.
+
 package stage
 
 import (

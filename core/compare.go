@@ -4,6 +4,7 @@
 
 // This file compares what the hosts of accounts hold with what a deploy would
 // write to them.
+
 package core
 
 import (

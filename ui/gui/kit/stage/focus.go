@@ -4,6 +4,7 @@
 
 // This file marks the focused control only while the window is used with the
 // keyboard.
+
 package stage
 
 import (

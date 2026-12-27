@@ -3,6 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // This file embeds the Geist font used for all texts and registers it.
+
 package stage
 
 import (

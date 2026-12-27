@@ -4,6 +4,7 @@
 
 // This file tests that the loading logo appears after a wait and moves
 // smoothly.
+
 package stage
 
 import (

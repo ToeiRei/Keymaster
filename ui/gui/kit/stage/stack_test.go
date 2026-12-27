@@ -4,6 +4,7 @@
 
 // This file tests that a stack of banners shows the most important one until
 // it is opened.
+
 package stage_test
 
 import (

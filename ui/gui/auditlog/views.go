@@ -4,6 +4,7 @@
 
 // This file draws the dialog with all details of an audit log entry and the
 // picture of an empty log.
+
 package auditlog
 
 import (

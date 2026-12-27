@@ -4,6 +4,7 @@
 
 // This file tests that animations glide, end fully and stay still when motion
 // is off.
+
 package stage
 
 import (

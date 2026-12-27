@@ -4,6 +4,7 @@
 
 // This file draws the parts of a page and window such as headings, steps,
 // progress, code and the footer.
+
 package stage
 
 import (

@@ -4,6 +4,7 @@
 
 // This file draws the basic controls such as buttons, segments, checkboxes,
 // pills and scrollbars.
+
 package stage
 
 import (

@@ -4,6 +4,7 @@
 
 // This file draws the dashboard cards with the activity per week and the
 // newest audit log entries.
+
 package dashboard
 
 import (

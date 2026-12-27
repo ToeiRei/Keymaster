@@ -4,6 +4,7 @@
 
 // This file draws the introduction that explains in three pictures how rules
 // work.
+
 package tags
 
 import (

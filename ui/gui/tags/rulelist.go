@@ -4,6 +4,7 @@
 
 // This file draws the rules page: its toolbar, the rules grouped by a shared
 // side and their rows.
+
 package tags
 
 import (

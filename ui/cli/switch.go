@@ -4,6 +4,7 @@
 
 // This file opens the selected database and lets a running frontend change to
 // another profile.
+
 package cli
 
 import (

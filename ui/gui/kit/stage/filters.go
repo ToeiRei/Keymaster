@@ -4,6 +4,7 @@
 
 // This file draws the filter and display menus of lists and the chips of the
 // filters that are set.
+
 package stage
 
 import (

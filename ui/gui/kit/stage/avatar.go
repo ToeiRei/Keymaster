@@ -4,6 +4,7 @@
 
 // This file draws the round picture of a person from initials, a motif or an
 // image.
+
 package stage
 
 import (
