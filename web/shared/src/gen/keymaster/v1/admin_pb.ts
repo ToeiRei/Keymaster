@@ -14,7 +14,7 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { AddDeviceRequestSchema, AuditLog, DeviceActivityRequestSchema, DeviceActivityResponseSchema, DeviceSchema, EmptySchema, ListDevicesRequestSchema, ListDevicesResponseSchema, PreviewRollbackRequestSchema, RemoveDeviceRequestSchema, RollbackDeviceRequestSchema, RollbackSchema, SetServerPasswordRequestSchema, Text, UnlockDeviceRequestSchema } from "./keymaster_pb";
+import type { AddDeviceRequestSchema, AuditLog, DeviceActivityRequestSchema, DeviceActivityResponseSchema, DeviceSchema, EmptySchema, Error, ListDevicesRequestSchema, ListDevicesResponseSchema, PreviewRollbackRequestSchema, RemoveDeviceRequestSchema, RollbackDeviceRequestSchema, RollbackSchema, SetServerPasswordRequestSchema, Text, UnlockDeviceRequestSchema, UnlockRequestSchema } from "./keymaster_pb";
 import { file_keymaster_v1_keymaster } from "./keymaster_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file keymaster/v1/admin.proto.
  */
 export const file_keymaster_v1_admin: GenFile = /*@__PURE__*/
-  fileDesc("ChhrZXltYXN0ZXIvdjEvYWRtaW4ucHJvdG8SDGtleW1hc3Rlci52MSI/ChFBZG1pbkxvZ2luUmVxdWVzdBIOCgRjb2RlGAEgASgJSAASEgoIcGFzc3dvcmQYAiABKAlIAEIGCgR3aXRoIhQKEkFkbWluTG9nb3V0UmVxdWVzdCISChBHZXRTdGF0dXNSZXF1ZXN0ItQBCgxTZXJ2ZXJTdGF0dXMSDwoHdmVyc2lvbhgBIAEoCRIpCgVzaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZmluZ2VycHJpbnQYAyABKAkSFAoMcGFzc3dvcmRfc2V0GAQgASgIEhUKDXNlY29uZF9mYWN0b3IYBSABKAgSDAoEdXNlchgGIAEoCRIPCgdkZXZpY2VzGAcgASgDEicKCHdhcm5pbmdzGAggAygLMhUua2V5bWFzdGVyLnYxLldhcm5pbmciQgoHV2FybmluZxInCgRraW5kGAEgASgOMhkua2V5bWFzdGVyLnYxLldhcm5pbmdLaW5kEg4KBmRldmljZRgCIAEoCSIVChNMaXN0U2V0dGluZ3NSZXF1ZXN0Ij8KFExpc3RTZXR0aW5nc1Jlc3BvbnNlEicKCHNldHRpbmdzGAEgAygLMhUua2V5bWFzdGVyLnYxLlNldHRpbmciJwoHU2V0dGluZxIMCgRuYW1lGAEgASgJEg4KBnZhbHVlcxgCIAMoCSJDChNMaXN0QWN0aXZpdHlSZXF1ZXN0Eg0KBWFmdGVyGAEgASgDEg0KBWxpbWl0GAIgASgDEg4KBmRldmljZRgDIAEoAyJNChRMaXN0QWN0aXZpdHlSZXNwb25zZRInCgdlbnRyaWVzGAEgAygLMhYua2V5bWFzdGVyLnYxLkF1ZGl0TG9nEgwKBG5leHQYAiABKAMiFQoTTGlzdFNlc3Npb25zUmVxdWVzdCI/ChRMaXN0U2Vzc2lvbnNSZXNwb25zZRInCghzZXNzaW9ucxgBIAMoCzIVLmtleW1hc3Rlci52MS5TZXNzaW9uIrABCgdTZXNzaW9uEgoKAmlkGAEgASgDEgwKBHVzZXIYAiABKAkSDwoHYWRkcmVzcxgDIAEoCRIPCgdyZWZlcmVyGAQgASgJEg4KBmRldmljZRgFIAEoAxIpCgVzaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKb3BlcmF0aW9ucxgHIAEoAxINCgVhZG1pbhgIIAEoCBILCgNvd24YCSABKAgiHwoRRW5kU2Vzc2lvblJlcXVlc3QSCgoCaWQYASABKAMiEgoQTGlzdExvY2tzUmVxdWVzdCI2ChFMaXN0TG9ja3NSZXNwb25zZRIhCgVsb2NrcxgBIAMoCzISLmtleW1hc3Rlci52MS5Mb2NrIoIBCgRMb2NrEgoKAmlkGAEgASgDEiAKBHdoYXQYAiABKAsyEi5rZXltYXN0ZXIudjEuVGV4dBIOCgZob2xkZXIYAyABKAkSDwoHc2Vzc2lvbhgEIAEoAxIrCgdleHBpcmVzGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIeChBCcmVha0xvY2tSZXF1ZXN0EgoKAmlkGAEgASgDKqwBCgtXYXJuaW5nS2luZBIcChhXQVJOSU5HX0tJTkRfVU5TUEVDSUZJRUQQABIcChhXQVJOSU5HX0tJTkRfTk9fUEFTU1dPUkQQARIhCh1XQVJOSU5HX0tJTkRfTk9fU0VDT05EX0ZBQ1RPUhACEh4KGldBUk5JTkdfS0lORF9OT1RfRU5DUllQVEVEEAMSHgoaV0FSTklOR19LSU5EX0RFVklDRV9MT0NLRUQQBDKmCgoMQWRtaW5TZXJ2aWNlEj0KBUxvZ2luEh8ua2V5bWFzdGVyLnYxLkFkbWluTG9naW5SZXF1ZXN0GhMua2V5bWFzdGVyLnYxLkVtcHR5Ej8KBkxvZ291dBIgLmtleW1hc3Rlci52MS5BZG1pbkxvZ291dFJlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHkSRwoJR2V0U3RhdHVzEh4ua2V5bWFzdGVyLnYxLkdldFN0YXR1c1JlcXVlc3QaGi5rZXltYXN0ZXIudjEuU2VydmVyU3RhdHVzElUKDExpc3RTZXR0aW5ncxIhLmtleW1hc3Rlci52MS5MaXN0U2V0dGluZ3NSZXF1ZXN0GiIua2V5bWFzdGVyLnYxLkxpc3RTZXR0aW5nc1Jlc3BvbnNlElUKDExpc3RBY3Rpdml0eRIhLmtleW1hc3Rlci52MS5MaXN0QWN0aXZpdHlSZXF1ZXN0GiIua2V5bWFzdGVyLnYxLkxpc3RBY3Rpdml0eVJlc3BvbnNlElUKDExpc3RTZXNzaW9ucxIhLmtleW1hc3Rlci52MS5MaXN0U2Vzc2lvbnNSZXF1ZXN0GiIua2V5bWFzdGVyLnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlEkIKCkVuZFNlc3Npb24SHy5rZXltYXN0ZXIudjEuRW5kU2Vzc2lvblJlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHkSTAoJTGlzdExvY2tzEh4ua2V5bWFzdGVyLnYxLkxpc3RMb2Nrc1JlcXVlc3QaHy5rZXltYXN0ZXIudjEuTGlzdExvY2tzUmVzcG9uc2USQAoJQnJlYWtMb2NrEh4ua2V5bWFzdGVyLnYxLkJyZWFrTG9ja1JlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHkSUgoLTGlzdERldmljZXMSIC5rZXltYXN0ZXIudjEuTGlzdERldmljZXNSZXF1ZXN0GiEua2V5bWFzdGVyLnYxLkxpc3REZXZpY2VzUmVzcG9uc2USQQoJQWRkRGV2aWNlEh4ua2V5bWFzdGVyLnYxLkFkZERldmljZVJlcXVlc3QaFC5rZXltYXN0ZXIudjEuRGV2aWNlEkYKDFVubG9ja0RldmljZRIhLmtleW1hc3Rlci52MS5VbmxvY2tEZXZpY2VSZXF1ZXN0GhMua2V5bWFzdGVyLnYxLkVtcHR5EkYKDFJlbW92ZURldmljZRIhLmtleW1hc3Rlci52MS5SZW1vdmVEZXZpY2VSZXF1ZXN0GhMua2V5bWFzdGVyLnYxLkVtcHR5ElsKDkRldmljZUFjdGl2aXR5EiMua2V5bWFzdGVyLnYxLkRldmljZUFjdGl2aXR5UmVxdWVzdBokLmtleW1hc3Rlci52MS5EZXZpY2VBY3Rpdml0eVJlc3BvbnNlEk8KD1ByZXZpZXdSb2xsYmFjaxIkLmtleW1hc3Rlci52MS5QcmV2aWV3Um9sbGJhY2tSZXF1ZXN0GhYua2V5bWFzdGVyLnYxLlJvbGxiYWNrEk0KDlJvbGxiYWNrRGV2aWNlEiMua2V5bWFzdGVyLnYxLlJvbGxiYWNrRGV2aWNlUmVxdWVzdBoWLmtleW1hc3Rlci52MS5Sb2xsYmFjaxJQChFTZXRTZXJ2ZXJQYXNzd29yZBImLmtleW1hc3Rlci52MS5TZXRTZXJ2ZXJQYXNzd29yZFJlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHlCRlpEZ2l0aHViLmNvbS90b2VpcmVpL2tleW1hc3Rlci92Mi9hcGkvcnBjL2dlbi9rZXltYXN0ZXIvdjE7a2V5bWFzdGVydjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_keymaster_v1_keymaster]);
+  fileDesc("ChhrZXltYXN0ZXIvdjEvYWRtaW4ucHJvdG8SDGtleW1hc3Rlci52MSI/ChFBZG1pbkxvZ2luUmVxdWVzdBIOCgRjb2RlGAEgASgJSAASEgoIcGFzc3dvcmQYAiABKAlIAEIGCgR3aXRoIhQKEkFkbWluTG9nb3V0UmVxdWVzdCISChBHZXRTdGF0dXNSZXF1ZXN0IpECCgxTZXJ2ZXJTdGF0dXMSDwoHdmVyc2lvbhgBIAEoCRIpCgVzaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZmluZ2VycHJpbnQYAyABKAkSFAoMcGFzc3dvcmRfc2V0GAQgASgIEhUKDXNlY29uZF9mYWN0b3IYBSABKAgSDAoEdXNlchgGIAEoCRIPCgdkZXZpY2VzGAcgASgDEicKCHdhcm5pbmdzGAggAygLMhUua2V5bWFzdGVyLnYxLldhcm5pbmcSDAoEbmFtZRgJIAEoCRItCgdiYWNrdXBzGAogASgLMhwua2V5bWFzdGVyLnYxLkJhY2t1cFNjaGVkdWxlInQKDkJhY2t1cFNjaGVkdWxlEg4KBmZvbGRlchgBIAEoCRIoCgRsYXN0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgRuZXh0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJCCgdXYXJuaW5nEicKBGtpbmQYASABKA4yGS5rZXltYXN0ZXIudjEuV2FybmluZ0tpbmQSDgoGZGV2aWNlGAIgASgJIkgKD1N0YXJ0Sm9iUmVxdWVzdBIjCgRraW5kGAEgASgOMhUua2V5bWFzdGVyLnYxLkpvYktpbmQSEAoIa2V5X3R5cGUYAiABKAkiDwoNR2V0Sm9iUmVxdWVzdCIwCg5HZXRKb2JSZXNwb25zZRIeCgNqb2IYASABKAsyES5rZXltYXN0ZXIudjEuSm9iIh4KEENhbmNlbEpvYlJlcXVlc3QSCgoCaWQYASABKAMimAIKA0pvYhIKCgJpZBgBIAEoAxIjCgRraW5kGAIgASgOMhUua2V5bWFzdGVyLnYxLkpvYktpbmQSDAoEdXNlchgDIAEoCRIrCgdzdGFydGVkGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIpCgVlbmRlZBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIgoFZXJyb3IYBiABKAsyEy5rZXltYXN0ZXIudjEuRXJyb3ISDQoFdG90YWwYByABKAMSDAoEZG9uZRgIIAEoAxIqCghmYWlsdXJlcxgJIAMoCzIYLmtleW1hc3Rlci52MS5Kb2JGYWlsdXJlEg0KBXNhdmVkGAogASgJIkEKCkpvYkZhaWx1cmUSDwoHYWNjb3VudBgBIAEoCRIiCgVlcnJvchgCIAEoCzITLmtleW1hc3Rlci52MS5FcnJvciIVChNMaXN0U2V0dGluZ3NSZXF1ZXN0Ij8KFExpc3RTZXR0aW5nc1Jlc3BvbnNlEicKCHNldHRpbmdzGAEgAygLMhUua2V5bWFzdGVyLnYxLlNldHRpbmciJwoHU2V0dGluZxIMCgRuYW1lGAEgASgJEg4KBnZhbHVlcxgCIAMoCSJDChNMaXN0QWN0aXZpdHlSZXF1ZXN0Eg0KBWFmdGVyGAEgASgDEg0KBWxpbWl0GAIgASgDEg4KBmRldmljZRgDIAEoAyJNChRMaXN0QWN0aXZpdHlSZXNwb25zZRInCgdlbnRyaWVzGAEgAygLMhYua2V5bWFzdGVyLnYxLkF1ZGl0TG9nEgwKBG5leHQYAiABKAMiFQoTTGlzdFNlc3Npb25zUmVxdWVzdCI/ChRMaXN0U2Vzc2lvbnNSZXNwb25zZRInCghzZXNzaW9ucxgBIAMoCzIVLmtleW1hc3Rlci52MS5TZXNzaW9uIrABCgdTZXNzaW9uEgoKAmlkGAEgASgDEgwKBHVzZXIYAiABKAkSDwoHYWRkcmVzcxgDIAEoCRIPCgdyZWZlcmVyGAQgASgJEg4KBmRldmljZRgFIAEoAxIpCgVzaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKb3BlcmF0aW9ucxgHIAEoAxINCgVhZG1pbhgIIAEoCBILCgNvd24YCSABKAgiHwoRRW5kU2Vzc2lvblJlcXVlc3QSCgoCaWQYASABKAMiEgoQTGlzdExvY2tzUmVxdWVzdCI2ChFMaXN0TG9ja3NSZXNwb25zZRIhCgVsb2NrcxgBIAMoCzISLmtleW1hc3Rlci52MS5Mb2NrIoIBCgRMb2NrEgoKAmlkGAEgASgDEiAKBHdoYXQYAiABKAsyEi5rZXltYXN0ZXIudjEuVGV4dBIOCgZob2xkZXIYAyABKAkSDwoHc2Vzc2lvbhgEIAEoAxIrCgdleHBpcmVzGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIeChBCcmVha0xvY2tSZXF1ZXN0EgoKAmlkGAEgASgDKswBCgtXYXJuaW5nS2luZBIcChhXQVJOSU5HX0tJTkRfVU5TUEVDSUZJRUQQABIcChhXQVJOSU5HX0tJTkRfTk9fUEFTU1dPUkQQARIhCh1XQVJOSU5HX0tJTkRfTk9fU0VDT05EX0ZBQ1RPUhACEh4KGldBUk5JTkdfS0lORF9OT1RfRU5DUllQVEVEEAMSHgoaV0FSTklOR19LSU5EX0RFVklDRV9MT0NLRUQQBBIeChpXQVJOSU5HX0tJTkRfQkFDS1VQX0ZBSUxFRBAFKmoKB0pvYktpbmQSGAoUSk9CX0tJTkRfVU5TUEVDSUZJRUQQABIVChFKT0JfS0lORF9NQUlOVEFJThABEhgKFEpPQl9LSU5EX1JPVEFURV9LRVlTEAISFAoQSk9CX0tJTkRfUkVTVE9SRRADMqcMCgxBZG1pblNlcnZpY2USPQoFTG9naW4SHy5rZXltYXN0ZXIudjEuQWRtaW5Mb2dpblJlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHkSPwoGTG9nb3V0EiAua2V5bWFzdGVyLnYxLkFkbWluTG9nb3V0UmVxdWVzdBoTLmtleW1hc3Rlci52MS5FbXB0eRJHCglHZXRTdGF0dXMSHi5rZXltYXN0ZXIudjEuR2V0U3RhdHVzUmVxdWVzdBoaLmtleW1hc3Rlci52MS5TZXJ2ZXJTdGF0dXMSVQoMTGlzdFNldHRpbmdzEiEua2V5bWFzdGVyLnYxLkxpc3RTZXR0aW5nc1JlcXVlc3QaIi5rZXltYXN0ZXIudjEuTGlzdFNldHRpbmdzUmVzcG9uc2USVQoMTGlzdEFjdGl2aXR5EiEua2V5bWFzdGVyLnYxLkxpc3RBY3Rpdml0eVJlcXVlc3QaIi5rZXltYXN0ZXIudjEuTGlzdEFjdGl2aXR5UmVzcG9uc2USVQoMTGlzdFNlc3Npb25zEiEua2V5bWFzdGVyLnYxLkxpc3RTZXNzaW9uc1JlcXVlc3QaIi5rZXltYXN0ZXIudjEuTGlzdFNlc3Npb25zUmVzcG9uc2USQgoKRW5kU2Vzc2lvbhIfLmtleW1hc3Rlci52MS5FbmRTZXNzaW9uUmVxdWVzdBoTLmtleW1hc3Rlci52MS5FbXB0eRJMCglMaXN0TG9ja3MSHi5rZXltYXN0ZXIudjEuTGlzdExvY2tzUmVxdWVzdBofLmtleW1hc3Rlci52MS5MaXN0TG9ja3NSZXNwb25zZRJACglCcmVha0xvY2sSHi5rZXltYXN0ZXIudjEuQnJlYWtMb2NrUmVxdWVzdBoTLmtleW1hc3Rlci52MS5FbXB0eRJSCgtMaXN0RGV2aWNlcxIgLmtleW1hc3Rlci52MS5MaXN0RGV2aWNlc1JlcXVlc3QaIS5rZXltYXN0ZXIudjEuTGlzdERldmljZXNSZXNwb25zZRJBCglBZGREZXZpY2USHi5rZXltYXN0ZXIudjEuQWRkRGV2aWNlUmVxdWVzdBoULmtleW1hc3Rlci52MS5EZXZpY2USRgoMVW5sb2NrRGV2aWNlEiEua2V5bWFzdGVyLnYxLlVubG9ja0RldmljZVJlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHkSRgoMUmVtb3ZlRGV2aWNlEiEua2V5bWFzdGVyLnYxLlJlbW92ZURldmljZVJlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHkSWwoORGV2aWNlQWN0aXZpdHkSIy5rZXltYXN0ZXIudjEuRGV2aWNlQWN0aXZpdHlSZXF1ZXN0GiQua2V5bWFzdGVyLnYxLkRldmljZUFjdGl2aXR5UmVzcG9uc2USTwoPUHJldmlld1JvbGxiYWNrEiQua2V5bWFzdGVyLnYxLlByZXZpZXdSb2xsYmFja1JlcXVlc3QaFi5rZXltYXN0ZXIudjEuUm9sbGJhY2sSTQoOUm9sbGJhY2tEZXZpY2USIy5rZXltYXN0ZXIudjEuUm9sbGJhY2tEZXZpY2VSZXF1ZXN0GhYua2V5bWFzdGVyLnYxLlJvbGxiYWNrElAKEVNldFNlcnZlclBhc3N3b3JkEiYua2V5bWFzdGVyLnYxLlNldFNlcnZlclBhc3N3b3JkUmVxdWVzdBoTLmtleW1hc3Rlci52MS5FbXB0eRI6CgZVbmxvY2sSGy5rZXltYXN0ZXIudjEuVW5sb2NrUmVxdWVzdBoTLmtleW1hc3Rlci52MS5FbXB0eRI8CghTdGFydEpvYhIdLmtleW1hc3Rlci52MS5TdGFydEpvYlJlcXVlc3QaES5rZXltYXN0ZXIudjEuSm9iEkMKBkdldEpvYhIbLmtleW1hc3Rlci52MS5HZXRKb2JSZXF1ZXN0Ghwua2V5bWFzdGVyLnYxLkdldEpvYlJlc3BvbnNlEkAKCUNhbmNlbEpvYhIeLmtleW1hc3Rlci52MS5DYW5jZWxKb2JSZXF1ZXN0GhMua2V5bWFzdGVyLnYxLkVtcHR5QkZaRGdpdGh1Yi5jb20vdG9laXJlaS9rZXltYXN0ZXIvdjIvYXBpL3JwYy9nZW4va2V5bWFzdGVyL3YxO2tleW1hc3RlcnYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_keymaster_v1_keymaster]);
 
 /**
  * @generated from message keymaster.v1.AdminLoginRequest
@@ -132,6 +132,20 @@ export type ServerStatus = Message<"keymaster.v1.ServerStatus"> & {
    * @generated from field: repeated keymaster.v1.Warning warnings = 8;
    */
   warnings: Warning[];
+
+  /**
+   * name is what the server's machine is called.
+   *
+   * @generated from field: string name = 9;
+   */
+  name: string;
+
+  /**
+   * backups is unset if none are scheduled.
+   *
+   * @generated from field: keymaster.v1.BackupSchedule backups = 10;
+   */
+  backups?: BackupSchedule | undefined;
 };
 
 /**
@@ -140,6 +154,35 @@ export type ServerStatus = Message<"keymaster.v1.ServerStatus"> & {
  */
 export const ServerStatusSchema: GenMessage<ServerStatus> = /*@__PURE__*/
   messageDesc(file_keymaster_v1_admin, 3);
+
+/**
+ * BackupSchedule is about the backups the server makes by itself.
+ *
+ * @generated from message keymaster.v1.BackupSchedule
+ */
+export type BackupSchedule = Message<"keymaster.v1.BackupSchedule"> & {
+  /**
+   * @generated from field: string folder = 1;
+   */
+  folder: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last = 2;
+   */
+  last?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp next = 3;
+   */
+  next?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message keymaster.v1.BackupSchedule.
+ * Use `create(BackupScheduleSchema)` to create a new message.
+ */
+export const BackupScheduleSchema: GenMessage<BackupSchedule> = /*@__PURE__*/
+  messageDesc(file_keymaster_v1_admin, 4);
 
 /**
  * Warning is something about the server that someone should look at.
@@ -165,7 +208,170 @@ export type Warning = Message<"keymaster.v1.Warning"> & {
  * Use `create(WarningSchema)` to create a new message.
  */
 export const WarningSchema: GenMessage<Warning> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 4);
+  messageDesc(file_keymaster_v1_admin, 5);
+
+/**
+ * @generated from message keymaster.v1.StartJobRequest
+ */
+export type StartJobRequest = Message<"keymaster.v1.StartJobRequest"> & {
+  /**
+   * @generated from field: keymaster.v1.JobKind kind = 1;
+   */
+  kind: JobKind;
+
+  /**
+   * key_type is for ROTATE_KEYS; empty keeps the types.
+   *
+   * @generated from field: string key_type = 2;
+   */
+  keyType: string;
+};
+
+/**
+ * Describes the message keymaster.v1.StartJobRequest.
+ * Use `create(StartJobRequestSchema)` to create a new message.
+ */
+export const StartJobRequestSchema: GenMessage<StartJobRequest> = /*@__PURE__*/
+  messageDesc(file_keymaster_v1_admin, 6);
+
+/**
+ * @generated from message keymaster.v1.GetJobRequest
+ */
+export type GetJobRequest = Message<"keymaster.v1.GetJobRequest"> & {
+};
+
+/**
+ * Describes the message keymaster.v1.GetJobRequest.
+ * Use `create(GetJobRequestSchema)` to create a new message.
+ */
+export const GetJobRequestSchema: GenMessage<GetJobRequest> = /*@__PURE__*/
+  messageDesc(file_keymaster_v1_admin, 7);
+
+/**
+ * @generated from message keymaster.v1.GetJobResponse
+ */
+export type GetJobResponse = Message<"keymaster.v1.GetJobResponse"> & {
+  /**
+   * @generated from field: keymaster.v1.Job job = 1;
+   */
+  job?: Job | undefined;
+};
+
+/**
+ * Describes the message keymaster.v1.GetJobResponse.
+ * Use `create(GetJobResponseSchema)` to create a new message.
+ */
+export const GetJobResponseSchema: GenMessage<GetJobResponse> = /*@__PURE__*/
+  messageDesc(file_keymaster_v1_admin, 8);
+
+/**
+ * @generated from message keymaster.v1.CancelJobRequest
+ */
+export type CancelJobRequest = Message<"keymaster.v1.CancelJobRequest"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+};
+
+/**
+ * Describes the message keymaster.v1.CancelJobRequest.
+ * Use `create(CancelJobRequestSchema)` to create a new message.
+ */
+export const CancelJobRequestSchema: GenMessage<CancelJobRequest> = /*@__PURE__*/
+  messageDesc(file_keymaster_v1_admin, 9);
+
+/**
+ * @generated from message keymaster.v1.Job
+ */
+export type Job = Message<"keymaster.v1.Job"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+
+  /**
+   * @generated from field: keymaster.v1.JobKind kind = 2;
+   */
+  kind: JobKind;
+
+  /**
+   * @generated from field: string user = 3;
+   */
+  user: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started = 4;
+   */
+  started?: Timestamp | undefined;
+
+  /**
+   * ended is unset while it runs.
+   *
+   * @generated from field: google.protobuf.Timestamp ended = 5;
+   */
+  ended?: Timestamp | undefined;
+
+  /**
+   * error is why it failed as a whole.
+   *
+   * @generated from field: keymaster.v1.Error error = 6;
+   */
+  error?: Error | undefined;
+
+  /**
+   * total and done count accounts, failed ones included.
+   *
+   * @generated from field: int64 total = 7;
+   */
+  total: bigint;
+
+  /**
+   * @generated from field: int64 done = 8;
+   */
+  done: bigint;
+
+  /**
+   * @generated from field: repeated keymaster.v1.JobFailure failures = 9;
+   */
+  failures: JobFailure[];
+
+  /**
+   * saved is the backup the server made before a restore, if it has a folder.
+   *
+   * @generated from field: string saved = 10;
+   */
+  saved: string;
+};
+
+/**
+ * Describes the message keymaster.v1.Job.
+ * Use `create(JobSchema)` to create a new message.
+ */
+export const JobSchema: GenMessage<Job> = /*@__PURE__*/
+  messageDesc(file_keymaster_v1_admin, 10);
+
+/**
+ * @generated from message keymaster.v1.JobFailure
+ */
+export type JobFailure = Message<"keymaster.v1.JobFailure"> & {
+  /**
+   * @generated from field: string account = 1;
+   */
+  account: string;
+
+  /**
+   * @generated from field: keymaster.v1.Error error = 2;
+   */
+  error?: Error | undefined;
+};
+
+/**
+ * Describes the message keymaster.v1.JobFailure.
+ * Use `create(JobFailureSchema)` to create a new message.
+ */
+export const JobFailureSchema: GenMessage<JobFailure> = /*@__PURE__*/
+  messageDesc(file_keymaster_v1_admin, 11);
 
 /**
  * @generated from message keymaster.v1.ListSettingsRequest
@@ -178,7 +384,7 @@ export type ListSettingsRequest = Message<"keymaster.v1.ListSettingsRequest"> & 
  * Use `create(ListSettingsRequestSchema)` to create a new message.
  */
 export const ListSettingsRequestSchema: GenMessage<ListSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 5);
+  messageDesc(file_keymaster_v1_admin, 12);
 
 /**
  * @generated from message keymaster.v1.ListSettingsResponse
@@ -195,7 +401,7 @@ export type ListSettingsResponse = Message<"keymaster.v1.ListSettingsResponse"> 
  * Use `create(ListSettingsResponseSchema)` to create a new message.
  */
 export const ListSettingsResponseSchema: GenMessage<ListSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 6);
+  messageDesc(file_keymaster_v1_admin, 13);
 
 /**
  * @generated from message keymaster.v1.Setting
@@ -221,7 +427,7 @@ export type Setting = Message<"keymaster.v1.Setting"> & {
  * Use `create(SettingSchema)` to create a new message.
  */
 export const SettingSchema: GenMessage<Setting> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 7);
+  messageDesc(file_keymaster_v1_admin, 14);
 
 /**
  * @generated from message keymaster.v1.ListActivityRequest
@@ -252,7 +458,7 @@ export type ListActivityRequest = Message<"keymaster.v1.ListActivityRequest"> & 
  * Use `create(ListActivityRequestSchema)` to create a new message.
  */
 export const ListActivityRequestSchema: GenMessage<ListActivityRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 8);
+  messageDesc(file_keymaster_v1_admin, 15);
 
 /**
  * @generated from message keymaster.v1.ListActivityResponse
@@ -276,7 +482,7 @@ export type ListActivityResponse = Message<"keymaster.v1.ListActivityResponse"> 
  * Use `create(ListActivityResponseSchema)` to create a new message.
  */
 export const ListActivityResponseSchema: GenMessage<ListActivityResponse> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 9);
+  messageDesc(file_keymaster_v1_admin, 16);
 
 /**
  * @generated from message keymaster.v1.ListSessionsRequest
@@ -289,7 +495,7 @@ export type ListSessionsRequest = Message<"keymaster.v1.ListSessionsRequest"> & 
  * Use `create(ListSessionsRequestSchema)` to create a new message.
  */
 export const ListSessionsRequestSchema: GenMessage<ListSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 10);
+  messageDesc(file_keymaster_v1_admin, 17);
 
 /**
  * @generated from message keymaster.v1.ListSessionsResponse
@@ -306,7 +512,7 @@ export type ListSessionsResponse = Message<"keymaster.v1.ListSessionsResponse"> 
  * Use `create(ListSessionsResponseSchema)` to create a new message.
  */
 export const ListSessionsResponseSchema: GenMessage<ListSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 11);
+  messageDesc(file_keymaster_v1_admin, 18);
 
 /**
  * @generated from message keymaster.v1.Session
@@ -376,7 +582,7 @@ export type Session = Message<"keymaster.v1.Session"> & {
  * Use `create(SessionSchema)` to create a new message.
  */
 export const SessionSchema: GenMessage<Session> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 12);
+  messageDesc(file_keymaster_v1_admin, 19);
 
 /**
  * @generated from message keymaster.v1.EndSessionRequest
@@ -393,7 +599,7 @@ export type EndSessionRequest = Message<"keymaster.v1.EndSessionRequest"> & {
  * Use `create(EndSessionRequestSchema)` to create a new message.
  */
 export const EndSessionRequestSchema: GenMessage<EndSessionRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 13);
+  messageDesc(file_keymaster_v1_admin, 20);
 
 /**
  * @generated from message keymaster.v1.ListLocksRequest
@@ -406,7 +612,7 @@ export type ListLocksRequest = Message<"keymaster.v1.ListLocksRequest"> & {
  * Use `create(ListLocksRequestSchema)` to create a new message.
  */
 export const ListLocksRequestSchema: GenMessage<ListLocksRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 14);
+  messageDesc(file_keymaster_v1_admin, 21);
 
 /**
  * @generated from message keymaster.v1.ListLocksResponse
@@ -423,7 +629,7 @@ export type ListLocksResponse = Message<"keymaster.v1.ListLocksResponse"> & {
  * Use `create(ListLocksResponseSchema)` to create a new message.
  */
 export const ListLocksResponseSchema: GenMessage<ListLocksResponse> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 15);
+  messageDesc(file_keymaster_v1_admin, 22);
 
 /**
  * @generated from message keymaster.v1.Lock
@@ -468,7 +674,7 @@ export type Lock = Message<"keymaster.v1.Lock"> & {
  * Use `create(LockSchema)` to create a new message.
  */
 export const LockSchema: GenMessage<Lock> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 16);
+  messageDesc(file_keymaster_v1_admin, 23);
 
 /**
  * @generated from message keymaster.v1.BreakLockRequest
@@ -485,7 +691,7 @@ export type BreakLockRequest = Message<"keymaster.v1.BreakLockRequest"> & {
  * Use `create(BreakLockRequestSchema)` to create a new message.
  */
 export const BreakLockRequestSchema: GenMessage<BreakLockRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 17);
+  messageDesc(file_keymaster_v1_admin, 24);
 
 /**
  * @generated from enum keymaster.v1.WarningKind
@@ -523,6 +729,13 @@ export enum WarningKind {
    * @generated from enum value: WARNING_KIND_DEVICE_LOCKED = 4;
    */
   DEVICE_LOCKED = 4,
+
+  /**
+   * BACKUP_FAILED: the last scheduled backup.
+   *
+   * @generated from enum value: WARNING_KIND_BACKUP_FAILED = 5;
+   */
+  BACKUP_FAILED = 5,
 }
 
 /**
@@ -530,6 +743,42 @@ export enum WarningKind {
  */
 export const WarningKindSchema: GenEnum<WarningKind> = /*@__PURE__*/
   enumDesc(file_keymaster_v1_admin, 0);
+
+/**
+ * @generated from enum keymaster.v1.JobKind
+ */
+export enum JobKind {
+  /**
+   * @generated from enum value: JOB_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: JOB_KIND_MAINTAIN = 1;
+   */
+  MAINTAIN = 1,
+
+  /**
+   * ROTATE_KEYS replaces the key of every active account. Nobody is asked
+   * anything: an account that needs an answer fails and keeps its key.
+   *
+   * @generated from enum value: JOB_KIND_ROTATE_KEYS = 2;
+   */
+  ROTATE_KEYS = 2,
+
+  /**
+   * RESTORE is started by uploading a backup.
+   *
+   * @generated from enum value: JOB_KIND_RESTORE = 3;
+   */
+  RESTORE = 3,
+}
+
+/**
+ * Describes the enum keymaster.v1.JobKind.
+ */
+export const JobKindSchema: GenEnum<JobKind> = /*@__PURE__*/
+  enumDesc(file_keymaster_v1_admin, 1);
 
 /**
  * @generated from service keymaster.v1.AdminService
@@ -678,11 +927,57 @@ export const AdminService: GenService<{
     output: typeof RollbackSchema;
   },
   /**
+   * SetServerPassword needs Unlock first if there is a password already.
+   *
    * @generated from rpc keymaster.v1.AdminService.SetServerPassword
    */
   setServerPassword: {
     methodKind: "unary";
     input: typeof SetServerPasswordRequestSchema;
+    output: typeof EmptySchema;
+  },
+  /**
+   * Unlock takes the server's password again. What needs it is then free
+   * until 15 minutes pass without such a call: changing the password,
+   * rotating all keys, backups and restoring them. The last two are plain
+   * requests beside this service: POST backup, restore/check and restore.
+   *
+   * @generated from rpc keymaster.v1.AdminService.Unlock
+   */
+  unlock: {
+    methodKind: "unary";
+    input: typeof UnlockRequestSchema;
+    output: typeof EmptySchema;
+  },
+  /**
+   * StartJob starts work that goes on without the browser. There is one job
+   * at a time.
+   *
+   * @generated from rpc keymaster.v1.AdminService.StartJob
+   */
+  startJob: {
+    methodKind: "unary";
+    input: typeof StartJobRequestSchema;
+    output: typeof JobSchema;
+  },
+  /**
+   * GetJob returns the running job, or the last one.
+   *
+   * @generated from rpc keymaster.v1.AdminService.GetJob
+   */
+  getJob: {
+    methodKind: "unary";
+    input: typeof GetJobRequestSchema;
+    output: typeof GetJobResponseSchema;
+  },
+  /**
+   * CancelJob stops the job where that leaves nothing half done.
+   *
+   * @generated from rpc keymaster.v1.AdminService.CancelJob
+   */
+  cancelJob: {
+    methodKind: "unary";
+    input: typeof CancelJobRequestSchema;
     output: typeof EmptySchema;
   },
 }> = /*@__PURE__*/

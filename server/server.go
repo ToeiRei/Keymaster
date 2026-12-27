@@ -145,6 +145,9 @@ func (s *Server) Close() {
 		s.admin.dropOthers(context.Background())
 	}
 	s.mu.Unlock()
+	if s.admin != nil {
+		s.admin.endJob()
+	}
 	for _, sess := range open {
 		sess.end()
 	}

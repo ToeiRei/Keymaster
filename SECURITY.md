@@ -52,7 +52,7 @@ of the server can log in to every managed account.
 | has a paired device and the password | do everything, including a backup with all private keys |
 | is the server's user, or root there | do everything; there the password is not asked for |
 | opens the admin UI | nothing from outside `trusted_networks`; from there, only log in with a link or the password. PINs do not work, and after ten wrong passwords only a link does |
-| is logged in to the admin UI | manage devices, the password and sessions, and see what each device did; to reach keys and accounts, pair a device of their own, which the audit log shows |
+| is logged in to the admin UI | manage devices, the password and sessions, and see what each device did; with the server's password as well, which it asks for again, take a backup with all private keys, replace everything with another one, and rotate all keys; to reach keys and accounts, pair a device of their own, which the audit log shows |
 | controls a managed host | not log in elsewhere: each account has a key of its own, unless accounts share one after an upgrade |
 
 **The password** is checked by the server, which slows down wrong attempts and

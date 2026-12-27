@@ -377,7 +377,7 @@ func (c *Core) CheckServerPassword(ctx context.Context, id api.DeviceId, passwor
 }
 
 // CheckAdminPassword implements [api.Gate].
-func (c *Core) CheckAdminPassword(ctx context.Context, password string) error {
+func (c *Core) CheckAdminPassword(ctx context.Context, password string, again bool) error {
 	hash, err := setting(ctx, c.bun, passwordSetting)
 	if err != nil {
 		return err
@@ -390,13 +390,25 @@ func (c *Core) CheckAdminPassword(ctx context.Context, password string) error {
 		return err
 	}
 	if !ok {
-		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "server.login_failed", nil), api.ErrPasswordWrong)
+		action := "server.login_failed"
+		if again {
+			action = "server.unlock_failed"
+		}
+		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, action, nil), api.ErrPasswordWrong)
+	}
+	if again {
+		return c.writeAuditLog(ctx, c.bun, "server.unlock", nil)
 	}
 	return c.adminLoggedIn(ctx, "password")
 }
 
 // AdminLoggedIn implements [api.Gate].
 func (c *Core) AdminLoggedIn(ctx context.Context) error { return c.adminLoggedIn(ctx, "link") }
+
+// BackupTaken implements [api.Gate].
+func (c *Core) BackupTaken(ctx context.Context) error {
+	return c.writeAuditLog(ctx, c.bun, "server.backup", nil)
+}
 
 func (c *Core) adminLoggedIn(ctx context.Context, with string) error {
 	return c.writeAuditLog(ctx, c.bun, "server.login", api.AuditLogDetails{{Key: "with", Value: with}})

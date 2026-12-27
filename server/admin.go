@@ -70,7 +70,10 @@ type Admin struct {
 	NoSecondFactor bool
 	// NotEncrypted tells that the server for devices leaves it to a proxy.
 	NotEncrypted bool
-	Settings     []Setting
+	// Name is what the machine is called.
+	Name     string
+	Backups  Backups
+	Settings []Setting
 }
 
 // admin is the admin UI and its API.
@@ -87,6 +90,8 @@ type admin struct {
 	wrong    int
 	links    map[string]adminLink
 	sessions map[string]*adminSession
+	// job is the running or the last one, nil before the first.
+	job *job
 }
 
 type adminLink struct {
@@ -101,8 +106,10 @@ type adminSession struct {
 	actor  api.Actor
 	since  time.Time
 	seen   time.Time // guarded by admin.mu
-	ctx    context.Context
-	cancel context.CancelFunc
+	// unlocked is until when it needs no password, guarded by admin.mu.
+	unlocked time.Time
+	ctx      context.Context
+	cancel   context.CancelFunc
 }
 
 // Admin is the handler for the admin UI. It serves browsers on this machine
@@ -119,6 +126,7 @@ func (s *Server) Admin(rules Admin) (http.Handler, error) {
 	// other pages in the browser must not use its login
 	mux.Handle(path, http.NewCrossOriginProtection().Handler(calls))
 	mux.Handle("/", files)
+	a.handleBackups(mux)
 	a.web = mux
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -194,10 +202,13 @@ func (a *admin) useLink(code string) (api.Actor, error) {
 	return l.actor, nil
 }
 
-// tryPassword slows down after wrong ones and stops after too many.
-func (a *admin) tryPassword(ctx context.Context, password string) error {
-	if err := api.CheckAdminPassword(password); err != nil {
-		return err
+// tryPassword slows down after wrong ones and stops after too many. again is
+// for a browser that is logged in: for it a PIN is as good as for a device.
+func (a *admin) tryPassword(ctx context.Context, password string, again bool) error {
+	if !again {
+		if err := api.CheckAdminPassword(password); err != nil {
+			return err
+		}
 	}
 	select {
 	case a.turn <- struct{}{}:
@@ -218,7 +229,7 @@ func (a *admin) tryPassword(ctx context.Context, password string) error {
 			return ctx.Err()
 		}
 	}
-	err := a.Gate.CheckAdminPassword(ctx, password)
+	err := a.Gate.CheckAdminPassword(ctx, password, again)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
@@ -243,7 +254,7 @@ func (h *adminHandler) Login(ctx context.Context, r *pb.AdminLoginRequest) (*pb.
 		}
 	case *pb.AdminLoginRequest_Password:
 		actor.Host, actor.Referer = address, adminReferer
-		err = a.tryPassword(api.WithActor(ctx, actor), with.Password)
+		err = a.tryPassword(api.WithActor(ctx, actor), with.Password, false)
 	default:
 		err = api.ErrAdminLogin
 	}
@@ -354,6 +365,9 @@ func (a *admin) dropDevices(ctx context.Context, allowed map[api.DeviceId]bool) 
 			delete(a.links, code)
 		}
 	}
+	if a.job != nil && a.job.actor.Device != 0 && !allowed[a.job.actor.Device] {
+		a.job.cancel()
+	}
 	for _, sess := range a.sessions {
 		if sess.actor.Device == 0 || allowed[sess.actor.Device] {
 			continue
@@ -374,7 +388,39 @@ func (a *admin) dropOthers(ctx context.Context) {
 		if sess != adminSessionOf(ctx) {
 			a.drop(sess)
 		}
+		sess.unlocked = time.Time{}
 	}
+}
+
+// opened waits for the service.
+func (a *admin) opened(ctx context.Context) error {
+	select {
+	case <-a.s.ready:
+		return a.s.failed
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// enter is the context for a call of the browser its cookie names.
+func (a *admin) enter(ctx context.Context, header http.Header) (call context.Context, leave func(), err error) {
+	var sess *adminSession
+	if cookies, err := http.ParseCookie(header.Get("Cookie")); err == nil {
+		for _, c := range cookies {
+			if c.Name == adminCookie {
+				sess = a.find(c.Value, header.Get(adminRefresh) == "")
+			}
+		}
+	}
+	if sess == nil {
+		return nil, nil, api.ErrAdminLogin
+	}
+	actor := sess.actor
+	// it may have moved to another network
+	actor.Host, _ = ctx.Value(adminAddressKey{}).(string)
+	call, cancel := context.WithCancel(api.WithSession(api.WithActor(context.WithValue(ctx, adminSessionKey{}, sess), actor), sess.id))
+	stop := context.AfterFunc(sess.ctx, cancel)
+	return call, func() { stop(); cancel() }, nil
 }
 
 // adminCalls is the interceptor that lets only logged in browsers through.
@@ -385,32 +431,15 @@ var _ connect.Interceptor = adminCalls{}
 
 func (i adminCalls) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, r connect.AnyRequest) (connect.AnyResponse, error) {
-		select {
-		case <-i.a.s.ready:
-		case <-ctx.Done():
-			return nil, failure(ctx.Err())
-		}
-		if i.a.s.failed != nil {
-			return nil, failure(i.a.s.failed)
+		if err := i.a.opened(ctx); err != nil {
+			return nil, failure(err)
 		}
 		if r.Spec().Procedure != keymasterv1connect.AdminServiceLoginProcedure {
-			var sess *adminSession
-			if cookies, err := http.ParseCookie(r.Header().Get("Cookie")); err == nil {
-				for _, c := range cookies {
-					if c.Name == adminCookie {
-						sess = i.a.find(c.Value, r.Header().Get(adminRefresh) == "")
-					}
-				}
+			call, leave, err := i.a.enter(ctx, r.Header())
+			if err != nil {
+				return nil, failure(err)
 			}
-			if sess == nil {
-				return nil, failure(api.ErrAdminLogin)
-			}
-			actor := sess.actor
-			// it may have moved to another network
-			actor.Host, _ = ctx.Value(adminAddressKey{}).(string)
-			call, cancel := context.WithCancel(api.WithSession(api.WithActor(context.WithValue(ctx, adminSessionKey{}, sess), actor), sess.id))
-			defer cancel()
-			defer context.AfterFunc(sess.ctx, cancel)()
+			defer leave()
 			ctx = call
 		}
 		res, err := next(ctx, r)
@@ -452,7 +481,12 @@ func (h *adminHandler) GetStatus(ctx context.Context, _ *pb.GetStatusRequest) (*
 		return nil, err
 	}
 	devices = slices.DeleteFunc(devices, func(d api.Device) bool { return d.Removed })
-	return &pb.ServerStatus{Version: h.a.Version, Since: rpc.FromTime(h.a.since), Fingerprint: fingerprint, PasswordSet: has,
+	var schedule *pb.BackupSchedule
+	if h.a.Backups.Schedule != nil {
+		s := h.a.Backups.Schedule()
+		schedule = &pb.BackupSchedule{Folder: s.Folder, Last: rpc.FromTime(s.Last), Next: rpc.FromTime(s.Next)}
+	}
+	return &pb.ServerStatus{Name: h.a.Name, Backups: schedule, Version: h.a.Version, Since: rpc.FromTime(h.a.since), Fingerprint: fingerprint, PasswordSet: has,
 		SecondFactor: !h.a.NoSecondFactor, User: adminSessionOf(ctx).actor.User, Devices: int64(len(devices)), Warnings: h.a.warnings(has, devices)}, nil
 }
 
@@ -471,6 +505,9 @@ func (a *admin) warnings(password bool, devices []api.Device) []*pb.Warning {
 		if d.Locked {
 			found = append(found, &pb.Warning{Kind: pb.WarningKind_WARNING_KIND_DEVICE_LOCKED, Device: d.Name})
 		}
+	}
+	if a.Backups.Schedule != nil && a.Backups.Schedule().Failed {
+		found = append(found, &pb.Warning{Kind: pb.WarningKind_WARNING_KIND_BACKUP_FAILED})
 	}
 	return found
 }

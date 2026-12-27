@@ -374,7 +374,17 @@ server:
   keep_changes_days: 30      # -1 keeps no values, so nothing can be undone
   admin_listen: ""           # for example 127.0.0.1:8444, see Admin UI
   admin_url: ""              # where browsers find it, behind a proxy
+  backup:
+    dir: ""                  # a folder on the server; without it, no scheduled backups
+    every: 24h
+    keep: 7                  # older ones are deleted
 ```
+
+- **Scheduled backups** are like those of `keymaster backup`, without the audit log, and
+  hold the private keys that reach your hosts: only the user of the server may read the
+  folder. Copy them to another machine, as a broken disk takes both. Only files named
+  `keymaster-auto-...` are ever deleted. In the environment, the settings are
+  `KEYMASTER_SERVER_BACKUP_DIR`, `_EVERY` and `_KEEP`.
 
 - **`tls: self`** needs no certificate of yours: the server makes one from its
   identity, and devices know its fingerprint. With **`files`**, devices check your
@@ -396,7 +406,8 @@ server:
 
 The server can show a small admin UI in the browser: add, remove and roll back devices,
 see when each did something, who uses the server and what they lock, end sessions, set the
-password, and look at the settings and what happened. The status page warns, for example
+password, make and restore backups, rotate all keys, clean up the database, and look at the
+settings and what happened. The status page warns, for example
 when a device is locked. Accounts and keys are not in there. It is off until you give it an
 address of its own:
 
@@ -416,6 +427,12 @@ From a paired device, `keymaster --profile home server admin` does the same and 
 server's password. You can also log in with that password itself, if it has at least 10
 characters that are not all digits; a PIN is not enough. After 10 wrong ones only a link works.
 A login ends after 30 minutes without use, even if the page stays open, and after 12 hours.
+
+**Backups, restoring them, rotating all keys and changing the password** need the server's
+password again, and then every 15 minutes without such an action. Without a password they are
+off, so set one first. A restore starts with a backup of what is there: in `backup.dir`, or
+downloaded by your browser. Rotating all keys goes on when you close the page. Nobody is
+asked anything meanwhile, so a host whose key changed fails; its account keeps the old key.
 
 **To undo what a device did**, open its page, pick the day it started, and look at the
 preview. The server undoes exactly that: if anything changed since, it refuses and you look

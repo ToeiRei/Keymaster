@@ -15,7 +15,7 @@ import (
 )
 
 // loginActions are entries of a device that change nothing.
-var loginActions = []string{"device.unlock", "device.unlock_failed", "server.login", "server.login_failed"}
+var loginActions = []string{"device.unlock", "device.unlock_failed", "server.login", "server.login_failed", "server.unlock", "server.unlock_failed"}
 
 // ListDeviceAuditLogs implements [api.Service].
 func (c *Core) ListDeviceAuditLogs(ctx context.Context, id api.DeviceId, after api.AuditLogId, limit int) ([]api.AuditLog, error) {

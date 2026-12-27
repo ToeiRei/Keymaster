@@ -128,8 +128,11 @@ type Gate interface {
 	HasServerPassword(ctx context.Context) (bool, error)
 	// CheckAdminPassword is CheckServerPassword for a login to the admin UI,
 	// where no device can be locked: whoever calls it slows down attempts. It
-	// audits server.login or server.login_failed.
-	CheckAdminPassword(ctx context.Context, password string) error
+	// audits server.login or server.login_failed; with again, for a browser
+	// that is logged in, server.unlock or server.unlock_failed.
+	CheckAdminPassword(ctx context.Context, password string, again bool) error
 	// AdminLoggedIn audits server.login for a login with a link.
 	AdminLoggedIn(ctx context.Context) error
+	// BackupTaken audits server.backup, before a backup leaves the server.
+	BackupTaken(ctx context.Context) error
 }

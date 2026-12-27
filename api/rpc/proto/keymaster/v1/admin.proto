@@ -47,7 +47,23 @@ service AdminService {
   rpc DeviceActivity(DeviceActivityRequest) returns (DeviceActivityResponse);
   rpc PreviewRollback(PreviewRollbackRequest) returns (Rollback);
   rpc RollbackDevice(RollbackDeviceRequest) returns (Rollback);
+  // SetServerPassword needs Unlock first if there is a password already.
   rpc SetServerPassword(SetServerPasswordRequest) returns (Empty);
+
+  // --- Running the server ---
+
+  // Unlock takes the server's password again. What needs it is then free
+  // until 15 minutes pass without such a call: changing the password,
+  // rotating all keys, backups and restoring them. The last two are plain
+  // requests beside this service: POST backup, restore/check and restore.
+  rpc Unlock(UnlockRequest) returns (Empty);
+  // StartJob starts work that goes on without the browser. There is one job
+  // at a time.
+  rpc StartJob(StartJobRequest) returns (Job);
+  // GetJob returns the running job, or the last one.
+  rpc GetJob(GetJobRequest) returns (GetJobResponse);
+  // CancelJob stops the job where that leaves nothing half done.
+  rpc CancelJob(CancelJobRequest) returns (Empty);
 }
 
 message AdminLoginRequest {
@@ -73,6 +89,16 @@ message ServerStatus {
   // devices counts the paired ones.
   int64 devices = 7;
   repeated Warning warnings = 8;
+  // name is what the server's machine is called.
+  string name = 9;
+  // backups is unset if none are scheduled.
+  BackupSchedule backups = 10;
+}
+// BackupSchedule is about the backups the server makes by itself.
+message BackupSchedule {
+  string folder = 1;
+  google.protobuf.Timestamp last = 2;
+  google.protobuf.Timestamp next = 3;
 }
 // Warning is something about the server that someone should look at.
 message Warning {
@@ -90,6 +116,46 @@ enum WarningKind {
   WARNING_KIND_NOT_ENCRYPTED = 3;
   // DEVICE_LOCKED: it gave too many wrong passwords.
   WARNING_KIND_DEVICE_LOCKED = 4;
+  // BACKUP_FAILED: the last scheduled backup.
+  WARNING_KIND_BACKUP_FAILED = 5;
+}
+
+enum JobKind {
+  JOB_KIND_UNSPECIFIED = 0;
+  JOB_KIND_MAINTAIN = 1;
+  // ROTATE_KEYS replaces the key of every active account. Nobody is asked
+  // anything: an account that needs an answer fails and keeps its key.
+  JOB_KIND_ROTATE_KEYS = 2;
+  // RESTORE is started by uploading a backup.
+  JOB_KIND_RESTORE = 3;
+}
+message StartJobRequest {
+  JobKind kind = 1;
+  // key_type is for ROTATE_KEYS; empty keeps the types.
+  string key_type = 2;
+}
+message GetJobRequest {}
+message GetJobResponse { Job job = 1; }
+message CancelJobRequest { int64 id = 1; }
+message Job {
+  int64 id = 1;
+  JobKind kind = 2;
+  string user = 3;
+  google.protobuf.Timestamp started = 4;
+  // ended is unset while it runs.
+  google.protobuf.Timestamp ended = 5;
+  // error is why it failed as a whole.
+  Error error = 6;
+  // total and done count accounts, failed ones included.
+  int64 total = 7;
+  int64 done = 8;
+  repeated JobFailure failures = 9;
+  // saved is the backup the server made before a restore, if it has a folder.
+  string saved = 10;
+}
+message JobFailure {
+  string account = 1;
+  Error error = 2;
 }
 
 message ListSettingsRequest {}

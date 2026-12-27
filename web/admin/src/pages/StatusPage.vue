@@ -9,6 +9,7 @@ import { formatTime, t, timestampDate, useCall, type Warning, WarningKind } from
 import { ref } from 'vue'
 import { admin, guarded } from '../api'
 import ErrorNote from '../ErrorNote.vue'
+import { withPassword } from '../password'
 import { byItself, useRefresh } from '../refresh'
 
 const { data: status, error, run: load } = useCall((options?: typeof byItself) => guarded(admin.getStatus({}, options)))
@@ -24,6 +25,8 @@ const warning = (w: Warning): string => {
       return t('admin.warning_not_encrypted')
     case WarningKind.DEVICE_LOCKED:
       return t('admin.warning_locked', w.device)
+    case WarningKind.BACKUP_FAILED:
+      return t('admin.warning_backup')
   }
   return ''
 }
@@ -31,7 +34,7 @@ const warning = (w: Warning): string => {
 const password = ref('')
 const again = ref('')
 const note = ref('')
-const change = useCall((value: string) => guarded(admin.setServerPassword({ password: value })))
+const change = useCall((value: string) => withPassword(() => guarded(admin.setServerPassword({ password: value }))))
 
 async function setPassword() {
   note.value = ''

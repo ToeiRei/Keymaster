@@ -42,7 +42,8 @@ On the device, 'keymaster profile add <name> --server https://...' connects.
 The server section of the config, or KEYMASTER_SERVER_... in the environment,
 holds the other settings: tls (self, files or off), tls_cert, tls_key, path,
 second_factor (required or off), trusted_networks, trusted_proxies,
-keep_changes_days, admin_listen and admin_url.`,
+keep_changes_days, admin_listen, admin_url, and backup.dir, backup.every and
+backup.keep for backups the server makes by itself.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		settings := appConfig.Server
@@ -83,6 +84,7 @@ type front struct {
 	settings config.ConfigServer
 	rules    server.Remote
 	files    *server.Files
+	backups  *backupFolder
 	// started hears where it listens and its fingerprint.
 	started func(address, fingerprint string)
 }
@@ -146,6 +148,9 @@ func newFront(s config.ConfigServer) (*front, error) {
 			return nil, fmt.Errorf("the certificate of the server: %w", err)
 		}
 	}
+	if f.backups, err = newBackupFolder(s.Backup); err != nil {
+		return nil, err
+	}
 	return f, f.checkAdmin()
 }
 
@@ -181,10 +186,11 @@ func (f *front) open(ctx context.Context, c *core.Core, api *server.Server, fail
 		return nil, err
 	}
 	f.notices(ctx, c)
+	stopBackups := f.backups.start(c)
 	if f.started != nil {
 		f.started(listener.Addr().String(), ssh.FingerprintSHA256(public))
 	}
-	return func() { stopAdmin(); stopDevices() }, nil
+	return func() { stopBackups(); stopAdmin(); stopDevices() }, nil
 }
 
 // serve serves handler, encrypted as mode says; self makes the certificate

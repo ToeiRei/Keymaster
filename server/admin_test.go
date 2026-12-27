@@ -86,6 +86,14 @@ func withPassword(password string) *pb.AdminLoginRequest {
 	return &pb.AdminLoginRequest{With: &pb.AdminLoginRequest_Password{Password: password}}
 }
 
+// unlock gives the password again.
+func (b *browser) unlock(password string) {
+	b.t.Helper()
+	if _, err := b.calls().Unlock(b.t.Context(), &pb.UnlockRequest{Password: password}); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
 // status tells whether the browser is logged in.
 func (b *browser) status() error {
 	_, err := b.calls().GetStatus(b.t.Context(), &pb.GetStatusRequest{})
@@ -106,7 +114,7 @@ func sent(err error) error {
 	return err
 }
 
-func (g *gate) CheckAdminPassword(ctx context.Context, password string) error {
+func (g *gate) CheckAdminPassword(ctx context.Context, password string, _ bool) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.tries++
@@ -114,6 +122,13 @@ func (g *gate) CheckAdminPassword(ctx context.Context, password string) error {
 	if password != g.password {
 		return api.ErrPasswordWrong
 	}
+	return nil
+}
+
+func (g *gate) BackupTaken(ctx context.Context) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.backups++
 	return nil
 }
 
@@ -129,11 +144,16 @@ const strong = "correct horse"
 // serveAdmin is a server for devices with an admin UI for 192.168.1.0/24.
 func serveAdmin(t *testing.T) (f *far, open func(from string) *browser) {
 	t.Helper()
+	return serveAdminWith(t, server.Backups{})
+}
+
+func serveAdminWith(t *testing.T, backups server.Backups) (f *far, open func(from string) *browser) {
+	t.Helper()
 	f = serveFar(t, server.Remote{NoSecondFactor: true})
 	f.gate.password = strong
 	f.core.Overwrites.ServerFingerprint = func(context.Context) (string, error) { return f.fingerprint(), nil }
 	handler, err := f.api.Admin(server.Admin{
-		Gate: f.gate, URL: "https://:8444/", Encrypted: true, Version: "1",
+		Gate: f.gate, URL: "https://:8444/", Encrypted: true, Version: "1", Backups: backups,
 		Files:           fstest.MapFS{"index.html": {Data: []byte("page")}, "assets/a-1.js": {Data: []byte("script")}, "licenses.md": {Data: []byte("x")}},
 		TrustedNetworks: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")},
 		TrustedProxies:  []netip.Prefix{netip.MustParsePrefix("10.0.0.1/32")},
@@ -471,7 +491,15 @@ func TestANewPasswordLogsOtherBrowsersOut(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := b.calls().SetServerPassword(t.Context(), &pb.SetServerPasswordRequest{Password: "another horse"}); err != nil {
+	set := func() error {
+		_, err := b.calls().SetServerPassword(t.Context(), &pb.SetServerPasswordRequest{Password: "another horse"})
+		return sent(err)
+	}
+	if err := set(); !errors.Is(err, api.ErrPasswordNeeded) {
+		t.Fatalf("without the old password: %v", err)
+	}
+	b.unlock(strong)
+	if err := set(); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.status(); err != nil {

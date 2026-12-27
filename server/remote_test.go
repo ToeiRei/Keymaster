@@ -46,6 +46,7 @@ type gate struct {
 	password string
 	failed   int
 	seen     string
+	backups  int
 	tries    int       // passwords for the admin UI
 	admin    api.Actor // the last who came there
 }

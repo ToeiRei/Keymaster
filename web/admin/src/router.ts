@@ -11,6 +11,7 @@ import ActivityPage from './pages/ActivityPage.vue'
 import DevicePage from './pages/DevicePage.vue'
 import DevicesPage from './pages/DevicesPage.vue'
 import LoginPage from './pages/LoginPage.vue'
+import MaintenancePage from './pages/MaintenancePage.vue'
 import SessionsPage from './pages/SessionsPage.vue'
 import SettingsPage from './pages/SettingsPage.vue'
 import StatusPage from './pages/StatusPage.vue'
@@ -20,6 +21,7 @@ export const pages = [
   { path: '/', component: StatusPage, title: 'admin.status' },
   { path: '/devices', component: DevicesPage, title: 'devices.entity_plural' },
   { path: '/sessions', component: SessionsPage, title: 'admin.sessions' },
+  { path: '/maintenance', component: MaintenancePage, title: 'admin.maintenance' },
   { path: '/activity', component: ActivityPage, title: 'admin.activity' },
   { path: '/settings', component: SettingsPage, title: 'menu.settings' },
 ]

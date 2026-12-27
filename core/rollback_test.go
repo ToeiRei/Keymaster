@@ -348,14 +348,14 @@ func TestThePasswordLocksADevice(t *testing.T) {
 
 func TestLoginsToTheAdminUIAreAudited(t *testing.T) {
 	s := newStory(t)
-	if err := s.CheckAdminPassword(s.Context(), "correct horse"); !errors.Is(err, api.ErrNoPassword) {
+	if err := s.CheckAdminPassword(s.Context(), "correct horse", false); !errors.Is(err, api.ErrNoPassword) {
 		t.Fatalf("without a password: %v", err)
 	}
 	s.ok(s.SetServerPassword(s.Context(), "correct horse"))
-	if err := s.CheckAdminPassword(s.Context(), "wrong password"); !errors.Is(err, api.ErrPasswordWrong) {
+	if err := s.CheckAdminPassword(s.Context(), "wrong password", false); !errors.Is(err, api.ErrPasswordWrong) {
 		t.Fatalf("a wrong one: %v", err)
 	}
-	s.ok(s.CheckAdminPassword(s.Context(), "correct horse"))
+	s.ok(s.CheckAdminPassword(s.Context(), "correct horse", false))
 	s.ok(s.AdminLoggedIn(s.phone))
 	var got []string
 	for _, l := range must(s.ListAuditLogs(s.Context(), 0, 3))(s) {

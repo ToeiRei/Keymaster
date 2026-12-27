@@ -85,6 +85,14 @@ const (
 	// AdminServiceSetServerPasswordProcedure is the fully-qualified name of the AdminService's
 	// SetServerPassword RPC.
 	AdminServiceSetServerPasswordProcedure = "/keymaster.v1.AdminService/SetServerPassword"
+	// AdminServiceUnlockProcedure is the fully-qualified name of the AdminService's Unlock RPC.
+	AdminServiceUnlockProcedure = "/keymaster.v1.AdminService/Unlock"
+	// AdminServiceStartJobProcedure is the fully-qualified name of the AdminService's StartJob RPC.
+	AdminServiceStartJobProcedure = "/keymaster.v1.AdminService/StartJob"
+	// AdminServiceGetJobProcedure is the fully-qualified name of the AdminService's GetJob RPC.
+	AdminServiceGetJobProcedure = "/keymaster.v1.AdminService/GetJob"
+	// AdminServiceCancelJobProcedure is the fully-qualified name of the AdminService's CancelJob RPC.
+	AdminServiceCancelJobProcedure = "/keymaster.v1.AdminService/CancelJob"
 )
 
 // AdminServiceClient is a client for the keymaster.v1.AdminService service.
@@ -114,7 +122,20 @@ type AdminServiceClient interface {
 	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
 	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error)
 	RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error)
+	// SetServerPassword needs Unlock first if there is a password already.
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
+	// Unlock takes the server's password again. What needs it is then free
+	// until 15 minutes pass without such a call: changing the password,
+	// rotating all keys, backups and restoring them. The last two are plain
+	// requests beside this service: POST backup, restore/check and restore.
+	Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error)
+	// StartJob starts work that goes on without the browser. There is one job
+	// at a time.
+	StartJob(context.Context, *v1.StartJobRequest) (*v1.Job, error)
+	// GetJob returns the running job, or the last one.
+	GetJob(context.Context, *v1.GetJobRequest) (*v1.GetJobResponse, error)
+	// CancelJob stops the job where that leaves nothing half done.
+	CancelJob(context.Context, *v1.CancelJobRequest) (*v1.Empty, error)
 }
 
 // NewAdminServiceClient constructs a client for the keymaster.v1.AdminService service. By default,
@@ -230,6 +251,30 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("SetServerPassword")),
 			connect.WithClientOptions(opts...),
 		),
+		unlock: connect.NewClient[v1.UnlockRequest, v1.Empty](
+			httpClient,
+			baseURL+AdminServiceUnlockProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("Unlock")),
+			connect.WithClientOptions(opts...),
+		),
+		startJob: connect.NewClient[v1.StartJobRequest, v1.Job](
+			httpClient,
+			baseURL+AdminServiceStartJobProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("StartJob")),
+			connect.WithClientOptions(opts...),
+		),
+		getJob: connect.NewClient[v1.GetJobRequest, v1.GetJobResponse](
+			httpClient,
+			baseURL+AdminServiceGetJobProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetJob")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelJob: connect.NewClient[v1.CancelJobRequest, v1.Empty](
+			httpClient,
+			baseURL+AdminServiceCancelJobProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("CancelJob")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -252,6 +297,10 @@ type adminServiceClient struct {
 	previewRollback   *connect.Client[v1.PreviewRollbackRequest, v1.Rollback]
 	rollbackDevice    *connect.Client[v1.RollbackDeviceRequest, v1.Rollback]
 	setServerPassword *connect.Client[v1.SetServerPasswordRequest, v1.Empty]
+	unlock            *connect.Client[v1.UnlockRequest, v1.Empty]
+	startJob          *connect.Client[v1.StartJobRequest, v1.Job]
+	getJob            *connect.Client[v1.GetJobRequest, v1.GetJobResponse]
+	cancelJob         *connect.Client[v1.CancelJobRequest, v1.Empty]
 }
 
 // Login calls keymaster.v1.AdminService.Login.
@@ -407,6 +456,42 @@ func (c *adminServiceClient) SetServerPassword(ctx context.Context, req *v1.SetS
 	return nil, err
 }
 
+// Unlock calls keymaster.v1.AdminService.Unlock.
+func (c *adminServiceClient) Unlock(ctx context.Context, req *v1.UnlockRequest) (*v1.Empty, error) {
+	response, err := c.unlock.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// StartJob calls keymaster.v1.AdminService.StartJob.
+func (c *adminServiceClient) StartJob(ctx context.Context, req *v1.StartJobRequest) (*v1.Job, error) {
+	response, err := c.startJob.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetJob calls keymaster.v1.AdminService.GetJob.
+func (c *adminServiceClient) GetJob(ctx context.Context, req *v1.GetJobRequest) (*v1.GetJobResponse, error) {
+	response, err := c.getJob.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CancelJob calls keymaster.v1.AdminService.CancelJob.
+func (c *adminServiceClient) CancelJob(ctx context.Context, req *v1.CancelJobRequest) (*v1.Empty, error) {
+	response, err := c.cancelJob.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // AdminServiceHandler is an implementation of the keymaster.v1.AdminService service.
 type AdminServiceHandler interface {
 	// Login takes the code of a login link, or the server's password. A PIN
@@ -434,7 +519,20 @@ type AdminServiceHandler interface {
 	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
 	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error)
 	RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error)
+	// SetServerPassword needs Unlock first if there is a password already.
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
+	// Unlock takes the server's password again. What needs it is then free
+	// until 15 minutes pass without such a call: changing the password,
+	// rotating all keys, backups and restoring them. The last two are plain
+	// requests beside this service: POST backup, restore/check and restore.
+	Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error)
+	// StartJob starts work that goes on without the browser. There is one job
+	// at a time.
+	StartJob(context.Context, *v1.StartJobRequest) (*v1.Job, error)
+	// GetJob returns the running job, or the last one.
+	GetJob(context.Context, *v1.GetJobRequest) (*v1.GetJobResponse, error)
+	// CancelJob stops the job where that leaves nothing half done.
+	CancelJob(context.Context, *v1.CancelJobRequest) (*v1.Empty, error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -546,6 +644,30 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("SetServerPassword")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceUnlockHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceUnlockProcedure,
+		svc.Unlock,
+		connect.WithSchema(adminServiceMethods.ByName("Unlock")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceStartJobHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceStartJobProcedure,
+		svc.StartJob,
+		connect.WithSchema(adminServiceMethods.ByName("StartJob")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceGetJobHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceGetJobProcedure,
+		svc.GetJob,
+		connect.WithSchema(adminServiceMethods.ByName("GetJob")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceCancelJobHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceCancelJobProcedure,
+		svc.CancelJob,
+		connect.WithSchema(adminServiceMethods.ByName("CancelJob")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/keymaster.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceLoginProcedure:
@@ -582,6 +704,14 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceRollbackDeviceHandler.ServeHTTP(w, r)
 		case AdminServiceSetServerPasswordProcedure:
 			adminServiceSetServerPasswordHandler.ServeHTTP(w, r)
+		case AdminServiceUnlockProcedure:
+			adminServiceUnlockHandler.ServeHTTP(w, r)
+		case AdminServiceStartJobProcedure:
+			adminServiceStartJobHandler.ServeHTTP(w, r)
+		case AdminServiceGetJobProcedure:
+			adminServiceGetJobHandler.ServeHTTP(w, r)
+		case AdminServiceCancelJobProcedure:
+			adminServiceCancelJobHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -657,4 +787,20 @@ func (UnimplementedAdminServiceHandler) RollbackDevice(context.Context, *v1.Roll
 
 func (UnimplementedAdminServiceHandler) SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.SetServerPassword is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.Unlock is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) StartJob(context.Context, *v1.StartJobRequest) (*v1.Job, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.StartJob is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetJob(context.Context, *v1.GetJobRequest) (*v1.GetJobResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.GetJob is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) CancelJob(context.Context, *v1.CancelJobRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.CancelJob is not implemented"))
 }

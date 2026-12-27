@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -80,11 +81,12 @@ func (f *front) openAdmin(ctx context.Context, c *core.Core, api *server.Server,
 	if err != nil {
 		return nil, fmt.Errorf("server.admin_listen: %w", err)
 	}
+	name, _ := os.Hostname()
 	link := f.adminURL(listener.Addr().String())
 	handler, err := api.Admin(server.Admin{
 		Gate: c, Files: web.Admin(), TrustedNetworks: f.rules.TrustedNetworks, TrustedProxies: f.rules.TrustedProxies,
 		URL: link, Encrypted: strings.HasPrefix(link, "https:"),
-		Version: buildvars.Full, NoSecondFactor: f.rules.NoSecondFactor, NotEncrypted: f.settings.TLS == "off", Settings: f.shown(),
+		Version: buildvars.Full, NoSecondFactor: f.rules.NoSecondFactor, NotEncrypted: f.settings.TLS == "off", Settings: f.shown(), Name: name, Backups: f.adminBackups(),
 	})
 	if err != nil {
 		return nil, errors.Join(err, listener.Close())
@@ -102,6 +104,10 @@ func (f *front) shown() []server.Setting {
 		return server.Setting{Name: name, Values: []string{value}}
 	}
 	days := cmp.Or(s.KeepChangesDays, core.DefaultKeepChanges)
+	var every, keep string
+	if f.backups != nil {
+		every, keep = f.backups.every.String(), strconv.Itoa(f.backups.keep)
+	}
 	return []server.Setting{
 		one("database.type", appConfig.Database.Type),
 		one("server.listen", s.Listen), one("server.path", s.Path),
@@ -110,5 +116,6 @@ func (f *front) shown() []server.Setting {
 		{Name: "server.trusted_networks", Values: s.TrustedNetworks}, {Name: "server.trusted_proxies", Values: s.TrustedProxies},
 		one("server.keep_changes_days", strconv.Itoa(days)),
 		one("server.admin_listen", s.AdminListen), one("server.admin_url", s.AdminURL),
+		one("server.backup.dir", s.Backup.Dir), one("server.backup.every", every), one("server.backup.keep", keep),
 	}
 }

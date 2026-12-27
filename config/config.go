@@ -77,6 +77,17 @@ type ConfigServer struct {
 	// between.
 	AdminListen string `mapstructure:"admin_listen" yaml:"admin_listen,omitempty"`
 	AdminURL    string `mapstructure:"admin_url" yaml:"admin_url,omitempty"`
+	// Backup is about the backups the server makes by itself.
+	Backup ConfigBackup `mapstructure:"backup" yaml:"backup,omitempty"`
+}
+
+// ConfigBackup is the server.backup section: none are made without Dir.
+type ConfigBackup struct {
+	Dir string `mapstructure:"dir" yaml:"dir,omitempty"`
+	// Every is a duration such as "24h", the default; Keep is how many stay,
+	// 0 for the default of 7.
+	Every string `mapstructure:"every" yaml:"every,omitempty"`
+	Keep  int    `mapstructure:"keep" yaml:"keep,omitempty"`
 }
 
 // TLSModes are how the server encrypts: with a certificate made from its own
