@@ -96,7 +96,7 @@ func scale(n int) int {
 }
 
 func weekCard(s *stage.Stage, width, tall float32, d *data) gg.ContainerCfg {
-	colors := insight.Colors(s)
+	colors := s.Charts()
 	inner := width - 2*cardPad
 	list := d.weekly()
 	legend := func(c gg.Color, label string) []gg.View {
@@ -137,7 +137,7 @@ func nothing(s *stage.Stage, width, height float32, text string) gg.View {
 // drawn; over each column lies an area that tells its numbers.
 func weekChart(s *stage.Stage, width, height float32, list []week, most int) gg.View {
 	const top, between = 9, 2
-	colors := insight.Colors(s)
+	colors := s.Charts()
 	limit := scale(most)
 	// what the largest number at the axis takes
 	axis := float32(int(s.TextWidth(strconv.Itoa(limit), stage.SizeSmall, false))) + 12

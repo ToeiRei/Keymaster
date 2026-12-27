@@ -103,7 +103,10 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
 - **Tags are edited where they are shown** with `tags.Editable`, which draws
   `Stage.EditTags` and asks first if someone would lose access.
 - **A time in a sentence** says how long ago it was, with the exact one as its
-  tooltip: `Stage.Say`, or `Stage.BannerSaid` in a banner.
+  tooltip: `Stage.Say`.
+- **Colors come from the kit**, never from a page: those of a `stage.Stage`, for
+  charts `Stage.Charts` and `Stage.Shades`, for a small picture of a theme
+  `stage.LookOf`, and `stage.OnFill` for what is drawn on `Stage.Fill`.
 - **What is done on one host** shows the way there: `run.OpenHost`, which also
   puts a failure into plain words and can try again.
 - **Several notices about a page** are a `Stage.Stack` of `stage.Note`: the most

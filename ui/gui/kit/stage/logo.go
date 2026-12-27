@@ -238,3 +238,6 @@ func (s *Stage) Logo(id string, size float32) gg.View {
 	}
 	return s.logo(id, size, p)
 }
+
+// LogoOnFill is [LogoDrawing] in the colors that are seen on [Stage.Fill].
+func LogoOnFill(x, y, size float32) string { return LogoDrawing(x, y, size, OnFill, "#a9c4ff") }

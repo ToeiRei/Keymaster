@@ -53,7 +53,7 @@ func SumUp(lines []stage.Detail) []stage.Detail {
 // OpLines are the lines of a [stage.Stage.Details] on what was done; what
 // did not happen is left out.
 func OpLines(s *stage.Stage, deploys, verifies, failed int) []stage.Detail {
-	p := Colors(s)
+	p := s.Charts()
 	var lines []stage.Detail
 	for _, l := range []struct {
 		n    int
@@ -84,7 +84,7 @@ func StateBar(s *stage.Stage, width float32, n [States]int) gg.View {
 			parts++
 		}
 	}
-	p := Colors(s)
+	p := s.Charts()
 	widths := Shares(n[:], inner-gap*float32(max(0, parts-1)), least)
 	var bar, legend []gg.View
 	grown := stage.Grow(s.W, "states", 0)
@@ -122,7 +122,7 @@ func legendEntry(s *stage.Stage, st State, n int, label string) gg.View {
 		c := stage.Bare(gg.ContainerCfg{ID: id, Focusable: true, ClickOnEnter: true, ClickOnSpace: true, A11YRole: gg.AccessRoleLink, A11YCfg: gg.A11YCfg{A11YLabel: label},
 			Height: 28, Sizing: gg.FitFixed, Padding: gg.NewPadding(0, 10, 0, 2), Spacing: gg.SpacingPx(8), VAlign: gg.VAlignMiddle, Radius: gg.RadiusPx(6), Hover: gg.HoverStyle{Color: s.Hover},
 			OnClick: func(ctx gg.EventCtx) { ShowState(ctx.Window, st); ctx.Consume() },
-			Content: []gg.View{Square(st.Color(Colors(s))), s.Text(strconv.Itoa(n), s.Colors.Text, stage.SizeText, true), s.Text(st.Name(), s.Colors.Text, stage.SizeText, false)}})
+			Content: []gg.View{Square(st.Color(s.Charts())), s.Text(strconv.Itoa(n), s.Colors.Text, stage.SizeText, true), s.Text(st.Name(), s.Colors.Text, stage.SizeText, false)}})
 		if stage.Focused(w, w.EffID(id)) {
 			c.SizeBorder, c.ColorBorder = gg.BorderPx(2), s.Accent
 			c.Padding = gg.NewPadding(0, 8, 0, 0)

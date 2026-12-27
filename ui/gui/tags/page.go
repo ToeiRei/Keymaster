@@ -29,7 +29,8 @@ const (
 	MergeID = "tags_merge"
 	NameID  = "tag_name"
 	ColorID = "tag_color"
-	// what uses the selected tag, from the menu and from its details
+	// KeysID, AccountsID and UsedID lead to what uses the selected tag, from
+	// the menu and from its details.
 	KeysID     = "tags_keys"
 	AccountsID = "tags_accounts"
 	UsedID     = "tags_rules"

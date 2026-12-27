@@ -227,6 +227,6 @@ func pickPicture(s *stage.Stage) gg.View {
 	fmt.Fprintf(&b, `<rect x="74" y="80" width="44" height="5" rx="2.5" fill="%s"/>`, line)
 	// the key to it
 	fmt.Fprintf(&b, `<circle cx="146" cy="92" r="21" fill="%s"/><circle cx="146" cy="92" r="17" fill="%s"/>`, card, s.Hex(s.Fill))
-	b.WriteString(stage.LogoDrawing(135.5, 81.5, 21, "#ffffff", "#a9c4ff"))
+	b.WriteString(stage.LogoOnFill(135.5, 81.5, 21))
 	return stage.Picture(b.String(), 200, 120, 200)
 }

@@ -28,7 +28,8 @@ const (
 	OpenID  = "analytics_open"
 	BackID  = "analytics_back"
 	RetryID = "analytics_retry"
-	// the activity: whose, when and what kind
+	// AccountID, PeriodID and KindID choose the activity: whose, when and
+	// what kind.
 	AccountID = "analytics_account"
 	PeriodID  = "analytics_period"
 	KindID    = "analytics_kind"

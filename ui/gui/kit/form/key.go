@@ -56,6 +56,7 @@ func (k *PrivateKey) Required() *PrivateKey { k.required = true; return k }
 // Stored shows the key that stays while the value is empty.
 func (k *PrivateKey) Stored(key StoredKey) *PrivateKey { k.stored = &key; return k }
 
+// ID is that of the field.
 func (k *PrivateKey) ID() string { return k.id }
 
 // ReplaceID is the ID of the button of a [PrivateKey] that asks for another

@@ -107,6 +107,6 @@ func picture(s *stage.Stage) gg.View {
 	rect(128, 147, 44, 5, 2.5, line)
 	circle(272, 160, 26, card, card, "")
 	circle(272, 160, 22, s.Hex(s.Fill), s.Hex(s.Fill), "")
-	fmt.Fprintf(&b, `<g transform="translate(261 149) scale(.917)"><path d="%s" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`, stage.IconLog)
+	fmt.Fprintf(&b, `<g transform="translate(261 149) scale(.917)"><path d="%s" fill="none" stroke="`+stage.OnFill+`" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`, stage.IconLog)
 	return stage.Picture(b.String(), 320, 208, min(288, s.Width-120))
 }

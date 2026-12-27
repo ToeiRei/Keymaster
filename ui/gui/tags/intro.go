@@ -111,7 +111,7 @@ func deployStep(s *stage.Stage) string {
 	thing(b, ink, stage.IconKey, introLeft, 26)
 	for _, y := range []float32{6, 46} {
 		thing(b, ink, stage.IconAccount, introRight, y)
-		fmt.Fprintf(b, `<circle cx="152" cy="%g" r="6.500" fill="%s"/><path d="M149 %gL151.200 %gL155 %g" fill="none" stroke="#ffffff" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/>`, y+28, good, y+28, y+30.2, y+26)
+		fmt.Fprintf(b, `<circle cx="152" cy="%g" r="6.500" fill="%s"/><path d="M149 %gL151.200 %gL155 %g" fill="none" stroke="`+stage.OnFill+`" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/>`, y+28, good, y+28, y+30.2, y+26)
 	}
 	return b.String()
 }

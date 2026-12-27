@@ -16,21 +16,6 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
-// Palette are the colors of charts. They mark areas only, never text.
-type Palette struct {
-	Series1, Series2, Good, Warn, Bad, Light, Inactive gg.Color
-}
-
-func rgb(v uint32) gg.Color { return gg.RGB(uint8(v>>16), uint8(v>>8), uint8(v)) }
-
-// Colors is the palette of the theme s draws in.
-func Colors(s *stage.Stage) Palette {
-	if s.Dark {
-		return Palette{rgb(0x5b8cf0), rgb(0xcf6d17), rgb(0x2f9e6e), rgb(0xf3c56b), rgb(0xe06058), rgb(0x97b8ff), rgb(0x7d8796)}
-	}
-	return Palette{rgb(0x2857c5), rgb(0xd9730d), rgb(0x1c6b47), rgb(0xb47d00), rgb(0xb3261e), rgb(0x5b84dc), rgb(0x828c9c)}
-}
-
 // State is where an account stands, as last known; each account has one.
 // Whether its host answers now is not part of it, see [NotReached].
 type State int
@@ -55,7 +40,7 @@ func (st State) Name() string {
 }
 
 // Color is the state's color in p.
-func (st State) Color(p Palette) gg.Color {
+func (st State) Color(p stage.Palette) gg.Color {
 	return [States]gg.Color{p.Good, p.Warn, p.Light, p.Inactive}[st]
 }
 

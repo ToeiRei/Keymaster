@@ -87,20 +87,11 @@ func (p *Page) choice(s *stage.Stage, t choice) gg.View {
 	})
 }
 
-// look are the colors of a theme's picture; they stand for that theme, not
-// for the one shown.
-type look struct{ back, side, card, line, bar, mark string }
-
-var (
-	lightLook = look{"#fbfbfc", "#eef0f4", "#ffffff", "#dfe3ea", "#828c9c", "#2857c5"}
-	darkLook  = look{"#17191d", "#0f1114", "#24282e", "#3a4049", "#7d8796", "#5b8cf0"}
-)
-
 // preview is a small window in the theme name; the system one is half of
 // each.
 func preview(name string, width float32) gg.View {
 	var b strings.Builder
-	draw := func(l look, from float32) {
+	draw := func(l stage.Look, from float32) {
 		rect := func(x, y, w, h, r float32, fill string) {
 			if x+w <= from {
 				return
@@ -113,27 +104,27 @@ func preview(name string, width float32) gg.View {
 			}
 			fmt.Fprintf(&b, `<rect x="%g" y="%g" width="%g" height="%g" rx="%g" fill="%s"/>`, x, y, w, h, r, fill)
 		}
-		rect(1, 1, 94, 58, 6, l.back)
-		rect(1, 1, 24, 58, 6, l.side)
+		rect(1, 1, 94, 58, 6, l.Back)
+		rect(1, 1, 24, 58, 6, l.Side)
 		if from < 6 {
-			b.WriteString(stage.LogoDrawing(5, 5, 10, l.mark, l.mark))
+			b.WriteString(stage.LogoDrawing(5, 5, 10, l.Mark, l.Mark))
 		}
 		for _, y := range []float32{20, 28, 36} {
-			rect(6, y, 13, 4, 2, l.line)
+			rect(6, y, 13, 4, 2, l.Line)
 		}
-		rect(31, 8, 28, 5, 2.5, l.bar)
-		rect(31, 19, 58, 33, 4, l.card)
-		rect(37, 26, 40, 4, 2, l.line)
-		rect(37, 34, 46, 4, 2, l.line)
-		rect(65, 43, 18, 5, 2.5, l.mark)
+		rect(31, 8, 28, 5, 2.5, l.Bar)
+		rect(31, 19, 58, 33, 4, l.Card)
+		rect(37, 26, 40, 4, 2, l.Line)
+		rect(37, 34, 46, 4, 2, l.Line)
+		rect(65, 43, 18, 5, 2.5, l.Mark)
 	}
 	if name == kit.DarkTheme {
-		draw(darkLook, 0)
+		draw(stage.LookOf(true), 0)
 	} else {
-		draw(lightLook, 0)
+		draw(stage.LookOf(false), 0)
 	}
 	if name == kit.SystemTheme {
-		draw(darkLook, pictureW/2)
+		draw(stage.LookOf(true), pictureW/2)
 	}
 	b.WriteString(`<rect x="0.5" y="0.5" width="95" height="59" rx="6.5" fill="none" stroke="#828c9c" stroke-width="1"/>`)
 	return stage.Picture(b.String(), pictureW, pictureH, width)

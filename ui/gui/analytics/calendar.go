@@ -25,21 +25,6 @@ const (
 	monthHeight = 18
 )
 
-// ramp are the shades from few to many operations, red for failed ones.
-func ramp(s *stage.Stage, failed bool) [4]gg.Color {
-	rgb := func(v uint32) gg.Color { return gg.RGB(uint8(v>>16), uint8(v>>8), uint8(v)) }
-	shades := [4]uint32{0xbccdf5, 0x85a3e8, 0x4a74d4, 0x1e3f96}
-	switch {
-	case failed && s.Dark:
-		shades = [4]uint32{0x5c2723, 0x963b35, 0xe06058, 0xf7b0ab}
-	case failed:
-		shades = [4]uint32{0xf4c3c0, 0xe7837d, 0xcf4a43, 0x8f1d17}
-	case s.Dark:
-		shades = [4]uint32{0x233c72, 0x3259ad, 0x5b8cf0, 0xa9c3fb}
-	}
-	return [4]gg.Color{rgb(shades[0]), rgb(shades[1]), rgb(shades[2]), rgb(shades[3])}
-}
-
 // level is the shade of n operations where most is the busiest day, 0 for
 // none. While there are few, each has its own shade.
 func level(n, most int) int {
@@ -178,7 +163,7 @@ func (p *Page) grid(s *stage.Stage, weeks int, pitch float32, from, to time.Time
 
 	today := insight.Midnight(timeNow())
 	start := insight.Monday(to).AddDate(0, 0, -7*(weeks-1))
-	shades := ramp(s, p.kind == kindFailed)
+	shades := s.Shades(p.kind == kindFailed)
 	faint := s.Soft
 	faint.A = 130
 	square := func(c gg.ContainerCfg) gg.View { return daySquare(s, c, cell) }
@@ -261,7 +246,7 @@ func (p *Page) calendarFoot(s *stage.Stage, width float32, loading bool) gg.View
 		}
 		text = i18n.T("gui.analytics.last_active", insight.Date(day), when)
 	}
-	shades := ramp(s, p.kind == kindFailed)
+	shades := s.Shades(p.kind == kindFailed)
 	legend := []gg.View{s.Text(i18n.T("gui.analytics.less"), s.Muted, stage.SizeSmall, false),
 		daySquare(s, gg.ContainerCfg{ID: "cal_legend"}, 12)}
 	for _, c := range shades {

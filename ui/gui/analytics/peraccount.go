@@ -78,9 +78,9 @@ func (p *Page) perAccount(s *stage.Stage, width float32, d *data, ops []insight.
 	if width >= 700 {
 		columns, each = 2, (width-between)/2
 	}
-	bar := insight.Colors(s).Series1
+	bar := s.Charts().Series1
 	if p.kind == kindFailed {
-		bar = insight.Colors(s).Bad
+		bar = s.Charts().Bad
 	}
 	// the names get the room they need, the bars the rest
 	name := float32(0)

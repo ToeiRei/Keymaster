@@ -204,7 +204,7 @@ func bars(s *stage.Stage, width float32, list []bar) []gg.View {
 
 // entryBar is a row of a section as a bar that opens its list.
 func (p *Page) entryBar(s *stage.Stage, id string, e stats.Entry) bar {
-	colors := insight.Colors(s)
+	colors := s.Charts()
 	b := bar{id: id, label: e.Label, n: e.Count, color: colors.Series1}
 	if e.Tone == stats.Muted {
 		b.color = colors.Inactive

@@ -31,7 +31,7 @@ func window(s *stage.Stage, content, symbol string) gg.View {
 		fmt.Fprintf(&b, `<rect x="52" y="%d" width="24" height="6" rx="3" fill="%s"/>`, 52+16*i, c)
 	}
 	b.WriteString(content)
-	fmt.Fprintf(&b, `<circle cx="272" cy="160" r="26" fill="%s"/><circle cx="272" cy="160" r="22" fill="%s"/><g transform="translate(261 149) scale(.917)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="%s"/></g>`, s.Hex(s.Back), mark, symbol)
+	fmt.Fprintf(&b, `<circle cx="272" cy="160" r="26" fill="%s"/><circle cx="272" cy="160" r="22" fill="%s"/><g transform="translate(261 149) scale(.917)" fill="none" stroke="`+stage.OnFill+`" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="%s"/></g>`, s.Hex(s.Back), mark, symbol)
 	return stage.Picture(b.String(), 320, 208, min(260, s.Width-48))
 }
 

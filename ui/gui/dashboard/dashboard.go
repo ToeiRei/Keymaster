@@ -32,7 +32,7 @@ const (
 	VerifyID     = "dashboard_verify"
 	AuditID      = "dashboard_audit"
 	RetryID      = "dashboard_retry"
-	// the buttons of the empty database
+	// FirstAccountID and FirstKeyID are the buttons of the empty database.
 	FirstAccountID = "dashboard_first_account"
 	FirstKeyID     = "dashboard_first_key"
 )
