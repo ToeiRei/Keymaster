@@ -212,10 +212,13 @@ func TestProfileStoreSavesToTheConfig(t *testing.T) {
 	if err := s.Put("", profileEntry{Name: "c", Type: "mysql", DSN: "u@/c"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Put("a", profileEntry{Name: "main", Type: "sqlite", DSN: filepath.Join(dir, "a.db")}); err == nil || !strings.Contains(err.Error(), "in use") {
-		t.Fatalf("rename running: %v", err)
+	if err := s.Put("a", profileEntry{Name: "main", Type: "sqlite", DSN: filepath.Join(dir, "a.db")}); err != nil || activeProfile != "main" {
+		t.Fatalf("rename running: %v, active %q", err, activeProfile)
 	}
-	if err := s.Put("a", profileEntry{Name: "a", Type: "sqlite", DSN: filepath.Join(dir, "main.db")}); err != nil {
+	if err := s.Delete("main"); err == nil {
+		t.Fatal("the renamed running profile is deleted")
+	}
+	if err := s.Put("main", profileEntry{Name: "a", Type: "sqlite", DSN: filepath.Join(dir, "main.db")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Delete("b"); err != nil {

@@ -56,7 +56,7 @@ profiles.identity_hint: "Nur für einen Server: die Datei des SSH-Schlüssels di
 profiles.fingerprint: "Fingerabdruck des Servers"
 profiles.fingerprint_hint: "Nur für einen Server: was 'keymaster device add' dort ausgibt, SHA256:…"
 profiles.unconfirmed: "Der Server nennt den Fingerabdruck %s. Vergleiche ihn mit dem, was 'keymaster device add' oder 'keymaster serve' auf dem Server zeigt, und trage ihn dann als Fingerabdruck ein."
-profiles.running_info: "Keymaster läuft mit diesem Profil: Es kann nicht umbenannt oder gelöscht werden, und Änderungen gelten ab dem nächsten Start."
+profiles.running_info: "Keymaster läuft mit diesem Profil: Es kann nicht gelöscht werden, und eine andere Datenbank gilt ab dem nächsten Start."
 profiles.toggle_default: "Standard an/aus"
 profiles.save_failed: "Die Profile konnten nicht gespeichert werden: %v"
 dashboard.servers_unknown: "noch nicht gesehen: %d"

@@ -31,7 +31,6 @@ type clients struct {
 }
 
 type openedProfile struct {
-	name   string
 	at     config.ConfigProfile
 	client kmclient.Client
 }
@@ -43,7 +42,7 @@ func openClients(cmd *cobra.Command) (*clients, error) {
 		return nil, err
 	}
 	at := config.ConfigProfile{Database: appConfig.Database, Server: appConfig.Remote}
-	return &clients{cmd: cmd, now: c, all: []openedProfile{{activeProfile, at, c}}}, nil
+	return &clients{cmd: cmd, now: c, all: []openedProfile{{at, c}}}, nil
 }
 
 func (cs *clients) current() kmclient.Client {
@@ -68,7 +67,8 @@ func (cs *clients) open(name string) (opened, error) {
 	cfg.Database, cfg.Remote = at.Database, at.Server
 	var next kmclient.Client
 	for _, o := range cs.all {
-		if o.name == name && o.at == at {
+		// by what it is, as a profile can get another name
+		if o.at == at {
 			next = o.client
 		}
 	}
@@ -78,7 +78,7 @@ func (cs *clients) open(name string) (opened, error) {
 			return opened{}, err
 		}
 		next = c
-		cs.all = append(cs.all, openedProfile{name, at, c})
+		cs.all = append(cs.all, openedProfile{at, c})
 	}
 	cs.now = next
 	configMu.Lock()

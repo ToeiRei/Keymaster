@@ -53,7 +53,12 @@ func TestClientsChangeTheProfile(t *testing.T) {
 		}
 	}
 	// the one left stays open for work under way, and is used again
-	if a, err := cs.open("a"); err != nil || a.Client != first {
+	// under another name too
+	appConfig, err = appConfig.PutProfile("a", "office", appConfig.Profiles["a"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err := cs.open("office"); err != nil || a.Client != first {
 		t.Errorf("back at a: %v", err)
 	}
 	if err := cs.close(); err != nil {

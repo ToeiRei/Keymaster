@@ -245,7 +245,7 @@ You can edit `profiles` by hand, or let Keymaster do it. In the TUI or the GUI,
 **Settings → Manage profiles…** lists the profiles and lets you add,
 duplicate, change, rename and delete them, and make one the default (`*`).
 Changes are saved at once and apply at the next start; the profile Keymaster
-runs on can be changed but not renamed or deleted. On the command line:
+runs on can be changed and renamed but not deleted. On the command line:
 
 ```sh
 keymaster profile add event-2027 --type sqlite --dsn ./event-2027.db

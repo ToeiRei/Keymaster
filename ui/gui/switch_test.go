@@ -157,3 +157,17 @@ func TestTheMenuOfThePerson(t *testing.T) {
 		t.Errorf("page %s:\n%s", a.page, s)
 	}
 }
+
+// The window goes by the new name of the profile in use at once.
+func TestTheProfileInUseIsRenamed(t *testing.T) {
+	w, _ := profileWindow(t)
+	a := gg.State[app](w)
+	a.opts.Profiles.List = func() ([]Profile, error) {
+		return []Profile{{Name: "office", Type: "sqlite", Running: true}, {Name: "two", Type: "postgres"}}, nil
+	}
+	w.InvalidateLayout()
+	w.TestRender(nil)
+	if s := kittest.Texts(w); a.opts.Profile != "office" || a.title != "Keymaster · office" || !strings.Contains(s, "office") {
+		t.Errorf("profile %q, title %q:\n%s", a.opts.Profile, a.title, s)
+	}
+}

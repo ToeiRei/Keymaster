@@ -56,7 +56,7 @@ profiles.identity_hint: "Ānlīce for þegne: sēo SSH-cǣg þisses tōles, oþ�
 profiles.fingerprint: "Þegnes fingermearc"
 profiles.fingerprint_hint: "Ānlīce for þegne: þæt 'keymaster device add' þǣr īewþ, SHA256:…"
 profiles.unconfirmed: "Se þegn segþ his fingermearc is %s. Efenmet hīe wiþ þæt 'keymaster device add' oþþe 'keymaster serve' on þǣm þegne īewþ, and wrīt hīe þonne hēr."
-profiles.running_info: "Keymaster yrnþ on þissum hordbēc: hit ne mæġ bēon ednamod ne ādilgod, and hwyrftas standaþ æt þǣm nīehstan onginne."
+profiles.running_info: "Keymaster yrnþ on þissum hordbēc: hit ne mæġ bēon ādilgod, and ōðer hordcofa stent æt þǣm nīehstan onginne."
 profiles.toggle_default: "Ġewunelīc on/of"
 profiles.save_failed: "Þā hordbēc ne mihton bēon ġehealdene: %v"
 dashboard.servers_unknown: "ġīet unġesewen: %d"

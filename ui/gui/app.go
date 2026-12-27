@@ -151,6 +151,19 @@ func (a *app) change(w *gg.Window, name string) {
 	})
 }
 
+// renamed takes the name of the profile in use, which can be changed in the
+// settings.
+func (a *app) renamed() {
+	if a.opts.Profiles == nil || a.opening != "" {
+		return
+	}
+	// an unreadable list tells why where one manages it
+	ps, _ := a.opts.Profiles.List()
+	if i := slices.IndexFunc(ps, func(p Profile) bool { return p.Running }); i >= 0 {
+		a.opts.Profile = ps[i].Name
+	}
+}
+
 // build makes the pages but the settings, in the language set now.
 func (a *app) build() {
 	o := a.opts
@@ -197,6 +210,7 @@ func (a *app) activity() client.AuditFilter {
 func mainView(w *gg.Window) gg.View {
 	stage.FreshSave(w)
 	a := gg.State[app](w)
+	a.renamed()
 	if title := windowTitle(a.opts); title != a.title {
 		a.title = title
 		w.SetTitle(title)

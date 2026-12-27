@@ -198,7 +198,13 @@ func profileStore() profileOps {
 			}
 			configMu.Lock()
 			defer configMu.Unlock()
-			return save(appConfig.PutProfile(old, p.Name, profile, activeProfile))
+			if err := save(appConfig.PutProfile(old, p.Name, profile)); err != nil {
+				return err
+			}
+			if old != "" && old == activeProfile {
+				activeProfile = p.Name
+			}
+			return nil
 		},
 		Delete: func(name string) error {
 			configMu.Lock()
@@ -304,7 +310,7 @@ right one; --fingerprint gives it without asking.`,
 			return err
 		}
 		return editProfiles(cmd, "Profile "+args[0]+" added", func(c config.Config) (config.Config, error) {
-			return c.PutProfile("", args[0], config.ConfigProfile{Label: profileLabel(cmd), Database: config.ConfigDatabase{dbType, dsn}}, "")
+			return c.PutProfile("", args[0], config.ConfigProfile{Label: profileLabel(cmd), Database: config.ConfigDatabase{dbType, dsn}})
 		})
 	},
 }
@@ -341,7 +347,7 @@ var profileSetCmd = &cobra.Command{
 			p.Database.Dsn = dsn
 		}
 		return editProfiles(cmd, "Profile "+args[0]+" updated", func(c config.Config) (config.Config, error) {
-			return c.PutProfile(args[0], args[0], p, "")
+			return c.PutProfile(args[0], args[0], p)
 		})
 	},
 }
@@ -357,7 +363,7 @@ var profileRenameCmd = &cobra.Command{
 			return fmt.Errorf("unknown profile %q", args[0])
 		}
 		return editProfiles(cmd, "Profile "+args[0]+" renamed to "+args[1], func(c config.Config) (config.Config, error) {
-			return c.PutProfile(args[0], args[1], p, "")
+			return c.PutProfile(args[0], args[1], p)
 		})
 	},
 }
@@ -449,7 +455,7 @@ func addServerProfile(cmd *cobra.Command, name string) error {
 		return err
 	}
 	if err := editProfiles(cmd, "Profile "+name+" added", func(c config.Config) (config.Config, error) {
-		return c.PutProfile("", name, config.ConfigProfile{Label: profileLabel(cmd), Server: r}, "")
+		return c.PutProfile("", name, config.ConfigProfile{Label: profileLabel(cmd), Server: r})
 	}); err != nil {
 		return err
 	}
