@@ -4,6 +4,7 @@
 
 // This file draws the steps of the guided setup that adds an account over the
 // whole window.
+
 package account
 
 import (
@@ -221,7 +222,7 @@ func (ob *onboarding) hostContent(w *gg.Window, s *stage.Stage, width float32) (
 		if width < 480 {
 			columns = 1
 		}
-		content = append(content, s.Labelled(i18n.T("onboarding.method_question"),
+		content = append(content, s.Labelled(i18n.T("gui.onboarding.method_question"),
 			s.Choices(MethodID, options, string(ob.o.Method), width, columns, func(_ *gg.Window, v string) { ob.o.Method = client.OnboardMethod(v) }), "", "", width))
 		if ob.o.Method == client.OnboardPassword || ob.o.Method == client.OnboardKey {
 			content = append(content, fields(w, width, ob.secret))

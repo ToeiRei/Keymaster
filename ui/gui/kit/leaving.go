@@ -4,6 +4,7 @@
 
 // This file fades out a dialog after it was closed instead of removing it at
 // once.
+
 package kit
 
 import (
@@ -24,8 +25,9 @@ func leavingOf(w *gg.Window) *gg.BoundedMap[string, drawn] {
 // Leaving is v, the whole of the window, below the dialog that was just
 // closed while that fades out. It is only a picture then: it is closed
 // already, and every click goes to v. It only fades: writing that shrinks by
-// parts of a pixel trembles.
+// parts of a pixel trembles. What waited for it with [WhenFree] comes next.
 func Leaving(w *gg.Window, v gg.View) gg.View {
+	whatWaits(w)
 	draw, ok := leavingOf(w).Get(leaving)
 	if !ok || w.DialogIsVisible() {
 		return v

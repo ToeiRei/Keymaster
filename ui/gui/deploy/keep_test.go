@@ -4,11 +4,14 @@
 
 // This file tests that no deploy or reread gets in the way while unknown keys
 // are being stored.
+
 package deploy
 
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -111,4 +114,63 @@ func TestReadingWhileKeysAreKept(t *testing.T) {
 	}
 	cl.let()
 	kittest.Pump(t, w, func() bool { return !f.again && len(f.unknownKeys()) == 0 })
+}
+
+// A rule that is over already would let the next deploy remove what was to be
+// kept, so there is none, and one is told.
+func TestAKeyWhoseTimeMayBeUpIsNotKeptInSilence(t *testing.T) {
+	cl := newClient()
+	fx := testui.AccessFixture(t, cl)
+	a1, a2 := fx.Accounts["a1"], fx.Accounts["a2"]
+	line, _ := testui.NewKey(t)
+	parts := strings.Fields(line)
+	now := time.Now()
+	differs := func(at time.Time, options string) client.Difference {
+		return client.Difference{Keys: []client.KeyDifference{{Change: client.Removed, Reason: client.ReasonUnknown,
+			Algorithm: parts[0], Data: parts[1], Comment: "guest", HostExpiresAt: at, HostOptions: options}}}
+	}
+	local := `expiry-time="20300101",no-pty`
+	f := newFlow(Deploy, cl, []client.Account{a1, a2}, nil)
+	f.read = []client.Account{a1, a2}
+
+	// over on one host, not yet on the other
+	f.differences = map[client.AccountId]client.Difference{a1.Id: differs(now.Add(-8*time.Hour), local), a2.Id: differs(now.Add(5*time.Hour), "")}
+	keys := f.unknownKeys()
+	if len(keys) != 1 || !keys[0].restricted {
+		t.Fatalf("got %+v", keys)
+	}
+	if lost := keys[0].lost(now); !strings.Contains(lost, names([]client.Account{a1})) || !strings.Contains(lost, "May be over") {
+		t.Errorf("says %q", lost)
+	}
+	if err := adopt(t.Context(), cl, keys); err != nil {
+		t.Fatal(err)
+	}
+	pks, _ := cl.ListPublicKeys(t.Context())
+	id := pks[slices.IndexFunc(pks, func(k client.PublicKey) bool { return k.Data == parts[1] })].Id
+	rules, _ := cl.ListRules(t.Context(), true)
+	var on []client.AccountId
+	for _, r := range rules {
+		if r.PublicKeyId == id {
+			on = append(on, r.AccountId)
+			if !r.ExpiresAt.Equal(now.Add(5 * time.Hour)) {
+				t.Errorf("until %v", r.ExpiresAt)
+			}
+		}
+	}
+	if !slices.Equal(on, []client.AccountId{a2.Id}) {
+		t.Errorf("rules for %v", on)
+	}
+
+	// over everywhere: nothing to tick
+	f.differences = map[client.AccountId]client.Difference{a1.Id: differs(now.Add(-8*time.Hour), `expiry-time="20300101"`)}
+	keys = f.unknownKeys()
+	if keys[0].restricted {
+		t.Error("an end is no restriction")
+	}
+	w := covered(t)
+	f.keep(w, keys)
+	w.TestRender(nil)
+	if kittest.Shown(w, KeepKeyID(0)) || !strings.Contains(kittest.Texts(w), "time zone") {
+		t.Errorf("offers to keep it:\n%s", kittest.Texts(w))
+	}
 }

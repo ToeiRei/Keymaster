@@ -4,6 +4,7 @@
 
 // This file lets the tags of one record be added and removed where they are
 // shown.
+
 package tags
 
 import (
@@ -37,25 +38,33 @@ type Editable struct {
 	OnEscape func(*gg.Window)
 }
 
-// changing holds the IDs of the tags that are being saved.
+// changing holds, by the ID of the tags that are being saved, what was picked
+// meanwhile.
 const changing = "tags.changing"
 
-// settled tells whether the last change is through. Until then nobody knows
-// who would lose access by the next one, so there is none.
-func (e Editable) settled(w *gg.Window) bool {
-	m := gg.StateMapRead[string, bool](w, changing)
-	return (m == nil || !m.Contains(e.ID)) && !e.Busy()
+func changes(w *gg.Window) *gg.BoundedMap[string, []func(*gg.Window)] {
+	return gg.StateMap[string, []func(*gg.Window)](w, changing, 8)
 }
 
+// settled tells whether the last change is through. Until then nobody knows
+// who would lose access without a tag, so none is removed.
+func (e Editable) settled(w *gg.Window) bool { return !changes(w).Contains(e.ID) && !e.Busy() }
+
+// change saves, after what is being saved.
 func (e Editable) change(w *gg.Window, add, remove []string) {
-	if !e.settled(w) {
+	if next, saving := changes(w).Get(e.ID); saving {
+		changes(w).Set(e.ID, append(next, func(w *gg.Window) { e.change(w, add, remove) }))
 		return
 	}
-	gg.StateMap[string, bool](w, changing, 8).Set(e.ID, true)
+	changes(w).Set(e.ID, nil)
 	kit.Go(w, func(ctx context.Context) error { return e.Save(ctx, add, remove) }, func(w *gg.Window, err error) {
-		gg.StateMap[string, bool](w, changing, 8).Delete(e.ID)
+		next, _ := changes(w).Get(e.ID)
+		changes(w).Delete(e.ID)
 		if err != nil {
 			kit.Error(w, i18n.T("tags.change.btn"), err)
+		}
+		for _, do := range next {
+			do(w)
 		}
 		e.Done(w)
 	})

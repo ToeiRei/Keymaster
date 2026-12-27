@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/mock"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
@@ -93,7 +94,7 @@ func TestWhatARollbackCameToIsToldAfterItsDialogIsClosed(t *testing.T) {
 			want = i18n.T("devices.rollback_done", 1)
 		}
 		p := New(l)
-		w := kittest.Window(t, nil, p.View)
+		w := kittest.Window(t, nil, func(w *gg.Window) gg.View { return kit.Leaving(w, p.View(w)) })
 		kittest.Pump(t, w, func() bool { return p.list.Loaded() })
 		p.rollback(w, p.list.All()[0])
 		kittest.Pump(t, w, func() bool { return kittest.Shown(w, UndoID) && w.TestClick(kittest.ID(t, w, UndoID)) == nil })
@@ -136,5 +137,45 @@ func TestMenuFitsTheState(t *testing.T) {
 	w.TestRender(nil)
 	if kittest.Shown(w, UnlockID) || kittest.Shown(w, RemoveID) || !kittest.Shown(w, RollbackID) {
 		t.Errorf("a removed device offers the wrong actions")
+	}
+}
+
+// What one types in another dialog is not lost for the outcome, and that of
+// another database says which one it was.
+func TestTheOutcomeOfARollbackWaits(t *testing.T) {
+	for _, elsewhere := range []bool{false, true} {
+		for _, err := range []error{nil, errors.New("no space left")} {
+			want := i18n.T("devices.rollback_done", 1)
+			if err != nil {
+				want = err.Error()
+			}
+			l := &late{&fake{mock.NewClient(), make(chan time.Duration, 1), make(chan string, 1)}, make(chan struct{}), make(chan struct{}), err}
+			p := New(l)
+			database := "one"
+			w := kittest.Window(t, nil, func(w *gg.Window) gg.View { kit.UseDatabase(w, database); return kit.Leaving(w, p.View(w)) })
+			kittest.Pump(t, w, func() bool { return p.list.Loaded() })
+			p.rollback(w, p.list.All()[0])
+			kittest.Pump(t, w, func() bool { return kittest.Shown(w, UndoID) && w.TestClick(kittest.ID(t, w, UndoID)) == nil })
+			<-l.begun
+			kittest.Click(t, w, CancelID)
+			if elsewhere {
+				database = "two"
+			}
+			w.TestRender(nil)
+			kit.Message(w, "A form", "half filled in")
+			w.TestRender(nil)
+			close(l.end)
+			kittest.Pump(t, w, func() bool { return kit.Waits(w) })
+			w.FrameFn()
+			w.TestRender(nil)
+			if s := kittest.Texts(w); !strings.Contains(s, "half filled in") {
+				t.Fatalf("the form is gone:\n%s", s)
+			}
+			w.DialogDismiss()
+			kittest.Pump(t, w, func() bool { return w.DialogIsVisible() && strings.Contains(kittest.Texts(w), want) })
+			if strings.Contains(kittest.Texts(w), "· one") != elsewhere {
+				t.Errorf("elsewhere %v, but says\n%s", elsewhere, kittest.Texts(w))
+			}
+		}
 	}
 }

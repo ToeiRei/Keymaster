@@ -104,6 +104,9 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   `Stage.EditTags` and asks first if someone would lose access.
 - **A time in a sentence** says how long ago it was, with the exact one as its
   tooltip: `Stage.Say`.
+- **What is told later**, once something in the background is over, is shown with
+  `kit.WhenFree`, so it never takes the place of what someone is filling in. If
+  it is of another database by then (`kit.Database`), it says so.
 - **Colors come from the kit**, never from a page: those of a `stage.Stage`, for
   charts `Stage.Charts` and `Stage.Shades`, for a small picture of a theme
   `stage.LookOf`, and `stage.OnFill` for what is drawn on `Stage.Fill`.

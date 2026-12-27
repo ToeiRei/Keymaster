@@ -4,6 +4,7 @@
 
 // This file runs the steps of a deploy or verify: choose accounts, read the
 // hosts, review and write.
+
 package deploy
 
 import (
@@ -17,6 +18,7 @@ import (
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
+	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/run"
@@ -230,10 +232,18 @@ func (f *flow) readHosts(w *gg.Window, accounts []client.Account) {
 		if seen, err = f.fetch(ctx); err != nil {
 			return err
 		}
-		differences, err = f.cl.CompareAccounts(ctx, ur, progress, ids...)
+		// one deleted since has nothing to read, and would fail all others
+		there := idsOf(seen.those(accounts))
+		if len(there) == 0 {
+			return i18n.NewError("errors.client.account_not_found", ids[0])
+		}
+		differences, err = f.cl.CompareAccounts(ctx, ur, progress, there...)
 		return err
 	}
 	f.start(w, op, accounts, func(w *gg.Window, res run.Result) {
+		if res.Err == nil {
+			accounts = seen.those(accounts)
+		}
 		f.read, f.readAt, f.runErr, f.seen = accounts, time.Now(), res.Err, seen
 		f.differences = make(map[client.AccountId]client.Difference, len(differences))
 		for _, d := range differences {
@@ -257,18 +267,44 @@ func (f *flow) readHosts(w *gg.Window, accounts []client.Account) {
 	})
 }
 
+// those are the ones of accounts that are in d, as they are there.
+func (d data) those(accounts []client.Account) []client.Account {
+	var there []client.Account
+	for _, a := range accounts {
+		if i := slices.IndexFunc(d.accounts, func(b client.Account) bool { return a.Id == b.Id }); i >= 0 {
+			there = append(there, d.accounts[i])
+		}
+	}
+	return there
+}
+
+func idsOf(accounts []client.Account) []client.AccountId {
+	ids := make([]client.AccountId, len(accounts))
+	for i, a := range accounts {
+		ids[i] = a.Id
+	}
+	return ids
+}
+
 // errOutdated ends a deploy that would write something nobody has seen.
 var errOutdated = errors.New("changed since the review")
 
-// expects is what the keys and rules of d put on the hosts of accounts, and
-// until when: two that are alike lead to the same files.
+// expects is what the keys, the rules and the settings of the accounts put on
+// their hosts, and until when: two that are alike lead to the same files.
 func (d data) expects(ids []client.AccountId) string {
 	accounts := slices.DeleteFunc(slices.Clone(d.accounts), func(a client.Account) bool { return !slices.Contains(ids, a.Id) })
 	slices.SortFunc(accounts, func(a, b client.Account) int { return cmp.Compare(a.Id, b.Id) })
 	access := client.ResolveAccess(client.AccessData{Keys: d.keys, Rules: d.rules}, accounts, time.Time{}, true)
 	var b strings.Builder
 	for _, a := range accounts {
-		fmt.Fprintf(&b, "%d %q %d\n", a.Id, a.Address(), a.Serial)
+		fmt.Fprintf(&b, "%d %q %d %v %s\n", a.Id, a.Address(), a.Serial, a.IsActive, a.Connector)
+		for _, field := range a.ConnectorSecret {
+			// how the line of the system key is restricted, among others; what
+			// is sensitive has no value here
+			if !field.Sensitive {
+				fmt.Fprintf(&b, "\t%s=%q\n", field.Key, field.Value)
+			}
+		}
 		for _, x := range access[a.Id] {
 			fmt.Fprintf(&b, "\t%s %s %q %d\n", x.PublicKey.Algorithm, x.PublicKey.Data, x.PublicKey.Comment, x.ExpiresAt.Unix())
 		}
@@ -324,10 +360,7 @@ func (f *flow) start(w *gg.Window, op client.Operation, accounts []client.Accoun
 	f.run++
 	current := f.run
 	f.targets, f.last, f.cancelled = accounts, client.ProgressAccounts{}, false
-	ids := make([]client.AccountId, len(accounts))
-	for i, a := range accounts {
-		ids[i] = a.Id
-	}
+	ids := idsOf(accounts)
 	slow := func(ctx context.Context, ur client.UserRequester, progress chan<- client.ProgressAccounts, ids ...client.AccountId) error {
 		began := time.Now()
 		err := op(ctx, ur, progress, ids...)

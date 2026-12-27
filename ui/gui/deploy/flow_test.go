@@ -4,6 +4,7 @@
 
 // This file tests the deploy and verify steps in a window, such as showing
 // changes before writing.
+
 package deploy
 
 import (
@@ -462,4 +463,48 @@ func TestWhatWasWrittenCountsWhenTheRunFails(t *testing.T) {
 		t.Fatalf("deployed %v", f.deployed)
 	}
 	contains(t, w, "1 of 2 deployed", "the connection to the server is gone")
+}
+
+// What goes to a host depends on the settings of its account as well.
+func TestTheReviewGoesByTheSettingsToo(t *testing.T) {
+	of := func(change func(*client.Account)) string {
+		a := client.Account{Id: 1, Username: "root", Host: "web", Port: 22, IsActive: true, Connector: "ssh",
+			ConnectorSecret: []client.SecretField{{Key: "key_line", Value: "full"}, {Key: "private_key", Sensitive: true}}}
+		change(&a)
+		return data{accounts: []client.Account{a}}.expects([]client.AccountId{1})
+	}
+	same := of(func(*client.Account) {})
+	if of(func(a *client.Account) { a.Description, a.Tags = "other", []string{"x"} }) != same {
+		t.Error("goes by what no host gets")
+	}
+	if of(func(a *client.Account) { a.IsActive = false }) == same {
+		t.Error("does not see that the account was deactivated")
+	}
+	if of(func(a *client.Account) { a.ConnectorSecret[0].Value = "none" }) == same {
+		t.Error("does not see the other hardening")
+	}
+}
+
+// An account that is gone leaves the others readable.
+func TestAnAccountDeletedSinceTheReviewIsLeftOut(t *testing.T) {
+	cl := newClient()
+	fx := testui.AccessFixture(t, cl)
+	a1, a2 := fx.Accounts["a1"], fx.Accounts["a2"]
+	w := covered(t)
+	Run(w, Deploy, cl, []client.Account{a1, a2}, nil)
+	f := flowOf(t, w)
+	arrive(t, w, f, reviewing)
+	if err := cl.DeleteAccounts(t.Context(), a2.Id); err != nil {
+		t.Fatal(err)
+	}
+	kittest.Click(t, w, NextID)
+	kittest.Pump(t, w, func() bool { return f.outdated && f.step == reviewing && !f.loading })
+	if f.runErr != nil || len(f.read) != 1 || f.read[0].Id != a1.Id || len(f.differences) != 1 {
+		t.Fatalf("read %v, %d differences, error %v", f.read, len(f.differences), f.runErr)
+	}
+	kittest.Click(t, w, NextID)
+	arrive(t, w, f, finished)
+	if !f.deployed[a1.Id] {
+		t.Error("the other one was not written")
+	}
 }

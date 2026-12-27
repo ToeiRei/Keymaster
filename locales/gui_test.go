@@ -2,9 +2,10 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-// This file tests that every text the interface names is there and that none
+// This file tests that every text the graphical interface names is there and that none
 // is left over.
-package gui
+
+package locales
 
 import (
 	"io/fs"
@@ -16,14 +17,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/toeirei/keymaster/v2/locales"
 	"gopkg.in/yaml.v3"
 )
 
 // A text that is only named in the code but not in the files would be shown as
 // its ID, and one nobody names is translated for nothing.
 func TestTheTextsOfTheInterfaceAreThere(t *testing.T) {
-	data, err := locales.LocaleFS.ReadFile("active.en.yaml")
+	data, err := LocaleFS.ReadFile("active.en.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestTheTextsOfTheInterfaceAreThere(t *testing.T) {
 	}
 	named := map[string]bool{}
 	literal := regexp.MustCompile(`"(gui\.[a-z][\w.]*)"`)
-	err = filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir("../ui/gui", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
 		}

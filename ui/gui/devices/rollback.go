@@ -4,6 +4,7 @@
 
 // This file shows the dialog that previews and undoes the changes a device
 // made in a chosen time.
+
 package devices
 
 import (
@@ -54,13 +55,15 @@ type undo struct {
 	// closed is set once the dialog is gone; what a run came to is then said
 	// on its own
 	closed bool
+	// database is the one this undoes changes in
+	database string
 	// done is what was undone, nil before
 	done *client.Rollback
 }
 
 // rollback opens the dialog for d.
 func (p *Page) rollback(w *gg.Window, d client.Device) {
-	u := &undo{p: p, d: d}
+	u := &undo{p: p, d: d, database: kit.Database(w)}
 	u.open(w)
 	u.pick(w, 24)
 }
@@ -119,15 +122,41 @@ func (u *undo) run(w *gg.Window) {
 			u.done = &r
 		}
 		u.p.list.Reload(w)
-		switch {
-		case !u.closed:
-		case err != nil:
-			kit.Error(w, i18n.T("devices.rollback")+" · "+u.d.Name, err)
-		case !w.DialogIsVisible():
-			// the hosts may still have to be told
-			u.open(w)
+		if u.closed {
+			kit.WhenFree(w, func(w *gg.Window) { u.tell(w, err) })
 		}
 	})
+}
+
+// tell says what the run came to after its dialog was closed.
+func (u *undo) tell(w *gg.Window, err error) {
+	title := i18n.T("devices.rollback") + " · " + u.d.Name
+	elsewhere := kit.Database(w) != u.database
+	if elsewhere {
+		title += " · " + u.database
+	}
+	switch {
+	case err != nil:
+		kit.Error(w, title, err)
+	case elsewhere:
+		// a deploy from here would go on in a database no longer in sight
+		text := i18n.T("devices.rollback_done", len(u.done.Undone))
+		if n := len(u.done.Accounts); n > 0 {
+			text += " " + u.left(n)
+		}
+		kit.Message(w, title, text)
+	default:
+		// the hosts may still have to be told
+		u.open(w)
+	}
+}
+
+// left says that the hosts of n accounts do not know yet.
+func (u *undo) left(n int) string {
+	if n == 1 {
+		return i18n.T("gui.devices.deploy_one")
+	}
+	return i18n.T("devices.rollback_deploy", n)
 }
 
 // deploy goes on to the accounts whose hosts do not know yet.
@@ -230,11 +259,7 @@ func (u *undo) outcome(w *gg.Window, s *stage.Stage, room float32) gg.View {
 	}
 	end := kit.Button(CancelID, i18n.T("crud.close"), u.close)
 	if n := len(u.done.Accounts); n > 0 {
-		text := i18n.T("devices.rollback_deploy", n)
-		if n == 1 {
-			text = i18n.T("gui.devices.deploy_one")
-		}
-		views = append(views, s.Paragraph(text, s.Muted, stage.SizeText, false, room))
+		views = append(views, s.Paragraph(u.left(n), s.Muted, stage.SizeText, false, room))
 		return kit.DialogBody(w, append(views, kit.Buttons(end, kit.PrimaryButton(DeployID, i18n.T("menu.deploy"), u.deploy, kit.Icon(stage.IconUpload))))...)
 	}
 	return kit.DialogBody(w, append(views, kit.Buttons(end))...)

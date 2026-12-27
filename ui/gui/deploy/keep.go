@@ -4,10 +4,12 @@
 
 // This file offers to take unknown keys on hosts into Keymaster before a
 // deploy would remove them.
+
 package deploy
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,13 +37,26 @@ func KeepKeyID(i int) string { return "keep_key_" + strconv.Itoa(i) }
 type unknownKey struct {
 	client.KeyDifference
 	on []host
+	// restricted is set if a host restricts the key beyond an end
+	restricted bool
 }
 
 // host is where a key is, and until when.
 type host struct {
 	account   client.Account
 	expiresAt time.Time
+	// local is set if the host has that in its own time zone: expiresAt is
+	// the earliest it can mean then
+	local bool
 }
+
+// over tells whether the host stopped accepting the key by now, or may have.
+// A rule until then would keep nothing.
+func (h host) over(now time.Time) bool { return !h.expiresAt.IsZero() && !h.expiresAt.After(now) }
+
+// localExpiry is an end in the options of a key, which is there only if it is
+// not known exactly.
+var localExpiry = regexp.MustCompile(`(?i)(^|,)expiry-time="?[^",]*"?`)
 
 // unknownKeys are the keys of the selected accounts a deploy would remove
 // without Keymaster ever having had them.
@@ -56,22 +71,51 @@ func (f *flow) unknownKeys() []unknownKey {
 			if i < 0 {
 				i, keys = len(keys), append(keys, unknownKey{KeyDifference: k})
 			}
-			if k.HostOptions != "" {
-				keys[i].HostOptions = k.HostOptions
+			if rest := strings.TrimPrefix(localExpiry.ReplaceAllString(k.HostOptions, ""), ","); rest != "" {
+				keys[i].restricted = true
 			}
-			keys[i].on = append(keys[i].on, host{a, k.HostExpiresAt})
+			keys[i].on = append(keys[i].on, host{a, k.HostExpiresAt, localExpiry.MatchString(k.HostOptions)})
 		}
 	}
 	return keys
 }
 
 // accounts are the names of the accounts the key is on.
-func (u unknownKey) accounts() string {
-	accounts := make([]client.Account, len(u.on))
-	for i, h := range u.on {
+func (u unknownKey) accounts() string { return on(u.on) }
+
+func on(hosts []host) string {
+	accounts := make([]client.Account, len(hosts))
+	for i, h := range hosts {
 		accounts[i] = h.account
 	}
 	return names(accounts)
+}
+
+// lost says where the key cannot be kept and why, "" if it can everywhere.
+func (u unknownKey) lost(now time.Time) string {
+	var ended, unsure []host
+	for _, h := range u.on {
+		switch {
+		case !h.over(now):
+		case h.local:
+			unsure = append(unsure, h)
+		default:
+			ended = append(ended, h)
+		}
+	}
+	var said []string
+	if len(ended) > 0 {
+		said = append(said, i18n.T("gui.flow.keep_ended", on(ended)))
+	}
+	if len(unsure) > 0 {
+		said = append(said, i18n.T("gui.flow.keep_unsure", on(unsure)))
+	}
+	return strings.Join(said, " ")
+}
+
+// kept is where the key can be kept.
+func (u unknownKey) kept(now time.Time) []host {
+	return slices.DeleteFunc(slices.Clone(u.on), func(h host) bool { return h.over(now) })
 }
 
 func (f *flow) unknownNotice(s *stage.Stage, width float32, keys []unknownKey) gg.View {
@@ -96,7 +140,10 @@ func (f *flow) unknownNotice(s *stage.Stage, width float32, keys []unknownKey) g
 // ticked: whoever has such a key keeps the access.
 func (f *flow) keep(w *gg.Window, keys []unknownKey) {
 	ticked := make([]bool, len(keys))
-	restricted := slices.ContainsFunc(keys, func(k unknownKey) bool { return k.HostOptions != "" })
+	restricted := slices.ContainsFunc(keys, func(k unknownKey) bool { return k.restricted })
+	local := slices.ContainsFunc(keys, func(k unknownKey) bool {
+		return slices.ContainsFunc(k.on, func(h host) bool { return h.local })
+	})
 	add := func(w *gg.Window) {
 		var chosen []unknownKey
 		for i, k := range keys {
@@ -140,15 +187,29 @@ func (f *flow) keep(w *gg.Window, keys []unknownKey) {
 			}
 			for i, k := range keys {
 				name := keyName(k.KeyDifference)
-				toggle := func(*gg.Window) { ticked[i] = !ticked[i] }
+				lost, can := k.lost(time.Now()), len(k.kept(time.Now())) > 0
+				toggle := func(*gg.Window) { ticked[i] = can && !ticked[i] }
+				about := []gg.View{
+					s.Paragraph(name, s.Colors.Text, stage.SizeText, true, room-32),
+					s.Paragraph(k.Algorithm+" · "+k.accounts()+expiry(k), s.Muted, stage.SizeSmall, false, room-32),
+				}
+				if lost != "" {
+					about = append(about, s.Paragraph(lost, s.Warn, stage.SizeSmall, false, room-32))
+				}
+				// what cannot be kept has room there, but no box to tick
+				box := stage.Row(24, 0)
+				if can {
+					box = s.Checkbox(KeepKeyID(i), name, ticked[i], toggle)
+				}
 				rows = append(rows, gg.Row(stage.Bare(gg.ContainerCfg{Width: room, Sizing: gg.FixedFit, Spacing: gg.SpacingPx(8), VAlign: gg.VAlignTop,
 					OnClick: func(ctx gg.EventCtx) { toggle(ctx.Window); ctx.Consume() },
-					Content: []gg.View{s.Checkbox(KeepKeyID(i), name, ticked[i], toggle), stage.Column(room-32, 2,
-						s.Paragraph(name, s.Colors.Text, stage.SizeText, true, room-32),
-						s.Paragraph(k.Algorithm+" · "+k.accounts()+expiry(k), s.Muted, stage.SizeSmall, false, room-32))}})))
+					Content: []gg.View{box, stage.Column(room-32, 2, about...)}})))
 			}
 			if restricted {
 				rows = append(rows, s.Paragraph(i18n.T("gui.flow.keep_options"), s.Warn, stage.SizeSmall, false, room))
+			}
+			if local {
+				rows = append(rows, s.Paragraph(i18n.T("gui.flow.keep_local"), s.Muted, stage.SizeSmall, false, room))
 			}
 			ok := stage.Button{ID: KeepAddID, Label: i18n.T("gui.flow.keep_add"), Kind: stage.Primary}
 			if slices.Contains(ticked, true) {
@@ -164,9 +225,15 @@ func (f *flow) keep(w *gg.Window, keys []unknownKey) {
 	}, func() bool { return !slices.Contains(ticked, true) })
 }
 
-// expiry tells when the host stops accepting the key, if it does.
+// expiry tells when the first host stops accepting the key, if one does.
 func expiry(k unknownKey) string {
-	if at := form.FormatTime(k.HostExpiresAt); at != "" {
+	var first time.Time
+	for _, h := range k.kept(time.Now()) {
+		if !h.expiresAt.IsZero() && (first.IsZero() || h.expiresAt.Before(first)) {
+			first = h.expiresAt
+		}
+	}
+	if at := form.FormatTime(first); at != "" {
 		return " · " + i18n.T("gui.flow.until", at)
 	}
 	return ""
@@ -177,11 +244,15 @@ func expiry(k unknownKey) string {
 // the next comparison shows it as what a deploy removes.
 func adopt(ctx context.Context, cl client.Client, keys []unknownKey) error {
 	for _, k := range keys {
+		hosts := k.kept(time.Now())
+		if len(hosts) == 0 {
+			continue
+		}
 		pk, err := cl.CreatePublicKey(ctx, k.Algorithm+" "+k.Data, keyName(k.KeyDifference), "", time.Time{})
 		if err != nil {
 			return err
 		}
-		for _, h := range k.on {
+		for _, h := range hosts {
 			if _, err := cl.CreateRule(ctx, client.Rule{PublicKeyId: pk.Id, AccountId: h.account.Id, ExpiresAt: h.expiresAt}); err != nil {
 				return err
 			}

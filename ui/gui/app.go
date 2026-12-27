@@ -165,7 +165,7 @@ func (a *app) change(w *gg.Window, name string) {
 // is in front it waits: that still works on the one before, and the window
 // must not name another.
 func (a *app) arrive(w *gg.Window) {
-	if a.opened == nil || kit.Covered(w) != nil || w.DialogIsVisible() {
+	if a.opened == nil || kit.Covered(w) != nil || w.DialogIsVisible() || kit.Waits(w) {
 		return
 	}
 	o := *a.opened
@@ -236,6 +236,7 @@ func mainView(w *gg.Window) gg.View {
 	a := gg.State[app](w)
 	a.arrive(w)
 	a.renamed()
+	kit.UseDatabase(w, a.opts.shown(a.opts.Profile))
 	if title := windowTitle(a.opts); title != a.title {
 		a.title = title
 		w.SetTitle(title)
