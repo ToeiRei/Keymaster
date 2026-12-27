@@ -4,6 +4,7 @@
 
 // This file shows the themes to pick from in the settings, each with a small
 // preview.
+
 package settings
 
 import (
@@ -126,6 +127,6 @@ func preview(name string, width float32) gg.View {
 	if name == kit.SystemTheme {
 		draw(stage.LookOf(true), pictureW/2)
 	}
-	b.WriteString(`<rect x="0.5" y="0.5" width="95" height="59" rx="6.5" fill="none" stroke="#828c9c" stroke-width="1"/>`)
+	b.WriteString(`<rect x="0.5" y="0.5" width="95" height="59" rx="6.5" fill="none" stroke="` + stage.LookOf(false).Bar + `" stroke-width="1"/>`)
 	return stage.Picture(b.String(), pictureW, pictureH, width)
 }

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/toeirei/keymaster/v2/locales"
@@ -21,10 +22,16 @@ import (
 
 var (
 	bundle           *i18n.Bundle
-	localizer        *i18n.Localizer
-	currentLang      string
+	current          atomic.Pointer[active]
 	availableLocales map[string]string
 )
+
+// active is the language in use, replaced as a whole: texts are made in the
+// background while someone picks another one.
+type active struct {
+	lang      string
+	localizer *i18n.Localizer
+}
 
 func init() {
 	// initialize package with english as default to prevent panics when global state was not already initialized
@@ -81,15 +88,14 @@ func Init(defaultLang string) {
 
 // SetLang changes the current language for the application.
 func SetLang(lang string) {
-	currentLang = lang
 	// Using 'art-x-ang' treats it as a standalone language, so no special
 	// fallback logic is needed. The library will just use the messages as-is.
-	localizer = i18n.NewLocalizer(bundle, lang)
+	current.Store(&active{lang, i18n.NewLocalizer(bundle, lang)})
 }
 
 // GetLang returns the currently active language code.
 func GetLang() string {
-	return currentLang
+	return current.Load().lang
 }
 
 // GetAvailableLocales returns a map of language codes to their display names.
@@ -182,7 +188,7 @@ func T(messageID string, templateData ...any) string {
 		}
 	}
 
-	msg, err := localizer.Localize(&i18n.LocalizeConfig{
+	msg, err := current.Load().localizer.Localize(&i18n.LocalizeConfig{
 		MessageID:    messageID,
 		TemplateData: data,
 		PluralCount:  pluralCount,
