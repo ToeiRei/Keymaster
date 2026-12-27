@@ -4,6 +4,7 @@
 
 //go:build darwin && arm64
 
+// This file places, fades and adjusts the system's window buttons on macOS.
 package gui
 
 import (

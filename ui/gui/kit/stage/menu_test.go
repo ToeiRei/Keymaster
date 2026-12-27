@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file tests that an open list keeps the pointer from the page and
+// another opener takes over.
 package stage_test
 
 import (

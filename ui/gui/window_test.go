@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file tests reading, fitting and remembering the size of the window.
 package gui
 
 import (

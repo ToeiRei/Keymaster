@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file tests the user's name and picture, such as how an image is
+// cropped, turned and stored.
 package person
 
 import (

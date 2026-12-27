@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file tests that no deploy or reread gets in the way while unknown keys
+// are being stored.
 package deploy
 
 import (

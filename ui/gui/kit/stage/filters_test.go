@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file tests that the filter menu stays open and that filter chips
+// appear and go as expected.
 package stage_test
 
 import (

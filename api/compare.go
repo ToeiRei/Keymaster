@@ -2,6 +2,8 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
+// This file defines how an account's host differs from Keymaster and works
+// out what a deploy would change there.
 package api
 
 import (

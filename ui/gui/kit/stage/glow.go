@@ -2,6 +2,7 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
+// This file fades hover colors and tooltips in and out.
 package stage
 
 import (

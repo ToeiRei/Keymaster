@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file draws the logo and the poses that turn a ring into a key and the
+// key into a K.
 package stage
 
 import (

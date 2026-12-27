@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file watches for the secret key sequence that unlocks the hidden
+// pattern.
 package stage
 
 import gg "github.com/go-gui-org/go-gui/gui"

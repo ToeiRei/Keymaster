@@ -4,6 +4,8 @@
 
 //go:build darwin && arm64
 
+// This file finds the usable screen size on macOS, to keep the window on the
+// screen.
 package gui
 
 import (

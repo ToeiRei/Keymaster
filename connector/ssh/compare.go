@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file reads the authorized_keys file of a host over SSH and tells which
+// keys it lets in, without writing.
 package ssh
 
 import (

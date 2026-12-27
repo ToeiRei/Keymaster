@@ -2,6 +2,8 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
+// This file sets up the arguments to start the program again with the GUI and
+// a chosen database profile.
 package cli
 
 import (

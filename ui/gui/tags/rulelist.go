@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file draws the rules page: its toolbar, the rules grouped by a shared
+// side and their rows.
 package tags
 
 import (

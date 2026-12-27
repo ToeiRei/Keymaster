@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file draws the dialog with all details of an audit log entry and the
+// picture of an empty log.
 package auditlog
 
 import (

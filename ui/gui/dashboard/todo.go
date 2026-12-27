@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file finds what needs attention and lists it on the dashboard with a
+// way to deal with each item.
 package dashboard
 
 import (

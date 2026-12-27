@@ -2,6 +2,7 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
+// This file defines the corner radii, rounder for larger things.
 package stage
 
 // The radius of the corners: the larger a thing, the rounder. What lies in a

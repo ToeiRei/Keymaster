@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file tests that a deleted row leaves a table with a smooth motion.
 package table
 
 import (

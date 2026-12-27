@@ -2,6 +2,8 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
+// This file draws the calendar for choosing the first and last day of a
+// period.
 package stage
 
 import (

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file draws the line below a list that turns its pages.
 package stage
 
 import gg "github.com/go-gui-org/go-gui/gui"

@@ -4,6 +4,7 @@
 
 //go:build !darwin
 
+// This file embeds the app icon used on systems other than macOS.
 package gui
 
 import _ "embed"

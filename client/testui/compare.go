@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file gives the test client a comparison of hosts and lets a test edit
+// what a host holds.
 package testui
 
 import (

@@ -4,6 +4,8 @@
 
 //go:build !windows
 
+// This file starts the program again by replacing the running process, on
+// systems other than Windows.
 package cli
 
 import (

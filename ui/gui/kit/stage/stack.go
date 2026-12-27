@@ -2,6 +2,8 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
+// This file shows several banners about a page as a stack with the most
+// important one on top.
 package stage
 
 import (

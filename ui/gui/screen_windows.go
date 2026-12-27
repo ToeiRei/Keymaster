@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file finds the usable screen size on Windows, to keep the window on
+// the screen.
 package gui
 
 import (

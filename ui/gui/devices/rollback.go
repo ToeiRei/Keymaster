@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file shows the dialog that previews and undoes the changes a device
+// made in a chosen time.
 package devices
 
 import (

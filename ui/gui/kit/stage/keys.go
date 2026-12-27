@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Keymaster Team
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
+
+// This file lets keyboard shortcuts press the save button, move the focus or
+// open menus of controls.
 package stage
 
 import (

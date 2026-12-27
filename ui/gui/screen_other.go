@@ -4,6 +4,8 @@
 
 //go:build !windows && !(darwin && arm64)
 
+// This file stands in for the screen size where it is not known and the
+// window manager handles it.
 package gui
 
 // screenRoom is not known here; window managers keep a window on the screen.

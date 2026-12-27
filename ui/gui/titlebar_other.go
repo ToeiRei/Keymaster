@@ -4,6 +4,8 @@
 
 //go:build !(darwin && arm64)
 
+// This file stands in for the macOS window button and app name functions on
+// other systems.
 package gui
 
 // showButtons has nothing to do: the buttons are part of the content, which
