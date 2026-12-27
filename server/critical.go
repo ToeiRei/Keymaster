@@ -38,7 +38,7 @@ var critical = map[string]bool{
 // password: they hand out every secret, or replace everything at once.
 var serverOnly = map[string]bool{"ExportData": true, "ImportData": true}
 
-// rotateAll is another one, unless [Remote.RotateAll] allows it.
+// rotateAll is another one, except for the devices in [Remote.RotateAll].
 const rotateAll = "RotateAccountKeys"
 
 // Critical tells whether a call needs more than a paired device; one that

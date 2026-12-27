@@ -65,7 +65,7 @@ func setupServices(cmd *cobra.Command) error {
 		defauls["server."+key] = ""
 	}
 	defauls["server.trusted_networks"], defauls["server.trusted_proxies"], defauls["server.keep_changes_days"] = []string{}, []string{}, 0
-	defauls["server.backup.keep"], defauls["server.rotate_all"] = 0, false
+	defauls["server.backup.keep"], defauls["server.rotate_all"] = 0, []string{}
 
 	appConfig, err = config.LoadConfig[config.Config](cmd.Flags(), defauls, optionalConfigPath)
 	// A "file not found" error is expected on first run, so we handle it specifically.

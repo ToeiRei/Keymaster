@@ -50,8 +50,8 @@ type Remote struct {
 	NoSecondFactor bool
 	// TrustedNetworks do not need it either.
 	TrustedNetworks []netip.Prefix
-	// RotateAll lets paired devices rotate many keys with one call.
-	RotateAll bool
+	// RotateAll names the devices that may rotate many keys with one call.
+	RotateAll []string
 	// TrustedProxies are believed when they name their caller in
 	// X-Forwarded-For. Their own address is never trusted.
 	TrustedProxies []netip.Prefix
@@ -268,11 +268,18 @@ func refererOf(claimed string) string {
 
 // --- Second factor ---
 
+// mayRotateAll compares names like the core, which keeps them unique.
+func (m Remote) mayRotateAll(d *api.Device) bool {
+	return d != nil && slices.ContainsFunc(m.RotateAll, func(name string) bool {
+		return strings.EqualFold(strings.TrimSpace(name), d.Name)
+	})
+}
+
 // admit decides about a call of the session. trusted tells that the network
 // took the place of the password.
 func (c *caller) admit(ctx context.Context, sess *session, procedure string) (trusted bool, err error) {
 	call := path.Base(procedure)
-	if serverOnly[call] || call == rotateAll && !c.RotateAll {
+	if serverOnly[call] || call == rotateAll && !c.mayRotateAll(sess.device) {
 		return false, api.ErrServerOnly
 	}
 	if !Critical(call) || c.NoSecondFactor {

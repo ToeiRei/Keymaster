@@ -124,7 +124,7 @@ func (f *front) shown() []server.Setting {
 		one("server.listen", s.Listen), one("server.path", s.Path),
 		one("server.tls", s.TLS), one("server.tls_cert", s.TLSCert), one("server.tls_key", s.TLSKey),
 		one("server.second_factor", cmp.Or(s.SecondFactor, "required")),
-		one("server.rotate_all", strconv.FormatBool(s.RotateAll)),
+		{Name: "server.rotate_all", Values: s.RotateAll},
 		{Name: "server.trusted_networks", Values: s.TrustedNetworks}, {Name: "server.trusted_proxies", Values: s.TrustedProxies},
 		one("server.keep_changes_days", strconv.Itoa(days)),
 		one("server.admin_listen", s.AdminListen), one("server.admin_url", s.AdminURL),

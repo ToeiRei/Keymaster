@@ -494,9 +494,9 @@ func TestBackupsStayOnTheServer(t *testing.T) {
 }
 
 func TestRotatingAllKeysIsForTheServer(t *testing.T) {
-	for _, allowed := range []bool{false, true} {
+	for name, allowed := range map[string]bool{"": false, "tablet": false, "phone 2": false, " Phone ": true} {
 		synctest.Test(t, func(t *testing.T) {
-			f := serveFar(t, server.Remote{RotateAll: allowed, NoSecondFactor: true})
+			f := serveFar(t, server.Remote{RotateAll: []string{"laptop", name}, NoSecondFactor: true})
 			rotated := 0
 			f.core.Overwrites.RotateAccountKeys = func(context.Context, api.UserRequester, chan<- api.ProgressAccounts, string, ...api.AccountId) error {
 				rotated++
@@ -505,7 +505,7 @@ func TestRotatingAllKeysIsForTheServer(t *testing.T) {
 			progress := make(chan api.ProgressAccounts, 10)
 			err := f.login().RotateAccountKeys(t.Context(), nil, progress, "", 1, 2)
 			if allowed && (err != nil || rotated != 1) || !allowed && (!errors.Is(err, api.ErrServerOnly) || rotated != 0) {
-				t.Errorf("allowed %v: rotated %d times, %v", allowed, rotated, err)
+				t.Errorf("%q in the list: rotated %d times, %v", name, rotated, err)
 			}
 		})
 	}
