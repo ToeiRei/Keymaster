@@ -70,7 +70,7 @@ type Admin struct {
 	NoSecondFactor bool
 	// NotEncrypted tells that the server for devices leaves it to a proxy.
 	NotEncrypted bool
-	// Name is what the machine is called.
+	// Name is what the server is called.
 	Name     string
 	Backups  Backups
 	Database Database
@@ -489,7 +489,7 @@ func (h *adminHandler) GetStatus(ctx context.Context, _ *pb.GetStatusRequest) (*
 		s := h.a.Backups.Schedule()
 		schedule = &pb.BackupSchedule{Folder: s.Folder, Last: rpc.FromTime(s.Last), Next: rpc.FromTime(s.Next)}
 	}
-	return &pb.ServerStatus{Name: h.a.Name, Backups: schedule, Version: h.a.Version, Since: rpc.FromTime(h.a.since), Fingerprint: fingerprint, PasswordSet: has,
+	return &pb.ServerStatus{Name: h.a.Name, Container: h.a.Database.Container, Backups: schedule, Version: h.a.Version, Since: rpc.FromTime(h.a.since), Fingerprint: fingerprint, PasswordSet: has,
 		SecondFactor: !h.a.NoSecondFactor, User: adminSessionOf(ctx).actor.User, Devices: int64(len(devices)), Warnings: h.a.warnings(has, devices)}, nil
 }
 

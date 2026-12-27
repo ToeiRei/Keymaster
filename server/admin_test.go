@@ -589,7 +589,7 @@ func TestTheStatusWarns(t *testing.T) {
 	f.core.Overwrites.ListDevices = func(context.Context) ([]api.Device, error) {
 		return []api.Device{{Id: 1, Name: "laptop"}, {Id: 2, Name: "phone", Locked: true}, {Id: 3, Name: "old", Locked: true, Removed: true}}, nil
 	}
-	handler, err := f.api.Admin(server.Admin{Gate: f.gate, NotEncrypted: true, Files: fstest.MapFS{"index.html": {Data: []byte("page")}}})
+	handler, err := f.api.Admin(server.Admin{Gate: f.gate, NotEncrypted: true, Name: "homelab", Database: server.Database{Container: true}, Files: fstest.MapFS{"index.html": {Data: []byte("page")}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -602,6 +602,9 @@ func TestTheStatusWarns(t *testing.T) {
 		status, err := b.calls().GetStatus(t.Context(), &pb.GetStatusRequest{})
 		if err != nil {
 			t.Fatal(err)
+		}
+		if status.GetName() != "homelab" || !status.GetContainer() {
+			t.Errorf("name %q, container %v", status.GetName(), status.GetContainer())
 		}
 		var got []string
 		for _, w := range status.GetWarnings() {

@@ -68,6 +68,24 @@ func TestAMovedServerStartsOnTheNewDatabase(t *testing.T) {
 	}
 }
 
+func TestServerName(t *testing.T) {
+	profile, dbType := activeProfile, appConfig.Database.Type
+	t.Cleanup(func() { activeProfile, appConfig.Database.Type = profile, dbType })
+	host, _ := os.Hostname()
+
+	activeProfile, appConfig.Database.Type = "homelab", "postgres"
+	if got := serverName(true); got != "homelab" {
+		t.Errorf("in a container: %q", got)
+	}
+	if got := serverName(false); got != host {
+		t.Errorf("on a machine: %q, want %q", got, host)
+	}
+	activeProfile = ""
+	if got := serverName(true); got != "postgres" {
+		t.Errorf("without a profile: %q", got)
+	}
+}
+
 func TestMovedProfiles(t *testing.T) {
 	db := func(dsn string) config.ConfigProfile {
 		return config.ConfigProfile{Database: config.ConfigDatabase{Type: "sqlite", Dsn: dsn}}

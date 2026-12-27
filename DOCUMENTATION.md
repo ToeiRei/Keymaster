@@ -460,6 +460,8 @@ log in there, too. From elsewhere, an SSH tunnel makes your browser one on the s
 - **In a container**, `127.0.0.1` is the container's own. Use `:8444`, publish the port, and put your home
   network into `trusted_networks`. If the page says that the server sees you at an address of
   Docker, put a proxy in front instead: trusting that address would trust everyone.
+  The status page says that the server runs in a container. The server is called by its profile there, or
+  by the type of its database if a variable names that; elsewhere by its hostname.
 
 ### In a container
 

@@ -100,10 +100,12 @@ message ServerStatus {
   // devices counts the paired ones.
   int64 devices = 7;
   repeated Warning warnings = 8;
-  // name is what the server's machine is called.
+  // name is what the server is called: its machine, or in a container its profile.
   string name = 9;
   // backups is unset if none are scheduled.
   BackupSchedule backups = 10;
+  // container tells that the server runs in one.
+  bool container = 11;
 }
 // BackupSchedule is about the backups the server makes by itself.
 message BackupSchedule {

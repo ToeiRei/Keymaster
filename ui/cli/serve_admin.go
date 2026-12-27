@@ -72,6 +72,17 @@ func (f *front) adminURL(address string) string {
 	return scheme + "://" + net.JoinHostPort(host, port) + "/"
 }
 
+// serverName is what the admin UI calls this server. The hostname of a
+// container is a random id, so there it is the profile, or else the type of
+// the database.
+func serverName(container bool) string {
+	if container {
+		return cmp.Or(activeProfile, appConfig.Database.Type)
+	}
+	name, _ := os.Hostname()
+	return name
+}
+
 // openAdmin starts the admin UI if there is to be one.
 func (f *front) openAdmin(ctx context.Context, c *core.Core, api *server.Server, failed func()) (stop func(), err error) {
 	if f.settings.AdminListen == "" {
@@ -81,12 +92,11 @@ func (f *front) openAdmin(ctx context.Context, c *core.Core, api *server.Server,
 	if err != nil {
 		return nil, fmt.Errorf("server.admin_listen: %w", err)
 	}
-	name, _ := os.Hostname()
 	link := f.adminURL(listener.Addr().String())
 	handler, err := api.Admin(server.Admin{
 		Gate: c, Files: web.Admin(), TrustedNetworks: f.rules.TrustedNetworks, TrustedProxies: f.rules.TrustedProxies,
 		URL: link, Encrypted: strings.HasPrefix(link, "https:"),
-		Version: buildvars.Full, NoSecondFactor: f.rules.NoSecondFactor, NotEncrypted: f.settings.TLS == "off", Settings: f.shown(), Name: name, Backups: f.adminBackups(),
+		Version: buildvars.Full, NoSecondFactor: f.rules.NoSecondFactor, NotEncrypted: f.settings.TLS == "off", Settings: f.shown(), Name: serverName(inContainer()), Backups: f.adminBackups(),
 		Database: f.adminDatabase(c, failed), Logs: adminLogs(logFile(ctx)),
 	})
 	if err != nil {

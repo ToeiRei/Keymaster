@@ -321,10 +321,12 @@ type ServerStatus struct {
 	// devices counts the paired ones.
 	Devices  int64      `protobuf:"varint,7,opt,name=devices,proto3" json:"devices,omitempty"`
 	Warnings []*Warning `protobuf:"bytes,8,rep,name=warnings,proto3" json:"warnings,omitempty"`
-	// name is what the server's machine is called.
+	// name is what the server is called: its machine, or in a container its profile.
 	Name string `protobuf:"bytes,9,opt,name=name,proto3" json:"name,omitempty"`
 	// backups is unset if none are scheduled.
-	Backups       *BackupSchedule `protobuf:"bytes,10,opt,name=backups,proto3" json:"backups,omitempty"`
+	Backups *BackupSchedule `protobuf:"bytes,10,opt,name=backups,proto3" json:"backups,omitempty"`
+	// container tells that the server runs in one.
+	Container     bool `protobuf:"varint,11,opt,name=container,proto3" json:"container,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -427,6 +429,13 @@ func (x *ServerStatus) GetBackups() *BackupSchedule {
 		return x.Backups
 	}
 	return nil
+}
+
+func (x *ServerStatus) GetContainer() bool {
+	if x != nil {
+		return x.Container
+	}
+	return false
 }
 
 // BackupSchedule is about the backups the server makes by itself.
@@ -2184,7 +2193,7 @@ const file_keymaster_v1_admin_proto_rawDesc = "" +
 	"\bpassword\x18\x02 \x01(\tH\x00R\bpasswordB\x06\n" +
 	"\x04with\"\x14\n" +
 	"\x12AdminLogoutRequest\"\x12\n" +
-	"\x10GetStatusRequest\"\xf1\x02\n" +
+	"\x10GetStatusRequest\"\x8f\x03\n" +
 	"\fServerStatus\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x120\n" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12 \n" +
@@ -2196,7 +2205,8 @@ const file_keymaster_v1_admin_proto_rawDesc = "" +
 	"\bwarnings\x18\b \x03(\v2\x15.keymaster.v1.WarningR\bwarnings\x12\x12\n" +
 	"\x04name\x18\t \x01(\tR\x04name\x126\n" +
 	"\abackups\x18\n" +
-	" \x01(\v2\x1c.keymaster.v1.BackupScheduleR\abackups\"\x88\x01\n" +
+	" \x01(\v2\x1c.keymaster.v1.BackupScheduleR\abackups\x12\x1c\n" +
+	"\tcontainer\x18\v \x01(\bR\tcontainer\"\x88\x01\n" +
 	"\x0eBackupSchedule\x12\x16\n" +
 	"\x06folder\x18\x01 \x01(\tR\x06folder\x12.\n" +
 	"\x04last\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04last\x12.\n" +

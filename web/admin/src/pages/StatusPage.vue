@@ -70,6 +70,10 @@ async function setPassword() {
     <dd>{{ status.version }}</dd>
     <dt>{{ t('admin.since') }}</dt>
     <dd>{{ status.since ? formatTime(timestampDate(status.since)) : '' }}</dd>
+    <template v-if="status.container">
+      <dt>{{ t('admin.container') }}</dt>
+      <dd>{{ t('admin.container_note') }}</dd>
+    </template>
     <dt>{{ t('devices.fingerprint') }}</dt>
     <dd><code>{{ status.fingerprint }}</code></dd>
     <dt>{{ t('admin.second_factor') }}</dt>
