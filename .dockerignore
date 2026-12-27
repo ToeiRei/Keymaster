@@ -20,6 +20,8 @@
 !tools
 !ui
 !util
+!web
+web/node_modules
 **/*.db
 **/*.db-*
 **/*.log

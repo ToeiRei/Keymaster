@@ -52,6 +52,11 @@ var (
 		{"no_password", api.ErrNoPassword},
 		{"login_needed", api.ErrLoginNeeded},
 		{"login_invalid", api.ErrLoginInvalid},
+		{"admin_off", api.ErrAdminOff},
+		{"admin_login", api.ErrAdminLogin},
+		{"admin_link", api.ErrAdminLink},
+		{"admin_pin", api.ErrAdminPIN},
+		{"admin_paused", api.ErrAdminPaused},
 		// the categories of package errcat
 		{"permission_denied", fs.ErrPermission},
 		{"not_found", fs.ErrNotExist},

@@ -72,6 +72,12 @@ var rules = []rule{
 		[]string{mod + "client", mod + "server", mod + "ui/", "charm.land/", "github.com/charmbracelet/"},
 	},
 	{
+		"web only embeds what is built",
+		[]string{mod + "web"},
+		nil,
+		[]string{mod},
+	},
+	{
 		"errcat depends on the standard library only",
 		[]string{mod + "internal/errcat"},
 		nil,
@@ -163,7 +169,7 @@ var tagBuilds = []tagBuild{
 	{"nogui", []string{mod + "ui/gui", "github.com/go-gui-org/", "github.com/ebitengine/purego"}},
 	{"notui,nogui", []string{mod + "ui/tui", "charm.land/", mod + "ui/gui", "github.com/go-gui-org/", "github.com/ebitengine/purego"}},
 	// a client of servers opens no database and reaches no host
-	{"noserver", append([]string{mod + "core", mod + "server", mod + "connector/", "github.com/uptrace/bun"}, drivers...)},
+	{"noserver", append([]string{mod + "core", mod + "server", mod + "connector/", mod + "web", "github.com/uptrace/bun"}, drivers...)},
 }
 
 func TestBuildTags(t *testing.T) {

@@ -115,3 +115,16 @@ is included in `third_party_licenses/` of every release archive.
 | [`modernc.org/memory`](https://gitlab.com/cznic/memory/-/blob/v1.12.1/LICENSE) | BSD-3-Clause |
 | [`modernc.org/sqlite`](https://gitlab.com/cznic/sqlite/-/blob/v1.64.0/LICENSE) | BSD-3-Clause |
 | [`rsc.io/qr`](https://github.com/rsc/qr/blob/v0.2.0/LICENSE) | BSD-3-Clause |
+
+## npm packages in the admin UI
+
+| Package | License |
+| ------- | ------- |
+| [`@bufbuild/protobuf`](https://www.npmjs.com/package/@bufbuild/protobuf) | Apache-2.0 AND BSD-3-Clause |
+| [`@connectrpc/connect-web`](https://www.npmjs.com/package/@connectrpc/connect-web) | Apache-2.0 |
+| [`@connectrpc/connect`](https://www.npmjs.com/package/@connectrpc/connect) | Apache-2.0 |
+| [`@vue/reactivity`](https://www.npmjs.com/package/@vue/reactivity) | MIT |
+| [`@vue/runtime-core`](https://www.npmjs.com/package/@vue/runtime-core) | MIT |
+| [`@vue/runtime-dom`](https://www.npmjs.com/package/@vue/runtime-dom) | MIT |
+| [`@vue/shared`](https://www.npmjs.com/package/@vue/shared) | MIT |
+| [`vue-router`](https://www.npmjs.com/package/vue-router) | MIT |

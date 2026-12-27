@@ -375,3 +375,29 @@ func (c *Core) CheckServerPassword(ctx context.Context, id api.DeviceId, passwor
 		return c.writeAuditLog(ctx, tx, "device.unlock", deviceAudit(m))
 	})
 }
+
+// CheckAdminPassword implements [api.Gate].
+func (c *Core) CheckAdminPassword(ctx context.Context, password string) error {
+	hash, err := setting(ctx, c.bun, passwordSetting)
+	if err != nil {
+		return err
+	}
+	if hash == "" {
+		return api.ErrNoPassword
+	}
+	ok, err := passwordMatches(password, hash)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "server.login_failed", nil), api.ErrPasswordWrong)
+	}
+	return c.adminLoggedIn(ctx, "password")
+}
+
+// AdminLoggedIn implements [api.Gate].
+func (c *Core) AdminLoggedIn(ctx context.Context) error { return c.adminLoggedIn(ctx, "link") }
+
+func (c *Core) adminLoggedIn(ctx context.Context, with string) error {
+	return c.writeAuditLog(ctx, c.bun, "server.login", api.AuditLogDetails{{Key: "with", Value: with}})
+}

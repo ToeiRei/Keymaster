@@ -1,0 +1,128 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+// The API of the admin UI. It is about the server, not about accounts and
+// keys, and has an address of its own. A browser logs in once and is then
+// known by a cookie.
+syntax = "proto3";
+
+package keymaster.v1;
+
+import "google/protobuf/timestamp.proto";
+import "keymaster/v1/keymaster.proto";
+
+option go_package = "github.com/toeirei/keymaster/v2/api/rpc/gen/keymaster/v1;keymasterv1";
+
+service AdminService {
+  // Login takes the code of a login link, or the server's password. A PIN
+  // is not enough.
+  rpc Login(AdminLoginRequest) returns (Empty);
+  rpc Logout(AdminLogoutRequest) returns (Empty);
+
+  rpc GetStatus(GetStatusRequest) returns (ServerStatus);
+  // ListSettings shows the effective settings. They come from the config file
+  // and the environment, and can only be changed there.
+  rpc ListSettings(ListSettingsRequest) returns (ListSettingsResponse);
+  // ListActivity lists the audit entries about devices and the server.
+  rpc ListActivity(ListActivityRequest) returns (ListActivityResponse);
+
+  // --- Who uses the server ---
+
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  // EndSession cancels what the session runs and waits for it.
+  rpc EndSession(EndSessionRequest) returns (Empty);
+  rpc ListLocks(ListLocksRequest) returns (ListLocksResponse);
+  // BreakLock lets others change the record. An operation ends with its
+  // session instead.
+  rpc BreakLock(BreakLockRequest) returns (Empty);
+
+  // --- Devices, as in KeymasterService ---
+
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  rpc AddDevice(AddDeviceRequest) returns (Device);
+  rpc UnlockDevice(UnlockDeviceRequest) returns (Empty);
+  rpc RemoveDevice(RemoveDeviceRequest) returns (Empty);
+  rpc PreviewRollback(RollbackRequest) returns (Rollback);
+  rpc RollbackDevice(RollbackRequest) returns (Rollback);
+  rpc SetServerPassword(SetServerPasswordRequest) returns (Empty);
+}
+
+message AdminLoginRequest {
+  oneof with {
+    string code = 1;
+    string password = 2;
+  }
+}
+message AdminLogoutRequest {}
+
+message GetStatusRequest {}
+message ServerStatus {
+  string version = 1;
+  google.protobuf.Timestamp since = 2;
+  // fingerprint is what devices compare when they add the server.
+  string fingerprint = 3;
+  // password_set is false until devices can make critical changes.
+  bool password_set = 4;
+  // second_factor is false if devices need no password.
+  bool second_factor = 5;
+  // user is who the browser is logged in as.
+  string user = 6;
+}
+
+message ListSettingsRequest {}
+message ListSettingsResponse { repeated Setting settings = 1; }
+message Setting {
+  // name is that of the config file, such as "server.listen".
+  string name = 1;
+  // values are several for a list, none if nothing is set.
+  repeated string values = 2;
+}
+
+message ListActivityRequest {
+  // after continues a list, 0 starts with the newest.
+  int64 after = 1;
+  int64 limit = 2;
+}
+message ListActivityResponse {
+  repeated AuditLog entries = 1;
+  // next is the after of the rest, 0 if there is none.
+  int64 next = 2;
+}
+
+message ListSessionsRequest {}
+message ListSessionsResponse { repeated Session sessions = 1; }
+message Session {
+  // id is only good for EndSession; it is not the session's secret.
+  int64 id = 1;
+  string user = 2;
+  string address = 3;
+  // referer is what the frontend calls itself.
+  string referer = 4;
+  // device is 0 for a frontend on the server's machine and for a login with
+  // the password.
+  int64 device = 5;
+  google.protobuf.Timestamp since = 6;
+  // operations counts what it runs.
+  int64 operations = 7;
+  // admin is a browser with the admin UI.
+  bool admin = 8;
+  // own is the session of the caller.
+  bool own = 9;
+}
+message EndSessionRequest { int64 id = 1; }
+
+message ListLocksRequest {}
+message ListLocksResponse { repeated Lock locks = 1; }
+message Lock {
+  // id is 0 for an operation, which keeps everything read-only.
+  int64 id = 1;
+  // what is the record or the operation.
+  Text what = 2;
+  string holder = 3;
+  // session is the id of the holder's Session, 0 if it is gone.
+  int64 session = 4;
+  // expires is when it ends unless the holder renews it.
+  google.protobuf.Timestamp expires = 5;
+}
+message BreakLockRequest { int64 id = 1; }

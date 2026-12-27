@@ -1,8 +1,9 @@
-# Build profiles: what each build contains, the frontends (cli, tui, gui) and
-# the server (core, database, connectors; without it, a client of servers).
+# Build profiles: what each build contains, the frontends (cli, tui, gui), the
+# server (core, database, connectors; without it, a client of servers) and its
+# admin UI for browsers.
 # make build PROFILE=cli, or go build -tags "$(go run ./tools/buildtags cli)" .
-full: [server, cli, tui, gui] # default, what releases ship
-tui: [server, cli, tui]       # static, no purego
-cli: [server, cli]            # static
-server: [server, cli]         # what the container image has
-client: [cli, tui, gui]       # works with a server only
+full: [server, admin, cli, tui, gui] # default, what releases ship
+tui: [server, admin, cli, tui]       # static, no purego
+cli: [server, admin, cli]            # static
+server: [server, admin, cli]         # what the container image has
+client: [cli, tui, gui]              # works with a server only

@@ -18,7 +18,11 @@ import (
 type session struct {
 	server  *Server
 	id      string
+	number  int64
+	since   time.Time
 	referer string
+	// caller is who opened it, for the admin UI.
+	caller api.Actor
 	// device is the paired device that logged in, nil for a local frontend.
 	device *api.Device
 	// ctx is done when the session ends.
@@ -59,6 +63,12 @@ func (s *Server) open(ctx context.Context, referer string, device *api.Device) (
 	if s.closed {
 		cancel()
 		return nil, rpc.ErrSessionUnknown
+	}
+	s.numbers++
+	sess.number, sess.since = s.numbers, time.Now()
+	sess.caller, _ = ctx.Value(actorKey{}).(api.Actor)
+	if device != nil {
+		sess.caller = api.Actor{User: device.Name, Host: callerOf(ctx).address, Device: device.Id}
 	}
 	s.sessions[sess.id] = sess
 	sess.timer = time.AfterFunc(api.LeaseTTL, sess.end)

@@ -416,3 +416,12 @@ func (c *Client) SetServerPassword(ctx context.Context, password string) error {
 	_, err := call(ctx, c, c.rpc.SetServerPassword, &pb.SetServerPasswordRequest{Password: password})
 	return err
 }
+
+// *[Client] implements [client.AdminLinker]
+var _ client.AdminLinker = (*Client)(nil)
+
+// CreateAdminLink implements [client.AdminLinker].
+func (c *Client) CreateAdminLink(ctx context.Context) (client.AdminLink, error) {
+	l, err := call(ctx, c, c.rpc.CreateAdminLink, &pb.CreateAdminLinkRequest{})
+	return client.AdminLink{URL: l.GetUrl(), Code: l.GetCode(), Expires: rpc.ToTime(l.GetExpires())}, err
+}

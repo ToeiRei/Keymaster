@@ -372,6 +372,8 @@ server:
   trusted_networks: []       # paired devices there need no password
   trusted_proxies: []        # whose X-Forwarded-For counts
   keep_changes_days: 30      # -1 keeps no values, so nothing can be undone
+  admin_listen: ""           # for example 127.0.0.1:8444, see Admin UI
+  admin_url: ""              # where browsers find it, behind a proxy
 ```
 
 - **`tls: self`** needs no certificate of yours: the server makes one from its
@@ -386,6 +388,47 @@ server:
   check it with `keymaster device list` first. Behind Docker it can be the gateway
   of the bridge, and behind a Tailscale subnet router the address of that router,
   for *every* device. Never trust such an address.
+
+### Admin UI
+
+> **Work in progress:** the admin UI is bare bones for now. Its functions work, but it has
+> no design yet, and pages may change.
+
+The server can show a small admin UI in the browser: add, remove and roll back devices,
+see who uses the server and what they lock, end sessions, set the password, and look at
+the settings and what happened. Accounts and keys are not in there. It is off until you give it an
+address of its own:
+
+```yaml
+server:
+  admin_listen: "127.0.0.1:8444"
+```
+
+Restart `keymaster serve`, then get a link that logs your browser in. It works once,
+within a minute:
+
+```bash
+keymaster server admin
+```
+
+From a paired device, `keymaster --profile home server admin` does the same and needs the
+server's password. You can also log in with that password itself, if it has at least 10
+characters that are not all digits; a PIN is not enough. After 10 wrong ones only a link works.
+A login ends after 30 minutes without use, and after 12 hours.
+
+**Only browsers on the server itself and in `trusted_networks` get in**, and they have to
+log in there, too. From elsewhere, an SSH tunnel makes your browser one on the server:
+`ssh -L 8444:127.0.0.1:8444 server`, then open the link.
+
+- **On `127.0.0.1`** it is not encrypted, as nothing leaves the machine. On another address it
+  uses the `tls` setting. With `self`, browsers warn about the certificate, and again after
+  each restart; `files` avoids that.
+- **Behind a proxy**, enter it in `trusted_proxies`, have it pass `X-Forwarded-For` and the
+  `Host` header on, and set `admin_url` to the address in the browser. The proxy has to
+  take a path such as `/admin/` off.
+- **In a container**, `127.0.0.1` is the container's own. Use `:8444`, publish the port, and put your home
+  network into `trusted_networks`. If the page says that the server sees you at an address of
+  Docker, put a proxy in front instead: trusting that address would trust everyone.
 
 ### In a container
 

@@ -1,4 +1,4 @@
-.PHONY: fmt vet lint test check staticcheck vulncheck fix housekeeping notice build release install clean tags proto
+.PHONY: fmt vet lint test check staticcheck vulncheck fix housekeeping notice build release install clean tags proto web
 
 # Versioning
 VERSION ?= dev
@@ -43,13 +43,20 @@ fix:
 proto:
 	cd api/rpc && go tool -modfile=../../tools/proto/go.mod buf generate
 
+# Check, test and build the user interfaces for browsers (needs Node). What it
+# makes is committed, so nothing else needs Node.
+web:
+	cd web && npm ci --ignore-scripts --no-fund --no-audit
+	cd api/rpc && go tool -modfile=../../tools/proto/go.mod buf generate --template buf.gen.web.yaml
+	cd web && npm run check && npm test && npm run build
+
 notice:
 	bash scripts/gen_notice.sh
 
 # Build and vet the tag combinations (the default build has everything), and
 # test what is special about a client-only build
 FRONTEND_TAGS=nocli notui nogui notui,nogui nocli,notui nocli,nogui
-TAGS=$(FRONTEND_TAGS) noserver $(FRONTEND_TAGS:%=noserver,%)
+TAGS=$(FRONTEND_TAGS) noadmin noserver $(FRONTEND_TAGS:%=noserver,%)
 tags:
 	@for t in $(TAGS); do \
 		echo "tags $$t"; \

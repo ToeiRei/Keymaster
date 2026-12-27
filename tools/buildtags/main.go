@@ -15,9 +15,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// parts are what a build can contain, in tag order: the server, and the
-// frontends, of which it needs one.
-var parts = []string{"server", "cli", "tui", "gui"}
+// parts are what a build can contain, in tag order: the server with its admin
+// UI, and the frontends, of which it needs one.
+var parts = []string{"server", "admin", "cli", "tui", "gui"}
 
 func main() {
 	file := "build/profiles.yaml"
@@ -63,7 +63,7 @@ func tags(profiles map[string][]string, profile string) (string, error) {
 			return "", fmt.Errorf("profile %q: unknown part %q (known: %s)", profile, p, strings.Join(parts, ", "))
 		}
 	}
-	if !slices.ContainsFunc(include, func(p string) bool { return p != "server" }) {
+	if !slices.ContainsFunc(include, func(p string) bool { return p != "server" && p != "admin" }) {
 		return "", fmt.Errorf("profile %q has no frontend", profile)
 	}
 	var out []string

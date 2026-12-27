@@ -32,6 +32,7 @@ A plain `go build` contains all three interfaces: CLI, TUI and GUI. The build
 tags `nocli`, `notui` and `nogui` leave one out; `nogui` also makes Linux
 binaries static again, since the GUI needs glibc. `noserver` leaves out the core,
 the databases and the connectors, for a client that only works with a server.
+`noadmin` leaves out the server's admin UI.
 `build/profiles.yaml` names the usual combinations:
 
 | Profile | Contains |
@@ -92,6 +93,10 @@ their releases. A new Go release can still require updated analyzer support.
 
 After changing a proto file in `api/rpc/proto`, run `make proto` and commit the
 generated code with it; CI fails if they differ.
+
+The admin UI for browsers is in `web`; see [web/README.md](web/README.md). After a
+change there, or to a proto file, run `make web` (needs Node) and commit what it
+builds. Nothing else needs Node.
 
 ### Documentation
 
