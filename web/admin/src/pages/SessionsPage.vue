@@ -6,17 +6,15 @@
 <script setup lang="ts">
 // Who uses the server now, and what they keep others from changing.
 import { formatTime, type Lock, type Session, t, textOf, timestampDate, useCall } from '@keymaster/shared'
-import { onUnmounted } from 'vue'
 import { admin, guarded } from '../api'
 import ErrorNote from '../ErrorNote.vue'
+import { byItself, useRefresh } from '../refresh'
 
-const { data, error, run: load } = useCall(async () => {
-  const [{ sessions }, { locks }] = await Promise.all([guarded(admin.listSessions({})), guarded(admin.listLocks({}))])
+const { data, error, run: load } = useCall(async (options?: typeof byItself) => {
+  const [{ sessions }, { locks }] = await Promise.all([guarded(admin.listSessions({}, options)), guarded(admin.listLocks({}, options))])
   return { sessions, locks }
 })
-void load()
-const timer = setInterval(() => void load(), 5000)
-onUnmounted(() => clearInterval(timer))
+useRefresh(load)
 
 const change = useCall((call: () => Promise<unknown>) => guarded(call()))
 async function end(s: Session) {

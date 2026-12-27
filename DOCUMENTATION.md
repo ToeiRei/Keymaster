@@ -395,8 +395,9 @@ server:
 > no design yet, and pages may change.
 
 The server can show a small admin UI in the browser: add, remove and roll back devices,
-see who uses the server and what they lock, end sessions, set the password, and look at
-the settings and what happened. Accounts and keys are not in there. It is off until you give it an
+see when each did something, who uses the server and what they lock, end sessions, set the
+password, and look at the settings and what happened. The status page warns, for example
+when a device is locked. Accounts and keys are not in there. It is off until you give it an
 address of its own:
 
 ```yaml
@@ -414,7 +415,11 @@ keymaster server admin
 From a paired device, `keymaster --profile home server admin` does the same and needs the
 server's password. You can also log in with that password itself, if it has at least 10
 characters that are not all digits; a PIN is not enough. After 10 wrong ones only a link works.
-A login ends after 30 minutes without use, and after 12 hours.
+A login ends after 30 minutes without use, even if the page stays open, and after 12 hours.
+
+**To undo what a device did**, open its page, pick the day it started, and look at the
+preview. The server undoes exactly that: if anything changed since, it refuses and you look
+again. The commands, TUI and GUI are as strict.
 
 **Only browsers on the server itself and in `trusted_networks` get in**, and they have to
 log in there, too. From elsewhere, an SSH tunnel makes your browser one on the server:

@@ -5,13 +5,28 @@
 -->
 <script setup lang="ts">
 // How the server is doing, and its password.
-import { formatTime, t, timestampDate, useCall } from '@keymaster/shared'
+import { formatTime, t, timestampDate, useCall, type Warning, WarningKind } from '@keymaster/shared'
 import { ref } from 'vue'
 import { admin, guarded } from '../api'
 import ErrorNote from '../ErrorNote.vue'
+import { byItself, useRefresh } from '../refresh'
 
-const { data: status, error, run: load } = useCall(() => guarded(admin.getStatus({})))
-void load()
+const { data: status, error, run: load } = useCall((options?: typeof byItself) => guarded(admin.getStatus({}, options)))
+useRefresh(load)
+
+const warning = (w: Warning): string => {
+  switch (w.kind) {
+    case WarningKind.NO_PASSWORD:
+      return t('admin.second_factor_unset')
+    case WarningKind.NO_SECOND_FACTOR:
+      return t('admin.second_factor_off')
+    case WarningKind.NOT_ENCRYPTED:
+      return t('admin.warning_not_encrypted')
+    case WarningKind.DEVICE_LOCKED:
+      return t('admin.warning_locked', w.device)
+  }
+  return ''
+}
 
 const password = ref('')
 const again = ref('')
@@ -37,6 +52,16 @@ async function setPassword() {
 <template>
   <h1>{{ t('admin.status') }}</h1>
   <ErrorNote :text="error" />
+  <section v-if="status?.warnings.length">
+    <h2>{{ t('admin.warnings') }}</h2>
+    <ul>
+      <li v-for="(w, i) in status.warnings" :key="i">
+        <RouterLink v-if="w.kind === WarningKind.DEVICE_LOCKED" to="/devices">{{ warning(w) }}</RouterLink>
+        <template v-else>{{ warning(w) }}</template>
+      </li>
+    </ul>
+  </section>
+  <p v-if="status && !status.devices"><RouterLink to="/devices">{{ t('admin.devices_none') }}</RouterLink></p>
   <dl v-if="status">
     <dt>{{ t('admin.version') }}</dt>
     <dd>{{ status.version }}</dd>

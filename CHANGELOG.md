@@ -42,7 +42,7 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   secret.
 - **Undo what a device did**: if one is lost or stolen,
   `keymaster device remove laptop --rollback 24h` or the new **Devices** page cuts
-  it off and takes back what it changed.
+  it off and takes back what it changed: exactly what the preview showed, or nothing.
 - The audit log shows what a change was, from which value to which.
 - `keymaster --version` lists the interfaces the binary contains.
 - **Profiles**: one configuration can name several databases, for example

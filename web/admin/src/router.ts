@@ -8,6 +8,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { loggedIn } from './api'
 import ActivityPage from './pages/ActivityPage.vue'
+import DevicePage from './pages/DevicePage.vue'
 import DevicesPage from './pages/DevicesPage.vue'
 import LoginPage from './pages/LoginPage.vue'
 import SessionsPage from './pages/SessionsPage.vue'
@@ -27,6 +28,7 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     ...pages.map(({ path, component }) => ({ path, component })),
+    { path: '/devices/:id(\\d+)', component: DevicePage, props: true },
     { path: '/login', component: LoginPage },
     { path: '/:rest(.*)', redirect: '/' },
   ],

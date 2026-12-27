@@ -10,11 +10,11 @@
 // @generated from file keymaster/v1/admin.proto (package keymaster.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { AddDeviceRequestSchema, AuditLog, DeviceSchema, EmptySchema, ListDevicesRequestSchema, ListDevicesResponseSchema, RemoveDeviceRequestSchema, RollbackRequestSchema, RollbackSchema, SetServerPasswordRequestSchema, Text, UnlockDeviceRequestSchema } from "./keymaster_pb";
+import type { AddDeviceRequestSchema, AuditLog, DeviceActivityRequestSchema, DeviceActivityResponseSchema, DeviceSchema, EmptySchema, ListDevicesRequestSchema, ListDevicesResponseSchema, PreviewRollbackRequestSchema, RemoveDeviceRequestSchema, RollbackDeviceRequestSchema, RollbackSchema, SetServerPasswordRequestSchema, Text, UnlockDeviceRequestSchema } from "./keymaster_pb";
 import { file_keymaster_v1_keymaster } from "./keymaster_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file keymaster/v1/admin.proto.
  */
 export const file_keymaster_v1_admin: GenFile = /*@__PURE__*/
-  fileDesc("ChhrZXltYXN0ZXIvdjEvYWRtaW4ucHJvdG8SDGtleW1hc3Rlci52MSI/ChFBZG1pbkxvZ2luUmVxdWVzdBIOCgRjb2RlGAEgASgJSAASEgoIcGFzc3dvcmQYAiABKAlIAEIGCgR3aXRoIhQKEkFkbWluTG9nb3V0UmVxdWVzdCISChBHZXRTdGF0dXNSZXF1ZXN0IpoBCgxTZXJ2ZXJTdGF0dXMSDwoHdmVyc2lvbhgBIAEoCRIpCgVzaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZmluZ2VycHJpbnQYAyABKAkSFAoMcGFzc3dvcmRfc2V0GAQgASgIEhUKDXNlY29uZF9mYWN0b3IYBSABKAgSDAoEdXNlchgGIAEoCSIVChNMaXN0U2V0dGluZ3NSZXF1ZXN0Ij8KFExpc3RTZXR0aW5nc1Jlc3BvbnNlEicKCHNldHRpbmdzGAEgAygLMhUua2V5bWFzdGVyLnYxLlNldHRpbmciJwoHU2V0dGluZxIMCgRuYW1lGAEgASgJEg4KBnZhbHVlcxgCIAMoCSIzChNMaXN0QWN0aXZpdHlSZXF1ZXN0Eg0KBWFmdGVyGAEgASgDEg0KBWxpbWl0GAIgASgDIk0KFExpc3RBY3Rpdml0eVJlc3BvbnNlEicKB2VudHJpZXMYASADKAsyFi5rZXltYXN0ZXIudjEuQXVkaXRMb2cSDAoEbmV4dBgCIAEoAyIVChNMaXN0U2Vzc2lvbnNSZXF1ZXN0Ij8KFExpc3RTZXNzaW9uc1Jlc3BvbnNlEicKCHNlc3Npb25zGAEgAygLMhUua2V5bWFzdGVyLnYxLlNlc3Npb24isAEKB1Nlc3Npb24SCgoCaWQYASABKAMSDAoEdXNlchgCIAEoCRIPCgdhZGRyZXNzGAMgASgJEg8KB3JlZmVyZXIYBCABKAkSDgoGZGV2aWNlGAUgASgDEikKBXNpbmNlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpvcGVyYXRpb25zGAcgASgDEg0KBWFkbWluGAggASgIEgsKA293bhgJIAEoCCIfChFFbmRTZXNzaW9uUmVxdWVzdBIKCgJpZBgBIAEoAyISChBMaXN0TG9ja3NSZXF1ZXN0IjYKEUxpc3RMb2Nrc1Jlc3BvbnNlEiEKBWxvY2tzGAEgAygLMhIua2V5bWFzdGVyLnYxLkxvY2siggEKBExvY2sSCgoCaWQYASABKAMSIAoEd2hhdBgCIAEoCzISLmtleW1hc3Rlci52MS5UZXh0Eg4KBmhvbGRlchgDIAEoCRIPCgdzZXNzaW9uGAQgASgDEisKB2V4cGlyZXMYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIh4KEEJyZWFrTG9ja1JlcXVlc3QSCgoCaWQYASABKAMyvAkKDEFkbWluU2VydmljZRI9CgVMb2dpbhIfLmtleW1hc3Rlci52MS5BZG1pbkxvZ2luUmVxdWVzdBoTLmtleW1hc3Rlci52MS5FbXB0eRI/CgZMb2dvdXQSIC5rZXltYXN0ZXIudjEuQWRtaW5Mb2dvdXRSZXF1ZXN0GhMua2V5bWFzdGVyLnYxLkVtcHR5EkcKCUdldFN0YXR1cxIeLmtleW1hc3Rlci52MS5HZXRTdGF0dXNSZXF1ZXN0Ghoua2V5bWFzdGVyLnYxLlNlcnZlclN0YXR1cxJVCgxMaXN0U2V0dGluZ3MSIS5rZXltYXN0ZXIudjEuTGlzdFNldHRpbmdzUmVxdWVzdBoiLmtleW1hc3Rlci52MS5MaXN0U2V0dGluZ3NSZXNwb25zZRJVCgxMaXN0QWN0aXZpdHkSIS5rZXltYXN0ZXIudjEuTGlzdEFjdGl2aXR5UmVxdWVzdBoiLmtleW1hc3Rlci52MS5MaXN0QWN0aXZpdHlSZXNwb25zZRJVCgxMaXN0U2Vzc2lvbnMSIS5rZXltYXN0ZXIudjEuTGlzdFNlc3Npb25zUmVxdWVzdBoiLmtleW1hc3Rlci52MS5MaXN0U2Vzc2lvbnNSZXNwb25zZRJCCgpFbmRTZXNzaW9uEh8ua2V5bWFzdGVyLnYxLkVuZFNlc3Npb25SZXF1ZXN0GhMua2V5bWFzdGVyLnYxLkVtcHR5EkwKCUxpc3RMb2NrcxIeLmtleW1hc3Rlci52MS5MaXN0TG9ja3NSZXF1ZXN0Gh8ua2V5bWFzdGVyLnYxLkxpc3RMb2Nrc1Jlc3BvbnNlEkAKCUJyZWFrTG9jaxIeLmtleW1hc3Rlci52MS5CcmVha0xvY2tSZXF1ZXN0GhMua2V5bWFzdGVyLnYxLkVtcHR5ElIKC0xpc3REZXZpY2VzEiAua2V5bWFzdGVyLnYxLkxpc3REZXZpY2VzUmVxdWVzdBohLmtleW1hc3Rlci52MS5MaXN0RGV2aWNlc1Jlc3BvbnNlEkEKCUFkZERldmljZRIeLmtleW1hc3Rlci52MS5BZGREZXZpY2VSZXF1ZXN0GhQua2V5bWFzdGVyLnYxLkRldmljZRJGCgxVbmxvY2tEZXZpY2USIS5rZXltYXN0ZXIudjEuVW5sb2NrRGV2aWNlUmVxdWVzdBoTLmtleW1hc3Rlci52MS5FbXB0eRJGCgxSZW1vdmVEZXZpY2USIS5rZXltYXN0ZXIudjEuUmVtb3ZlRGV2aWNlUmVxdWVzdBoTLmtleW1hc3Rlci52MS5FbXB0eRJICg9QcmV2aWV3Um9sbGJhY2sSHS5rZXltYXN0ZXIudjEuUm9sbGJhY2tSZXF1ZXN0GhYua2V5bWFzdGVyLnYxLlJvbGxiYWNrEkcKDlJvbGxiYWNrRGV2aWNlEh0ua2V5bWFzdGVyLnYxLlJvbGxiYWNrUmVxdWVzdBoWLmtleW1hc3Rlci52MS5Sb2xsYmFjaxJQChFTZXRTZXJ2ZXJQYXNzd29yZBImLmtleW1hc3Rlci52MS5TZXRTZXJ2ZXJQYXNzd29yZFJlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHlCRlpEZ2l0aHViLmNvbS90b2VpcmVpL2tleW1hc3Rlci92Mi9hcGkvcnBjL2dlbi9rZXltYXN0ZXIvdjE7a2V5bWFzdGVydjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_keymaster_v1_keymaster]);
+  fileDesc("ChhrZXltYXN0ZXIvdjEvYWRtaW4ucHJvdG8SDGtleW1hc3Rlci52MSI/ChFBZG1pbkxvZ2luUmVxdWVzdBIOCgRjb2RlGAEgASgJSAASEgoIcGFzc3dvcmQYAiABKAlIAEIGCgR3aXRoIhQKEkFkbWluTG9nb3V0UmVxdWVzdCISChBHZXRTdGF0dXNSZXF1ZXN0ItQBCgxTZXJ2ZXJTdGF0dXMSDwoHdmVyc2lvbhgBIAEoCRIpCgVzaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZmluZ2VycHJpbnQYAyABKAkSFAoMcGFzc3dvcmRfc2V0GAQgASgIEhUKDXNlY29uZF9mYWN0b3IYBSABKAgSDAoEdXNlchgGIAEoCRIPCgdkZXZpY2VzGAcgASgDEicKCHdhcm5pbmdzGAggAygLMhUua2V5bWFzdGVyLnYxLldhcm5pbmciQgoHV2FybmluZxInCgRraW5kGAEgASgOMhkua2V5bWFzdGVyLnYxLldhcm5pbmdLaW5kEg4KBmRldmljZRgCIAEoCSIVChNMaXN0U2V0dGluZ3NSZXF1ZXN0Ij8KFExpc3RTZXR0aW5nc1Jlc3BvbnNlEicKCHNldHRpbmdzGAEgAygLMhUua2V5bWFzdGVyLnYxLlNldHRpbmciJwoHU2V0dGluZxIMCgRuYW1lGAEgASgJEg4KBnZhbHVlcxgCIAMoCSJDChNMaXN0QWN0aXZpdHlSZXF1ZXN0Eg0KBWFmdGVyGAEgASgDEg0KBWxpbWl0GAIgASgDEg4KBmRldmljZRgDIAEoAyJNChRMaXN0QWN0aXZpdHlSZXNwb25zZRInCgdlbnRyaWVzGAEgAygLMhYua2V5bWFzdGVyLnYxLkF1ZGl0TG9nEgwKBG5leHQYAiABKAMiFQoTTGlzdFNlc3Npb25zUmVxdWVzdCI/ChRMaXN0U2Vzc2lvbnNSZXNwb25zZRInCghzZXNzaW9ucxgBIAMoCzIVLmtleW1hc3Rlci52MS5TZXNzaW9uIrABCgdTZXNzaW9uEgoKAmlkGAEgASgDEgwKBHVzZXIYAiABKAkSDwoHYWRkcmVzcxgDIAEoCRIPCgdyZWZlcmVyGAQgASgJEg4KBmRldmljZRgFIAEoAxIpCgVzaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKb3BlcmF0aW9ucxgHIAEoAxINCgVhZG1pbhgIIAEoCBILCgNvd24YCSABKAgiHwoRRW5kU2Vzc2lvblJlcXVlc3QSCgoCaWQYASABKAMiEgoQTGlzdExvY2tzUmVxdWVzdCI2ChFMaXN0TG9ja3NSZXNwb25zZRIhCgVsb2NrcxgBIAMoCzISLmtleW1hc3Rlci52MS5Mb2NrIoIBCgRMb2NrEgoKAmlkGAEgASgDEiAKBHdoYXQYAiABKAsyEi5rZXltYXN0ZXIudjEuVGV4dBIOCgZob2xkZXIYAyABKAkSDwoHc2Vzc2lvbhgEIAEoAxIrCgdleHBpcmVzGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIeChBCcmVha0xvY2tSZXF1ZXN0EgoKAmlkGAEgASgDKqwBCgtXYXJuaW5nS2luZBIcChhXQVJOSU5HX0tJTkRfVU5TUEVDSUZJRUQQABIcChhXQVJOSU5HX0tJTkRfTk9fUEFTU1dPUkQQARIhCh1XQVJOSU5HX0tJTkRfTk9fU0VDT05EX0ZBQ1RPUhACEh4KGldBUk5JTkdfS0lORF9OT1RfRU5DUllQVEVEEAMSHgoaV0FSTklOR19LSU5EX0RFVklDRV9MT0NLRUQQBDKmCgoMQWRtaW5TZXJ2aWNlEj0KBUxvZ2luEh8ua2V5bWFzdGVyLnYxLkFkbWluTG9naW5SZXF1ZXN0GhMua2V5bWFzdGVyLnYxLkVtcHR5Ej8KBkxvZ291dBIgLmtleW1hc3Rlci52MS5BZG1pbkxvZ291dFJlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHkSRwoJR2V0U3RhdHVzEh4ua2V5bWFzdGVyLnYxLkdldFN0YXR1c1JlcXVlc3QaGi5rZXltYXN0ZXIudjEuU2VydmVyU3RhdHVzElUKDExpc3RTZXR0aW5ncxIhLmtleW1hc3Rlci52MS5MaXN0U2V0dGluZ3NSZXF1ZXN0GiIua2V5bWFzdGVyLnYxLkxpc3RTZXR0aW5nc1Jlc3BvbnNlElUKDExpc3RBY3Rpdml0eRIhLmtleW1hc3Rlci52MS5MaXN0QWN0aXZpdHlSZXF1ZXN0GiIua2V5bWFzdGVyLnYxLkxpc3RBY3Rpdml0eVJlc3BvbnNlElUKDExpc3RTZXNzaW9ucxIhLmtleW1hc3Rlci52MS5MaXN0U2Vzc2lvbnNSZXF1ZXN0GiIua2V5bWFzdGVyLnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlEkIKCkVuZFNlc3Npb24SHy5rZXltYXN0ZXIudjEuRW5kU2Vzc2lvblJlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHkSTAoJTGlzdExvY2tzEh4ua2V5bWFzdGVyLnYxLkxpc3RMb2Nrc1JlcXVlc3QaHy5rZXltYXN0ZXIudjEuTGlzdExvY2tzUmVzcG9uc2USQAoJQnJlYWtMb2NrEh4ua2V5bWFzdGVyLnYxLkJyZWFrTG9ja1JlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHkSUgoLTGlzdERldmljZXMSIC5rZXltYXN0ZXIudjEuTGlzdERldmljZXNSZXF1ZXN0GiEua2V5bWFzdGVyLnYxLkxpc3REZXZpY2VzUmVzcG9uc2USQQoJQWRkRGV2aWNlEh4ua2V5bWFzdGVyLnYxLkFkZERldmljZVJlcXVlc3QaFC5rZXltYXN0ZXIudjEuRGV2aWNlEkYKDFVubG9ja0RldmljZRIhLmtleW1hc3Rlci52MS5VbmxvY2tEZXZpY2VSZXF1ZXN0GhMua2V5bWFzdGVyLnYxLkVtcHR5EkYKDFJlbW92ZURldmljZRIhLmtleW1hc3Rlci52MS5SZW1vdmVEZXZpY2VSZXF1ZXN0GhMua2V5bWFzdGVyLnYxLkVtcHR5ElsKDkRldmljZUFjdGl2aXR5EiMua2V5bWFzdGVyLnYxLkRldmljZUFjdGl2aXR5UmVxdWVzdBokLmtleW1hc3Rlci52MS5EZXZpY2VBY3Rpdml0eVJlc3BvbnNlEk8KD1ByZXZpZXdSb2xsYmFjaxIkLmtleW1hc3Rlci52MS5QcmV2aWV3Um9sbGJhY2tSZXF1ZXN0GhYua2V5bWFzdGVyLnYxLlJvbGxiYWNrEk0KDlJvbGxiYWNrRGV2aWNlEiMua2V5bWFzdGVyLnYxLlJvbGxiYWNrRGV2aWNlUmVxdWVzdBoWLmtleW1hc3Rlci52MS5Sb2xsYmFjaxJQChFTZXRTZXJ2ZXJQYXNzd29yZBImLmtleW1hc3Rlci52MS5TZXRTZXJ2ZXJQYXNzd29yZFJlcXVlc3QaEy5rZXltYXN0ZXIudjEuRW1wdHlCRlpEZ2l0aHViLmNvbS90b2VpcmVpL2tleW1hc3Rlci92Mi9hcGkvcnBjL2dlbi9rZXltYXN0ZXIvdjE7a2V5bWFzdGVydjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_keymaster_v1_keymaster]);
 
 /**
  * @generated from message keymaster.v1.AdminLoginRequest
@@ -120,6 +120,18 @@ export type ServerStatus = Message<"keymaster.v1.ServerStatus"> & {
    * @generated from field: string user = 6;
    */
   user: string;
+
+  /**
+   * devices counts the paired ones.
+   *
+   * @generated from field: int64 devices = 7;
+   */
+  devices: bigint;
+
+  /**
+   * @generated from field: repeated keymaster.v1.Warning warnings = 8;
+   */
+  warnings: Warning[];
 };
 
 /**
@@ -128,6 +140,32 @@ export type ServerStatus = Message<"keymaster.v1.ServerStatus"> & {
  */
 export const ServerStatusSchema: GenMessage<ServerStatus> = /*@__PURE__*/
   messageDesc(file_keymaster_v1_admin, 3);
+
+/**
+ * Warning is something about the server that someone should look at.
+ *
+ * @generated from message keymaster.v1.Warning
+ */
+export type Warning = Message<"keymaster.v1.Warning"> & {
+  /**
+   * @generated from field: keymaster.v1.WarningKind kind = 1;
+   */
+  kind: WarningKind;
+
+  /**
+   * device is the name of the one it is about, if any.
+   *
+   * @generated from field: string device = 2;
+   */
+  device: string;
+};
+
+/**
+ * Describes the message keymaster.v1.Warning.
+ * Use `create(WarningSchema)` to create a new message.
+ */
+export const WarningSchema: GenMessage<Warning> = /*@__PURE__*/
+  messageDesc(file_keymaster_v1_admin, 4);
 
 /**
  * @generated from message keymaster.v1.ListSettingsRequest
@@ -140,7 +178,7 @@ export type ListSettingsRequest = Message<"keymaster.v1.ListSettingsRequest"> & 
  * Use `create(ListSettingsRequestSchema)` to create a new message.
  */
 export const ListSettingsRequestSchema: GenMessage<ListSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 4);
+  messageDesc(file_keymaster_v1_admin, 5);
 
 /**
  * @generated from message keymaster.v1.ListSettingsResponse
@@ -157,7 +195,7 @@ export type ListSettingsResponse = Message<"keymaster.v1.ListSettingsResponse"> 
  * Use `create(ListSettingsResponseSchema)` to create a new message.
  */
 export const ListSettingsResponseSchema: GenMessage<ListSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 5);
+  messageDesc(file_keymaster_v1_admin, 6);
 
 /**
  * @generated from message keymaster.v1.Setting
@@ -183,7 +221,7 @@ export type Setting = Message<"keymaster.v1.Setting"> & {
  * Use `create(SettingSchema)` to create a new message.
  */
 export const SettingSchema: GenMessage<Setting> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 6);
+  messageDesc(file_keymaster_v1_admin, 7);
 
 /**
  * @generated from message keymaster.v1.ListActivityRequest
@@ -200,6 +238,13 @@ export type ListActivityRequest = Message<"keymaster.v1.ListActivityRequest"> & 
    * @generated from field: int64 limit = 2;
    */
   limit: bigint;
+
+  /**
+   * device is 0 for the entries about devices and the server.
+   *
+   * @generated from field: int64 device = 3;
+   */
+  device: bigint;
 };
 
 /**
@@ -207,7 +252,7 @@ export type ListActivityRequest = Message<"keymaster.v1.ListActivityRequest"> & 
  * Use `create(ListActivityRequestSchema)` to create a new message.
  */
 export const ListActivityRequestSchema: GenMessage<ListActivityRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 7);
+  messageDesc(file_keymaster_v1_admin, 8);
 
 /**
  * @generated from message keymaster.v1.ListActivityResponse
@@ -231,7 +276,7 @@ export type ListActivityResponse = Message<"keymaster.v1.ListActivityResponse"> 
  * Use `create(ListActivityResponseSchema)` to create a new message.
  */
 export const ListActivityResponseSchema: GenMessage<ListActivityResponse> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 8);
+  messageDesc(file_keymaster_v1_admin, 9);
 
 /**
  * @generated from message keymaster.v1.ListSessionsRequest
@@ -244,7 +289,7 @@ export type ListSessionsRequest = Message<"keymaster.v1.ListSessionsRequest"> & 
  * Use `create(ListSessionsRequestSchema)` to create a new message.
  */
 export const ListSessionsRequestSchema: GenMessage<ListSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 9);
+  messageDesc(file_keymaster_v1_admin, 10);
 
 /**
  * @generated from message keymaster.v1.ListSessionsResponse
@@ -261,7 +306,7 @@ export type ListSessionsResponse = Message<"keymaster.v1.ListSessionsResponse"> 
  * Use `create(ListSessionsResponseSchema)` to create a new message.
  */
 export const ListSessionsResponseSchema: GenMessage<ListSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 10);
+  messageDesc(file_keymaster_v1_admin, 11);
 
 /**
  * @generated from message keymaster.v1.Session
@@ -331,7 +376,7 @@ export type Session = Message<"keymaster.v1.Session"> & {
  * Use `create(SessionSchema)` to create a new message.
  */
 export const SessionSchema: GenMessage<Session> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 11);
+  messageDesc(file_keymaster_v1_admin, 12);
 
 /**
  * @generated from message keymaster.v1.EndSessionRequest
@@ -348,7 +393,7 @@ export type EndSessionRequest = Message<"keymaster.v1.EndSessionRequest"> & {
  * Use `create(EndSessionRequestSchema)` to create a new message.
  */
 export const EndSessionRequestSchema: GenMessage<EndSessionRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 12);
+  messageDesc(file_keymaster_v1_admin, 13);
 
 /**
  * @generated from message keymaster.v1.ListLocksRequest
@@ -361,7 +406,7 @@ export type ListLocksRequest = Message<"keymaster.v1.ListLocksRequest"> & {
  * Use `create(ListLocksRequestSchema)` to create a new message.
  */
 export const ListLocksRequestSchema: GenMessage<ListLocksRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 13);
+  messageDesc(file_keymaster_v1_admin, 14);
 
 /**
  * @generated from message keymaster.v1.ListLocksResponse
@@ -378,7 +423,7 @@ export type ListLocksResponse = Message<"keymaster.v1.ListLocksResponse"> & {
  * Use `create(ListLocksResponseSchema)` to create a new message.
  */
 export const ListLocksResponseSchema: GenMessage<ListLocksResponse> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 14);
+  messageDesc(file_keymaster_v1_admin, 15);
 
 /**
  * @generated from message keymaster.v1.Lock
@@ -423,7 +468,7 @@ export type Lock = Message<"keymaster.v1.Lock"> & {
  * Use `create(LockSchema)` to create a new message.
  */
 export const LockSchema: GenMessage<Lock> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 15);
+  messageDesc(file_keymaster_v1_admin, 16);
 
 /**
  * @generated from message keymaster.v1.BreakLockRequest
@@ -440,7 +485,51 @@ export type BreakLockRequest = Message<"keymaster.v1.BreakLockRequest"> & {
  * Use `create(BreakLockRequestSchema)` to create a new message.
  */
 export const BreakLockRequestSchema: GenMessage<BreakLockRequest> = /*@__PURE__*/
-  messageDesc(file_keymaster_v1_admin, 16);
+  messageDesc(file_keymaster_v1_admin, 17);
+
+/**
+ * @generated from enum keymaster.v1.WarningKind
+ */
+export enum WarningKind {
+  /**
+   * @generated from enum value: WARNING_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * NO_PASSWORD: devices cannot make critical changes.
+   *
+   * @generated from enum value: WARNING_KIND_NO_PASSWORD = 1;
+   */
+  NO_PASSWORD = 1,
+
+  /**
+   * NO_SECOND_FACTOR: every paired device can change everything.
+   *
+   * @generated from enum value: WARNING_KIND_NO_SECOND_FACTOR = 2;
+   */
+  NO_SECOND_FACTOR = 2,
+
+  /**
+   * NOT_ENCRYPTED: the server for devices leaves encryption to a proxy.
+   *
+   * @generated from enum value: WARNING_KIND_NOT_ENCRYPTED = 3;
+   */
+  NOT_ENCRYPTED = 3,
+
+  /**
+   * DEVICE_LOCKED: it gave too many wrong passwords.
+   *
+   * @generated from enum value: WARNING_KIND_DEVICE_LOCKED = 4;
+   */
+  DEVICE_LOCKED = 4,
+}
+
+/**
+ * Describes the enum keymaster.v1.WarningKind.
+ */
+export const WarningKindSchema: GenEnum<WarningKind> = /*@__PURE__*/
+  enumDesc(file_keymaster_v1_admin, 0);
 
 /**
  * @generated from service keymaster.v1.AdminService
@@ -485,7 +574,8 @@ export const AdminService: GenService<{
     output: typeof ListSettingsResponseSchema;
   },
   /**
-   * ListActivity lists the audit entries about devices and the server.
+   * ListActivity lists the audit entries about devices and the server, or all
+   * that one device wrote.
    *
    * @generated from rpc keymaster.v1.AdminService.ListActivity
    */
@@ -564,11 +654,19 @@ export const AdminService: GenService<{
     output: typeof EmptySchema;
   },
   /**
+   * @generated from rpc keymaster.v1.AdminService.DeviceActivity
+   */
+  deviceActivity: {
+    methodKind: "unary";
+    input: typeof DeviceActivityRequestSchema;
+    output: typeof DeviceActivityResponseSchema;
+  },
+  /**
    * @generated from rpc keymaster.v1.AdminService.PreviewRollback
    */
   previewRollback: {
     methodKind: "unary";
-    input: typeof RollbackRequestSchema;
+    input: typeof PreviewRollbackRequestSchema;
     output: typeof RollbackSchema;
   },
   /**
@@ -576,7 +674,7 @@ export const AdminService: GenService<{
    */
   rollbackDevice: {
     methodKind: "unary";
-    input: typeof RollbackRequestSchema;
+    input: typeof RollbackDeviceRequestSchema;
     output: typeof RollbackSchema;
   },
   /**

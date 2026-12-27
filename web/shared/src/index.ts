@@ -4,9 +4,10 @@
 
 // What the user interfaces for browsers share.
 
-export { durationFromMs, timestampDate } from '@bufbuild/protobuf/wkt'
+export { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt'
 export * from './gen/keymaster/v1/admin_pb'
 export * from './gen/keymaster/v1/keymaster_pb'
+export * from './days'
 export { format } from './format'
 export * from './i18n'
 export * from './rpc'

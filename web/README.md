@@ -41,6 +41,8 @@ out of date. After adding a package, run `make notice` as well.
   those only for the admin UI start with `admin.`. The server offers them, so restart it.
 - **Calls** go through `guarded(admin.…)`, which notices when the login is gone.
   `useCall` keeps the result, the error and whether it runs.
+- **Pages that refresh** use `useRefresh` and pass its options on to their calls, so an open
+  page does not keep the browser logged in.
 - **Errors and texts of the server** are rendered here, in the chosen language:
   `describeError(e)`, `textOf(text)`.
 - **Ids are `bigint`**, as the API has 64-bit numbers.
