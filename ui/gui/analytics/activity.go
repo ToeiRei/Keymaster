@@ -132,7 +132,8 @@ func (p *Page) activity(w *gg.Window, s *stage.Stage, width float32, d *data) gg
 		p.readLog(w, p.history, from)
 	}
 	loading := !p.history.Covers(from)
-	views := []gg.View{s.Section(i18n.T("analytics.activity"))}
+	title := s.Section(i18n.T("analytics.activity"))
+	views := []gg.View{title}
 	if p.histErr != nil {
 		views = append(views, s.Banner(width, stage.ToneBad, stage.IconWarn, i18n.T("analytics.log_error"), p.histErr.Error(),
 			s.Button(stage.Button{ID: RetryID + "_log", Label: i18n.T("gui.flow.retry"), Icon: stage.IconReload, Busy: p.histLoading, Do: func(w *gg.Window) {
@@ -153,7 +154,8 @@ func (p *Page) activity(w *gg.Window, s *stage.Stage, width float32, d *data) gg
 		}
 	}
 	own := p.selected(all)
-	views = append(views, p.controls(s, width, d, from, to), p.tiles(s, width, own, loading))
+	views[0] = stage.Row(width, 16, title, stage.Gap(), p.accountPicker(s, min(268, width/2), d))
+	views = append(views, p.periods(s, width, from, to), p.tiles(s, width, own, loading))
 	if p.history.Missing(from) {
 		views = append(views, s.Paragraph(i18n.T("analytics.partial", p.history.Read, insight.Date(p.history.Since)), s.Warn, stage.SizeSmall, false, width))
 	}
@@ -171,8 +173,8 @@ func (p *Page) activity(w *gg.Window, s *stage.Stage, width float32, d *data) gg
 	return stage.Column(width, within, append(views, gg.Column(s.Sheet(width, "", nil, parts...)))...)
 }
 
-// controls choose the account and the period.
-func (p *Page) controls(s *stage.Stage, width float32, d *data, from, to time.Time) gg.View {
+// accountPicker chooses whose activity is shown.
+func (p *Page) accountPicker(s *stage.Stage, width float32, d *data) gg.View {
 	accounts := slices.Clone(d.accounts)
 	slices.SortStableFunc(accounts, func(a, b client.Account) int { return cmp.Compare(a.Address(), b.Address()) })
 	options := []stage.Option{{Value: "", Label: i18n.T("analytics.all_accounts")}}
@@ -183,51 +185,62 @@ func (p *Page) controls(s *stage.Stage, width float32, d *data, from, to time.Ti
 	if p.account != 0 {
 		chosen = insight.AccountKey(p.account)
 	}
-	periods := []stage.Option{}
+	return s.Picker(stage.Picker{ID: AccountID, Icon: stage.IconAccount, Label: i18n.T("account.entity_singular"), Prefix: i18n.T("analytics.account_prefix"), Width: width,
+		Options: options, Values: []string{chosen}, Search: len(accounts) > 8, Pick: func(_ *gg.Window, values []string) {
+			p.account = 0
+			if len(values) > 0 {
+				id, _ := strconv.ParseInt(values[0], 10, 64)
+				p.account = client.AccountId(id)
+			}
+		}})
+}
+
+// periods choose the period. Its first and last day are at the other end of
+// the line, as fields for one's own.
+func (p *Page) periods(s *stage.Stage, width float32, from, to time.Time) gg.View {
+	const dateField, between = 150, 16
+	options := []stage.Option{}
 	for _, v := range []string{period30, period90, periodMonth, periodYear, periodCustom} {
-		periods = append(periods, stage.Option{Value: v, Label: i18n.T("analytics.period." + v)})
+		options = append(options, stage.Option{Value: v, Label: i18n.T("analytics.period." + v)})
 	}
-	views := []gg.View{
-		s.Picker(stage.Picker{ID: AccountID, Label: i18n.T("account.entity_singular"), Prefix: i18n.T("analytics.account_prefix"), Width: min(268, width),
-			Options: options, Values: []string{chosen}, Search: len(accounts) > 8, Pick: func(_ *gg.Window, values []string) {
-				p.account = 0
-				if len(values) > 0 {
-					id, _ := strconv.ParseInt(values[0], 10, 64)
-					p.account = client.AccountId(id)
-				}
-			}}),
-		s.Segment(PeriodID, periods, p.period, width, func(_ *gg.Window, v string) {
-			if v == periodCustom {
-				if p.period != periodCustom {
-					p.own(p.span(timeNow()))
-				}
-				return
+	choose := s.Segment(PeriodID, options, p.period, width, func(_ *gg.Window, v string) {
+		if v == periodCustom {
+			if p.period != periodCustom {
+				p.own(p.span(timeNow()))
 			}
-			p.period = v
-		}),
-	}
+			return
+		}
+		p.period = v
+	})
 	_, _, ok := p.typed()
-	if p.period == periodCustom {
-		apply := func() {
-			if f, t, ok := p.typed(); ok {
-				p.from, p.to = f, t
-			}
-		}
+	own := p.period == periodCustom
+	var days gg.View
+	var wide float32
+	if own {
 		field := func(id, label, value string, change func(string)) gg.View {
-			return stage.Row(0, 8, s.Text(label, s.Colors.Text, stage.SizeText, false),
-				s.Input(stage.Input{ID: id, Label: label, Value: value, Width: 150, Date: true, Bad: !ok, Change: func(_ *gg.Window, v string) { change(v); apply() }}))
+			return s.Input(stage.Input{ID: id, Label: i18n.T(label), Value: value, Width: dateField, Date: true, Bad: !ok, Change: func(_ *gg.Window, v string) {
+				change(v)
+				if f, t, ok := p.typed(); ok {
+					p.from, p.to = f, t
+				}
+			}})
 		}
-		views = append(views,
-			field(FromID, i18n.T("analytics.from"), p.fromText, func(v string) { p.fromText = v }),
-			field(ToID, i18n.T("analytics.to"), p.toText, func(v string) { p.toText = v }))
+		wide = 2*dateField + 2*8 + s.TextWidth("–", stage.SizeText, false)
+		days = stage.Row(0, 8, field(FromID, "analytics.from", p.fromText, func(v string) { p.fromText = v }),
+			s.Text("–", s.Muted, stage.SizeText, false), field(ToID, "analytics.to", p.toText, func(v string) { p.toText = v }))
 	} else {
-		views = append(views, s.Text(i18n.T("analytics.range", insight.Date(from), insight.Date(to)), s.Muted, stage.SizeText, false))
+		text := i18n.T("analytics.range", insight.Date(from), insight.Date(to))
+		wide = 16 + 8 + s.TextWidth(text, stage.SizeText, false)
+		days = stage.Row(0, 8, s.Icon(stage.IconDate, 16, s.Muted), s.Text(text, s.Muted, stage.SizeText, false))
 	}
-	row := stage.Flow(width, 16, views...)
-	if p.period == periodCustom && !ok {
-		return stage.Column(width, 6, row, s.Paragraph(i18n.T("analytics.range_bad"), s.Bad, stage.SizeSmall, false, width))
+	views := []gg.View{stage.Row(width, 0, choose, stage.Gap(), days)}
+	if s.SegmentWidth(options)+between+wide > width {
+		views = []gg.View{choose, days}
 	}
-	return row
+	if own && !ok {
+		views = append(views, s.Paragraph(i18n.T("analytics.range_bad"), s.Bad, stage.SizeSmall, false, width))
+	}
+	return stage.Column(width, 12, views...)
 }
 
 // tally counts what was done in a period.

@@ -258,7 +258,7 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 				wide = each
 				label = s.Short(label, SizeText, on, each-8)
 			}
-			c := Bare(gg.ContainerCfg{ID: SegmentID(id, o.Value), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: wide, Height: controlHeight + 2 - 2*segmentInset, Sizing: gg.FixedFixed,
+			c := Bare(gg.ContainerCfg{ID: SegmentID(id, o.Value), Focusable: true, ClickOnSpace: true, ClickOnEnter: true, Width: wide, Height: controlHeight - 2*segmentInset, Sizing: gg.FixedFixed,
 				Radius: gg.RadiusPx(FieldRadius - segmentInset), HAlign: gg.HAlignCenter, VAlign: gg.VAlignMiddle, A11YRole: gg.AccessRoleRadioButton, A11YCfg: gg.A11YCfg{A11YLabel: o.Label},
 				Hover: gg.HoverStyle{Color: s.Hover}, OnClick: func(ctx gg.EventCtx) { pick(ctx.Window, o.Value); ctx.Consume() },
 				Content: []gg.View{s.Text(label, fg, SizeText, on)}})
@@ -271,7 +271,7 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 			views = append(views, gg.Row(c))
 			starts = append(starts, starts[i]+wide)
 		}
-		const high = controlHeight + 2 - 2*segmentInset
+		const high = controlHeight - 2*segmentInset
 		whole := []gg.View{At(0, 0, Row(0, 0, views...))}
 		if at >= 0 {
 			// what is chosen lies behind the labels and glides to the next one
@@ -279,7 +279,7 @@ func (s *Stage) Segment(id string, options []Option, value string, width float32
 			whole = append([]gg.View{At(x, 0, gg.Row(Bare(gg.ContainerCfg{Width: end - x, Height: high, Sizing: gg.FixedFixed, Color: s.Selected, Radius: gg.RadiusPx(FieldRadius - segmentInset)})))}, whole...)
 		}
 		views = []gg.View{gg.Canvas(Bare(gg.ContainerCfg{Width: starts[len(options)], Height: high, Sizing: gg.FixedFixed, Content: whole}))}
-		return gg.Row(gg.ContainerCfg{Height: controlHeight + 2, Sizing: gg.FitFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(FieldRadius), Shadow: s.lift(), VAlign: gg.VAlignMiddle,
+		return gg.Row(gg.ContainerCfg{Height: controlHeight, Sizing: gg.FitFixed, Color: s.Colors.Card, ColorBorder: s.Colors.Line, SizeBorder: gg.BorderPx(.5), Radius: gg.RadiusPx(FieldRadius), Shadow: s.lift(), VAlign: gg.VAlignMiddle,
 			Padding: gg.PadAll(segmentInset), Spacing: gg.NoSpacing, A11YRole: gg.AccessRoleRadioGroup, Content: views})
 	})
 }
