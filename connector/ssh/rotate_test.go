@@ -222,3 +222,42 @@ func TestRotateKey_RestoresOriginalWhenNewKeyFails(t *testing.T) {
 		t.Fatalf("original file not restored, got %q", old.deployed)
 	}
 }
+
+func TestLegacyPathRotationRollbackUsesRotatedFileCache(t *testing.T) {
+	const keyPath = "/home/.ssh/authorized_keys"
+	data, oldPublic := rotationFixture(t)
+	data.AccountTags = []string{"authorized_keys_path:" + keyPath}
+	c := &Connector{}
+	original := c.makeAuthorizedKeysAtPath(keyPath, data.SystemKeySerial, hardening{}, oldPublic, data.Records)
+	data.Cache.(*cache).AuthorizedKeysHash = c.hashAuthorizedKeys(original)
+	target := stubRotation(t, original, nil)
+
+	rotating := data
+	rotating.SystemKeySerial++
+	newSecret, rotatedCache, err := rotate(rotating, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target.remote = []byte(target.deployed)
+	target.authKeyType = "ssh-ed25519"
+	connection := connector.ConnectionData{Host: "host.example", User: "root", Port: 22}
+	deploy := func() (connector.Cache, error) {
+		return c.Deploy(t.Context(), data, connection, nil, make(chan connector.Progress, 32))
+	}
+	if _, err := deploy(); err == nil || target.writes != 1 {
+		t.Fatalf("stale cache should refuse to overwrite the rotated file: %v, writes = %d", err, target.writes)
+	}
+
+	data.Cache = rotatedCache
+	restored, err := deploy()
+	if err != nil {
+		t.Fatalf("restore the original secret using the rotation cache: %v", err)
+	}
+	if strings.Contains(target.deployed, newSecret.(*secret).PublicKey) || target.deployed != original {
+		t.Fatal("rollback did not restore the original key file")
+	}
+	got := restored.(*cache)
+	if got.ManagedKeysPath == nil || *got.ManagedKeysPath != keyPath || got.AuthorizedKeysHash != c.hashAuthorizedKeys(original) {
+		t.Fatal("rollback did not return the restored path and hash")
+	}
+}
