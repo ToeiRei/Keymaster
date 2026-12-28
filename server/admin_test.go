@@ -137,6 +137,14 @@ func (g *gate) AdminPasskeyLoggedIn(ctx context.Context) error {
 	return g.AdminLoggedIn(ctx)
 }
 
+func (g *gate) AdminPasskeyLoginFailed(ctx context.Context) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.admin, _ = api.ActorOf(ctx)
+	g.passkeyFailures++
+	return nil
+}
+
 func (g *gate) AdminPasskeyChanged(_ context.Context, _ string, added bool) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()

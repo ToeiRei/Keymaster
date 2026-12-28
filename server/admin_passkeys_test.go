@@ -24,6 +24,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
+	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
@@ -240,7 +241,53 @@ func TestAdminPasskeyLifecycle(t *testing.T) {
 	}
 	gate.mu.Unlock()
 	signedAgain, newChallenge := assertion(2)
-	expect(postPasskey(t, b, "/passkeys/login/finish", signedAgain, newChallenge), http.StatusUnauthorized)
+	for range 2 {
+		expect(postPasskey(t, b, "/passkeys/login/finish", signedAgain, newChallenge), http.StatusUnauthorized)
+	}
+	// The replays above had no pending sign-in, so only the removed key counts.
+	gate.mu.Lock()
+	defer gate.mu.Unlock()
+	if gate.passkeyFailures != 1 || gate.admin.Host != "127.0.0.1" {
+		t.Errorf("refused passkey sign-ins = %d from %q, want 1", gate.passkeyFailures, gate.admin.Host)
+	}
+}
+
+func TestPasskeySignInsAreLimitedPerAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, gate := passkeyBrowser(t)
+		begin := func(want int, cookies ...*http.Cookie) *http.Response {
+			t.Helper()
+			r := postPasskey(t, b, "/passkeys/login/begin", struct{}{}, cookies...)
+			if r.StatusCode != want {
+				t.Fatalf("status %d, want %d", r.StatusCode, want)
+			}
+			return r
+		}
+		const cookie = "__Host-keymaster-admin-passkey"
+		refused := passkeyResponseCookie(t, begin(http.StatusOK), cookie)
+		if r := postPasskey(t, b, "/passkeys/login/finish", struct{}{}, refused); r.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("invalid sign-in: status %d", r.StatusCode)
+		}
+		var last *http.Cookie
+		for range 15 {
+			last = passkeyResponseCookie(t, begin(http.StatusOK), cookie)
+		}
+		begin(http.StatusTooManyRequests)
+		// A refused sign-in keeps its place, an abandoned one is replaced.
+		begin(http.StatusTooManyRequests, refused)
+		begin(http.StatusOK, last)
+
+		b.from = "[::1]:1234"
+		begin(http.StatusOK)
+		b.from = "127.0.0.1:1234"
+		time.Sleep(3 * time.Minute)
+		begin(http.StatusOK)
+		gate.mu.Lock()
+		defer gate.mu.Unlock()
+		if gate.passkeyFailures != 1 {
+			t.Errorf("refused passkey sign-ins = %d, want 1", gate.passkeyFailures)
+		}
+	})
 }
 
 func postPasskey(t *testing.T, b *browser, path string, value any, cookies ...*http.Cookie) *http.Response {

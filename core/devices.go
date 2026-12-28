@@ -378,19 +378,14 @@ func (c *Core) CheckServerPassword(ctx context.Context, id api.DeviceId, passwor
 
 // CheckAdminPassword verifies the password and audits an admin sign-in.
 func (c *Core) CheckAdminPassword(ctx context.Context, password string) error {
-	err := c.VerifyAdminPassword(ctx, password)
-	switch {
-	case errors.Is(err, api.ErrPasswordWrong):
-		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "server.login_failed", nil), err)
-	case err != nil:
+	if err := c.VerifyAdminPassword(ctx, password); err != nil {
 		return err
-	default:
-		return c.adminLoggedIn(ctx, "password")
 	}
+	return c.adminLoggedIn(ctx, "password")
 }
 
 // VerifyAdminPassword checks the password for an already-authenticated admin
-// action. It does not record a login.
+// action. It audits a wrong password, but does not record a login.
 func (c *Core) VerifyAdminPassword(ctx context.Context, password string) error {
 	hash, err := setting(ctx, c.bun, passwordSetting)
 	if err != nil {
@@ -404,7 +399,7 @@ func (c *Core) VerifyAdminPassword(ctx context.Context, password string) error {
 		return err
 	}
 	if !ok {
-		return api.ErrPasswordWrong
+		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "server.login_failed", nil), api.ErrPasswordWrong)
 	}
 	return nil
 }
@@ -417,6 +412,11 @@ func (c *Core) AdminLoggedIn(ctx context.Context) error {
 // AdminPasskeyLoggedIn records a verified passkey sign-in to the admin UI.
 func (c *Core) AdminPasskeyLoggedIn(ctx context.Context) error {
 	return c.adminLoggedIn(ctx, "passkey")
+}
+
+// AdminPasskeyLoginFailed records a refused passkey sign-in to the admin UI.
+func (c *Core) AdminPasskeyLoginFailed(ctx context.Context) error {
+	return c.writeAuditLog(ctx, c.bun, "server.passkey_login_failed", nil)
 }
 
 // AdminPasskeyChanged records a committed enrollment or removal.

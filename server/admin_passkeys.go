@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -37,6 +38,8 @@ const (
 	passkeyLifetime    = 3 * time.Minute
 	maxPasskeys        = 32
 	maxCeremonies      = 256
+	// maxAddressSignIns keeps one address from using up all sign-ins.
+	maxAddressSignIns = 16
 )
 
 type storedPasskey struct {
@@ -65,6 +68,10 @@ type passkeyCeremony struct {
 	data    webauthn.SessionData
 	expires time.Time
 	name    string
+	// network is where a sign-in came from, see [addressNetwork].
+	network string
+	// refused marks a failed sign-in, which cannot be tried again.
+	refused bool
 }
 
 type passkeyCeremonies map[string]passkeyCeremony
@@ -72,6 +79,7 @@ type passkeyCeremonies map[string]passkeyCeremony
 type adminPasskeyGate interface {
 	VerifyAdminPassword(context.Context, string) error
 	AdminPasskeyLoggedIn(context.Context) error
+	AdminPasskeyLoginFailed(context.Context) error
 	AdminPasskeyChanged(context.Context, string, bool) error
 }
 
@@ -269,6 +277,30 @@ func (pendingByID passkeyCeremonies) take(binding string, now time.Time) (passke
 	return pending, exists && now.Before(pending.expires)
 }
 
+// from counts the unexpired ceremonies of a network.
+func (pendingByID passkeyCeremonies) from(network string, now time.Time) int {
+	count := 0
+	for _, pending := range pendingByID {
+		if pending.network == network && now.Before(pending.expires) {
+			count++
+		}
+	}
+	return count
+}
+
+// addressNetwork is what a sign-in limit applies to: an IPv4 address or the
+// /64 of an IPv6 address, as one host can use all addresses in it.
+func addressNetwork(address string) string {
+	ip, err := netip.ParseAddr(address)
+	if err != nil {
+		return address
+	}
+	if ip = ip.Unmap(); ip.Is6() {
+		return netip.PrefixFrom(ip.WithZone(""), 64).Masked().String()
+	}
+	return ip.String()
+}
+
 func (s *passkeyStore) beginRegistration(w http.ResponseWriter, name, binding string, now time.Time) {
 	name = strings.TrimSpace(name)
 	if !utf8.ValidString(name) || name == "" || utf8.RuneCountInString(name) > 60 || strings.ContainsFunc(name, unicode.IsControl) {
@@ -288,7 +320,7 @@ func (s *passkeyStore) beginRegistration(w http.ResponseWriter, name, binding st
 		passkeyFailure(w, err)
 		return
 	}
-	if s.enrollments.put(w, binding, passkeyCeremony{*data, now.Add(passkeyLifetime), name}, now) {
+	if s.enrollments.put(w, binding, passkeyCeremony{data: *data, expires: now.Add(passkeyLifetime), name: name}, now) {
 		writePasskeyJSON(w, options)
 	}
 }
@@ -348,10 +380,16 @@ func (s *passkeyStore) beginLogin(w http.ResponseWriter, r *http.Request, now ti
 		return
 	}
 	token := rand.Text()
-	if previous, err := r.Cookie(passkeyCookie); err == nil {
+	if previous, err := r.Cookie(passkeyCookie); err == nil && !s.signIns[previous.Value].refused {
 		delete(s.signIns, previous.Value)
 	}
-	if s.signIns.put(w, token, passkeyCeremony{data: *data, expires: now.Add(passkeyLifetime)}, now) {
+	address, _ := r.Context().Value(adminAddressKey{}).(string)
+	network := addressNetwork(address)
+	if s.signIns.from(network, now) >= maxAddressSignIns {
+		http.Error(w, "Too many passkey requests. Try again shortly.", http.StatusTooManyRequests)
+		return
+	}
+	if s.signIns.put(w, token, passkeyCeremony{data: *data, expires: now.Add(passkeyLifetime), network: network}, now) {
 		writePasskeyCookie(w, token, int(passkeyLifetime.Seconds()))
 		writePasskeyJSON(w, options)
 	}
@@ -365,7 +403,10 @@ func (s *passkeyStore) finishLogin(w http.ResponseWriter, r *http.Request, now t
 	}
 	writePasskeyCookie(w, "", -1)
 	pending, ok := s.signIns.take(cookie.Value, now)
-	if !ok {
+	if pending.refused {
+		s.signIns[cookie.Value] = pending
+	}
+	if !ok || pending.refused {
 		http.Error(w, "Passkey sign-in expired. Try again.", http.StatusUnauthorized)
 		return
 	}
@@ -376,6 +417,10 @@ func (s *passkeyStore) finishLogin(w http.ResponseWriter, r *http.Request, now t
 		return s.user, nil
 	}, pending.data, r)
 	if err != nil || credential.Authenticator.CloneWarning {
+		// Keep its place until it expires, which limits how often one address
+		// can fail and fill the audit log.
+		s.signIns[cookie.Value] = passkeyCeremony{expires: pending.expires, network: pending.network, refused: true}
+		s.auditRefused(r)
 		http.Error(w, "Passkey sign-in could not be verified.", http.StatusUnauthorized)
 		return
 	}
@@ -401,6 +446,17 @@ func (s *passkeyStore) finishLogin(w http.ResponseWriter, r *http.Request, now t
 	}
 	http.SetCookie(w, s.admin.cookie(id, int(adminLife/time.Second)))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// auditRefused records a refused sign-in. It stays refused if that fails, so
+// the service log keeps a record as well.
+func (s *passkeyStore) auditRefused(r *http.Request) {
+	address, _ := r.Context().Value(adminAddressKey{}).(string)
+	ctx := api.WithActor(context.WithoutCancel(r.Context()), api.Actor{User: adminUser, Host: address, Referer: adminReferer})
+	slog.WarnContext(ctx, "passkey sign-in to the admin UI refused", "address", address)
+	if err := s.gate.AdminPasskeyLoginFailed(ctx); err != nil {
+		slog.ErrorContext(ctx, "admin passkey audit failed", "address", address, "error", err)
+	}
 }
 
 // Audit after the credential file is committed, so failed file writes never

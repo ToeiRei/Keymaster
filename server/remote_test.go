@@ -52,7 +52,9 @@ type gate struct {
 	tries          int // passwords for the admin UI
 	passwordLogins int
 	passkeyChanges []bool
-	admin          api.Actor // the last who came there
+	// passkeyFailures counts refused passkey sign-ins.
+	passkeyFailures int
+	admin           api.Actor // the last who came there
 }
 
 func newKey(t *testing.T) ed25519.PrivateKey {

@@ -43,3 +43,16 @@ func TestAdminPasskeySignInsDoNotExhaustEnrollmentCapacity(t *testing.T) {
 		t.Fatalf("enrollment with a full sign-in queue: status %d", enrollment.Code)
 	}
 }
+
+func TestAddressNetworkGroupsIPv6(t *testing.T) {
+	for address, want := range map[string]string{
+		"192.168.1.7":        "192.168.1.7",
+		"::ffff:192.168.1.7": "192.168.1.7",
+		"2001:db8:1:2::3":    "2001:db8:1:2::/64",
+		"2001:db8:1:2:9::4":  "2001:db8:1:2::/64",
+	} {
+		if got := addressNetwork(address); got != want {
+			t.Errorf("addressNetwork(%s) = %s, want %s", address, got, want)
+		}
+	}
+}

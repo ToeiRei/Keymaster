@@ -368,9 +368,16 @@ func TestVerifyingAdminPasswordForPasskeyEnrollmentDoesNotAuditLogin(t *testing.
 	s.ok(s.SetServerPassword(s.Context(), "correct horse"))
 	s.ok(s.VerifyAdminPassword(s.Context(), "correct horse"))
 	s.ok(s.AdminPasskeyChanged(s.Context(), "Laptop", true))
-	logs := must(s.ListAuditLogs(s.Context(), 0, 2))(s)
-	if len(logs) != 2 || logs[0].Action != "server.passkey_added" || logs[1].Action != "server.password" {
-		t.Fatalf("unexpected enrollment audit events: %+v", logs)
+	if err := s.VerifyAdminPassword(s.Context(), "wrong password"); !errors.Is(err, api.ErrPasswordWrong) {
+		t.Fatalf("a wrong one: %v", err)
+	}
+	s.ok(s.AdminPasskeyLoginFailed(s.Context()))
+	var got []string
+	for _, l := range must(s.ListAuditLogs(s.Context(), 0, 4))(s) {
+		got = append(got, l.Action)
+	}
+	if want := []string{"server.passkey_login_failed", "server.login_failed", "server.passkey_added", "server.password"}; !slices.Equal(got, want) {
+		t.Errorf("audit log %q, want %q", got, want)
 	}
 }
 
