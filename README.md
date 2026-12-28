@@ -9,6 +9,8 @@
 
 A lightweight, agentless SSH key manager that just does the job.
 
+Development branch version: `2.2.0-dev`.
+
 ## What is Keymaster?
 
 Keymaster centralizes control of your `authorized_keys` files. Fed up with
