@@ -33,6 +33,8 @@ func TestConfigureAuthorizedKeysPath(t *testing.T) {
 		{name: "removed custom path refused", before: &cache{ManagedKeysPath: pathPointer(legacy)}, bad: true},
 		{name: "default already deployed", field: alternate, before: &cache{AuthorizedKeysHash: "old"}, bad: true},
 		{name: "pinned default cannot redirect through tag", tags: []string{"authorized_keys_path:" + legacy}, before: &cache{ManagedKeysPath: new(string)}, bad: true},
+		{name: "explicit default conflicts with alternate tag", field: defaultAuthorizedKeysPath, tags: []string{"authorized_keys_path:" + legacy}, bad: true},
+		{name: "explicit alternate conflicts with default tag", field: alternate, tags: []string{"authorized_keys_path:" + defaultAuthorizedKeysPath}, bad: true},
 		{name: "conflicting legacy tag", field: alternate, tags: []string{"authorized_keys_path:" + legacy}, bad: true},
 		{name: "multiple legacy tags", tags: []string{"authorized_keys_path:" + legacy, "authorized_keys_path:" + legacy}, bad: true},
 	} {

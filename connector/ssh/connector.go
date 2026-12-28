@@ -294,6 +294,9 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 	trackedPath := connectorCache.ManagedKeysPath
 	if ok {
 		trackedPath = &config.AuthorizedKeysPath
+	} else if trackedPath == nil && connectorCache.AuthorizedKeysHash == "" {
+		// An observed unmanaged file is not evidence of a previous deployment.
+		remoteHash = ""
 	}
 	return ok, &cache{AuthorizedKeysHash: remoteHash, ManagedKeysPath: trackedPath, KnownHost: knownHost, LastSeen: seen(addr, client, client.AuthKeyType()).remembering(connectorCache.LastSeen)}, nil
 }
@@ -389,6 +392,7 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 // managedHeaderPrefixes are the comment lines makeAuthorizedKeys writes above
 // the system key.
 var managedHeaderPrefixes = []string{
+	"# Keymaster SFTP path:",
 	"# Keymaster Managed Keys (Serial:",
 	"# Managed Key Fingerprint:",
 	"# Payload Hash:",

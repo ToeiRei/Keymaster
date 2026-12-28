@@ -51,7 +51,7 @@ func legacyKeyPath(tags []string) (string, error) {
 		if err := validateKeyPath(candidate); err != nil {
 			return "", err
 		}
-		value, seen = canonicalKeyPath(candidate), true
+		value, seen = candidate, true
 	}
 	return value, nil
 }
@@ -75,15 +75,15 @@ func configureKeyPath(config *transport.ConnectionConfig, data connector.DeployD
 		return err
 	}
 	selected := canonicalKeyPath(settings.AuthorizedKeysPath)
-	if selected == "" {
-		selected = legacy
-	} else if legacy != "" && legacy != selected {
+	if settings.AuthorizedKeysPath == "" {
+		selected = canonicalKeyPath(legacy)
+	} else if legacy != "" && canonicalKeyPath(legacy) != selected {
 		return i18n.NewError("errors.connector.authorized_keys_path_conflict")
 	}
 	switch {
 	case previous.ManagedKeysPath != nil && *previous.ManagedKeysPath != selected:
 		return i18n.NewError("errors.connector.authorized_keys_path_change")
-	case previous.ManagedKeysPath == nil && previous.AuthorizedKeysHash != "" && selected != legacy:
+	case previous.ManagedKeysPath == nil && previous.AuthorizedKeysHash != "" && selected != canonicalKeyPath(legacy):
 		return i18n.NewError("errors.connector.authorized_keys_path_change")
 	}
 	config.AuthorizedKeysPath = selected
