@@ -106,6 +106,16 @@ func sent(err error) error {
 }
 
 func (g *gate) CheckAdminPassword(ctx context.Context, password string) error {
+	if err := g.VerifyAdminPassword(ctx, password); err != nil {
+		return err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.passwordLogins++
+	return nil
+}
+
+func (g *gate) VerifyAdminPassword(ctx context.Context, password string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.tries++
@@ -127,7 +137,12 @@ func (g *gate) AdminPasskeyLoggedIn(ctx context.Context) error {
 	return g.AdminLoggedIn(ctx)
 }
 
-func (g *gate) AdminPasskeyChanged(context.Context, string, bool) error { return nil }
+func (g *gate) AdminPasskeyChanged(_ context.Context, _ string, added bool) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.passkeyChanges = append(g.passkeyChanges, added)
+	return nil
+}
 
 const strong = "correct horse"
 

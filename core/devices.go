@@ -376,8 +376,22 @@ func (c *Core) CheckServerPassword(ctx context.Context, id api.DeviceId, passwor
 	})
 }
 
-// CheckAdminPassword implements [api.Gate].
+// CheckAdminPassword verifies the password and audits an admin sign-in.
 func (c *Core) CheckAdminPassword(ctx context.Context, password string) error {
+	err := c.VerifyAdminPassword(ctx, password)
+	switch {
+	case errors.Is(err, api.ErrPasswordWrong):
+		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "server.login_failed", nil), err)
+	case err != nil:
+		return err
+	default:
+		return c.adminLoggedIn(ctx, "password")
+	}
+}
+
+// VerifyAdminPassword checks the password for an already-authenticated admin
+// action. It does not record a login.
+func (c *Core) VerifyAdminPassword(ctx context.Context, password string) error {
 	hash, err := setting(ctx, c.bun, passwordSetting)
 	if err != nil {
 		return err
@@ -390,9 +404,9 @@ func (c *Core) CheckAdminPassword(ctx context.Context, password string) error {
 		return err
 	}
 	if !ok {
-		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "server.login_failed", nil), api.ErrPasswordWrong)
+		return api.ErrPasswordWrong
 	}
-	return c.adminLoggedIn(ctx, "password")
+	return nil
 }
 
 // AdminLoggedIn implements [api.Gate].

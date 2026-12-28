@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -34,7 +35,7 @@ import (
 
 const testPasskeyOrigin = "https://keys.example.org:8444"
 
-func passkeyBrowser(t *testing.T) *browser {
+func passkeyBrowser(t *testing.T) (*browser, *gate) {
 	t.Helper()
 	f := serveFar(t, server.Remote{NoSecondFactor: true})
 	f.gate.password = strong
@@ -48,12 +49,12 @@ func passkeyBrowser(t *testing.T) *browser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &browser{t: t, handler: handler, from: "127.0.0.1:1234", header: http.Header{}}
+	return &browser{t: t, handler: handler, from: "127.0.0.1:1234", header: http.Header{}}, f.gate
 }
 
 func TestAdminPasskeyEndpoints(t *testing.T) {
 	const origin = testPasskeyOrigin
-	b := passkeyBrowser(t)
+	b, _ := passkeyBrowser(t)
 	post := func(path, from, body string) *http.Response {
 		r := httptest.NewRequest(http.MethodPost, origin+path, strings.NewReader(body))
 		r.Header.Set("Origin", from)
@@ -95,7 +96,7 @@ func TestAdminPasskeyEndpoints(t *testing.T) {
 
 func TestPasskeyEnrollmentReportsPausedPasswordAttempts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		b := passkeyBrowser(t)
+		b, _ := passkeyBrowser(t)
 		if err := b.login(withPassword(strong)); err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +114,7 @@ func TestPasskeyEnrollmentReportsPausedPasswordAttempts(t *testing.T) {
 }
 
 func TestAdminPasskeyLifecycle(t *testing.T) {
-	b := passkeyBrowser(t)
+	b, gate := passkeyBrowser(t)
 	if err := b.login(withPassword(strong)); err != nil {
 		t.Fatal(err)
 	}
@@ -224,6 +225,20 @@ func TestAdminPasskeyLifecycle(t *testing.T) {
 	expect(postPasskey(t, b, "/passkeys/login/finish", signed, challenge), http.StatusUnauthorized)
 
 	expect(postPasskey(t, b, "/passkeys/remove", map[string]string{"id": credential.ID}, session), http.StatusNoContent)
+	// A second tab may still show the old entry. Its removal succeeds as a
+	// no-op, allowing it to fetch the current list without a second audit event.
+	expect(postPasskey(t, b, "/passkeys/remove", map[string]string{"id": credential.ID}, session), http.StatusNoContent)
+	list := b.get("/passkeys")
+	defer list.Body.Close()
+	expect(list, http.StatusOK)
+	if varKeys, err := io.ReadAll(list.Body); err != nil || strings.TrimSpace(string(varKeys)) != "[]" {
+		t.Fatalf("passkey list after duplicate removal: %s, %v", varKeys, err)
+	}
+	gate.mu.Lock()
+	if gate.passwordLogins != 1 || !slices.Equal(gate.passkeyChanges, []bool{true, false}) {
+		t.Errorf("unexpected events: password logins = %d, passkey changes = %v", gate.passwordLogins, gate.passkeyChanges)
+	}
+	gate.mu.Unlock()
 	signedAgain, newChallenge := assertion(2)
 	expect(postPasskey(t, b, "/passkeys/login/finish", signedAgain, newChallenge), http.StatusUnauthorized)
 }

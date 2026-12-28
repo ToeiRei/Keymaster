@@ -363,6 +363,17 @@ func TestLoginsToTheAdminUIAreAudited(t *testing.T) {
 	}
 }
 
+func TestVerifyingAdminPasswordForPasskeyEnrollmentDoesNotAuditLogin(t *testing.T) {
+	s := newStory(t)
+	s.ok(s.SetServerPassword(s.Context(), "correct horse"))
+	s.ok(s.VerifyAdminPassword(s.Context(), "correct horse"))
+	s.ok(s.AdminPasskeyChanged(s.Context(), "Laptop", true))
+	logs := must(s.ListAuditLogs(s.Context(), 0, 2))(s)
+	if len(logs) != 2 || logs[0].Action != "server.passkey_added" || logs[1].Action != "server.password" {
+		t.Fatalf("unexpected enrollment audit events: %+v", logs)
+	}
+}
+
 // A backup has neither devices nor changes; a restore keeps the devices.
 func TestBackupsLeaveTheServerOut(t *testing.T) {
 	s := newStory(t)

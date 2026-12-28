@@ -200,7 +200,7 @@ func (a *admin) useLink(code string) (api.Actor, error) {
 }
 
 // tryPassword slows down after wrong ones and stops after too many.
-func (a *admin) tryPassword(ctx context.Context, password string) error {
+func (a *admin) tryPassword(ctx context.Context, password string, check func(context.Context, string) error) error {
 	if err := api.CheckAdminPassword(password); err != nil {
 		return err
 	}
@@ -223,7 +223,7 @@ func (a *admin) tryPassword(ctx context.Context, password string) error {
 			return ctx.Err()
 		}
 	}
-	err := a.Gate.CheckAdminPassword(ctx, password)
+	err := check(ctx, password)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
@@ -248,7 +248,7 @@ func (h *adminHandler) Login(ctx context.Context, r *pb.AdminLoginRequest) (*pb.
 		}
 	case *pb.AdminLoginRequest_Password:
 		actor.Host, actor.Referer = address, adminReferer
-		err = a.tryPassword(api.WithActor(ctx, actor), with.Password)
+		err = a.tryPassword(api.WithActor(ctx, actor), with.Password, a.Gate.CheckAdminPassword)
 	default:
 		err = api.ErrAdminLogin
 	}

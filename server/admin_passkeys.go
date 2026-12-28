@@ -67,7 +67,8 @@ type passkeyCeremony struct {
 	name    string
 }
 
-type adminPasskeyAudit interface {
+type adminPasskeyGate interface {
+	VerifyAdminPassword(context.Context, string) error
 	AdminPasskeyLoggedIn(context.Context) error
 	AdminPasskeyChanged(context.Context, string, bool) error
 }
@@ -75,7 +76,7 @@ type adminPasskeyAudit interface {
 type passkeyStore struct {
 	mu      sync.Mutex
 	admin   *admin
-	audit   adminPasskeyAudit
+	gate    adminPasskeyGate
 	rp      *webauthn.WebAuthn
 	origin  string
 	path    string
@@ -84,9 +85,9 @@ type passkeyStore struct {
 }
 
 func openAdminPasskeys(a *admin) (*passkeyStore, error) {
-	audit, ok := a.Gate.(adminPasskeyAudit)
+	gate, ok := a.Gate.(adminPasskeyGate)
 	if !ok {
-		return nil, errors.New("admin passkeys require a passkey login audit handler")
+		return nil, errors.New("admin passkeys require password verification and audit support")
 	}
 	u, err := url.Parse(a.URL)
 	if err != nil || !a.Encrypted || u.Scheme != "https" || u.Hostname() == "" ||
@@ -105,7 +106,7 @@ func openAdminPasskeys(a *admin) (*passkeyStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &passkeyStore{admin: a, audit: audit, rp: rp, origin: origin, path: a.PasskeyFile, pending: make(map[string]passkeyCeremony)}
+	s := &passkeyStore{admin: a, gate: gate, rp: rp, origin: origin, path: a.PasskeyFile, pending: make(map[string]passkeyCeremony)}
 	data, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		s.user.ID = make([]byte, 64)
@@ -196,7 +197,7 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 			}
 			address, _ := r.Context().Value(adminAddressKey{}).(string)
 			actor := api.Actor{User: adminUser, Host: address, Referer: adminReferer}
-			switch err := s.admin.tryPassword(api.WithActor(r.Context(), actor), input.Password); {
+			switch err := s.admin.tryPassword(api.WithActor(r.Context(), actor), input.Password, s.gate.VerifyAdminPassword); {
 			case errors.Is(err, api.ErrAdminPaused):
 				http.Error(w, err.Error(), http.StatusForbidden)
 				return
@@ -326,7 +327,7 @@ func (s *passkeyStore) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	index := s.keyIndex(id)
 	if index < 0 {
-		http.Error(w, "Passkey no longer exists.", http.StatusNotFound)
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	name := s.user.Keys[index].Name
@@ -384,7 +385,7 @@ func (s *passkeyStore) finishLogin(w http.ResponseWriter, r *http.Request, now t
 	}
 	address, _ := r.Context().Value(adminAddressKey{}).(string)
 	actor := api.Actor{User: adminUser, Host: address, Referer: adminReferer}
-	if err := s.audit.AdminPasskeyLoggedIn(api.WithActor(r.Context(), actor)); err != nil {
+	if err := s.gate.AdminPasskeyLoggedIn(api.WithActor(r.Context(), actor)); err != nil {
 		passkeyFailure(w, err)
 		return
 	}
@@ -411,7 +412,7 @@ func (s *passkeyStore) auditChange(r *http.Request, name string, added bool) {
 		actor.User, actor.Device = session.actor.User, session.actor.Device
 	}
 	ctx := api.WithActor(context.WithoutCancel(r.Context()), actor)
-	if err := s.audit.AdminPasskeyChanged(ctx, name, added); err != nil {
+	if err := s.gate.AdminPasskeyChanged(ctx, name, added); err != nil {
 		slog.ErrorContext(ctx, "admin passkey audit failed", "actor", actor.User, "device", actor.Device, "added", added, "error", err)
 	}
 }
