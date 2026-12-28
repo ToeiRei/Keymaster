@@ -79,8 +79,25 @@ func TestAuthorizedKeysPathsOverSFTP(t *testing.T) {
 				if err := os.Symlink(defaultPath, selected); err != nil {
 					t.Fatal(err)
 				}
+				dir := filepath.Dir(selected)
+				if err := os.Chmod(dir, 0755); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := d.GetAuthorizedKeys(); err == nil {
+					t.Fatal("read accepted a symlink as the managed file")
+				}
 				if err := d.DeployAuthorizedKeys("must fail"); err == nil {
 					t.Fatal("deployment accepted a symlink")
+				}
+				info, err := os.Stat(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if info.Mode().Perm() != 0755 {
+					t.Fatalf("rejected deployment changed directory mode to %o", info.Mode().Perm())
+				}
+				if target, err := os.ReadFile(defaultPath); err != nil || string(target) != "original" {
+					t.Fatalf("symlink target changed: %q, %v", target, err)
 				}
 			}
 		})

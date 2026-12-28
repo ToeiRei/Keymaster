@@ -526,26 +526,22 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 	} else if !info.IsDir() {
 		return fmt.Errorf("key parent is not a directory")
 	}
-	// Do not alter permissions of general system directories.
-	if path.Base(dir) == ".ssh" {
-		if err = fs.Chmod(dir, 0700); err != nil {
-			return fmt.Errorf("chmod key directory: %w", err)
-		}
-	}
-	exists := false
-	if info, err = fs.Lstat(finalPath); err == nil {
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("refusing symlink or nonregular authorized key destination")
-		}
-		exists = true
-	} else if !os.IsNotExist(err) {
-		return fmt.Errorf("inspect authorized key destination: %w", err)
+	err = inspectKeyFile(fs, finalPath)
+	exists := err == nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	backup := finalPath + ".keymaster-bak"
 	if _, err = fs.Lstat(backup); err == nil {
 		return fmt.Errorf("existing recovery backup must be reconciled: %s", backup)
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("inspect recovery backup: %w", err)
+	}
+	// After validation, restrict .ssh without changing general directories.
+	if path.Base(dir) == ".ssh" {
+		if err = fs.Chmod(dir, 0700); err != nil {
+			return fmt.Errorf("chmod key directory: %w", err)
+		}
 	}
 	tmp := path.Join(dir, fmt.Sprintf("%s.keymaster.%d", path.Base(finalPath), time.Now().UnixNano()))
 	f, err := fs.Create(tmp)
@@ -585,6 +581,20 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 	return nil
 }
 
+// inspectKeyFile avoids treating a link, directory, or special file as a
+// managed key file. In particular, a successful read must be evidence for
+// the same kind of destination that a later deploy will accept.
+func inspectKeyFile(fs sftpClient, name string) error {
+	info, err := fs.Lstat(name)
+	if err != nil {
+		return fmt.Errorf("inspect authorized key file %s: %w", name, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("refusing symlink or nonregular authorized key file %s", name)
+	}
+	return nil
+}
+
 // Close closes the underlying SSH and SFTP clients.
 func (d *Deployer) Close() {
 	if d.sftp != nil {
@@ -596,6 +606,11 @@ func (d *Deployer) Close() {
 // GetAuthorizedKeys reads and returns the content of the remote authorized_keys file.
 func (d *Deployer) GetAuthorizedKeys() ([]byte, error) {
 	finalPath := d.keyPath()
+	if d.config != nil && d.config.AuthorizedKeysPath != "" {
+		if err := inspectKeyFile(d.sftp, finalPath); err != nil {
+			return nil, err
+		}
+	}
 	f, err := d.sftp.Open(finalPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open remote file %s: %w", finalPath, err)
