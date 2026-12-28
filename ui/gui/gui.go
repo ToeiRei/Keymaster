@@ -35,7 +35,11 @@ type ProfileStore = settings.ProfileStore
 
 // Options is what the GUI gets from the composition root.
 type Options struct {
-	Client client.Client
+	Client           client.Client
+	BrowserPrototype bool
+	BrowserLive      bool
+	BrowserSandbox   bool
+	BrowserDatabase  kit.Page
 	// Test adds the developer test entries.
 	Test bool
 	// Version and Database (the type) go into issue reports.
@@ -44,7 +48,13 @@ type Options struct {
 	Profile string
 	Prefs   Prefs
 	// SavePrefs persists changed settings; nil keeps them for the session.
-	SavePrefs func(Prefs) error
+	SavePrefs          func(Prefs) error
+	OpenPassword       func()
+	OpenPasskeys       func()
+	OpenSessionTimeout func()
+	SignOut            func()
+	// CheckNavigation may defer showing a page until the web session is validated.
+	CheckNavigation func(context.Context) (bool, error)
 	// Migrate copies the database into another; nil hides migration.
 	Migrate func(ctx context.Context, dbType, dsn string, opts client.ExportOptions) error
 	// Profiles manages the database profiles in the settings; nil hides them.

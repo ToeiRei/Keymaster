@@ -215,7 +215,7 @@ func TestConnectorDeploy_WritesRenderedAuthorizedKeysToRemote(t *testing.T) {
 		t.Fatal("expected deployer to be closed")
 	}
 
-	want := c.makeAuthorizedKeys(7, hardening{}, publicKey, []connector.DeployRecord{{
+	want := c.makeAuthorizedKeys("", 7, hardening{}, publicKey, []connector.DeployRecord{{
 		Algorithm: "ssh-ed25519",
 		Data:      "AAAAC3NzaC1lZDI1NTE5AAAAIexample",
 		Comment:   "alice@example",
@@ -372,7 +372,7 @@ func TestConnectorDecommission(t *testing.T) {
 		return deployer
 	}
 
-	remote := (&Connector{}).makeAuthorizedKeys(1, hardening{}, publicKey, []connector.DeployRecord{{Algorithm: "ssh-ed25519", Data: "AAAAuser", Comment: "bob"}})
+	remote := (&Connector{}).makeAuthorizedKeys("", 1, hardening{}, publicKey, []connector.DeployRecord{{Algorithm: "ssh-ed25519", Data: "AAAAuser", Comment: "bob"}})
 	d := run(remote)
 	if d.deployed == "" || strings.Contains(d.deployed, publicKey) || !strings.Contains(d.deployed, "AAAAuser") {
 		t.Fatalf("unexpected remaining content: %q", d.deployed)

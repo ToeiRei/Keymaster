@@ -58,8 +58,20 @@ type Page struct {
 	tags     tags.Meta
 }
 
+type webKeyEditor interface {
+	AddWebKey(context.Context, client.NewPublicKey) (client.PublicKey, error)
+	EditWebKey(context.Context, client.PublicKeyId, client.NewPublicKey) (client.PublicKey, error)
+}
+
+// NewWeb exposes key changes with atomic API operations.
+func NewWeb(cl client.Client) *Page {
+	return newPage(cl, true)
+}
+
 // New is the public key page.
-func New(cl client.Client) *Page {
+func New(cl client.Client) *Page { return newPage(cl, false) }
+
+func newPage(cl client.Client, web bool) *Page {
 	p := &Page{cl: cl}
 	p.list = crud.New(ID, i18n.T("public_key.entity_singular"), i18n.T("public_key.entity_plural"),
 		func(r record) string { return strconv.FormatInt(int64(r.key.Id), 10) }, p.load, columns()...).
@@ -69,17 +81,19 @@ func New(cl client.Client) *Page {
 		Duplicate(p.duplicateEditor).
 		Delete(p.delete).
 		Filter(i18n.T("public_key.col_global"), func(r record) bool { return r.AllAccounts }).
-		Action(crud.Action[record]{ID: DeployID, Label: i18n.T("public_key.btn_deploy"), Many: true, Do: p.runOn(deploy.Deploy)}).
-		Action(crud.Action[record]{ID: VerifyID, Label: i18n.T("public_key.btn_verify"), Many: true, Do: p.runOn(deploy.Verify)}).
-		Action(crud.Action[record]{ID: ShowID, Label: i18n.T("public_key.btn_show"), Many: true, Do: p.show}).
-		Action(tags.Change(TagsID, &p.tags, func(r record) []string { return r.key.Tags },
-			func(ctx context.Context, rs []record, add, remove []string) error {
-				ids := make([]client.PublicKeyId, len(rs))
-				for i, r := range rs {
-					ids[i] = r.key.Id
-				}
-				return client.ChangeKeyTags(ctx, p.cl, ids, add, remove)
-			}))
+		Action(crud.Action[record]{ID: ShowID, Label: i18n.T("public_key.btn_show"), Many: true, Do: p.show})
+	if !web {
+		p.list.Action(crud.Action[record]{ID: DeployID, Label: i18n.T("public_key.btn_deploy"), Many: true, Do: p.runOn(deploy.Deploy)}).
+			Action(crud.Action[record]{ID: VerifyID, Label: i18n.T("public_key.btn_verify"), Many: true, Do: p.runOn(deploy.Verify)}).
+			Action(tags.Change(TagsID, &p.tags, func(r record) []string { return r.key.Tags },
+				func(ctx context.Context, rs []record, add, remove []string) error {
+					ids := make([]client.PublicKeyId, len(rs))
+					for i, r := range rs {
+						ids[i] = r.key.Id
+					}
+					return client.ChangeKeyTags(ctx, p.cl, ids, add, remove)
+				}))
+	}
 	p.list.Chips(i18n.T("gui.tag_chips"), func(r record) []table.Chip { return p.tags.Chips(r.key.Tags) })
 	return p
 }
@@ -238,7 +252,12 @@ func (p *Page) newKey(d *data) *crud.Editor {
 			if err != nil {
 				return err
 			}
-			_, err = client.AddPublicKey(ctx, p.cl, client.NewPublicKey{algorithm, keyData, cmp.Or(d.Comment, comment), d.Description, d.ExpiresAt, d.Tags, false})
+			key := client.NewPublicKey{algorithm, keyData, cmp.Or(d.Comment, comment), d.Description, d.ExpiresAt, d.Tags, false}
+			if web, ok := p.cl.(webKeyEditor); ok {
+				_, err = web.AddWebKey(ctx, key)
+				return err
+			}
+			_, err = client.AddPublicKey(ctx, p.cl, key)
 			return err
 		},
 	}
@@ -256,6 +275,10 @@ func (p *Page) editEditor(r record) *crud.Editor {
 		Title: i18n.T("crud.btn_edit") + " · " + subject([]record{r}),
 		Form:  form.New(fields...),
 		Save: func(ctx context.Context) error {
+			if web, ok := p.cl.(webKeyEditor); ok {
+				_, err := web.EditWebKey(ctx, k.Id, client.NewPublicKey{Comment: d.Comment, Description: d.Description, ExpiresAt: d.ExpiresAt, Tags: d.Tags})
+				return err
+			}
 			_, err := client.EditPublicKey(ctx, p.cl, k.Id, d.Comment, d.Description, d.ExpiresAt, d.Tags)
 			return err
 		},

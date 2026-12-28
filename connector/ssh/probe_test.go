@@ -45,7 +45,7 @@ type fakeProbeHost struct {
 	blocked    bool
 }
 
-func (h *fakeProbeHost) connect(_, _ string, _ ssh.PublicKey, signer ssh.Signer) (deployerClient, error) {
+func (h *fakeProbeHost) connect(_, _ string, _ ssh.PublicKey, signer ssh.Signer, _ string) (deployerClient, error) {
 	key := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
 	refused := errors.New("ssh: handshake failed: ssh: unable to authenticate")
 	var line string
@@ -104,7 +104,7 @@ func probeFixture(t *testing.T, keyLine hardening, version, authKeyType string, 
 		Secret:          &secret{PrivateKey: privatePEM, PublicKey: publicKey, Hardening: keyLine},
 		SystemKeySerial: 3,
 	}
-	original := (&Connector{}).makeAuthorizedKeys(3, keyLine, publicKey, data.Records)
+	original := (&Connector{}).makeAuthorizedKeys("", 3, keyLine, publicKey, data.Records)
 	data.Cache = &cache{AuthorizedKeysHash: (&Connector{}).hashAuthorizedKeys(original), KnownHost: marshalKnownHost(hostKey)}
 
 	main := &fakeSSHDeployer{remote: []byte(original), deployed: original, serverVersion: version, authKeyType: authKeyType}

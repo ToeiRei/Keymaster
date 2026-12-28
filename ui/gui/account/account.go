@@ -67,6 +67,28 @@ type Page struct {
 	tags       tags.Meta
 }
 
+// NewReadOnly keeps the existing Accounts table and access inspection.
+func NewReadOnly(cl client.Client) *Page {
+	p := &Page{cl: cl}
+	p.list = crud.New(ID, i18n.T("account.entity_singular"), i18n.T("account.entity_plural"),
+		func(r record) string { return strconv.FormatInt(int64(r.account.Id), 10) }, p.load, columns()...).
+		Groupings(tags.Groupings(&p.tags, func(r record) []string { return r.account.Tags })...).
+		Filter(i18n.T("account.col_dirty"), func(r record) bool { return r.dirty }).
+		Filter(i18n.T("account.inactive"), func(r record) bool { return !r.account.IsActive }).
+		Action(crud.Action[record]{ID: AccessID, Label: i18n.T("account.btn_access"),
+			Do: func(w *gg.Window, selected []record) { p.showAccess(w, selected[0]) }})
+	p.list.Chips(i18n.T("gui.tag_chips"), func(r record) []table.Chip { return p.tags.Chips(r.account.Tags) })
+	return p
+}
+
+// NewWeb adds one-account deploy and audit to the read-only account view.
+func NewWeb(cl client.Client) *Page {
+	p := NewReadOnly(cl)
+	p.list.Action(crud.Action[record]{ID: DeployID, Label: i18n.T("account.btn_deploy"), Do: p.runOn(deploy.Deploy)}).
+		Action(crud.Action[record]{ID: VerifyID, Label: i18n.T("account.btn_verify"), Do: p.runOn(deploy.Verify)})
+	return p
+}
+
 // New is the account page.
 func New(cl client.Client) *Page {
 	p := &Page{cl: cl}

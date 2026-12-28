@@ -38,6 +38,10 @@ type Prefs struct {
 
 // Env is what the page shows besides the prefs; zero values hide it.
 type Env struct {
+	// OpenPassword opens the authenticated web frontend’s native password form.
+	OpenPassword       func()
+	OpenPasskeys       func()
+	OpenSessionTimeout func()
 	// Profiles manages the database profiles; nil hides them.
 	Profiles *ProfileStore
 	// ConfigFile is where the settings are saved; LogFile the log, "" off.
@@ -162,6 +166,19 @@ func (p *Page) View(w *gg.Window) gg.View {
 	cards := []gg.View{
 		kit.Card(i18n.T("settings.section_appearance"), p.look.View(w)),
 		kit.Card(i18n.T("settings.section_dashboard"), p.dash.View(w)),
+	}
+	var signIn []gg.View
+	if p.env.OpenPassword != nil {
+		signIn = append(signIn, kit.Button("settings_change_password", "Change Password", func(*gg.Window) { p.env.OpenPassword() }))
+	}
+	if p.env.OpenPasskeys != nil {
+		signIn = append(signIn, kit.Button("settings_passkeys", "Manage Passkeys", func(*gg.Window) { p.env.OpenPasskeys() }))
+	}
+	if p.env.OpenSessionTimeout != nil {
+		signIn = append(signIn, kit.Button("settings_session_timeout", "Session Timeout", func(*gg.Window) { p.env.OpenSessionTimeout() }))
+	}
+	if len(signIn) > 0 {
+		cards = append(cards, kit.Card("Operator sign-in", signIn...))
 	}
 	if p.env.Profiles != nil {
 		cards = append(cards, kit.Card(i18n.T("settings.section_profiles"),

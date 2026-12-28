@@ -1,0 +1,55 @@
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+body { background: #f6f7f9; }
+canvas { display: block; }
+#status { position: fixed; top: 12px; right: 12px; font: 14px system-ui, sans-serif; }
+
+.operator-dialog {
+  color-scheme: light dark;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid GrayText;
+  border-radius: 10px;
+  width: min(420px, calc(100% - 50px));
+  padding: 24px;
+  font: 15px system-ui, sans-serif;
+}
+.operator-dialog::backdrop { background: #0008; }
+.operator-dialog h2 { margin: 0 0 16px; font-size: 20px; }
+.operator-dialog label { display: grid; gap: 6px; margin: 12px 0; }
+.operator-dialog input[type=password], .operator-dialog input[type=number],
+#operator-passkeys input[name=name] {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  font: inherit;
+}
+#operator-password-hint, #operator-password-status, #operator-timeout-hint, #operator-timeout-status { line-height: 1.4; }
+#operator-password-status:empty, #operator-timeout-status:empty { display: none; }
+.password-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.password-actions button { padding: 6px 12px; font: inherit; }
+
+#operator-session-expired {
+  position: fixed;
+  z-index: 1;
+  margin: 0;
+  right: 12px;
+  bottom: 12px;
+  padding: 10px 14px;
+  background: Canvas;
+  color: CanvasText;
+  border: 1px solid GrayText;
+  border-radius: 6px;
+  font: 14px system-ui, sans-serif;
+}
+
+#operator-passkeys ul { padding: 0; }
+#operator-passkeys [role=status]:empty { display: none; }
+#operator-passkeys li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-block: .5rem;
+}
+#operator-passkeys li span { overflow-wrap: anywhere; }
+#operator-passkeys li button { font: inherit; }

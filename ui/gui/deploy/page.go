@@ -5,6 +5,7 @@ package deploy
 
 import (
 	"context"
+	"strconv"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
@@ -47,11 +48,13 @@ type accounts struct {
 
 // Page asks which accounts to run on and starts the run.
 type Page struct {
-	kind  Kind
-	cl    client.Client
-	scope string
-	tags  []string
-	form  *form.Form
+	kind     Kind
+	cl       client.Client
+	scope    string
+	targeted bool
+	target   string
+	tags     []string
+	form     *form.Form
 
 	data    accounts
 	loaded  bool
@@ -74,6 +77,26 @@ func NewPage(kind Kind, cl client.Client) *Page {
 		form.NewChoices(kind.TagsID(), i18n.T("tags.form.label"), &p.tags, func() []string { return p.data.tags }).
 			Colors(func(tag string) string { return p.data.colors[tag] }),
 		form.Note(func() string { return i18n.T("deploy.tags_hint") }),
+	)
+	return p
+}
+
+// NewTargetPage runs deploy or verify for exactly one explicitly selected account.
+func NewTargetPage(kind Kind, cl client.Client) *Page {
+	p := &Page{kind: kind, cl: cl, targeted: true, target: "choose"}
+	p.form = form.New(
+		form.NewSelect(kind.id()+"_account", i18n.T("account.entity_singular"), &p.target, func() []form.Option {
+			options := []form.Option{{Value: "choose", Label: "Select one approved account"}}
+			for _, a := range p.data.all {
+				if a.IsActive {
+					options = append(options, form.Option{Value: strconv.FormatInt(int64(a.Id), 10), Label: a.Address()})
+				}
+			}
+			return options
+		}),
+		form.Note(func() string {
+			return "Start is available after you select an account. The API defers work when a scheduled job is due."
+		}),
 	)
 	return p
 }
@@ -111,6 +134,14 @@ func (p *Page) load(ctx context.Context) (accounts, error) {
 }
 
 func (p *Page) selected() []client.Account {
+	if p.targeted {
+		for _, a := range p.data.all {
+			if a.IsActive && p.target == strconv.FormatInt(int64(a.Id), 10) {
+				return []client.Account{a}
+			}
+		}
+		return nil
+	}
 	return client.PickAccounts(p.data.all, p.data.dirty, p.scope == ScopeAll, p.tags)
 }
 
@@ -129,7 +160,7 @@ func (p *Page) View(w *gg.Window) gg.View {
 	default:
 		info = kit.Muted(i18n.T("deploy.affected", len(p.selected())))
 	}
-	start := kit.PrimaryButton(p.kind.StartID(), i18n.T("deploy.start"), p.start, kit.Disabled(!p.loaded || p.err != nil))
+	start := kit.PrimaryButton(p.kind.StartID(), i18n.T("deploy.start"), p.start, kit.Disabled(!p.loaded || p.err != nil || p.targeted && len(p.selected()) != 1))
 	return gg.Column(gg.ContainerCfg{
 		Sizing:   gg.FillFit,
 		Padding:  gg.NoPadding,

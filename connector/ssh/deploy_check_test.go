@@ -26,6 +26,39 @@ var (
 	errOffline = &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
 )
 
+func TestDeployVerifiesCustomPath(t *testing.T) {
+	const keyPath = "/home/.ssh/authorized_keys"
+	data, publicKey := rotationFixture(t)
+	data.AccountTags = []string{"authorized_keys_path:" + keyPath}
+	keyType, _, _ := strings.Cut(publicKey, " ")
+	deployer := &fakeSSHDeployer{remote: []byte("original\n"), authKeyType: keyType}
+	logins := stubVerifier(t, deployer, nil)
+
+	oldDeployer := newDeployer
+	t.Cleanup(func() { newDeployer = oldDeployer })
+	newDeployer = func(_ string, _ string, _ security.Secret, _ []byte, cfg *transport.ConnectionConfig) (deployerClient, error) {
+		if cfg.AuthorizedKeysPath != keyPath {
+			t.Errorf("deployment path = %q, want %q", cfg.AuthorizedKeysPath, keyPath)
+		}
+		return deployer, nil
+	}
+	verifier := newAuthDeployer
+	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, cfg *transport.ConnectionConfig) (deployerClient, error) {
+		if cfg.AuthorizedKeysPath != keyPath {
+			t.Errorf("verification path = %q, want %q", cfg.AuthorizedKeysPath, keyPath)
+		}
+		return verifier(addr, user, auth, cfg)
+	}
+
+	target := connector.ConnectionData{User: "root", Host: "host.example", Port: 22}
+	if _, err := (&Connector{}).Deploy(context.Background(), data, target, nil, make(chan connector.Progress, 32)); err != nil {
+		t.Fatal(err)
+	}
+	if *logins != 1 {
+		t.Fatalf("verification logins = %d, want 1", *logins)
+	}
+}
+
 // TestDeploy_ProvesTheLogin covers #160: deploy proves the login or restores.
 func TestDeploy_ProvesTheLogin(t *testing.T) {
 	data, publicKey := rotationFixture(t)

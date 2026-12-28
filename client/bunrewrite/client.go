@@ -822,6 +822,7 @@ func (c *Client) listAccountsDirty(ctx context.Context) ([]client.Account, error
 			continue
 		}
 		data := connector.DeployData{
+			AccountTags:     account.Tags,
 			Records:         deployRecords(access[account.Id]),
 			Secret:          account.ConnectorSecret,
 			Cache:           cache,
@@ -1096,6 +1097,7 @@ func (c *Client) accountDeployData(ctx context.Context, con connector.Connector,
 	}
 
 	return connector.DeployData{
+		AccountTags:     account.Tags,
 		Records:         deployRecords(access[account.Id]),
 		Secret:          secret,
 		Cache:           cache,
@@ -1449,7 +1451,11 @@ func (c *Client) decommissionTarget(ctx context.Context, account client.Account,
 		return err
 	}
 
-	deployData := connector.DeployData{Secret: secret, Cache: cache, SystemKeySerial: account.Serial}
+	tags, err := tagsOf(ctx, c.bun, accountTagOwner, []int{int(account.Id)})
+	if err != nil {
+		return err
+	}
+	deployData := connector.DeployData{AccountTags: tags[int(account.Id)], Secret: secret, Cache: cache, SystemKeySerial: account.Serial}
 
 	connectorProgress := make(chan connector.Progress)
 	go func() {

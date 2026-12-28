@@ -252,6 +252,15 @@ func (p *Rules) expiryEditor(r ruleRecord) *crud.Editor {
 }
 
 func (p *Rules) delete(ctx context.Context, rs []ruleRecord) error {
+	if web, ok := p.cl.(interface {
+		DeleteWebRules(context.Context, []client.RuleId) error
+	}); ok {
+		ids := make([]client.RuleId, len(rs))
+		for i, r := range rs {
+			ids[i] = r.rule.Id
+		}
+		return web.DeleteWebRules(ctx, ids)
+	}
 	return p.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
 		for _, r := range rs {
 			if err := cl.DeleteRule(ctx, r.rule.Id); err != nil {

@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/connector"
-	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/util/security"
 	"golang.org/x/crypto/ssh"
@@ -111,7 +110,10 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 	if !secret.Hardening.canExpire() {
 		return nil, i18n.NewError("errors.connector.transfer_needs_expiry", secret.Hardening.profile())
 	}
-	config := transport.DefaultConnectionConfig()
+	config, err := accountConnectionConfig(data.AccountTags)
+	if err != nil {
+		return nil, err
+	}
 	addr := canonicalSSHAddress(target.Host, target.Port)
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
 	hostKey, _, err := resolveKnownHost(addr, cache.KnownHost, requester, config.ConnectionTimeout)
@@ -158,7 +160,7 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 		return nil, errors.Join(i18n.WrapError(err, "errors.connector.deploy_keys"), restoreErr)
 	}
 	progress <- connector.Progress{Progress: 0.8, Status: i18n.Text("connector.status.verifying_login")}
-	if err := c.verifyKeyLogin(addr, target.User, hostKey, signer, content); err != nil {
+	if err := c.verifyKeyLogin(ctx, addr, target.User, hostKey, signer, content, config.AuthorizedKeysPath); err != nil {
 		abortErr := session.Abort()
 		if abortErr != nil {
 			abortErr = fmt.Errorf("could not restore the original authorized_keys: %w", abortErr)

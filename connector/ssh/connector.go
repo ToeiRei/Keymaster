@@ -88,9 +88,13 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 		return nil, err
 	}
 
-	authorizedKeys := c.makeAuthorizedKeys(deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
+	config, err := accountConnectionConfig(deployData.AccountTags)
+	if err != nil {
+		return nil, err
+	}
+	authorizedKeys := c.makeAuthorizedKeys(config.AuthorizedKeysPath, deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
 
-	config := transport.DefaultConnectionConfig()
+	config.Deadline, _ = ctx.Deadline()
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.checking_host_key")}
@@ -132,7 +136,7 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 		progress <- connector.Progress{Progress: 0.8, Status: i18n.Text("connector.status.verifying_login")}
 		signer, err := connectorSecret.signer()
 		if err == nil {
-			err = c.verifyLoginRetrying(ctx, addr, connectionData.User, hostKey, signer, authorizedKeys)
+			err = c.verifyLoginRetrying(ctx, addr, connectionData.User, hostKey, signer, authorizedKeys, config.AuthorizedKeysPath)
 		}
 		if err != nil {
 			progress <- connector.Progress{Progress: 0.9, Status: i18n.Text("connector.status.restoring_keys")}
@@ -184,8 +188,8 @@ var verifyRetryDelay = 2 * time.Second
 
 // verifyLoginRetrying retries [Connector.verifyKeyLogin] once on a network
 // error, never on a refused key (fail2ban).
-func (c *Connector) verifyLoginRetrying(ctx context.Context, addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected string) error {
-	err := c.verifyKeyLogin(addr, user, hostKey, signer, expected)
+func (c *Connector) verifyLoginRetrying(ctx context.Context, addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected, keyPath string) error {
+	err := c.verifyKeyLogin(ctx, addr, user, hostKey, signer, expected, keyPath)
 	if err == nil || !isNetworkError(err) {
 		return err
 	}
@@ -194,7 +198,7 @@ func (c *Connector) verifyLoginRetrying(ctx context.Context, addr, user string, 
 		return err
 	case <-time.After(verifyRetryDelay):
 	}
-	return c.verifyKeyLogin(addr, user, hostKey, signer, expected)
+	return c.verifyKeyLogin(ctx, addr, user, hostKey, signer, expected, keyPath)
 }
 
 // isNetworkError tells whether err is a dial, I/O or closed-connection error.
@@ -225,9 +229,13 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 		return false, nil, err
 	}
 
-	expected := c.makeAuthorizedKeys(deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
+	config, err := accountConnectionConfig(deployData.AccountTags)
+	if err != nil {
+		return false, nil, err
+	}
+	expected := c.makeAuthorizedKeys(config.AuthorizedKeysPath, deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
 
-	config := transport.DefaultConnectionConfig()
+	config.Deadline, _ = ctx.Deadline()
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.checking_host_key")}
@@ -289,7 +297,11 @@ func (c *Connector) VerifyOffline(ctx context.Context, deployData connector.Depl
 	if err != nil {
 		return false, err
 	}
-	authorizedKeys := c.makeAuthorizedKeys(deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
+	config, err := accountConnectionConfig(deployData.AccountTags)
+	if err != nil {
+		return false, err
+	}
+	authorizedKeys := c.makeAuthorizedKeys(config.AuthorizedKeysPath, deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
 	localHash := c.hashAuthorizedKeys(authorizedKeys)
 
 	return localHash == connectorCache.AuthorizedKeysHash, nil
@@ -313,7 +325,10 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 		return err
 	}
 
-	config := transport.DefaultConnectionConfig()
+	config, err := accountConnectionConfig(deployData.AccountTags)
+	if err != nil {
+		return err
+	}
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
@@ -403,7 +418,7 @@ func canonicalSSHAddress(host string, port int) string {
 // followed by the deduplicated, non-expired user keys sorted deterministically
 // so the resulting content, and therefore its fingerprint, is stable across
 // runs and platforms.
-func (c *Connector) makeAuthorizedKeys(serial int, keyLine hardening, internalPublicKey string, records []connector.DeployRecord) string {
+func (c *Connector) makeAuthorizedKeys(keyPath string, serial int, keyLine hardening, internalPublicKey string, records []connector.DeployRecord) string {
 	lines := make([]string, 0, 10+len(records))
 	managedKeyFingerprint := c.managedKeyFingerprint(internalPublicKey)
 	keyPayload := c.userKeyPayload(records)
@@ -413,9 +428,13 @@ func (c *Connector) makeAuthorizedKeys(serial int, keyLine hardening, internalPu
 		fmt.Sprintf("# Keymaster Managed Keys (Serial: %d)", serial),
 		fmt.Sprintf("# Managed Key Fingerprint: %s", managedKeyFingerprint),
 		fmt.Sprintf("# Payload Hash: sha256:%s", payloadHash),
-		`# Verify: h=$(sed '1,/^$/d' ~/.ssh/authorized_keys | sed -z 's/\n*$//' | sha256sum | cut -d' ' -f1); grep -q "^# Payload Hash: sha256:$h$" ~/.ssh/authorized_keys && echo "matches" || echo "MODIFIED"`,
-		keyLine.line(internalPublicKey, sshInternalKeyComment),
 	)
+	if keyPath == "" {
+		lines = append(lines, `# Verify: h=$(sed '1,/^$/d' ~/.ssh/authorized_keys | sed -z 's/\n*$//' | sha256sum | cut -d' ' -f1); grep -q "^# Payload Hash: sha256:$h$" ~/.ssh/authorized_keys && echo "matches" || echo "MODIFIED"`)
+	} else {
+		lines = append(lines, "# Keymaster SFTP path: "+keyPath)
+	}
+	lines = append(lines, keyLine.line(internalPublicKey, sshInternalKeyComment))
 
 	if keyPayload != "" {
 		lines = append(lines, "", keyPayload)

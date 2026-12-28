@@ -255,7 +255,7 @@ func (s *onboardingSession) Probe(ctx context.Context, userRequester connector.U
 	// A probe that fails says as little about the target as a missing list.
 	algs, _ := sigAlgsProbe(s.addr, s.hostKey, transport.DefaultConnectionConfig().ConnectionTimeout)
 	plan := planProbe(algs, s.client.AuthKeyType(), s.client.ServerVersion(), hardening{}, false)
-	run := probeRun{s.connector, ctx, s.client, s.addr, s.user, s.hostKey, s.original, progress, plan.logins(), 0}
+	run := probeRun{s.connector, ctx, s.client, s.addr, s.user, s.hostKey, s.original, progress, plan.logins(), 0, ""}
 	result, err := run.carryOut(plan, userRequester)
 	if err != nil {
 		return nil, err
@@ -335,7 +335,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 		return nil, nil, err
 	}
 	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine, Hardening: s.newKeyLine()}
-	content := s.connector.makeAuthorizedKeys(systemKeySerial, newSecret.Hardening, newSecret.PublicKey, records)
+	content := s.connector.makeAuthorizedKeys("", systemKeySerial, newSecret.Hardening, newSecret.PublicKey, records)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.uploading_keys")}
 	if err := s.client.DeployAuthorizedKeys(content); err != nil {
@@ -343,7 +343,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	}
 
 	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.verifying_login")}
-	if err := s.connector.verifyKeyLogin(s.addr, s.user, s.hostKey, signer, content); err != nil {
+	if err := s.connector.verifyKeyLogin(ctx, s.addr, s.user, s.hostKey, signer, content, ""); err != nil {
 		progress <- connector.Progress{Progress: 0.8, Status: i18n.Text("connector.status.restoring_keys")}
 		if restoreErr := s.client.DeployAuthorizedKeys(s.original); restoreErr != nil {
 			return nil, nil, i18n.WrapError(restoreErr, "errors.connector.onboarding_restore", err)
@@ -361,8 +361,10 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 // verifyKeyLogin proves a new key works, on a second connection, before the
 // connection holding the old credentials is let go. It also checks that the
 // file on the host is what was written.
-func (c *Connector) verifyKeyLogin(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected string) error {
+func (c *Connector) verifyKeyLogin(ctx context.Context, addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected, keyPath string) error {
 	config := transport.DefaultConnectionConfig()
+	config.AuthorizedKeysPath = keyPath
+	config.Deadline, _ = ctx.Deadline()
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 
 	verifier, err := newAuthDeployer(addr, user, []ssh.AuthMethod{ssh.PublicKeys(signer)}, config)

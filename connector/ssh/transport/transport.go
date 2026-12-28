@@ -101,9 +101,12 @@ const (
 
 // ConnectionConfig holds timeout configuration for SSH connections
 type ConnectionConfig struct {
-	ConnectionTimeout time.Duration
-	CommandTimeout    time.Duration
-	SFTPTimeout       time.Duration
+	ConnectionTimeout  time.Duration
+	CommandTimeout     time.Duration
+	SFTPTimeout        time.Duration
+	AuthorizedKeysPath string
+	// Deadline bounds the handshake and the SFTP session when supplied.
+	Deadline time.Time
 	// HostKeyCallback verifies the target's host key. It is required: this
 	// package keeps no record of trusted host keys.
 	HostKeyCallback ssh.HostKeyCallback
@@ -126,6 +129,7 @@ type sftpClient interface {
 	// implements io.ReadWriteCloser.
 	Create(path string) (io.ReadWriteCloser, error)
 	Stat(p string) (os.FileInfo, error)
+	Lstat(p string) (os.FileInfo, error)
 	Mkdir(path string) error
 	Chmod(path string, mode os.FileMode) error
 	Remove(path string) error
@@ -142,6 +146,7 @@ type sftpClient interface {
 type sftpRaw interface {
 	Create(path string) (io.ReadWriteCloser, error)
 	Stat(p string) (os.FileInfo, error)
+	Lstat(p string) (os.FileInfo, error)
 	Mkdir(path string) error
 	Chmod(path string, mode os.FileMode) error
 	Remove(path string) error
@@ -157,6 +162,8 @@ type sftpClientAdapter struct {
 func (a *sftpClientAdapter) Create(path string) (io.ReadWriteCloser, error) {
 	return a.client.Create(path)
 }
+
+func (a *sftpClientAdapter) Lstat(p string) (os.FileInfo, error) { return a.client.Lstat(p) }
 
 func (a *sftpClientAdapter) Stat(p string) (os.FileInfo, error) {
 	return a.client.Stat(p)
@@ -199,6 +206,8 @@ type sftpRealAdapter struct {
 func (r *sftpRealAdapter) Create(path string) (io.ReadWriteCloser, error) {
 	return r.client.Create(path)
 }
+
+func (r *sftpRealAdapter) Lstat(p string) (os.FileInfo, error) { return r.client.Lstat(p) }
 
 func (r *sftpRealAdapter) Stat(p string) (os.FileInfo, error) { return r.client.Stat(p) }
 func (r *sftpRealAdapter) Mkdir(path string) error            { return r.client.Mkdir(path) }
@@ -260,6 +269,27 @@ func (d *Deployer) AuthKeyType() string {
 // provide fake clients.
 var sshDial = func(network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
 	return ssh.Dial(network, addr, cfg)
+}
+
+func dialConfigured(network, address string, cfg *ssh.ClientConfig, deadline time.Time) (sshClientIface, error) {
+	if deadline.IsZero() {
+		return sshDial(network, address, cfg)
+	}
+	dialer := net.Dialer{Timeout: cfg.Timeout, Deadline: deadline}
+	socket, err := dialer.Dial(network, address)
+	if err != nil {
+		return nil, err
+	}
+	if err := socket.SetDeadline(deadline); err != nil {
+		socket.Close()
+		return nil, err
+	}
+	conn, channels, requests, err := ssh.NewClientConn(socket, address, cfg)
+	if err != nil {
+		socket.Close()
+		return nil, err
+	}
+	return ssh.NewClient(conn, channels, requests), nil
 }
 
 // newSftpClient is a package-level wrapper used to create an sftpRaw from an
@@ -362,7 +392,7 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 				HostKeyCallback: hostKeyCallback,
 				Timeout:         config.ConnectionTimeout,
 			}
-			client, err = sshDial("tcp", addr, sshConfig)
+			client, err = dialConfigured("tcp", addr, sshConfig, config.Deadline)
 			if err == nil {
 				// Success! We connected with the system key.
 				sftpClient, sftpErr := newSftpClient(client)
@@ -391,7 +421,7 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 		Timeout:         config.ConnectionTimeout,
 	}
 
-	client, err := sshDial("tcp", addr, sshConfig)
+	client, err := dialConfigured("tcp", addr, sshConfig, config.Deadline)
 	if err != nil {
 		err = ClassifyConnectionError(host, err)
 		return nil, i18n.WrapError(err, "errors.ssh.agent_connect_failed")
@@ -417,61 +447,85 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 // (e.g., command="internal-sftp"). It uses a backup-and-rename strategy for
 // compatibility with SFTP servers that don't support atomic overwrites (e.g., on Windows).
 func (d *Deployer) DeployAuthorizedKeys(content string) error {
-	// 1. Ensure .ssh directory exists with correct permissions.
-	const sshDir = ".ssh"
-	if _, err := d.sftp.Stat(sshDir); err != nil {
-		// If the directory doesn't exist, create it.
-		if err := d.sftp.Mkdir(sshDir); err != nil {
-			return fmt.Errorf("failed to create .ssh directory: %w", err)
+	return deployKeyFile(d.sftp, d.keyPath(), content)
+}
+
+func (d *Deployer) keyPath() string {
+	if d.config != nil && d.config.AuthorizedKeysPath != "" {
+		return d.config.AuthorizedKeysPath
+	}
+	return ".ssh/authorized_keys"
+}
+
+func deployKeyFile(fs sftpClient, finalPath, content string) error {
+	dir := path.Dir(finalPath)
+	info, err := fs.Stat(dir)
+	if err != nil {
+		if !os.IsNotExist(err) || path.Base(dir) != ".ssh" {
+			return fmt.Errorf("key directory unavailable: %w", err)
+		}
+		if err = fs.Mkdir(dir); err != nil {
+			return fmt.Errorf("create key directory: %w", err)
+		}
+	} else if !info.IsDir() {
+		return fmt.Errorf("key parent is not a directory")
+	}
+	// Do not alter permissions of general system directories.
+	if path.Base(dir) == ".ssh" {
+		if err = fs.Chmod(dir, 0700); err != nil {
+			return fmt.Errorf("chmod key directory: %w", err)
 		}
 	}
-	if err := d.sftp.Chmod(sshDir, 0700); err != nil {
-		return fmt.Errorf("failed to chmod .ssh directory: %w", err)
+	exists := false
+	if info, err = fs.Lstat(finalPath); err == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("refusing symlink or nonregular authorized key destination")
+		}
+		exists = true
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect authorized key destination: %w", err)
 	}
-
-	// 2. Upload to a temporary file within the .ssh directory for atomic rename.
-	tmpPath := path.Join(sshDir, fmt.Sprintf("authorized_keys.keymaster.%d", time.Now().UnixNano()))
-	f, err := d.sftp.Create(tmpPath)
+	backup := finalPath + ".keymaster-bak"
+	if _, err = fs.Lstat(backup); err == nil {
+		return fmt.Errorf("existing recovery backup must be reconciled: %s", backup)
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect recovery backup: %w", err)
+	}
+	tmp := path.Join(dir, fmt.Sprintf("%s.keymaster.%d", path.Base(finalPath), time.Now().UnixNano()))
+	f, err := fs.Create(tmp)
 	if err != nil {
-		return fmt.Errorf("failed to create temporary file on remote: %w", err)
+		return fmt.Errorf("create temporary key file: %w", err)
 	}
-	if _, err := f.Write([]byte(content)); err != nil {
-		_ = f.Close()
-		// Best effort to clean up the failed upload
-		_ = d.sftp.Remove(tmpPath)
-		return fmt.Errorf("failed to write to temporary file on remote: %w", err)
+	defer fs.Remove(tmp)
+	_, writeErr := io.WriteString(f, content)
+	closeErr := f.Close()
+	if writeErr != nil {
+		return fmt.Errorf("write temporary key file: %w", writeErr)
 	}
-	_ = f.Close()
-
-	// 3. Set permissions on the temporary file before moving.
-	if err := d.sftp.Chmod(tmpPath, 0600); err != nil {
-		_ = d.sftp.Remove(tmpPath)
-		return fmt.Errorf("failed to chmod temporary file: %w", err)
+	if closeErr != nil {
+		return fmt.Errorf("close temporary key file: %w", closeErr)
 	}
-
-	// 4. Move the file into place using a backup-and-rename strategy.
-	finalPath := path.Join(sshDir, "authorized_keys")
-	backupPath := finalPath + ".keymaster-bak"
-
-	// Step A: Remove any old backup file from a previous failed run.
-	_ = d.sftp.Remove(backupPath)
-
-	// Step B: Rename the current file to a backup. We ignore the error, as
-	// the file may not exist on the first deployment.
-	_ = d.sftp.Rename(finalPath, backupPath)
-
-	// Step C: Rename the new file to the final destination.
-	if err := d.sftp.Rename(tmpPath, finalPath); err != nil {
-		// If the rename fails, try to restore the backup to leave the system in a stable state.
-		_ = d.sftp.Rename(backupPath, finalPath)
-		// Clean up the temp file regardless.
-		_ = d.sftp.Remove(tmpPath)
-		return fmt.Errorf("failed to rename authorized_keys file into place: %w", err)
+	if err = fs.Chmod(tmp, 0600); err != nil {
+		return fmt.Errorf("chmod temporary key file: %w", err)
 	}
-
-	// Step D: Success. Clean up the backup file.
-	_ = d.sftp.Remove(backupPath)
-
+	if exists {
+		if err = fs.Rename(finalPath, backup); err != nil {
+			return fmt.Errorf("back up existing key file: %w", err)
+		}
+	}
+	if err = fs.Rename(tmp, finalPath); err != nil {
+		if exists {
+			if restoreErr := fs.Rename(backup, finalPath); restoreErr != nil {
+				return fmt.Errorf("install failed: %v; restore failed: %w; retained backup %s", err, restoreErr, backup)
+			}
+		}
+		return fmt.Errorf("install key file: %w", err)
+	}
+	if exists {
+		if err = fs.Remove(backup); err != nil {
+			return fmt.Errorf("new key file installed but backup cleanup failed: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -485,7 +539,7 @@ func (d *Deployer) Close() {
 
 // GetAuthorizedKeys reads and returns the content of the remote authorized_keys file.
 func (d *Deployer) GetAuthorizedKeys() ([]byte, error) {
-	finalPath := ".ssh/authorized_keys"
+	finalPath := d.keyPath()
 	f, err := d.sftp.Open(finalPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open remote file %s: %w", finalPath, err)

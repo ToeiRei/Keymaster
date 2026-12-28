@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'">
+  <title>Keymaster · Production</title>
+  <link rel="stylesheet" href="demo.css">
+  <script src="gogui.js" defer></script>
+  <script src="wasm_exec.js" defer></script>
+  <script src="demo.js" defer></script>
+  <script src="/passkeys.js" defer></script>
+</head>
+<body>
+  <canvas id="go-gui-canvas" aria-label="Keymaster production"></canvas>
+  <div id="status" role="status">Loading Keymaster…</div>
+  <p id="operator-session-expired" role="status" hidden>Your session expired after inactivity. <a href="/signin">Sign in again</a>.</p>
+  <form id="operator-signout-form" method="post" action="/signout" hidden></form>
+  <dialog id="operator-password" class="operator-dialog" aria-labelledby="operator-password-heading">
+    <form id="operator-password-form">
+      <h2 id="operator-password-heading">Change Password</h2>
+      <input type="text" name="username" value="operator" autocomplete="username" hidden>
+      <label>Current password
+        <input id="operator-current-password" name="current" type="password" autocomplete="current-password" required maxlength="256" autofocus>
+      </label>
+      <label>New password
+        <input name="next" type="password" autocomplete="new-password" required minlength="6" maxlength="256" aria-describedby="operator-password-hint">
+      </label>
+      <label>Confirm new password
+        <input name="confirmation" type="password" autocomplete="new-password" required minlength="6" maxlength="256">
+      </label>
+      <p id="operator-password-hint">Use at least six characters.</p>
+      <p id="operator-password-status" role="status" aria-live="polite"></p>
+      <div class="password-actions">
+        <button type="button" id="operator-password-close">Cancel</button>
+        <button type="submit" id="operator-password-save">Save password</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="operator-session-timeout" class="operator-dialog" aria-labelledby="operator-timeout-heading">
+    <form id="operator-timeout-form">
+      <h2 id="operator-timeout-heading">Session Timeout</h2>
+      <label>Session length (minutes)
+        <input id="operator-timeout-minutes" type="number" min="1" max="1440" step="1" required aria-describedby="operator-timeout-hint" autofocus>
+      </label>
+      <p id="operator-timeout-hint">Applies the next time you sign in. This is how long Keymaster waits without activity before signing you out.</p>
+      <p id="operator-timeout-status" role="status" aria-live="polite"></p>
+      <div class="password-actions">
+        <button type="button" id="operator-timeout-close">Cancel</button>
+        <button type="submit" id="operator-timeout-save">Save timeout</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="operator-passkeys" class="operator-dialog" aria-labelledby="operator-passkeys-heading">
+    <h2 id="operator-passkeys-heading">Manage Passkeys</h2>
+    <p id="operator-passkeys-empty" hidden>No passkeys registered.</p>
+    <ul aria-label="Registered passkeys"></ul>
+    <form>
+      <label>Passkey name
+        <input name="name" required maxlength="60" placeholder="For example, Laptop">
+      </label>
+      <input name="username" value="operator" autocomplete="username" hidden>
+      <label>Current password
+        <input name="password" type="password" required maxlength="256" autocomplete="current-password">
+      </label>
+      <div class="password-actions">
+        <button type="button" id="operator-passkeys-close">Close</button>
+        <button type="submit">Add passkey</button>
+      </div>
+    </form>
+    <p role="status" aria-live="polite"></p>
+  </dialog>
+</body>
+</html>

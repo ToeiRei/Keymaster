@@ -11,6 +11,8 @@ A lightweight, agentless SSH key manager that just does the job.
 
 Development branch version: `2.2.0-dev`.
 
+This branch includes an [optional browser management prototype](contrib/keymaster-web/README.md) with operator passkeys and per-account SSH authorized-keys paths.
+
 ## What is Keymaster?
 
 Keymaster centralizes control of your `authorized_keys` files. Fed up with

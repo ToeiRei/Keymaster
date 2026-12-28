@@ -2,7 +2,7 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-//go:build !linux && !windows && !(darwin && arm64)
+//go:build !linux && !windows && !(darwin && arm64) && !js
 
 package gui
 
