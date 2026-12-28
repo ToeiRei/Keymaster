@@ -211,7 +211,7 @@ func TestAdminPasskeyLifecycle(t *testing.T) {
 				Signature:             signature,
 				UserHandle:            options.PublicKey.User.ID,
 			},
-		}, passkeyResponseCookie(t, begin, "__Host-keymaster-passkey")
+		}, passkeyResponseCookie(t, begin, "__Host-keymaster-admin-passkey")
 	}
 
 	signed, challenge := assertion(1)

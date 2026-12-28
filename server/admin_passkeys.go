@@ -33,7 +33,7 @@ import (
 const (
 	passkeyLoginBegin  = "/passkeys/login/begin"
 	passkeyLoginFinish = "/passkeys/login/finish"
-	passkeyCookie      = "__Host-keymaster-passkey"
+	passkeyCookie      = "__Host-keymaster-admin-passkey"
 	passkeyLifetime    = 3 * time.Minute
 	maxPasskeys        = 32
 	maxCeremonies      = 256
@@ -67,6 +67,8 @@ type passkeyCeremony struct {
 	name    string
 }
 
+type passkeyCeremonies map[string]passkeyCeremony
+
 type adminPasskeyGate interface {
 	VerifyAdminPassword(context.Context, string) error
 	AdminPasskeyLoggedIn(context.Context) error
@@ -74,14 +76,15 @@ type adminPasskeyGate interface {
 }
 
 type passkeyStore struct {
-	mu      sync.Mutex
-	admin   *admin
-	gate    adminPasskeyGate
-	rp      *webauthn.WebAuthn
-	origin  string
-	path    string
-	user    passkeyUser
-	pending map[string]passkeyCeremony
+	mu          sync.Mutex
+	admin       *admin
+	gate        adminPasskeyGate
+	rp          *webauthn.WebAuthn
+	origin      string
+	path        string
+	user        passkeyUser
+	signIns     passkeyCeremonies
+	enrollments passkeyCeremonies
 }
 
 func openAdminPasskeys(a *admin) (*passkeyStore, error) {
@@ -106,7 +109,7 @@ func openAdminPasskeys(a *admin) (*passkeyStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &passkeyStore{admin: a, gate: gate, rp: rp, origin: origin, path: a.PasskeyFile, pending: make(map[string]passkeyCeremony)}
+	s := &passkeyStore{admin: a, gate: gate, rp: rp, origin: origin, path: a.PasskeyFile, signIns: make(passkeyCeremonies), enrollments: make(passkeyCeremonies)}
 	data, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		s.user.ID = make([]byte, 64)
@@ -211,7 +214,7 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 				http.Error(w, "Sign in to Keymaster.", http.StatusUnauthorized)
 				return
 			}
-			s.beginRegistration(w, input.Name, "register:"+sessionID, time.Now())
+			s.beginRegistration(w, input.Name, sessionID, time.Now())
 			return
 		}
 
@@ -222,7 +225,6 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 			return
 		}
 		now := time.Now()
-		binding := "register:" + sessionID
 		switch action {
 		case "list":
 			type summary struct {
@@ -236,7 +238,7 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 			}
 			writePasskeyJSON(w, keys)
 		case "register-finish":
-			s.finishRegistration(w, r, binding, now)
+			s.finishRegistration(w, r, sessionID, now)
 		case "remove":
 			s.remove(w, r)
 		case "login-begin":
@@ -247,23 +249,23 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 	}
 }
 
-func (s *passkeyStore) put(w http.ResponseWriter, binding string, ceremony passkeyCeremony, now time.Time) bool {
-	for id, pending := range s.pending {
+func (pendingByID passkeyCeremonies) put(w http.ResponseWriter, binding string, ceremony passkeyCeremony, now time.Time) bool {
+	for id, pending := range pendingByID {
 		if !now.Before(pending.expires) {
-			delete(s.pending, id)
+			delete(pendingByID, id)
 		}
 	}
-	if _, exists := s.pending[binding]; !exists && len(s.pending) >= maxCeremonies {
+	if _, exists := pendingByID[binding]; !exists && len(pendingByID) >= maxCeremonies {
 		http.Error(w, "Too many passkey requests. Try again shortly.", http.StatusTooManyRequests)
 		return false
 	}
-	s.pending[binding] = ceremony
+	pendingByID[binding] = ceremony
 	return true
 }
 
-func (s *passkeyStore) take(binding string, now time.Time) (passkeyCeremony, bool) {
-	pending, exists := s.pending[binding]
-	delete(s.pending, binding)
+func (pendingByID passkeyCeremonies) take(binding string, now time.Time) (passkeyCeremony, bool) {
+	pending, exists := pendingByID[binding]
+	delete(pendingByID, binding)
 	return pending, exists && now.Before(pending.expires)
 }
 
@@ -286,13 +288,13 @@ func (s *passkeyStore) beginRegistration(w http.ResponseWriter, name, binding st
 		passkeyFailure(w, err)
 		return
 	}
-	if s.put(w, binding, passkeyCeremony{*data, now.Add(passkeyLifetime), name}, now) {
+	if s.enrollments.put(w, binding, passkeyCeremony{*data, now.Add(passkeyLifetime), name}, now) {
 		writePasskeyJSON(w, options)
 	}
 }
 
 func (s *passkeyStore) finishRegistration(w http.ResponseWriter, r *http.Request, binding string, now time.Time) {
-	pending, ok := s.take(binding, now)
+	pending, ok := s.enrollments.take(binding, now)
 	if !ok {
 		http.Error(w, "Enrollment expired. Start again.", http.StatusBadRequest)
 		return
@@ -347,9 +349,9 @@ func (s *passkeyStore) beginLogin(w http.ResponseWriter, r *http.Request, now ti
 	}
 	token := rand.Text()
 	if previous, err := r.Cookie(passkeyCookie); err == nil {
-		delete(s.pending, "login:"+previous.Value)
+		delete(s.signIns, previous.Value)
 	}
-	if s.put(w, "login:"+token, passkeyCeremony{data: *data, expires: now.Add(passkeyLifetime)}, now) {
+	if s.signIns.put(w, token, passkeyCeremony{data: *data, expires: now.Add(passkeyLifetime)}, now) {
 		writePasskeyCookie(w, token, int(passkeyLifetime.Seconds()))
 		writePasskeyJSON(w, options)
 	}
@@ -362,7 +364,7 @@ func (s *passkeyStore) finishLogin(w http.ResponseWriter, r *http.Request, now t
 		return
 	}
 	writePasskeyCookie(w, "", -1)
-	pending, ok := s.take("login:"+cookie.Value, now)
+	pending, ok := s.signIns.take(cookie.Value, now)
 	if !ok {
 		http.Error(w, "Passkey sign-in expired. Try again.", http.StatusUnauthorized)
 		return
