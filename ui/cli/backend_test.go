@@ -10,11 +10,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -209,6 +211,29 @@ func TestStartupErrorsReachTheFrontends(t *testing.T) {
 	cfg.Database.Dsn = filepath.Join(filepath.Dir(cfg.Database.Dsn), "missing", "keymaster.db")
 	if _, err := newClient(t.Context(), cfg); err == nil {
 		t.Error("a database in a missing directory opened")
+	}
+}
+
+// Of several backends started at once, a slow one can take the place of the
+// first when that has ended already.
+func TestStopEndsABackendThatStartedLate(t *testing.T) {
+	_, b := backendFor(t)
+	l, err := ipc.Listen(b.at.name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var told atomic.Int32
+	web := &http.Server{ReadHeaderTimeout: time.Second}
+	web.Handler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		// the first is replaced without a gap
+		if told.Add(1) == 2 {
+			go func() { _ = web.Shutdown(context.Background()) }()
+		}
+	})
+	go func() { _ = web.Serve(l) }()
+	t.Cleanup(func() { _ = web.Close() })
+	if stopped, err := b.stop(t.Context(), true); !stopped || err != nil {
+		t.Errorf("not stopped: %v, %v", stopped, err)
 	}
 }
 
