@@ -22,6 +22,7 @@ const why = computed(() => passkeyLogin.error.value || login.error.value || (log
 
 async function submit() {
   loginError.value = undefined
+  passkeyLogin.error.value = ''
   if (await login.run()) {
     loggedIn.value = true
     await router.replace('/')
@@ -30,6 +31,7 @@ async function submit() {
 }
 async function submitPasskey() {
   loginError.value = undefined
+  login.error.value = ''
   if (await passkeyLogin.run()) {
     loggedIn.value = true
     await router.replace('/')

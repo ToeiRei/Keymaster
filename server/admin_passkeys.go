@@ -196,7 +196,11 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 			}
 			address, _ := r.Context().Value(adminAddressKey{}).(string)
 			actor := api.Actor{User: adminUser, Host: address, Referer: adminReferer}
-			if err := s.admin.tryPassword(api.WithActor(r.Context(), actor), input.Password); err != nil {
+			switch err := s.admin.tryPassword(api.WithActor(r.Context(), actor), input.Password); {
+			case errors.Is(err, api.ErrAdminPaused):
+				http.Error(w, err.Error(), http.StatusForbidden)
+				return
+			case err != nil:
 				http.Error(w, "Could not verify the administrator password.", http.StatusForbidden)
 				return
 			}
