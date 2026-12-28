@@ -351,21 +351,32 @@ func TestAuthorizedKeysPathSurvivesAccountStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const value = "/var/services/homes/OpsBackupAccountWithMixedCase/.ssh/authorized_keys"
+	const longPath = "/var/services/homes/Ops Backup Account With Mixed Case/.ssh/authorized_keys"
 	c := &Connector{}
-	s, err := c.ParseSecretFromValues(map[string]string{"private_key": privateKey, "authorized_keys_path": value})
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := s.Serialize()
-	if err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := c.ParseSecret(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := loaded.(*secret).AuthorizedKeysPath; got != value {
-		t.Fatalf("path = %q, want %q", got, value)
+	for _, tc := range []struct{ name, input, want string }{
+		{"preserves case and internal spaces", longPath, longPath},
+		{"trims pasted whitespace", " \t" + longPath + " \n", longPath},
+		{"preserves explicit default", " .ssh/authorized_keys ", ".ssh/authorized_keys"},
+		{"whitespace-only uses the default", " \t ", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parsed, err := c.ParseSecretFromValues(map[string]string{
+				"private_key": privateKey, "authorized_keys_path": tc.input,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := parsed.Serialize()
+			if err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := c.ParseSecret(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := loaded.(*secret).AuthorizedKeysPath; got != tc.want {
+				t.Fatalf("stored path = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

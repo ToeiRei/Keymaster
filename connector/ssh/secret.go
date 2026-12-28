@@ -257,7 +257,7 @@ func (c *Connector) ParseSecretFromValues(values map[string]string) (connector.S
 	if keyLine.profile() != profileSFTPServer {
 		keyLine.SFTPServerPath = ""
 	}
-	parsed := &secret{PrivateKey: privateKey, Passphrase: passphrase, OmitPassphrase: omitPassphrase, PublicKey: publicKey, Hardening: keyLine, AuthorizedKeysPath: values["authorized_keys_path"]}
+	parsed := &secret{PrivateKey: privateKey, Passphrase: passphrase, OmitPassphrase: omitPassphrase, PublicKey: publicKey, Hardening: keyLine, AuthorizedKeysPath: strings.TrimSpace(values["authorized_keys_path"])}
 	if err := parsed.validate(); err != nil {
 		return nil, err
 	}
