@@ -22,8 +22,8 @@ func TestParseSecret_RoundTrip(t *testing.T) {
 	}
 
 	fields := c.SecretFields()
-	if len(fields) != 5 {
-		t.Fatalf("expected 5 blank fields, got %d", len(fields))
+	if len(fields) != 6 {
+		t.Fatalf("expected 6 blank fields, got %d", len(fields))
 	}
 	for _, field := range fields[:2] {
 		if field.Value != "" {
@@ -47,6 +47,9 @@ func TestParseSecret_RoundTrip(t *testing.T) {
 	}
 	if fields[4].Key != "sftp_server_path" || fields[4].Value != "" {
 		t.Fatalf("expected no sftp-server path by default, got %+v", fields[4])
+	}
+	if fields[5].Key != "authorized_keys_path" || fields[5].Value != "" || fields[5].Sensitive {
+		t.Fatalf("expected a blank non-sensitive authorized-keys path, got %+v", fields[5])
 	}
 	for _, field := range fields {
 		if field.Key == "public_key" {
@@ -160,7 +163,7 @@ func TestParseSecret_Validates(t *testing.T) {
 
 	// An encrypted key with no passphrase is what omit_passphrase stores, and it
 	// must not cost a key derivation to accept.
-	encryptedEncoded, err := json.Marshal(&secret{encryptedKey, "", true, encryptedPublicKey, hardening{}})
+	encryptedEncoded, err := json.Marshal(&secret{encryptedKey, "", true, encryptedPublicKey, hardening{}, ""})
 	if err != nil {
 		t.Fatalf("marshal encrypted secret: %v", err)
 	}
@@ -176,7 +179,7 @@ func TestParseSecret_Validates(t *testing.T) {
 
 	// omit_passphrase steers the form and the derivation, not the stored pair, so
 	// a row holding both is left exactly as it is.
-	both := &secret{encryptedKey, "hunter2", true, encryptedPublicKey, hardening{}}
+	both := &secret{encryptedKey, "hunter2", true, encryptedPublicKey, hardening{}, ""}
 	bothEncoded, err := json.Marshal(both)
 	if err != nil {
 		t.Fatalf("marshal secret: %v", err)
@@ -279,7 +282,7 @@ func TestSecretPublicKey_NeverDerives(t *testing.T) {
 		t.Fatal("expected publicKey to refuse deriving from the private key")
 	}
 
-	got, err := (&secret{privateKey, "", false, "ssh-rsa AAAAstored", hardening{}}).publicKey()
+	got, err := (&secret{privateKey, "", false, "ssh-rsa AAAAstored", hardening{}, ""}).publicKey()
 	if err != nil {
 		t.Fatalf("publicKey: %v", err)
 	}
@@ -289,7 +292,7 @@ func TestSecretPublicKey_NeverDerives(t *testing.T) {
 }
 
 func TestSecret_Redacts(t *testing.T) {
-	secret := &secret{"-----BEGIN RSA PRIVATE KEY-----\nsupersecret\n", "hunter2", false, "ssh-rsa AAAApublic", hardening{}}
+	secret := &secret{"-----BEGIN RSA PRIVATE KEY-----\nsupersecret\n", "hunter2", false, "ssh-rsa AAAApublic", hardening{}, ""}
 
 	for _, formatted := range []string{
 		secret.String(),
@@ -307,7 +310,7 @@ func TestSecret_PassphraseBytesNilWhenUnset(t *testing.T) {
 	if got := (&secret{PrivateKey: "pem"}).passphraseBytes(); got != nil {
 		t.Fatalf("expected nil passphrase bytes when unset, got %v", got)
 	}
-	if got := (&secret{"pem", "hunter2", false, "", hardening{}}).passphraseBytes(); string(got) != "hunter2" {
+	if got := (&secret{"pem", "hunter2", false, "", hardening{}, ""}).passphraseBytes(); string(got) != "hunter2" {
 		t.Fatalf("unexpected passphrase bytes: %q", got)
 	}
 }
@@ -325,20 +328,44 @@ func (foreignSecret) Fields() []connector.SecretField { return nil }
 func (foreignSecret) String() string                  { return "[SECRET]" }
 
 func TestSameKeyIgnoresHowTheKeyIsStored(t *testing.T) {
-	stored := &secret{"PEM", "", false, "ssh-ed25519 AAAAone", hardening{}}
+	stored := &secret{"PEM", "", false, "ssh-ed25519 AAAAone", hardening{}, ""}
 	for _, test := range []struct {
 		name  string
 		other connector.Secret
 		want  bool
 	}{
-		{"encrypted and restricted otherwise", &secret{"OTHER PEM", "hunter2", false, "ssh-ed25519 AAAAone comment", hardening{Profile: "plain"}}, true},
-		{"another key", &secret{"PEM", "", false, "ssh-ed25519 AAAAtwo", hardening{}}, false},
-		{"no public key, same private one", &secret{"PEM\n", "", false, "", hardening{}}, true},
-		{"no public key, another private one", &secret{"OTHER PEM", "", false, "", hardening{}}, false},
+		{"encrypted and restricted otherwise", &secret{"OTHER PEM", "hunter2", false, "ssh-ed25519 AAAAone comment", hardening{Profile: "plain"}, ""}, true},
+		{"another key", &secret{"PEM", "", false, "ssh-ed25519 AAAAtwo", hardening{}, ""}, false},
+		{"no public key, same private one", &secret{"PEM\n", "", false, "", hardening{}, ""}, true},
+		{"no public key, another private one", &secret{"OTHER PEM", "", false, "", hardening{}, ""}, false},
 		{"another connector", foreignSecret{}, false},
 	} {
 		if got := stored.SameKey(test.other); got != test.want {
 			t.Errorf("%s: %v, want %v", test.name, got, test.want)
 		}
+	}
+}
+
+func TestAuthorizedKeysPathSurvivesAccountStorage(t *testing.T) {
+	privateKey, err := generateTestPrivateKeyPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const value = "/var/services/homes/OpsBackupAccountWithMixedCase/.ssh/authorized_keys"
+	c := &Connector{}
+	s, err := c.ParseSecretFromValues(map[string]string{"private_key": privateKey, "authorized_keys_path": value})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := s.Serialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := c.ParseSecret(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loaded.(*secret).AuthorizedKeysPath; got != value {
+		t.Fatalf("path = %q, want %q", got, value)
 	}
 }

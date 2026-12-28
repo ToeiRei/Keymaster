@@ -42,6 +42,9 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	}
 
 	config := connectionConfig(ctx)
+	if err := configureKeyPath(config, deployData); err != nil {
+		return nil, nil, err
+	}
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
@@ -72,6 +75,9 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 		return nil, nil, i18n.WrapError(err, "errors.connector.read_keys")
 	}
 
+	if err := c.checkLegacyKeyFile(connectorCache, config.AuthorizedKeysPath, string(original)); err != nil {
+		return nil, nil, err
+	}
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.generating_key")}
 	privatePEM, publicLine, signer, err := newKeyPair(newType)
 	if err != nil {
@@ -79,8 +85,8 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	}
 	// The new key keeps the account's hardening; the old one stays in until the
 	// next deploy, written the same way so it keeps working.
-	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine, Hardening: oldSecret.Hardening}
-	content := c.withRetiringKey(c.makeAuthorizedKeys(deployData.SystemKeySerial, newSecret.Hardening, newSecret.PublicKey, deployData.Records), newSecret.Hardening, newSecret.PublicKey, oldSecret.PublicKey)
+	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine, Hardening: oldSecret.Hardening, AuthorizedKeysPath: oldSecret.AuthorizedKeysPath}
+	content := c.withRetiringKey(c.makeAuthorizedKeysAtPath(config.AuthorizedKeysPath, deployData.SystemKeySerial, newSecret.Hardening, newSecret.PublicKey, deployData.Records), newSecret.Hardening, newSecret.PublicKey, oldSecret.PublicKey)
 
 	progress <- connector.Progress{Progress: 0.5, Status: i18n.Text("connector.status.uploading_keys")}
 	if err := client.DeployAuthorizedKeys(content); err != nil {
@@ -88,7 +94,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	}
 
 	progress <- connector.Progress{Progress: 0.7, Status: i18n.Text("connector.status.verifying_login")}
-	if err := c.verifyKeyLogin(addr, connectionData.User, hostKey, signer, content); err != nil {
+	if err := c.verifyKeyLogin(addr, connectionData.User, hostKey, signer, content, config.AuthorizedKeysPath); err != nil {
 		progress <- connector.Progress{Progress: 0.9, Status: i18n.Text("connector.status.restoring_keys")}
 		if restoreErr := client.DeployAuthorizedKeys(string(original)); restoreErr != nil {
 			return nil, nil, i18n.WrapError(restoreErr, "errors.connector.onboarding_restore", err)
@@ -100,7 +106,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	// The check above logged in with the new key, so the target accepts its type.
 	// the list just sent replaces the stored one; a test result is kept
 	last := seen(addr, client, newType.algorithm).listing(algs).remembering(connectorCache.LastSeen)
-	return newSecret, &cache{c.hashAuthorizedKeys(content), knownHost, last}, nil
+	return newSecret, &cache{AuthorizedKeysHash: c.hashAuthorizedKeys(content), ManagedKeysPath: &config.AuthorizedKeysPath, KnownHost: knownHost, LastSeen: last}, nil
 }
 
 // refusesKeyType returns an error if a rotation to key type t must not go

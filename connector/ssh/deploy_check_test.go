@@ -119,3 +119,40 @@ func TestDeploy_CheckSeesAnotherFile(t *testing.T) {
 		t.Fatalf("logins = %d, file %q", *logins, deployer.deployed)
 	}
 }
+
+func TestDeployVerifiesCustomPath(t *testing.T) {
+	data, _ := rotationFixture(t)
+	const keyPath = "/var/services/homes/ops/.ssh/authorized_keys"
+	data.AccountTags = []string{"authorized_keys_path:" + keyPath}
+	deployer := &fakeSSHDeployer{remote: []byte("old\n")}
+	logins := stubVerifier(t, deployer, nil)
+	oldDeployer, verifier := newDeployer, newAuthDeployer
+	t.Cleanup(func() { newDeployer = oldDeployer })
+	newDeployer = func(_ string, _ string, _ security.Secret, _ []byte, cfg *transport.ConnectionConfig) (deployerClient, error) {
+		if cfg.AuthorizedKeysPath != keyPath {
+			t.Errorf("deploy path = %q, want %q", cfg.AuthorizedKeysPath, keyPath)
+		}
+		return deployer, nil
+	}
+	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, cfg *transport.ConnectionConfig) (deployerClient, error) {
+		if cfg.AuthorizedKeysPath != keyPath {
+			t.Errorf("verification path = %q, want %q", cfg.AuthorizedKeysPath, keyPath)
+		}
+		return verifier(addr, user, auth, cfg)
+	}
+	c := &Connector{}
+	cache, err := c.Deploy(t.Context(), data, connector.ConnectionData{User: "ops", Host: "nas.example.org", Port: 22}, nil, make(chan connector.Progress, 32))
+	if err != nil || *logins != 1 || !strings.Contains(deployer.deployed, "# Keymaster SFTP path: "+keyPath) {
+		t.Fatalf("deploy: %v, login checks %d, deployed content %q", err, *logins, deployer.deployed)
+	}
+	data.Cache = cache
+	ok, err := c.VerifyOffline(t.Context(), data)
+	if err != nil || !ok {
+		t.Fatalf("custom path should match its recorded deployment: %v, %v", ok, err)
+	}
+	data.AccountTags = nil
+	ok, err = c.VerifyOffline(t.Context(), data)
+	if err == nil || ok {
+		t.Fatalf("changing the configured path should stop management: %v, %v", ok, err)
+	}
+}

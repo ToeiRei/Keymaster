@@ -111,6 +111,9 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 		return nil, i18n.NewError("errors.connector.transfer_needs_expiry", secret.Hardening.profile())
 	}
 	config := connectionConfig(ctx)
+	if err := configureKeyPath(config, data); err != nil {
+		return nil, err
+	}
 	addr := canonicalSSHAddress(target.Host, target.Port)
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
 	hostKey, _, err := resolveKnownHost(addr, cache.KnownHost, requester, config.ConnectionTimeout)
@@ -127,6 +130,10 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 	if err != nil {
 		remote.Close()
 		return nil, i18n.WrapError(err, "errors.connector.read_keys")
+	}
+	if err := c.checkLegacyKeyFile(cache, config.AuthorizedKeysPath, string(original)); err != nil {
+		remote.Close()
+		return nil, err
 	}
 	progress <- connector.Progress{Progress: 0.4, Status: i18n.Text("connector.status.generating_key")}
 	// The type that just logged in is known to work here.
@@ -157,7 +164,7 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 		return nil, errors.Join(i18n.WrapError(err, "errors.connector.deploy_keys"), restoreErr)
 	}
 	progress <- connector.Progress{Progress: 0.8, Status: i18n.Text("connector.status.verifying_login")}
-	if err := c.verifyKeyLogin(addr, target.User, hostKey, signer, content); err != nil {
+	if err := c.verifyKeyLogin(addr, target.User, hostKey, signer, content, config.AuthorizedKeysPath); err != nil {
 		abortErr := session.Abort()
 		if abortErr != nil {
 			abortErr = fmt.Errorf("could not restore the original authorized_keys: %w", abortErr)

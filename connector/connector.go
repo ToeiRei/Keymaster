@@ -155,6 +155,7 @@ type ConnectionData struct {
 }
 
 type DeployData struct {
+	AccountTags     []string
 	Records         []DeployRecord
 	Secret          Secret
 	Cache           Cache

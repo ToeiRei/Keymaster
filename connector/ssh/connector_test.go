@@ -101,7 +101,7 @@ func TestDeployVerifyCancellationBeforeRemoteIO(t *testing.T) {
 			}
 			t.Cleanup(func() { newDeployer = old })
 			data := connector.DeployData{
-				Secret: &secret{privateKey, "", false, publicKey, hardening{}},
+				Secret: &secret{PrivateKey: privateKey, PublicKey: publicKey},
 				Cache:  &cache{KnownHost: marshalKnownHost(hostKey)},
 			}
 			progress := make(chan connector.Progress, 10)
@@ -187,7 +187,7 @@ func TestConnectorDeploy_WritesRenderedAuthorizedKeysToRemote(t *testing.T) {
 				Data:      "AAAAC3NzaC1lZDI1NTE5AAAAIexample",
 				Comment:   "alice@example",
 			}},
-			Secret:          &secret{privateKey, "", false, publicKey, hardening{}},
+			Secret:          &secret{PrivateKey: privateKey, PublicKey: publicKey},
 			Cache:           &cache{KnownHost: marshalKnownHost(hostKey)},
 			SystemKeySerial: 7,
 		}, connector.ConnectionData{User: "alice", Host: "host.example", Port: 22}, nil, progress)
@@ -282,7 +282,7 @@ func TestConnectorHostKeyTrust(t *testing.T) {
 				var (
 					newCache connector.Cache
 					opErr    error
-					data     = connector.DeployData{Records: nil, Secret: &secret{privateKey, "", false, publicKey, hardening{}}, Cache: &cache{AuthorizedKeysHash: "stalehash", KnownHost: stale}, SystemKeySerial: 7}
+					data     = connector.DeployData{Records: nil, Secret: &secret{PrivateKey: privateKey, PublicKey: publicKey}, Cache: &cache{AuthorizedKeysHash: "stalehash", KnownHost: stale}, SystemKeySerial: 7}
 				)
 				go func() {
 					defer close(progress)
@@ -360,7 +360,7 @@ func TestConnectorDecommission(t *testing.T) {
 		}
 		progress := make(chan connector.Progress, 16)
 		err := (&Connector{}).Decommission(context.Background(), connector.DeployData{
-			Secret: &secret{privateKey, "", false, publicKey, hardening{}},
+			Secret: &secret{PrivateKey: privateKey, PublicKey: publicKey},
 			Cache:  &cache{KnownHost: marshalKnownHost(hostKey)},
 		}, connector.ConnectionData{User: "alice", Host: "host.example", Port: 22}, nil, progress)
 		if err != nil {

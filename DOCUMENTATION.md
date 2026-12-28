@@ -430,6 +430,26 @@ log in there, too. From elsewhere, an SSH tunnel makes your browser one on the s
   network into `trusted_networks`. If the page says that the server sees you at an address of
   Docker, put a proxy in front instead: trusting that address would trust everyone.
 
+### Custom SSH authorized-keys paths
+
+Set the SSH connector's **Authorized keys path** account field to the file
+the host uses, as seen by SFTP. It keeps letter case and is not subject to
+tag length limits. An empty field uses `.ssh/authorized_keys`. For an account
+that already uses an `authorized_keys_path:` tag, the tag is still read.
+
+To move an existing tag into the field, enter the exact same SFTP path in
+the field, verify the account, and remove the tag only after verification
+succeeds. A conflicting field and tag stop the operation. On first use of
+an older tag-based account, Keymaster checks the file against its last
+recorded deployment before rewriting it.
+
+Changing a deployed account to a different file is a separate host
+migration. Keymaster refuses to switch the recorded path in place. Keep an
+independent login, reconcile and revoke stale keys in the old file, and
+set up the account for the new file only after verifying the host's SSH
+configuration and access. Keymaster does not automatically delete the old
+file.
+
 ### In a container
 
 The image `ghcr.io/toeirei/keymaster` runs `keymaster serve`, for AMD64 and ARM64,

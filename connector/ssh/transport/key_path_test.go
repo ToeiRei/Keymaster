@@ -1,0 +1,117 @@
+// Copyright (c) 2026 Keymaster Team
+// Keymaster - SSH key management system
+// This source code is licensed under the MIT license found in the LICENSE file.
+
+package transport
+
+import (
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/pkg/sftp"
+)
+
+func TestAuthorizedKeysPathsOverSFTP(t *testing.T) {
+	for _, name := range []string{"default", "relative alternate", "absolute alternate"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			serverConn, clientConn := net.Pipe()
+			defer serverConn.Close()
+			defer clientConn.Close()
+			server, err := sftp.NewServer(serverConn, sftp.WithServerWorkingDirectory(root))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer server.Close()
+			go server.Serve()
+			client, err := sftp.NewClientPipe(clientConn, clientConn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+
+			const primary = ".ssh/authorized_keys"
+			d := &Deployer{sftp: &sftpRealAdapter{client: client}, config: DefaultConnectionConfig()}
+			selected := primary
+			switch name {
+			case "relative alternate":
+				selected = ".ssh/authorized_keys2"
+				d.config.AuthorizedKeysPath = selected
+			case "absolute alternate":
+				selected = filepath.Join(root, "virtual-home", ".ssh", "authorized_keys")
+				d.config.AuthorizedKeysPath = selected
+			}
+			if err := os.MkdirAll(filepath.Join(root, ".ssh"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if name == "absolute alternate" {
+				if err := os.MkdirAll(filepath.Dir(selected), 0700); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				selected = filepath.Join(root, selected)
+			}
+			defaultPath := filepath.Join(root, primary)
+			if err := os.WriteFile(defaultPath, []byte("original"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for _, content := range []string{"first", "replacement"} {
+				if err := d.DeployAuthorizedKeys(content); err != nil {
+					t.Fatal(err)
+				}
+				if got, err := d.GetAuthorizedKeys(); err != nil || string(got) != content {
+					t.Fatalf("read %q, error %v", got, err)
+				}
+				if got, err := os.ReadFile(selected); err != nil || string(got) != content {
+					t.Fatalf("selected file has %q, error %v", got, err)
+				}
+			}
+			if selected != defaultPath {
+				if got, err := os.ReadFile(defaultPath); err != nil || string(got) != "original" {
+					t.Fatalf("default file has %q, error %v", got, err)
+				}
+				if err := os.Remove(selected); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(defaultPath, selected); err != nil {
+					t.Fatal(err)
+				}
+				if err := d.DeployAuthorizedKeys("must fail"); err == nil {
+					t.Fatal("deployment accepted a symlink")
+				}
+			}
+		})
+	}
+}
+
+// failInstallSFTP leaves backup and restore renames intact.
+type failInstallSFTP struct {
+	sftpClient
+	destination string
+}
+
+func (f failInstallSFTP) Rename(from, to string) error {
+	if to == f.destination && from != to+".keymaster-bak" {
+		return errors.New("simulated install failure")
+	}
+	return f.sftpClient.Rename(from, to)
+}
+
+func TestCustomPathRollsBackFailedInstall(t *testing.T) {
+	const selected = ".ssh/authorized_keys2"
+	fs := newMockSftpClient()
+	d := &Deployer{sftp: fs, config: &ConnectionConfig{AuthorizedKeysPath: selected}}
+	if err := d.DeployAuthorizedKeys("original"); err != nil {
+		t.Fatal(err)
+	}
+	d.sftp = failInstallSFTP{sftpClient: fs, destination: selected}
+	if err := d.DeployAuthorizedKeys("replacement"); err == nil {
+		t.Fatal("expected install failure")
+	}
+	if got, err := d.GetAuthorizedKeys(); err != nil || string(got) != "original" {
+		t.Fatalf("restored %q, error %v", got, err)
+	}
+}
