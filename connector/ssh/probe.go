@@ -30,8 +30,8 @@ var probePause = time.Second
 // probeConnect logs in with signer alone, never the agent; a seam for tests.
 var probeConnect = func(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, keyPath string) (deployerClient, error) {
 	config := transport.DefaultConnectionConfig()
-	config.AuthorizedKeysPath = keyPath
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
+	config.AuthorizedKeysPath = keyPath
 	return newAuthDeployer(addr, user, []ssh.AuthMethod{ssh.PublicKeys(signer)}, config)
 }
 
@@ -134,8 +134,8 @@ func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployDa
 		return nil, err
 	}
 
-	config, err := accountConnectionConfig(deployData.AccountTags)
-	if err != nil {
+	config := connectionConfig(ctx)
+	if err := configureKeyPath(config, deployData.AccountTags); err != nil {
 		return nil, err
 	}
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)

@@ -19,7 +19,7 @@ func TestAddPublicKeyStoresTagsAndRule(t *testing.T) {
 	cl := testui.NewClient()
 	authorized, _ := testui.NewKey(t)
 	parts := strings.Fields(authorized)
-	pk, err := client.AddPublicKey(ctx, cl, client.NewPublicKey{parts[0], parts[1], "ops@host", "", time.Time{}, []string{"ops"}, true})
+	pk, err := cl.AddPublicKey(ctx, client.NewPublicKey{parts[0], parts[1], "ops@host", "", time.Time{}, []string{"ops"}, true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestAddPublicKeyStoresTagsAndRule(t *testing.T) {
 		t.Fatalf("no rule for all accounts in %+v, %v", rules, err)
 	}
 
-	edited, err := client.EditPublicKey(ctx, cl, pk.Id, "ops2", "desc", time.Time{}, nil)
+	edited, err := cl.EditPublicKey(ctx, pk.Id, "ops2", "desc", time.Time{}, nil)
 	if err != nil || edited.Comment != "ops2" {
 		t.Fatalf("edited %+v, %v", edited, err)
 	}

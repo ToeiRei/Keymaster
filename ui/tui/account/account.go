@@ -53,7 +53,7 @@ func New(cl client.Client) *crud.List[record, client.AccountId] {
 	return crud.New(i18n.Text("account.entity_singular"), i18n.Text("account.entity_plural"),
 		func(r record) client.AccountId { return r.account.Id }, s.list).
 		Columns(columns(&s.meta)...).
-		Update(crud.UpdateForm(s.rows, toUpdate, s.update).Info(s.hostInfo)).
+		Update(crud.UpdateForm(s.rows, toUpdate, s.update).Info(s.hostInfo).Hold(s.hold)).
 		Search().
 		Filters(
 			crud.FlagFilter(i18n.Text("account.col_dirty"), func(r record) bool { return r.dirty }),
@@ -68,20 +68,10 @@ func New(cl client.Client) *crud.List[record, client.AccountId] {
 		Menu(
 			crud.Many(i18n.Text("account.btn_deploy"), key.Binding{}, s.runOn(deploy.Deploy)),
 			crud.Many(i18n.Text("account.btn_verify"), key.Binding{}, s.runOn(deploy.Verify)),
-			tags.Change(cl, &s.meta, tags.Tagger[record, client.AccountId]{
-				Id:   func(r record) client.AccountId { return r.account.Id },
-				Tags: func(r record) []string { return r.account.Tags },
-				Current: func(ctx context.Context, cl client.Client) (map[client.AccountId][]string, error) {
-					accounts, err := cl.ListAccounts(ctx)
-					current := make(map[client.AccountId][]string, len(accounts))
-					for _, a := range accounts {
-						current[a.Id] = a.Tags
-					}
-					return current, err
-				},
-				Set: func(ctx context.Context, cl client.Client, id client.AccountId, tags []string) error {
-					return cl.SetAccountTags(ctx, id, tags)
-				},
+			tags.Change(&s.meta, tags.Tagger[record, client.AccountId]{
+				Id:     func(r record) client.AccountId { return r.account.Id },
+				Tags:   func(r record) []string { return r.account.Tags },
+				Change: cl.ChangeAccountTags,
 			}, changed),
 			crud.Many(i18n.Text("account.btn_rotate"), key.Binding{}, s.rotate),
 			crud.Many(i18n.Text("account.btn_activate"), key.Binding{}, s.setActive(true)),
@@ -142,7 +132,7 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 }
 
 func (s *store) update(ctx context.Context, id client.AccountId, d updateData) (record, error) {
-	a, err := client.EditAccount(ctx, s.cl, id, client.AccountData{d.Username, d.Host, d.Port, d.Description, d.Connector.Key, d.Connector.Secret, d.Tags})
+	a, err := s.cl.EditAccount(ctx, id, client.AccountData{d.Username, d.Host, d.Port, d.Description, d.Connector.Key, d.Connector.Secret, d.Tags, nil})
 	// the list reloads after a change and takes only the id
 	return record{a, false, ruleset.Coverage{}}, err
 }

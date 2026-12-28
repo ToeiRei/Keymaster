@@ -59,7 +59,7 @@ func TestMenuAddsTagToCheckedKeys(t *testing.T) {
 	h.Press("enter")
 	h.Press("ctrl+s")
 	h.Settle()
-	if !slices.Equal(f.log, []string{"tags 1 team:ops", "tags 2 ci,team:ops"}) {
+	if !slices.Equal(f.log, []string{"change tags [1 2] +team:ops -"}) {
 		t.Fatalf("calls %v", f.log)
 	}
 }

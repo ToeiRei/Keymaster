@@ -57,10 +57,14 @@ func (f *fake) record(format string, args ...any) {
 	f.log = append(f.log, fmt.Sprintf(format, args...))
 }
 
+func (f *fake) tagged(k client.PublicKey) {
+	if len(k.Tags) > 0 {
+		f.record("tags %d %s", k.Id, strings.Join(k.Tags, ","))
+	}
+}
+
 func (f *fake) client() client.Client {
-	var cl client.Client
-	cl = mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
-		WithTransaction:   func(ctx context.Context, fn func(context.Context, client.Client) error) error { return fn(ctx, cl) },
+	return mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
 		ListAccounts:      func(context.Context) ([]client.Account, error) { return f.accounts, nil },
 		ListAccountsDirty: func(context.Context) ([]client.Account, error) { return f.accounts[:1], nil },
 		DeployAccounts: func(_ context.Context, _ client.UserRequester, _ chan<- client.ProgressAccounts, ids ...client.AccountId) error {
@@ -69,35 +73,41 @@ func (f *fake) client() client.Client {
 			f.record("deploy %v", ids)
 			return nil
 		},
+		GetPublicKey: func(_ context.Context, id client.PublicKeyId) (client.PublicKey, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return f.keys[slices.IndexFunc(f.keys, func(k client.PublicKey) bool { return k.Id == id })], nil
+		},
 		ListPublicKeys: func(context.Context) ([]client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			return slices.Clone(f.keys), nil
 		},
-		CreatePublicKey: func(_ context.Context, key, comment, description string, expires time.Time) (client.PublicKey, error) {
+		AddPublicKey: func(_ context.Context, d client.NewPublicKey) (client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			f.record("create %s | %s", key, comment)
-			alg, data, _ := strings.Cut(key, " ")
-			k := client.PublicKey{client.PublicKeyId(len(f.keys) + 1), alg, data, comment, description, expires, nil}
+			k := client.PublicKey{client.PublicKeyId(len(f.keys) + 1), d.Algorithm, d.Data, d.Comment, d.Description, d.ExpiresAt, d.Tags}
+			f.record("create %s %s | %s", k.Algorithm, k.Data, k.Comment)
+			f.tagged(k)
 			f.keys = append(f.keys, k)
 			return k, nil
 		},
-		UpdatePublicKey: func(_ context.Context, id client.PublicKeyId, comment, description string, expires time.Time) (client.PublicKey, error) {
+		EditPublicKey: func(_ context.Context, id client.PublicKeyId, comment, description string, expires time.Time, tags []string) (client.PublicKey, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			i := slices.IndexFunc(f.keys, func(k client.PublicKey) bool { return k.Id == id })
 			k := &f.keys[i]
-			k.Comment, k.Description, k.ExpiresAt = comment, description, expires
+			k.Comment, k.Description, k.ExpiresAt, k.Tags = comment, description, expires, tags
+			f.tagged(*k)
 			return *k, nil
 		},
-		ListTags: func(context.Context) ([]client.Tag, error) { return nil, nil },
-		SetPublicKeyTags: func(_ context.Context, id client.PublicKeyId, tags []string) error {
-			if len(tags) > 0 {
-				f.record("tags %d %s", id, strings.Join(tags, ","))
-			}
+		ChangeKeyTags: func(_ context.Context, ids []client.PublicKeyId, add, remove []string) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.record("change tags %v +%s -%s", ids, strings.Join(add, ","), strings.Join(remove, ","))
 			return nil
 		},
+		ListTags: func(context.Context) ([]client.Tag, error) { return nil, nil },
 		ListRules: func(context.Context, bool) ([]client.Rule, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -105,7 +115,6 @@ func (f *fake) client() client.Client {
 		},
 		ListKeyAccounts: func(context.Context, client.PublicKeyId, bool) ([]client.Account, error) { return nil, nil },
 	}))
-	return cl
 }
 
 func screen(h *kittest.Harness) string { return ansi.Strip(h.View()) }

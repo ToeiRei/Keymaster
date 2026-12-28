@@ -81,19 +81,16 @@ func (s *store) setActive(active bool) func(c *kit.Ctx, rs []record) tea.Cmd {
 			message.Open(c, message.Info, i18n.Text("crud.nothing_to_change"), nil)
 			return nil
 		}
+		ids := make([]client.AccountId, len(todo))
+		for i, r := range todo {
+			ids[i] = r.account.Id
+		}
 		text := "account.deactivating"
 		if active {
 			text = "account.activating"
 		}
 		work := func(ctx context.Context, _ progress.Report) error {
-			return s.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-				for _, r := range todo {
-					if _, err := cl.SetAccountActive(ctx, r.account.Id, active); err != nil {
-						return err
-					}
-				}
-				return nil
-			})
+			return s.cl.SetAccountsActive(ctx, active, ids...)
 		}
 		progress.New(progress.Spinner, i18n.Text(text, subject(todo)), work).Open(c, func(err error) tea.Cmd {
 			if err != nil {

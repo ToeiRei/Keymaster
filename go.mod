@@ -2,10 +2,14 @@ module github.com/toeirei/keymaster/v2
 
 go 1.27.5
 
+// npm packages can hold Go files
+ignore ./web/node_modules
+
 require (
 	charm.land/bubbles/v2 v2.2.2
 	charm.land/bubbletea/v2 v2.4.1
 	charm.land/lipgloss/v2 v2.1.1
+	connectrpc.com/connect v1.21.1
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/atotto/clipboard v0.1.4
 	github.com/bobg/go-generics/v4 v4.4.0
@@ -13,11 +17,10 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.2
 	github.com/davidmz/go-pageant v1.1.0
 	github.com/go-gui-org/go-gui v0.102.0
-	github.com/go-webauthn/webauthn v0.18.2
 	github.com/go-sql-driver/mysql v1.11.0
+	github.com/go-webauthn/webauthn v0.18.2
 	github.com/inconshreveable/mousetrap v1.1.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/jinzhu/copier v0.4.0
 	github.com/klauspost/compress v1.21.0
 	github.com/nicksnyder/go-i18n/v2 v2.7.0
 	github.com/pkg/sftp v1.13.13
@@ -34,7 +37,9 @@ require (
 	golang.org/x/crypto v0.62.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
+	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 	rsc.io/qr v0.2.0

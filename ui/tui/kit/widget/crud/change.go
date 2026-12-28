@@ -72,7 +72,7 @@ func (cr *Create[R, C]) open(c *kit.Ctx, h host[R], from *R) tea.Cmd {
 		data = cr.preset()
 	}
 	f := form.New[C](formParts(cr.rows(), i18n.Text("crud.btn_create"), keys.SaveCreate())...).SetInitial(data)
-	return push(c, h, f, cr.create, cr.confirm, "crud.creating", "crud.error_creating")
+	return push(c, h, f, cr.create, cr.confirm, "crud.creating", "crud.error_creating", func() {})
 }
 
 // Updater opens the edit page; build one with [UpdateForm].
@@ -86,7 +86,13 @@ type Update[R, U any, ID comparable] struct {
 	toUpdate func(R) U
 	update   func(context.Context, ID, U) (R, error)
 	info     func(R) []form.Part
+	hold     Hold[R]
+	opening  bool
 }
+
+// Hold reserves a record for an editor and returns it as it is now, with
+// what ends the reservation; it also ends when ctx is done.
+type Hold[R any] func(ctx context.Context, r R) (now R, release func(), err error)
 
 // [Update] implements [Updater]
 var _ Updater[any, int] = (*Update[any, any, int])(nil)
@@ -96,7 +102,7 @@ var _ Updater[any, int] = (*Update[any, any, int])(nil)
 func UpdateForm[R, U any, ID comparable](
 	rows func() []form.Part, toUpdate func(R) U, update func(ctx context.Context, id ID, data U) (R, error),
 ) *Update[R, U, ID] {
-	return &Update[R, U, ID]{rows, toUpdate, update, nil}
+	return &Update[R, U, ID]{rows, toUpdate, update, nil, nil, false}
 }
 
 // Info adds read-only parts about the record below the form rows, built when
@@ -106,14 +112,44 @@ func (up *Update[R, U, ID]) Info(fn func(R) []form.Part) *Update[R, U, ID] {
 	return up
 }
 
+// Hold reserves the record with fn before its page opens, until it closes. If
+// that fails, the error shows instead of the page.
+func (up *Update[R, U, ID]) Hold(fn Hold[R]) *Update[R, U, ID] {
+	up.hold = fn
+	return up
+}
+
 func (up *Update[R, U, ID]) open(c *kit.Ctx, h host[R], r R, id ID) tea.Cmd {
+	if up.hold == nil {
+		return up.show(c, h, r, id, func() {})
+	}
+	if up.opening {
+		return nil
+	}
+	up.opening = true
+	return c.Go(func(ctx context.Context) tea.Msg {
+		now, release, err := up.hold(ctx, r)
+		return heldMsg{func() tea.Cmd {
+			up.opening = false
+			if err != nil {
+				return failed(c, err, "crud.error_opening", h.singular)
+			}
+			return up.show(c, h, now, id, release)
+		}}
+	})
+}
+
+// heldMsg opens a page once its record is reserved.
+type heldMsg struct{ show func() tea.Cmd }
+
+func (up *Update[R, U, ID]) show(c *kit.Ctx, h host[R], r R, id ID, release func()) tea.Cmd {
 	rows := up.rows()
 	if up.info != nil {
 		rows = append(rows, up.info(r)...)
 	}
 	f := form.New[U](formParts(rows, i18n.Text("crud.btn_save"), keys.Save())...).SetInitial(up.toUpdate(r))
 	save := func(ctx context.Context, data U) (R, error) { return up.update(ctx, id, data) }
-	return push(c, h, f, save, nil, "crud.updating", "crud.error_updating")
+	return push(c, h, f, save, nil, "crud.updating", "crud.error_updating", release)
 }
 
 // ManyForm is a [Many] action that asks through a form popup titled label,
@@ -163,15 +199,17 @@ type saved[R any] struct {
 
 // push shows f as a page; submitting asks confirm's question, if any, saves
 // in a progress popup, then pops the page and hands the record to the list.
+// closed runs when the page is gone.
 func push[R, T any](
 	c *kit.Ctx, h host[R], f *form.Form[T],
-	save func(context.Context, T) (R, error), confirm func(T) fmt.Stringer, busy, failure string,
+	save func(context.Context, T) (R, error), confirm func(T) fmt.Stringer, busy, failure string, closed func(),
 ) tea.Cmd {
 	router, ok := kit.Nearest[*layout.Router](c)
 	if !ok {
+		closed()
 		return nil
 	}
-	p := &Page{h.plural, f}
+	p := &Page{h.plural, f, closed}
 	leave := func() {
 		if router.Top() == kit.Component(p) {
 			router.Pop()
@@ -213,8 +251,9 @@ func push[R, T any](
 
 // Page is a create or edit page holding a form.
 type Page struct {
-	title fmt.Stringer
-	form  kit.Component
+	title  fmt.Stringer
+	form   kit.Component
+	closed func()
 }
 
 // [Page] implements [kit.Component]
@@ -225,6 +264,12 @@ var _ kit.Container = (*Page)(nil)
 
 // [Page] implements [kit.Titled]
 var _ kit.Titled = (*Page)(nil)
+
+// [Page] implements [kit.Unmounter]
+var _ kit.Unmounter = (*Page)(nil)
+
+// Unmount implements [kit.Unmounter].
+func (p *Page) Unmount(*kit.Ctx) { p.closed() }
 
 func (p *Page) Title() string                      { return p.title.String() }
 func (p *Page) Children() []kit.Component          { return []kit.Component{p.form} }

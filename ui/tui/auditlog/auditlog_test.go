@@ -86,15 +86,13 @@ func entryAt(id int) client.AuditLog {
 		"account.deploy",
 		client.AuditLogDetails{{"accountId", "7"}, {"result", "error"}},
 		client.AuditLogMetadata{"host1", "jannes", "cli"},
+		nil,
 	}
 }
 
 func start(t *testing.T, f *fakeLog) *kittest.Harness {
 	t.Helper()
-	i18n.SetLang("en")
-	h := kittest.New(t, layout.NewRouter(New(f.client())))
-	h.Send(tea.WindowSizeMsg{Width: 140, Height: 30})
-	h.Settle()
+	h, _ := startList(t, f)
 	return h
 }
 
@@ -135,7 +133,7 @@ func startList(t *testing.T, f *fakeLog) (*kittest.Harness, *crud.List[record, c
 	l := New(f.client())
 	h := kittest.New(t, layout.NewRouter(l))
 	h.Send(tea.WindowSizeMsg{Width: 140, Height: 30})
-	h.Settle()
+	await(h, l, min(f.n, auditdisplay.Window))
 	return h, l
 }
 
@@ -230,18 +228,15 @@ func TestLoadOlderCancelChangesNothing(t *testing.T) {
 		t.Fatalf("no progress popup:\n%s", screen(h))
 	}
 	h.Press("esc")
-	h.Settle()
-	if h.App.Layers() != 0 {
-		t.Fatalf("popup still open:\n%s", screen(h))
-	}
+	h.Await(func() bool { return h.App.Layers() == 0 })
 	checkIDs(t, l.Records(), 600, 101)
 	// the reload still asks for the first window only
 	f.mu.Lock()
 	f.block = false
 	f.mu.Unlock()
 	h.Press("r")
-	h.Settle()
-	if windows, _ := f.asked(); windows[len(windows)-1] != "0+500" {
+	h.Await(func() bool { windows, _ := f.asked(); return len(windows) > 2 })
+	if windows, _ := f.asked(); !slices.Equal(windows, []string{"0+500", "101+500", "0+500"}) {
 		t.Fatalf("windows %v", windows)
 	}
 }
@@ -273,7 +268,7 @@ func TestEntryLinesStableAtMeasuredWidth(t *testing.T) {
 	i18n.SetLang("en")
 	l := client.AuditLog{1, time.Now(), "account.deploy",
 		client.AuditLogDetails{{"result", "ok"}},
-		client.AuditLogMetadata{"host1", "jannes", "https://example.com/some/long/referrer"}}
+		client.AuditLogMetadata{"host1", "jannes", "https://example.com/some/long/referrer"}, nil}
 	e := &entry{r: record{l, "", auditdisplay.Sections{Outcome: l.Details}}}
 	st := theme.NewStyles(theme.Builtin()[0].Dark)
 	first := e.lines(st, 120)

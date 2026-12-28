@@ -35,11 +35,7 @@ type ProfileStore = settings.ProfileStore
 
 // Options is what the GUI gets from the composition root.
 type Options struct {
-	Client           client.Client
-	BrowserPrototype bool
-	BrowserLive      bool
-	BrowserSandbox   bool
-	BrowserDatabase  kit.Page
+	Client client.Client
 	// Test adds the developer test entries.
 	Test bool
 	// Version and Database (the type) go into issue reports.
@@ -48,13 +44,7 @@ type Options struct {
 	Profile string
 	Prefs   Prefs
 	// SavePrefs persists changed settings; nil keeps them for the session.
-	SavePrefs          func(Prefs) error
-	OpenPassword       func()
-	OpenPasskeys       func()
-	OpenSessionTimeout func()
-	SignOut            func()
-	// CheckNavigation may defer showing a page until the web session is validated.
-	CheckNavigation func(context.Context) (bool, error)
+	SavePrefs func(Prefs) error
 	// Migrate copies the database into another; nil hides migration.
 	Migrate func(ctx context.Context, dbType, dsn string, opts client.ExportOptions) error
 	// Profiles manages the database profiles in the settings; nil hides them.
@@ -77,8 +67,24 @@ func Run(ctx context.Context, o Options) error {
 			gg.SetLocale(kit.Locale())
 			kit.ApplyTheme(w, o.Prefs.Theme)
 			w.SetView(mainView)
+			client.OnPassword(o.Client, askPassword(w))
 		},
 	})
+}
+
+// askPassword asks for the server's password while a call waits for it.
+func askPassword(w *gg.Window) client.AskPassword {
+	return func(ctx context.Context, wrong error) (string, error) {
+		problem := ""
+		if wrong != nil {
+			problem = wrong.Error()
+		}
+		password, err := kit.AskSecret(ctx, w, tr("password.prompt"), problem)
+		if errors.Is(err, kit.ErrNoAnswer) {
+			err = client.ErrPasswordNeeded
+		}
+		return password, err
+	}
 }
 
 // open runs a window until it closes or ctx is done.

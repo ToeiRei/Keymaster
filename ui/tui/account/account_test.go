@@ -41,7 +41,7 @@ type fake struct {
 	// holdOnboard blocks onboarding until it is closed
 	holdOnboard chan struct{}
 	log         []string
-	// secret is what the last UpdateAccount stored
+	// secret is what the last EditAccount got
 	secret map[string]string
 	// hostInfo is what AccountHostInfo returns
 	hostInfo []client.HostInfo
@@ -71,14 +71,15 @@ func (f *fake) calls() []string {
 }
 
 func (f *fake) client() client.Client {
-	var cl client.Client
-	cl = mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
-		WithTransaction:   func(ctx context.Context, fn func(context.Context, client.Client) error) error { return fn(ctx, cl) },
+	return mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
+		GetAccount: func(_ context.Context, id client.AccountId) (client.Account, error) {
+			return f.accounts[slices.IndexFunc(f.accounts, func(a client.Account) bool { return a.Id == id })], nil
+		},
 		ListAccounts:      func(context.Context) ([]client.Account, error) { return f.accounts, nil },
 		ListAccountsDirty: func(context.Context) ([]client.Account, error) { return nil, nil },
 		ListPublicKeys:    func(context.Context) ([]client.PublicKey, error) { return f.keys, nil },
 		ListConnectorKeys: func(context.Context) ([]string, error) { return []string{"ssh"}, nil },
-		ConnectorSecretFields: func(string) ([]client.SecretField, error) {
+		ConnectorSecretFields: func(context.Context, string) ([]client.SecretField, error) {
 			return []client.SecretField{
 				{Key: "private_key", Label: i18n.Text("connector.ssh.secret.private_key"), Value: "", Multiline: true},
 				{Key: "key_line", Label: i18n.Text("connector.ssh.secret.key_line"), Value: "sftp", Choices: []client.SecretChoice{
@@ -98,14 +99,10 @@ func (f *fake) client() client.Client {
 			}
 			return f.hostInfo, nil
 		},
-		UpdateAccount: func(_ context.Context, id client.AccountId, user, host string, port int, description, connector string, secret map[string]string) (client.Account, error) {
-			f.record("update %s@%s:%d %s", user, host, port, connector)
-			f.secret = secret
-			return client.Account{Id: id, Username: user, Host: host, Port: port, Connector: connector, IsActive: true}, nil
-		},
-		SetAccountTags: func(_ context.Context, _ client.AccountId, tags []string) error {
-			f.record("tags %s", strings.Join(tags, ","))
-			return nil
+		EditAccount: func(_ context.Context, id client.AccountId, d client.AccountData) (client.Account, error) {
+			f.record("edit %s@%s:%d %s tags=%s", d.Username, d.Host, d.Port, d.Connector, strings.Join(d.Tags, ","))
+			f.secret = d.Secret
+			return client.Account{Id: id, Username: d.Username, Host: d.Host, Port: d.Port, Connector: d.Connector, IsActive: true}, nil
 		},
 		DecommissionAccount: func(_ context.Context, _ client.UserRequester, _ chan<- client.DecommissionProgressAccount, id client.AccountId, _ bool) error {
 			f.record("decommission")
@@ -114,9 +111,13 @@ func (f *fake) client() client.Client {
 			}
 			return f.failOp
 		},
-		SetAccountActive: func(_ context.Context, id client.AccountId, active bool) (client.Account, error) {
-			f.record("active %d %v", id, active)
-			return client.Account{Id: id, IsActive: active}, nil
+		ChangeAccountTags: func(_ context.Context, ids []client.AccountId, add, remove []string) error {
+			f.record("change tags %v +%s -%s", ids, strings.Join(add, ","), strings.Join(remove, ","))
+			return nil
+		},
+		SetAccountsActive: func(_ context.Context, active bool, ids ...client.AccountId) error {
+			f.record("active %v %v", ids, active)
+			return nil
 		},
 		RotateAccountKey: func(_ context.Context, _ client.UserRequester, _ chan<- client.ProgressAccount, id client.AccountId, keyType string) error {
 			f.record("rotate %d %q", id, keyType)
@@ -139,9 +140,9 @@ func (f *fake) client() client.Client {
 			}
 			return f.inspection, nil
 		},
-		CreateAccount: func(_ context.Context, user, host string, port int, _, connector string, secret map[string]string) (client.Account, error) {
-			f.record("create %s@%s:%d %s key=%s", user, host, port, connector, secret["private_key"])
-			return client.Account{Id: 9, Username: user, Host: host, Port: port, Connector: connector}, nil
+		AddAccount: func(_ context.Context, d client.AccountData) (client.Account, error) {
+			f.record("create %s@%s:%d %s key=%s", d.Username, d.Host, d.Port, d.Connector, d.Secret["private_key"])
+			return client.Account{Id: 9, Username: d.Username, Host: d.Host, Port: d.Port, Connector: d.Connector}, nil
 		},
 		NewBootstrapKey: func(context.Context, string) (client.BootstrapKey, error) {
 			f.record("bootstrap")
@@ -156,7 +157,7 @@ func (f *fake) client() client.Client {
 			f.accounts = append(f.accounts, a)
 			return a, nil
 		},
-		CancelOnboarding: func(id client.OnboardingId) { f.record("cancel onboarding %d", id) },
+		CancelOnboarding: func(_ context.Context, id client.OnboardingId) { f.record("cancel onboarding %d", id) },
 		ProbeOnboarding: func(_ context.Context, ur client.UserRequester, _ chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error) {
 			f.record("probe onboarding %d", id)
 			if ur.RequestChoice(i18n.RawText("Fail2ban may block you."), []fmt.Stringer{i18n.RawText("Run the test")}) != 0 {
@@ -175,7 +176,6 @@ func (f *fake) client() client.Client {
 			return nil
 		},
 	}))
-	return cl
 }
 
 // TestMain keeps the tests off the real clipboard.
@@ -216,7 +216,7 @@ func TestEditSavesAccountAndTags(t *testing.T) {
 	}
 	h.Press("ctrl+s")
 	h.Settle()
-	if got := f.calls(); !slices.Equal(got, []string{"update root@alpha:22 ssh", "tags "}) {
+	if got := f.calls(); !slices.Equal(got, []string{"edit root@alpha:22 ssh tags="}) {
 		t.Fatalf("calls %v", got)
 	}
 }
@@ -240,7 +240,7 @@ func TestEditShowsHostInfo(t *testing.T) {
 	}
 	h.Press("ctrl+s")
 	h.Settle()
-	if got := f.calls(); !slices.Equal(got, []string{"update root@alpha:22 ssh", "tags "}) {
+	if got := f.calls(); !slices.Equal(got, []string{"edit root@alpha:22 ssh tags="}) {
 		t.Fatalf("calls %v", got)
 	}
 }

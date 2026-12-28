@@ -90,7 +90,7 @@ func TestVerifyOffline_IgnoresKnownHost(t *testing.T) {
 		t.Fatalf("expected VerifyOffline to be false with only a known host, got ok=%v err=%v", ok, err)
 	}
 
-	hash := c.hashAuthorizedKeys(c.makeAuthorizedKeys("", 7, hardening{}, publicKey, records))
+	hash := c.hashAuthorizedKeys(c.makeAuthorizedKeys(7, hardening{}, publicKey, records))
 
 	// The known host must not participate in the comparison either way.
 	deployData.Cache = &cache{AuthorizedKeysHash: hash, KnownHost: "ssh-ed25519 AAAAknownhost"}

@@ -7,6 +7,8 @@ package ssh
 import (
 	"strings"
 	"testing"
+
+	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
 )
 
 func TestAccountConnectionConfig(t *testing.T) {
@@ -22,7 +24,7 @@ func TestAccountConnectionConfig(t *testing.T) {
 		{tags: []string{"authorized_keys_path"}, bad: true},
 		{tags: strings.Fields("authorized_keys_path:a authorized_keys_path:b"), bad: true},
 	} {
-		config, err := accountConnectionConfig(tc.tags)
+		config, err := testAccountConnectionConfig(tc.tags)
 		if tc.bad {
 			if err == nil {
 				t.Errorf("%v: accepted invalid override", tc.tags)
@@ -31,4 +33,9 @@ func TestAccountConnectionConfig(t *testing.T) {
 			t.Errorf("%v: config %v, error %v", tc.tags, config, err)
 		}
 	}
+}
+
+func testAccountConnectionConfig(tags []string) (*transport.ConnectionConfig, error) {
+	config := transport.DefaultConnectionConfig()
+	return config, configureKeyPath(config, tags)
 }

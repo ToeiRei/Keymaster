@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -89,7 +88,7 @@ func AddLater(ctx context.Context, cl Client, o Onboarding) (Account, string, er
 		secret["private_key"], line = string(generated.PrivateKey), generated.AuthorizedKey
 		clear(generated.PrivateKey)
 	}
-	a, err := AddAccount(ctx, cl, AccountData{o.User, o.Host, o.Port, o.Description, OnboardingConnector, secret, o.Tags})
+	a, err := cl.AddAccount(ctx, AccountData{o.User, o.Host, o.Port, o.Description, OnboardingConnector, secret, o.Tags, nil})
 	return a, line, err
 }
 
@@ -100,14 +99,4 @@ func KeyLabel(k PublicKey) string {
 		tail = tail[len(tail)-8:]
 	}
 	return strings.TrimSpace(fmt.Sprintf("%s …%s %s", k.Algorithm, tail, k.Comment))
-}
-
-// KeptByDefault tells for each key found whether it stays unless the user
-// drops it: all but the doubtful ones.
-func (in HostInspection) KeptByDefault() []bool {
-	kept := make([]bool, len(in.Keys))
-	for i := range kept {
-		kept[i] = !slices.Contains(in.Doubtful, i)
-	}
-	return kept
 }

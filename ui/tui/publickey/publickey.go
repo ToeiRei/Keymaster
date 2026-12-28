@@ -46,7 +46,7 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 		func(r record) client.PublicKeyId { return r.key.Id }, k.list).
 		Columns(columns(&k.meta)...).
 		Create(crud.CreateForm(k.createRows, k.create).Duplicate(duplicate).Confirm(confirmKey)).
-		Update(crud.UpdateForm(k.updateRows, toUpdate, k.update)).
+		Update(crud.UpdateForm(k.updateRows, toUpdate, k.update).Hold(k.hold)).
 		Delete(func(ctx context.Context, id client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, id) }).
 		DeleteMany(func(ctx context.Context, ids []client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, ids...) }).
 		Multi().
@@ -56,20 +56,10 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 		Menu(
 			crud.Many(i18n.Text("public_key.btn_deploy"), key.Binding{}, k.runOn(deploy.Deploy)),
 			crud.Many(i18n.Text("public_key.btn_verify"), key.Binding{}, k.runOn(deploy.Verify)),
-			tags.Change(cl, &k.meta, tags.Tagger[record, client.PublicKeyId]{
-				Id:   func(r record) client.PublicKeyId { return r.key.Id },
-				Tags: func(r record) []string { return r.key.Tags },
-				Current: func(ctx context.Context, cl client.Client) (map[client.PublicKeyId][]string, error) {
-					pks, err := cl.ListPublicKeys(ctx)
-					current := make(map[client.PublicKeyId][]string, len(pks))
-					for _, pk := range pks {
-						current[pk.Id] = pk.Tags
-					}
-					return current, err
-				},
-				Set: func(ctx context.Context, cl client.Client, id client.PublicKeyId, tags []string) error {
-					return cl.SetPublicKeyTags(ctx, id, tags)
-				},
+			tags.Change(&k.meta, tags.Tagger[record, client.PublicKeyId]{
+				Id:     func(r record) client.PublicKeyId { return r.key.Id },
+				Tags:   func(r record) []string { return r.key.Tags },
+				Change: cl.ChangeKeyTags,
 			}, crud.Reload),
 			crud.Many(i18n.Text("public_key.btn_show"), key.Binding{}, k.showKeys),
 		).
@@ -116,13 +106,13 @@ func (k *store) create(ctx context.Context, d createData) (record, error) {
 	if comment == "" {
 		comment = d.Key.Comment
 	}
-	pk, err := client.AddPublicKey(ctx, k.cl, client.NewPublicKey{d.Key.Algorithm, d.Key.Data, comment, d.Description, d.ExpiresAt, d.Tags, false})
+	pk, err := k.cl.AddPublicKey(ctx, client.NewPublicKey{d.Key.Algorithm, d.Key.Data, comment, d.Description, d.ExpiresAt, d.Tags, false})
 	// the list reloads after a change and takes only the id
 	return record{pk, ruleset.Reach{}}, err
 }
 
 func (k *store) update(ctx context.Context, id client.PublicKeyId, d updateData) (record, error) {
-	pk, err := client.EditPublicKey(ctx, k.cl, id, d.Comment, d.Description, d.ExpiresAt, d.Tags)
+	pk, err := k.cl.EditPublicKey(ctx, id, d.Comment, d.Description, d.ExpiresAt, d.Tags)
 	return record{pk, ruleset.Reach{}}, err
 }
 

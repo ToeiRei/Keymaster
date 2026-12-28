@@ -4,7 +4,6 @@
 package clienttest
 
 import (
-	"context"
 	"io"
 	"time"
 
@@ -20,10 +19,6 @@ type calls struct{ km *Keymaster }
 func (km *Keymaster) call() calls { return calls{km} }
 
 func (c calls) Close() error { return c.km.c.Close(c.km.ctx) }
-
-func (c calls) WithTransaction(fn func(ctx context.Context, tx client.Client) error) error {
-	return c.km.c.WithTransaction(c.km.ctx, fn)
-}
 
 func (c calls) CreatePublicKey(k KeySpec) (client.PublicKey, error) {
 	return c.createPublicKey(k.Line(), k.commentText(), k.description, k.expires)
@@ -52,6 +47,44 @@ func (c calls) ListAccountKeys(id client.AccountId, expired bool) ([]client.Publ
 
 func (c calls) UpdatePublicKey(id client.PublicKeyId, k KeySpec) (client.PublicKey, error) {
 	return c.km.c.UpdatePublicKey(c.km.ctx, id, k.commentText(), k.description, k.expires)
+}
+
+func (c calls) AddPublicKey(k client.NewPublicKey) (client.PublicKey, error) {
+	return c.km.c.AddPublicKey(c.km.ctx, k)
+}
+
+func (c calls) EditPublicKey(id client.PublicKeyId, k KeySpec) (client.PublicKey, error) {
+	return c.km.c.EditPublicKey(c.km.ctx, id, k.commentText(), k.description, k.expires, k.tags)
+}
+
+func (c calls) ChangeKeyTags(ids []client.PublicKeyId, add, remove []string) error {
+	return c.km.c.ChangeKeyTags(c.km.ctx, ids, add, remove)
+}
+
+func (c calls) AddAccount(d client.AccountData) (client.Account, error) {
+	return c.km.c.AddAccount(c.km.ctx, d)
+}
+
+func (c calls) EditAccount(id client.AccountId, d client.AccountData) (client.Account, error) {
+	return c.km.c.EditAccount(c.km.ctx, id, d)
+}
+
+func (c calls) ChangeAccountTags(ids []client.AccountId, add, remove []string) error {
+	return c.km.c.ChangeAccountTags(c.km.ctx, ids, add, remove)
+}
+
+func (c calls) SetAccountsActive(active bool, ids ...client.AccountId) error {
+	return c.km.c.SetAccountsActive(c.km.ctx, active, ids...)
+}
+
+func (c calls) EditTag(name string, t client.Tag) error { return c.km.c.EditTag(c.km.ctx, name, t) }
+
+func (c calls) MergeTags(others []string, keep string) error {
+	return c.km.c.MergeTags(c.km.ctx, others, keep)
+}
+
+func (c calls) DeleteRules(ids ...client.RuleId) error {
+	return c.km.c.DeleteRules(c.km.ctx, ids...)
 }
 
 func (c calls) DeletePublicKeys(ids ...client.PublicKeyId) error {
@@ -106,8 +139,8 @@ func (c calls) DeleteAccounts(ids ...client.AccountId) error {
 	return c.km.c.DeleteAccounts(c.km.ctx, ids...)
 }
 
-func (c calls) IsAccountDirty(account client.Account) (bool, error) {
-	return c.km.c.IsAccountDirty(c.km.ctx, account)
+func (c calls) IsAccountDirty(id client.AccountId) (bool, error) {
+	return c.km.c.IsAccountDirty(c.km.ctx, id)
 }
 
 func (c calls) ListTags() ([]client.Tag, error) {
@@ -183,7 +216,7 @@ func (c calls) ListAccountHealth() ([]client.AccountHealth, error) {
 }
 
 func (c calls) ConnectorSecretFields(connectorKey string) ([]client.SecretField, error) {
-	return c.km.c.ConnectorSecretFields(connectorKey)
+	return c.km.c.ConnectorSecretFields(c.km.ctx, connectorKey)
 }
 
 func (c calls) NewBootstrapKey(connectorKey string) (client.BootstrapKey, error) {
@@ -210,7 +243,7 @@ func (c calls) OnboardAccount(id client.OnboardingId, description string, tags [
 	return account, log, err
 }
 
-func (c calls) CancelOnboarding(id client.OnboardingId) { c.km.c.CancelOnboarding(id) }
+func (c calls) CancelOnboarding(id client.OnboardingId) { c.km.c.CancelOnboarding(c.km.ctx, id) }
 
 func (c calls) DecommissionAccount(id client.AccountId, force bool) (*ProgressLog, error) {
 	return collectAccount(id, func(p chan<- client.ProgressAccount) error {
@@ -260,4 +293,36 @@ func (c calls) ImportData(r io.Reader) error {
 
 func (c calls) MaintainDatabase() error {
 	return c.km.c.MaintainDatabase(c.km.ctx)
+}
+
+func (c calls) LeaseRecord(r client.Record) (client.LeaseId, error) {
+	return c.km.c.LeaseRecord(c.km.ctx, r)
+}
+
+func (c calls) RenewLease(id client.LeaseId) error { return c.km.c.RenewLease(c.km.ctx, id) }
+
+func (c calls) ReleaseLease(id client.LeaseId) { c.km.c.ReleaseLease(c.km.ctx, id) }
+
+func (c calls) ServerFingerprint() (string, error) { return c.km.c.ServerFingerprint(c.km.ctx) }
+
+func (c calls) ListDevices() ([]client.Device, error) { return c.km.c.ListDevices(c.km.ctx) }
+
+func (c calls) AddDevice(name, key string) (client.Device, error) {
+	return c.km.c.AddDevice(c.km.ctx, name, key)
+}
+
+func (c calls) UnlockDevice(id client.DeviceId) error { return c.km.c.UnlockDevice(c.km.ctx, id) }
+
+func (c calls) RemoveDevice(id client.DeviceId) error { return c.km.c.RemoveDevice(c.km.ctx, id) }
+
+func (c calls) PreviewRollback(id client.DeviceId, within time.Duration) (client.Rollback, error) {
+	return c.km.c.PreviewRollback(c.km.ctx, id, within)
+}
+
+func (c calls) RollbackDevice(id client.DeviceId, within time.Duration) (client.Rollback, error) {
+	return c.km.c.RollbackDevice(c.km.ctx, id, within)
+}
+
+func (c calls) SetServerPassword(password string) error {
+	return c.km.c.SetServerPassword(c.km.ctx, password)
 }

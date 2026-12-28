@@ -13,24 +13,20 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
 )
 
-// Tagger reads and sets the tags of records R, which ID names.
+// Tagger reads and changes the tags of records R, which ID names.
 type Tagger[R any, ID comparable] struct {
 	// Id names a record.
 	Id func(R) ID
 	// Tags are a record's tags as the list loaded them.
 	Tags func(R) []string
-	// Current reads the tags of every record within the transaction, so a
-	// change made since the list loaded is kept.
-	Current func(ctx context.Context, cl client.Client) (map[ID][]string, error)
-	// Set makes tags the record's tags.
-	Set func(ctx context.Context, cl client.Client, id ID, tags []string) error
+	// Change adds and removes tags on the records in one transaction.
+	Change func(ctx context.Context, ids []ID, add []string, remove []string) error
 }
 
 // changeData is what the change form asks for.
@@ -39,10 +35,9 @@ type changeData struct {
 	Remove []string `form:"remove"`
 }
 
-// Change is the menu action that adds and removes tags on the records in
-// one transaction. Records whose tags stay the same are not written, so
-// they get no audit entry. done runs in the list's context afterwards.
-func Change[R any, ID comparable](cl client.Client, meta *Meta, t Tagger[R, ID], done func(c *kit.Ctx) tea.Cmd) crud.Action[R] {
+// Change is the menu action that adds and removes tags on the records, see
+// [Tagger]. done runs in the list's context afterwards.
+func Change[R any, ID comparable](meta *Meta, t Tagger[R, ID], done func(c *kit.Ctx) tea.Cmd) crud.Action[R] {
 	rows := func(_ *kit.Ctx, rs []R) []form.Part {
 		have := t.union(rs)
 		return []form.Part{
@@ -58,7 +53,7 @@ func Change[R any, ID comparable](cl client.Client, meta *Meta, t Tagger[R, ID],
 		for i, r := range rs {
 			ids[i] = t.Id(r)
 		}
-		return client.ChangeTagsOf(ctx, cl, ids, d.Add, d.Remove, t.Current, t.Set)
+		return t.Change(ctx, ids, d.Add, d.Remove)
 	}
 	return crud.ManyForm(i18n.Text("tags.change.btn"), key.Binding{}, rows, save, done)
 }

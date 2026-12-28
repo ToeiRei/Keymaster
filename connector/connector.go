@@ -85,7 +85,9 @@ type TransferPreparation interface {
 // a host. They are tried in order: agent, private key, password. They are never
 // persisted, and a connector wipes them (see Zero) as soon as it has used them.
 type BootstrapCredentials struct {
-	UseAgent   bool
+	UseAgent bool
+	// Agent is the SSH agent for UseAgent; nil is the one of this process.
+	Agent      Agent
 	PrivateKey []byte
 	Passphrase []byte
 	Password   []byte
@@ -100,6 +102,29 @@ func (b *BootstrapCredentials) Zero() {
 		clear(s)
 	}
 	b.PrivateKey, b.Passphrase, b.Password = nil, nil, nil
+}
+
+// Agent is an SSH agent somewhere else, limited to what a login needs. Keys
+// and signatures are in SSH wire format.
+type Agent interface {
+	Keys() ([][]byte, error)
+	// Sign signs data with the private key of key; algorithm chooses among
+	// those of an RSA key.
+	Sign(key, data []byte, algorithm string) ([]byte, error)
+}
+
+type agentKey struct{}
+
+// WithAgent makes a the SSH agent for logins with ctx, in place of the one of
+// this process.
+func WithAgent(ctx context.Context, a Agent) context.Context {
+	return context.WithValue(ctx, agentKey{}, a)
+}
+
+// AgentOf is the agent of [WithAgent], or nil.
+func AgentOf(ctx context.Context) Agent {
+	a, _ := ctx.Value(agentKey{}).(Agent)
+	return a
 }
 
 // OnboardingSession is an open takeover of one host. It keeps the connection

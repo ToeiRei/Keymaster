@@ -1,0 +1,7 @@
+# make web; the TypeScript side of the API, for web/shared
+version: v2
+clean: true
+plugins:
+  - local: ["node", "../../web/node_modules/@bufbuild/protoc-gen-es/bin/protoc-gen-es"]
+    out: ../../web/shared/src/gen
+    opt: target=ts

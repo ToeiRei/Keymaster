@@ -64,7 +64,7 @@ func (*home) Render(*kit.Ctx, int, int) string { return "home" }
 func start(t *testing.T) (*fake, *kittest.Harness, *layout.Router) {
 	t.Helper()
 	i18n.SetLang("en")
-	f := &fake{[]Profile{{"main", "sqlite", "./main.db", true, true}, {"test", "postgres", "postgres://secret@x/db", false, false}}}
+	f := &fake{[]Profile{{Name: "main", Type: "sqlite", DSN: "./main.db", Default: true, Running: true}, {Name: "test", Type: "postgres", DSN: "postgres://secret@x/db"}}}
 	router := layout.NewRouter(&home{})
 	router.Push(New(f.store()))
 	h := kittest.New(t, router)
@@ -98,7 +98,7 @@ func TestCreateProfile(t *testing.T) {
 	if router.Depth() != 2 {
 		t.Fatalf("form still open:\n%s", screen(h))
 	}
-	if i := slices.IndexFunc(f.profiles, func(p Profile) bool { return p.Name == "event" }); i < 0 || f.profiles[i] != (Profile{"event", "sqlite", "./event.db", false, false}) {
+	if i := slices.IndexFunc(f.profiles, func(p Profile) bool { return p.Name == "event" }); i < 0 || f.profiles[i] != (Profile{Name: "event", Type: "sqlite", DSN: "./event.db"}) {
 		t.Fatalf("profiles: %+v", f.profiles)
 	}
 }

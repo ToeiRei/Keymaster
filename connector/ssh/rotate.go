@@ -41,8 +41,8 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 		return nil, nil, err
 	}
 
-	config, err := accountConnectionConfig(deployData.AccountTags)
-	if err != nil {
+	config := connectionConfig(ctx)
+	if err := configureKeyPath(config, deployData.AccountTags); err != nil {
 		return nil, nil, err
 	}
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
@@ -83,7 +83,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	// The new key keeps the account's hardening; the old one stays in until the
 	// next deploy, written the same way so it keeps working.
 	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine, Hardening: oldSecret.Hardening}
-	content := c.withRetiringKey(c.makeAuthorizedKeys(config.AuthorizedKeysPath, deployData.SystemKeySerial, newSecret.Hardening, newSecret.PublicKey, deployData.Records), newSecret.Hardening, newSecret.PublicKey, oldSecret.PublicKey)
+	content := c.withRetiringKey(c.makeAuthorizedKeysAtPath(config.AuthorizedKeysPath, deployData.SystemKeySerial, newSecret.Hardening, newSecret.PublicKey, deployData.Records), newSecret.Hardening, newSecret.PublicKey, oldSecret.PublicKey)
 
 	progress <- connector.Progress{Progress: 0.5, Status: i18n.Text("connector.status.uploading_keys")}
 	if err := client.DeployAuthorizedKeys(content); err != nil {
@@ -91,7 +91,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	}
 
 	progress <- connector.Progress{Progress: 0.7, Status: i18n.Text("connector.status.verifying_login")}
-	if err := c.verifyKeyLogin(ctx, addr, connectionData.User, hostKey, signer, content, config.AuthorizedKeysPath); err != nil {
+	if err := c.verifyKeyLogin(addr, connectionData.User, hostKey, signer, content, config.AuthorizedKeysPath); err != nil {
 		progress <- connector.Progress{Progress: 0.9, Status: i18n.Text("connector.status.restoring_keys")}
 		if restoreErr := client.DeployAuthorizedKeys(string(original)); restoreErr != nil {
 			return nil, nil, i18n.WrapError(restoreErr, "errors.connector.onboarding_restore", err)

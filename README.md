@@ -9,10 +9,6 @@
 
 A lightweight, agentless SSH key manager that just does the job.
 
-Development branch version: `2.2.0-dev`.
-
-This branch includes an [optional browser management prototype](contrib/keymaster-web/README.md) with operator passkeys and per-account SSH authorized-keys paths.
-
 ## What is Keymaster?
 
 Keymaster centralizes control of your `authorized_keys` files. Fed up with
@@ -31,6 +27,7 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
 - **Graphical Interface:** `keymaster -g` opens the same features in a window
     on Windows, Linux and Apple-silicon Macs; on Windows, a double-click is
     enough.
+- **Admin Passkeys:** The HTTPS admin UI supports optional WebAuthn sign-in. SSH accounts can also define a custom authorized-keys path.
 - **Agentless Deployment:** Uses standard SSH/SFTP to connect to hosts and manage
     `authorized_keys` files. No remote agents required.
 - **Automatic System Key Hardening:** Adds SFTP-only restrictions to its own
@@ -47,6 +44,9 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
       the keys already on it and never stores the login credential you used.
 - **Scriptable CLI:** Manage keys and accounts, deploy, audit, and run
     maintenance commands from scripts.
+- **Use It From Anywhere:** run `keymaster serve` at home, on a machine or
+    [in a container](DOCUMENTATION.md#in-a-container), and manage your hosts
+    from any paired device.
 - **Flexible Backend:** Start with the default zero-config SQLite database, and
     migrate to PostgreSQL or MySQL as your needs grow.
 - **Multi-Language Support:** The TUI is fully internationalized. We are actively
@@ -113,7 +113,6 @@ Prefer a window? `keymaster --graphical` (or `-g`) opens the
 
    ```sh
    keymaster       # terminal interface
-   keymaster -g    # graphical interface
    ```
 
    The default SQLite database is `keymaster.db` in the **current working

@@ -190,10 +190,8 @@ func (km *Keymaster) update(fact Fact) error {
 	switch f := fact.(type) {
 	case KeySpec:
 		id := km.keyId(f)
-		if _, err := km.call().UpdatePublicKey(id, f); err != nil {
-			return err
-		}
-		return km.call().SetPublicKeyTags(id, f.tags)
+		_, err := km.call().EditPublicKey(id, f)
+		return err
 	case AccountSpec:
 		id := km.accountId(f)
 		current, err := km.call().GetAccount(id)
@@ -201,15 +199,13 @@ func (km *Keymaster) update(fact Fact) error {
 			return err
 		}
 		km.scene.declare(f)
-		if _, err = km.call().UpdateAccount(id, f, stub.SecretValues(km.scene.world.Id(), f.target(), secretGen(current))); err != nil {
+		if _, err = km.call().EditAccount(id, km.accountData(f, secretGen(current))); err != nil {
 			return err
 		}
 		if current.IsActive == f.inactive {
-			if _, err = km.call().SetAccountActive(id, !f.inactive); err != nil {
-				return err
-			}
+			_, err = km.call().SetAccountActive(id, !f.inactive)
 		}
-		return km.call().SetAccountTags(id, f.tags)
+		return err
 	case RuleSpec:
 		_, err := km.call().UpdateRule(km.ruleIdOrMissing(f), f.until)
 		return err
@@ -219,8 +215,12 @@ func (km *Keymaster) update(fact Fact) error {
 	return fmt.Errorf("clienttest: cannot update %T", fact)
 }
 
-// Delete deletes keys, accounts and rules; keys and accounts in one call
-// each.
+// accountData are the fields of a with the stub system key of generation gen.
+func (km *Keymaster) accountData(a AccountSpec, gen int) client.AccountData {
+	return client.AccountData{a.user, a.host, a.port, a.description, a.connector, stub.SecretValues(km.scene.world.Id(), a.target(), gen), a.tags, nil}
+}
+
+// Delete deletes keys, accounts and rules, each kind in one call.
 func (km *Keymaster) Delete(facts ...Fact) {
 	km.t.Helper()
 	for _, fact := range facts {
@@ -241,6 +241,7 @@ func (km *Keymaster) delete(facts []Fact) error {
 	km.seeRules()
 	var keys []client.PublicKeyId
 	var accounts []client.AccountId
+	var rules []client.RuleId
 	for _, fact := range facts {
 		switch f := fact.(type) {
 		case KeySpec:
@@ -248,11 +249,18 @@ func (km *Keymaster) delete(facts []Fact) error {
 		case AccountSpec:
 			accounts = append(accounts, km.accountIdOrMissing(f))
 		case RuleSpec:
-			if err := km.call().DeleteRule(km.ruleIdOrMissing(f)); err != nil {
-				return err
-			}
+			rules = append(rules, km.ruleIdOrMissing(f))
 		default:
 			return fmt.Errorf("clienttest: cannot delete %T", fact)
+		}
+	}
+	if len(rules) == 1 {
+		if err := km.call().DeleteRule(rules[0]); err != nil {
+			return err
+		}
+	} else if len(rules) > 1 {
+		if err := km.call().DeleteRules(rules...); err != nil {
+			return err
 		}
 	}
 	if len(keys) > 0 {
@@ -318,9 +326,15 @@ func (km *Keymaster) renameTag(oldName, newName string) error {
 	return km.call().RenameTag(oldName, newName)
 }
 
+// transactor is a client that can hold a transaction open: the core itself,
+// not one behind a server.
+type transactor interface {
+	WithTransaction(ctx context.Context, fn func(ctx context.Context, c client.Client) error) error
+}
+
 // InTransaction runs fn with a Keymaster bound to one transaction, which
 // is committed unless fn returns an error. Return [ErrRollback] to roll back
-// on purpose.
+// on purpose. It skips the test for a client without transactions.
 func (km *Keymaster) InTransaction(fn func(tx *Keymaster) error) {
 	km.t.Helper()
 	if err := km.inTransaction(fn); err != nil && !errors.Is(err, ErrRollback) {
@@ -334,8 +348,13 @@ var ErrRollback = errors.New("clienttest: roll back")
 // inTransaction forgets the ids the transaction registered when it rolls
 // back: the database may give them to other records.
 func (km *Keymaster) inTransaction(fn func(tx *Keymaster) error) error {
+	km.t.Helper()
+	tc, ok := km.c.(transactor)
+	if !ok {
+		km.t.Skipf("%T has no transactions", km.c)
+	}
 	saved := km.reg.save()
-	err := km.call().WithTransaction(func(ctx context.Context, c client.Client) error {
+	err := tc.WithTransaction(km.ctx, func(ctx context.Context, c client.Client) error {
 		tx := *km
 		tx.ctx, tx.c = ctx, c
 		return fn(&tx)
@@ -447,7 +466,7 @@ func (km *Keymaster) Maintain() {
 
 // secretGen is the stub system key generation an account's secret holds.
 func secretGen(account client.Account) int {
-	for _, field := range account.ConnectorSecret.Fields() {
+	for _, field := range account.ConnectorSecret {
 		if field.Key == "gen" {
 			var gen int
 			if _, err := fmt.Sscan(field.Value, &gen); err == nil {

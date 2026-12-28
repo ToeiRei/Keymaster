@@ -26,7 +26,6 @@ type mockSftp struct{}
 func (m *mockSftp) Create(path string) (io.ReadWriteCloser, error) {
 	return nil, fmt.Errorf("not implemented")
 }
-func (m *mockSftp) Lstat(p string) (os.FileInfo, error)       { return m.Stat(p) }
 func (m *mockSftp) Stat(p string) (os.FileInfo, error)        { return nil, fmt.Errorf("not implemented") }
 func (m *mockSftp) Mkdir(path string) error                   { return nil }
 func (m *mockSftp) Chmod(path string, mode os.FileMode) error { return nil }
@@ -92,3 +91,5 @@ func TestNewDeployer_KeyFailureSurvivesMissingAgent(t *testing.T) {
 		t.Fatalf("expected the key's dial error and the missing agent, got: %v", err)
 	}
 }
+
+func (m *mockSftp) Lstat(p string) (os.FileInfo, error) { return m.Stat(p) }

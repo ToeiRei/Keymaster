@@ -23,6 +23,32 @@ updates:
       - "go"
       - "dependencies"
 
+  - package-ecosystem: "gomod"
+    directory: "/tools/proto"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "go"
+      - "dependencies"
+
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+    # each update changes the built admin UI, which has to be committed with it
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/" # Look for workflows in `.github/workflows`

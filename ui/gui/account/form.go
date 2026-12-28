@@ -23,20 +23,21 @@ type secret struct {
 	fields []form.Field
 }
 
-// newSecret is the secret form of connector k, filled from current where
-// the connector declares the field.
-func (p *Page) newSecret(k string, current map[string]string) *secret {
+// newSecret is the secret form of connector k, filled from what is known of the
+// stored secret where the connector declares the field.
+func (p *Page) newSecret(k string, stored []client.SecretField) *secret {
 	s := &secret{values: map[string]*string{}}
 	if k == "" {
 		return s
 	}
-	fields, err := p.cl.ConnectorSecretFields(k)
+	fields, err := p.cl.ConnectorSecretFields(context.Background(), k)
 	if err != nil {
 		msg := i18n.T("errors.account.connector_secret_fields", k, err)
 		s.fields = []form.Field{form.Note(func() string { return msg })}
 		return s
 	}
-	initial := client.SecretTemplate(fields, current)
+	initial := client.SecretTemplate(fields, client.SecretValues(stored))
+	kept := client.SecretKept(stored)
 	for _, f := range fields {
 		v := initial[f.Key]
 		s.values[f.Key] = &v
@@ -55,7 +56,7 @@ func (p *Page) newSecret(k string, current map[string]string) *secret {
 			} else if f.Masked {
 				t.Masked()
 			}
-			if client.SecretKept(f, current) {
+			if kept[f.Key] {
 				t.Placeholder(i18n.T("account.form.secret_kept"))
 			}
 			s.fields = append(s.fields, t)
@@ -100,11 +101,17 @@ func hostInfo(info []client.HostInfo, err error) string {
 	return strings.Join(lines, "\n")
 }
 
+// hold reserves the account of r for its editor.
+func (p *Page) hold(ctx context.Context, r record) (record, func(), error) {
+	a, release, err := client.HoldAccount(ctx, p.cl, r.account.Id)
+	r.account = a
+	return r, release, err
+}
+
 func (p *Page) editor(r record) *crud.Editor {
 	a := r.account
-	d := &client.AccountData{a.Username, a.Host, a.Port, a.Description, a.Connector, nil, a.Tags}
-	current := client.SecretValues(a.ConnectorSecret)
-	sec := p.newSecret(a.Connector, current)
+	d := &client.AccountData{a.Username, a.Host, a.Port, a.Description, a.Connector, nil, a.Tags, nil}
+	sec := p.newSecret(a.Connector, a.ConnectorSecret)
 	info := ""
 	f := form.New(
 		form.NewText("account_username", i18n.T("account.form.username_label"), &d.Username).Required(),
@@ -118,7 +125,7 @@ func (p *Page) editor(r record) *crud.Editor {
 			OnChange(func(k string) {
 				// the stored values only fit the connector they belong to
 				if k == a.Connector {
-					sec = p.newSecret(k, current)
+					sec = p.newSecret(k, a.ConnectorSecret)
 				} else {
 					sec = p.newSecret(k, nil)
 				}
@@ -133,7 +140,7 @@ func (p *Page) editor(r record) *crud.Editor {
 		Form:  f,
 		Save: func(ctx context.Context) error {
 			d.Secret = sec.collect()
-			_, err := client.EditAccount(ctx, p.cl, a.Id, *d)
+			_, err := p.cl.EditAccount(ctx, a.Id, *d)
 			return err
 		},
 		Opened: func(w *gg.Window) {

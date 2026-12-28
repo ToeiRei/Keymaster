@@ -311,8 +311,6 @@ func (m *mockSftpClient) Open(path string) (io.ReadWriteCloser, error) {
 	return nil, os.ErrNotExist
 }
 
-func (m *mockSftpClient) Lstat(p string) (os.FileInfo, error) { return m.Stat(p) }
-
 func (m *mockSftpClient) Stat(p string) (os.FileInfo, error) {
 	m.record("stat: " + p)
 	if err, ok := m.statErr[p]; ok {
@@ -464,3 +462,5 @@ func TestDeployAuthorizedKeys_ChmodFailAndRenameRecover(t *testing.T) {
 		t.Fatalf("expected DeployAuthorizedKeys to fail due to rename error")
 	}
 }
+
+func (m *mockSftpClient) Lstat(p string) (os.FileInfo, error) { return m.Stat(p) }

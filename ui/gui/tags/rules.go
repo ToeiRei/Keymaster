@@ -66,7 +66,7 @@ func NewRules(cl client.Client) *Rules {
 	p.list = crud.New(RulesID, i18n.T("rules.entity_singular"), i18n.T("rules.entity_plural"),
 		func(r ruleRecord) string { return strconv.FormatInt(int64(r.rule.Id), 10) }, p.load, p.columns()...).
 		Create(p.createEditor).
-		Edit(p.expiryEditor).
+		Edit(p.expiryEditor).Hold(p.hold).
 		Delete(p.delete).
 		Filter(i18n.T("rules.expired"), func(r ruleRecord) bool { return client.Expired(r.rule.ExpiresAt, time.Now()) })
 	return p
@@ -239,6 +239,13 @@ func (p *Rules) warn(d ruleData) string {
 	return ""
 }
 
+// hold reserves the rule of r for its editor.
+func (p *Rules) hold(ctx context.Context, r ruleRecord) (ruleRecord, func(), error) {
+	rule, release, err := client.HoldRule(ctx, p.cl, r.rule.Id)
+	r.rule = rule
+	return r, release, err
+}
+
 func (p *Rules) expiryEditor(r ruleRecord) *crud.Editor {
 	expiresAt := r.rule.ExpiresAt
 	return &crud.Editor{
@@ -252,21 +259,9 @@ func (p *Rules) expiryEditor(r ruleRecord) *crud.Editor {
 }
 
 func (p *Rules) delete(ctx context.Context, rs []ruleRecord) error {
-	if web, ok := p.cl.(interface {
-		DeleteWebRules(context.Context, []client.RuleId) error
-	}); ok {
-		ids := make([]client.RuleId, len(rs))
-		for i, r := range rs {
-			ids[i] = r.rule.Id
-		}
-		return web.DeleteWebRules(ctx, ids)
+	ids := make([]client.RuleId, len(rs))
+	for i, r := range rs {
+		ids[i] = r.rule.Id
 	}
-	return p.cl.WithTransaction(ctx, func(ctx context.Context, cl client.Client) error {
-		for _, r := range rs {
-			if err := cl.DeleteRule(ctx, r.rule.Id); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	return p.cl.DeleteRules(ctx, ids...)
 }

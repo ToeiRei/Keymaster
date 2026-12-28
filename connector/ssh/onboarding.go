@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/util/sshagent"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -34,7 +35,12 @@ func bootstrapAuthMethods(creds *connector.BootstrapCredentials) ([]ssh.AuthMeth
 	}
 
 	var methods []ssh.AuthMethod
-	if creds.UseAgent {
+	switch {
+	case creds.UseAgent && creds.Agent != nil:
+		methods = append(methods, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+			return sshagent.Signers(creds.Agent)
+		}))
+	case creds.UseAgent:
 		if agentAuth := transport.AgentAuthMethod(); agentAuth != nil {
 			methods = append(methods, agentAuth)
 		}
@@ -335,7 +341,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 		return nil, nil, err
 	}
 	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine, Hardening: s.newKeyLine()}
-	content := s.connector.makeAuthorizedKeys("", systemKeySerial, newSecret.Hardening, newSecret.PublicKey, records)
+	content := s.connector.makeAuthorizedKeys(systemKeySerial, newSecret.Hardening, newSecret.PublicKey, records)
 
 	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.uploading_keys")}
 	if err := s.client.DeployAuthorizedKeys(content); err != nil {
@@ -343,7 +349,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	}
 
 	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.verifying_login")}
-	if err := s.connector.verifyKeyLogin(ctx, s.addr, s.user, s.hostKey, signer, content, ""); err != nil {
+	if err := s.connector.verifyKeyLogin(s.addr, s.user, s.hostKey, signer, content, ""); err != nil {
 		progress <- connector.Progress{Progress: 0.8, Status: i18n.Text("connector.status.restoring_keys")}
 		if restoreErr := s.client.DeployAuthorizedKeys(s.original); restoreErr != nil {
 			return nil, nil, i18n.WrapError(restoreErr, "errors.connector.onboarding_restore", err)
@@ -361,10 +367,9 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 // verifyKeyLogin proves a new key works, on a second connection, before the
 // connection holding the old credentials is let go. It also checks that the
 // file on the host is what was written.
-func (c *Connector) verifyKeyLogin(ctx context.Context, addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected, keyPath string) error {
+func (c *Connector) verifyKeyLogin(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected, keyPath string) error {
 	config := transport.DefaultConnectionConfig()
 	config.AuthorizedKeysPath = keyPath
-	config.Deadline, _ = ctx.Deadline()
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 
 	verifier, err := newAuthDeployer(addr, user, []ssh.AuthMethod{ssh.PublicKeys(signer)}, config)

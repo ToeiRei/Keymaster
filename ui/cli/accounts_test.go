@@ -115,6 +115,13 @@ func TestAccountCommands_Flow(t *testing.T) {
 		t.Fatalf("after update: %+v err=%v", got, err)
 	}
 
+	// an empty value clears the stored one; the key needs no passphrase
+	secret := testSecret(t)
+	secret["passphrase"] = ""
+	if err := updateAccount(ctx, c, &out, id, accountChanges{Secret: secret}); err != nil {
+		t.Fatalf("update the secret: %v", err)
+	}
+
 	out.Reset()
 	if err := updateAccount(ctx, c, &out, id, accountChanges{}); err != nil || !strings.Contains(out.String(), "No fields to update") {
 		t.Fatalf("empty update: %q err=%v", out.String(), err)

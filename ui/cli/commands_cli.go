@@ -23,6 +23,10 @@ func registerCLICommands(root *cobra.Command) {
 	registerProfileCommands()
 	root.AddCommand(profileCmd)
 
+	registerDeviceCommands()
+	registerServerCommands(root)
+	root.AddCommand(deviceCmd)
+
 	root.AddCommand(showKeysCmd, importCmd, exportSSHConfigCmd)
 
 	registerAccountCommands()
@@ -40,7 +44,6 @@ func registerCLICommands(root *cobra.Command) {
 	for _, c := range []*cobra.Command{rotateKeyCmd, probeCmd, dbMaintainCmd, backupCmd, restoreCmd} {
 		applyDefaultFlags(c)
 	}
-	applyDefaultFlags(migrateCmd)
 	applyDefaultFlags(decommissionCmd)
 	registerOperationCommands()
 	registerMaintenanceCommands()
@@ -80,7 +83,6 @@ func registerCLICommands(root *cobra.Command) {
 		dbMaintainCmd,
 		backupCmd,
 		restoreCmd,
-		migrateCmd,
 		decommissionCmd,
 		versionCmd,
 	)

@@ -369,8 +369,9 @@ func (km *Keymaster) nameOfAccount(account client.Account) string {
 	if ok {
 		return alias
 	}
-	if spec, ok := km.scene.accountAt(stub.TargetName(account.Username, account.Host, account.Port)); ok {
+	target := stub.TargetName(account.Username, account.Host, account.Port)
+	if spec, ok := km.scene.accountAt(target); ok {
 		return spec.alias
 	}
-	return fmt.Sprintf("undeclared account %s", account)
+	return "undeclared account " + target
 }

@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"slices"
 )
 
 // Operation runs over accounts, e.g. Client.DeployAccounts.
@@ -84,30 +83,6 @@ func AsOperation(op SingleOperation) Operation {
 		<-forwarded
 		return err
 	}
-}
-
-// Failed are the accounts that ended with an error, sorted; one stopped by
-// a cancel did not fail.
-func (dp ProgressAccounts) Failed() []AccountId {
-	var ids []AccountId
-	for id, p := range dp.Accounts {
-		if p != nil && p.Err != nil && !errors.Is(p.Err, context.Canceled) {
-			ids = append(ids, id)
-		}
-	}
-	slices.Sort(ids)
-	return ids
-}
-
-// Errors counts the accounts that ended with an error, a cancel included.
-func (dp ProgressAccounts) Errors() int {
-	n := 0
-	for _, p := range dp.Accounts {
-		if p != nil && p.Err != nil {
-			n++
-		}
-	}
-	return n
 }
 
 // Aborted reports whether a run that returned err, with last as its final

@@ -10,7 +10,7 @@ func TestProfilesFileResolves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"full": "", "tui": "nogui", "cli": "notui,nogui"}
+	want := map[string]string{"full": "", "tui": "nogui", "cli": "notui,nogui", "server": "notui,nogui", "client": "noserver,noadmin"}
 	for name, w := range want {
 		if got, err := tags(profiles, name); err != nil || got != w {
 			t.Errorf("tags(%s) = %q, %v; want %q", name, got, err, w)
@@ -24,8 +24,8 @@ func TestProfilesFileResolves(t *testing.T) {
 }
 
 func TestBadProfilesAreRejected(t *testing.T) {
-	profiles := map[string][]string{"none": {}, "typo": {"cli", "web"}}
-	for _, name := range []string{"none", "typo", "missing"} {
+	profiles := map[string][]string{"none": {}, "bare": {"server", "admin"}, "typo": {"cli", "web"}}
+	for _, name := range []string{"none", "bare", "typo", "missing"} {
 		if got, err := tags(profiles, name); err == nil {
 			t.Errorf("tags(%s) = %q, want an error", name, got)
 		}

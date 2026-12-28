@@ -110,8 +110,8 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 	if !secret.Hardening.canExpire() {
 		return nil, i18n.NewError("errors.connector.transfer_needs_expiry", secret.Hardening.profile())
 	}
-	config, err := accountConnectionConfig(data.AccountTags)
-	if err != nil {
+	config := connectionConfig(ctx)
+	if err := configureKeyPath(config, data.AccountTags); err != nil {
 		return nil, err
 	}
 	addr := canonicalSSHAddress(target.Host, target.Port)
@@ -160,7 +160,7 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 		return nil, errors.Join(i18n.WrapError(err, "errors.connector.deploy_keys"), restoreErr)
 	}
 	progress <- connector.Progress{Progress: 0.8, Status: i18n.Text("connector.status.verifying_login")}
-	if err := c.verifyKeyLogin(ctx, addr, target.User, hostKey, signer, content, config.AuthorizedKeysPath); err != nil {
+	if err := c.verifyKeyLogin(addr, target.User, hostKey, signer, content, config.AuthorizedKeysPath); err != nil {
 		abortErr := session.Abort()
 		if abortErr != nil {
 			abortErr = fmt.Errorf("could not restore the original authorized_keys: %w", abortErr)

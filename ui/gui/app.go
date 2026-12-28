@@ -4,7 +4,6 @@
 package gui
 
 import (
-	"context"
 	"slices"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -15,6 +14,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/gui/database"
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
+	"github.com/toeirei/keymaster/v2/ui/gui/devices"
 	"github.com/toeirei/keymaster/v2/ui/gui/help"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/gallery"
@@ -47,9 +47,6 @@ func (p page) name() string {
 
 // nav are the navigation entries, with the test entry if asked for.
 func (a *app) nav() []page {
-	if a.opts.BrowserPrototype && !a.opts.BrowserSandbox {
-		return []page{{"dashboard", "menu.dashboard"}, {"accounts", "menu.accounts"}}
-	}
 	if a.opts.Test {
 		return append(slices.Clip(pages), testPage)
 	}
@@ -68,15 +65,15 @@ var pages = []page{
 	{"deploy", "menu.deploy"},
 	{"auditlog", "menu.auditlog"},
 	{"database", "menu.database"},
+	{"devices", "menu.devices"},
 	{"settings", "menu.settings"},
 	{"help", "menu.help"},
 }
 
 // app is the window state.
 type app struct {
-	opts       Options
-	page       string
-	navRequest uint64
+	opts Options
+	page string
 	// pages are the pages built so far, by id
 	pages map[string]kit.Page
 	// seen are the pages shown before; showing one again refreshes it
@@ -86,43 +83,14 @@ type app struct {
 func newApp(o Options) *app {
 	a := &app{opts: o, page: pages[0].id, seen: map[string]bool{}}
 	a.build()
-	if o.BrowserPrototype && !o.BrowserSandbox {
-		return a
-	}
 	a.pages["settings"] = settings.New(o.Prefs, o.SavePrefs, a.applied,
-		settings.Env{Profiles: o.Profiles, ConfigFile: o.ConfigFile, LogFile: o.LogFile, OpenPassword: o.OpenPassword, OpenPasskeys: o.OpenPasskeys, OpenSessionTimeout: o.OpenSessionTimeout})
+		settings.Env{Profiles: o.Profiles, ConfigFile: o.ConfigFile, LogFile: o.LogFile})
 	return a
 }
 
 // build makes the pages but the settings, in the language set now.
 func (a *app) build() {
 	o := a.opts
-	if o.BrowserLive {
-		a.pages = map[string]kit.Page{
-			"dashboard":  dashboard.New(o.Client, a.activity),
-			"publickeys": publickey.NewWeb(o.Client),
-			"accounts":   account.NewWeb(o.Client),
-			"analytics":  analytics.New(o.Client),
-			"tags":       tags.NewReadOnly(o.Client),
-			"verify":     deploy.NewTargetPage(deploy.Verify, o.Client),
-			"deploy":     deploy.NewTargetPage(deploy.Deploy, o.Client),
-			"database":   database.NewWebStatus(o.Client),
-			"help":       help.New(o.Version, o.Database),
-			"settings":   a.pages["settings"],
-			"rules":      tags.NewRules(o.Client),
-			"auditlog":   auditlog.New(o.Client),
-		}
-		a.seen = map[string]bool{}
-		return
-	}
-	if o.BrowserPrototype && !o.BrowserSandbox {
-		a.pages = map[string]kit.Page{
-			"dashboard": dashboard.New(o.Client, a.activity),
-			"accounts":  account.NewReadOnly(o.Client),
-		}
-		a.seen = map[string]bool{}
-		return
-	}
 	settings := a.pages["settings"]
 	a.pages = map[string]kit.Page{
 		"dashboard":  dashboard.New(o.Client, a.activity),
@@ -135,10 +103,8 @@ func (a *app) build() {
 		"deploy":     deploy.NewPage(deploy.Deploy, o.Client),
 		"auditlog":   auditlog.New(o.Client),
 		"database":   database.New(o.Client, o.Migrate),
+		"devices":    devices.New(o.Client),
 		"help":       help.New(o.Version, o.Database),
-	}
-	if o.BrowserDatabase != nil {
-		a.pages["database"] = o.BrowserDatabase
 	}
 	if o.Test {
 		a.pages["test"] = gallery.New()
@@ -183,36 +149,27 @@ func navView(w *gg.Window) gg.View {
 	for i, p := range nav {
 		options[i] = gg.NewListboxOption(p.id, p.name(), p.id)
 	}
-	title := "Keymaster"
-	if a.opts.BrowserLive {
-		title += " · Production"
-	} else if a.opts.BrowserSandbox {
-		title += " · Sandbox"
-	} else if a.opts.BrowserPrototype {
-		title += " · Read-only"
-	}
-	contents := []gg.View{
-		gg.Text(gg.TextCfg{Text: title, TextStyle: gg.CurrentTheme().TextStyleTitle}),
-		gg.Listbox(gg.ListboxCfg{
-			ID:          navID,
-			Sizing:      gg.FillFill,
-			SelectedIDs: []string{a.page},
-			Data:        options,
-			A11YCfg:     gg.A11YCfg{A11YLabel: tr("menu.window_title")},
-			OnSelect: func(ids []string, ctx gg.EventCtx) {
-				if len(ids) == 1 {
-					gg.State[app](ctx.Window).navigate(ctx.Window, ids[0])
-				}
-			},
-		}),
-	}
-	if a.opts.SignOut != nil {
-		contents = append(contents, kit.Button("operator_sign_out", "Sign out", func(*gg.Window) { a.opts.SignOut() }))
-	}
 	return gg.Column(gg.ContainerCfg{
-		Width: navWidth, Sizing: gg.FixedFill, Color: gg.CurrentTheme().ColorPanel, Padding: gg.PaddingSmall, Content: contents,
+		Width:   navWidth,
+		Sizing:  gg.FixedFill,
+		Color:   gg.CurrentTheme().ColorPanel,
+		Padding: gg.PaddingSmall,
+		Content: []gg.View{
+			gg.Text(gg.TextCfg{Text: "Keymaster", TextStyle: gg.CurrentTheme().TextStyleTitle}),
+			gg.Listbox(gg.ListboxCfg{
+				ID:          navID,
+				Sizing:      gg.FillFill,
+				SelectedIDs: []string{a.page},
+				Data:        options,
+				A11YCfg:     gg.A11YCfg{A11YLabel: tr("menu.window_title")},
+				OnSelect: func(ids []string, ctx gg.EventCtx) {
+					if len(ids) == 1 {
+						gg.State[app](ctx.Window).show(ctx.Window, ids[0])
+					}
+				},
+			}),
+		},
 	})
-
 }
 
 func pageView(w *gg.Window) gg.View {
@@ -239,28 +196,6 @@ func pageView(w *gg.Window) gg.View {
 		Spacing: gg.SpacingMedium,
 		Content: []gg.View{kit.Header(title, actions...), body},
 	})
-}
-
-// navigate checks the session even when the current page is selected again.
-func (a *app) navigate(w *gg.Window, id string) {
-	check := a.opts.CheckNavigation
-	if check == nil {
-		a.show(w, id)
-		return
-	}
-	a.navRequest++
-	request := a.navRequest
-	kit.Load(w, func(ctx context.Context) (bool, error) { return check(ctx) },
-		func(w *gg.Window, allowed bool, err error) {
-			if request != a.navRequest {
-				return
-			}
-			if err != nil {
-				kit.Error(w, "Could not open Keymaster page", err)
-			} else if allowed {
-				a.show(w, id)
-			}
-		})
 }
 
 // show switches to page id, refreshing it if it was shown before.

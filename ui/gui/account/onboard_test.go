@@ -45,7 +45,7 @@ func (h *hosts) OnboardAccount(_ context.Context, _ chan<- client.ProgressAccoun
 	return client.Account{Id: 99, Username: "root", Host: "new.example", Port: 22, Connector: "ssh"}, nil
 }
 
-func (h *hosts) CancelOnboarding(id client.OnboardingId) {
+func (h *hosts) CancelOnboarding(_ context.Context, id client.OnboardingId) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.cancelled = append(h.cancelled, id)
@@ -99,6 +99,9 @@ func TestOnboardBackDropsTheSession(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, KeepID(1)) })
 	kittest.Click(t, w, BackID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, HostID) })
+	if !strings.HasSuffix(w.FocusID(), MethodID) {
+		t.Fatalf("focus on %q", w.FocusID())
+	}
 	if _, cancelled, _ := cl.state(); !slices.Equal(cancelled, []client.OnboardingId{7}) {
 		t.Fatalf("cancelled %v", cancelled)
 	}

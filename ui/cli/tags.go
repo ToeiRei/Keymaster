@@ -313,12 +313,13 @@ func tagFlag(cmd *cobra.Command) ([]string, error) {
 	return client.NormalizeTags(tags)
 }
 
-// withTags returns tags with change added or removed, sorted.
-func withTags(tags, change []string, add bool) ([]string, error) {
-	if add {
-		return client.ChangeTags(tags, change, nil)
+// tagChange splits the tags of a tag or untag command into those to add and
+// those to remove.
+func tagChange(tags []string, isAdd bool) (add, remove []string) {
+	if isAdd {
+		return tags, nil
 	}
-	return client.ChangeTags(tags, nil, change)
+	return nil, tags
 }
 
 func editKeyTags(cmd *cobra.Command, args []string, add bool) error {
@@ -327,21 +328,15 @@ func editKeyTags(cmd *cobra.Command, args []string, add bool) error {
 		return err
 	}
 	return withClient(cmd, func(c client.Client) error {
-		var tags []string
-		err := c.WithTransaction(cmd.Context(), func(ctx context.Context, c client.Client) error {
-			key, err := c.GetPublicKey(ctx, id)
-			if err != nil {
-				return err
-			}
-			if tags, err = withTags(key.Tags, args[1:], add); err != nil {
-				return err
-			}
-			return c.SetPublicKeyTags(ctx, id, tags)
-		})
+		toAdd, toRemove := tagChange(args[1:], add)
+		if err := c.ChangeKeyTags(cmd.Context(), []client.PublicKeyId{id}, toAdd, toRemove); err != nil {
+			return fmt.Errorf("failed to change tags: %w", err)
+		}
+		key, err := c.GetPublicKey(cmd.Context(), id)
 		if err != nil {
 			return fmt.Errorf("failed to change tags: %w", err)
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Key %d tags: %s\n", id, formatTags(tags))
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Key %d tags: %s\n", id, formatTags(key.Tags))
 		return err
 	})
 }
@@ -352,21 +347,14 @@ func editAccountTags(cmd *cobra.Command, args []string, add bool) error {
 		if err != nil {
 			return err
 		}
-		var tags []string
-		err = c.WithTransaction(cmd.Context(), func(ctx context.Context, c client.Client) error {
-			acc, err := c.GetAccount(ctx, acc.Id)
-			if err != nil {
-				return err
-			}
-			if tags, err = withTags(acc.Tags, args[1:], add); err != nil {
-				return err
-			}
-			return c.SetAccountTags(ctx, acc.Id, tags)
-		})
-		if err != nil {
+		toAdd, toRemove := tagChange(args[1:], add)
+		if err := c.ChangeAccountTags(cmd.Context(), []client.AccountId{acc.Id}, toAdd, toRemove); err != nil {
 			return fmt.Errorf("failed to change tags: %w", err)
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Account %s tags: %s\n", acc, formatTags(tags))
+		if acc, err = c.GetAccount(cmd.Context(), acc.Id); err != nil {
+			return fmt.Errorf("failed to change tags: %w", err)
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Account %s tags: %s\n", acc, formatTags(acc.Tags))
 		return err
 	})
 }

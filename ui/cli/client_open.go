@@ -10,25 +10,26 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
-	bun "github.com/toeirei/keymaster/v2/client/bunrewrite"
-	"github.com/toeirei/keymaster/v2/client/logged"
 	"github.com/toeirei/keymaster/v2/config"
 )
 
-// newClient opens a client on the database cfg names, with operational
-// logging. Every client the CLI and the TUI use comes from here.
-func newClient(cfg config.Config) (client.Client, error) {
-	c, err := bun.NewBunClient(cfg, cliAuditReferrer())
-	if err != nil {
-		return nil, err
+// newClient logs in to the server of the profile, or uses the database cfg
+// names, see openLocal. Every client of the frontends comes from here.
+func newClient(ctx context.Context, cfg config.Config) (client.Client, error) {
+	if cfg.Remote != (config.ConfigRemote{}) {
+		return connectServer(ctx, cfg.Remote)
 	}
-	return logged.Wrap(c), nil
+	return openLocal(ctx, cfg)
 }
 
 // openClient opens the configured Keymaster client for a command. The caller
 // must close it.
 func openClient(cmd *cobra.Command) (client.Client, error) {
-	c, err := newClient(appConfig)
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c, err := newClient(ctx, appConfig)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize client: %w", err)
 	}

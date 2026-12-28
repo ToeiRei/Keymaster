@@ -9,7 +9,9 @@ package i18n
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/toeirei/keymaster/v2/locales"
@@ -20,10 +22,16 @@ import (
 
 var (
 	bundle           *i18n.Bundle
-	localizer        *i18n.Localizer
-	currentLang      string
+	current          atomic.Pointer[active]
 	availableLocales map[string]string
 )
+
+// active is the language in use, replaced as a whole: texts are made in the
+// background while someone picks another one.
+type active struct {
+	lang      string
+	localizer *i18n.Localizer
+}
 
 func init() {
 	// initialize package with english as default to prevent panics when global state was not already initialized
@@ -80,15 +88,14 @@ func Init(defaultLang string) {
 
 // SetLang changes the current language for the application.
 func SetLang(lang string) {
-	currentLang = lang
 	// Using 'art-x-ang' treats it as a standalone language, so no special
 	// fallback logic is needed. The library will just use the messages as-is.
-	localizer = i18n.NewLocalizer(bundle, lang)
+	current.Store(&active{lang, i18n.NewLocalizer(bundle, lang)})
 }
 
 // GetLang returns the currently active language code.
 func GetLang() string {
-	return currentLang
+	return current.Load().lang
 }
 
 // GetAvailableLocales returns a map of language codes to their display names.
@@ -96,10 +103,28 @@ func GetAvailableLocales() map[string]string {
 	return availableLocales
 }
 
+// Localized is a text or error that names its message, so it can be sent
+// elsewhere and rendered there: [Text] and [NewError] make it again.
+type Localized interface {
+	MessageID() string
+	// Args are the printf arguments. They can be of any type, texts, errors
+	// and times among them.
+	Args() []any
+}
+
+// Joined is a text made by [Join].
+type Joined interface {
+	Separator() string
+	Parts() []fmt.Stringer
+}
+
+// RawText is a text that is the same in every language.
 type RawText string
 
 func (m RawText) String() string { return string(m) }
 
+// Text is the message messageID, resolved in the current language each time it
+// is rendered.
 func Text(messageID string, args ...any) text {
 	return text{messageID, args}
 }
@@ -114,6 +139,12 @@ func (m text) String() string { return T(string(m.messageID), m.args...) }
 // MessageID returns the i18n key backing this text, for tests and introspection.
 func (m text) MessageID() string { return m.messageID }
 
+// Args implements [Localized].
+func (m text) Args() []any { return slices.Clone(m.args) }
+
+// text implements [Localized].
+var _ Localized = text{}
+
 // Join returns a fmt.Stringer that joins parts' resolved strings with sep,
 // evaluated at String() call time so it stays lazy under a language switch.
 func Join(sep string, parts ...fmt.Stringer) fmt.Stringer {
@@ -124,6 +155,15 @@ type joinedText struct {
 	sep   string
 	parts []fmt.Stringer
 }
+
+// Separator implements [Joined].
+func (j joinedText) Separator() string { return j.sep }
+
+// Parts implements [Joined].
+func (j joinedText) Parts() []fmt.Stringer { return slices.Clone(j.parts) }
+
+// joinedText implements [Joined].
+var _ Joined = joinedText{}
 
 func (j joinedText) String() string {
 	strs := make([]string, len(j.parts))
@@ -148,7 +188,7 @@ func T(messageID string, templateData ...any) string {
 		}
 	}
 
-	msg, err := localizer.Localize(&i18n.LocalizeConfig{
+	msg, err := current.Load().localizer.Localize(&i18n.LocalizeConfig{
 		MessageID:    messageID,
 		TemplateData: data,
 		PluralCount:  pluralCount,

@@ -26,25 +26,36 @@ This document outlines the development process and conventions we follow. Please
     ```
     Add `--graphical` (`-g`) for the GUI.
 
+    On Windows, `go run` may end with `unlinkat ... keymaster.exe: Access is denied`.
+    That is harmless: the [background process](DOCUMENTATION.md#the-background-process)
+    still uses the file for a minute, but about 70 MB stay behind in `%TEMP%\go-build...`.
+    Set `KEYMASTER_BACKEND=inprocess` to run without it; then only one Keymaster at a
+    time can use the database.
+
 ### Build profiles
 
 A plain `go build` contains all three interfaces: CLI, TUI and GUI. The build
 tags `nocli`, `notui` and `nogui` leave one out; `nogui` also makes Linux
-binaries static again, since the GUI needs glibc. `build/profiles.yaml` names
-the usual combinations:
+binaries static again, since the GUI needs glibc. `noserver` leaves out the core,
+the databases and the connectors, for a client that only works with a server.
+`noadmin` leaves out the server's admin UI.
+`build/profiles.yaml` names the usual combinations:
 
 | Profile | Contains |
 |---|---|
 | `full` (default, what releases ship) | CLI, TUI, GUI |
 | `tui` | CLI, TUI |
 | `cli` | CLI |
+| `server` | the same as `cli`; the container image |
+| `client` | CLI, TUI, GUI, without a database of its own |
 
 ```sh
 make build PROFILE=tui
 go build -tags "$(go run ./tools/buildtags tui)" .   # without make
 ```
 
-`make housekeeping` builds every tag combination.
+`make housekeeping` builds every tag combination. `docker build .` makes the
+container image.
 
 ## How to Contribute
 
@@ -61,6 +72,19 @@ The typical workflow is:
 
 We've established a consistent style throughout the project. Sticking to it makes the whole codebase feel cohesive.
 
+### Package layout
+
+| Package | What it is |
+|---|---|
+| `api` | The contract: the `Service` interface, the records and the rules both sides share |
+| `core` | Implements `api.Service`: business logic, database, connectors, audit log |
+| `client` | All a frontend needs: the types of `api` as aliases, and helpers |
+| `connector` | How hosts are reached (`ssh`, `cisco`) |
+| `ui/cli`, `ui/tui`, `ui/gui` | The frontends; they use `client` only |
+
+`ui/cli` is also the entry point that opens the core and picks the frontend.
+`go test ./internal/archtest` checks who may import whom.
+
 ### Go Formatting
 
 All Go code must be formatted with `gofmt`. Most editors can be configured to do this automatically on save.
@@ -72,6 +96,13 @@ vulnerability checks, and tests. The analyzers are declared separately in
 `tools/analyzers/go.mod` and built with the Go toolchain selected by the
 project, rather than relying on globally installed binaries. Dependabot tracks
 their releases. A new Go release can still require updated analyzer support.
+
+After changing a proto file in `api/rpc/proto`, run `make proto` and commit the
+generated code with it; CI fails if they differ.
+
+The admin UI for browsers is in `web`; see [web/README.md](web/README.md). After a
+change there, or to a proto file, run `make web` (needs Node) and commit what it
+builds. Nothing else needs Node.
 
 ### Documentation
 
@@ -104,11 +135,10 @@ widget.
 
 ### Database
 
-All database interactions are abstracted through the `Store` interface in `internal/db/store.go`.
+The database belongs to `core`; nothing outside it runs queries.
 
-*   Never interact with the `*sql.DB` object directly from the application logic (e.g., from `cmd` or `tui`).
-*   All database calls should go through the functions in the `internal/db` package (e.g., `db.GetAllAccounts()`).
-*   If you need to change the database schema, you must update the migration functions (`runMigrations`, `runPostgresMigrations`, etc.) in the respective driver files (`sqlite.go`, `postgres.go`).
+*   Queries go through the bun query builder, on the models in `core/db/models.go`.
+*   To change the schema, add a migration in `core/db/migrations`. Never edit one that was released.
 
 ### Error Handling
 

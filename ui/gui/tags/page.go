@@ -45,16 +45,6 @@ type Page struct {
 // *[Page] implements [kit.Refresher]
 var _ kit.Refresher = (*Page)(nil)
 
-// NewReadOnly lists production tags without changing tag metadata or assignments.
-func NewReadOnly(cl client.Client) *Page {
-	p := &Page{cl: cl}
-	p.list = crud.New(ID, i18n.T("tags.entity_singular"), i18n.T("tags.entity_plural"),
-		func(t client.Tag) string { return t.Name }, p.load, p.columns()...).
-		Groupings(byPrefix()).
-		Filter(i18n.T("tags.filter_similar"), func(t client.Tag) bool { return len(p.like(t.Name)) > 0 })
-	return p
-}
-
 // New is the tag page.
 func New(cl client.Client) *Page {
 	p := &Page{cl: cl}
@@ -62,6 +52,9 @@ func New(cl client.Client) *Page {
 		func(t client.Tag) string { return t.Name }, p.load, p.columns()...).
 		Groupings(byPrefix()).
 		Edit(p.editor).
+		Hold(func(ctx context.Context, t client.Tag) (client.Tag, func(), error) {
+			return client.HoldTag(ctx, cl, t.Name)
+		}).
 		Filter(i18n.T("tags.filter_similar"), func(t client.Tag) bool { return len(p.like(t.Name)) > 0 }).
 		Action(crud.Action[client.Tag]{ID: MergeID, Label: i18n.T("tags.merge"), Many: true, Do: p.merge})
 	return p
@@ -120,7 +113,7 @@ func (p *Page) editor(t client.Tag) *crud.Editor {
 			form.NewText("tag_description", i18n.T("tags.form.description_label"), &d.Description).
 				Placeholder(i18n.T("tags.form.description_placeholder")),
 		),
-		Save: func(ctx context.Context) error { return client.EditTag(ctx, p.cl, t.Name, d) },
+		Save: func(ctx context.Context) error { return p.cl.EditTag(ctx, t.Name, d) },
 	}
 }
 
@@ -147,7 +140,7 @@ func (p *Page) merge(w *gg.Window, ts []client.Tag) {
 			}
 		}
 		kit.Choose(w, title, i18n.T("tags.merge_confirm", strings.Join(others, ", "), keep), []string{title}, func(w *gg.Window, _ int) {
-			kit.Go(w, func(ctx context.Context) error { return client.MergeTags(ctx, p.cl, others, keep) }, func(w *gg.Window, err error) {
+			kit.Go(w, func(ctx context.Context) error { return p.cl.MergeTags(ctx, others, keep) }, func(w *gg.Window, err error) {
 				if err != nil {
 					kit.Error(w, title, errors.New(i18n.T("tags.merge_failed", err.Error())))
 				}

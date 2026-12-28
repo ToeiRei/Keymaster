@@ -12,20 +12,27 @@ import (
 
 // go-gui shows one dialog at a time: opening one replaces the one shown.
 
+// builtIn opens a dialog without a view of ours.
+func builtIn(w *gg.Window, cfg gg.DialogCfg) {
+	s := slotOf(w)
+	s.cfg, s.own = nil, false
+	w.Dialog(cfg)
+}
+
 // Message shows body with an Ok button.
 func Message(w *gg.Window, title, body string) {
-	w.Dialog(gg.DialogCfg{DialogType: gg.DialogMessage, Title: title, Body: body})
+	builtIn(w, gg.DialogCfg{DialogType: gg.DialogMessage, Title: title, Body: body})
 }
 
 // Error shows err; the user copies its text with Ctrl+C.
 func Error(w *gg.Window, title string, err error) {
-	w.Dialog(gg.DialogCfg{DialogType: gg.DialogMessage, Title: title, Body: err.Error(), TextStyle: gg.CurrentTheme().TextStyleError})
+	builtIn(w, gg.DialogCfg{DialogType: gg.DialogMessage, Title: title, Body: err.Error(), TextStyle: gg.CurrentTheme().TextStyleError})
 }
 
 // Confirm asks a yes/no question; yes runs on Yes. No is the default, so
 // Enter does not confirm a destructive step by accident.
 func Confirm(w *gg.Window, title, body string, yes func(*gg.Window)) {
-	w.Dialog(gg.DialogCfg{DialogType: gg.DialogConfirm, Title: title, Body: body, OnOkYes: yes})
+	builtIn(w, gg.DialogCfg{DialogType: gg.DialogConfirm, Title: title, Body: body, OnOkYes: yes})
 }
 
 // IDs of the [Choose] dialog's buttons.
@@ -37,7 +44,7 @@ func ChooseID(i int) string { return "kit_choose_" + strconv.Itoa(i) }
 // Choose asks body with a button per choice and Cancel, the default; pick
 // gets the index of the choice.
 func Choose(w *gg.Window, title, body string, choices []string, pick func(w *gg.Window, i int)) {
-	w.Dialog(gg.DialogCfg{
+	Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      title,
 		Width:      520,

@@ -134,7 +134,7 @@ func TestHardening_OwnLineIsFoundInEveryProfile(t *testing.T) {
 		if profile == profileSFTPServer {
 			h.SFTPServerPath = "/usr/lib/sftp-server"
 		}
-		content := c.withRetiringKey(c.makeAuthorizedKeys("", 1, h, publicKey, nil), h, publicKey, old) + user + "\n"
+		content := c.withRetiringKey(c.makeAuthorizedKeys(1, h, publicKey, nil), h, publicKey, old) + user + "\n"
 
 		if remaining, removed := c.withoutManagedBlock(content, publicKey); !removed || remaining != user+"\n" {
 			t.Errorf("%s: decommission left %q (removed %v)", profile, remaining, removed)

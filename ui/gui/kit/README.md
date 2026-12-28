@@ -8,7 +8,7 @@ nothing of Keymaster's records: no `client` import.
 
 | Package         | Contents                                                              |
 | --------------- | --------------------------------------------------------------------- |
-| `kit`           | buttons and texts, `Load`/`Go`/`Wait` for background work, `Message`/`Error`/`Confirm`, `Locale` |
+| `kit`           | buttons and texts, `Load`/`Go`/`Wait` for background work, `Message`/`Error`/`Confirm`/`Dialog`, `AskSecret`, `Locale` |
 | `kit/table`     | `Table[R]`: typed records on go-gui's data grid; sort, filters, selection, activation |
 | `kit/kittest`   | test helpers: `Window`, `Pump`, `Click`, `Type`, `Key`, `Texts`        |
 
@@ -25,7 +25,9 @@ The operation dialog for connector runs is in `ui/gui/run`; it needs
   plain goroutines that touch the client.
 - **One dialog at a time.** go-gui has a single dialog slot; opening a
   dialog replaces the one shown. Ask follow-up questions inside the
-  dialog (see `ui/gui/run`) instead of stacking dialogs.
+  dialog (see `ui/gui/run`) instead of stacking dialogs. Open own dialogs
+  with `kit.Dialog`: `kit.AskSecret`, which the server password uses, then
+  shows its question inside them.
 - **IDs**: every focusable control gets a stable ID. Inside a dialog keep
   containers between a control and the dialog free of IDs, or the dialog
   cannot focus the control by its plain ID.

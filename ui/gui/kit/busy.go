@@ -20,7 +20,7 @@ func Busy(w *gg.Window, title string, work func(context.Context) error, done fun
 	ctx, cancel := context.WithCancel(w.Ctx())
 	cancelling := false
 	stop := func() { cancelling = true; cancel() }
-	w.Dialog(gg.DialogCfg{
+	Dialog(w, gg.DialogCfg{
 		DialogType: gg.DialogCustom,
 		Title:      title,
 		Width:      420,

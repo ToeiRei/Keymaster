@@ -109,24 +109,6 @@ func Scroll(w *gg.Window, id string, chrome float32, content ...gg.View) gg.View
 	})
 }
 
-// Focuser focuses a control once it is shown, also inside a [Scroll],
-// where a dialog's FocusID does not reach.
-type Focuser struct {
-	done string
-}
-
-// Focus focuses the control called leaf if it is shown and was not the
-// last one focused this way.
-func (f *Focuser) Focus(w *gg.Window, leaf string) {
-	if leaf == "" || f.done == leaf {
-		return
-	}
-	if ids := w.ResolveID(leaf); len(ids) == 1 {
-		f.done = leaf
-		w.QueueCommand(func(w *gg.Window) { w.SetFocus(ids[0]) })
-	}
-}
-
 // Page is a page of the window.
 type Page interface {
 	View(w *gg.Window) gg.View

@@ -15,7 +15,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/backup"
-	"github.com/toeirei/keymaster/v2/config"
 )
 
 // printAccountProgress prints connector progress lines until progress is closed.
@@ -150,27 +149,6 @@ func exportOptions(cmd *cobra.Command, now time.Time) client.ExportOptions {
 	days, _ := cmd.Flags().GetInt("audit-days")
 	most, _ := cmd.Flags().GetInt("audit-max")
 	return backup.Audit(on, days, most, now)
-}
-
-// migrateTo copies source into the database dbType/dsn, see [backup.Copy].
-func migrateTo(ctx context.Context, source client.Client, dbType, dsn string, opts client.ExportOptions) error {
-	target, err := newClient(config.Config{Database: config.ConfigDatabase{Type: dbType, Dsn: dsn}})
-	if err != nil {
-		return fmt.Errorf("could not open the target database: %w", err)
-	}
-	closed := false
-	defer func() {
-		if !closed {
-			// Copy panicked
-			_ = target.Close(context.WithoutCancel(ctx))
-		}
-	}()
-	err = backup.Copy(ctx, source, target, opts)
-	closed = true
-	if closeErr := target.Close(context.WithoutCancel(ctx)); closeErr != nil {
-		return errors.Join(err, fmt.Errorf("could not close the target database: %w", closeErr))
-	}
-	return err
 }
 
 // backupCmd represents the 'backup' command.

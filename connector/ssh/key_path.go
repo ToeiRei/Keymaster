@@ -13,9 +13,8 @@ import (
 	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
 )
 
-// accountConnectionConfig resolves the administrator-set SFTP path before dialing.
-func accountConnectionConfig(tags []string) (*transport.ConnectionConfig, error) {
-	config := transport.DefaultConnectionConfig()
+// configureKeyPath resolves the administrator-set SFTP path before dialing.
+func configureKeyPath(config *transport.ConnectionConfig, tags []string) error {
 	seen := false
 	for _, tag := range tags {
 		tag = strings.TrimLeftFunc(tag, unicode.IsSpace)
@@ -25,18 +24,18 @@ func accountConnectionConfig(tags []string) (*transport.ConnectionConfig, error)
 			continue
 		}
 		if seen || !found {
-			return nil, fmt.Errorf("duplicate or malformed authorized_keys_path tag")
+			return fmt.Errorf("duplicate or malformed authorized_keys_path tag")
 		}
 		seen = true
 		if value == "" || value == "." || value == "/" || path.Clean(value) != value || strings.ContainsAny(value, "~\\:$") || strings.IndexFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
-			return nil, fmt.Errorf("invalid authorized_keys_path")
+			return fmt.Errorf("invalid authorized_keys_path")
 		}
 		for _, part := range strings.Split(value, "/") {
 			if part == ".." || part == "." {
-				return nil, fmt.Errorf("authorized_keys_path cannot traverse directories")
+				return fmt.Errorf("authorized_keys_path cannot traverse directories")
 			}
 		}
 		config.AuthorizedKeysPath = value
 	}
-	return config, nil
+	return nil
 }

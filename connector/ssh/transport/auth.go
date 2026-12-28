@@ -31,12 +31,12 @@ func NewDeployerWithAuth(host, user string, auth []ssh.AuthMethod, config *Conne
 	}
 
 	addr := CanonicalizeHostPort(host)
-	client, err := dialConfigured("tcp", addr, &ssh.ClientConfig{
+	client, err := sshDial("tcp", addr, &ssh.ClientConfig{
 		User:            user,
 		Auth:            auth,
 		HostKeyCallback: config.HostKeyCallback,
 		Timeout:         config.ConnectionTimeout,
-	}, config.Deadline)
+	})
 	if err != nil {
 		return nil, ClassifyConnectionError(host, err)
 	}

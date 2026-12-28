@@ -62,13 +62,16 @@ func New(cl client.Client) *crud.List[client.Tag, string] {
 		return ts, err
 	}
 	update := func(ctx context.Context, name string, d tagData) (client.Tag, error) {
-		return client.Tag{Name: d.Name}, client.EditTag(ctx, cl, name, client.Tag{Name: d.Name, Color: d.Color, Description: d.Description})
+		return client.Tag{Name: d.Name}, cl.EditTag(ctx, name, client.Tag{Name: d.Name, Color: d.Color, Description: d.Description})
+	}
+	hold := func(ctx context.Context, t client.Tag) (client.Tag, func(), error) {
+		return client.HoldTag(ctx, cl, t.Name)
 	}
 	toUpdate := func(t client.Tag) tagData { return tagData{t.Name, t.Color, t.Description} }
 	return crud.New(i18n.Text("tags.entity_singular"), i18n.Text("tags.entity_plural"),
 		func(t client.Tag) string { return t.Name }, list).
 		Columns(tagColumns(&like)...).
-		Update(crud.UpdateForm(tagRows, toUpdate, update)).
+		Update(crud.UpdateForm(tagRows, toUpdate, update).Hold(hold)).
 		Multi().
 		Actions(crud.Many(i18n.Text("tags.merge"), key.Binding{}, func(c *kit.Ctx, ts []client.Tag) tea.Cmd { return merge(c, cl, ts) })).
 		Filters(crud.FlagFilter(i18n.Text("tags.filter_similar"), func(t client.Tag) bool { return len(like.of(t.Name)) > 0 })).
@@ -142,7 +145,7 @@ func merge(c *kit.Ctx, cl client.Client, ts []client.Tag) tea.Cmd {
 
 // mergeInto renames the tags others to keep, all or none.
 func mergeInto(c *kit.Ctx, cl client.Client, others []string, keep string) tea.Cmd {
-	work := func(ctx context.Context, _ progress.Report) error { return client.MergeTags(ctx, cl, others, keep) }
+	work := func(ctx context.Context, _ progress.Report) error { return cl.MergeTags(ctx, others, keep) }
 	progress.New(progress.Spinner, i18n.Text("tags.merging", keep), work).Open(c, func(err error) tea.Cmd {
 		if err != nil {
 			message.Open(c, message.Error, i18n.Text("tags.merge_failed", err.Error()), nil)

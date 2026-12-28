@@ -44,6 +44,9 @@ func (l *List[R, ID]) Reload() tea.Cmd {
 }
 
 func (l *List[R, ID]) Handle(c *kit.Ctx, msg tea.Msg) tea.Cmd {
+	if held, ok := msg.(heldMsg); ok {
+		return held.show()
+	}
 	m, ok := msg.(loaded[R])
 	if !ok {
 		return nil
