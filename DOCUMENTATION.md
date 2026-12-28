@@ -447,17 +447,12 @@ server:
 In the admin UI, open **Settings → Passkeys**. Give the passkey a name and
 enter the current server password, then complete the browser prompt. After
 signing out, use **Sign in with a passkey**. Passwords and one-time login
-links remain available. Removing a passkey blocks future sign-ins with
-that credential. Back up the passkey file and keep the same admin origin
+links remain available. Changing or removing the server password leaves
+existing passkeys active because they are independent sign-in credentials.
+If you need to revoke one, remove it under **Settings → Passkeys**. The
+Activity page records additions and removals. Removing a passkey blocks
+future sign-ins with that credential. Back up the passkey file and keep the same admin origin
 to preserve access across a restore.
-
-### Custom SSH authorized-keys paths
-
-For an existing SSH account that uses a different file, add an account tag
-such as `authorized_keys_path:/var/services/homes/ops/.ssh/authorized_keys`.
-Use the actual path as seen by SFTP on the target. Relative paths are
-resolved by SFTP. Leave the tag unset to use `.ssh/authorized_keys`. Deploy,
-verify, probe, rotation, transfer and decommission use the tagged path.
 
 ### In a container
 

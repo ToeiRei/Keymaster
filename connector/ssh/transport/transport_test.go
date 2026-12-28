@@ -462,5 +462,3 @@ func TestDeployAuthorizedKeys_ChmodFailAndRenameRecover(t *testing.T) {
 		t.Fatalf("expected DeployAuthorizedKeys to fail due to rename error")
 	}
 }
-
-func (m *mockSftpClient) Lstat(p string) (os.FileInfo, error) { return m.Stat(p) }

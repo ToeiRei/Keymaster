@@ -405,6 +405,15 @@ func (c *Core) AdminPasskeyLoggedIn(ctx context.Context) error {
 	return c.adminLoggedIn(ctx, "passkey")
 }
 
+// AdminPasskeyChanged records a committed enrollment or removal.
+func (c *Core) AdminPasskeyChanged(ctx context.Context, name string, added bool) error {
+	action := "server.passkey_removed"
+	if added {
+		action = "server.passkey_added"
+	}
+	return c.writeAuditLog(ctx, c.bun, action, api.AuditLogDetails{{Key: "name", Value: name}})
+}
+
 func (c *Core) adminLoggedIn(ctx context.Context, with string) error {
 	return c.writeAuditLog(ctx, c.bun, "server.login", api.AuditLogDetails{{Key: "with", Value: with}})
 }

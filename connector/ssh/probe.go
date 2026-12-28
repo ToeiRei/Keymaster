@@ -28,10 +28,9 @@ import (
 var probePause = time.Second
 
 // probeConnect logs in with signer alone, never the agent; a seam for tests.
-var probeConnect = func(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, keyPath string) (deployerClient, error) {
+var probeConnect = func(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer) (deployerClient, error) {
 	config := transport.DefaultConnectionConfig()
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
-	config.AuthorizedKeysPath = keyPath
 	return newAuthDeployer(addr, user, []ssh.AuthMethod{ssh.PublicKeys(signer)}, config)
 }
 
@@ -135,9 +134,6 @@ func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployDa
 	}
 
 	config := connectionConfig(ctx)
-	if err := configureKeyPath(config, deployData.AccountTags); err != nil {
-		return nil, err
-	}
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.05, Status: i18n.Text("connector.status.checking_host_key")}
@@ -164,7 +160,7 @@ func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployDa
 	currentWorks := !needsLoginCheck(authKeyType, original, connectorSecret.Hardening.line(internalPublicKey, sshInternalKeyComment))
 	plan := planProbe(algs, authKeyType, client.ServerVersion(), connectorSecret.Hardening, currentWorks)
 
-	run := probeRun{c, ctx, client, addr, connectionData.User, hostKey, original, progress, plan.logins(), 0, config.AuthorizedKeysPath}
+	run := probeRun{c, ctx, client, addr, connectionData.User, hostKey, original, progress, plan.logins(), 0}
 	result, err := run.carryOut(plan, userRequester)
 	if err != nil {
 		return nil, err
@@ -217,7 +213,6 @@ type probeRun struct {
 	progress chan<- connector.Progress
 	total    int
 	done     int
-	keyPath  string
 }
 
 // probeKey is one temporary key and the line that authorizes it.
@@ -325,7 +320,7 @@ func (r *probeRun) login(key probeKey, status fmt.Stringer) (bool, error) {
 		return false, r.ctx.Err()
 	case <-time.After(probePause):
 	}
-	tester, err := probeConnect(r.addr, r.user, r.hostKey, key.signer, r.keyPath)
+	tester, err := probeConnect(r.addr, r.user, r.hostKey, key.signer)
 	if err == nil {
 		_, err = tester.GetAuthorizedKeys()
 		tester.Close()

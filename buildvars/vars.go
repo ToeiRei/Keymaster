@@ -18,7 +18,7 @@ import (
 var (
 	// Version is the short version for tight spaces: a tag (with * for a
 	// modified tree), else the short commit, else "dev".
-	Version = "2.2.0-dev"
+	Version string
 	// Full is the version as built: a tag, a pseudo-version or the short
 	// commit, with +dirty for a modified tree, else "dev".
 	Full string

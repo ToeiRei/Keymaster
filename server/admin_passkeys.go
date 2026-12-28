@@ -12,7 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -69,6 +69,7 @@ type passkeyCeremony struct {
 
 type adminPasskeyAudit interface {
 	AdminPasskeyLoggedIn(context.Context) error
+	AdminPasskeyChanged(context.Context, string, bool) error
 }
 
 type passkeyStore struct {
@@ -304,6 +305,7 @@ func (s *passkeyStore) finishRegistration(w http.ResponseWriter, r *http.Request
 		passkeyFailure(w, err)
 		return
 	}
+	s.auditChange(r, pending.name, true)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -323,10 +325,12 @@ func (s *passkeyStore) remove(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Passkey no longer exists.", http.StatusNotFound)
 		return
 	}
+	name := s.user.Keys[index].Name
 	if err := s.save(slices.Delete(slices.Clone(s.user.Keys), index, index+1)); err != nil {
 		passkeyFailure(w, err)
 		return
 	}
+	s.auditChange(r, name, false)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -392,6 +396,22 @@ func (s *passkeyStore) finishLogin(w http.ResponseWriter, r *http.Request, now t
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// Audit after the credential file is committed, so failed file writes never
+// appear as successful changes. Keep a service-log record if the database is unavailable.
+func (s *passkeyStore) auditChange(r *http.Request, name string, added bool) {
+	cookie, _ := r.Cookie(adminCookie)
+	session := s.admin.find(cookie.Value)
+	address, _ := r.Context().Value(adminAddressKey{}).(string)
+	actor := api.Actor{User: adminUser, Host: address, Referer: adminReferer}
+	if session != nil {
+		actor.User, actor.Device = session.actor.User, session.actor.Device
+	}
+	ctx := api.WithActor(context.WithoutCancel(r.Context()), actor)
+	if err := s.audit.AdminPasskeyChanged(ctx, name, added); err != nil {
+		slog.ErrorContext(ctx, "admin passkey audit failed", "actor", actor.User, "device", actor.Device, "added", added, "error", err)
+	}
+}
+
 func (s *passkeyStore) keyIndex(id []byte) int {
 	return slices.IndexFunc(s.user.Keys, func(key storedPasskey) bool {
 		return bytes.Equal(key.Credential.ID, id)
@@ -415,7 +435,7 @@ func writePasskeyJSON(w http.ResponseWriter, value any) {
 }
 
 func passkeyFailure(w http.ResponseWriter, err error) {
-	log.Printf("operator passkey operation failed: %v", err)
+	slog.Error("admin passkey operation failed", "error", err)
 	http.Error(w, "Passkey operation temporarily unavailable.", http.StatusServiceUnavailable)
 }
 

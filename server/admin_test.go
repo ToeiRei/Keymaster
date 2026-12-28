@@ -127,6 +127,8 @@ func (g *gate) AdminPasskeyLoggedIn(ctx context.Context) error {
 	return g.AdminLoggedIn(ctx)
 }
 
+func (g *gate) AdminPasskeyChanged(context.Context, string, bool) error { return nil }
+
 const strong = "correct horse"
 
 // serveAdmin is a server for devices with an admin UI for 192.168.1.0/24.

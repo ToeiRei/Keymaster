@@ -91,5 +91,3 @@ func TestNewDeployer_KeyFailureSurvivesMissingAgent(t *testing.T) {
 		t.Fatalf("expected the key's dial error and the missing agent, got: %v", err)
 	}
 }
-
-func (m *mockSftp) Lstat(p string) (os.FileInfo, error) { return m.Stat(p) }
