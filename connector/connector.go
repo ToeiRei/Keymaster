@@ -160,6 +160,10 @@ type DeployData struct {
 	Secret          Secret
 	Cache           Cache
 	SystemKeySerial int
+
+	// SaveRotationCache persists confirmed target metadata before rotation
+	// changes the target. It leaves the current secret and serial intact.
+	SaveRotationCache func(context.Context, Cache) error
 }
 
 type DeployRecord struct {
