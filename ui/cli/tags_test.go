@@ -172,6 +172,10 @@ func TestTagAndRuleCommands(t *testing.T) {
 	}
 	r.ok(args("rule list --expired"), "2020-01-01")
 	r.ok(args("rule delete 1"), "Rule 1 deleted")
+	r.ok(args("tag delete OS:deb"), "Tag os:deb deleted")
+	if out := r.ok(args("tag list")); strings.Contains(out, "os:deb") {
+		t.Fatalf("the tag is still there:\n%s", out)
+	}
 
 	// the old global commands keep working, deprecated
 	r.ok(args("key enable-global 1"), "deprecated", "goes to all accounts")

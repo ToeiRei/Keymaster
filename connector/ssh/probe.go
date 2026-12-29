@@ -28,9 +28,10 @@ import (
 var probePause = time.Second
 
 // probeConnect logs in with signer alone, never the agent; a seam for tests.
-var probeConnect = func(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer) (deployerClient, error) {
+var probeConnect = func(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, keyPath string) (deployerClient, error) {
 	config := transport.DefaultConnectionConfig()
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
+	config.AuthorizedKeysPath = keyPath
 	return newAuthDeployer(addr, user, []ssh.AuthMethod{ssh.PublicKeys(signer)}, config)
 }
 
@@ -134,6 +135,9 @@ func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployDa
 	}
 
 	config := connectionConfig(ctx)
+	if err := configureKeyPath(config, deployData); err != nil {
+		return nil, err
+	}
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.05, Status: i18n.Text("connector.status.checking_host_key")}
@@ -154,20 +158,27 @@ func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployDa
 	if err != nil {
 		return nil, err
 	}
+	if err := c.checkLegacyKeyFile(connectorCache, config.AuthorizedKeysPath, original); err != nil {
+		return nil, err
+	}
 	// A probe that fails says as little about the target as a missing list.
 	algs, _ := sigAlgsProbe(addr, hostKey, config.ConnectionTimeout)
 	authKeyType := client.AuthKeyType()
 	currentWorks := !needsLoginCheck(authKeyType, original, connectorSecret.Hardening.line(internalPublicKey, sshInternalKeyComment))
 	plan := planProbe(algs, authKeyType, client.ServerVersion(), connectorSecret.Hardening, currentWorks)
 
-	run := probeRun{c, ctx, client, addr, connectionData.User, hostKey, original, progress, plan.logins(), 0}
+	run := probeRun{
+		c: c, ctx: ctx, client: client, addr: addr, user: connectionData.User,
+		hostKey: hostKey, original: original, progress: progress, total: plan.logins(),
+		keyPath: config.AuthorizedKeysPath, cache: connectorCache, saveCache: deployData.SaveConfirmedCache,
+	}
 	result, err := run.carryOut(plan, userRequester)
 	if err != nil {
 		return nil, err
 	}
 	last := seen(addr, client, authKeyType).listing(algs)
 	last.Probe = result
-	return &cache{connectorCache.AuthorizedKeysHash, knownHost, last}, nil
+	return &cache{AuthorizedKeysHash: connectorCache.AuthorizedKeysHash, ManagedKeysPath: run.cache.ManagedKeysPath, KnownHost: knownHost, LastSeen: last}, nil
 }
 
 // carryOut asks if the plan needs logins, runs it and returns the result.
@@ -203,16 +214,20 @@ func confirmProbe(userRequester connector.UserRequester, addr, serverVersion str
 
 // probeRun is one host test over the connection that holds the system key.
 type probeRun struct {
-	c        *Connector
-	ctx      context.Context
-	client   deployerClient
-	addr     string
-	user     string
-	hostKey  ssh.PublicKey
-	original string
-	progress chan<- connector.Progress
-	total    int
-	done     int
+	c              *Connector
+	ctx            context.Context
+	client         deployerClient
+	addr           string
+	user           string
+	hostKey        ssh.PublicKey
+	original       string
+	progress       chan<- connector.Progress
+	total          int
+	done           int
+	keyPath        string
+	cache          *cache
+	saveCache      func(context.Context, connector.Cache) error
+	attemptedWrite bool
 }
 
 // probeKey is one temporary key and the line that authorizes it.
@@ -225,8 +240,10 @@ type probeKey struct {
 // is put back whatever happens; a failed restore is the error that counts.
 func (r *probeRun) test(plan probePlan, result *probeResult) error {
 	err := r.try(plan, result)
-	if restoreErr := r.restore(); restoreErr != nil {
-		return restoreErr
+	if r.attemptedWrite {
+		if restoreErr := r.restore(); restoreErr != nil {
+			return restoreErr
+		}
 	}
 	return err
 }
@@ -304,6 +321,17 @@ func (r *probeRun) write(types []keyType, keyLine func(i int) hardening) ([]prob
 		content += keys[i].line + "\n"
 	}
 	r.progress <- connector.Progress{Progress: r.share(), Status: i18n.Text("connector.status.uploading_keys")}
+	if !r.attemptedWrite {
+		confirmed, err := saveConfirmedKeyPath(r.ctx, r.saveCache, r.cache, r.keyPath)
+		if err != nil {
+			return nil, err
+		}
+		r.cache = confirmed
+	}
+	if err := r.ctx.Err(); err != nil {
+		return nil, err
+	}
+	r.attemptedWrite = true
 	if err := r.client.DeployAuthorizedKeys(content); err != nil {
 		return nil, i18n.WrapError(err, "errors.connector.deploy_keys")
 	}
@@ -320,7 +348,7 @@ func (r *probeRun) login(key probeKey, status fmt.Stringer) (bool, error) {
 		return false, r.ctx.Err()
 	case <-time.After(probePause):
 	}
-	tester, err := probeConnect(r.addr, r.user, r.hostKey, key.signer)
+	tester, err := probeConnect(r.addr, r.user, r.hostKey, key.signer, r.keyPath)
 	if err == nil {
 		_, err = tester.GetAuthorizedKeys()
 		tester.Close()

@@ -27,6 +27,8 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
 - **Graphical Interface:** `keymaster -g` opens the same features in a window
     on Windows, Linux and Apple-silicon Macs; on Windows, a double-click is
     enough.
+- **Admin Passkeys:** The HTTPS admin UI supports optional WebAuthn sign-in. Sign-in attempts and enrollment use separate challenge queues. Challenges expire, and enrollment must finish in the session that started it. Passkey sign-in also requires user verification by the authenticator.
+- **Custom SSH key paths:** Each SSH account can preserve a case-sensitive authorized-keys file path, including Synology SFTP paths. Keymaster expects a regular file at a custom path. It trims surrounding whitespace when saving the path. If an upload and its rollback both fail, Keymaster preserves the recovery file and requires reconciliation before retrying. Temporary upload files are cleaned up on a best-effort basis. For legacy path tags, deploy, rotation, account transfer, and host probes record the confirmed path before uploading so a later deploy can recover if the original file cannot be restored. Add accounts that need a custom path manually, since onboarding manages the default path and an existing account cannot switch files in place. See the [upgrade note for accounts verified before their first deployment](DOCUMENTATION.md#custom-ssh-authorized-keys-paths).
 - **Agentless Deployment:** Uses standard SSH/SFTP to connect to hosts and manage
     `authorized_keys` files. No remote agents required.
 - **Automatic System Key Hardening:** Adds SFTP-only restrictions to its own
@@ -43,12 +45,13 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
       the keys already on it and never stores the login credential you used.
 - **Scriptable CLI:** Manage keys and accounts, deploy, audit, and run
     maintenance commands from scripts.
+- **Use It From Anywhere:** run `keymaster serve` at home, on a machine or
+    [in a container](DOCUMENTATION.md#in-a-container), and manage your hosts
+    from any paired device.
 - **Flexible Backend:** Start with the default zero-config SQLite database, and
     migrate to PostgreSQL or MySQL as your needs grow.
 - **Multi-Language Support:** The TUI is fully internationalized. We are actively
-    looking for translators! You can see the current status and contribute here:
-
-[![Translation status](https://weblate.stargazer.at/widget/keymaster/multi-auto.svg)](https://weblate.stargazer.at/engage/keymaster/)
+    looking for translators! See [Contributing](#contributing).
 
 ## The Interface
 
@@ -150,7 +153,7 @@ It's designed for sysadmins and developers who want a straightforward, reliable 
 
 Keymaster is an open-source project, and contributions are always welcome! Whether it's reporting a bug, submitting a feature request, or writing code, we appreciate your help.
 
-We are particularly looking for help with **translations**. If you speak a language other than English, you can easily contribute through our [Weblate project](https://weblate.stargazer.at/engage/keymaster/).
+We are particularly looking for help with **translations**. If you speak a language other than English, you can contribute by opening a pull request that adds or improves a file in [`locales/`](locales/).
 
 Use **Help → Report a bug** in the TUI to prepare a bug report.
 Review the draft for sensitive information before submitting it on GitHub.

@@ -2,7 +2,7 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-//go:build !nocli
+//go:build !nocli && !noserver
 
 package cli
 
@@ -12,6 +12,10 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +23,7 @@ import (
 
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/web"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -118,6 +123,12 @@ func TestServeOffersTheDatabaseToPairedDevices(t *testing.T) {
 	if s := status(t, b); !s.Serving || s.Closing {
 		t.Errorf("status %+v", s)
 	}
+	check := func() error {
+		return runProfiles(t, "--database.type", cfg.Database.Type, "--database.dsn", cfg.Database.Dsn, "server", "status", "--check")
+	}
+	if err := check(); err != nil {
+		t.Errorf("health check: %v", err)
+	}
 	closed(t, phone)
 	closed(t, local)
 	if stopped, err := b.stop(t.Context(), false); stopped || err != nil {
@@ -125,6 +136,9 @@ func TestServeOffersTheDatabaseToPairedDevices(t *testing.T) {
 	}
 	if err := stop(); err != nil {
 		t.Errorf("stop: %v", err)
+	}
+	if err := check(); err == nil {
+		t.Error("health check of a stopped server")
 	}
 }
 
@@ -135,6 +149,8 @@ func TestServerSettingsAreChecked(t *testing.T) {
 		"tls_cert":         {TLS: "files"},
 		"trusted_networks": {TrustedNetworks: []string{"home"}},
 		"trusted_proxies":  {TrustedProxies: []string{"10.0.0.1/99"}},
+		"admin_listen":     {AdminListen: "8444"},
+		"admin_url":        {AdminListen: ":8444", AdminURL: "keys.example.net"},
 	} {
 		if _, err := newFront(s); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%+v: %v, want %s", s, err, want)
@@ -144,6 +160,79 @@ func TestServerSettingsAreChecked(t *testing.T) {
 	if err != nil || len(f.rules.TrustedNetworks) != 2 || f.rules.TrustedNetworks[0].String() != "192.168.1.0/24" ||
 		f.rules.NoSecondFactor || f.settings.TLS != "self" || f.settings.Listen != defaultListen {
 		t.Errorf("%+v, %v", f, err)
+	}
+}
+
+func TestTheAdminUIOpensWithALink(t *testing.T) {
+	if web.Admin() == nil {
+		t.Skip("built without it")
+	}
+	cfg, b := backendFor(t)
+	flags := []string{"--database.type", cfg.Database.Type, "--database.dsn", cfg.Database.Dsn, "server", "admin"}
+	if _, err := runProfilesOutput(t, flags...); err == nil || !strings.Contains(err.Error(), "admin_listen") {
+		t.Errorf("without an admin UI: %v", err)
+	}
+	if _, err := b.stop(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Server = config.ConfigServer{Listen: "127.0.0.1:0", AdminListen: "127.0.0.1:0"}
+	serving(t, cfg, b)
+	out, err := runProfilesOutput(t, flags...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := url.Parse(strings.TrimSpace(out))
+	if err != nil || link.Scheme != "http" || link.Hostname() != "127.0.0.1" || !strings.HasPrefix(link.Fragment, "login=") {
+		t.Fatalf("link %q, %v", out, err)
+	}
+	jar, _ := cookiejar.New(nil)
+	browser := &http.Client{Jar: jar}
+	post := func(call, body string) (int, string) {
+		res, err := browser.Post("http://"+link.Host+"/keymaster.v1.AdminService/"+call, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		answer, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(answer)
+	}
+	if code, _ := post("ListSettings", "{}"); code != http.StatusUnauthorized {
+		t.Errorf("before the login: %d", code)
+	}
+	if code, answer := post("Login", `{"code":"`+strings.TrimPrefix(link.Fragment, "login=")+`"}`); code != http.StatusOK {
+		t.Fatalf("login: %d %s", code, answer)
+	}
+	code, answer := post("ListSettings", "{}")
+	if code != http.StatusOK || !strings.Contains(answer, "server.admin_listen") || strings.Contains(answer, "keymaster.db") {
+		t.Errorf("settings: %d %s", code, answer)
+	}
+	if code, answer := post("ListActivity", "{}"); code != http.StatusOK || !strings.Contains(answer, "server.login") {
+		t.Errorf("activity: %d %s", code, answer)
+	}
+}
+
+func TestWhereTheAdminUIIs(t *testing.T) {
+	for _, c := range []struct {
+		settings         config.ConfigServer
+		listening, want  string
+		profile, address string
+	}{
+		{config.ConfigServer{AdminListen: "127.0.0.1:8444"}, "127.0.0.1:8444", "http://127.0.0.1:8444/", "", "http://127.0.0.1:8444/#login=X"},
+		{config.ConfigServer{AdminListen: ":8444"}, "[::]:8444", "https://:8444/", "", "https://localhost:8444/#login=X"},
+		{config.ConfigServer{AdminListen: ":8444"}, "[::]:8444", "https://:8444/", "https://home:8443/keymaster", "https://home:8444/#login=X"},
+		{config.ConfigServer{AdminListen: ":8444", TLS: "off"}, "[::]:8444", "http://:8444/", "", "http://localhost:8444/#login=X"},
+		{config.ConfigServer{AdminListen: "127.0.0.1:8444", TLS: "off", AdminURL: "https://keys.example.net/admin"}, "127.0.0.1:8444", "https://keys.example.net/admin/", "https://home", "https://keys.example.net/admin/#login=X"},
+	} {
+		f, err := newFront(c.settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.adminURL(c.listening); got != c.want {
+			t.Errorf("%+v is at %s, want %s", c.settings, got, c.want)
+		}
+		if got, err := adminAddress(client.AdminLink{URL: c.want, Code: "X"}, c.profile); err != nil || got != c.address {
+			t.Errorf("link %s, %v, want %s", got, err, c.address)
+		}
 	}
 }
 
@@ -193,5 +282,33 @@ func TestAProfileForAServer(t *testing.T) {
 	}
 	if _, err := runProfilesOutput(t, "--config", path, "--profile", "home", "server", "status"); err == nil || !strings.Contains(err.Error(), "elsewhere") {
 		t.Errorf("server status of a server profile: %v", err)
+	}
+}
+
+func TestTheDSNComesFromAFile(t *testing.T) {
+	path, dir := profilesConfig(t, "default_profile: a\n")
+	secret := filepath.Join(dir, "dsn")
+	other := filepath.Join(dir, "other.db")
+	if err := os.WriteFile(secret, []byte(other+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(envDSNFile, secret)
+	if err := runProfiles(t, "--config", path, "account", "list"); err != nil {
+		t.Fatal(err)
+	}
+	if appConfig.Database.Dsn != other || activeProfile != "" {
+		t.Errorf("used %q, profile %q", appConfig.Database.Dsn, activeProfile)
+	}
+	if data, err := os.ReadFile(path); err != nil || strings.Contains(string(data), "other.db") {
+		t.Errorf("saved: %v\n%s", err, data)
+	}
+	t.Setenv("KEYMASTER_DATABASE_DSN", "x.db")
+	if err := runProfiles(t, "--config", path, "account", "list"); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Errorf("both: %v", err)
+	}
+	t.Setenv("KEYMASTER_DATABASE_DSN", "")
+	t.Setenv(envDSNFile, secret+".gone")
+	if err := runProfiles(t, "--config", path, "account", "list"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing file: %v", err)
 	}
 }

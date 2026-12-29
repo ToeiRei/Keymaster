@@ -52,15 +52,16 @@ func setupServices(cmd *cobra.Command) error {
 
 	// Load config
 	defauls := map[string]any{
-		"database.type":          "sqlite",
-		"database.dsn":           "./keymaster.db",
 		"logging.level":          defaultLogLevel,
 		"logging.retention_days": defaultLogRetentionDays,
 		"language":               "en",
 		"dashboard_audit_filter": "notable",
 	}
+	if serverBuilt {
+		defauls["database.type"], defauls["database.dsn"] = "sqlite", "./keymaster.db"
+	}
 	// the environment sets only what is known
-	for _, key := range []string{"listen", "path", "tls", "tls_cert", "tls_key", "second_factor"} {
+	for _, key := range []string{"listen", "path", "tls", "tls_cert", "tls_key", "second_factor", "admin_listen", "admin_url", "admin_passkey_file"} {
 		defauls["server."+key] = ""
 	}
 	defauls["server.trusted_networks"], defauls["server.trusted_proxies"], defauls["server.keep_changes_days"] = []string{}, []string{}, 0
@@ -106,13 +107,16 @@ func setupServices(cmd *cobra.Command) error {
 	// Post-process config to ensure critical values are not empty, falling back to defaults.
 	// This handles cases where the user's config file has empty values for these fields.
 	// We also update viper's internal state to ensure subsequent saves are correct.
-	if appConfig.Database.Type == "" {
+	if serverBuilt && appConfig.Database.Type == "" {
 		appConfig.Database.Type = defauls["database.type"].(string)
 		viper.Set("database.type", appConfig.Database.Type)
 	}
-	if appConfig.Database.Dsn == "" {
+	if serverBuilt && appConfig.Database.Dsn == "" {
 		appConfig.Database.Dsn = defauls["database.dsn"].(string)
 		viper.Set("database.dsn", appConfig.Database.Dsn)
+	}
+	if err := readDSNFile(cmd); err != nil {
+		return err
 	}
 	if appConfig.Language == "" {
 		appConfig.Language = defauls["language"].(string)
@@ -132,6 +136,31 @@ func setupServices(cmd *cobra.Command) error {
 	// Initialize i18n
 	i18n.Init(appConfig.Language)
 
+	return nil
+}
+
+// envDSNFile names a file with the DSN, as Docker passes secrets.
+const envDSNFile = "KEYMASTER_DATABASE_DSN_FILE"
+
+// readDSNFile takes the DSN from the file the environment names, unless the
+// flag gives one.
+func readDSNFile(cmd *cobra.Command) error {
+	path := os.Getenv(envDSNFile)
+	if f := cmd.Flags().Lookup("database.dsn"); path == "" || f != nil && f.Changed {
+		return nil
+	}
+	if os.Getenv("KEYMASTER_DATABASE_DSN") != "" {
+		return errors.New("set KEYMASTER_DATABASE_DSN or " + envDSNFile + ", not both")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("%s: %w", envDSNFile, err)
+	}
+	dsn := strings.TrimSpace(string(data))
+	if dsn == "" {
+		return errors.New(envDSNFile + ": the file is empty")
+	}
+	appConfig.Database.Dsn = dsn
 	return nil
 }
 
@@ -181,6 +210,9 @@ func Execute() error {
 }
 
 func applyDefaultFlags(cmd *cobra.Command) {
+	if !serverBuilt {
+		return
+	}
 	// Avoid redefining flags if they already exist (NewRootCmd may be called
 	// multiple times in tests which creates a new root but uses package-level
 	// subcommands). pflag will panic on duplicate flag definitions, so check
@@ -255,8 +287,11 @@ func NewRootCmd() *cobra.Command {
 			}()
 			test, _ := cmd.Flags().GetBool("test")
 			configFile, _ := config.SavePath()
-			migrate := func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
-				return migrateTo(ctx, client, dbType, dsn, opts)
+			var migrate func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error
+			if serverBuilt {
+				migrate = func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
+					return migrateTo(ctx, client, dbType, dsn, opts)
+				}
 			}
 			err = fe.run(cmd.Context(), frontendRun{client, test, cmd.Version, databaseType(), activeProfile,
 				currentPrefs(), savePrefs, migrate, profileStore(), configFile, logFile(cmd.Context())})
@@ -337,15 +372,14 @@ func NewRootCmd() *cobra.Command {
 		cobra.MousetrapHelpText = ""
 	}
 
-	// every build can be its own backend
-	cmd.AddCommand(newBackendCmd())
+	registerBackendCommand(cmd)
 	registerCLICommands(cmd)
 
 	return cmd
 }
 
 // versionLine is the version on one line, with the commit and date when
-// known, and the frontends in this build.
+// known, and what is in this build.
 func versionLine() string {
 	line := buildvars.Full
 	if buildvars.Commit != "" {
@@ -354,5 +388,9 @@ func versionLine() string {
 	if buildvars.Date != "" {
 		line += " built: " + buildvars.Date
 	}
-	return line + " [" + strings.Join(frontendNames(), ", ") + "]"
+	line += " [" + strings.Join(frontendNames(), ", ")
+	if !serverBuilt {
+		line += "; client only"
+	}
+	return line + "]"
 }

@@ -50,6 +50,10 @@ func selectProfile(cmd *cobra.Command) error {
 	if databaseOverridden(cmd) {
 		return nil
 	}
+	if !serverBuilt && len(appConfig.Profiles) == 0 {
+		_, err := openLocal(cmd.Context(), appConfig)
+		return err
+	}
 	name, ambiguous, err := appConfig.ResolveProfile(viper.GetString("profile"))
 	if err != nil {
 		return err
@@ -171,8 +175,12 @@ func profileStore() profileOps {
 		appConfig.Profiles, appConfig.DefaultProfile = c.Profiles, c.DefaultProfile
 		return nil
 	}
+	types := []string{serverType}
+	if serverBuilt {
+		types = append(slices.Clone(config.DatabaseTypes), serverType)
+	}
 	return profileOps{
-		Types: append(slices.Clone(config.DatabaseTypes), serverType),
+		Types: types,
 		List: func() ([]profileEntry, error) {
 			configMu.Lock()
 			defer configMu.Unlock()
@@ -225,7 +233,7 @@ func databaseOverridden(cmd *cobra.Command) bool {
 			return true
 		}
 	}
-	return false
+	return os.Getenv(envDSNFile) != ""
 }
 
 // needsDatabase reports whether c opens the database. The root command does

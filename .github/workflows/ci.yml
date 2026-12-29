@@ -123,6 +123,46 @@ jobs:
             ~/.cache/golangci-lint
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
+  web:
+    name: Admin UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check, test and build
+        run: make web
+      - name: Check the built UI is up to date
+        run: test -z "$(git status --porcelain web)" || { git status --short web; echo 'web is stale, run make web and commit what it makes'; exit 1; }
+
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build -t keymaster .
+      - name: It serves, without write access to its files
+        run: |
+          docker run -d --name km --read-only --tmpfs /tmp --cap-drop ALL keymaster
+          for _ in $(seq 30); do
+            docker exec km keymaster server status --check && exit 0
+            sleep 1
+          done
+          docker logs km
+          exit 1
+
   build:
     name: Build binary with version
     runs-on: ubuntu-latest

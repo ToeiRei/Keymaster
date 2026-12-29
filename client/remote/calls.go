@@ -216,6 +216,11 @@ func (c *Client) MergeTags(ctx context.Context, others []string, keep string) er
 	return err
 }
 
+func (c *Client) DeleteTags(ctx context.Context, names ...string) error {
+	_, err := call(ctx, c, c.rpc.DeleteTags, &pb.DeleteTagsRequest{Names: names})
+	return err
+}
+
 func (c *Client) CreateRule(ctx context.Context, rule client.Rule) (client.Rule, error) {
 	r, err := call(ctx, c, c.rpc.CreateRule, &pb.CreateRuleRequest{Rule: rpc.FromRule(rule)})
 	return one(r, err, rpc.ToRule)
@@ -238,6 +243,11 @@ func (c *Client) DeleteRule(ctx context.Context, id client.RuleId) error {
 
 func (c *Client) DeleteRules(ctx context.Context, ids ...client.RuleId) error {
 	_, err := call(ctx, c, c.rpc.DeleteRules, &pb.DeleteRulesRequest{Ids: rpc.FromIds(ids)})
+	return err
+}
+
+func (c *Client) ChangeRules(ctx context.Context, create []client.Rule, remove []client.RuleId) error {
+	_, err := call(ctx, c, c.rpc.ChangeRules, &pb.ChangeRulesRequest{Create: rpc.Each(create, rpc.FromRule), Remove: rpc.FromIds(remove)})
 	return err
 }
 
@@ -415,4 +425,13 @@ func (c *Client) RollbackDevice(ctx context.Context, id client.DeviceId, within 
 func (c *Client) SetServerPassword(ctx context.Context, password string) error {
 	_, err := call(ctx, c, c.rpc.SetServerPassword, &pb.SetServerPasswordRequest{Password: password})
 	return err
+}
+
+// *[Client] implements [client.AdminLinker]
+var _ client.AdminLinker = (*Client)(nil)
+
+// CreateAdminLink implements [client.AdminLinker].
+func (c *Client) CreateAdminLink(ctx context.Context) (client.AdminLink, error) {
+	l, err := call(ctx, c, c.rpc.CreateAdminLink, &pb.CreateAdminLinkRequest{})
+	return client.AdminLink{URL: l.GetUrl(), Code: l.GetCode(), Expires: rpc.ToTime(l.GetExpires())}, err
 }

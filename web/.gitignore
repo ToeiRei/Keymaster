@@ -1,0 +1,3 @@
+node_modules/
+# databases to try things with
+*.db*

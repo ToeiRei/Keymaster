@@ -340,6 +340,60 @@ func TestThePasswordLocksADevice(t *testing.T) {
 	}
 }
 
+func TestLoginsToTheAdminUIAreAudited(t *testing.T) {
+	s := newStory(t)
+	if err := s.CheckAdminPassword(s.Context(), "correct horse"); !errors.Is(err, api.ErrNoPassword) {
+		t.Fatalf("without a password: %v", err)
+	}
+	s.ok(s.SetServerPassword(s.Context(), "correct horse"))
+	if err := s.CheckAdminPassword(s.Context(), "wrong password"); !errors.Is(err, api.ErrPasswordWrong) {
+		t.Fatalf("a wrong one: %v", err)
+	}
+	s.ok(s.CheckAdminPassword(s.Context(), "correct horse"))
+	s.ok(s.AdminLoggedIn(s.phone))
+	var got []string
+	for _, l := range must(s.ListAuditLogs(s.Context(), 0, 3))(s) {
+		got = append(got, l.Action+" "+l.Details.String())
+	}
+	if want := []string{"server.login with=link", "server.login with=password", "server.login_failed "}; !slices.Equal(got, want) {
+		t.Errorf("audit log %q, want %q", got, want)
+	}
+	if r := s.rollback(); len(r.OnHosts)+len(r.Undone) != 0 {
+		t.Errorf("a login is nothing to undo: %+v", r)
+	}
+}
+
+func TestVerifyingAdminPasswordForPasskeyEnrollmentDoesNotAuditLogin(t *testing.T) {
+	s := newStory(t)
+	s.ok(s.SetServerPassword(s.Context(), "correct horse"))
+	s.ok(s.VerifyAdminPassword(s.Context(), "correct horse"))
+	s.ok(s.AdminPasskeyChanged(s.Context(), "Laptop", true))
+	if err := s.VerifyAdminPassword(s.Context(), "wrong password"); !errors.Is(err, api.ErrPasswordWrong) {
+		t.Fatalf("a wrong one: %v", err)
+	}
+	s.ok(s.AdminPasskeyLoginFailed(s.Context()))
+	var got []string
+	for _, l := range must(s.ListAuditLogs(s.Context(), 0, 4))(s) {
+		got = append(got, l.Action)
+	}
+	if want := []string{"server.passkey_login_failed", "server.login_failed", "server.passkey_added", "server.password"}; !slices.Equal(got, want) {
+		t.Errorf("audit log %q, want %q", got, want)
+	}
+}
+
+func TestEveryPasswordChangeMovesTheMark(t *testing.T) {
+	s := newStory(t)
+	mark := func() string { return must(s.AdminPasswordMark(s.Context()))(s) }
+	seen := []string{mark()}
+	for _, password := range []string{"correct horse", "correct horse", ""} {
+		s.ok(s.SetServerPassword(s.Context(), password))
+		if got := mark(); got == seen[len(seen)-1] || got != mark() {
+			t.Fatalf("mark %q after %q", got, seen)
+		}
+		seen = append(seen, mark())
+	}
+}
+
 // A backup has neither devices nor changes; a restore keeps the devices.
 func TestBackupsLeaveTheServerOut(t *testing.T) {
 	s := newStory(t)

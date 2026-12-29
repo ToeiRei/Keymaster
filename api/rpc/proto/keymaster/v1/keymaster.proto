@@ -85,11 +85,13 @@ service KeymasterService {
   rpc RenameTag(RenameTagRequest) returns (Empty);
   rpc EditTag(EditTagRequest) returns (Empty);
   rpc MergeTags(MergeTagsRequest) returns (Empty);
+  rpc DeleteTags(DeleteTagsRequest) returns (Empty);
   rpc CreateRule(CreateRuleRequest) returns (Rule);
   rpc ListRules(ListRulesRequest) returns (ListRulesResponse);
   rpc UpdateRule(UpdateRuleRequest) returns (Rule);
   rpc DeleteRule(DeleteRuleRequest) returns (Empty);
   rpc DeleteRules(DeleteRulesRequest) returns (Empty);
+  rpc ChangeRules(ChangeRulesRequest) returns (Empty);
 
   // --- Leases ---
 
@@ -107,6 +109,9 @@ service KeymasterService {
   rpc PreviewRollback(RollbackRequest) returns (Rollback);
   rpc RollbackDevice(RollbackRequest) returns (Rollback);
   rpc SetServerPassword(SetServerPasswordRequest) returns (Empty);
+  // CreateAdminLink makes a link that opens the admin UI in a browser. It
+  // works once and for a minute.
+  rpc CreateAdminLink(CreateAdminLinkRequest) returns (AdminLink);
 
   // --- Other ---
 
@@ -644,6 +649,7 @@ message MergeTagsRequest {
   repeated string others = 1;
   string keep = 2;
 }
+message DeleteTagsRequest { repeated string names = 1; }
 message CreateRuleRequest { Rule rule = 1; }
 message ListRulesRequest { bool expired = 1; }
 message ListRulesResponse { repeated Rule rules = 1; }
@@ -653,6 +659,10 @@ message UpdateRuleRequest {
 }
 message DeleteRuleRequest { int64 id = 1; }
 message DeleteRulesRequest { repeated int64 ids = 1; }
+message ChangeRulesRequest {
+  repeated Rule create = 1;
+  repeated int64 remove = 2;
+}
 
 enum RecordKind {
   RECORD_KIND_UNSPECIFIED = 0;
@@ -686,6 +696,14 @@ message RollbackRequest {
   google.protobuf.Duration within = 2;
 }
 message SetServerPasswordRequest { string password = 1; }
+message CreateAdminLinkRequest {}
+message AdminLink {
+  // url has no host if the server listens on all of its addresses.
+  string url = 1;
+  // code is a secret; the page takes it from the fragment "#login=".
+  string code = 2;
+  google.protobuf.Timestamp expires = 3;
+}
 
 message ListAuditLogsRequest {
   int64 after = 1;

@@ -2,7 +2,7 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
-//go:build !nocli
+//go:build !nocli && !noserver
 
 package cli
 
@@ -41,8 +41,8 @@ On the device, 'keymaster profile add <name> --server https://...' connects.
 
 The server section of the config, or KEYMASTER_SERVER_... in the environment,
 holds the other settings: tls (self, files or off), tls_cert, tls_key, path,
-second_factor (required or off), trusted_networks, trusted_proxies and
-keep_changes_days.`,
+second_factor (required or off), trusted_networks, trusted_proxies,
+keep_changes_days, admin_listen, admin_url and admin_passkey_file.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		settings := appConfig.Server
@@ -146,7 +146,7 @@ func newFront(s config.ConfigServer) (*front, error) {
 			return nil, fmt.Errorf("the certificate of the server: %w", err)
 		}
 	}
-	return f, nil
+	return f, f.checkAdmin()
 }
 
 // open starts to serve api to other devices and returns how to stop.
@@ -167,29 +167,48 @@ func (f *front) open(ctx context.Context, c *core.Core, api *server.Server, fail
 	if err != nil {
 		return nil, err
 	}
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", f.settings.Listen)
+	if err != nil {
+		return nil, err
+	}
+	stopDevices, err := f.serve(listener, f.settings.TLS, func() (tls.Certificate, error) { return server.Certificate(key) }, handler, failed)
+	if err != nil {
+		return nil, err
+	}
+	stopAdmin, err := f.openAdmin(ctx, c, api, failed)
+	if err != nil {
+		stopDevices()
+		return nil, err
+	}
+	f.notices(ctx, c)
+	if f.started != nil {
+		f.started(listener.Addr().String(), ssh.FingerprintSHA256(public))
+	}
+	return func() { stopAdmin(); stopDevices() }, nil
+}
+
+// serve serves handler, encrypted as mode says; self makes the certificate
+// for "self".
+func (f *front) serve(listener net.Listener, mode string, self func() (tls.Certificate, error), handler http.Handler, failed func()) (stop func(), err error) {
 	web := &http.Server{
 		Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10,
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12},
 		// strangers could fill the log
 		ErrorLog: slog.NewLogLogger(slog.DiscardHandler, slog.LevelDebug),
 	}
-	switch f.settings.TLS {
+	switch mode {
 	case "self":
-		certificate, err := server.Certificate(key)
+		certificate, err := self()
 		if err != nil {
-			return nil, err
+			return nil, errors.Join(err, listener.Close())
 		}
 		web.TLSConfig.Certificates = []tls.Certificate{certificate}
 	case "files":
 		web.TLSConfig.GetCertificate = f.files.Get
 	}
-	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", f.settings.Listen)
-	if err != nil {
-		return nil, err
-	}
 	go func() {
 		var err error
-		if f.settings.TLS == "off" {
+		if mode == "off" {
 			err = web.Serve(listener)
 		} else {
 			err = web.ServeTLS(listener, "", "")
@@ -199,10 +218,6 @@ func (f *front) open(ctx context.Context, c *core.Core, api *server.Server, fail
 			failed()
 		}
 	}()
-	f.notices(ctx, c)
-	if f.started != nil {
-		f.started(listener.Addr().String(), ssh.FingerprintSHA256(public))
-	}
 	return func() { _ = web.Close() }, nil
 }
 

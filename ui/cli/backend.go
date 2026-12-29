@@ -2,6 +2,8 @@
 // Keymaster - SSH key management system
 // This source code is licensed under the MIT license found in the LICENSE file.
 
+//go:build !noserver
+
 package cli
 
 import (
@@ -286,20 +288,16 @@ func (b *backend) stop(ctx context.Context, force bool) (bool, error) {
 	if force {
 		path += "?force=1"
 	}
-	code, err := b.ask(ctx, http.MethodPost, path, nil)
-	if err != nil {
-		return false, err
-	}
-	if code == http.StatusConflict {
-		return false, nil
-	}
-	for {
-		conn, err := ipc.Dial(ctx, b.at.name)
-		if errors.Is(err, ipc.ErrNotRunning) {
+	for asked := false; ; asked = true {
+		// again each time: one that started late may have taken its place
+		code, err := b.ask(ctx, http.MethodPost, path, nil)
+		switch {
+		case asked && errors.Is(err, ipc.ErrNotRunning):
 			return true, nil
-		}
-		if err == nil {
-			_ = conn.Close()
+		case !asked && err != nil:
+			return false, err
+		case err == nil && code == http.StatusConflict:
+			return false, nil
 		}
 		select {
 		case <-ctx.Done():

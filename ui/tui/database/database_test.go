@@ -61,6 +61,13 @@ func start(t *testing.T, f *fake) *kittest.Harness {
 
 func screen(h *kittest.Harness) string { return ansi.Strip(h.View()) }
 
+// await waits for the message at the end of a run, before which its results must
+// not be read.
+func await(h *kittest.Harness, text string) {
+	h.T.Helper()
+	h.Await(func() bool { return strings.Contains(screen(h), text) })
+}
+
 func press(h *kittest.Harness, k string, n int) {
 	for range n {
 		h.Press(k)
@@ -78,10 +85,7 @@ func TestBackupWritesCompressedFile(t *testing.T) {
 	h.Press("tab")
 	h.Type("30") // days
 	h.Press("ctrl+s")
-	h.Settle()
-	if s := screen(h); !strings.Contains(s, "Backup written to") {
-		t.Fatalf("no confirmation:\n%s", s)
-	}
+	await(h, "Backup written to")
 	if !f.exported.Audit || f.exported.AuditSince.IsZero() || f.exported.AuditMax != 0 {
 		t.Fatalf("export options %+v", f.exported)
 	}
@@ -130,7 +134,7 @@ func TestRestoreAsksFirst(t *testing.T) {
 	h.Press("ctrl+s")
 	h.Press("right")
 	h.Press("enter")
-	h.Settle()
+	await(h, "Restore completed")
 	if f.imported != `{"version":3}` {
 		t.Fatalf("imported %q", f.imported)
 	}
@@ -153,7 +157,7 @@ func TestMigrateNeedsDSN(t *testing.T) {
 	h.Press("ctrl+s")
 	h.Press("right")
 	h.Press("enter") // migrate
-	h.Settle()
+	await(h, "Migration completed")
 	if len(f.migrated) != 2 || f.migrated[0] != "postgres" || f.migrated[1] != "host=db user=km" || !f.opts.Audit {
 		t.Fatalf("migrated %v opts %+v", f.migrated, f.opts)
 	}
@@ -180,7 +184,7 @@ func TestFinishedRunIsNoUnsavedChange(t *testing.T) {
 	h.Press("tab")
 	h.Type(filepath.Join(t.TempDir(), "b"))
 	h.Press("ctrl+s")
-	h.Settle()
+	await(h, "Backup written to")
 	if page.Unsaved() {
 		t.Fatal("a finished backup should not count as unsaved")
 	}

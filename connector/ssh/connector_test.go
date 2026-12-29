@@ -101,7 +101,7 @@ func TestDeployVerifyCancellationBeforeRemoteIO(t *testing.T) {
 			}
 			t.Cleanup(func() { newDeployer = old })
 			data := connector.DeployData{
-				Secret: &secret{privateKey, "", false, publicKey, hardening{}},
+				Secret: &secret{PrivateKey: privateKey, PublicKey: publicKey},
 				Cache:  &cache{KnownHost: marshalKnownHost(hostKey)},
 			}
 			progress := make(chan connector.Progress, 10)
@@ -187,7 +187,7 @@ func TestConnectorDeploy_WritesRenderedAuthorizedKeysToRemote(t *testing.T) {
 				Data:      "AAAAC3NzaC1lZDI1NTE5AAAAIexample",
 				Comment:   "alice@example",
 			}},
-			Secret:          &secret{privateKey, "", false, publicKey, hardening{}},
+			Secret:          &secret{PrivateKey: privateKey, PublicKey: publicKey},
 			Cache:           &cache{KnownHost: marshalKnownHost(hostKey)},
 			SystemKeySerial: 7,
 		}, connector.ConnectionData{User: "alice", Host: "host.example", Port: 22}, nil, progress)
@@ -282,7 +282,7 @@ func TestConnectorHostKeyTrust(t *testing.T) {
 				var (
 					newCache connector.Cache
 					opErr    error
-					data     = connector.DeployData{Records: nil, Secret: &secret{privateKey, "", false, publicKey, hardening{}}, Cache: &cache{AuthorizedKeysHash: "stalehash", KnownHost: stale}, SystemKeySerial: 7}
+					data     = connector.DeployData{Records: nil, Secret: &secret{PrivateKey: privateKey, PublicKey: publicKey}, Cache: &cache{AuthorizedKeysHash: "stalehash", KnownHost: stale}, SystemKeySerial: 7}
 				)
 				go func() {
 					defer close(progress)
@@ -360,7 +360,7 @@ func TestConnectorDecommission(t *testing.T) {
 		}
 		progress := make(chan connector.Progress, 16)
 		err := (&Connector{}).Decommission(context.Background(), connector.DeployData{
-			Secret: &secret{privateKey, "", false, publicKey, hardening{}},
+			Secret: &secret{PrivateKey: privateKey, PublicKey: publicKey},
 			Cache:  &cache{KnownHost: marshalKnownHost(hostKey)},
 		}, connector.ConnectionData{User: "alice", Host: "host.example", Port: 22}, nil, progress)
 		if err != nil {
@@ -403,4 +403,78 @@ func generateEncryptedTestPrivateKeyPEM(passphrase string) (string, error) {
 		return "", err
 	}
 	return string(pem.EncodeToMemory(block)), nil
+}
+
+func TestLegacyPathDeploySavesConfirmationBeforeUpload(t *testing.T) {
+	const path = "/home/.ssh/authorized_keys"
+	for _, scenario := range []string{"failed restore", "failed final cache save", "failed confirmation save"} {
+		t.Run(scenario, func(t *testing.T) {
+			data, publicKey := rotationFixture(t)
+			data.AccountTags = []string{"authorized_keys_path:" + path}
+			c := &Connector{}
+			original := c.makeAuthorizedKeysAtPath(path, data.SystemKeySerial, hardening{}, publicKey, nil)
+			legacy := data.Cache.(*cache)
+			legacy.AuthorizedKeysHash = c.hashAuthorizedKeys(original)
+			host := stubRotation(t, original, nil)
+			if scenario == "failed restore" {
+				host.failWrite = 2
+				stubVerifier(t, host, errors.New("login refused"))
+			}
+
+			saveErr := errors.New("cache unavailable")
+			var saved connector.Cache
+			data.SaveConfirmedCache = func(_ context.Context, confirmed connector.Cache) error {
+				if host.writes != 0 {
+					t.Fatal("confirmation must be saved before the first upload")
+				}
+				if scenario == "failed confirmation save" {
+					return saveErr
+				}
+				saved = confirmed
+				return nil
+			}
+			connection := connector.ConnectionData{Host: "host.example", User: "root", Port: 22}
+			deploy := func(data connector.DeployData) (connector.Cache, error) {
+				return c.Deploy(t.Context(), data, connection, nil, make(chan connector.Progress, 32))
+			}
+
+			result, err := deploy(data)
+			switch scenario {
+			case "failed confirmation save":
+				if !errors.Is(err, saveErr) || host.writes != 0 {
+					t.Fatalf("deploy = %v, writes = %d; want cache error and no upload", err, host.writes)
+				}
+				return
+			case "failed restore":
+				if err == nil || result != nil || host.writes != 2 {
+					t.Fatalf("deploy = %v, writes = %d; want failure after attempted restore", err, host.writes)
+				}
+			case "failed final cache save":
+				// Discard the final cache to model a database write failure.
+				if err != nil || result == nil || host.writes != 1 {
+					t.Fatalf("deploy = %v, writes = %d; want successful upload", err, host.writes)
+				}
+			}
+
+			confirmed, ok := saved.(*cache)
+			if !ok || confirmed.ManagedKeysPath == nil || *confirmed.ManagedKeysPath != path ||
+				confirmed.AuthorizedKeysHash != legacy.AuthorizedKeysHash || legacy.ManagedKeysPath != nil {
+				t.Fatalf("expected a copy of the old cache with the confirmed path, got %+v", saved)
+			}
+			if host.deployed == original {
+				t.Fatal("expected the updated file to remain on the host")
+			}
+
+			host.remote = []byte(host.deployed)
+			stubVerifier(t, host, nil)
+			data.Cache = saved
+			data.Records = nil // The rules changed again before the retry.
+			if _, err := deploy(data); err != nil {
+				t.Fatalf("redeploy with saved path: %v", err)
+			}
+			if host.deployed != original {
+				t.Fatal("retry did not deploy the current rules")
+			}
+		})
+	}
 }

@@ -24,6 +24,7 @@ type (
 	AccountData                 = api.AccountData
 	AccountHealth               = api.AccountHealth
 	AccountId                   = api.AccountId
+	AdminLink                   = api.AdminLink
 	AuditChange                 = api.AuditChange
 	AuditLog                    = api.AuditLog
 	AuditLogDetail              = api.AuditLogDetail

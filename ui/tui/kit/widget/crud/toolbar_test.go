@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -326,4 +327,25 @@ func TestViewOptions(t *testing.T) {
 		t.Fatalf("column not shown again:\n%s", screen(h))
 	}
 	_ = l
+}
+
+func TestActionRowWrapsWhenThereIsRoom(t *testing.T) {
+	h, _, router := setup(t, three(), func(l *list) {
+		l.Multi().Actions(crud.Always[rec](i18n.RawText("Something else"), key.Binding{}, func(*kit.Ctx) tea.Cmd { return nil }))
+	})
+	h.Send(tea.WindowSizeMsg{Width: 64, Height: 24})
+	h.Press("space")
+	lines := strings.Split(screen(h), "\n")
+	if len(lines) != 24 || !strings.Contains(lines[22], "[ Create ]") || !strings.Contains(lines[23], "[ Something else ]") || !strings.HasPrefix(lines[23], "1 selected") {
+		t.Fatalf("the row should wrap:\n%s", screen(h))
+	}
+	click(t, h, "[ Create ]")
+	if router.Depth() != 3 {
+		t.Fatal("a wrapped button does not work")
+	}
+	h.Press("esc")
+	h.Send(tea.WindowSizeMsg{Width: 64, Height: 10})
+	if s := screen(h); strings.Contains(s, "[ Create ]") {
+		t.Fatalf("a low list should keep its lines for the table:\n%s", s)
+	}
 }

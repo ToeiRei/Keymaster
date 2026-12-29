@@ -3,7 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Command buildtags prints the build tags for a profile in build/profiles.yaml:
-// a no<frontend> tag for each frontend the profile leaves out.
+// a no<part> tag for each part the profile leaves out.
 package main
 
 import (
@@ -15,8 +15,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// frontends are the frontends a build can contain, in tag order.
-var frontends = []string{"cli", "tui", "gui"}
+// parts are what a build can contain, in tag order: the server with its admin
+// UI, and the frontends, of which it needs one.
+var parts = []string{"server", "admin", "cli", "tui", "gui"}
 
 func main() {
 	file := "build/profiles.yaml"
@@ -57,18 +58,18 @@ func tags(profiles map[string][]string, profile string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("unknown profile %q", profile)
 	}
-	if len(include) == 0 {
-		return "", fmt.Errorf("profile %q has no frontend", profile)
-	}
-	for _, f := range include {
-		if !slices.Contains(frontends, f) {
-			return "", fmt.Errorf("profile %q: unknown frontend %q (known: %s)", profile, f, strings.Join(frontends, ", "))
+	for _, p := range include {
+		if !slices.Contains(parts, p) {
+			return "", fmt.Errorf("profile %q: unknown part %q (known: %s)", profile, p, strings.Join(parts, ", "))
 		}
 	}
+	if !slices.ContainsFunc(include, func(p string) bool { return p != "server" && p != "admin" }) {
+		return "", fmt.Errorf("profile %q has no frontend", profile)
+	}
 	var out []string
-	for _, f := range frontends {
-		if !slices.Contains(include, f) {
-			out = append(out, "no"+f)
+	for _, p := range parts {
+		if !slices.Contains(include, p) {
+			out = append(out, "no"+p)
 		}
 	}
 	return strings.Join(out, ","), nil

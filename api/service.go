@@ -167,6 +167,11 @@ type Service interface {
 	// accounts and rules get keep.
 	MergeTags(ctx context.Context, others []string, keep string) error
 
+	// DeleteTags takes the tags off all keys and accounts and deletes their
+	// metadata and the rules using them, all or none, with one audit entry
+	// (tag.delete) for each tag. A rule never gets wider by it.
+	DeleteTags(ctx context.Context, names ...string) error
+
 	// CreateRule adds a rule (see Rule; it is normalized first), audited as
 	// rule.create. A rule for the same keys and accounts is an error.
 	CreateRule(ctx context.Context, rule Rule) (Rule, error)
@@ -183,6 +188,10 @@ type Service interface {
 
 	// DeleteRules is DeleteRule for several rules, all or none.
 	DeleteRules(ctx context.Context, ids ...RuleId) error
+
+	// ChangeRules is DeleteRules for remove, then CreateRule for each of
+	// create, all or none, with an audit entry for each rule.
+	ChangeRules(ctx context.Context, create []Rule, remove []RuleId) error
 
 	// --- Deploy & Verify ---
 

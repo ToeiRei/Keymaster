@@ -263,6 +263,10 @@ func (h *handler) MergeTags(ctx context.Context, r *pb.MergeTagsRequest) (*pb.Em
 	return empty(h.s.service.MergeTags(ctx, r.GetOthers(), r.GetKeep()))
 }
 
+func (h *handler) DeleteTags(ctx context.Context, r *pb.DeleteTagsRequest) (*pb.Empty, error) {
+	return empty(h.s.service.DeleteTags(ctx, r.GetNames()...))
+}
+
 func (h *handler) CreateRule(ctx context.Context, r *pb.CreateRuleRequest) (*pb.Rule, error) {
 	rule, err := h.s.service.CreateRule(ctx, rpc.ToRule(r.GetRule()))
 	return one(rule, err, rpc.FromRule)
@@ -286,6 +290,10 @@ func (h *handler) DeleteRule(ctx context.Context, r *pb.DeleteRuleRequest) (*pb.
 
 func (h *handler) DeleteRules(ctx context.Context, r *pb.DeleteRulesRequest) (*pb.Empty, error) {
 	return empty(h.s.service.DeleteRules(ctx, rpc.ToIds[api.RuleId](r.GetIds())...))
+}
+
+func (h *handler) ChangeRules(ctx context.Context, r *pb.ChangeRulesRequest) (*pb.Empty, error) {
+	return empty(h.s.service.ChangeRules(ctx, rpc.Each(r.GetCreate(), rpc.ToRule), rpc.ToIds[api.RuleId](r.GetRemove())))
 }
 
 // --- Leases ---
@@ -534,6 +542,24 @@ func (h *handler) SetServerPassword(ctx context.Context, r *pb.SetServerPassword
 	if err := h.s.service.SetServerPassword(ctx, r.GetPassword()); err != nil {
 		return nil, err
 	}
-	h.s.lockAll()
+	h.s.lockAll(ctx)
+	h.s.mu.Lock()
+	a := h.s.admin
+	h.s.mu.Unlock()
+	if a != nil {
+		a.passkeys.passwordChanged(ctx)
+	}
 	return &pb.Empty{}, nil
+}
+
+func (h *handler) CreateAdminLink(ctx context.Context, _ *pb.CreateAdminLinkRequest) (*pb.AdminLink, error) {
+	h.s.mu.Lock()
+	a := h.s.admin
+	h.s.mu.Unlock()
+	if a == nil {
+		return nil, api.ErrAdminOff
+	}
+	actor, _ := api.ActorOf(ctx)
+	code, expires := a.link(actor)
+	return &pb.AdminLink{Url: a.URL, Code: code, Expires: rpc.FromTime(expires)}, nil
 }

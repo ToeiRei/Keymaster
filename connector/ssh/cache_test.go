@@ -78,7 +78,7 @@ func TestVerifyOffline_IgnoresKnownHost(t *testing.T) {
 		Data:      "AAAAC3NzaC1lZDI1NTE5AAAAIexample",
 		Comment:   "alice@example",
 	}}
-	deployData := connector.DeployData{Records: records, Secret: &secret{privateKey, "", false, publicKey, hardening{}}, Cache: nil, SystemKeySerial: 7}
+	deployData := connector.DeployData{Records: records, Secret: &secret{PrivateKey: privateKey, PublicKey: publicKey}, Cache: nil, SystemKeySerial: 7}
 
 	if ok, err := c.VerifyOffline(context.Background(), deployData); err != nil || ok {
 		t.Fatalf("expected VerifyOffline to be false with no cache, got ok=%v err=%v", ok, err)

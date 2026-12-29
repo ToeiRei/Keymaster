@@ -31,7 +31,7 @@ const (
 )
 
 // Page is the tag list: rename a tag, set its color and description, find
-// look-alike tags and merge them. Tags come into being by use, so there is
+// look-alike tags, merge or delete them. Tags come into being by use, so there is
 // no create.
 type Page struct {
 	cl   client.Client
@@ -55,6 +55,8 @@ func New(cl client.Client) *Page {
 		Hold(func(ctx context.Context, t client.Tag) (client.Tag, func(), error) {
 			return client.HoldTag(ctx, cl, t.Name)
 		}).
+		Delete(p.delete).
+		ConfirmDelete(deleteQuestion).
 		Filter(i18n.T("tags.filter_similar"), func(t client.Tag) bool { return len(p.like(t.Name)) > 0 }).
 		Action(crud.Action[client.Tag]{ID: MergeID, Label: i18n.T("tags.merge"), Many: true, Do: p.merge})
 	return p
@@ -115,6 +117,27 @@ func (p *Page) editor(t client.Tag) *crud.Editor {
 		),
 		Save: func(ctx context.Context) error { return p.cl.EditTag(ctx, t.Name, d) },
 	}
+}
+
+func names(ts []client.Tag) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.Name
+	}
+	return out
+}
+
+func (p *Page) delete(ctx context.Context, ts []client.Tag) error {
+	return p.cl.DeleteTags(ctx, names(ts)...)
+}
+
+// deleteQuestion names the tags and warns when rules go with them.
+func deleteQuestion(ts []client.Tag) string {
+	question := "tags.confirm_delete"
+	if slices.ContainsFunc(ts, func(t client.Tag) bool { return t.Rules > 0 }) {
+		question = "tags.confirm_delete_rules"
+	}
+	return i18n.T(question, strings.Join(names(ts), ", "))
 }
 
 // merge asks which of ts to keep, the most used first, and renames the

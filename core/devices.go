@@ -9,9 +9,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -374,4 +376,71 @@ func (c *Core) CheckServerPassword(ctx context.Context, id api.DeviceId, passwor
 		}
 		return c.writeAuditLog(ctx, tx, "device.unlock", deviceAudit(m))
 	})
+}
+
+// CheckAdminPassword verifies the password and audits an admin sign-in.
+func (c *Core) CheckAdminPassword(ctx context.Context, password string) error {
+	if err := c.VerifyAdminPassword(ctx, password); err != nil {
+		return err
+	}
+	return c.adminLoggedIn(ctx, "password")
+}
+
+// VerifyAdminPassword checks the password for an already-authenticated admin
+// action. It audits a wrong password, but does not record a login.
+func (c *Core) VerifyAdminPassword(ctx context.Context, password string) error {
+	hash, err := setting(ctx, c.bun, passwordSetting)
+	if err != nil {
+		return err
+	}
+	if hash == "" {
+		return api.ErrNoPassword
+	}
+	ok, err := passwordMatches(password, hash)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "server.login_failed", nil), api.ErrPasswordWrong)
+	}
+	return nil
+}
+
+// AdminPasswordMark is another one after each change of the server password,
+// even to the same one, and tells nothing about it.
+func (c *Core) AdminPasswordMark(ctx context.Context) (string, error) {
+	hash, err := setting(ctx, c.bun, passwordSetting)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte("admin passkeys\x00" + hash))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// AdminLoggedIn implements [api.Gate].
+func (c *Core) AdminLoggedIn(ctx context.Context) error {
+	return c.adminLoggedIn(ctx, "link")
+}
+
+// AdminPasskeyLoggedIn records a verified passkey sign-in to the admin UI.
+func (c *Core) AdminPasskeyLoggedIn(ctx context.Context) error {
+	return c.adminLoggedIn(ctx, "passkey")
+}
+
+// AdminPasskeyLoginFailed records a refused passkey sign-in to the admin UI.
+func (c *Core) AdminPasskeyLoginFailed(ctx context.Context) error {
+	return c.writeAuditLog(ctx, c.bun, "server.passkey_login_failed", nil)
+}
+
+// AdminPasskeyChanged records a committed enrollment or removal.
+func (c *Core) AdminPasskeyChanged(ctx context.Context, name string, added bool) error {
+	action := "server.passkey_removed"
+	if added {
+		action = "server.passkey_added"
+	}
+	return c.writeAuditLog(ctx, c.bun, action, api.AuditLogDetails{{Key: "name", Value: name}})
+}
+
+func (c *Core) adminLoggedIn(ctx context.Context, with string) error {
+	return c.writeAuditLog(ctx, c.bun, "server.login", api.AuditLogDetails{{Key: "with", Value: with}})
 }

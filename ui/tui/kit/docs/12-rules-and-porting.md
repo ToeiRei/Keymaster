@@ -127,6 +127,10 @@ bigger building blocks.
   - `[ View ]` (`o`) opens the view options: grouping (`crud.GroupBy`) and
     shown columns (`HideableColumns`), as far as configured. Sorting stays
     with the table (header click, `s`/`S`) and survives hiding columns.
+  - `Toggles(on, set)` shows a checkbox per record for a flag of it (e.g.
+    "linked"): space, enter, clicks and drags change the flag through `set`, and
+    actions keep acting on the cursor row. `NewLocal` lists records held in
+    memory, without a reload key; `Records` has the current ones.
   - `crud.DiscardGuard` is reusable for any form. Create and edit forms set
     it, so they count as unsaved for a router with a `Guard`: leaving them
     through `Router.Leave`/`Navigate` asks first.

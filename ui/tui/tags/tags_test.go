@@ -439,6 +439,27 @@ func TestTagPageMergesCheckedTags(t *testing.T) {
 	}
 }
 
+func TestTagPageDeletesATag(t *testing.T) {
+	i18n.SetLang("en")
+	cl, pk, _ := variants(t)
+	h := kittest.New(t, layout.NewRouter(New(cl)))
+	h.Send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	h.Settle()
+	h.Press("delete") // debian
+	if s := ansi.Strip(h.View()); !strings.Contains(s, "Delete debian from all keys and accounts") {
+		t.Fatalf("no question:\n%s", s)
+	}
+	click(t, h, "Delete", "Cancel")
+	h.Settle()
+	tags, err := cl.ListTags(context.Background())
+	if err != nil || slices.ContainsFunc(tags, func(tag client.Tag) bool { return tag.Name == "debian" }) {
+		t.Fatalf("tags %v, %v\n%s", tags, err, ansi.Strip(h.View()))
+	}
+	if key, err := cl.GetPublicKey(context.Background(), pk.Id); err != nil || !slices.Contains(key.Tags, "mine") {
+		t.Fatalf("the other tags of the key are gone: %v, %v", key.Tags, err)
+	}
+}
+
 func TestTagPageMergeNeedsTwo(t *testing.T) {
 	i18n.SetLang("en")
 	cl, _, _ := variants(t)
