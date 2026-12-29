@@ -161,10 +161,10 @@ func TestAdminPasskeyLifecycle(t *testing.T) {
 	}
 	rpHash := sha256.Sum256([]byte(options.PublicKey.RP.ID))
 	flags := byte(protocol.FlagUserPresent | protocol.FlagUserVerified)
-	authData := func(extraFlags byte, counter uint32) []byte {
-		return binary.BigEndian.AppendUint32(append(bytes.Clone(rpHash[:]), flags|extraFlags), counter)
+	authData := func(authenticatorFlags byte, counter uint32) []byte {
+		return binary.BigEndian.AppendUint32(append(bytes.Clone(rpHash[:]), authenticatorFlags), counter)
 	}
-	attested := authData(byte(protocol.FlagAttestedCredentialData), 0)
+	attested := authData(flags|byte(protocol.FlagAttestedCredentialData), 0)
 	attested = append(attested, make([]byte, 16)...) // No authenticator model identifier.
 	attested = binary.BigEndian.AppendUint16(attested, uint16(len(credentialID)))
 	attested = append(attested, credentialID...)
@@ -180,15 +180,22 @@ func TestAdminPasskeyLifecycle(t *testing.T) {
 		}
 		return protocol.AuthenticatorResponse{ClientDataJSON: body}
 	}
-	expect(postPasskey(t, b, "/passkeys/register/finish", protocol.CredentialCreationResponse{
+	registration := protocol.CredentialCreationResponse{
 		PublicKeyCredential: credential,
 		AttestationResponse: protocol.AuthenticatorAttestationResponse{
 			AuthenticatorResponse: clientData("webauthn.create", options.PublicKey.Challenge),
 			AttestationObject:     attestation,
 		},
-	}, b.cookie), http.StatusNoContent)
+	}
+	// A challenge issued to one admin session cannot be completed by another.
+	other := &browser{t: t, handler: b.handler, from: b.from, header: http.Header{}}
+	if err := other.login(withPassword(strong)); err != nil {
+		t.Fatal(err)
+	}
+	expect(postPasskey(t, other, "/passkeys/register/finish", registration, other.cookie), http.StatusBadRequest)
+	expect(postPasskey(t, b, "/passkeys/register/finish", registration, b.cookie), http.StatusNoContent)
 
-	assertion := func(counter uint32) (protocol.CredentialAssertionResponse, *http.Cookie) {
+	assertion := func(counter uint32, authenticatorFlags byte) (protocol.CredentialAssertionResponse, *http.Cookie) {
 		t.Helper()
 		begin := postPasskey(t, b, "/passkeys/login/begin", struct{}{})
 		expect(begin, http.StatusOK)
@@ -197,7 +204,7 @@ func TestAdminPasskeyLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		client := clientData("webauthn.get", request.Response.Challenge)
-		data := authData(0, counter)
+		data := authData(authenticatorFlags, counter)
 		clientHash := sha256.Sum256(client.ClientDataJSON)
 		signedHash := sha256.Sum256(append(bytes.Clone(data), clientHash[:]...))
 		signature, err := ecdsa.SignASN1(rand.Reader, key, signedHash[:])
@@ -215,7 +222,11 @@ func TestAdminPasskeyLifecycle(t *testing.T) {
 		}, passkeyResponseCookie(t, begin, "__Host-keymaster-admin-passkey")
 	}
 
-	signed, challenge := assertion(1)
+	unverified, unverifiedChallenge := assertion(1, flags&^byte(protocol.FlagUserVerified))
+	expect(postPasskey(t, b, "/passkeys/login/finish", unverified, unverifiedChallenge), http.StatusUnauthorized)
+
+	// Failure did not update the credential counter or prevent a fresh sign-in.
+	signed, challenge := assertion(1, flags)
 	finish := postPasskey(t, b, "/passkeys/login/finish", signed, challenge)
 	expect(finish, http.StatusNoContent)
 	session := passkeyResponseCookie(t, finish, "keymaster_admin")
@@ -236,19 +247,19 @@ func TestAdminPasskeyLifecycle(t *testing.T) {
 		t.Fatalf("passkey list after duplicate removal: %s, %v", varKeys, err)
 	}
 	gate.mu.Lock()
-	if gate.passwordLogins != 1 || !slices.Equal(gate.passkeyChanges, []bool{true, false}) {
+	if gate.passwordLogins != 2 || !slices.Equal(gate.passkeyChanges, []bool{true, false}) {
 		t.Errorf("unexpected events: password logins = %d, passkey changes = %v", gate.passwordLogins, gate.passkeyChanges)
 	}
 	gate.mu.Unlock()
-	signedAgain, newChallenge := assertion(2)
+	signedAgain, newChallenge := assertion(2, flags)
 	for range 2 {
 		expect(postPasskey(t, b, "/passkeys/login/finish", signedAgain, newChallenge), http.StatusUnauthorized)
 	}
-	// The replays above had no pending sign-in, so only the removed key counts.
+	// Only the unverified assertion and the removed credential count as failures.
 	gate.mu.Lock()
 	defer gate.mu.Unlock()
-	if gate.passkeyFailures != 1 || gate.admin.Host != "127.0.0.1" {
-		t.Errorf("refused passkey sign-ins = %d from %q, want 1", gate.passkeyFailures, gate.admin.Host)
+	if gate.passkeyFailures != 2 || gate.admin.Host != "127.0.0.1" {
+		t.Errorf("refused passkey sign-ins = %d from %q, want 2", gate.passkeyFailures, gate.admin.Host)
 	}
 }
 

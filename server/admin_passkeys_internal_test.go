@@ -56,3 +56,23 @@ func TestAddressNetworkGroupsIPv6(t *testing.T) {
 		}
 	}
 }
+
+func TestPasskeyChallengeExpiresAtDeadline(t *testing.T) {
+	now := time.Now()
+	pending := passkeyCeremonies{
+		"expired": {expires: now},
+		"valid":   {expires: now.Add(time.Second)},
+	}
+	if _, ok := pending.take("expired", now); ok {
+		t.Fatal("accepted a challenge at its expiration deadline")
+	}
+	if _, exists := pending["expired"]; exists {
+		t.Fatal("expired challenge was retained")
+	}
+	if _, ok := pending.take("valid", now); !ok {
+		t.Fatal("unexpired challenge was rejected")
+	}
+	if _, ok := pending.take("valid", now); ok {
+		t.Fatal("accepted a challenge twice")
+	}
+}

@@ -27,7 +27,7 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
 - **Graphical Interface:** `keymaster -g` opens the same features in a window
     on Windows, Linux and Apple-silicon Macs; on Windows, a double-click is
     enough.
-- **Admin Passkeys:** The HTTPS admin UI supports optional WebAuthn sign-in. Sign-in attempts and enrollment use separate challenge queues.
+- **Admin Passkeys:** The HTTPS admin UI supports optional WebAuthn sign-in. Sign-in attempts and enrollment use separate challenge queues. Challenges expire, and enrollment must finish in the session that started it. Passkey sign-in also requires user verification by the authenticator.
 - **Agentless Deployment:** Uses standard SSH/SFTP to connect to hosts and manage
     `authorized_keys` files. No remote agents required.
 - **Automatic System Key Hardening:** Adds SFTP-only restrictions to its own
