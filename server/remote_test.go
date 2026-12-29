@@ -7,13 +7,16 @@ package server_test
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/netip"
@@ -663,6 +666,25 @@ func TestTheCertificateIsThePinnedIdentity(t *testing.T) {
 	}
 	if got, err := remote.Inspect(t.Context(), between); !errors.Is(err, remote.ErrServerChanged) {
 		t.Errorf("inspected %q, %v", got, err)
+	}
+	// nor does an ordinary certificate that no CA vouches for
+	ordinary, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotAfter: time.Now().Add(time.Hour), IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, ordinary.Public(), ordinary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown := f.listenTLS(t, func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+		return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: ordinary}, nil
+	})
+	if err := login(unknown, f.fingerprint()); err == nil {
+		t.Error("logged in although nobody vouches for the certificate")
+	}
+	if got, err := remote.Inspect(t.Context(), unknown); err == nil {
+		t.Errorf("inspected %q although nobody vouches for the certificate", got)
 	}
 }
 

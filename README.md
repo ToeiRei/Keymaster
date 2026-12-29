@@ -138,10 +138,7 @@ any paired device.
 </table>
 
 **Multi-language support:** the interface is fully internationalized. We are
-actively looking for translators! You can see the current status and contribute
-here:
-
-[![Translation status](https://weblate.stargazer.at/widget/keymaster/multi-auto.svg)](https://weblate.stargazer.at/engage/keymaster/)
+actively looking for translators! See [Contributing](#contributing).
 
 ## The Interface
 
@@ -269,7 +266,7 @@ It's designed for sysadmins and developers who want a straightforward, reliable 
 
 Keymaster is an open-source project, and contributions are always welcome! Whether it's reporting a bug, submitting a feature request, or writing code, we appreciate your help.
 
-We are particularly looking for help with **translations**. If you speak a language other than English, you can easily contribute through our [Weblate project](https://weblate.stargazer.at/engage/keymaster/).
+We are particularly looking for help with **translations**. If you speak a language other than English, you can contribute by opening a pull request that adds or improves a file in [`locales/`](locales/).
 
 Use **Help → Report a bug** in the TUI to prepare a bug report.
 Review the draft for sensitive information before submitting it on GitHub.
