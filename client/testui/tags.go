@@ -147,6 +147,39 @@ func (c *Client) UpdateTag(ctx context.Context, name string, color string, descr
 	return nil
 }
 
+func (c *Client) deleteTag(name string) error {
+	name, err := client.NormalizeTag(name)
+	if err != nil {
+		return err
+	}
+	_, found := c.tagMetadata[name]
+	delete(c.tagMetadata, name)
+	without := func(tags []string) []string {
+		found = found || slices.Contains(tags, name)
+		return slices.DeleteFunc(slices.Clone(tags), func(t string) bool { return t == name })
+	}
+	for id, k := range c.publicKeys {
+		k.Tags = without(k.Tags)
+		c.publicKeys[id] = k
+	}
+	for id, a := range c.accounts {
+		a.Tags = without(a.Tags)
+		c.accounts[id] = a
+	}
+	var rules []string
+	for _, id := range slices.Sorted(maps.Keys(c.rules)) {
+		if r := c.rules[id]; r.PublicKeyTag == name || r.AccountTag == name {
+			found = true
+			delete(c.rules, id)
+			rules = append(rules, fmt.Sprint(id))
+		}
+	}
+	if !found {
+		return i18n.NewError("errors.client.tag_not_found", name)
+	}
+	return c.writeAuditLog("tag.delete", client.AuditLogDetails{{Key: "name", Value: name}, {Key: "deletedRules", Value: strings.Join(rules, ", ")}})
+}
+
 // RenameTag implements [client.Client].
 func (c *Client) RenameTag(ctx context.Context, oldName string, newName string) error {
 	oldName, err := client.NormalizeTag(oldName)

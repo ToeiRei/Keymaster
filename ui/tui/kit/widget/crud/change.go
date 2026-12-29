@@ -281,9 +281,12 @@ func (l *List[R, ID]) confirmDelete(c *kit.Ctx, rs []R) tea.Cmd {
 	for i, r := range rs {
 		ids[i] = l.id(r)
 	}
-	question := i18n.Text("crud.confirm_delete", l.singular)
+	var question fmt.Stringer = i18n.Text("crud.confirm_delete", l.singular)
 	if len(ids) > 1 {
 		question = i18n.Text("crud.confirm_delete_many", len(ids), l.plural)
+	}
+	if l.delQuestion != nil {
+		question = l.delQuestion(rs)
 	}
 	choice.Open(c, question,
 		keep(),

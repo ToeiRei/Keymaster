@@ -165,6 +165,9 @@ const (
 	// KeymasterServiceMergeTagsProcedure is the fully-qualified name of the KeymasterService's
 	// MergeTags RPC.
 	KeymasterServiceMergeTagsProcedure = "/keymaster.v1.KeymasterService/MergeTags"
+	// KeymasterServiceDeleteTagsProcedure is the fully-qualified name of the KeymasterService's
+	// DeleteTags RPC.
+	KeymasterServiceDeleteTagsProcedure = "/keymaster.v1.KeymasterService/DeleteTags"
 	// KeymasterServiceCreateRuleProcedure is the fully-qualified name of the KeymasterService's
 	// CreateRule RPC.
 	KeymasterServiceCreateRuleProcedure = "/keymaster.v1.KeymasterService/CreateRule"
@@ -337,6 +340,7 @@ type KeymasterServiceClient interface {
 	RenameTag(context.Context, *v1.RenameTagRequest) (*v1.Empty, error)
 	EditTag(context.Context, *v1.EditTagRequest) (*v1.Empty, error)
 	MergeTags(context.Context, *v1.MergeTagsRequest) (*v1.Empty, error)
+	DeleteTags(context.Context, *v1.DeleteTagsRequest) (*v1.Empty, error)
 	CreateRule(context.Context, *v1.CreateRuleRequest) (*v1.Rule, error)
 	ListRules(context.Context, *v1.ListRulesRequest) (*v1.ListRulesResponse, error)
 	UpdateRule(context.Context, *v1.UpdateRuleRequest) (*v1.Rule, error)
@@ -647,6 +651,12 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("MergeTags")),
 			connect.WithClientOptions(opts...),
 		),
+		deleteTags: connect.NewClient[v1.DeleteTagsRequest, v1.Empty](
+			httpClient,
+			baseURL+KeymasterServiceDeleteTagsProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("DeleteTags")),
+			connect.WithClientOptions(opts...),
+		),
 		createRule: connect.NewClient[v1.CreateRuleRequest, v1.Rule](
 			httpClient,
 			baseURL+KeymasterServiceCreateRuleProcedure,
@@ -917,6 +927,7 @@ type keymasterServiceClient struct {
 	renameTag             *connect.Client[v1.RenameTagRequest, v1.Empty]
 	editTag               *connect.Client[v1.EditTagRequest, v1.Empty]
 	mergeTags             *connect.Client[v1.MergeTagsRequest, v1.Empty]
+	deleteTags            *connect.Client[v1.DeleteTagsRequest, v1.Empty]
 	createRule            *connect.Client[v1.CreateRuleRequest, v1.Rule]
 	listRules             *connect.Client[v1.ListRulesRequest, v1.ListRulesResponse]
 	updateRule            *connect.Client[v1.UpdateRuleRequest, v1.Rule]
@@ -1343,6 +1354,15 @@ func (c *keymasterServiceClient) MergeTags(ctx context.Context, req *v1.MergeTag
 	return nil, err
 }
 
+// DeleteTags calls keymaster.v1.KeymasterService.DeleteTags.
+func (c *keymasterServiceClient) DeleteTags(ctx context.Context, req *v1.DeleteTagsRequest) (*v1.Empty, error) {
+	response, err := c.deleteTags.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // CreateRule calls keymaster.v1.KeymasterService.CreateRule.
 func (c *keymasterServiceClient) CreateRule(ctx context.Context, req *v1.CreateRuleRequest) (*v1.Rule, error) {
 	response, err := c.createRule.CallUnary(ctx, connect.NewRequest(req))
@@ -1679,6 +1699,7 @@ type KeymasterServiceHandler interface {
 	RenameTag(context.Context, *v1.RenameTagRequest) (*v1.Empty, error)
 	EditTag(context.Context, *v1.EditTagRequest) (*v1.Empty, error)
 	MergeTags(context.Context, *v1.MergeTagsRequest) (*v1.Empty, error)
+	DeleteTags(context.Context, *v1.DeleteTagsRequest) (*v1.Empty, error)
 	CreateRule(context.Context, *v1.CreateRuleRequest) (*v1.Rule, error)
 	ListRules(context.Context, *v1.ListRulesRequest) (*v1.ListRulesResponse, error)
 	UpdateRule(context.Context, *v1.UpdateRuleRequest) (*v1.Rule, error)
@@ -1983,6 +2004,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		KeymasterServiceMergeTagsProcedure,
 		svc.MergeTags,
 		connect.WithSchema(keymasterServiceMethods.ByName("MergeTags")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceDeleteTagsHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceDeleteTagsProcedure,
+		svc.DeleteTags,
+		connect.WithSchema(keymasterServiceMethods.ByName("DeleteTags")),
 		connect.WithHandlerOptions(opts...),
 	)
 	keymasterServiceCreateRuleHandler := connect.NewUnaryHandlerSimple(
@@ -2295,6 +2322,8 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceEditTagHandler.ServeHTTP(w, r)
 		case KeymasterServiceMergeTagsProcedure:
 			keymasterServiceMergeTagsHandler.ServeHTTP(w, r)
+		case KeymasterServiceDeleteTagsProcedure:
+			keymasterServiceDeleteTagsHandler.ServeHTTP(w, r)
 		case KeymasterServiceCreateRuleProcedure:
 			keymasterServiceCreateRuleHandler.ServeHTTP(w, r)
 		case KeymasterServiceListRulesProcedure:
@@ -2548,6 +2577,10 @@ func (UnimplementedKeymasterServiceHandler) EditTag(context.Context, *v1.EditTag
 
 func (UnimplementedKeymasterServiceHandler) MergeTags(context.Context, *v1.MergeTagsRequest) (*v1.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.MergeTags is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) DeleteTags(context.Context, *v1.DeleteTagsRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.DeleteTags is not implemented"))
 }
 
 func (UnimplementedKeymasterServiceHandler) CreateRule(context.Context, *v1.CreateRuleRequest) (*v1.Rule, error) {

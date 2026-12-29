@@ -676,6 +676,7 @@ keymaster tag show os:debian          # its keys, accounts and rules
 keymaster tag set os:debian --color blue --description "bookworm and later"
 keymaster tag set os:debian --color auto   # back to the calculated color
 keymaster tag rename debian os:debian      # merges if os:debian exists
+keymaster tag delete os:debian             # off all keys and accounts, with its rules
 ```
 
 Every tag has a color calculated from its name, the same everywhere. A chosen
@@ -685,8 +686,8 @@ color is one of `gray`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
 In the TUI, the key and account forms have a tags field (`enter` adds a tag)
 and the lists a tags column; search finds tags, and **View** groups by tag or
 by the part before `:`. The lists also count the rules naming each key or
-account, and the keys or accounts they reach, as active/total (`2/3`). **Tags** renames tags and sets colors and descriptions; **Rules**
-creates, edits and deletes rules and warns about a rule that matches nothing
+account, and the keys or accounts they reach, as active/total (`2/3`). **Tags** renames and deletes tags and
+sets colors and descriptions; **Rules** creates, edits and deletes rules and warns about a rule that matches nothing
 yet. It picks each side from a grouped list (all, tags, then the keys or
 accounts); type to search it.
 
@@ -699,6 +700,10 @@ plural) they are named. To clean up variants that exist already, the
 **Tags** page has a **Look-alikes** column and a filter for it: check the
 variants, choose **Merge** and pick the name to keep. Their keys, accounts
 and rules get that tag, all in one step.
+
+**Delete** on that page takes a tag off all keys and accounts at once. The rules
+using it are deleted too, as they would match nothing any more, so the access
+they gave ends with the next deployment; Keymaster asks before that.
 
 Links from older versions became rules for one key and one account, with the
 same expiry, and global keys became rules for all accounts; their hosts do not

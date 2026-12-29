@@ -175,6 +175,18 @@ func (c *Client) MergeTags(ctx context.Context, others []string, keep string) er
 	})
 }
 
+// DeleteTags implements [client.Client].
+func (c *Client) DeleteTags(ctx context.Context, names ...string) error {
+	return c.atomically(func() error {
+		for _, name := range names {
+			if err := c.deleteTag(name); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // DeleteRules implements [client.Client].
 func (c *Client) DeleteRules(ctx context.Context, ids ...client.RuleId) error {
 	return c.atomically(func() error {

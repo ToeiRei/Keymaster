@@ -83,6 +83,7 @@ type List[R any] struct {
 	release   func()
 	duplicate func(R) *Editor
 	del       func(context.Context, []R) error
+	question  func([]R) string
 	actions   []Action[R]
 	filters   []*filter[R]
 	groupings []table.Grouping[R]
@@ -131,6 +132,10 @@ func (l *List[R]) Duplicate(fn func(R) *Editor) *List[R] { l.duplicate = fn; ret
 
 // Delete adds a button that deletes the selected records with fn, after asking.
 func (l *List[R]) Delete(fn func(context.Context, []R) error) *List[R] { l.del = fn; return l }
+
+// ConfirmDelete replaces the question asked before deleting, to say what
+// else goes with the records.
+func (l *List[R]) ConfirmDelete(question func([]R) string) *List[R] { l.question = question; return l }
 
 // Action adds an own button.
 func (l *List[R]) Action(a Action[R]) *List[R] { l.actions = append(l.actions, a); return l }
@@ -327,6 +332,9 @@ func (l *List[R]) confirmDelete(w *gg.Window) {
 	question := i18n.T("crud.confirm_delete", l.singular)
 	if len(rs) > 1 {
 		question = i18n.T("crud.confirm_delete_many", len(rs), l.plural)
+	}
+	if l.question != nil {
+		question = l.question(rs)
 	}
 	kit.Confirm(w, i18n.T("crud.delete"), question, func(w *gg.Window) {
 		kit.Go(w, func(ctx context.Context) error { return l.del(ctx, rs) }, func(w *gg.Window, err error) {

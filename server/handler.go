@@ -263,6 +263,10 @@ func (h *handler) MergeTags(ctx context.Context, r *pb.MergeTagsRequest) (*pb.Em
 	return empty(h.s.service.MergeTags(ctx, r.GetOthers(), r.GetKeep()))
 }
 
+func (h *handler) DeleteTags(ctx context.Context, r *pb.DeleteTagsRequest) (*pb.Empty, error) {
+	return empty(h.s.service.DeleteTags(ctx, r.GetNames()...))
+}
+
 func (h *handler) CreateRule(ctx context.Context, r *pb.CreateRuleRequest) (*pb.Rule, error) {
 	rule, err := h.s.service.CreateRule(ctx, rpc.ToRule(r.GetRule()))
 	return one(rule, err, rpc.FromRule)

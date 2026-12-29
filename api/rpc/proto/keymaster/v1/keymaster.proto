@@ -85,6 +85,7 @@ service KeymasterService {
   rpc RenameTag(RenameTagRequest) returns (Empty);
   rpc EditTag(EditTagRequest) returns (Empty);
   rpc MergeTags(MergeTagsRequest) returns (Empty);
+  rpc DeleteTags(DeleteTagsRequest) returns (Empty);
   rpc CreateRule(CreateRuleRequest) returns (Rule);
   rpc ListRules(ListRulesRequest) returns (ListRulesResponse);
   rpc UpdateRule(UpdateRuleRequest) returns (Rule);
@@ -648,6 +649,7 @@ message MergeTagsRequest {
   repeated string others = 1;
   string keep = 2;
 }
+message DeleteTagsRequest { repeated string names = 1; }
 message CreateRuleRequest { Rule rule = 1; }
 message ListRulesRequest { bool expired = 1; }
 message ListRulesResponse { repeated Rule rules = 1; }
