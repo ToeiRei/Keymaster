@@ -167,6 +167,92 @@ func TestSearchKeepsHiddenChanges(t *testing.T) {
 	f.expect(t, "create [1>1 1>2] delete []")
 }
 
+// filter adds the filter at place kind of the popup, with its option.
+func filter(h *kittest.Harness, kind, option int) {
+	clickOn(h, "Filter")
+	for range kind {
+		h.Press("down")
+	}
+	h.Press("enter")
+	for range option {
+		h.Press("down")
+	}
+	h.Press("enter")
+}
+
+// clickOn clicks the last place showing text.
+func clickOn(h *kittest.Harness, text string) {
+	h.T.Helper()
+	at, line := -1, 0
+	for y, l := range strings.Split(screen(h), "\n") {
+		if before, _, ok := strings.Cut(l, text); ok {
+			at, line = ansi.StringWidth(before), y
+		}
+	}
+	if at < 0 {
+		h.T.Fatalf("no %q:\n%s", text, screen(h))
+	}
+	h.Click(at+1, line)
+}
+
+func TestFilterByTagAndCheckAll(t *testing.T) {
+	f := &fake{}
+	h, r := start(t, publickey.New(f.client()))
+	filter(h, 0, 0)
+	if s := screen(h); !strings.Contains(s, "Tag: os:debian") || !strings.Contains(s, "root@beta") || strings.Contains(s, "root@alpha") {
+		t.Fatalf("not filtered by tag:\n%s", s)
+	}
+	clickOn(h, "root@beta")
+	h.Press("ctrl+a") // off
+	h.Press("ctrl+a") // on, the shown one only
+	h.Press("ctrl+s")
+	h.Await(func() bool { return r.Depth() == 1 })
+	f.expect(t, "create [1>2] delete []")
+}
+
+func TestFilterByAccessKeepsToggledRows(t *testing.T) {
+	f := &fake{rules: []client.Rule{{Id: 7, PublicKeyId: 1, AccountId: 1}}}
+	h, r := start(t, publickey.New(f.client()))
+	filter(h, 1, 0)
+	if s := screen(h); !strings.Contains(s, "root@alpha") || strings.Contains(s, "root@beta") {
+		t.Fatalf("not filtered by access:\n%s", s)
+	}
+	clickOn(h, "root@alpha")
+	if s := screen(h); !strings.Contains(s, "root@alpha") {
+		t.Fatalf("the row went away when toggled:\n%s", s)
+	}
+	h.Press("ctrl+s")
+	h.Await(func() bool { return r.Depth() == 1 })
+	f.expect(t, "delete [7]")
+}
+
+func TestFilterInactiveAccounts(t *testing.T) {
+	h, _ := start(t, publickey.New((&fake{}).client()))
+	filter(h, 2, 0)
+	if s := screen(h); !strings.Contains(s, "root@gamma") || strings.Contains(s, "root@alpha") {
+		t.Fatalf("not filtered by inactive:\n%s", s)
+	}
+}
+
+func TestGroupByTagChecksAGroup(t *testing.T) {
+	f := &fake{}
+	h, r := start(t, publickey.New(f.client()))
+	clickOn(h, "View")
+	h.Press("right")
+	h.Press("ctrl+s")
+	s := screen(h)
+	if !strings.Contains(s, "Untagged") || !strings.Contains(s, "os:debian") {
+		t.Fatalf("not grouped by tag:\n%s", s)
+	}
+	h.Send(tea.WindowSizeMsg{Width: 64, Height: 20})
+	h.Settle()
+	clickOn(h, "Untagged")
+	h.Press("space")
+	h.Press("ctrl+s")
+	h.Await(func() bool { return r.Depth() == 1 })
+	f.expect(t, "create [1>1 1>3] delete []")
+}
+
 func TestLeavingAsksOnlyWithChanges(t *testing.T) {
 	f := &fake{}
 	h, r := start(t, publickey.New(f.client()))

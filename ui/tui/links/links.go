@@ -56,6 +56,8 @@ func (r row) fixed() bool { return len(r.link.Others) > 0 }
 
 func (r row) checked() bool { return r.on || r.fixed() }
 
+func (r row) tagNames() []string { return r.tags }
+
 type loaded struct {
 	rows []row
 	tags []client.Tag
@@ -67,7 +69,7 @@ func KeyName(k client.PublicKey) string { return cmp.Or(k.Comment, k.Algorithm) 
 
 // Accounts opens the accounts of key; done runs after a change was saved.
 func Accounts(c *kit.Ctx, cl client.Client, key client.PublicKey, done func() tea.Cmd) tea.Cmd {
-	return open(c, cl, i18n.Text("links.accounts_title", KeyName(key)), i18n.Text("account.entity_plural"), done, func(ctx context.Context, rules []client.Rule, now time.Time) ([]row, error) {
+	return open(c, cl, i18n.Text("links.accounts_title", KeyName(key)), i18n.Text("account.entity_plural"), i18n.Text("account.inactive"), done, func(ctx context.Context, rules []client.Rule, now time.Time) ([]row, error) {
 		k, err := cl.GetPublicKey(ctx, key.Id)
 		if err != nil {
 			return nil, err
@@ -90,7 +92,7 @@ func Accounts(c *kit.Ctx, cl client.Client, key client.PublicKey, done func() te
 
 // Keys opens the keys of account; done runs after a change was saved.
 func Keys(c *kit.Ctx, cl client.Client, account client.Account, done func() tea.Cmd) tea.Cmd {
-	return open(c, cl, i18n.Text("links.keys_title", account.Address()), i18n.Text("public_key.entity_plural"), done, func(ctx context.Context, rules []client.Rule, now time.Time) ([]row, error) {
+	return open(c, cl, i18n.Text("links.keys_title", account.Address()), i18n.Text("public_key.entity_plural"), i18n.Text("rules.expired"), done, func(ctx context.Context, rules []client.Rule, now time.Time) ([]row, error) {
 		a, err := cl.GetAccount(ctx, account.Id)
 		if err != nil {
 			return nil, err
@@ -111,8 +113,9 @@ func Keys(c *kit.Ctx, cl client.Client, account client.Account, done func() tea.
 	})
 }
 
-// open loads the rows and then shows the page.
-func open(c *kit.Ctx, cl client.Client, title, plural fmt.Stringer, done func() tea.Cmd, load func(context.Context, []client.Rule, time.Time) ([]row, error)) tea.Cmd {
+// open loads the rows and then shows the page; noted names the filter for
+// rows with a note.
+func open(c *kit.Ctx, cl client.Client, title, plural, noted fmt.Stringer, done func() tea.Cmd, load func(context.Context, []client.Rule, time.Time) ([]row, error)) tea.Cmd {
 	router, ok := kit.Nearest[*layout.Router](c)
 	if !ok {
 		return nil
@@ -135,7 +138,7 @@ func open(c *kit.Ctx, cl client.Client, title, plural fmt.Stringer, done func() 
 			message.Open(c, message.Error, i18n.Text("crud.error_loading", plural, l.err.Error()), nil)
 			return nil
 		}
-		router.Push(newPage(cl, title, plural, l, now, done))
+		router.Push(newPage(cl, title, plural, noted, l, now, done))
 		return nil
 	})
 	return nil
@@ -170,7 +173,7 @@ var _ kit.Keyed = (*Page)(nil)
 // [Page] implements [kit.Guarded]
 var _ kit.Guarded = (*Page)(nil)
 
-func newPage(cl client.Client, title, plural fmt.Stringer, l loaded, now time.Time, done func() tea.Cmd) *Page {
+func newPage(cl client.Client, title, plural, noted fmt.Stringer, l loaded, now time.Time, done func() tea.Cmd) *Page {
 	p := &Page{cl: cl, title: title, now: now, done: done}
 	p.meta.Set(l.tags)
 	// what is linked comes first, and stays in place while toggled
@@ -180,11 +183,20 @@ func newPage(cl client.Client, title, plural fmt.Stringer, l loaded, now time.Ti
 			// the name says what is linked: never cut it
 			widget.TextColumn(plural, layout.Fit(), func(r row) string { return r.name }),
 			widget.TextColumn(i18n.Text("tags.col_description"), layout.Fit().Shrink(), func(r row) string { return r.description }),
-			tags.Column(&p.meta, func(r row) []string { return r.tags }),
+			tags.Column(&p.meta, row.tagNames),
 			widget.TextColumn(i18n.Text("links.col_state"), widget.AutoWidth(), p.state),
 		).
 		Toggles(row.checked, p.toggle).
 		Search().
+		Filters(
+			tags.Filter(tagsOf(l.rows), row.tagNames),
+			crud.OptionFilter(i18n.Text("links.col_state"),
+				crud.FilterOption[row]{i18n.Text("links.filter_yes"), p.had},
+				crud.FilterOption[row]{i18n.Text("links.filter_no"), func(r row) bool { return !p.had(r) }},
+			),
+			crud.FlagFilter(noted, func(r row) bool { return r.note != "" }),
+		).
+		Groupings(tags.Groupings(&p.meta, row.tagNames)...).
 		Actions(
 			// esc is the page's, so that it leaves the search first
 			crud.Always[row](i18n.Text("crud.btn_cancel"), key.Binding{}, func(*kit.Ctx) tea.Cmd { return p.cancel() }),
@@ -192,6 +204,20 @@ func newPage(cl client.Client, title, plural fmt.Stringer, l loaded, now time.Ti
 		)
 	return p
 }
+
+// tagsOf returns the tags in use on rows, sorted.
+func tagsOf(rows []row) []string {
+	var names []string
+	for _, r := range rows {
+		names = append(names, r.tags...)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// had reports whether r has access as saved, so that a filtered row stays
+// in place while toggled.
+func (p *Page) had(r row) bool { return r.fixed() || r.link.Linked(p.now) }
 
 func (p *Page) toggle(r row, on bool) row {
 	if r.fixed() {
