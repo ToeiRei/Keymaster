@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/pkg/sftp"
@@ -130,5 +131,65 @@ func TestCustomPathRollsBackFailedInstall(t *testing.T) {
 	}
 	if got, err := d.GetAuthorizedKeys(); err != nil || string(got) != "original" {
 		t.Fatalf("restored %q, error %v", got, err)
+	}
+}
+
+func TestCustomPathRetainsRecoveryFileWhenRestoreFails(t *testing.T) {
+	const selected = ".ssh/authorized_keys2"
+	const backup = selected + ".keymaster-bak"
+	fs := newMockSftpClient()
+	d := &Deployer{sftp: fs, config: &ConnectionConfig{AuthorizedKeysPath: selected}}
+	if err := d.DeployAuthorizedKeys("original"); err != nil {
+		t.Fatal(err)
+	}
+	// Fail both the staged file's install and the attempt to move the
+	// backup back into place. The rename to the backup still succeeds.
+	fs.renameErrFor[selected] = errors.New("simulated destination failure")
+	if err := d.DeployAuthorizedKeys("replacement"); err == nil || !strings.Contains(err.Error(), "retained backup "+backup) {
+		t.Fatalf("deployment error = %v; want the recovery location", err)
+	}
+	if _, err := d.GetAuthorizedKeys(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed destination read = %v; want not found", err)
+	}
+	if recovered := fs.files[backup]; len(fs.files) != 1 || recovered == nil || recovered.String() != "original" {
+		t.Fatal("expected only the original recovery file to remain")
+	}
+
+	// A retry with working renames must stop while a recovery file exists.
+	// This avoids replacing an unreconciled backup with another copy.
+	delete(fs.renameErrFor, selected)
+	fs.actions = nil
+	if err := d.DeployAuthorizedKeys("retry"); err == nil || !strings.Contains(err.Error(), "existing recovery backup") {
+		t.Fatalf("retry error = %v; want recovery required", err)
+	}
+	for _, action := range fs.actions {
+		if !strings.HasPrefix(action, "stat: ") {
+			t.Errorf("retry performed %q before recovery", action)
+		}
+	}
+	if recovered := fs.files[backup]; len(fs.files) != 1 || recovered == nil || recovered.String() != "original" {
+		t.Fatal("retry modified the original recovery file")
+	}
+}
+
+func TestCustomPathDoesNotTreatDeniedInspectionAsMissing(t *testing.T) {
+	const selected = ".ssh/authorized_keys2"
+	fs := newMockSftpClient()
+	d := &Deployer{sftp: fs, config: &ConnectionConfig{AuthorizedKeysPath: selected}}
+	if err := d.DeployAuthorizedKeys("original"); err != nil {
+		t.Fatal(err)
+	}
+	fs.statErr[selected] = os.ErrPermission
+	fs.actions = nil
+	if err := d.DeployAuthorizedKeys("replacement"); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("deployment error = %v; want permission denied", err)
+	}
+	for _, action := range fs.actions {
+		if !strings.HasPrefix(action, "stat: ") {
+			t.Errorf("deployment performed %q after a denied inspection", action)
+		}
+	}
+	if file := fs.files[selected]; len(fs.files) != 1 || file == nil || file.String() != "original" {
+		t.Fatal("permission error did not preserve the existing file")
 	}
 }
