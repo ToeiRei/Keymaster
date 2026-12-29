@@ -69,8 +69,8 @@ is included in `third_party_licenses/` of every release archive.
 | [`github.com/inconshreveable/mousetrap`](https://github.com/inconshreveable/mousetrap/blob/v1.1.0/LICENSE) | Apache-2.0 |
 | [`github.com/jackc/pgpassfile`](https://github.com/jackc/pgpassfile/blob/v1.0.0/LICENSE) | MIT |
 | [`github.com/jackc/pgservicefile`](https://github.com/jackc/pgservicefile/blob/5a60cdf6a761/LICENSE) | MIT |
-| [`github.com/jackc/pgx/v5`](https://github.com/jackc/pgx/blob/v5.13.0/LICENSE) | MIT |
-| [`github.com/jackc/puddle/v2`](https://github.com/jackc/puddle/blob/v2.2.3/LICENSE) | MIT |
+| [`github.com/jackc/pgx/v5`](https://github.com/jackc/pgx/blob/v5.14.1/LICENSE) | MIT |
+| [`github.com/jackc/puddle/v2`](https://github.com/jackc/puddle/blob/v2.2.4/LICENSE) | MIT |
 | [`github.com/jezek/xgb`](https://github.com/jezek/xgb/blob/v1.3.1/LICENSE) | BSD-3-Clause |
 | [`github.com/jinzhu/inflection`](https://github.com/jinzhu/inflection/blob/v1.0.0/LICENSE) | MIT |
 | [`github.com/klauspost/compress`](https://github.com/klauspost/compress/blob/v1.21.0/LICENSE) | Apache-2.0 / BSD-3-Clause / MIT |
