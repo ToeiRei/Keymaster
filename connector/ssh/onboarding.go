@@ -261,7 +261,10 @@ func (s *onboardingSession) Probe(ctx context.Context, userRequester connector.U
 	// A probe that fails says as little about the target as a missing list.
 	algs, _ := sigAlgsProbe(s.addr, s.hostKey, transport.DefaultConnectionConfig().ConnectionTimeout)
 	plan := planProbe(algs, s.client.AuthKeyType(), s.client.ServerVersion(), hardening{}, false)
-	run := probeRun{s.connector, ctx, s.client, s.addr, s.user, s.hostKey, s.original, progress, plan.logins(), 0, ""}
+	run := probeRun{
+		c: s.connector, ctx: ctx, client: s.client, addr: s.addr, user: s.user,
+		hostKey: s.hostKey, original: s.original, progress: progress, total: plan.logins(),
+	}
 	result, err := run.carryOut(plan, userRequester)
 	if err != nil {
 		return nil, err

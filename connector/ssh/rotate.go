@@ -88,7 +88,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine, Hardening: oldSecret.Hardening, AuthorizedKeysPath: oldSecret.AuthorizedKeysPath}
 	content := c.withRetiringKey(c.makeAuthorizedKeysAtPath(config.AuthorizedKeysPath, deployData.SystemKeySerial, newSecret.Hardening, newSecret.PublicKey, deployData.Records), newSecret.Hardening, newSecret.PublicKey, oldSecret.PublicKey)
 
-	if err := saveConfirmedKeyPath(ctx, deployData.SaveConfirmedCache, connectorCache, config.AuthorizedKeysPath); err != nil {
+	if _, err := saveConfirmedKeyPath(ctx, deployData.SaveConfirmedCache, connectorCache, config.AuthorizedKeysPath); err != nil {
 		return nil, nil, err
 	}
 

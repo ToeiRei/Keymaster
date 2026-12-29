@@ -167,14 +167,18 @@ func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployDa
 	currentWorks := !needsLoginCheck(authKeyType, original, connectorSecret.Hardening.line(internalPublicKey, sshInternalKeyComment))
 	plan := planProbe(algs, authKeyType, client.ServerVersion(), connectorSecret.Hardening, currentWorks)
 
-	run := probeRun{c, ctx, client, addr, connectionData.User, hostKey, original, progress, plan.logins(), 0, config.AuthorizedKeysPath}
+	run := probeRun{
+		c: c, ctx: ctx, client: client, addr: addr, user: connectionData.User,
+		hostKey: hostKey, original: original, progress: progress, total: plan.logins(),
+		keyPath: config.AuthorizedKeysPath, cache: connectorCache, saveCache: deployData.SaveConfirmedCache,
+	}
 	result, err := run.carryOut(plan, userRequester)
 	if err != nil {
 		return nil, err
 	}
 	last := seen(addr, client, authKeyType).listing(algs)
 	last.Probe = result
-	return &cache{AuthorizedKeysHash: connectorCache.AuthorizedKeysHash, ManagedKeysPath: connectorCache.ManagedKeysPath, KnownHost: knownHost, LastSeen: last}, nil
+	return &cache{AuthorizedKeysHash: connectorCache.AuthorizedKeysHash, ManagedKeysPath: run.cache.ManagedKeysPath, KnownHost: knownHost, LastSeen: last}, nil
 }
 
 // carryOut asks if the plan needs logins, runs it and returns the result.
@@ -210,17 +214,20 @@ func confirmProbe(userRequester connector.UserRequester, addr, serverVersion str
 
 // probeRun is one host test over the connection that holds the system key.
 type probeRun struct {
-	c        *Connector
-	ctx      context.Context
-	client   deployerClient
-	addr     string
-	user     string
-	hostKey  ssh.PublicKey
-	original string
-	progress chan<- connector.Progress
-	total    int
-	done     int
-	keyPath  string
+	c              *Connector
+	ctx            context.Context
+	client         deployerClient
+	addr           string
+	user           string
+	hostKey        ssh.PublicKey
+	original       string
+	progress       chan<- connector.Progress
+	total          int
+	done           int
+	keyPath        string
+	cache          *cache
+	saveCache      func(context.Context, connector.Cache) error
+	attemptedWrite bool
 }
 
 // probeKey is one temporary key and the line that authorizes it.
@@ -233,8 +240,10 @@ type probeKey struct {
 // is put back whatever happens; a failed restore is the error that counts.
 func (r *probeRun) test(plan probePlan, result *probeResult) error {
 	err := r.try(plan, result)
-	if restoreErr := r.restore(); restoreErr != nil {
-		return restoreErr
+	if r.attemptedWrite {
+		if restoreErr := r.restore(); restoreErr != nil {
+			return restoreErr
+		}
 	}
 	return err
 }
@@ -312,6 +321,17 @@ func (r *probeRun) write(types []keyType, keyLine func(i int) hardening) ([]prob
 		content += keys[i].line + "\n"
 	}
 	r.progress <- connector.Progress{Progress: r.share(), Status: i18n.Text("connector.status.uploading_keys")}
+	if !r.attemptedWrite {
+		confirmed, err := saveConfirmedKeyPath(r.ctx, r.saveCache, r.cache, r.keyPath)
+		if err != nil {
+			return nil, err
+		}
+		r.cache = confirmed
+	}
+	if err := r.ctx.Err(); err != nil {
+		return nil, err
+	}
+	r.attemptedWrite = true
 	if err := r.client.DeployAuthorizedKeys(content); err != nil {
 		return nil, i18n.WrapError(err, "errors.connector.deploy_keys")
 	}

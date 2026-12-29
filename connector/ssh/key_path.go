@@ -105,11 +105,14 @@ func (c *Connector) checkLegacyKeyFile(previous *cache, selected, content string
 
 // saveConfirmedKeyPath records a legacy path after checkLegacyKeyFile has
 // confirmed it and before an upload can invalidate the old file hash.
-func saveConfirmedKeyPath(ctx context.Context, save func(context.Context, connector.Cache) error, previous *cache, selected string) error {
+func saveConfirmedKeyPath(ctx context.Context, save func(context.Context, connector.Cache) error, previous *cache, selected string) (*cache, error) {
 	if save == nil || selected == "" || previous.ManagedKeysPath != nil || previous.AuthorizedKeysHash == "" {
-		return nil
+		return previous, nil
 	}
 	confirmed := *previous
 	confirmed.ManagedKeysPath = &selected
-	return save(ctx, &confirmed)
+	if err := save(ctx, &confirmed); err != nil {
+		return nil, err
+	}
+	return &confirmed, nil
 }

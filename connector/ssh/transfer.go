@@ -153,6 +153,10 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 	line := `expiry-time="` + expiresAt.UTC().Format(expiryTimeLayout) + `Z",` + sshInternalKeyOptions + " " + publicKey + " keymaster-transfer"
 	content += line + "\n"
 	session := &transferPreparation{client: remote, original: string(original), written: content, line: line, key: privateKey}
+	if _, err := saveConfirmedKeyPath(ctx, data.SaveConfirmedCache, cache, config.AuthorizedKeysPath); err != nil {
+		session.Commit()
+		return nil, err
+	}
 	if err := ctx.Err(); err != nil {
 		session.Commit()
 		return nil, err
