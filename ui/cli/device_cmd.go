@@ -239,7 +239,8 @@ var serverPasswordCmd = &cobra.Command{
 	Long: `Sets the password or PIN that paired devices have to give before they can hand
 out access or secrets, such as adding keys or rules, or making a backup. Ten
 wrong ones in a row lock a device. Without a terminal it is read from standard
-input. With --remove there is none, and devices cannot do these things.`,
+input. With --remove there is none, and devices cannot do these things. Either
+way, all passkeys of the admin UI are removed.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		remove, _ := cmd.Flags().GetBool("remove")

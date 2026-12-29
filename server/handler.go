@@ -543,6 +543,12 @@ func (h *handler) SetServerPassword(ctx context.Context, r *pb.SetServerPassword
 		return nil, err
 	}
 	h.s.lockAll(ctx)
+	h.s.mu.Lock()
+	a := h.s.admin
+	h.s.mu.Unlock()
+	if a != nil {
+		a.passkeys.passwordChanged(ctx)
+	}
 	return &pb.Empty{}, nil
 }
 

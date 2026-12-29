@@ -374,6 +374,7 @@ server:
   keep_changes_days: 30      # -1 keeps no values, so nothing can be undone
   admin_listen: ""           # for example 127.0.0.1:8444, see Admin UI
   admin_url: ""              # where browsers find it, behind a proxy
+  admin_passkey_file: ""     # optional private file for admin WebAuthn credentials
 ```
 
 - **`tls: self`** needs no certificate of yours: the server makes one from its
@@ -429,6 +430,34 @@ log in there, too. From elsewhere, an SSH tunnel makes your browser one on the s
 - **In a container**, `127.0.0.1` is the container's own. Use `:8444`, publish the port, and put your home
   network into `trusted_networks`. If the page says that the server sees you at an address of
   Docker, put a proxy in front instead: trusting that address would trust everyone.
+
+### Admin passkeys
+
+To enable passkeys, set `server.admin_url` to the trusted HTTPS URL used
+by browsers and set `server.admin_passkey_file` to a file in a private
+directory writable by the server. The admin URL must use a DNS hostname
+covered by the HTTPS certificate. For example:
+
+```yaml
+server:
+  admin_url: https://keys.example.org:8444/
+  admin_passkey_file: /var/lib/keymaster/admin-passkeys.json
+```
+
+In the admin UI, open **Settings → Passkeys**. Give the passkey a name and
+enter the current server password, then complete the browser prompt. After
+signing out, use **Sign in with a passkey**. Passwords and one-time login
+links remain available.
+
+A passkey ends with the server password it was added under. Changing or removing
+that password removes all passkeys and logs out all other browsers, so nobody who knew
+the old one keeps a way in; add yours again afterwards. This also holds if you
+change it with `keymaster server password` while the server is stopped. To revoke
+a single one, remove it under **Settings → Passkeys**: browsers signed in with it are logged out.
+The Activity page records additions, removals and refused sign-ins.
+
+Back up the passkey file and keep the same admin origin to preserve access across
+a restore.
 
 ### Custom SSH authorized-keys paths
 

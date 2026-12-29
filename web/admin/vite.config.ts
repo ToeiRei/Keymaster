@@ -20,6 +20,6 @@ export default defineConfig({
     license: { fileName: 'licenses.md' },
   },
   server: {
-    proxy: { '/keymaster.v1.AdminService': { target: server, secure: false }, '/locales': { target: server, secure: false } },
+    proxy: { '/passkeys': { target: server, secure: false }, '/keymaster.v1.AdminService': { target: server, secure: false }, '/locales': { target: server, secure: false } },
   },
 })

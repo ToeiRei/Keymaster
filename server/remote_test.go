@@ -43,14 +43,18 @@ import (
 
 // gate knows the devices of a server in memory.
 type gate struct {
-	mu       sync.Mutex
-	key      ed25519.PrivateKey
-	devices  []api.Device
-	password string
-	failed   int
-	seen     string
-	tries    int       // passwords for the admin UI
-	admin    api.Actor // the last who came there
+	mu             sync.Mutex
+	key            ed25519.PrivateKey
+	devices        []api.Device
+	password       string
+	failed         int
+	seen           string
+	tries          int // passwords for the admin UI
+	passwordLogins int
+	passkeyChanges []bool
+	// passkeyFailures counts refused passkey sign-ins.
+	passkeyFailures int
+	admin           api.Actor // the last who came there
 }
 
 func newKey(t *testing.T) ed25519.PrivateKey {
