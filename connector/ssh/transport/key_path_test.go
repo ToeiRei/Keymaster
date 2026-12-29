@@ -52,7 +52,8 @@ func TestAuthorizedKeysPathsOverSFTP(t *testing.T) {
 				d.config.AuthorizedKeysPath = selected
 			case "absolute alternate":
 				selected = filepath.Join(root, "virtual-home", ".ssh", "authorized_keys")
-				d.config.AuthorizedKeysPath = selected
+				// SFTP paths are absolute with a leading slash: /C:/... on Windows.
+				d.config.AuthorizedKeysPath = "/" + strings.TrimPrefix(filepath.ToSlash(selected), "/")
 			}
 			if err := os.MkdirAll(filepath.Join(root, ".ssh"), 0700); err != nil {
 				t.Fatal(err)
@@ -93,6 +94,11 @@ func TestAuthorizedKeysPathsOverSFTP(t *testing.T) {
 				if err := os.Chmod(dir, 0755); err != nil {
 					t.Fatal(err)
 				}
+				// Windows reports another mode than the one set.
+				before, err := os.Stat(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
 				if _, err := d.GetAuthorizedKeys(); err == nil {
 					t.Fatal("read accepted a symlink as the managed file")
 				}
@@ -103,7 +109,7 @@ func TestAuthorizedKeysPathsOverSFTP(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if info.Mode().Perm() != 0755 {
+				if info.Mode() != before.Mode() {
 					t.Fatalf("rejected deployment changed directory mode to %o", info.Mode().Perm())
 				}
 				if target, err := os.ReadFile(defaultPath); err != nil || string(target) != "original" {

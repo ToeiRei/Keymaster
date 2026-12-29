@@ -249,6 +249,14 @@ func (c *Service) DeleteRules(ctx context.Context, ids ...api.RuleId) error {
 	return err
 }
 
+// ChangeRules logs the wrapped service's ChangeRules.
+func (c *Service) ChangeRules(ctx context.Context, create []api.Rule, remove []api.RuleId) error {
+	done := start(ctx, "rule.change", "created", len(create), "deleted", len(remove))
+	err := c.Service.ChangeRules(ctx, create, remove)
+	done(err)
+	return err
+}
+
 // --- Deploy & Verify ---
 
 // DeployAccount logs the wrapped service's DeployAccount.

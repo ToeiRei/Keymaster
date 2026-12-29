@@ -180,6 +180,9 @@ const (
 	// KeymasterServiceDeleteRulesProcedure is the fully-qualified name of the KeymasterService's
 	// DeleteRules RPC.
 	KeymasterServiceDeleteRulesProcedure = "/keymaster.v1.KeymasterService/DeleteRules"
+	// KeymasterServiceChangeRulesProcedure is the fully-qualified name of the KeymasterService's
+	// ChangeRules RPC.
+	KeymasterServiceChangeRulesProcedure = "/keymaster.v1.KeymasterService/ChangeRules"
 	// KeymasterServiceLeaseRecordProcedure is the fully-qualified name of the KeymasterService's
 	// LeaseRecord RPC.
 	KeymasterServiceLeaseRecordProcedure = "/keymaster.v1.KeymasterService/LeaseRecord"
@@ -339,6 +342,7 @@ type KeymasterServiceClient interface {
 	UpdateRule(context.Context, *v1.UpdateRuleRequest) (*v1.Rule, error)
 	DeleteRule(context.Context, *v1.DeleteRuleRequest) (*v1.Empty, error)
 	DeleteRules(context.Context, *v1.DeleteRulesRequest) (*v1.Empty, error)
+	ChangeRules(context.Context, *v1.ChangeRulesRequest) (*v1.Empty, error)
 	LeaseRecord(context.Context, *v1.LeaseRecordRequest) (*v1.LeaseRecordResponse, error)
 	RenewLease(context.Context, *v1.RenewLeaseRequest) (*v1.Empty, error)
 	ReleaseLease(context.Context, *v1.ReleaseLeaseRequest) (*v1.Empty, error)
@@ -673,6 +677,12 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("DeleteRules")),
 			connect.WithClientOptions(opts...),
 		),
+		changeRules: connect.NewClient[v1.ChangeRulesRequest, v1.Empty](
+			httpClient,
+			baseURL+KeymasterServiceChangeRulesProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("ChangeRules")),
+			connect.WithClientOptions(opts...),
+		),
 		leaseRecord: connect.NewClient[v1.LeaseRecordRequest, v1.LeaseRecordResponse](
 			httpClient,
 			baseURL+KeymasterServiceLeaseRecordProcedure,
@@ -912,6 +922,7 @@ type keymasterServiceClient struct {
 	updateRule            *connect.Client[v1.UpdateRuleRequest, v1.Rule]
 	deleteRule            *connect.Client[v1.DeleteRuleRequest, v1.Empty]
 	deleteRules           *connect.Client[v1.DeleteRulesRequest, v1.Empty]
+	changeRules           *connect.Client[v1.ChangeRulesRequest, v1.Empty]
 	leaseRecord           *connect.Client[v1.LeaseRecordRequest, v1.LeaseRecordResponse]
 	renewLease            *connect.Client[v1.RenewLeaseRequest, v1.Empty]
 	releaseLease          *connect.Client[v1.ReleaseLeaseRequest, v1.Empty]
@@ -1377,6 +1388,15 @@ func (c *keymasterServiceClient) DeleteRules(ctx context.Context, req *v1.Delete
 	return nil, err
 }
 
+// ChangeRules calls keymaster.v1.KeymasterService.ChangeRules.
+func (c *keymasterServiceClient) ChangeRules(ctx context.Context, req *v1.ChangeRulesRequest) (*v1.Empty, error) {
+	response, err := c.changeRules.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // LeaseRecord calls keymaster.v1.KeymasterService.LeaseRecord.
 func (c *keymasterServiceClient) LeaseRecord(ctx context.Context, req *v1.LeaseRecordRequest) (*v1.LeaseRecordResponse, error) {
 	response, err := c.leaseRecord.CallUnary(ctx, connect.NewRequest(req))
@@ -1664,6 +1684,7 @@ type KeymasterServiceHandler interface {
 	UpdateRule(context.Context, *v1.UpdateRuleRequest) (*v1.Rule, error)
 	DeleteRule(context.Context, *v1.DeleteRuleRequest) (*v1.Empty, error)
 	DeleteRules(context.Context, *v1.DeleteRulesRequest) (*v1.Empty, error)
+	ChangeRules(context.Context, *v1.ChangeRulesRequest) (*v1.Empty, error)
 	LeaseRecord(context.Context, *v1.LeaseRecordRequest) (*v1.LeaseRecordResponse, error)
 	RenewLease(context.Context, *v1.RenewLeaseRequest) (*v1.Empty, error)
 	ReleaseLease(context.Context, *v1.ReleaseLeaseRequest) (*v1.Empty, error)
@@ -1994,6 +2015,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		connect.WithSchema(keymasterServiceMethods.ByName("DeleteRules")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keymasterServiceChangeRulesHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceChangeRulesProcedure,
+		svc.ChangeRules,
+		connect.WithSchema(keymasterServiceMethods.ByName("ChangeRules")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keymasterServiceLeaseRecordHandler := connect.NewUnaryHandlerSimple(
 		KeymasterServiceLeaseRecordProcedure,
 		svc.LeaseRecord,
@@ -2278,6 +2305,8 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceDeleteRuleHandler.ServeHTTP(w, r)
 		case KeymasterServiceDeleteRulesProcedure:
 			keymasterServiceDeleteRulesHandler.ServeHTTP(w, r)
+		case KeymasterServiceChangeRulesProcedure:
+			keymasterServiceChangeRulesHandler.ServeHTTP(w, r)
 		case KeymasterServiceLeaseRecordProcedure:
 			keymasterServiceLeaseRecordHandler.ServeHTTP(w, r)
 		case KeymasterServiceRenewLeaseProcedure:
@@ -2539,6 +2568,10 @@ func (UnimplementedKeymasterServiceHandler) DeleteRule(context.Context, *v1.Dele
 
 func (UnimplementedKeymasterServiceHandler) DeleteRules(context.Context, *v1.DeleteRulesRequest) (*v1.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.DeleteRules is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) ChangeRules(context.Context, *v1.ChangeRulesRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.ChangeRules is not implemented"))
 }
 
 func (UnimplementedKeymasterServiceHandler) LeaseRecord(context.Context, *v1.LeaseRecordRequest) (*v1.LeaseRecordResponse, error) {

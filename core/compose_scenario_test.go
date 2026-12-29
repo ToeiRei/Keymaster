@@ -116,3 +116,31 @@ func TestMergingTagsIsAllOrNothing(t *testing.T) {
 		km.ShouldHave(alice.Tagged("c"), web.Tagged("c"))
 	})
 }
+
+func TestChangingRulesIsAllOrNothing(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		alice, web, db := Key("alice"), Account("web"), Account("db")
+		onWeb, onDb := Rule(alice, web), Rule(alice, db)
+		km.Given(alice, web, db, onWeb)
+
+		km.Try().ChangeRules([]RuleSpec{onDb}, []RuleSpec{onWeb, Rule(AllKeys, web)}).ShouldFailWith("errors.client.rule_not_found")
+		km.Try().ChangeRules([]RuleSpec{onDb, onDb}, []RuleSpec{onWeb}).ShouldFailWith("errors.client.rule_exists")
+		km.Rules().ShouldBe(onWeb)
+		km.Audit().ShouldBeEmpty()
+
+		km.Try().ChangeRules([]RuleSpec{onDb}, []RuleSpec{onWeb}).ShouldSucceed()
+		km.Rules().ShouldBe(onDb)
+	})
+}
+
+func TestChangingRulesCanReplaceOne(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		alice, web := Key("alice"), Account("web")
+		lapsed := Rule(alice, web).Until(Ago(Hour))
+		km.Given(alice, web, lapsed)
+
+		km.Try().ChangeRules([]RuleSpec{Rule(alice, web)}, []RuleSpec{lapsed}).ShouldSucceed()
+
+		km.Rules().IncludingExpired().ShouldBe(Rule(alice, web))
+	})
+}

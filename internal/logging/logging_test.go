@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -51,12 +52,7 @@ func TestConsoleLevels(t *testing.T) {
 }
 
 func contains(values []string, value string) bool {
-	for _, item := range values {
-		if item == value {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(values, value)
 }
 
 func TestFileAndConsoleAreIndependent(t *testing.T) {
@@ -174,11 +170,9 @@ func TestBootstrapConcurrentRecords(t *testing.T) {
 	logger, buffer := NewBootstrap(&console, 0)
 	var wg sync.WaitGroup
 	for range 50 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			logger.Info("concurrent")
-		}()
+		})
 	}
 	if err := buffer.Replay(&file, "info"); err != nil {
 		t.Fatal(err)

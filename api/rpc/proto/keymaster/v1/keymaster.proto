@@ -90,6 +90,7 @@ service KeymasterService {
   rpc UpdateRule(UpdateRuleRequest) returns (Rule);
   rpc DeleteRule(DeleteRuleRequest) returns (Empty);
   rpc DeleteRules(DeleteRulesRequest) returns (Empty);
+  rpc ChangeRules(ChangeRulesRequest) returns (Empty);
 
   // --- Leases ---
 
@@ -656,6 +657,10 @@ message UpdateRuleRequest {
 }
 message DeleteRuleRequest { int64 id = 1; }
 message DeleteRulesRequest { repeated int64 ids = 1; }
+message ChangeRulesRequest {
+  repeated Rule create = 1;
+  repeated int64 remove = 2;
+}
 
 enum RecordKind {
   RECORD_KIND_UNSPECIFIED = 0;

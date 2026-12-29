@@ -641,6 +641,15 @@ keymaster rule set-expiry 2 2027-06-30
 keymaster rule delete 2
 ```
 
+In the TUI you need no rule for that first kind: press `l` (or the button) on
+a key under **Public Keys** to check the accounts it goes to, or on an account
+under **Accounts** to check its keys with `space`, `enter` or a click, then
+save with `ctrl+s`. **Filter** narrows the list by tag or access, **View**
+groups it by tag, and checking a group checks all in it. Each check is a rule
+for that one key and account. What a wider rule gives stays checked, with the
+rule named beside it; change that under **Rules**. New checks never expire, and
+a changed account still has to be deployed.
+
 Rules are live: a host tagged `os:debian` later gets the ansible key on its
 next deployment, and untagging it takes the key away. Such changes mark the
 accounts as outdated, so `keymaster deploy` picks them up. A rule may name a

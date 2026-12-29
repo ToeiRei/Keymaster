@@ -184,6 +184,10 @@ type Service interface {
 	// DeleteRules is DeleteRule for several rules, all or none.
 	DeleteRules(ctx context.Context, ids ...RuleId) error
 
+	// ChangeRules is DeleteRules for remove, then CreateRule for each of
+	// create, all or none, with an audit entry for each rule.
+	ChangeRules(ctx context.Context, create []Rule, remove []RuleId) error
+
 	// --- Deploy & Verify ---
 
 	// DeployAccount writes the account's keys to its host. If Keymaster's

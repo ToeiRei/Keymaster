@@ -12,7 +12,7 @@ var critical = map[string]bool{
 	"UpdatePublicKey": true, "EditPublicKey": true, "SetPublicKeyTags": true, "ChangeKeyTags": true,
 	"SetAccountTags": true, "ChangeAccountTags": true,
 	"EditTag": true, "RenameTag": true, "MergeTags": true,
-	"CreateRule": true, "UpdateRule": true,
+	"CreateRule": true, "UpdateRule": true, "ChangeRules": true,
 	// they may point an account at another host
 	"UpdateAccount": true, "EditAccount": true,
 	"DeleteAccounts": true, "DecommissionAccount": true,

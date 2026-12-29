@@ -152,3 +152,17 @@ func (m *Client) DeleteRules(ctx context.Context, ids ...client.RuleId) error {
 	}
 	panic("Client.DeleteRules not implemented")
 }
+
+func (m *Client) ChangeRules(ctx context.Context, create []client.Rule, remove []client.RuleId) error {
+	if m.Pre != nil {
+		if err := m.Pre("ChangeRules", map[string]any{"ctx": ctx, "create": create, "remove": remove}); err != nil {
+			return err
+		}
+	}
+	if m.Overwrites.ChangeRules != nil {
+		return m.Overwrites.ChangeRules(ctx, create, remove)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.ChangeRules(ctx, create, remove)
+	}
+	panic("Client.ChangeRules not implemented")
+}

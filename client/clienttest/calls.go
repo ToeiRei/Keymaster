@@ -87,6 +87,10 @@ func (c calls) DeleteRules(ids ...client.RuleId) error {
 	return c.km.c.DeleteRules(c.km.ctx, ids...)
 }
 
+func (c calls) ChangeRules(create []client.Rule, remove []client.RuleId) error {
+	return c.km.c.ChangeRules(c.km.ctx, create, remove)
+}
+
 func (c calls) DeletePublicKeys(ids ...client.PublicKeyId) error {
 	return c.km.c.DeletePublicKeys(c.km.ctx, ids...)
 }

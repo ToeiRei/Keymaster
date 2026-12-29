@@ -186,3 +186,20 @@ func (c *Client) DeleteRules(ctx context.Context, ids ...client.RuleId) error {
 		return nil
 	})
 }
+
+// ChangeRules implements [client.Client].
+func (c *Client) ChangeRules(ctx context.Context, create []client.Rule, remove []client.RuleId) error {
+	return c.atomically(func() error {
+		for _, id := range remove {
+			if err := c.DeleteRule(ctx, id); err != nil {
+				return err
+			}
+		}
+		for _, r := range create {
+			if _, err := c.CreateRule(ctx, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
