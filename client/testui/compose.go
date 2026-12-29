@@ -175,11 +175,40 @@ func (c *Client) MergeTags(ctx context.Context, others []string, keep string) er
 	})
 }
 
+// DeleteTags implements [client.Client].
+func (c *Client) DeleteTags(ctx context.Context, names ...string) error {
+	return c.atomically(func() error {
+		for _, name := range names {
+			if err := c.deleteTag(name); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // DeleteRules implements [client.Client].
 func (c *Client) DeleteRules(ctx context.Context, ids ...client.RuleId) error {
 	return c.atomically(func() error {
 		for _, id := range ids {
 			if err := c.DeleteRule(ctx, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ChangeRules implements [client.Client].
+func (c *Client) ChangeRules(ctx context.Context, create []client.Rule, remove []client.RuleId) error {
+	return c.atomically(func() error {
+		for _, id := range remove {
+			if err := c.DeleteRule(ctx, id); err != nil {
+				return err
+			}
+		}
+		for _, r := range create {
+			if _, err := c.CreateRule(ctx, r); err != nil {
 				return err
 			}
 		}

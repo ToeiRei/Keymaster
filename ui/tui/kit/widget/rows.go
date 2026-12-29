@@ -159,6 +159,7 @@ type rows[E any, T any] struct {
 	kit.Disableable
 	self       *E
 	multi      bool
+	toggles    bool
 	id         func(T) string
 	onActivate func(c *kit.Ctx, items []T) tea.Cmd
 	activate   *key.Binding
@@ -226,6 +227,10 @@ func (r *rows[E, T]) Show(items []T) {
 
 // Multi shows checkboxes; enter then activates the checked items.
 func (r *rows[E, T]) Multi(on bool) *E { r.multi = on; return r.self }
+
+// Toggles makes enter and a click anywhere on a row flip its checkbox, for
+// Multi rows without OnActivate.
+func (r *rows[E, T]) Toggles(on bool) *E { r.toggles = on; return r.self }
 
 // IsMulti reports whether checkboxes are shown.
 func (r *rows[E, T]) IsMulti() bool { return r.multi }
@@ -673,8 +678,12 @@ func (r *rows[E, T]) bindings(*kit.Ctx) []kit.Binding {
 		{Key: keys.Down(), Do: act(func() { r.move(r.cursor + 1) })},
 	}
 	if r.multi {
+		toggle := keys.Toggle()
+		if r.toggles {
+			toggle = keys.ToggleEnter()
+		}
 		bs = append(bs,
-			kit.Binding{Key: keys.Toggle(), Do: act(func() { r.toggle(r.cursor); r.userChecked() })},
+			kit.Binding{Key: toggle, Do: act(func() { r.toggle(r.cursor); r.userChecked() })},
 			kit.Binding{Key: keys.SelectAll(), Do: act(func() { r.toggleAll(); r.userChecked() })},
 		)
 	}
@@ -855,7 +864,7 @@ func (r *rows[E, T]) click(c *kit.Ctx, ev kit.MouseEvent, top int) (bool, tea.Cm
 	w := r.flat[k]
 	lead := r.lead(w.depth())
 	switch {
-	case r.multi && ev.X < 3:
+	case r.multi && (ev.X < 3 || r.toggles && !w.group()):
 		base := slices.Clone(r.checked)
 		r.drag = &drag{k, k, base, r.toggle(k)}
 		r.userChecked()

@@ -45,7 +45,7 @@ type fakeProbeHost struct {
 	blocked    bool
 }
 
-func (h *fakeProbeHost) connect(_, _ string, _ ssh.PublicKey, signer ssh.Signer) (deployerClient, error) {
+func (h *fakeProbeHost) connect(_, _ string, _ ssh.PublicKey, signer ssh.Signer, _ string) (deployerClient, error) {
 	key := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
 	refused := errors.New("ssh: handshake failed: ssh: unable to authenticate")
 	var line string
@@ -358,5 +358,77 @@ func TestParseCache_DropsWhatAProbeCannotHaveFound(t *testing.T) {
 	p := parsed.(*cache).LastSeen.Probe
 	if p == nil || p.Accepted != "ed25519" || p.Restriction != "" {
 		t.Fatalf("probe = %+v", p)
+	}
+}
+
+func TestLegacyPathProbePersistsConfirmationBeforeWriting(t *testing.T) {
+	const path = "/home/.ssh/authorized_keys"
+	for _, scenario := range []string{"restore fails", "cache save fails", "probe declined", "success"} {
+		t.Run(scenario, func(t *testing.T) {
+			data, host := probeFixture(t, hardening{}, "SSH-2.0-OpenSSH_10.0", ssh.KeyAlgoED25519,
+				[]string{ssh.KeyAlgoED25519, ssh.KeyAlgoRSASHA512})
+			data.AccountTags = []string{"authorized_keys_path:" + path}
+			legacy := data.Cache.(*cache)
+			original := string(host.main.remote)
+			if scenario == "restore fails" {
+				host.main.failWrite = 2
+			}
+			saveErr := errors.New("cache unavailable")
+			var saved connector.Cache
+			saves := 0
+			data.SaveConfirmedCache = func(_ context.Context, confirmed connector.Cache) error {
+				saves++
+				if host.main.writes != 0 {
+					t.Fatal("path must be saved before the first probe write")
+				}
+				if scenario == "cache save fails" {
+					return saveErr
+				}
+				saved = confirmed
+				return nil
+			}
+			requester := &fakeUserRequester{choice: 0}
+			if scenario == "probe declined" {
+				requester.choice = -1
+			}
+			result, err := probe(data, requester)
+			if scenario == "cache save fails" || scenario == "probe declined" {
+				if err == nil || result != nil || host.main.writes != 0 || len(host.lines) != 0 {
+					t.Fatalf("probe = %v, writes = %d; want failure before any write or login", err, host.main.writes)
+				}
+				if scenario == "cache save fails" && (!errors.Is(err, saveErr) || saves != 1) ||
+					scenario == "probe declined" && saves != 0 {
+					t.Fatalf("unexpected probe error %v or save count %d", err, saves)
+				}
+				return
+			}
+			confirmed, ok := saved.(*cache)
+			if saves != 1 || !ok || confirmed.ManagedKeysPath == nil || *confirmed.ManagedKeysPath != path ||
+				confirmed.AuthorizedKeysHash != legacy.AuthorizedKeysHash || legacy.ManagedKeysPath != nil {
+				t.Fatalf("expected a copy of the old cache with its confirmed path, got %+v", saved)
+			}
+			if scenario == "success" {
+				if err != nil || result == nil || result.(*cache).ManagedKeysPath == nil ||
+					*result.(*cache).ManagedKeysPath != path || host.main.deployed != original {
+					t.Fatalf("successful probe must restore the file and return the confirmed path: %v", err)
+				}
+				return
+			}
+
+			var localized *i18n.LocalizedError
+			if !errors.As(err, &localized) || localized.MessageID() != "errors.connector.probe_restore" ||
+				!strings.Contains(host.main.deployed, probeKeyComment) {
+				t.Fatalf("wanted failed restore with temporary keys left in the file, got %v", err)
+			}
+			host.main.remote = []byte(host.main.deployed)
+			data.Cache = confirmed
+			target := connector.ConnectionData{User: "root", Host: "host.example", Port: 22}
+			if _, err := (&Connector{}).Deploy(t.Context(), data, target, nil, make(chan connector.Progress, 16)); err != nil {
+				t.Fatalf("redeploy after failed probe restore: %v", err)
+			}
+			if strings.Contains(host.main.deployed, probeKeyComment) || saves != 1 {
+				t.Fatal("redeploy must remove probe keys without re-saving the confirmed path")
+			}
+		})
 	}
 }

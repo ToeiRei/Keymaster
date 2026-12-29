@@ -116,3 +116,54 @@ func TestMergingTagsIsAllOrNothing(t *testing.T) {
 		km.ShouldHave(alice.Tagged("c"), web.Tagged("c"))
 	})
 }
+
+func TestDeletingATagTakesItsRulesAlong(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		alice, bob := Key("alice").Tagged("lab", "mine"), Key("bob").Tagged("lab")
+		web, db := Account("web").Tagged("os:debian"), Account("db")
+		byKey, byAccount := Rule(KeysTagged("lab"), db), Rule(alice, AccountsTagged("lab"))
+		other := Rule(KeysTagged("mine"), AccountsTagged("os:debian"))
+		km.Given(alice, bob, web, db, byKey, byAccount, other, Tag("lab").Colored("red"))
+
+		km.Try().DeleteTags("lab", "nobody").ShouldFailWith("errors.client.tag_not_found")
+		km.ShouldHave(alice, bob, byKey, byAccount)
+		km.Audit().ShouldBeEmpty()
+
+		km.Try().DeleteTags("lab").ShouldSucceed()
+
+		km.ShouldHave(alice.Tagged("mine"), Key("bob"), web, other)
+		km.ShouldNotHave(Tag("lab"))
+		km.Rules().ShouldBe(other)
+		km.KeysFor(db).ShouldBe()
+		km.KeysFor(web).ShouldBe(alice)
+		km.Audit().ShouldBe(Entry("tag.delete").With("name", "lab"))
+	})
+}
+
+func TestChangingRulesIsAllOrNothing(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		alice, web, db := Key("alice"), Account("web"), Account("db")
+		onWeb, onDb := Rule(alice, web), Rule(alice, db)
+		km.Given(alice, web, db, onWeb)
+
+		km.Try().ChangeRules([]RuleSpec{onDb}, []RuleSpec{onWeb, Rule(AllKeys, web)}).ShouldFailWith("errors.client.rule_not_found")
+		km.Try().ChangeRules([]RuleSpec{onDb, onDb}, []RuleSpec{onWeb}).ShouldFailWith("errors.client.rule_exists")
+		km.Rules().ShouldBe(onWeb)
+		km.Audit().ShouldBeEmpty()
+
+		km.Try().ChangeRules([]RuleSpec{onDb}, []RuleSpec{onWeb}).ShouldSucceed()
+		km.Rules().ShouldBe(onDb)
+	})
+}
+
+func TestChangingRulesCanReplaceOne(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		alice, web := Key("alice"), Account("web")
+		lapsed := Rule(alice, web).Until(Ago(Hour))
+		km.Given(alice, web, lapsed)
+
+		km.Try().ChangeRules([]RuleSpec{Rule(alice, web)}, []RuleSpec{lapsed}).ShouldSucceed()
+
+		km.Rules().IncludingExpired().ShouldBe(Rule(alice, web))
+	})
+}

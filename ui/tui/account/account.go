@@ -28,6 +28,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
+	"github.com/toeirei/keymaster/v2/ui/tui/links"
 	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
@@ -63,6 +64,7 @@ func New(cl client.Client) *crud.List[record, client.AccountId] {
 		Multi().
 		Actions(
 			crud.Always[record](i18n.Text("account.btn_add"), keys.Create(), s.onboard),
+			crud.One(i18n.Text("account.btn_links"), links.Key(), s.links),
 			crud.Many(i18n.Text("crud.delete"), keys.Delete(), s.confirmDecommission),
 		).
 		Menu(
@@ -81,6 +83,11 @@ func New(cl client.Client) *crud.List[record, client.AccountId] {
 			crud.One(i18n.Text("account.btn_probe"), key.Binding{}, s.probe),
 		).
 		ReloadAfterChange()
+}
+
+// links opens the keys the account gets.
+func (s *store) links(c *kit.Ctx, r record) tea.Cmd {
+	return links.Keys(c, s.cl, r.account, func() tea.Cmd { return changed(c) })
 }
 
 // changed reloads the list c belongs to and the dashboard.

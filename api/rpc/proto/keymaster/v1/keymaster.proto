@@ -85,11 +85,13 @@ service KeymasterService {
   rpc RenameTag(RenameTagRequest) returns (Empty);
   rpc EditTag(EditTagRequest) returns (Empty);
   rpc MergeTags(MergeTagsRequest) returns (Empty);
+  rpc DeleteTags(DeleteTagsRequest) returns (Empty);
   rpc CreateRule(CreateRuleRequest) returns (Rule);
   rpc ListRules(ListRulesRequest) returns (ListRulesResponse);
   rpc UpdateRule(UpdateRuleRequest) returns (Rule);
   rpc DeleteRule(DeleteRuleRequest) returns (Empty);
   rpc DeleteRules(DeleteRulesRequest) returns (Empty);
+  rpc ChangeRules(ChangeRulesRequest) returns (Empty);
 
   // --- Leases ---
 
@@ -647,6 +649,7 @@ message MergeTagsRequest {
   repeated string others = 1;
   string keep = 2;
 }
+message DeleteTagsRequest { repeated string names = 1; }
 message CreateRuleRequest { Rule rule = 1; }
 message ListRulesRequest { bool expired = 1; }
 message ListRulesResponse { repeated Rule rules = 1; }
@@ -656,6 +659,10 @@ message UpdateRuleRequest {
 }
 message DeleteRuleRequest { int64 id = 1; }
 message DeleteRulesRequest { repeated int64 ids = 1; }
+message ChangeRulesRequest {
+  repeated Rule create = 1;
+  repeated int64 remove = 2;
+}
 
 enum RecordKind {
   RECORD_KIND_UNSPECIFIED = 0;

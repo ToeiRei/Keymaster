@@ -104,7 +104,7 @@ func TestProbeServerSigAlgs_ReadsWhatTheServerAccepts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		config := &ssh.ServerConfig{Config: ssh.Config{Ciphers: []string{ssh.CipherChaCha20Poly1305}}}
+		config := &ssh.ServerConfig{Ciphers: []string{ssh.CipherChaCha20Poly1305}}
 		config.AddHostKey(signer)
 		if got, err := probeServerSigAlgs(serveSSH(t, config), signer.PublicKey(), 5*time.Second); err == nil || got != nil {
 			t.Errorf("got %v, %v, want an error", got, err)

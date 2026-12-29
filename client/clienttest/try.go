@@ -97,6 +97,22 @@ func (a Attempt) CreateRule(rule client.Rule) *Result {
 	return a.km.result(fmt.Sprintf("create the rule %+v", rule), err)
 }
 
+// ChangeRules creates and deletes rules in one call; deleted ones that were
+// never created have ids that do not exist.
+func (a Attempt) ChangeRules(create, remove []RuleSpec) *Result {
+	a.km.t.Helper()
+	a.km.seeRules()
+	rules := make([]client.Rule, len(create))
+	for i, r := range create {
+		rules[i] = r.rule(a.km)
+	}
+	ids := make([]client.RuleId, len(remove))
+	for i, r := range remove {
+		ids[i] = a.km.ruleIdOrMissing(r)
+	}
+	return a.km.result(fmt.Sprintf("create the rules %v and delete %v", create, remove), a.km.call().ChangeRules(rules, ids))
+}
+
 // SetTags gives a key or an account tags as written, see
 // [Keymaster.SetTags].
 func (a Attempt) SetTags(fact Fact, tags ...string) *Result {
@@ -177,6 +193,13 @@ func (a Attempt) MergeTags(keep string, others ...string) *Result {
 	a.km.t.Helper()
 	a.km.seeRules()
 	return a.km.result(fmt.Sprintf("merge tags %q into %s", others, keep), a.km.call().MergeTags(others, keep))
+}
+
+// DeleteTags deletes the tags with the rules using them.
+func (a Attempt) DeleteTags(names ...string) *Result {
+	a.km.t.Helper()
+	a.km.seeRules()
+	return a.km.result(fmt.Sprintf("delete tags %q", names), a.km.call().DeleteTags(names...))
 }
 
 func (a Attempt) RenameTag(oldName, newName string) *Result {

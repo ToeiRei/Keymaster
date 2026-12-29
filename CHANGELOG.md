@@ -30,6 +30,12 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   PIN as well. On the device, `keymaster profile add home --server https://...`
   connects. See
   [Keymaster on a server](DOCUMENTATION.md#keymaster-on-a-server).
+- **Give access with a few clicks**: in the TUI, press `l` on a key to check the
+  accounts it goes to, or on an account to check its keys, and save them all
+  at once. No need to write a rule for each. See
+  [Tags and rules](DOCUMENTATION.md#tags-and-rules).
+- **Delete tags**: the Tags page and `keymaster tag delete` take a tag off all
+  keys and accounts at once, together with the rules using it.
 - **Container image**: `ghcr.io/toeirei/keymaster` runs that server, with a compose
   file, and examples for Nginx and systemd in `contrib/`. See
   [In a container](DOCUMENTATION.md#in-a-container).

@@ -28,12 +28,16 @@ func (l *List[R, ID]) Title() string { return l.plural.String() }
 func (l *List[R, ID]) Mount(c *kit.Ctx) tea.Cmd {
 	l.ctx = c
 	l.build()
+	if l.local {
+		l.setAll(l.all)
+		return nil
+	}
 	return l.Reload()
 }
 
-// Reload loads the records again.
+// Reload loads the records again; a local list has nothing to load.
 func (l *List[R, ID]) Reload() tea.Cmd {
-	if l.ctx == nil {
+	if l.ctx == nil || l.local {
 		return nil
 	}
 	l.loading = true
@@ -174,8 +178,8 @@ func (l *List[R, ID]) renderBar(c *kit.Ctx, w, h int, gap bool) string {
 	return bar
 }
 
-// renderRow draws the action row with the counter on the last of h lines,
-// only the counter when the row does not fit into the free lines, or "".
+// renderRow draws the action row with the counter on the last of h lines, or
+// the last two, only the counter when the row does not fit into the free lines, or "".
 func (l *List[R, ID]) renderRow(c *kit.Ctx, w, h, free int, gap bool) string {
 	count := l.counter()
 	if count != "" {
@@ -185,7 +189,8 @@ func (l *List[R, ID]) renderRow(c *kit.Ctx, w, h, free int, gap bool) string {
 	if cw > 0 {
 		cw++
 	}
-	l.rowShown = l.row != nil && free > 4 && l.rowWidth()+cw <= w
+	n := l.rowLines(c, w-cw, free)
+	l.rowShown = n > 0
 	if !l.rowShown {
 		if count == "" || free <= 3 {
 			return ""
@@ -193,9 +198,9 @@ func (l *List[R, ID]) renderRow(c *kit.Ctx, w, h, free int, gap bool) string {
 		return lipgloss.PlaceHorizontal(w, lipgloss.Right, count)
 	}
 	// the counter on the left, the buttons right aligned beside it
-	line := lipgloss.PlaceHorizontal(w-cw, lipgloss.Right, c.RenderAt(l.row, cw, h-1, w-cw, 1))
+	line := lipgloss.PlaceHorizontal(w-cw, lipgloss.Right, c.RenderAt(l.row, cw, h-n, w-cw, n))
 	if count != "" {
-		line = count + " " + line
+		line = lipgloss.JoinHorizontal(lipgloss.Bottom, count+" ", line)
 	}
 	if gap {
 		line = "\n" + line

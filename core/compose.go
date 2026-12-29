@@ -240,11 +240,38 @@ func (c *Core) MergeTags(ctx context.Context, others []string, keep string) erro
 	})
 }
 
+// DeleteTags implements [api.Service].
+func (c *Core) DeleteTags(ctx context.Context, names ...string) error {
+	return c.atomically(ctx, func(ctx context.Context, c *Core) error {
+		for _, name := range names {
+			if err := c.deleteTag(ctx, name); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // DeleteRules implements [api.Service].
 func (c *Core) DeleteRules(ctx context.Context, ids ...api.RuleId) error {
 	return c.atomically(ctx, func(ctx context.Context, c *Core) error {
 		for _, id := range ids {
 			if err := c.DeleteRule(ctx, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ChangeRules implements [api.Service].
+func (c *Core) ChangeRules(ctx context.Context, create []api.Rule, remove []api.RuleId) error {
+	return c.atomically(ctx, func(ctx context.Context, c *Core) error {
+		if err := c.DeleteRules(ctx, remove...); err != nil {
+			return err
+		}
+		for _, r := range create {
+			if _, err := c.CreateRule(ctx, r); err != nil {
 				return err
 			}
 		}
