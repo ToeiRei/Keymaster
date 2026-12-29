@@ -288,6 +288,10 @@ func (h *handler) DeleteRules(ctx context.Context, r *pb.DeleteRulesRequest) (*p
 	return empty(h.s.service.DeleteRules(ctx, rpc.ToIds[api.RuleId](r.GetIds())...))
 }
 
+func (h *handler) ChangeRules(ctx context.Context, r *pb.ChangeRulesRequest) (*pb.Empty, error) {
+	return empty(h.s.service.ChangeRules(ctx, rpc.Each(r.GetCreate(), rpc.ToRule), rpc.ToIds[api.RuleId](r.GetRemove())))
+}
+
 // --- Leases ---
 
 func (h *handler) LeaseRecord(ctx context.Context, r *pb.LeaseRecordRequest) (*pb.LeaseRecordResponse, error) {

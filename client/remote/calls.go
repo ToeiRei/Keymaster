@@ -241,6 +241,11 @@ func (c *Client) DeleteRules(ctx context.Context, ids ...client.RuleId) error {
 	return err
 }
 
+func (c *Client) ChangeRules(ctx context.Context, create []client.Rule, remove []client.RuleId) error {
+	_, err := call(ctx, c, c.rpc.ChangeRules, &pb.ChangeRulesRequest{Create: rpc.Each(create, rpc.FromRule), Remove: rpc.FromIds(remove)})
+	return err
+}
+
 // --- Leases ---
 
 func (c *Client) LeaseRecord(ctx context.Context, record client.Record) (client.LeaseId, error) {

@@ -251,3 +251,18 @@ func (c *Core) DeleteRules(ctx context.Context, ids ...api.RuleId) error {
 		return nil
 	})
 }
+
+// ChangeRules implements [api.Service].
+func (c *Core) ChangeRules(ctx context.Context, create []api.Rule, remove []api.RuleId) error {
+	return c.atomically(ctx, func(ctx context.Context, c *Core) error {
+		if err := c.DeleteRules(ctx, remove...); err != nil {
+			return err
+		}
+		for _, r := range create {
+			if _, err := c.CreateRule(ctx, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

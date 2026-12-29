@@ -275,6 +275,16 @@ func (s *Service) DeleteRules(ctx context.Context, ids ...api.RuleId) error {
 	return s.Service.DeleteRules(ctx, ids...)
 }
 
+// ChangeRules is refused while others edit what it changes.
+func (s *Service) ChangeRules(ctx context.Context, create []api.Rule, remove []api.RuleId) error {
+	done, err := s.write(ctx, ruleRecords(remove...)...)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return s.Service.ChangeRules(ctx, create, remove)
+}
+
 // DeployAccount makes the database read-only while it runs.
 func (s *Service) DeployAccount(ctx context.Context, userRequester api.UserRequester, progress chan<- api.DeployProgressAccount, accountId api.AccountId) error {
 	done, err := s.operate(ctx, "operation.deploy")
