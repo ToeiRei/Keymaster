@@ -76,8 +76,11 @@ type loaded struct {
 
 // Page asks which accounts to run on and starts the run.
 type Page struct {
-	kind    Kind
-	client  client.Client
+	kind   Kind
+	client client.Client
+	// self is the page's own context: the form's start button hands over the
+	// form's, and what loads there never reaches [Page.Handle].
+	self    *kit.Ctx
 	form    *form.Form[start]
 	meta    tags.Meta
 	all     []client.Account
@@ -118,11 +121,11 @@ func New(kind Kind, cl client.Client) *Page {
 
 func (p *Page) Title() string { return i18n.T(p.kind.title()) }
 
-func (p *Page) Mount(c *kit.Ctx) tea.Cmd { return p.load(c) }
+func (p *Page) Mount(c *kit.Ctx) tea.Cmd { p.self = c; return p.load() }
 
-func (p *Page) load(c *kit.Ctx) tea.Cmd {
+func (p *Page) load() tea.Cmd {
 	p.loading = true
-	return c.Go(func(ctx context.Context) tea.Msg {
+	return p.self.Go(func(ctx context.Context) tea.Msg {
 		all, err := p.client.ListAccounts(ctx)
 		if err != nil {
 			return loaded{nil, nil, nil, err}
@@ -169,7 +172,7 @@ func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {
 	for _, a := range p.dirty {
 		dirty[a.Id] = true
 	}
-	Run(c, p.kind, p.client, accounts, func(id client.AccountId) bool { return dirty[id] }, func() tea.Cmd { return p.load(c) })
+	Run(c, p.kind, p.client, accounts, func(id client.AccountId) bool { return dirty[id] }, p.load)
 	return nil
 }
 

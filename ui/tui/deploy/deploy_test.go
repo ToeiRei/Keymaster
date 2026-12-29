@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
@@ -154,5 +155,43 @@ func TestDeployByTag(t *testing.T) {
 	h.Settle()
 	if !slices.Equal(f.ran, []client.AccountId{1}) {
 		t.Fatalf("ran %v, want the tagged account\n%s", f.ran, screen(h))
+	}
+}
+
+// A page that stays open starts a run again, whether the last one finished
+// or was cancelled.
+func TestRunAgain(t *testing.T) {
+	for _, cancel := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cancelled=%v", cancel), func(t *testing.T) {
+			f := &fake{}
+			var runs atomic.Int32
+			f.op = func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccounts, ids ...client.AccountId) error {
+				runs.Add(1)
+				if cancel {
+					<-ctx.Done()
+					return ctx.Err()
+				}
+				pc <- progress(ids, 1, "done")
+				return nil
+			}
+			h := startPage(t, f)
+			press(h, "down", 2)
+			for want := 1; want <= 3; want++ {
+				h.Press("enter") // start
+				h.Settle()
+				if int(runs.Load()) != want || h.App.Layers() != 1 {
+					t.Fatalf("run %d not started: runs=%d layers=%d\n%s", want, runs.Load(), h.App.Layers(), screen(h))
+				}
+				if cancel {
+					h.Press("esc")
+					h.Settle()
+				}
+				h.Press("esc") // close
+				h.Settle()
+				if h.App.Layers() != 0 {
+					t.Fatalf("run %d not closed:\n%s", want, screen(h))
+				}
+			}
+		})
 	}
 }
