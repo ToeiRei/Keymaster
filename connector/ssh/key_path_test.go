@@ -28,9 +28,9 @@ func TestConfigureAuthorizedKeysPath(t *testing.T) {
 		{name: "Synology legacy tag", tags: []string{"authorized_keys_path:" + legacy}, want: legacy},
 		{name: "case and length preserved", field: long, want: long},
 		{name: "same legacy path adopted", field: legacy, tags: []string{"authorized_keys_path:" + legacy}, before: &cache{AuthorizedKeysHash: "old"}, want: legacy},
-		{name: "field remains after retiring tag", field: legacy, before: &cache{ManagedKeysPath: pathPointer(legacy)}, want: legacy},
-		{name: "changed path refused", field: alternate, before: &cache{ManagedKeysPath: pathPointer(legacy)}, bad: true},
-		{name: "removed custom path refused", before: &cache{ManagedKeysPath: pathPointer(legacy)}, bad: true},
+		{name: "field remains after retiring tag", field: legacy, before: &cache{ManagedKeysPath: new(legacy)}, want: legacy},
+		{name: "changed path refused", field: alternate, before: &cache{ManagedKeysPath: new(legacy)}, bad: true},
+		{name: "removed custom path refused", before: &cache{ManagedKeysPath: new(legacy)}, bad: true},
 		{name: "default already deployed", field: alternate, before: &cache{AuthorizedKeysHash: "old"}, bad: true},
 		{name: "pinned default cannot redirect through tag", tags: []string{"authorized_keys_path:" + legacy}, before: &cache{ManagedKeysPath: new(string)}, bad: true},
 		{name: "explicit default conflicts with alternate tag", field: defaultAuthorizedKeysPath, tags: []string{"authorized_keys_path:" + legacy}, bad: true},
@@ -51,8 +51,6 @@ func TestConfigureAuthorizedKeysPath(t *testing.T) {
 		})
 	}
 }
-
-func pathPointer(value string) *string { return &value }
 
 func TestValidateAuthorizedKeysPath(t *testing.T) {
 	for _, value := range []string{"/", ".", "~/.ssh/authorized_keys", "../authorized_keys", "/home/a/../b", "a\nb", "C:\\authorized_keys"} {
