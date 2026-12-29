@@ -27,7 +27,6 @@ func show(t *testing.T, view func(*gg.Window) gg.View, ready func() bool) *gg.Wi
 }
 
 func TestTagPageRenamesAndMerges(t *testing.T) {
-	ctx := context.Background()
 	cl := testui.NewClient()
 	testui.AccessFixture(t, cl)
 	p := New(cl)
@@ -42,14 +41,14 @@ func TestTagPageRenamesAndMerges(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, NameID) })
 	kittest.Type(t, w, NameID, "x")
 	kittest.Click(t, w, crud.SaveID)
-	kittest.Pump(t, w, func() bool { got, _ := client.FindTag(ctx, cl, "x"+first.Name); return got.Uses() > 0 })
-
-	// merge the two most used: the choice lists the most used first
+	// ask the list, not cl: the page may be writing to it
 	items := p.list.Table().Items()
 	kittest.Pump(t, w, func() bool {
 		items = p.list.Table().Items()
 		return slices.ContainsFunc(items, func(t client.Tag) bool { return t.Name == "x"+first.Name })
 	})
+
+	// merge the two most used: the choice lists the most used first
 	p.list.Table().Select(items[0].Name, items[1].Name)
 	w.TestRender(nil)
 	kittest.Click(t, w, MergeID)
