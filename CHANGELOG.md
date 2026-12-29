@@ -76,6 +76,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   saved that way the next time Keymaster writes the configuration. Nothing
   else changes, except that the log file is now `keymaster.default.log`
   instead of `keymaster.log`.
+- **PostgreSQL 14 is no longer supported.** It may keep working, but
+  the database driver is only tested with version 15 and newer.
+- PostgreSQL connections with `sslmode=verify-ca` and no root certificate now
+  also check that the server's certificate matches its host name. If Keymaster
+  stops connecting, correct the host name in the DSN or set `sslrootcert`.
 
 ### Fixed - Unreleased
 
