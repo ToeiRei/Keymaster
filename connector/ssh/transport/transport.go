@@ -548,7 +548,11 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 	if err != nil {
 		return fmt.Errorf("create temporary key file: %w", err)
 	}
-	defer fs.Remove(tmp)
+	defer func() {
+		// A successful rename already removed tmp. If deployment failed,
+		// best-effort cleanup must not replace the original error.
+		_ = fs.Remove(tmp)
+	}()
 	_, writeErr := io.WriteString(f, content)
 	closeErr := f.Close()
 	if writeErr != nil {

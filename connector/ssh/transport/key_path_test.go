@@ -6,6 +6,7 @@ package transport
 
 import (
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -20,19 +21,27 @@ func TestAuthorizedKeysPathsOverSFTP(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
 			serverConn, clientConn := net.Pipe()
-			defer serverConn.Close()
-			defer clientConn.Close()
+			defer func() { _ = serverConn.Close() }()
+			defer func() { _ = clientConn.Close() }()
 			server, err := sftp.NewServer(serverConn, sftp.WithServerWorkingDirectory(root))
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer server.Close()
-			go server.Serve()
+			defer func() { _ = server.Close() }()
+			served := make(chan error, 1)
+			go func() { served <- server.Serve() }()
 			client, err := sftp.NewClientPipe(clientConn, clientConn)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer client.Close()
+			defer func() {
+				_ = client.Close()
+				// Closing the pipe ends Serve even if client shutdown fails.
+				_ = clientConn.Close()
+				if err := <-served; err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) {
+					t.Errorf("serve SFTP: %v", err)
+				}
+			}()
 
 			const primary = ".ssh/authorized_keys"
 			d := &Deployer{sftp: &sftpRealAdapter{client: client}, config: DefaultConnectionConfig()}
