@@ -501,6 +501,11 @@ description. Keymaster does not create that login on the host. A user can have
 one account per port of a host, for example for the system sshd and a Gitea
 sshd next to it.
 
+For an SSH account that needs a custom authorized-keys file, add the account
+manually and set its **Authorized keys path** before the first deploy.
+Onboarding installs and records the default file. Keymaster refuses an in-place
+switch to a different file after the managed path is recorded.
+
 To onboard an SSH account in the TUI:
 
 1. Open **Accounts** and add the user, host, port, and optional description.

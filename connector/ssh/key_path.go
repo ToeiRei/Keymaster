@@ -5,6 +5,7 @@
 package ssh
 
 import (
+	"context"
 	"path"
 	"slices"
 	"strings"
@@ -100,4 +101,15 @@ func (c *Connector) checkLegacyKeyFile(previous *cache, selected, content string
 		return i18n.NewError("errors.connector.authorized_keys_path_unconfirmed")
 	}
 	return nil
+}
+
+// saveConfirmedKeyPath records a legacy path after checkLegacyKeyFile has
+// confirmed it and before an upload can invalidate the old file hash.
+func saveConfirmedKeyPath(ctx context.Context, save func(context.Context, connector.Cache) error, previous *cache, selected string) error {
+	if save == nil || selected == "" || previous.ManagedKeysPath != nil || previous.AuthorizedKeysHash == "" {
+		return nil
+	}
+	confirmed := *previous
+	confirmed.ManagedKeysPath = &selected
+	return save(ctx, &confirmed)
 }

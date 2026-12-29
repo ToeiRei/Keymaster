@@ -1166,6 +1166,12 @@ func (c *Core) accountDeployData(ctx context.Context, con connector.Connector, a
 		Secret:          secret,
 		Cache:           cache,
 		SystemKeySerial: account.Serial,
+		SaveConfirmedCache: func(ctx context.Context, cache connector.Cache) error {
+			if err := c.storeConnectorState(ctx, account.Id, nil, 0, cache); err != nil {
+				return fmt.Errorf("save confirmed connector cache: %w", err)
+			}
+			return nil
+		},
 	}, nil
 }
 

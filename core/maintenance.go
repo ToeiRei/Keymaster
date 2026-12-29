@@ -164,12 +164,6 @@ func (c *Core) rotateAndStore(ctx context.Context, con connector.Connector, acco
 	connectionData := accountConnectionData(account)
 	newData := deployData
 	newData.SystemKeySerial++
-	newData.SaveRotationCache = func(ctx context.Context, cache connector.Cache) error {
-		if err := c.storeConnectorState(ctx, account.Id, nil, 0, cache); err != nil {
-			return i18n.WrapError(err, "errors.client.rotate_store")
-		}
-		return nil
-	}
 
 	var (
 		newSecret connector.Secret

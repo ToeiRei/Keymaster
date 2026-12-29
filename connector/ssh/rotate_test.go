@@ -282,7 +282,7 @@ func TestLegacyPathRotationCanRedeployAfterFailedRestore(t *testing.T) {
 			var saved connector.Cache
 			rotating := data
 			rotating.SystemKeySerial++
-			rotating.SaveRotationCache = func(_ context.Context, confirmed connector.Cache) error {
+			rotating.SaveConfirmedCache = func(_ context.Context, confirmed connector.Cache) error {
 				if host.writes != 0 {
 					t.Fatal("path confirmation must be saved before writing to the host")
 				}

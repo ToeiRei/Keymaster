@@ -139,6 +139,9 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if err := saveConfirmedKeyPath(ctx, deployData.SaveConfirmedCache, connectorCache, config.AuthorizedKeysPath); err != nil {
+		return nil, err
+	}
 	if err := client.DeployAuthorizedKeys(authorizedKeys); err != nil {
 		return nil, i18n.WrapError(err, "errors.connector.deploy_keys")
 	}

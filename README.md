@@ -27,7 +27,7 @@ See the [documentation](DOCUMENTATION.md) for the full guide and the
 - **Graphical Interface:** `keymaster -g` opens the same features in a window
     on Windows, Linux and Apple-silicon Macs; on Windows, a double-click is
     enough.
-- **Custom SSH key paths:** Each SSH account can preserve a case-sensitive authorized-keys file path, including Synology SFTP paths. Keymaster expects a regular file at a custom path. It trims surrounding whitespace when saving the path. If an upload and its rollback both fail, Keymaster preserves the recovery file and requires reconciliation before retrying. If a rotated key fails its login check and the original file cannot be restored, Keymaster remembers the confirmed custom path so you can redeploy with the original key.
+- **Custom SSH key paths:** Each SSH account can preserve a case-sensitive authorized-keys file path, including Synology SFTP paths. Keymaster expects a regular file at a custom path. It trims surrounding whitespace when saving the path. If an upload and its rollback both fail, Keymaster preserves the recovery file and requires reconciliation before retrying. For legacy path tags, deploy and rotation record the confirmed path before uploading so a later deploy can recover if the original file cannot be restored. Add accounts that need a custom path manually, since onboarding manages the default path and an existing account cannot switch files in place.
 - **Agentless Deployment:** Uses standard SSH/SFTP to connect to hosts and manage
     `authorized_keys` files. No remote agents required.
 - **Automatic System Key Hardening:** Adds SFTP-only restrictions to its own

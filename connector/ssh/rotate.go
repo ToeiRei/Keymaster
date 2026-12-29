@@ -88,15 +88,8 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	newSecret := &secret{PrivateKey: string(privatePEM), PublicKey: publicLine, Hardening: oldSecret.Hardening, AuthorizedKeysPath: oldSecret.AuthorizedKeysPath}
 	content := c.withRetiringKey(c.makeAuthorizedKeysAtPath(config.AuthorizedKeysPath, deployData.SystemKeySerial, newSecret.Hardening, newSecret.PublicKey, deployData.Records), newSecret.Hardening, newSecret.PublicKey, oldSecret.PublicKey)
 
-	// Remember the confirmed legacy path before writing. If verification and
-	// restoration both fail, the old key can still deploy to this same path.
-	if save := deployData.SaveRotationCache; save != nil && config.AuthorizedKeysPath != "" &&
-		connectorCache.ManagedKeysPath == nil && connectorCache.AuthorizedKeysHash != "" {
-		confirmed := *connectorCache
-		confirmed.ManagedKeysPath = &config.AuthorizedKeysPath
-		if err := save(ctx, &confirmed); err != nil {
-			return nil, nil, err
-		}
+	if err := saveConfirmedKeyPath(ctx, deployData.SaveConfirmedCache, connectorCache, config.AuthorizedKeysPath); err != nil {
+		return nil, nil, err
 	}
 
 	progress <- connector.Progress{Progress: 0.5, Status: i18n.Text("connector.status.uploading_keys")}
