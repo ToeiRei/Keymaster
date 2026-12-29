@@ -443,6 +443,14 @@ succeeds. A conflicting field and tag stop the operation. On first use of
 an older tag-based account, Keymaster checks the file against its last
 recorded deployment before rewriting it.
 
+An account that was added manually and verified before upgrading may have a
+cached file hash even if Keymaster never deployed to it. The old cache can
+make verify and deploy fail with `authorized_keys_path_change` after you set
+a custom path. If you know Keymaster never deployed to that account, record
+its settings and account-specific rules, remove the account record from
+Keymaster, then add it again manually. Set **Authorized keys path** and restore
+any account-specific rules before the first verify or deploy.
+
 Changing a deployed account to a different file is a separate host
 migration. Keymaster refuses to switch the recorded path in place. Keep an
 independent login, reconcile and revoke stale keys in the old file, and
