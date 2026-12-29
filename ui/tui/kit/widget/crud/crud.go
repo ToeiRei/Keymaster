@@ -158,11 +158,11 @@ func (l *List[R, ID]) DeleteMany(fn func(ctx context.Context, ids []ID) error) *
 func (l *List[R, ID]) Multi() *List[R, ID] { l.table.Multi(true); return l.changed() }
 
 // Toggles shows a checkbox per record for a flag of it: on reads it, and
-// space, a click or a drag change it through set, which may refuse. Unlike
+// space, enter, a click or a drag change it through set, which may refuse. Unlike
 // [List.Multi] the checks are no selection, so actions act on the cursor row.
 func (l *List[R, ID]) Toggles(on func(R) bool, set func(R, bool) R) *List[R, ID] {
 	l.toggleOn, l.toggleSet = on, set
-	l.table.Multi(true).OnCheck(l.syncChecks)
+	l.table.Multi(true).Toggles(true).OnCheck(l.syncChecks)
 	return l.changed()
 }
 

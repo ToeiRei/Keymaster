@@ -16,6 +16,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -54,13 +55,6 @@ func (r row) id() string { return fmt.Sprint(r.key, "-", r.account) }
 func (r row) fixed() bool { return len(r.link.Others) > 0 }
 
 func (r row) checked() bool { return r.on || r.fixed() }
-
-func (r row) toggle(on bool) row {
-	if !r.fixed() {
-		r.on = on
-	}
-	return r
-}
 
 type loaded struct {
 	rows []row
@@ -157,6 +151,8 @@ type Page struct {
 	now   time.Time
 	list  *crud.List[row, string]
 	done  func() tea.Cmd
+	// refused is set once the user tried to change a fixed row
+	refused bool
 }
 
 // [Page] implements [kit.Component]
@@ -181,12 +177,13 @@ func newPage(cl client.Client, title, plural fmt.Stringer, l loaded, now time.Ti
 	slices.SortStableFunc(l.rows, func(a, b row) int { return widget.CompareBool(func(r row) bool { return !r.checked() })(a, b) })
 	p.list = crud.NewLocal(title, title, row.id, l.rows).
 		Columns(
-			widget.TextColumn(plural, widget.AutoWidth(), func(r row) string { return r.name }),
-			widget.TextColumn(i18n.Text("tags.col_description"), widget.AutoWidth(), func(r row) string { return r.description }),
+			// the name says what is linked: never cut it
+			widget.TextColumn(plural, layout.Fit(), func(r row) string { return r.name }),
+			widget.TextColumn(i18n.Text("tags.col_description"), layout.Fit().Shrink(), func(r row) string { return r.description }),
 			tags.Column(&p.meta, func(r row) []string { return r.tags }),
-			widget.TextColumn(i18n.Text("links.col_state"), layout.Fit(), p.state),
+			widget.TextColumn(i18n.Text("links.col_state"), widget.AutoWidth(), p.state),
 		).
-		Toggles(row.checked, row.toggle).
+		Toggles(row.checked, p.toggle).
 		Search().
 		Actions(
 			// esc is the page's, so that it leaves the search first
@@ -194,6 +191,15 @@ func newPage(cl client.Client, title, plural fmt.Stringer, l loaded, now time.Ti
 			crud.Always[row](i18n.Text("crud.btn_save"), keys.Save(), func(*kit.Ctx) tea.Cmd { return p.save() }),
 		)
 	return p
+}
+
+func (p *Page) toggle(r row, on bool) row {
+	if r.fixed() {
+		p.refused = true
+	} else {
+		r.on = on
+	}
+	return r
 }
 
 // state explains a row: the wider rules behind it, an expiry or why it has
@@ -245,7 +251,17 @@ func (p *Page) Bindings(*kit.Ctx) []kit.Binding {
 }
 
 func (p *Page) Render(c *kit.Ctx, w, h int) string {
-	return c.Theme().Title.Width(w).MaxHeight(1).Render(p.title.String()) + "\n" + c.RenderAt(p.list, 0, 1, w, h-1)
+	st := c.Theme()
+	head := st.Title.MaxWidth(w).Render(p.title.String())
+	if slices.ContainsFunc(p.list.Records(), row.fixed) {
+		hint := st.Muted
+		if p.refused {
+			hint = st.Warning
+		}
+		head = lipgloss.JoinVertical(lipgloss.Left, head, hint.Width(w).Render(i18n.T("links.fixed_hint")))
+	}
+	top := lipgloss.Height(head)
+	return head + "\n" + c.RenderAt(p.list, 0, top, w, h-top)
 }
 
 func (p *Page) changes() ruleset.Relink {

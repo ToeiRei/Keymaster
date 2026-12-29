@@ -195,3 +195,31 @@ func TestAFailedSaveKeepsThePage(t *testing.T) {
 		t.Fatal("the changes are gone")
 	}
 }
+
+func TestEnterAndAClickOnTheNameToggle(t *testing.T) {
+	f := &fake{}
+	h, r := start(t, publickey.New(f.client()))
+	h.Press("enter") // alpha
+	for y, l := range strings.Split(screen(h), "\n") {
+		if x := strings.Index(l, "root@beta"); x >= 0 {
+			h.Click(x+2, y)
+		}
+	}
+	h.Press("ctrl+s")
+	h.Await(func() bool { return r.Depth() == 1 })
+	f.expect(t, "create [1>1 1>2] delete []")
+}
+
+func TestAKeyForAllAccountsSaysWhyItIsFixed(t *testing.T) {
+	f := &fake{rules: []client.Rule{{Id: 7, PublicKeyId: 1}}}
+	h, _ := start(t, publickey.New(f.client()))
+	before := h.View()
+	h.Press("enter")
+	s := screen(h)
+	if strings.Count(s, "[x]") != 3 || !strings.Contains(s, "via all accounts (rule 7)") || !strings.Contains(s, "come from a wider rule") {
+		t.Fatalf("no reason given:\n%s", s)
+	}
+	if h.View() == before {
+		t.Fatal("trying to change a fixed row shows no reaction")
+	}
+}
