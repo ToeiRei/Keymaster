@@ -381,6 +381,19 @@ func TestVerifyingAdminPasswordForPasskeyEnrollmentDoesNotAuditLogin(t *testing.
 	}
 }
 
+func TestEveryPasswordChangeMovesTheMark(t *testing.T) {
+	s := newStory(t)
+	mark := func() string { return must(s.AdminPasswordMark(s.Context()))(s) }
+	seen := []string{mark()}
+	for _, password := range []string{"correct horse", "correct horse", ""} {
+		s.ok(s.SetServerPassword(s.Context(), password))
+		if got := mark(); got == seen[len(seen)-1] || got != mark() {
+			t.Fatalf("mark %q after %q", got, seen)
+		}
+		seen = append(seen, mark())
+	}
+}
+
 // A backup has neither devices nor changes; a restore keeps the devices.
 func TestBackupsLeaveTheServerOut(t *testing.T) {
 	s := newStory(t)

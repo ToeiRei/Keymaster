@@ -447,12 +447,17 @@ server:
 In the admin UI, open **Settings → Passkeys**. Give the passkey a name and
 enter the current server password, then complete the browser prompt. After
 signing out, use **Sign in with a passkey**. Passwords and one-time login
-links remain available. Changing or removing the server password leaves
-existing passkeys active because they are independent sign-in credentials.
-If you need to revoke one, remove it under **Settings → Passkeys**. The
-Activity page records additions, removals and refused sign-ins. Removing a passkey blocks
-future sign-ins with that credential. Back up the passkey file and keep the same admin origin
-to preserve access across a restore.
+links remain available.
+
+A passkey ends with the server password it was added under. Changing or removing
+that password removes all passkeys and logs out all other browsers, so nobody who knew
+the old one keeps a way in; add yours again afterwards. This also holds if you
+change it with `keymaster server password` while the server is stopped. To revoke
+a single one, remove it under **Settings → Passkeys**: browsers signed in with it are logged out.
+The Activity page records additions, removals and refused sign-ins.
+
+Back up the passkey file and keep the same admin origin to preserve access across
+a restore.
 
 ### Custom SSH authorized-keys paths
 

@@ -49,8 +49,11 @@ type storedPasskey struct {
 }
 
 type passkeyUser struct {
-	ID   []byte          `json:"user_id"`
-	Keys []storedPasskey `json:"keys"`
+	ID []byte `json:"user_id"`
+	// Password marks the server password the keys were added under; they end
+	// with it, see [passkeyStore.retire].
+	Password string          `json:"password"`
+	Keys     []storedPasskey `json:"keys"`
 }
 
 func (u passkeyUser) WebAuthnID() []byte          { return u.ID }
@@ -68,6 +71,8 @@ type passkeyCeremony struct {
 	data    webauthn.SessionData
 	expires time.Time
 	name    string
+	// password is the mark an enrollment started under.
+	password string
 	// network is where a sign-in came from, see [addressNetwork].
 	network string
 	// refused marks a failed sign-in, which cannot be tried again.
@@ -78,6 +83,8 @@ type passkeyCeremonies map[string]passkeyCeremony
 
 type adminPasskeyGate interface {
 	VerifyAdminPassword(context.Context, string) error
+	// AdminPasswordMark is another one after each change of the password.
+	AdminPasswordMark(context.Context) (string, error)
 	AdminPasskeyLoggedIn(context.Context) error
 	AdminPasskeyLoginFailed(context.Context) error
 	AdminPasskeyChanged(context.Context, string, bool) error
@@ -135,7 +142,10 @@ func openAdminPasskeys(a *admin) (*passkeyStore, error) {
 }
 
 func (s *passkeyStore) save(keys []storedPasskey) error {
-	user := passkeyUser{ID: s.user.ID, Keys: keys}
+	return s.store(passkeyUser{s.user.ID, s.user.Password, keys})
+}
+
+func (s *passkeyStore) store(user passkeyUser) error {
 	data, err := json.Marshal(user)
 	if err != nil {
 		return err
@@ -145,6 +155,44 @@ func (s *passkeyStore) save(keys []storedPasskey) error {
 	}
 	s.user = user
 	return nil
+}
+
+// retire removes the passkeys if the password changed since they were added,
+// also while the server was not running: whoever knew the old one may have
+// added their own. If it fails, none may be used. The caller holds mu.
+func (s *passkeyStore) retire(ctx context.Context) error {
+	mark, err := s.gate.AdminPasswordMark(ctx)
+	if err != nil || mark == s.user.Password {
+		return err
+	}
+	gone := s.user.Keys
+	if len(gone) == 0 {
+		s.user.Password = mark
+		return nil
+	}
+	if err := s.store(passkeyUser{s.user.ID, mark, nil}); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "admin passkeys removed with the old password", "count", len(gone))
+	for _, key := range gone {
+		if err := s.gate.AdminPasskeyChanged(ctx, key.Name, false); err != nil {
+			slog.ErrorContext(ctx, "admin passkey audit failed", "added", false, "error", err)
+		}
+	}
+	return nil
+}
+
+// passwordChanged removes the passkeys at once, in the name of who changed
+// the password. If that fails, the next use tries again.
+func (s *passkeyStore) passwordChanged(ctx context.Context) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.retire(context.WithoutCancel(ctx)); err != nil {
+		slog.ErrorContext(ctx, "admin passkeys not removed yet", "error", err)
+	}
 }
 
 func (s *passkeyStore) routes(mux *http.ServeMux) {
@@ -208,6 +256,11 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 			}
 			address, _ := r.Context().Value(adminAddressKey{}).(string)
 			actor := api.Actor{User: adminUser, Host: address, Referer: adminReferer}
+			mark, err := s.gate.AdminPasswordMark(r.Context())
+			if err != nil {
+				passkeyFailure(w, err)
+				return
+			}
 			switch err := s.admin.tryPassword(api.WithActor(r.Context(), actor), input.Password, s.gate.VerifyAdminPassword); {
 			case errors.Is(err, api.ErrAdminPaused):
 				http.Error(w, err.Error(), http.StatusForbidden)
@@ -222,7 +275,11 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 				http.Error(w, "Sign in to Keymaster.", http.StatusUnauthorized)
 				return
 			}
-			s.beginRegistration(w, input.Name, sessionID, time.Now())
+			if err := s.retire(context.WithoutCancel(r.Context())); err != nil {
+				passkeyFailure(w, err)
+				return
+			}
+			s.beginRegistration(w, input.Name, sessionID, mark, time.Now())
 			return
 		}
 
@@ -231,6 +288,12 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 		if !login && s.admin.find(sessionID) == nil {
 			http.Error(w, "Sign in to Keymaster.", http.StatusUnauthorized)
 			return
+		}
+		if action != "login-begin" {
+			if err := s.retire(context.WithoutCancel(r.Context())); err != nil {
+				passkeyFailure(w, err)
+				return
+			}
 		}
 		now := time.Now()
 		switch action {
@@ -301,7 +364,7 @@ func addressNetwork(address string) string {
 	return ip.String()
 }
 
-func (s *passkeyStore) beginRegistration(w http.ResponseWriter, name, binding string, now time.Time) {
+func (s *passkeyStore) beginRegistration(w http.ResponseWriter, name, binding, mark string, now time.Time) {
 	name = strings.TrimSpace(name)
 	if !utf8.ValidString(name) || name == "" || utf8.RuneCountInString(name) > 60 || strings.ContainsFunc(name, unicode.IsControl) {
 		http.Error(w, "Enter a passkey name of 1–60 characters.", http.StatusBadRequest)
@@ -320,14 +383,14 @@ func (s *passkeyStore) beginRegistration(w http.ResponseWriter, name, binding st
 		passkeyFailure(w, err)
 		return
 	}
-	if s.enrollments.put(w, binding, passkeyCeremony{data: *data, expires: now.Add(passkeyLifetime), name: name}, now) {
+	if s.enrollments.put(w, binding, passkeyCeremony{data: *data, expires: now.Add(passkeyLifetime), name: name, password: mark}, now) {
 		writePasskeyJSON(w, options)
 	}
 }
 
 func (s *passkeyStore) finishRegistration(w http.ResponseWriter, r *http.Request, binding string, now time.Time) {
 	pending, ok := s.enrollments.take(binding, now)
-	if !ok {
+	if !ok || pending.password != s.user.Password {
 		http.Error(w, "Enrollment expired. Start again.", http.StatusBadRequest)
 		return
 	}
@@ -369,6 +432,7 @@ func (s *passkeyStore) remove(w http.ResponseWriter, r *http.Request) {
 		passkeyFailure(w, err)
 		return
 	}
+	s.admin.dropPasskey(r, id)
 	s.auditChange(r, name, false)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -441,6 +505,13 @@ func (s *passkeyStore) finishLogin(w http.ResponseWriter, r *http.Request, now t
 		passkeyFailure(w, err)
 		return
 	}
+	// the password may have changed just now, after this looked at the keys
+	if err := s.retire(context.WithoutCancel(r.Context())); err != nil || s.keyIndex(credential.ID) < 0 {
+		s.admin.end(id)
+		http.Error(w, "Passkey sign-in could not be verified.", http.StatusUnauthorized)
+		return
+	}
+	s.admin.openedWith(id, credential.ID)
 	if old, err := r.Cookie(adminCookie); err == nil {
 		s.admin.end(old.Value)
 	}

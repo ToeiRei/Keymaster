@@ -9,9 +9,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -402,6 +404,17 @@ func (c *Core) VerifyAdminPassword(ctx context.Context, password string) error {
 		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "server.login_failed", nil), api.ErrPasswordWrong)
 	}
 	return nil
+}
+
+// AdminPasswordMark is another one after each change of the server password,
+// even to the same one, and tells nothing about it.
+func (c *Core) AdminPasswordMark(ctx context.Context) (string, error) {
+	hash, err := setting(ctx, c.bun, passwordSetting)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte("admin passkeys\x00" + hash))
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // AdminLoggedIn implements [api.Gate].

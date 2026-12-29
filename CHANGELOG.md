@@ -41,7 +41,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   [In a container](DOCUMENTATION.md#in-a-container).
 - **Admin UI for the server** (work in progress, bare bones for now): with `admin_listen` set, `keymaster server admin`
   prints a link to a page in your browser where you manage the devices of the
-  server and see who uses it. See [Admin UI](DOCUMENTATION.md#admin-ui).
+  server and see who uses it. With `admin_passkey_file` set, you
+  can sign in with a passkey; changing the server password removes them all. See [Admin UI](DOCUMENTATION.md#admin-ui).
 - **A client without a database**: the `client` build profile makes a smaller
   Keymaster for devices that only use a server.
 - `KEYMASTER_DATABASE_DSN_FILE` reads the DSN from a file, such as a Docker

@@ -115,6 +115,12 @@ func (g *gate) CheckAdminPassword(ctx context.Context, password string) error {
 	return nil
 }
 
+func (g *gate) AdminPasswordMark(context.Context) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return "mark of " + g.password, nil
+}
+
 func (g *gate) VerifyAdminPassword(ctx context.Context, password string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()

@@ -5,6 +5,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -84,6 +85,8 @@ type admin struct {
 	wrong    int
 	links    map[string]adminLink
 	sessions map[string]*adminSession
+	// passkeys is nil without them.
+	passkeys *passkeyStore
 }
 
 type adminLink struct {
@@ -98,8 +101,10 @@ type adminSession struct {
 	actor  api.Actor
 	since  time.Time
 	seen   time.Time // guarded by admin.mu
-	ctx    context.Context
-	cancel context.CancelFunc
+	// passkey is the credential it logged in with, if any, guarded by admin.mu.
+	passkey []byte
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
 // Admin is the handler for the admin UI. It serves browsers on this machine
@@ -122,6 +127,7 @@ func (s *Server) Admin(rules Admin) (http.Handler, error) {
 			return nil, err
 		}
 	}
+	a.passkeys = passkeys
 	passkeys.routes(mux)
 	mux.Handle("/", files)
 	a.web = mux
@@ -380,6 +386,27 @@ func (a *admin) dropOthers(ctx context.Context) {
 	defer a.mu.Unlock()
 	for _, sess := range a.sessions {
 		if sess != adminSessionOf(ctx) {
+			a.drop(sess)
+		}
+	}
+}
+
+// openedWith notes the passkey a session was opened with.
+func (a *admin) openedWith(id string, passkey []byte) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if sess := a.sessions[id]; sess != nil {
+		sess.passkey = passkey
+	}
+}
+
+// dropPasskey ends the sessions opened with a passkey, but not the calling one.
+func (a *admin) dropPasskey(r *http.Request, passkey []byte) {
+	own, _ := r.Cookie(adminCookie)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, sess := range a.sessions {
+		if bytes.Equal(sess.passkey, passkey) && (own == nil || sess.id != own.Value) {
 			a.drop(sess)
 		}
 	}

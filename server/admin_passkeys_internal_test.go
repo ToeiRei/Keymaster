@@ -38,7 +38,7 @@ func TestAdminPasskeySignInsDoNotExhaustEnrollmentCapacity(t *testing.T) {
 		t.Fatalf("full sign-in queue: status %d", full.Code)
 	}
 	enrollment := httptest.NewRecorder()
-	store.beginRegistration(enrollment, "Laptop", "admin-session", now)
+	store.beginRegistration(enrollment, "Laptop", "admin-session", "", now)
 	if enrollment.Code != http.StatusOK || len(store.enrollments) != 1 || len(store.signIns) != maxCeremonies {
 		t.Fatalf("enrollment with a full sign-in queue: status %d", enrollment.Code)
 	}
