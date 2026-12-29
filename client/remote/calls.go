@@ -216,6 +216,11 @@ func (c *Client) MergeTags(ctx context.Context, others []string, keep string) er
 	return err
 }
 
+func (c *Client) DeleteTags(ctx context.Context, names ...string) error {
+	_, err := call(ctx, c, c.rpc.DeleteTags, &pb.DeleteTagsRequest{Names: names})
+	return err
+}
+
 func (c *Client) CreateRule(ctx context.Context, rule client.Rule) (client.Rule, error) {
 	r, err := call(ctx, c, c.rpc.CreateRule, &pb.CreateRuleRequest{Rule: rpc.FromRule(rule)})
 	return one(r, err, rpc.ToRule)

@@ -27,7 +27,7 @@ var critical = map[string]bool{
 	"ServerFingerprint": false, "ListDevices": false, "PreviewRollback": false,
 	"ListTags": false, "ListRules": false, "ListAuditLogs": false, "ListConnectorKeys": false, "ConnectorSecretFields": false,
 	"LeaseRecord": false, "RenewLease": false, "ReleaseLease": false,
-	"DeletePublicKeys": false, "DeleteRule": false, "DeleteRules": false, "UpdateTag": false,
+	"DeletePublicKeys": false, "DeleteRule": false, "DeleteRules": false, "UpdateTag": false, "DeleteTags": false,
 	"CreateAccount": false, "AddAccount": false, "SetAccountActive": false, "SetAccountsActive": false,
 	"NewBootstrapKey": false, "InspectHost": false, "ProbeOnboarding": false, "OnboardAccount": false, "CancelOnboarding": false,
 	"DeployAccount": false, "DeployAccounts": false, "VerifyAccount": false, "VerifyAccounts": false,

@@ -296,6 +296,46 @@ func (c *Core) RenameTag(ctx context.Context, oldName string, newName string) er
 	})
 }
 
+// deleteTag removes a tag with all that names it. Its rules go too: without
+// the tag they would match nothing, and come back to life with a new one.
+func (c *Core) deleteTag(ctx context.Context, name string) error {
+	name, err := api.NormalizeTag(name)
+	if err != nil {
+		return err
+	}
+	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		watched, err := newWatch(ctx, tx, touched{tags: []string{name}})
+		if err != nil {
+			return err
+		}
+		if len(watched.before) == 0 {
+			return i18n.NewError("errors.client.tag_not_found", name)
+		}
+		var rules []int
+		if err := tx.NewSelect().Model((*db.RuleModel)(nil)).Column("id").
+			Where("public_key_tag = ?", name).WhereOr("account_tag = ?", name).Order("id").Scan(ctx, &rules); err != nil {
+			return err
+		}
+		if len(rules) > 0 {
+			if _, err := tx.NewDelete().Model((*db.RuleModel)(nil)).Where("id IN (?)", bun.List(rules)).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		for _, model := range []any{(*db.PublicKeyTagModel)(nil), (*db.AccountTagModel)(nil)} {
+			if _, err := tx.NewDelete().Model(model).Where("tag = ?", name).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		if err := putTagMetadata(ctx, tx, db.TagModel{Name: name}); err != nil {
+			return err
+		}
+		return c.writeChange(ctx, tx, "tag.delete", api.AuditLogDetails{
+			{Key: "name", Value: name},
+			{Key: "deletedRules", Value: auditIds(rules)},
+		}, watched)
+	})
+}
+
 // renameRuleTags renames a tag in the rules and merges the rules that now
 // duplicate another (see mergeRules). It returns the deleted rules and whether
 // any rule used the tag.

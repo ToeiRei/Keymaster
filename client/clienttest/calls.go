@@ -83,6 +83,10 @@ func (c calls) MergeTags(others []string, keep string) error {
 	return c.km.c.MergeTags(c.km.ctx, others, keep)
 }
 
+func (c calls) DeleteTags(names ...string) error {
+	return c.km.c.DeleteTags(c.km.ctx, names...)
+}
+
 func (c calls) DeleteRules(ids ...client.RuleId) error {
 	return c.km.c.DeleteRules(c.km.ctx, ids...)
 }

@@ -139,6 +139,20 @@ func (m *Client) MergeTags(ctx context.Context, others []string, keep string) er
 	panic("Client.MergeTags not implemented")
 }
 
+func (m *Client) DeleteTags(ctx context.Context, names ...string) error {
+	if m.Pre != nil {
+		if err := m.Pre("DeleteTags", map[string]any{"ctx": ctx, "names": names}); err != nil {
+			return err
+		}
+	}
+	if m.Overwrites.DeleteTags != nil {
+		return m.Overwrites.DeleteTags(ctx, names...)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.DeleteTags(ctx, names...)
+	}
+	panic("Client.DeleteTags not implemented")
+}
+
 func (m *Client) DeleteRules(ctx context.Context, ids ...client.RuleId) error {
 	if m.Pre != nil {
 		if err := m.Pre("DeleteRules", map[string]any{"ctx": ctx, "ids": ids}); err != nil {

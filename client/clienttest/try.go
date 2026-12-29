@@ -195,6 +195,13 @@ func (a Attempt) MergeTags(keep string, others ...string) *Result {
 	return a.km.result(fmt.Sprintf("merge tags %q into %s", others, keep), a.km.call().MergeTags(others, keep))
 }
 
+// DeleteTags deletes the tags with the rules using them.
+func (a Attempt) DeleteTags(names ...string) *Result {
+	a.km.t.Helper()
+	a.km.seeRules()
+	return a.km.result(fmt.Sprintf("delete tags %q", names), a.km.call().DeleteTags(names...))
+}
+
 func (a Attempt) RenameTag(oldName, newName string) *Result {
 	a.km.t.Helper()
 	return a.km.result("rename tag "+oldName+" to "+newName, a.km.renameTag(oldName, newName))
