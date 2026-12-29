@@ -28,6 +28,12 @@ type fake struct {
 
 func (f *fake) client() client.Client {
 	accounts := []client.Account{{Id: 1, Username: "root", Host: "a", Tags: []string{"os:debian"}}, {Id: 2, Username: "deploy", Host: "b"}}
+	run := func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccounts, ids ...client.AccountId) error {
+		f.mu.Lock()
+		f.ran = ids
+		f.mu.Unlock()
+		return f.op(ctx, ur, pc, ids...)
+	}
 	return mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{
 		ListAccounts: func(context.Context) ([]client.Account, error) {
 			f.mu.Lock()
@@ -39,12 +45,8 @@ func (f *fake) client() client.Client {
 		ListTags: func(context.Context) ([]client.Tag, error) {
 			return []client.Tag{{Name: "os:debian", Accounts: 1}}, nil
 		},
-		DeployAccounts: func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccounts, ids ...client.AccountId) error {
-			f.mu.Lock()
-			f.ran = ids
-			f.mu.Unlock()
-			return f.op(ctx, ur, pc, ids...)
-		},
+		DeployAccounts: run,
+		VerifyAccounts: run,
 	}))
 }
 
@@ -64,10 +66,10 @@ func press(h *kittest.Harness, k string, n int) {
 
 func screen(h *kittest.Harness) string { return ansi.Strip(h.View()) }
 
-func startPage(t *testing.T, f *fake) *kittest.Harness {
+func startPage(t *testing.T, kind Kind, f *fake) *kittest.Harness {
 	t.Helper()
 	i18n.SetLang("en")
-	h := kittest.New(t, New(Deploy, f.client()))
+	h := kittest.New(t, New(kind, f.client()))
 	h.Settle()
 	if !strings.Contains(screen(h), "1 accounts affected") {
 		t.Fatalf("dirty count missing:\n%s", screen(h))
@@ -85,7 +87,7 @@ func TestDeployAllWithQuestion(t *testing.T) {
 		pc <- progress(ids, 1, "done")
 		return nil
 	}
-	h := startPage(t, f)
+	h := startPage(t, Deploy, f)
 	h.Press("right") // all
 	if !strings.Contains(screen(h), "2 accounts affected") {
 		t.Fatalf("all count missing:\n%s", screen(h))
@@ -117,7 +119,7 @@ func TestDeployCancel(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	h := startPage(t, f)
+	h := startPage(t, Deploy, f)
 	press(h, "down", 2)
 	h.Press("enter") // start, dirty only
 	h.Settle()
@@ -137,7 +139,7 @@ func TestDeployByTag(t *testing.T) {
 		pc <- progress(ids, 1, "done")
 		return nil
 	}
-	h := startPage(t, f)
+	h := startPage(t, Deploy, f)
 	h.Press("down")
 	h.Type("OS:Debian")
 	h.Press("enter")
@@ -154,5 +156,47 @@ func TestDeployByTag(t *testing.T) {
 	h.Settle()
 	if !slices.Equal(f.ran, []client.AccountId{1}) {
 		t.Fatalf("ran %v, want the tagged account\n%s", f.ran, screen(h))
+	}
+}
+
+// The page has to take the accounts it reloads after a run, or it refuses to
+// start another one.
+func TestRunAgain(t *testing.T) {
+	for _, kind := range []Kind{Deploy, Verify} {
+		for _, cancel := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s cancel=%v", kind.title(), cancel), func(t *testing.T) {
+				runs := 0
+				f := &fake{}
+				f.op = func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccounts, ids ...client.AccountId) error {
+					f.mu.Lock()
+					runs++
+					f.mu.Unlock()
+					if cancel {
+						<-ctx.Done()
+						return ctx.Err()
+					}
+					pc <- progress(ids, 1, "done")
+					return nil
+				}
+				h := startPage(t, kind, f)
+				press(h, "down", 2)
+				for want := 1; want <= 3; want++ {
+					h.Press("enter") // start
+					h.Settle()
+					f.mu.Lock()
+					got := runs
+					f.mu.Unlock()
+					if got != want || h.App.Layers() != 1 {
+						t.Fatalf("start %d: runs=%d layers=%d\n%s", want, got, h.App.Layers(), screen(h))
+					}
+					if cancel {
+						h.Press("esc")
+						h.Settle()
+					}
+					h.Press("esc") // close
+					h.Settle()
+				}
+			})
+		}
 	}
 }
