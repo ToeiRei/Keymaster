@@ -64,7 +64,7 @@ func TestAdminPasskeyEndpoints(t *testing.T) {
 	}
 	check := func(response *http.Response, want int) {
 		t.Helper()
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		if response.StatusCode != want {
 			t.Fatalf("status = %d, want %d", response.StatusCode, want)
 		}
@@ -87,7 +87,7 @@ func TestAdminPasskeyEndpoints(t *testing.T) {
 	if err := json.NewDecoder(begin.Body).Decode(&options); begin.StatusCode != http.StatusOK || err != nil {
 		t.Fatalf("registration start: status %d, parse error %v", begin.StatusCode, err)
 	}
-	begin.Body.Close()
+	_ = begin.Body.Close()
 	if options.PublicKey.RP.ID != "keys.example.org" || options.PublicKey.AuthenticatorSelection.UserVerification != "required" {
 		t.Fatalf("unexpected registration options: %+v", options)
 	}
@@ -230,7 +230,7 @@ func TestAdminPasskeyLifecycle(t *testing.T) {
 	// no-op, allowing it to fetch the current list without a second audit event.
 	expect(postPasskey(t, b, "/passkeys/remove", map[string]string{"id": credential.ID}, session), http.StatusNoContent)
 	list := b.get("/passkeys")
-	defer list.Body.Close()
+	defer func() { _ = list.Body.Close() }()
 	expect(list, http.StatusOK)
 	if varKeys, err := io.ReadAll(list.Body); err != nil || strings.TrimSpace(string(varKeys)) != "[]" {
 		t.Fatalf("passkey list after duplicate removal: %s, %v", varKeys, err)
@@ -306,7 +306,7 @@ func postPasskey(t *testing.T, b *browser, path string, value any, cookies ...*h
 	recorder := httptest.NewRecorder()
 	b.handler.ServeHTTP(recorder, r)
 	response := recorder.Result()
-	t.Cleanup(func() { response.Body.Close() })
+	t.Cleanup(func() { _ = response.Body.Close() })
 	return response
 }
 

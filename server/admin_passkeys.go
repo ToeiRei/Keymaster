@@ -507,7 +507,7 @@ func saveAdminPasskeyFile(name string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
+	defer func() { _ = os.Remove(file.Name()) }()
 	if _, err := file.Write(data); err != nil {
 		_ = file.Close()
 		return err
