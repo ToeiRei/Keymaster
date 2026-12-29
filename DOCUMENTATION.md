@@ -430,6 +430,34 @@ log in there, too. From elsewhere, an SSH tunnel makes your browser one on the s
   network into `trusted_networks`. If the page says that the server sees you at an address of
   Docker, put a proxy in front instead: trusting that address would trust everyone.
 
+### Custom SSH authorized-keys paths
+
+Set the SSH connector's **Authorized keys path** account field to the file
+the host uses, as seen by SFTP. It keeps letter case and is not subject to
+tag length limits. An empty field uses `.ssh/authorized_keys`. For an account
+that already uses an `authorized_keys_path:` tag, the tag is still read.
+
+To move an existing tag into the field, enter the exact same SFTP path in
+the field, verify the account, and remove the tag only after verification
+succeeds. A conflicting field and tag stop the operation. On first use of
+an older tag-based account, Keymaster checks the file against its last
+recorded deployment before rewriting it.
+
+An account that was added manually and verified before upgrading may have a
+cached file hash even if Keymaster never deployed to it. The old cache can
+make verify and deploy fail with `authorized_keys_path_change` after you set
+a custom path. If you know Keymaster never deployed to that account, record
+its settings and account-specific rules, remove the account record from
+Keymaster, then add it again manually. Set **Authorized keys path** and restore
+any account-specific rules before the first verify or deploy.
+
+Changing a deployed account to a different file is a separate host
+migration. Keymaster refuses to switch the recorded path in place. Keep an
+independent login, reconcile and revoke stale keys in the old file, and
+set up the account for the new file only after verifying the host's SSH
+configuration and access. Keymaster does not automatically delete the old
+file.
+
 ### In a container
 
 The image `ghcr.io/toeirei/keymaster` runs `keymaster serve`, for AMD64 and ARM64,
@@ -480,6 +508,11 @@ An account represents an existing remote login, such as
 description. Keymaster does not create that login on the host. A user can have
 one account per port of a host, for example for the system sshd and a Gitea
 sshd next to it.
+
+For an SSH account that needs a custom authorized-keys file, add the account
+manually and set its **Authorized keys path** before the first deploy.
+Onboarding installs and records the default file. Keymaster refuses an in-place
+switch to a different file after the managed path is recorded.
 
 To onboard an SSH account in the TUI:
 
