@@ -41,6 +41,7 @@ type List[R any, ID comparable] struct {
 	updater           Updater[R, ID]
 	del               func(context.Context, ID) error
 	delMany           func(context.Context, []ID) error
+	delQuestion       func([]R) fmt.Stringer
 	open              func(*kit.Ctx, R) tea.Cmd
 	actions           []Action[R]
 	searchable        bool
@@ -152,6 +153,13 @@ func (l *List[R, ID]) Delete(fn func(ctx context.Context, id ID) error) *List[R,
 func (l *List[R, ID]) DeleteMany(fn func(ctx context.Context, ids []ID) error) *List[R, ID] {
 	l.delMany = fn
 	return l.changed()
+}
+
+// ConfirmDelete replaces the question asked before deleting, to say what
+// else goes with the records.
+func (l *List[R, ID]) ConfirmDelete(question func([]R) fmt.Stringer) *List[R, ID] {
+	l.delQuestion = question
+	return l
 }
 
 // Multi shows checkboxes; actions then act on the checked records.

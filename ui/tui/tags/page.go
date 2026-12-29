@@ -5,6 +5,7 @@ package tags
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -53,7 +54,7 @@ func (l *lookalikes) of(name string) []string {
 }
 
 // New is the tag list: rename a tag, set its color and description, find
-// look-alike tags and merge them.
+// look-alike tags, merge or delete them.
 func New(cl client.Client) *crud.List[client.Tag, string] {
 	var like lookalikes
 	list := func(ctx context.Context) ([]client.Tag, error) {
@@ -72,6 +73,8 @@ func New(cl client.Client) *crud.List[client.Tag, string] {
 		func(t client.Tag) string { return t.Name }, list).
 		Columns(tagColumns(&like)...).
 		Update(crud.UpdateForm(tagRows, toUpdate, update).Hold(hold)).
+		DeleteMany(func(ctx context.Context, names []string) error { return cl.DeleteTags(ctx, names...) }).
+		ConfirmDelete(deleteQuestion).
 		Multi().
 		Actions(crud.Many(i18n.Text("tags.merge"), key.Binding{}, func(c *kit.Ctx, ts []client.Tag) tea.Cmd { return merge(c, cl, ts) })).
 		Filters(crud.FlagFilter(i18n.Text("tags.filter_similar"), func(t client.Tag) bool { return len(like.of(t.Name)) > 0 })).
@@ -113,6 +116,19 @@ func accountsColumn() widget.Column[client.Tag] {
 
 func rulesColumn() widget.Column[client.Tag] {
 	return widget.CountColumn(i18n.Text("tags.col_rules"), func(t client.Tag) int { return t.Rules })
+}
+
+// deleteQuestion names the tags and warns when rules go with them.
+func deleteQuestion(ts []client.Tag) fmt.Stringer {
+	names := make([]string, len(ts))
+	question := "tags.confirm_delete"
+	for i, t := range ts {
+		names[i] = t.Name
+		if t.Rules > 0 {
+			question = "tags.confirm_delete_rules"
+		}
+	}
+	return i18n.Text(question, strings.Join(names, ", "))
 }
 
 // merge asks which of ts to keep, the most used first, and renames the

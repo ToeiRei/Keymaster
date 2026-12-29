@@ -34,6 +34,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   accounts it goes to, or on an account to check its keys, and save them all
   at once. No need to write a rule for each. See
   [Tags and rules](DOCUMENTATION.md#tags-and-rules).
+- **Delete tags**: the Tags page and `keymaster tag delete` take a tag off all
+  keys and accounts at once, together with the rules using it.
 - **Container image**: `ghcr.io/toeirei/keymaster` runs that server, with a compose
   file, and examples for Nginx and systemd in `contrib/`. See
   [In a container](DOCUMENTATION.md#in-a-container).

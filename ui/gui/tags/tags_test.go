@@ -57,6 +57,20 @@ func TestTagPageRenamesAndMerges(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.ChooseID(0)) && strings.Contains(kittest.Texts(w), "Merge ") })
 	kittest.Click(t, w, kit.ChooseID(0))
 	kittest.Pump(t, w, func() bool { return len(p.list.Table().Items()) == len(items)-1 })
+
+	// delete one
+	gone := p.list.Table().Items()[0].Name
+	p.list.Table().Select(gone)
+	w.TestRender(nil)
+	kittest.Click(t, w, ID+"_delete")
+	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "Delete "+gone+" from all keys") })
+	for _, id := range w.EffectiveIDs() {
+		if strings.HasSuffix(id, ":1") { // yes
+			kittest.Click(t, w, id)
+			break
+		}
+	}
+	kittest.Pump(t, w, func() bool { return len(p.list.Table().Items()) == len(items)-2 })
 }
 
 func TestRuleCreateChecksAndWarns(t *testing.T) {
