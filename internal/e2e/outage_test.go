@@ -118,7 +118,6 @@ func (l *line) wentDown() bool {
 // An outage can come at any moment, so each run gets one packet further than
 // the last, until the command gets through.
 func TestAnOutageLocksNobodyOut(t *testing.T) {
-	t.Skip("known bug: a write is two renames, and an outage between them leaves no authorized_keys")
 	for _, tc := range []struct {
 		name    string
 		kind    kind
@@ -163,6 +162,13 @@ func TestAnOutageLocksNobodyOut(t *testing.T) {
 				}
 			}
 			h.shouldAdmit(t, alice)
+			// uploads left by the outages go away once they are old
+			l.repair()
+			h.sh(t, "", fmt.Sprintf("touch -d '2 hours ago' %s?* 2>/dev/null || true", h.path))
+			km.run(t, "", "deploy", web)
+			if left := h.sh(t, "", fmt.Sprintf("ls -d %s?* 2>/dev/null || true", h.path)); left != "" {
+				t.Errorf("files left on the host:\n%s", left)
+			}
 		})
 	}
 }

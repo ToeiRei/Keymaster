@@ -59,7 +59,7 @@ try that case again on all four servers. Keep the computer from going to sleep.
 | `AnotherHostKeyStopsADeploy` | nothing is written to a host that is not the known one |
 | `AStrictHostDoesNotBlockKeymaster` | OpenSSH's default `PerSourcePenalties` leave Keymaster alone, with many runs or many accounts |
 | `AHostThatIsDownDoesNotStopTheOthers` | one dead host does not hold up the rest |
-| `AnOutageLocksNobodyOut` | the connection dies after every single packet of a deploy and a rotation; people still get in, and Keymaster can repair the host (skipped until that is fixed) |
+| `AnOutageLocksNobodyOut` | the connection dies after every single packet of a deploy and a rotation; people still get in, and Keymaster can repair the host |
 | `AnUpgradeKeepsTheHosts` | hosts deployed by the last release work on after the upgrade |
 | `MovingToAnotherDatabaseKeepsTheHosts` | the same after `migrate` to PostgreSQL or MySQL |
 | `WhatALostDeviceDidIsUndoneOnTheHost` | the container image, two paired devices, and a rollback that reaches the host |

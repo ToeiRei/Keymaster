@@ -7,6 +7,8 @@
 package transport
 
 import (
+	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -157,6 +159,57 @@ type sftpRaw interface {
 	Lstat(string) (os.FileInfo, error)
 }
 
+// replacer is an SFTP client that can put a file in the place of another in
+// one step. Replace fails with [errors.ErrUnsupported] if the server cannot.
+type replacer interface {
+	Replace(oldpath, newpath string) error
+}
+
+// replaceFile moves a file to where there may be one, without a moment in
+// which there is none.
+func replaceFile(fs sftpClient, oldpath, newpath string) error {
+	if r, ok := fs.(replacer); ok {
+		return r.Replace(oldpath, newpath)
+	}
+	return errors.ErrUnsupported
+}
+
+// lister is an SFTP client that lists directories.
+type lister interface {
+	ReadDir(name string) ([]os.FileInfo, error)
+}
+
+// Uploads get names of their own: the same login may be in Keymaster twice,
+// and deployed twice at the same time.
+func uploadName(prefix string) string { return prefix + rand.Text() }
+
+// uploadAge is how old an upload has to be to count as left behind.
+const uploadAge = time.Hour
+
+// removeUploads deletes what a lost connection left next to finalPath, which
+// was just written: its time tells what is old by the clock of the host.
+func removeUploads(fs sftpClient, finalPath string, prefixes ...string) {
+	l, ok := fs.(lister)
+	if !ok {
+		return
+	}
+	written, err := fs.Stat(finalPath)
+	if err != nil {
+		return
+	}
+	dir := path.Dir(finalPath)
+	entries, err := l.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.Mode().IsRegular() && written.ModTime().Sub(e.ModTime()) > uploadAge &&
+			slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(e.Name(), p) }) {
+			_ = fs.Remove(path.Join(dir, e.Name()))
+		}
+	}
+}
+
 type sftpClientAdapter struct {
 	client sftpRaw
 }
@@ -185,6 +238,28 @@ func (a *sftpClientAdapter) Remove(path string) error {
 
 func (a *sftpClientAdapter) Rename(oldpath, newpath string) error {
 	return a.client.Rename(oldpath, newpath)
+}
+
+// *[sftpClientAdapter] implements [replacer]
+var _ replacer = (*sftpClientAdapter)(nil)
+
+// Replace implements [replacer].
+func (a *sftpClientAdapter) Replace(oldpath, newpath string) error {
+	if r, ok := a.client.(replacer); ok {
+		return r.Replace(oldpath, newpath)
+	}
+	return errors.ErrUnsupported
+}
+
+// *[sftpClientAdapter] implements [lister]
+var _ lister = (*sftpClientAdapter)(nil)
+
+// ReadDir implements [lister].
+func (a *sftpClientAdapter) ReadDir(name string) ([]os.FileInfo, error) {
+	if l, ok := a.client.(lister); ok {
+		return l.ReadDir(name)
+	}
+	return nil, errors.ErrUnsupported
 }
 
 func (a *sftpClientAdapter) Open(path string) (io.ReadWriteCloser, error) {
@@ -219,6 +294,31 @@ func (r *sftpRealAdapter) Remove(path string) error { return r.client.Remove(pat
 func (r *sftpRealAdapter) Rename(oldpath, newpath string) error {
 	return r.client.Rename(oldpath, newpath)
 }
+
+// *[sftpRealAdapter] implements [replacer]
+var _ replacer = (*sftpRealAdapter)(nil)
+
+// Replace implements [replacer] with an extension of OpenSSH.
+func (r *sftpRealAdapter) Replace(oldpath, newpath string) error {
+	if _, ok := r.client.HasExtension("posix-rename@openssh.com"); !ok {
+		return errors.ErrUnsupported
+	}
+	return r.client.PosixRename(oldpath, newpath)
+}
+
+// listTimeout limits listing a directory, which a host could go on with.
+const listTimeout = 5 * time.Second
+
+// *[sftpRealAdapter] implements [lister]
+var _ lister = (*sftpRealAdapter)(nil)
+
+// ReadDir implements [lister].
+func (r *sftpRealAdapter) ReadDir(name string) ([]os.FileInfo, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
+	defer cancel()
+	return r.client.ReadDirContext(ctx, name)
+}
+
 func (r *sftpRealAdapter) Open(path string) (io.ReadWriteCloser, error) { return r.client.Open(path) }
 func (r *sftpRealAdapter) Close() error {
 	if r == nil || r.client == nil {
@@ -460,8 +560,9 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 
 // DeployAuthorizedKeys uploads the new authorized_keys content and moves it into place.
 // This function uses a pure-SFTP method to be compatible with restricted keys
-// (e.g., command="internal-sftp"). It uses a backup-and-rename strategy for
-// compatibility with SFTP servers that don't support atomic overwrites (e.g., on Windows).
+// (e.g., command="internal-sftp"). The new file replaces the old one in one step,
+// so an outage never leaves the host without one. Only for SFTP servers that
+// cannot do that it takes a backup and two renames.
 func (d *Deployer) DeployAuthorizedKeys(content string) error {
 	if d.config != nil && d.config.AuthorizedKeysPath != "" {
 		return deployKeyFile(d.sftp, d.keyPath(), content)
@@ -479,18 +580,18 @@ func (d *Deployer) DeployAuthorizedKeys(content string) error {
 	}
 
 	// 2. Upload to a temporary file within the .ssh directory for atomic rename.
-	tmpPath := path.Join(sshDir, fmt.Sprintf("authorized_keys.keymaster.%d", time.Now().UnixNano()))
+	tmpPath := path.Join(sshDir, uploadName("authorized_keys_keymaster."))
 	f, err := d.sftp.Create(tmpPath)
 	if err != nil {
 		return fmt.Errorf("failed to create temporary file on remote: %w", err)
 	}
-	if _, err := f.Write([]byte(content)); err != nil {
-		_ = f.Close()
+	_, writeErr := f.Write([]byte(content))
+	// a full disk may only show when closing
+	if err := errors.Join(writeErr, f.Close()); err != nil {
 		// Best effort to clean up the failed upload
 		_ = d.sftp.Remove(tmpPath)
 		return fmt.Errorf("failed to write to temporary file on remote: %w", err)
 	}
-	_ = f.Close()
 
 	// 3. Set permissions on the temporary file before moving.
 	if err := d.sftp.Chmod(tmpPath, 0600); err != nil {
@@ -498,9 +599,23 @@ func (d *Deployer) DeployAuthorizedKeys(content string) error {
 		return fmt.Errorf("failed to chmod temporary file: %w", err)
 	}
 
-	// 4. Move the file into place using a backup-and-rename strategy.
+	// the second prefix is from 2.1.0
+	removeOld := func(finalPath string) {
+		removeUploads(d.sftp, finalPath, "authorized_keys_keymaster", "authorized_keys.keymaster.")
+	}
+
+	// 4. Move the file into place, in one step if the server can.
 	finalPath := path.Join(sshDir, "authorized_keys")
 	backupPath := finalPath + ".keymaster-bak"
+	if err := replaceFile(d.sftp, tmpPath, finalPath); err == nil {
+		// one may be left from a server or version that needed it
+		_ = d.sftp.Remove(backupPath)
+		removeOld(finalPath)
+		return nil
+	} else if !errors.Is(err, errors.ErrUnsupported) {
+		_ = d.sftp.Remove(tmpPath)
+		return fmt.Errorf("failed to move authorized_keys file into place: %w", err)
+	}
 
 	// Step A: Remove any old backup file from a previous failed run.
 	_ = d.sftp.Remove(backupPath)
@@ -520,6 +635,7 @@ func (d *Deployer) DeployAuthorizedKeys(content string) error {
 
 	// Step D: Success. Clean up the backup file.
 	_ = d.sftp.Remove(backupPath)
+	removeOld(finalPath)
 
 	return nil
 }
@@ -561,7 +677,8 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 			return fmt.Errorf("chmod key directory: %w", err)
 		}
 	}
-	tmp := path.Join(dir, fmt.Sprintf("%s.keymaster.%d", path.Base(finalPath), time.Now().UnixNano()))
+	// Not "_keymaster": files here can be named after users.
+	tmp := uploadName(finalPath + ".keymaster-new.")
 	f, err := fs.Create(tmp)
 	if err != nil {
 		return fmt.Errorf("create temporary key file: %w", err)
@@ -582,6 +699,12 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 	if err = fs.Chmod(tmp, 0600); err != nil {
 		return fmt.Errorf("chmod temporary key file: %w", err)
 	}
+	if err = replaceFile(fs, tmp, finalPath); err == nil {
+		removeUploads(fs, finalPath, path.Base(finalPath)+".keymaster-new")
+		return nil
+	} else if !errors.Is(err, errors.ErrUnsupported) {
+		return fmt.Errorf("install key file: %w", err)
+	}
 	if exists {
 		if err = fs.Rename(finalPath, backup); err != nil {
 			return fmt.Errorf("back up existing key file: %w", err)
@@ -600,6 +723,7 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 			return fmt.Errorf("new key file installed but backup cleanup failed: %w", err)
 		}
 	}
+	removeUploads(fs, finalPath, path.Base(finalPath)+".keymaster-new")
 	return nil
 }
 
