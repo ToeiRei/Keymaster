@@ -7,6 +7,9 @@
 import { errorCode } from '@keymaster/shared'
 import { shallowRef } from 'vue'
 
+/** Tells whether devices take a new password, but not the login here; see CheckAdminPassword in api/admin.go. */
+export const onlyForDevices = (password: string) => [...password].length >= 6 && ([...password].length < 10 || /^[0-9]*$/.test(password))
+
 /** What waits for the password: true once it was given, false if not. */
 export const asking = shallowRef<(given: boolean) => void>()
 

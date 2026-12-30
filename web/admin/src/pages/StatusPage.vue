@@ -9,7 +9,7 @@ import { formatTime, t, timestampDate, useCall, type Warning, WarningKind } from
 import { ref } from 'vue'
 import { admin, guarded } from '../api'
 import ErrorNote from '../ErrorNote.vue'
-import { withPassword } from '../password'
+import { onlyForDevices, withPassword } from '../password'
 import { byItself, useRefresh } from '../refresh'
 
 const { data: status, error, run: load } = useCall((options?: typeof byItself) => guarded(admin.getStatus({}, options)))
@@ -44,6 +44,7 @@ async function setPassword() {
   }
   const removed = password.value === ''
   if (removed && !confirm(t('admin.password_remove'))) return
+  if (onlyForDevices(password.value) && !confirm(t('admin.password_devices_only'))) return
   if (await change.run(password.value)) {
     note.value = t(removed ? 'devices.password_removed' : 'devices.password_set')
     password.value = again.value = ''
