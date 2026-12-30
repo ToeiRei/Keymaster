@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/toeirei/keymaster/v2/connector"
@@ -54,6 +55,9 @@ func probeHostKey(ctx context.Context, addr string, timeout time.Duration) (ssh.
 	})
 
 	if presented == nil {
+		if ctx.Err() != nil {
+			err = fmt.Errorf("%w (%v)", ctx.Err(), err)
+		}
 		return nil, i18n.WrapError(err, "errors.connector.hostkey_probe", addr)
 	}
 	return presented, nil
@@ -67,18 +71,20 @@ func probeHostKey(ctx context.Context, addr string, timeout time.Duration) (ssh.
 // to store.
 func connectKnownHost(ctx context.Context, addr, user, knownHost string, userRequester connector.UserRequester, config *transport.ConnectionConfig, dial func() (deployerClient, error)) (deployerClient, ssh.PublicKey, string, error) {
 	if pinned, _, _, _, err := ssh.ParseAuthorizedKey([]byte(knownHost)); err == nil {
-		changed := false
+		var changed atomic.Bool // a login given up may still be under way
 		check := ssh.FixedHostKey(pinned)
 		config.HostKeyCallback = func(host string, remote net.Addr, key ssh.PublicKey) error {
 			err := check(host, remote, key)
-			changed = changed || err != nil
+			if err != nil {
+				changed.Store(true)
+			}
 			return err
 		}
 		client, err := dial()
 		if err == nil {
 			return client, pinned, knownHost, nil
 		}
-		if !changed {
+		if !changed.Load() {
 			return nil, nil, "", i18n.WrapError(err, "errors.connector.connect", user, addr)
 		}
 	}

@@ -71,6 +71,13 @@ func connectionConfig(ctx context.Context) *transport.ConnectionConfig {
 	return config
 }
 
+// outlast is follow for a client that is needed after ctx.
+func outlast(ctx context.Context, client deployerClient) {
+	if o, ok := client.(interface{ Outlast(context.Context) }); ok {
+		o.Outlast(ctx)
+	}
+}
+
 // follow makes the end of ctx the end of the connection of client.
 func follow(ctx context.Context, client deployerClient) {
 	if f, ok := client.(interface{ Follow(context.Context) }); ok {

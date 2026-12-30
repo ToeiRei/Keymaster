@@ -9,6 +9,7 @@ package transport
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -193,6 +194,42 @@ func replaceFile(fs sftpClient, oldpath, newpath string) error {
 	return errors.ErrUnsupported
 }
 
+// lister is an SFTP client that lists directories.
+type lister interface {
+	ReadDir(name string) ([]os.FileInfo, error)
+}
+
+// Uploads get names of their own: the same login may be in Keymaster twice,
+// and deployed twice at the same time.
+func uploadName(prefix string) string { return prefix + rand.Text() }
+
+// uploadAge is how old an upload has to be to count as left behind.
+const uploadAge = time.Hour
+
+// removeUploads deletes what a lost connection left next to finalPath, which
+// was just written: its time tells what is old by the clock of the host.
+func removeUploads(fs sftpClient, finalPath string, prefixes ...string) {
+	l, ok := fs.(lister)
+	if !ok {
+		return
+	}
+	written, err := fs.Stat(finalPath)
+	if err != nil {
+		return
+	}
+	dir := path.Dir(finalPath)
+	entries, err := l.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.Mode().IsRegular() && written.ModTime().Sub(e.ModTime()) > uploadAge &&
+			slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(e.Name(), p) }) {
+			_ = fs.Remove(path.Join(dir, e.Name()))
+		}
+	}
+}
+
 type sftpClientAdapter struct {
 	client sftpRaw
 	// link watches each call; nil watches none.
@@ -239,6 +276,17 @@ func (a *sftpClientAdapter) Replace(oldpath, newpath string) error {
 		return a.link.do(func() error { return r.Replace(oldpath, newpath) })
 	}
 	return errors.ErrUnsupported
+}
+
+// *[sftpClientAdapter] implements [lister]
+var _ lister = (*sftpClientAdapter)(nil)
+
+// ReadDir implements [lister].
+func (a *sftpClientAdapter) ReadDir(name string) ([]os.FileInfo, error) {
+	if l, ok := a.client.(lister); ok {
+		return watch(a.link, func() ([]os.FileInfo, error) { return l.ReadDir(name) })
+	}
+	return nil, errors.ErrUnsupported
 }
 
 func (a *sftpClientAdapter) Open(path string) (io.ReadWriteCloser, error) {
@@ -294,6 +342,19 @@ func (r *sftpRealAdapter) Replace(oldpath, newpath string) error {
 	return r.client.PosixRename(oldpath, newpath)
 }
 
+// listTimeout limits listing a directory, which a host could go on with.
+const listTimeout = 5 * time.Second
+
+// *[sftpRealAdapter] implements [lister]
+var _ lister = (*sftpRealAdapter)(nil)
+
+// ReadDir implements [lister].
+func (r *sftpRealAdapter) ReadDir(name string) ([]os.FileInfo, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
+	defer cancel()
+	return r.client.ReadDirContext(ctx, name)
+}
+
 func (r *sftpRealAdapter) Open(path string) (io.ReadWriteCloser, error) { return r.client.Open(path) }
 func (r *sftpRealAdapter) Close() error {
 	if r == nil || r.client == nil {
@@ -325,7 +386,15 @@ type Deployer struct {
 // the connection stays open: the caller may have to put the old ones back.
 func (d *Deployer) Follow(ctx context.Context) {
 	if d.link != nil {
-		d.link.follow(ctx)
+		d.link.follow(ctx, false)
+	}
+}
+
+// Outlast is Follow for a connection that is needed after ctx: when ctx ends,
+// it is only closed if the host does not answer.
+func (d *Deployer) Outlast(ctx context.Context) {
+	if d.link != nil {
+		d.link.follow(ctx, true)
 	}
 }
 
@@ -355,19 +424,54 @@ var sshDial = func(ctx context.Context, network, addr string, cfg *ssh.ClientCon
 		return nil, err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	c, channels, requests, err := ssh.NewClientConn(conn, addr, cfg)
-	if !stop() && err == nil {
-		_ = c.Close()
-		err = ctx.Err()
-	}
+	defer stop()
+	client, err := await(ctx, func() (*ssh.Client, error) {
+		c, channels, requests, err := ssh.NewClientConn(conn, addr, cfg)
+		if err != nil {
+			return nil, err
+		}
+		return ssh.NewClient(c, channels, requests), nil
+	})
 	if err != nil {
 		_ = conn.Close()
-		if ctx.Err() != nil {
-			err = fmt.Errorf("%w (%v)", ctx.Err(), err)
-		}
 		return nil, err
 	}
-	return ssh.NewClient(c, channels, requests), nil
+	return client, nil
+}
+
+// awaitGrace is how long [await] still waits after ctx ended.
+const awaitGrace = time.Second
+
+// await runs op, but not for longer than ctx: an SSH agent may wait for its
+// user, and nothing can interrupt that. op then goes on without anyone waiting.
+func await[T any](ctx context.Context, op func() (T, error)) (T, error) {
+	type outcome struct {
+		result T
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		result, err := op()
+		done <- outcome{result, err}
+	}()
+	var o outcome
+	select {
+	case o = <-done:
+	case <-ctx.Done():
+		select {
+		case o = <-done:
+		case <-time.After(awaitGrace):
+			o.err = errors.New("the login did not end")
+		}
+	}
+	if ctx.Err() != nil {
+		var none T
+		if o.err == nil {
+			return none, ctx.Err()
+		}
+		return none, fmt.Errorf("%w (%v)", ctx.Err(), o.err)
+	}
+	return o.result, o.err
 }
 
 // login connects to addr and logs in within timeout.
@@ -385,10 +489,10 @@ func login(addr string, sshConfig *ssh.ClientConfig, timeout time.Duration, conf
 // deployerOver starts SFTP over client, which it closes if that fails.
 func deployerOver(client sshClientIface, config *ConnectionConfig) (*Deployer, error) {
 	link := &lifeline{close: func() { _ = closeSSHClient(client) }, step: cmp.Or(config.SFTPTimeout, DefaultSFTPTimeout), grace: cancelGrace}
-	link.follow(config.context())
+	link.follow(config.context(), false)
 	sftpClient, err := watch(link, func() (sftpRaw, error) { return newSftpClient(client) })
 	if err != nil {
-		link.follow(context.Background())
+		link.follow(context.Background(), false)
 		_ = closeSSHClient(client)
 		return nil, i18n.WrapError(err, "errors.ssh.sftp_client")
 	}
@@ -553,7 +657,9 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 
 	// If no private key was provided, attempt to use the SSH agent.
 	// This is used for bootstrapping/importing keys.
-	agentSigners, err := signersOf(config.Agent)
+	ctx, cancel := context.WithTimeout(config.context(), AgentLoginTimeout)
+	defer cancel()
+	agentSigners, err := await(ctx, func() (func() ([]ssh.Signer, error), error) { return signersOf(config.Agent) })
 	if err != nil {
 		return nil, errors.Join(keyErr, err)
 	}
@@ -597,25 +703,28 @@ func (d *Deployer) DeployAuthorizedKeys(content string) error {
 	}
 
 	// 2. Upload to a temporary file within the .ssh directory for atomic rename.
-	// Always the same name, so that one left by an outage goes away.
-	tmpPath := path.Join(sshDir, "authorized_keys_keymaster")
-	_ = d.sftp.Remove(tmpPath)
+	tmpPath := path.Join(sshDir, uploadName("authorized_keys_keymaster."))
 	f, err := d.sftp.Create(tmpPath)
 	if err != nil {
 		return fmt.Errorf("failed to create temporary file on remote: %w", err)
 	}
-	if _, err := f.Write([]byte(content)); err != nil {
-		_ = f.Close()
+	_, writeErr := f.Write([]byte(content))
+	// a full disk may only show when closing
+	if err := errors.Join(writeErr, f.Close()); err != nil {
 		// Best effort to clean up the failed upload
 		_ = d.sftp.Remove(tmpPath)
 		return fmt.Errorf("failed to write to temporary file on remote: %w", err)
 	}
-	_ = f.Close()
 
 	// 3. Set permissions on the temporary file before moving.
 	if err := d.sftp.Chmod(tmpPath, 0600); err != nil {
 		_ = d.sftp.Remove(tmpPath)
 		return fmt.Errorf("failed to chmod temporary file: %w", err)
+	}
+
+	// the second prefix is from 2.1.0
+	removeOld := func(finalPath string) {
+		removeUploads(d.sftp, finalPath, "authorized_keys_keymaster", "authorized_keys.keymaster.")
 	}
 
 	// 4. Move the file into place, in one step if the server can.
@@ -624,6 +733,7 @@ func (d *Deployer) DeployAuthorizedKeys(content string) error {
 	if err := replaceFile(d.sftp, tmpPath, finalPath); err == nil {
 		// one may be left from a server or version that needed it
 		_ = d.sftp.Remove(backupPath)
+		removeOld(finalPath)
 		return nil
 	} else if !errors.Is(err, errors.ErrUnsupported) {
 		_ = d.sftp.Remove(tmpPath)
@@ -648,6 +758,7 @@ func (d *Deployer) DeployAuthorizedKeys(content string) error {
 
 	// Step D: Success. Clean up the backup file.
 	_ = d.sftp.Remove(backupPath)
+	removeOld(finalPath)
 
 	return nil
 }
@@ -690,8 +801,7 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 		}
 	}
 	// Not "_keymaster": files here can be named after users.
-	tmp := finalPath + ".keymaster-new"
-	_ = fs.Remove(tmp)
+	tmp := uploadName(finalPath + ".keymaster-new.")
 	f, err := fs.Create(tmp)
 	if err != nil {
 		return fmt.Errorf("create temporary key file: %w", err)
@@ -713,6 +823,7 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 		return fmt.Errorf("chmod temporary key file: %w", err)
 	}
 	if err = replaceFile(fs, tmp, finalPath); err == nil {
+		removeUploads(fs, finalPath, path.Base(finalPath)+".keymaster-new")
 		return nil
 	} else if !errors.Is(err, errors.ErrUnsupported) {
 		return fmt.Errorf("install key file: %w", err)
@@ -735,6 +846,7 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 			return fmt.Errorf("new key file installed but backup cleanup failed: %w", err)
 		}
 	}
+	removeUploads(fs, finalPath, path.Base(finalPath)+".keymaster-new")
 	return nil
 }
 
@@ -758,7 +870,7 @@ func (d *Deployer) Close() {
 		_ = d.sftp.Close()
 	}
 	if d.link != nil {
-		d.link.follow(context.Background())
+		d.link.follow(context.Background(), false)
 	}
 	_ = closeSSHClient(d.client)
 }

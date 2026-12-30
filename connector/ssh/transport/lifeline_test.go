@@ -33,7 +33,7 @@ func testLifeline() (l *lifeline, closed *atomic.Bool, silence func() error) {
 func TestLifelineEndsSilence(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l, closed, silence := testLifeline()
-		l.follow(t.Context())
+		l.follow(t.Context(), false)
 		for range 5 { // together longer than one step may take
 			if err := l.do(func() error { time.Sleep(50 * time.Second); return nil }); err != nil {
 				t.Fatal(err)
@@ -58,7 +58,7 @@ func TestCancellingClosesUnlessKeysAreBeingReplaced(t *testing.T) {
 		for _, committed := range []bool{false, true} {
 			l, closed, silence := testLifeline()
 			ctx, cancel := context.WithCancel(t.Context())
-			l.follow(ctx)
+			l.follow(ctx, false)
 			if committed {
 				l.commit()
 			}
@@ -85,7 +85,7 @@ func TestCancellingClosesUnlessKeysAreBeingReplaced(t *testing.T) {
 		// a step under way gets the grace, too
 		l, _, silence := testLifeline()
 		ctx, cancel := context.WithCancel(t.Context())
-		l.follow(ctx)
+		l.follow(ctx, false)
 		l.commit()
 		time.AfterFunc(5*time.Second, cancel)
 		start := time.Now()
@@ -93,12 +93,28 @@ func TestCancellingClosesUnlessKeysAreBeingReplaced(t *testing.T) {
 			t.Errorf("%v after %v", err, time.Since(start))
 		}
 
-		// a context no longer followed does nothing
-		l, closed, _ := testLifeline()
+		// a connection needed later only ends with a stuck step
+		l, closed, silence := testLifeline()
 		ctx, cancel = context.WithCancel(t.Context())
-		l.follow(ctx)
-		l.follow(context.Background())
+		l.follow(ctx, true)
 		cancel()
+		synctest.Wait()
+		if err := l.do(func() error { return nil }); err != nil || closed.Load() {
+			t.Errorf("a cancel ended a connection needed later: %v", err)
+		}
+		start = time.Now()
+		if err := l.do(silence); err == nil || time.Since(start) != l.grace {
+			t.Errorf("%v after %v", err, time.Since(start))
+		}
+
+		// a context no longer followed does nothing, even if it just ended
+		l, closed, _ = testLifeline()
+		ctx, cancel = context.WithCancel(t.Context())
+		l.follow(ctx, false)
+		turn := l.turn
+		l.follow(context.Background(), false)
+		cancel()
+		l.cancel(ctx, turn)
 		synctest.Wait()
 		if closed.Load() {
 			t.Error("closed by a context it no longer follows")

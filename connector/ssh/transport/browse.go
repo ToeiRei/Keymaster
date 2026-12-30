@@ -5,44 +5,34 @@
 package transport
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"time"
 )
 
 // ErrTooLarge tells that a file was only read in part.
 var ErrTooLarge = errors.New("file too large")
 
-// listTimeout limits listing a directory, which a host could go on with.
-const listTimeout = 5 * time.Second
-
-// browser is an SFTP client that can look around on the host.
-type browser interface {
-	ReadDir(ctx context.Context, path string) ([]os.FileInfo, error)
-	RealPath(path string) (string, error)
+// resolver is an SFTP client that knows the absolute path of a file.
+type resolver interface {
+	RealPath(name string) (string, error)
 }
 
-// *[sftpRealAdapter] implements [browser]
-var _ browser = (*sftpRealAdapter)(nil)
+// *[sftpRealAdapter] implements [resolver]
+var _ resolver = (*sftpRealAdapter)(nil)
 
-// ReadDir implements [browser].
-func (r *sftpRealAdapter) ReadDir(ctx context.Context, path string) ([]os.FileInfo, error) {
-	return r.client.ReadDirContext(ctx, path)
-}
+// RealPath implements [resolver].
+func (r *sftpRealAdapter) RealPath(name string) (string, error) { return r.client.RealPath(name) }
 
-// RealPath implements [browser].
-func (r *sftpRealAdapter) RealPath(path string) (string, error) { return r.client.RealPath(path) }
+// *[sftpClientAdapter] implements [resolver]
+var _ resolver = (*sftpClientAdapter)(nil)
 
-func (d *Deployer) browser() (browser, *lifeline, error) {
-	if a, ok := d.sftp.(*sftpClientAdapter); ok {
-		if b, ok := a.client.(browser); ok {
-			return b, a.link, nil
-		}
+// RealPath implements [resolver].
+func (a *sftpClientAdapter) RealPath(name string) (string, error) {
+	if r, ok := a.client.(resolver); ok {
+		return watch(a.link, func() (string, error) { return r.RealPath(name) })
 	}
-	return nil, nil, errors.ErrUnsupported
+	return "", errors.ErrUnsupported
 }
 
 // ReadFile reads a regular file of the host, up to limit bytes; if there is
@@ -69,15 +59,11 @@ func (d *Deployer) ReadFile(name string, limit int) ([]byte, error) {
 
 // ReadDir returns the names in a directory of the host.
 func (d *Deployer) ReadDir(name string) ([]string, error) {
-	b, link, err := d.browser()
-	if err != nil {
-		return nil, err
+	l, ok := d.sftp.(lister)
+	if !ok {
+		return nil, errors.ErrUnsupported
 	}
-	entries, err := watch(link, func() ([]os.FileInfo, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
-		defer cancel()
-		return b.ReadDir(ctx, name)
-	})
+	entries, err := l.ReadDir(name)
 	if err != nil {
 		return nil, err
 	}
@@ -91,9 +77,8 @@ func (d *Deployer) ReadDir(name string) ([]string, error) {
 // RealPath returns the absolute path of name on the host, "." for where a
 // login starts.
 func (d *Deployer) RealPath(name string) (string, error) {
-	b, link, err := d.browser()
-	if err != nil {
-		return "", err
+	if r, ok := d.sftp.(resolver); ok {
+		return r.RealPath(name)
 	}
-	return watch(link, func() (string, error) { return b.RealPath(name) })
+	return "", errors.ErrUnsupported
 }
