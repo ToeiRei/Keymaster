@@ -7,6 +7,7 @@
 // The paired devices: add, lock, unlock and remove them.
 import { type Device, formatTime, t, timestampDate, useCall } from '@keymaster/shared'
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { admin, guarded } from '../api'
 import ErrorNote from '../ErrorNote.vue'
 import { byItself, useRefresh } from '../refresh'
@@ -36,9 +37,11 @@ async function lock(d: Device) {
 async function unlock(d: Device) {
   if (await change.run(() => admin.unlockDevice({ id: d.id }))) await load()
 }
+const router = useRouter()
 async function remove(d: Device) {
   if (!confirm(t('admin.device_remove', d.name))) return
-  if (await change.run(() => admin.removeDevice({ id: d.id }))) await load()
+  // what it did can be undone there
+  if (await change.run(() => admin.removeDevice({ id: d.id }))) await router.push(`/devices/${d.id}`)
 }
 
 const state = (d: Device) => t(d.removed ? 'devices.state_removed' : d.locked ? 'devices.state_locked' : 'devices.state_active')
@@ -71,6 +74,7 @@ const state = (d: Device) => t(d.removed ? 'devices.state_removed' : d.locked ? 
         <td>{{ d.lastAddress }}</td>
         <td><code>{{ d.fingerprint }}</code></td>
         <td>
+          <RouterLink :to="`/devices/${d.id}`">{{ t('devices.rollback') }}</RouterLink>
           <button v-if="!d.locked && !d.removed" type="button" @click="lock(d)">{{ t('devices.lock') }}</button>
           <button v-if="d.locked && !d.removed" type="button" @click="unlock(d)">{{ t('devices.unlock') }}</button>
           <button v-if="!d.removed" type="button" @click="remove(d)">{{ t('admin.remove') }}</button>
