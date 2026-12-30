@@ -118,7 +118,6 @@ func (l *line) wentDown() bool {
 // An outage can come at any moment, so each run gets one packet further than
 // the last, until the command gets through.
 func TestAnOutageLocksNobodyOut(t *testing.T) {
-	t.Skip("known bug: a write is two renames, and an outage between them leaves no authorized_keys")
 	for _, tc := range []struct {
 		name    string
 		kind    kind

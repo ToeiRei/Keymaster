@@ -156,6 +156,21 @@ type sftpRaw interface {
 	Lstat(string) (os.FileInfo, error)
 }
 
+// replacer is an SFTP client that can put a file in the place of another in
+// one step. Replace fails with [errors.ErrUnsupported] if the server cannot.
+type replacer interface {
+	Replace(oldpath, newpath string) error
+}
+
+// replaceFile moves a file to where there may be one, without a moment in
+// which there is none.
+func replaceFile(fs sftpClient, oldpath, newpath string) error {
+	if r, ok := fs.(replacer); ok {
+		return r.Replace(oldpath, newpath)
+	}
+	return errors.ErrUnsupported
+}
+
 type sftpClientAdapter struct {
 	client sftpRaw
 }
@@ -184,6 +199,17 @@ func (a *sftpClientAdapter) Remove(path string) error {
 
 func (a *sftpClientAdapter) Rename(oldpath, newpath string) error {
 	return a.client.Rename(oldpath, newpath)
+}
+
+// *[sftpClientAdapter] implements [replacer]
+var _ replacer = (*sftpClientAdapter)(nil)
+
+// Replace implements [replacer].
+func (a *sftpClientAdapter) Replace(oldpath, newpath string) error {
+	if r, ok := a.client.(replacer); ok {
+		return r.Replace(oldpath, newpath)
+	}
+	return errors.ErrUnsupported
 }
 
 func (a *sftpClientAdapter) Open(path string) (io.ReadWriteCloser, error) {
@@ -218,6 +244,18 @@ func (r *sftpRealAdapter) Remove(path string) error { return r.client.Remove(pat
 func (r *sftpRealAdapter) Rename(oldpath, newpath string) error {
 	return r.client.Rename(oldpath, newpath)
 }
+
+// *[sftpRealAdapter] implements [replacer]
+var _ replacer = (*sftpRealAdapter)(nil)
+
+// Replace implements [replacer] with an extension of OpenSSH.
+func (r *sftpRealAdapter) Replace(oldpath, newpath string) error {
+	if _, ok := r.client.HasExtension("posix-rename@openssh.com"); !ok {
+		return errors.ErrUnsupported
+	}
+	return r.client.PosixRename(oldpath, newpath)
+}
+
 func (r *sftpRealAdapter) Open(path string) (io.ReadWriteCloser, error) { return r.client.Open(path) }
 func (r *sftpRealAdapter) Close() error {
 	if r == nil || r.client == nil {
@@ -442,8 +480,9 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 
 // DeployAuthorizedKeys uploads the new authorized_keys content and moves it into place.
 // This function uses a pure-SFTP method to be compatible with restricted keys
-// (e.g., command="internal-sftp"). It uses a backup-and-rename strategy for
-// compatibility with SFTP servers that don't support atomic overwrites (e.g., on Windows).
+// (e.g., command="internal-sftp"). The new file replaces the old one in one step,
+// so an outage never leaves the host without one. Only for SFTP servers that
+// cannot do that it takes a backup and two renames.
 func (d *Deployer) DeployAuthorizedKeys(content string) error {
 	if d.config != nil && d.config.AuthorizedKeysPath != "" {
 		return deployKeyFile(d.sftp, d.keyPath(), content)
@@ -480,9 +519,17 @@ func (d *Deployer) DeployAuthorizedKeys(content string) error {
 		return fmt.Errorf("failed to chmod temporary file: %w", err)
 	}
 
-	// 4. Move the file into place using a backup-and-rename strategy.
+	// 4. Move the file into place, in one step if the server can.
 	finalPath := path.Join(sshDir, "authorized_keys")
 	backupPath := finalPath + ".keymaster-bak"
+	if err := replaceFile(d.sftp, tmpPath, finalPath); err == nil {
+		// one may be left from a server or version that needed it
+		_ = d.sftp.Remove(backupPath)
+		return nil
+	} else if !errors.Is(err, errors.ErrUnsupported) {
+		_ = d.sftp.Remove(tmpPath)
+		return fmt.Errorf("failed to move authorized_keys file into place: %w", err)
+	}
 
 	// Step A: Remove any old backup file from a previous failed run.
 	_ = d.sftp.Remove(backupPath)
@@ -563,6 +610,11 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 	}
 	if err = fs.Chmod(tmp, 0600); err != nil {
 		return fmt.Errorf("chmod temporary key file: %w", err)
+	}
+	if err = replaceFile(fs, tmp, finalPath); err == nil {
+		return nil
+	} else if !errors.Is(err, errors.ErrUnsupported) {
+		return fmt.Errorf("install key file: %w", err)
 	}
 	if exists {
 		if err = fs.Rename(finalPath, backup); err != nil {
