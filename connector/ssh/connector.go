@@ -446,7 +446,7 @@ func canonicalSSHAddress(host string, port int) string {
 	if port <= 0 {
 		port = 22
 	}
-	return net.JoinHostPort(strings.TrimSpace(host), strconv.Itoa(port))
+	return net.JoinHostPort(transport.StripIPv6Brackets(strings.TrimSpace(host)), strconv.Itoa(port))
 }
 
 // makeAuthorizedKeys renders the authorized_keys content for an account. The

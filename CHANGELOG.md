@@ -128,6 +128,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - A backup with accounts this Keymaster cannot handle is refused, instead of
   leaving a list of accounts that no longer opens.
 - An account needs a user and a host, also when a script adds it.
+- **An IPv6 address in brackets as the host of an account**, like `[2001:db8::1]`, connects to
+  that address. Until now Keymaster connected to the computer it runs on instead.
 
 - `keymaster version` no longer shows `commit: dev` when the commit is
   unknown (`go run`, `go install` of a release). Installs of a branch or
