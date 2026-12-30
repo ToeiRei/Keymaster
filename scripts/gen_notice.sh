@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Copyright (c) 2027 Keymaster Team
+# Keymaster - SSH key management system
+# This source code is licensed under the MIT license found in the LICENSE file.
+
 # Regenerates NOTICE.md from the packages linked into the release binaries.
 # With --save DIR, also copies their licence texts (and the source of
 # reciprocally licensed packages) into DIR.

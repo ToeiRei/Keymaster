@@ -1,3 +1,9 @@
+<!--
+  Copyright (c) 2027 Keymaster Team
+  Keymaster - SSH key management system
+  This source code is licensed under the MIT license found in the LICENSE file.
+-->
+
 # kit: TUI component runtime
 
 `kit` is the component runtime of the keymaster TUI, built on Bubble Tea v2.

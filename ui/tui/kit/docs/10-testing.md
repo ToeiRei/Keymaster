@@ -1,3 +1,9 @@
+<!--
+  Copyright (c) 2027 Keymaster Team
+  Keymaster - SSH key management system
+  This source code is licensed under the MIT license found in the LICENSE file.
+-->
+
 # 10. Testing with kittest
 
 Package `kit/kittest` drives a `kit.App` in a test the way a `tea.Program`

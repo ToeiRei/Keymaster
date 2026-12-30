@@ -1,3 +1,9 @@
+<!--
+  Copyright (c) 2027 Keymaster Team
+  Keymaster - SSH key management system
+  This source code is licensed under the MIT license found in the LICENSE file.
+-->
+
 # 6. Layout: Stack and Router
 
 Package `kit/layout` holds the two general containers: `Stack` arranges

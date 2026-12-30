@@ -1,3 +1,9 @@
+<!--
+  Copyright (c) 2027 Keymaster Team
+  Keymaster - SSH key management system
+  This source code is licensed under the MIT license found in the LICENSE file.
+-->
+
 # clienttest
 
 Scenario tests for `client.Client`. They run on every database engine, and the

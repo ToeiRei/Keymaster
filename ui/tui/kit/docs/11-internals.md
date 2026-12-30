@@ -1,3 +1,9 @@
+<!--
+  Copyright (c) 2027 Keymaster Team
+  Keymaster - SSH key management system
+  This source code is licensed under the MIT license found in the LICENSE file.
+-->
+
 # 11. Internals
 
 This chapter is optional. It explains how the runtime works inside, for

@@ -1,3 +1,7 @@
+# Copyright (c) 2027 Keymaster Team
+# Keymaster - SSH key management system
+# This source code is licensed under the MIT license found in the LICENSE file.
+
 # They run on Linux, also when a container image is built on Windows.
 *.sh text eol=lf
 # The same on every system, or the built admin UI would differ.

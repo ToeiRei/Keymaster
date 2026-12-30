@@ -1,3 +1,9 @@
+<!--
+  Copyright (c) 2027 Keymaster Team
+  Keymaster - SSH key management system
+  This source code is licensed under the MIT license found in the LICENSE file.
+-->
+
 # kit: building blocks of the graphical frontend
 
 `kit` sits between [go-gui](https://github.com/go-gui-org/go-gui) and the
