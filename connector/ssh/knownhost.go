@@ -35,13 +35,14 @@ var errHostKeyCaptured = errors.New("host key captured")
 // presents. Its callback rejects every key, so the handshake fails right after
 // the key exchange; by then the callback has captured the key, which is all
 // this needs.
-func probeHostKey(addr string, timeout time.Duration) (ssh.PublicKey, error) {
-	conn, err := net.DialTimeout("tcp", addr, timeout)
+func probeHostKey(ctx context.Context, addr string, timeout time.Duration) (ssh.PublicKey, error) {
+	conn, err := (&net.Dialer{Timeout: timeout}).DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, i18n.WrapError(err, "errors.connector.hostkey_probe", addr)
 	}
 	defer conn.Close() //nolint:errcheck // throwaway probe connection
 	_ = conn.SetDeadline(time.Now().Add(timeout))
+	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 
 	var presented ssh.PublicKey
 	_, _, _, err = ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
@@ -81,7 +82,7 @@ func connectKnownHost(ctx context.Context, addr, user, knownHost string, userReq
 			return nil, nil, "", i18n.WrapError(err, "errors.connector.connect", user, addr)
 		}
 	}
-	hostKey, knownHost, err := resolveKnownHost(addr, knownHost, userRequester, config.ConnectionTimeout)
+	hostKey, knownHost, err := resolveKnownHost(ctx, addr, knownHost, userRequester, config.ConnectionTimeout)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -105,8 +106,8 @@ func connectKnownHost(ctx context.Context, addr, user, knownHost string, userReq
 // A cache with no known host is a target that has never been reached; it gets
 // the same prompt as a mismatch, only worded as a first contact rather than a
 // warning. Declining, cancelling, or having no one to ask aborts.
-func resolveKnownHost(addr, knownHost string, userRequester connector.UserRequester, timeout time.Duration) (ssh.PublicKey, string, error) {
-	presentedKey, err := hostKeyProbe(addr, timeout)
+func resolveKnownHost(ctx context.Context, addr, knownHost string, userRequester connector.UserRequester, timeout time.Duration) (ssh.PublicKey, string, error) {
+	presentedKey, err := hostKeyProbe(ctx, addr, timeout)
 	if err != nil {
 		return nil, "", err
 	}

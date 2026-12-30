@@ -64,10 +64,18 @@ type deployerClient interface {
 // connectionConfig is how to connect for a call with ctx.
 func connectionConfig(ctx context.Context) *transport.ConnectionConfig {
 	config := transport.DefaultConnectionConfig()
+	config.Context = ctx
 	if a := connector.AgentOf(ctx); a != nil {
 		config.Agent = a
 	}
 	return config
+}
+
+// follow makes the end of ctx the end of the connection of client.
+func follow(ctx context.Context, client deployerClient) {
+	if f, ok := client.(interface{ Follow(context.Context) }); ok {
+		f.Follow(ctx)
+	}
 }
 
 var newDeployer = func(host, user string, privateKey security.Secret, passphrase []byte, config *transport.ConnectionConfig) (deployerClient, error) {
@@ -197,7 +205,7 @@ var verifyRetryDelay = 2 * time.Second
 // verifyLoginRetrying retries [Connector.verifyKeyLogin] once on a network
 // error, never on a refused key (fail2ban).
 func (c *Connector) verifyLoginRetrying(ctx context.Context, addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected, keyPath string) error {
-	err := c.verifyKeyLogin(addr, user, hostKey, signer, expected, keyPath)
+	err := c.verifyKeyLogin(ctx, addr, user, hostKey, signer, expected, keyPath)
 	if err == nil || !isNetworkError(err) {
 		return err
 	}
@@ -206,7 +214,7 @@ func (c *Connector) verifyLoginRetrying(ctx context.Context, addr, user string, 
 		return err
 	case <-time.After(verifyRetryDelay):
 	}
-	return c.verifyKeyLogin(addr, user, hostKey, signer, expected, keyPath)
+	return c.verifyKeyLogin(ctx, addr, user, hostKey, signer, expected, keyPath)
 }
 
 // isNetworkError tells whether err is a dial, I/O or closed-connection error.

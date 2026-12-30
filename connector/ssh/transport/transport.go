@@ -7,6 +7,8 @@
 package transport
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -95,18 +97,29 @@ func CanonicalizeHostPort(input string) string {
 const (
 	// DefaultConnectionTimeout is the default timeout for establishing SSH connections
 	DefaultConnectionTimeout = 10 * time.Second
+	// DefaultLoginTimeout is how long connecting and logging in may take together
+	DefaultLoginTimeout = 30 * time.Second
+	// AgentLoginTimeout is the same with an SSH agent, which may ask its user
+	AgentLoginTimeout = 2 * time.Minute
 	// DefaultCommandTimeout is the default timeout for executing commands
 	DefaultCommandTimeout = 30 * time.Second
-	// DefaultSFTPTimeout is the default timeout for SFTP operations
+	// DefaultSFTPTimeout is how long one step of an SFTP operation may take
 	DefaultSFTPTimeout = 60 * time.Second
+	// cancelGrace is how long a step may take that has to end properly
+	// although the user cancelled
+	cancelGrace = 10 * time.Second
 )
 
 // ConnectionConfig holds timeout configuration for SSH connections
 type ConnectionConfig struct {
 	AuthorizedKeysPath string
-	ConnectionTimeout  time.Duration
-	CommandTimeout     time.Duration
-	SFTPTimeout        time.Duration
+	// Context cancels connecting, and closes the connection when it ends; nil
+	// is never.
+	Context           context.Context
+	ConnectionTimeout time.Duration
+	LoginTimeout      time.Duration
+	CommandTimeout    time.Duration
+	SFTPTimeout       time.Duration
 	// HostKeyCallback verifies the target's host key. It is required: this
 	// package keeps no record of trusted host keys.
 	HostKeyCallback ssh.HostKeyCallback
@@ -114,10 +127,18 @@ type ConnectionConfig struct {
 	Agent sshagent.Borrowed
 }
 
+func (c *ConnectionConfig) context() context.Context {
+	if c.Context == nil {
+		return context.Background()
+	}
+	return c.Context
+}
+
 // DefaultConnectionConfig returns a ConnectionConfig with default timeout values
 func DefaultConnectionConfig() *ConnectionConfig {
 	return &ConnectionConfig{
 		ConnectionTimeout: DefaultConnectionTimeout,
+		LoginTimeout:      DefaultLoginTimeout,
 		CommandTimeout:    DefaultCommandTimeout,
 		SFTPTimeout:       DefaultSFTPTimeout,
 	}
@@ -174,32 +195,38 @@ func replaceFile(fs sftpClient, oldpath, newpath string) error {
 
 type sftpClientAdapter struct {
 	client sftpRaw
+	// link watches each call; nil watches none.
+	link *lifeline
 }
 
 func (a *sftpClientAdapter) Create(path string) (io.ReadWriteCloser, error) {
-	return a.client.Create(path)
+	return a.file(func() (io.ReadWriteCloser, error) { return a.client.Create(path) })
 }
 
 func (a *sftpClientAdapter) Stat(p string) (os.FileInfo, error) {
-	return a.client.Stat(p)
+	return watch(a.link, func() (os.FileInfo, error) { return a.client.Stat(p) })
 }
 
-func (a *sftpClientAdapter) Lstat(p string) (os.FileInfo, error) { return a.client.Lstat(p) }
+func (a *sftpClientAdapter) Lstat(p string) (os.FileInfo, error) {
+	return watch(a.link, func() (os.FileInfo, error) { return a.client.Lstat(p) })
+}
 
 func (a *sftpClientAdapter) Mkdir(path string) error {
-	return a.client.Mkdir(path)
+	return a.link.do(func() error { return a.client.Mkdir(path) })
 }
 
 func (a *sftpClientAdapter) Chmod(path string, mode os.FileMode) error {
-	return a.client.Chmod(path, mode)
+	return a.link.do(func() error { return a.client.Chmod(path, mode) })
 }
 
 func (a *sftpClientAdapter) Remove(path string) error {
-	return a.client.Remove(path)
+	return a.link.do(func() error { return a.client.Remove(path) })
 }
 
+// Rename is only used to put key files in place, see lifeline.committed.
 func (a *sftpClientAdapter) Rename(oldpath, newpath string) error {
-	return a.client.Rename(oldpath, newpath)
+	a.link.commit()
+	return a.link.do(func() error { return a.client.Rename(oldpath, newpath) })
 }
 
 // *[sftpClientAdapter] implements [replacer]
@@ -208,20 +235,30 @@ var _ replacer = (*sftpClientAdapter)(nil)
 // Replace implements [replacer].
 func (a *sftpClientAdapter) Replace(oldpath, newpath string) error {
 	if r, ok := a.client.(replacer); ok {
-		return r.Replace(oldpath, newpath)
+		a.link.commit()
+		return a.link.do(func() error { return r.Replace(oldpath, newpath) })
 	}
 	return errors.ErrUnsupported
 }
 
 func (a *sftpClientAdapter) Open(path string) (io.ReadWriteCloser, error) {
-	return a.client.Open(path)
+	return a.file(func() (io.ReadWriteCloser, error) { return a.client.Open(path) })
+}
+
+func (a *sftpClientAdapter) file(open func() (io.ReadWriteCloser, error)) (io.ReadWriteCloser, error) {
+	f, err := watch(a.link, open)
+	if err != nil {
+		return nil, err
+	}
+	return &watchedFile{f, a.link}, nil
 }
 
 func (a *sftpClientAdapter) Close() error {
 	if a == nil || a.client == nil {
 		return nil
 	}
-	return a.client.Close()
+	a.link.hurry() // the work is done, only the host's goodbye is missing
+	return a.link.do(a.client.Close)
 }
 
 // sftpRealAdapter wraps a *sftp.Client and implements sftpRaw by delegating
@@ -277,9 +314,19 @@ type Deployer struct {
 	client sshClientIface
 	sftp   sftpClient
 	config *ConnectionConfig
+	link   *lifeline
 	// authKeyType is the type of the private key the connection authenticated
 	// with; empty when the agent or caller-supplied auth methods were used.
 	authKeyType string
+}
+
+// Follow makes the end of ctx the end of the connection, in place of the
+// context it was opened with. While keys are being replaced, and after that,
+// the connection stays open: the caller may have to put the old ones back.
+func (d *Deployer) Follow(ctx context.Context) {
+	if d.link != nil {
+		d.link.follow(ctx)
+	}
 }
 
 // ServerVersion returns the identification string the server sent during the
@@ -300,15 +347,52 @@ func (d *Deployer) AuthKeyType() string {
 	return d.authKeyType
 }
 
-// sshDial is a package-level wrapper around ssh.Dial to allow tests to
-// replace the dialing behavior. Tests can override this to return a fake
-// *ssh.Client or a controlled error without making real network calls.
-// sshDial is a package-level wrapper around ssh.Dial to allow tests to
-// replace the dialing behavior. It returns an `sshClientIface` so tests can
-// provide fake clients.
-var sshDial = func(network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
-	defer loginSlot(addr)()
-	return ssh.Dial(network, addr, cfg)
+// sshDial connects and logs in, both before ctx ends. It is a variable so that
+// tests can return a fake client or a controlled error without a network.
+var sshDial = func(ctx context.Context, network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
+	conn, err := (&net.Dialer{Timeout: cfg.Timeout}).DialContext(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	c, channels, requests, err := ssh.NewClientConn(conn, addr, cfg)
+	if !stop() && err == nil {
+		_ = c.Close()
+		err = ctx.Err()
+	}
+	if err != nil {
+		_ = conn.Close()
+		if ctx.Err() != nil {
+			err = fmt.Errorf("%w (%v)", ctx.Err(), err)
+		}
+		return nil, err
+	}
+	return ssh.NewClient(c, channels, requests), nil
+}
+
+// login connects to addr and logs in within timeout.
+func login(addr string, sshConfig *ssh.ClientConfig, timeout time.Duration, config *ConnectionConfig) (sshClientIface, error) {
+	done, err := loginSlot(config.context(), addr)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(config.context(), timeout)
+	defer cancel()
+	return sshDial(ctx, "tcp", addr, sshConfig)
+}
+
+// deployerOver starts SFTP over client, which it closes if that fails.
+func deployerOver(client sshClientIface, config *ConnectionConfig) (*Deployer, error) {
+	link := &lifeline{close: func() { _ = closeSSHClient(client) }, step: cmp.Or(config.SFTPTimeout, DefaultSFTPTimeout), grace: cancelGrace}
+	link.follow(config.context())
+	sftpClient, err := watch(link, func() (sftpRaw, error) { return newSftpClient(client) })
+	if err != nil {
+		link.follow(context.Background())
+		_ = closeSSHClient(client)
+		return nil, i18n.WrapError(err, "errors.ssh.sftp_client")
+	}
+	return &Deployer{client: client, sftp: &sftpClientAdapter{sftpClient, link}, config: config, link: link}, nil
 }
 
 // maxLogins is how many logins to one target may be under way at once. OpenSSH
@@ -320,11 +404,15 @@ var loginSlots sync.Map
 
 // loginSlot waits until another login to addr may start and returns how to
 // end it.
-func loginSlot(addr string) (done func()) {
+func loginSlot(ctx context.Context, addr string) (done func(), err error) {
 	v, _ := loginSlots.LoadOrStore(addr, make(chan struct{}, maxLogins))
 	slots := v.(chan struct{})
-	slots <- struct{}{}
-	return func() { <-slots }
+	select {
+	case slots <- struct{}{}:
+		return func() { <-slots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // newSftpClient is a package-level wrapper used to create an sftpRaw from an
@@ -401,7 +489,6 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 
 	// Add port 22 if not specified.
 	addr := CanonicalizeHostPort(host)
-	var client sshClientIface
 
 	// keyErr keeps why the provided key could not be used, so it is not lost
 	// when there is no agent to fall back to.
@@ -446,17 +533,20 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 				HostKeyCallback: hostKeyCallback,
 				Timeout:         config.ConnectionTimeout,
 			}
-			client, err = sshDial("tcp", addr, sshConfig)
+			client, err := login(addr, sshConfig, cmp.Or(config.LoginTimeout, DefaultLoginTimeout), config)
 			if err == nil {
 				// Success! We connected with the system key.
-				sftpClient, sftpErr := newSftpClient(client)
-				if sftpErr != nil {
-					_ = closeSSHClient(client)
-					return nil, i18n.WrapError(sftpErr, "errors.ssh.sftp_client")
+				d, err := deployerOver(client, config)
+				if err != nil {
+					return nil, err
 				}
-				return &Deployer{client: client, sftp: &sftpClientAdapter{client: sftpClient}, config: config, authKeyType: signer.PublicKey().Type()}, nil
+				d.authKeyType = signer.PublicKey().Type()
+				return d, nil
 			}
 			keyErr = ClassifyConnectionError(host, err)
+			if config.context().Err() != nil || IsConnectionTimeoutError(err) {
+				return nil, keyErr // another key does not make the host answer
+			}
 			// If we provided a key and it failed, we will fall through to try the agent.
 		}
 	}
@@ -475,25 +565,14 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 		Timeout:         config.ConnectionTimeout,
 	}
 
-	client, err = sshDial("tcp", addr, sshConfig)
+	client, err := login(addr, sshConfig, AgentLoginTimeout, config)
 	if err != nil {
 		err = ClassifyConnectionError(host, err)
 		return nil, i18n.WrapError(err, "errors.ssh.agent_connect_failed")
 	}
 
 	// Success with agent.
-
-	sftpClient, err := newSftpClient(client)
-	if err != nil {
-		_ = closeSSHClient(client)
-		return nil, i18n.WrapError(err, "errors.ssh.sftp_client")
-	}
-
-	return &Deployer{
-		client: client,
-		sftp:   &sftpClientAdapter{client: sftpClient},
-		config: config,
-	}, nil
+	return deployerOver(client, config)
 }
 
 // DeployAuthorizedKeys uploads the new authorized_keys content and moves it into place.
@@ -678,8 +757,15 @@ func (d *Deployer) Close() {
 	if d.sftp != nil {
 		_ = d.sftp.Close()
 	}
+	if d.link != nil {
+		d.link.follow(context.Background())
+	}
 	_ = closeSSHClient(d.client)
 }
+
+// maxKeyFileSize is the largest authorized_keys read, enough for tens of
+// thousands of keys.
+const maxKeyFileSize = 4 << 20
 
 // GetAuthorizedKeys reads and returns the content of the remote authorized_keys file.
 func (d *Deployer) GetAuthorizedKeys() ([]byte, error) {
@@ -695,9 +781,12 @@ func (d *Deployer) GetAuthorizedKeys() ([]byte, error) {
 	}
 	defer func() { _ = f.Close() }()
 
-	content, err := io.ReadAll(f)
+	content, err := io.ReadAll(io.LimitReader(f, maxKeyFileSize+1))
 	if err != nil {
 		return nil, fmt.Errorf("failed to read from remote file %s: %w", finalPath, err)
+	}
+	if len(content) > maxKeyFileSize {
+		return nil, i18n.NewError("errors.ssh.key_file_too_large", finalPath, maxKeyFileSize>>20)
 	}
 	return content, nil
 }

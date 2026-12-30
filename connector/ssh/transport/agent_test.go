@@ -4,6 +4,7 @@
 package transport
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
@@ -36,7 +37,10 @@ func TestNewDeployerBorrowsAnAgent(t *testing.T) {
 	sshAgentGetter = func() agent.Agent { t.Error("asked the agent of this process"); return nil }
 	refused := errors.New("refused")
 	logins := 0
-	sshDial = func(string, string, *ssh.ClientConfig) (sshClientIface, error) { logins++; return nil, refused }
+	sshDial = func(context.Context, string, string, *ssh.ClientConfig) (sshClientIface, error) {
+		logins++
+		return nil, refused
+	}
 
 	config := testConfig()
 	keyring := agent.NewKeyring()
