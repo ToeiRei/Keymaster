@@ -97,12 +97,14 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   the connection broke right then, nobody could log in, not even Keymaster. The
   file is now replaced in one step, on every server that can do so, such as
   OpenSSH.
-- A file left in `.ssh` by a broken connection is removed by the next deploy.
 - **A host that stops answering no longer blocks Keymaster.** It gets 30 seconds
   to log in and 60 seconds per step after that; until now it could hold up
   every change, even removing a key. Cancelling ends the connection at once,
   or, if keys were just being replaced, after finishing or undoing that.
 - The audit log also has the entry of an operation that was cancelled.
+- A file left in `.ssh` by a broken connection, also by an older version, is
+  removed by a later deploy, once it is an hour old.
+- If the host's disk is full, the old `authorized_keys` stays in place.
 - Settings changed in the TUI are saved to the configuration file Keymaster
   was started with (`--config`, or `keymaster.yaml` in the working
   directory) instead of always to your user configuration, where they seemed
