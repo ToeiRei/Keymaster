@@ -26,8 +26,11 @@ type lifeline struct {
 
 	mu    sync.Mutex
 	timer *time.Timer
-	// unfollow ends the watch over the context followed.
+	// unfollow ends the watch over the context followed, the turn'th one.
 	unfollow func() bool
+	turn     int
+	// outlast keeps the connection when that context ends.
+	outlast bool
 	// err is why the connection was closed.
 	err error
 	// cancelled is why the user's context ended.
@@ -38,22 +41,27 @@ type lifeline struct {
 }
 
 // follow makes the end of ctx the end of the connection, in place of the
-// context followed before.
-func (l *lifeline) follow(ctx context.Context) {
+// context followed before. With outlast it only ends a step that is stuck.
+func (l *lifeline) follow(ctx context.Context, outlast bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.unfollow != nil {
 		l.unfollow()
 	}
-	l.cancelled = ctx.Err()
-	l.unfollow = context.AfterFunc(ctx, func() { l.cancel(ctx) })
+	l.turn++
+	turn := l.turn
+	l.cancelled, l.outlast = ctx.Err(), outlast
+	l.unfollow = context.AfterFunc(ctx, func() { l.cancel(ctx, turn) })
 }
 
-func (l *lifeline) cancel(ctx context.Context) {
+func (l *lifeline) cancel(ctx context.Context, turn int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if turn != l.turn {
+		return // too late, another context is followed
+	}
 	l.cancelled = ctx.Err()
-	if !l.committed {
+	if !l.committed && !l.outlast {
 		l.end(l.cancelled)
 	} else if l.timer != nil {
 		l.timer.Reset(l.grace)

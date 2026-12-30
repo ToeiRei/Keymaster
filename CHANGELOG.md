@@ -98,8 +98,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   file is now replaced in one step, on every server that can do so, such as
   OpenSSH.
 - **A host that stops answering no longer blocks Keymaster.** It gets 30 seconds
-  to log in and 60 seconds per step after that; until now it could hold up
-  every change, even removing a key. Cancelling ends the connection at once,
+  to log in (2 minutes with an SSH agent, which may ask you first) and 60
+  seconds per step after that; until now it could hold up every change, even
+  removing a key. Cancelling ends the connection at once,
   or, if keys were just being replaced, after finishing or undoing that.
 - The audit log also has the entry of an operation that was cancelled.
 - A file left in `.ssh` by a broken connection, also by an older version, is

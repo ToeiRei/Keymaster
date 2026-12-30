@@ -386,7 +386,15 @@ type Deployer struct {
 // the connection stays open: the caller may have to put the old ones back.
 func (d *Deployer) Follow(ctx context.Context) {
 	if d.link != nil {
-		d.link.follow(ctx)
+		d.link.follow(ctx, false)
+	}
+}
+
+// Outlast is Follow for a connection that is needed after ctx: when ctx ends,
+// it is only closed if the host does not answer.
+func (d *Deployer) Outlast(ctx context.Context) {
+	if d.link != nil {
+		d.link.follow(ctx, true)
 	}
 }
 
@@ -416,19 +424,54 @@ var sshDial = func(ctx context.Context, network, addr string, cfg *ssh.ClientCon
 		return nil, err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	c, channels, requests, err := ssh.NewClientConn(conn, addr, cfg)
-	if !stop() && err == nil {
-		_ = c.Close()
-		err = ctx.Err()
-	}
+	defer stop()
+	client, err := await(ctx, func() (*ssh.Client, error) {
+		c, channels, requests, err := ssh.NewClientConn(conn, addr, cfg)
+		if err != nil {
+			return nil, err
+		}
+		return ssh.NewClient(c, channels, requests), nil
+	})
 	if err != nil {
 		_ = conn.Close()
-		if ctx.Err() != nil {
-			err = fmt.Errorf("%w (%v)", ctx.Err(), err)
-		}
 		return nil, err
 	}
-	return ssh.NewClient(c, channels, requests), nil
+	return client, nil
+}
+
+// awaitGrace is how long [await] still waits after ctx ended.
+const awaitGrace = time.Second
+
+// await runs op, but not for longer than ctx: an SSH agent may wait for its
+// user, and nothing can interrupt that. op then goes on without anyone waiting.
+func await[T any](ctx context.Context, op func() (T, error)) (T, error) {
+	type outcome struct {
+		result T
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		result, err := op()
+		done <- outcome{result, err}
+	}()
+	var o outcome
+	select {
+	case o = <-done:
+	case <-ctx.Done():
+		select {
+		case o = <-done:
+		case <-time.After(awaitGrace):
+			o.err = errors.New("the login did not end")
+		}
+	}
+	if ctx.Err() != nil {
+		var none T
+		if o.err == nil {
+			return none, ctx.Err()
+		}
+		return none, fmt.Errorf("%w (%v)", ctx.Err(), o.err)
+	}
+	return o.result, o.err
 }
 
 // login connects to addr and logs in within timeout.
@@ -446,10 +489,10 @@ func login(addr string, sshConfig *ssh.ClientConfig, timeout time.Duration, conf
 // deployerOver starts SFTP over client, which it closes if that fails.
 func deployerOver(client sshClientIface, config *ConnectionConfig) (*Deployer, error) {
 	link := &lifeline{close: func() { _ = closeSSHClient(client) }, step: cmp.Or(config.SFTPTimeout, DefaultSFTPTimeout), grace: cancelGrace}
-	link.follow(config.context())
+	link.follow(config.context(), false)
 	sftpClient, err := watch(link, func() (sftpRaw, error) { return newSftpClient(client) })
 	if err != nil {
-		link.follow(context.Background())
+		link.follow(context.Background(), false)
 		_ = closeSSHClient(client)
 		return nil, i18n.WrapError(err, "errors.ssh.sftp_client")
 	}
@@ -614,7 +657,9 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 
 	// If no private key was provided, attempt to use the SSH agent.
 	// This is used for bootstrapping/importing keys.
-	agentSigners, err := signersOf(config.Agent)
+	ctx, cancel := context.WithTimeout(config.context(), AgentLoginTimeout)
+	defer cancel()
+	agentSigners, err := await(ctx, func() (func() ([]ssh.Signer, error), error) { return signersOf(config.Agent) })
 	if err != nil {
 		return nil, errors.Join(keyErr, err)
 	}
@@ -825,7 +870,7 @@ func (d *Deployer) Close() {
 		_ = d.sftp.Close()
 	}
 	if d.link != nil {
-		d.link.follow(context.Background())
+		d.link.follow(context.Background(), false)
 	}
 	_ = closeSSHClient(d.client)
 }

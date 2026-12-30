@@ -259,7 +259,7 @@ func (s *onboardingSession) Probe(ctx context.Context, userRequester connector.U
 	if userRequester == nil {
 		return nil, i18n.NewError("errors.connector.probe_unattended")
 	}
-	follow(ctx, s.client)
+	outlast(ctx, s.client) // the onboarding goes on after a cancelled test
 	defer follow(context.Background(), s.client)
 	// A probe that fails says as little about the target as a missing list.
 	algs, _ := sigAlgsProbe(ctx, s.addr, s.hostKey, transport.DefaultConnectionConfig().ConnectionTimeout)
