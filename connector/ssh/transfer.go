@@ -15,7 +15,6 @@ import (
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/util/security"
-	"golang.org/x/crypto/ssh"
 )
 
 var _ connector.TransferPreparer = (*Connector)(nil)
@@ -116,15 +115,12 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 	}
 	addr := canonicalSSHAddress(target.Host, target.Port)
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
-	hostKey, _, err := resolveKnownHost(addr, cache.KnownHost, requester, config.ConnectionTimeout)
+	remote, hostKey, _, err := connectKnownHost(ctx, addr, target.User, cache.KnownHost, requester, config, func() (deployerClient, error) {
+		progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.connecting")}
+		return newDeployer(addr, target.User, security.FromString(secret.PrivateKey), secret.passphraseBytes(), config)
+	})
 	if err != nil {
 		return nil, err
-	}
-	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
-	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.connecting")}
-	remote, err := newDeployer(addr, target.User, security.FromString(secret.PrivateKey), secret.passphraseBytes(), config)
-	if err != nil {
-		return nil, i18n.WrapError(err, "errors.connector.connect", target.User, addr)
 	}
 	original, err := remote.GetAuthorizedKeys()
 	if err != nil {

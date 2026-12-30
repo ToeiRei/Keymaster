@@ -4,6 +4,7 @@
 package ssh
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/connector"
+	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"golang.org/x/crypto/ssh"
 )
@@ -54,6 +56,44 @@ func probeHostKey(addr string, timeout time.Duration) (ssh.PublicKey, error) {
 		return nil, i18n.WrapError(err, "errors.connector.hostkey_probe", addr)
 	}
 	return presented, nil
+}
+
+// connectKnownHost logs in with dial, which uses config, and checks the host
+// key on the way. Looking at the key first takes a connection without a login,
+// and OpenSSH blocks who makes many of those (PerSourcePenalties), so only a
+// target that is unknown or presents another key goes through
+// [resolveKnownHost]. It also returns the accepted host key and the known host
+// to store.
+func connectKnownHost(ctx context.Context, addr, user, knownHost string, userRequester connector.UserRequester, config *transport.ConnectionConfig, dial func() (deployerClient, error)) (deployerClient, ssh.PublicKey, string, error) {
+	if pinned, _, _, _, err := ssh.ParseAuthorizedKey([]byte(knownHost)); err == nil {
+		changed := false
+		check := ssh.FixedHostKey(pinned)
+		config.HostKeyCallback = func(host string, remote net.Addr, key ssh.PublicKey) error {
+			err := check(host, remote, key)
+			changed = changed || err != nil
+			return err
+		}
+		client, err := dial()
+		if err == nil {
+			return client, pinned, knownHost, nil
+		}
+		if !changed {
+			return nil, nil, "", i18n.WrapError(err, "errors.connector.connect", user, addr)
+		}
+	}
+	hostKey, knownHost, err := resolveKnownHost(addr, knownHost, userRequester, config.ConnectionTimeout)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, "", err
+	}
+	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
+	client, err := dial()
+	if err != nil {
+		return nil, nil, "", i18n.WrapError(err, "errors.connector.connect", user, addr)
+	}
+	return client, hostKey, knownHost, nil
 }
 
 // resolveKnownHost pins the host key of the target at addr. It returns the key

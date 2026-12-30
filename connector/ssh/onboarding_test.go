@@ -111,6 +111,7 @@ func TestBootstrapAuthMethods(t *testing.T) {
 
 // fakeHost is a target that onboarding talks to through newAuthDeployer.
 type fakeHost struct {
+	hostKey    ssh.PublicKey // what the host presents; nil: not checked
 	original   string
 	takeover   *fakeSSHDeployer
 	verifyErr  error
@@ -129,6 +130,11 @@ func (h *fakeHost) install(t *testing.T) {
 	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, config *transport.ConnectionConfig) (deployerClient, error) {
 		if config.HostKeyCallback == nil || len(auth) == 0 {
 			t.Fatal("host key callback and auth methods are required")
+		}
+		if h.hostKey != nil {
+			if err := config.HostKeyCallback("", nil, h.hostKey); err != nil {
+				return nil, err
+			}
 		}
 		calls++
 		if calls == 1 {
@@ -359,7 +365,7 @@ func TestBeginOnboarding_ChecksHostKeyKnownFromOtherAccounts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stubHostKeyProbe(t, presented, nil)
-			(&fakeHost{}).install(t)
+			(&fakeHost{hostKey: presented}).install(t)
 			requester := &fakeUserRequester{choice: -1}
 			known := []connector.Cache{&cache{}, &cache{KnownHost: marshalKnownHost(tc.known)}}
 

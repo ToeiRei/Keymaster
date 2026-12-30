@@ -48,16 +48,12 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
-	hostKey, knownHost, err := resolveKnownHost(addr, connectorCache.KnownHost, userRequester, config.ConnectionTimeout)
+	client, hostKey, knownHost, err := connectKnownHost(ctx, addr, connectionData.User, connectorCache.KnownHost, userRequester, config, func() (deployerClient, error) {
+		progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.connecting")}
+		return newDeployer(addr, connectionData.User, security.FromString(oldSecret.PrivateKey), oldSecret.passphraseBytes(), config)
+	})
 	if err != nil {
 		return nil, nil, err
-	}
-	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
-
-	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.connecting")}
-	client, err := newDeployer(addr, connectionData.User, security.FromString(oldSecret.PrivateKey), oldSecret.passphraseBytes(), config)
-	if err != nil {
-		return nil, nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}
 	defer client.Close()
 
