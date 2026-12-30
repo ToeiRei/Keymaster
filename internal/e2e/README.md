@@ -1,0 +1,54 @@
+# End-to-end tests
+
+These tests build Keymaster and use it as you would: commands on this machine, real SSH
+servers in Docker. Whether a deploy worked is not read from Keymaster's output; the test
+logs in to the host with the keys and sees who gets in.
+
+```sh
+make e2e
+go test -tags e2e ./internal/e2e -run TestTheLifeOfAnAccount/dropbear -v
+```
+
+They need Go, Docker and the `docker` command, and network access for images, packages and the last
+release. The first run downloads the distributions and takes longer.
+
+They run on your machine only, not on GitHub: the farm is too big for that. Without the `e2e` tag,
+`go test ./...` leaves them out. Run them before a release and after changes to how Keymaster
+works on hosts.
+
+## The farm
+
+`farm` in `harness_test.go` lists the servers: Debian, Ubuntu (18.04 for an old OpenSSH), Alpine,
+AlmaLinux, Fedora, openSUSE and Arch with the OpenSSH they ship, Dropbear, TinySSH, and OpenSSH with
+its keys in another file or locked down. To add a distribution, add a line with its image; the
+Dockerfiles are in `hosts`.
+
+**Nothing stays behind:** containers, networks, volumes and the images built here are removed after
+the run. If it is cut off, the reaper of testcontainers does it; only a
+`keymaster-e2e...` folder stays in the temporary directory then. Only Docker's build cache stays, so
+the next run is fast, and the images of the databases and the reaper.
+
+## The tests
+
+| Test | What it protects |
+|---|---|
+| `TheLifeOfAnAccount` | deploy, taking access away, rotation, drift and decommissioning, on the whole farm |
+| `TheSystemKeyGetsNoShell` | Keymaster's own key opens no shell once deployed, on all but TinySSH, which cannot restrict a key |
+| `ARotationTheHostRefusesIsUndone` | a new key that does not work never replaces the old one |
+| `AKeyTypeTheHostDoesNotKnowIsNeverInstalled` | an unsupported key type stops before the host is touched |
+| `AnotherHostKeyStopsADeploy` | nothing is written to a host that is not the known one |
+| `AHostThatIsDownDoesNotStopTheOthers` | one dead host does not hold up the rest |
+| `AnUpgradeKeepsTheHosts` | hosts deployed by the last release work on after the upgrade |
+| `MovingToAnotherDatabaseKeepsTheHosts` | the same after `migrate` to PostgreSQL or MySQL |
+| `WhatALostDeviceDidIsUndoneOnTheHost` | the container image, two paired devices, and a rollback that reaches the host |
+| `ADeviceCannotGiveAccessWithoutThePassword` | a paired device alone cannot hand out access |
+
+Every test has its own hosts and database. What the client promises on every database is tested in
+[`client/clienttest`](../../client/clienttest/README.md), with a stub instead of hosts; put a test
+here only if it needs a real host or the real program.
+
+After a release, set `lastRelease` in `installations_test.go`.
+
+Not covered: the TUI and the GUI, onboarding (it has no command), entering the server's
+password (it needs a terminal), a host that disappears during a write, and OpenSSH's `PerSourcePenalties`. They are off
+where the server knows them, as the logins that have to fail would get the test blocked.
