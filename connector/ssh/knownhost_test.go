@@ -270,3 +270,27 @@ func TestConnectKnownHost(t *testing.T) {
 		})
 	}
 }
+
+// Otherwise the core counts the cancel as a failed contact.
+func TestProbeHostKey_CancelIsACancel(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close() //nolint:errcheck // test server
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()                         //nolint:errcheck // test server connection
+		_, _ = conn.Read(make([]byte, len("SSH"))) // the handshake is under way
+		cancel()
+		<-t.Context().Done()
+	}()
+	if _, err := probeHostKey(ctx, listener.Addr().String(), time.Minute); !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v", err)
+	}
+}
