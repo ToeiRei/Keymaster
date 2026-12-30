@@ -119,3 +119,72 @@ func TestDeploy_CheckSeesAnotherFile(t *testing.T) {
 		t.Fatalf("logins = %d, file %q", *logins, deployer.deployed)
 	}
 }
+
+func TestDeployVerifiesCustomPath(t *testing.T) {
+	data, _ := rotationFixture(t)
+	const keyPath = "/var/services/homes/ops/.ssh/authorized_keys"
+	data.AccountTags = []string{"authorized_keys_path:" + keyPath}
+	deployer := &fakeSSHDeployer{remote: []byte("old\n")}
+	logins := stubVerifier(t, deployer, nil)
+	oldDeployer, verifier := newDeployer, newAuthDeployer
+	t.Cleanup(func() { newDeployer = oldDeployer })
+	newDeployer = func(_ string, _ string, _ security.Secret, _ []byte, cfg *transport.ConnectionConfig) (deployerClient, error) {
+		if cfg.AuthorizedKeysPath != keyPath {
+			t.Errorf("deploy path = %q, want %q", cfg.AuthorizedKeysPath, keyPath)
+		}
+		return deployer, nil
+	}
+	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, cfg *transport.ConnectionConfig) (deployerClient, error) {
+		if cfg.AuthorizedKeysPath != keyPath {
+			t.Errorf("verification path = %q, want %q", cfg.AuthorizedKeysPath, keyPath)
+		}
+		return verifier(addr, user, auth, cfg)
+	}
+	c := &Connector{}
+	cache, err := c.Deploy(t.Context(), data, connector.ConnectionData{User: "ops", Host: "nas.example.org", Port: 22}, nil, make(chan connector.Progress, 32))
+	if err != nil || *logins != 1 || !strings.Contains(deployer.deployed, "# Keymaster SFTP path: "+keyPath) {
+		t.Fatalf("deploy: %v, login checks %d, deployed content %q", err, *logins, deployer.deployed)
+	}
+	data.Cache = cache
+	ok, err := c.VerifyOffline(t.Context(), data)
+	if err != nil || !ok {
+		t.Fatalf("custom path should match its recorded deployment: %v, %v", ok, err)
+	}
+	data.AccountTags = nil
+	ok, err = c.VerifyOffline(t.Context(), data)
+	if err == nil || ok {
+		t.Fatalf("changing the configured path should stop management: %v, %v", ok, err)
+	}
+}
+
+func TestFirstVerifyWithDriftAllowsConfiguringCustomPath(t *testing.T) {
+	data, _ := rotationFixture(t)
+	deployer := &fakeSSHDeployer{remote: []byte("unmanaged keys\n")}
+	old := newDeployer
+	t.Cleanup(func() { newDeployer = old })
+	newDeployer = func(string, string, security.Secret, []byte, *transport.ConnectionConfig) (deployerClient, error) {
+		return deployer, nil
+	}
+	c := &Connector{}
+	ok, observed, err := c.Verify(t.Context(), data, connector.ConnectionData{User: "ops", Host: "nas.example.org", Port: 22}, nil, make(chan connector.Progress, 32))
+	if err != nil || ok {
+		t.Fatalf("Verify = %v, %v; want drift without an error", ok, err)
+	}
+	data.Cache = observed
+	data.Secret.(*secret).AuthorizedKeysPath = "/home/Ops/.ssh/authorized_keys"
+	cfg := transport.DefaultConnectionConfig()
+	if err := configureKeyPath(cfg, data); err != nil || cfg.AuthorizedKeysPath != "/home/Ops/.ssh/authorized_keys" {
+		t.Fatalf("custom path after an unmanaged observation = %q, %v", cfg.AuthorizedKeysPath, err)
+	}
+}
+
+func TestDecommissionRemovesCustomPathMarker(t *testing.T) {
+	c := &Connector{}
+	const systemKey = "ssh-ed25519 AAAAsystem"
+	const localComment = "# Local recovery key"
+	content := c.makeAuthorizedKeysAtPath("/home/Ops/.ssh/authorized_keys", 1, hardening{}, systemKey, nil)
+	remaining, removed := c.withoutManagedBlock(localComment+"\n"+content, systemKey)
+	if !removed || remaining != localComment+"\n" {
+		t.Fatalf("decommission left %q, removed = %v", remaining, removed)
+	}
+}

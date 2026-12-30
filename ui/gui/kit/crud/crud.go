@@ -144,7 +144,7 @@ type List[R any] struct {
 	openDo    func(*gg.Window, R)
 	duplicate func(R) *Editor
 	del       func(context.Context, []R) error
-	ask       func([]R) string
+	question  func([]R) string
 	actions   []Action[R]
 	// toggles are the [List.Filter]s, shown together in one picker
 	toggles   []string
@@ -297,9 +297,9 @@ func (l *List[R]) Duplicate(fn func(R) *Editor) *List[R] { l.duplicate = fn; ret
 // Delete adds a button that deletes the selected records with fn, after asking.
 func (l *List[R]) Delete(fn func(context.Context, []R) error) *List[R] { l.del = fn; return l }
 
-// Ask replaces the question before a [List.Delete], for records with more to
-// tell than their name.
-func (l *List[R]) Ask(question func([]R) string) *List[R] { l.ask = question; return l }
+// ConfirmDelete replaces the question before a [List.Delete], to say what else
+// goes with the records.
+func (l *List[R]) ConfirmDelete(question func([]R) string) *List[R] { l.question = question; return l }
 
 // Action adds an own action.
 func (l *List[R]) Action(a Action[R]) *List[R] { l.actions = append(l.actions, a); return l }
@@ -908,8 +908,8 @@ func (l *List[R]) confirmDelete(w *gg.Window, rs []R) {
 	if len(rs) > 1 {
 		question = i18n.T("gui.confirm_delete_many", len(rs), l.plural)
 	}
-	if l.ask != nil {
-		question = l.ask(rs)
+	if l.question != nil {
+		question = l.question(rs)
 	}
 	kit.ConfirmDanger(w, i18n.T("crud.delete"), question, i18n.T("crud.delete"), func(w *gg.Window) {
 		kit.Go(w, func(ctx context.Context) error { return l.del(ctx, rs) }, func(w *gg.Window, err error) {

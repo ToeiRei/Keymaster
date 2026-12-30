@@ -48,64 +48,6 @@ func PinTag(t Tag) Tag {
 	return t
 }
 
-// DeleteTag takes the tag called name off all keys and accounts and deletes
-// the rules that name it: without it they would reach nobody. The rules go
-// first, so that nothing gains access if a later step fails; deleting it
-// again then does the rest.
-func DeleteTag(ctx context.Context, cl Client, name string) error {
-	_, release, err := HoldTag(ctx, cl, name)
-	if err != nil {
-		return err
-	}
-	defer release()
-	rules, err := cl.ListRules(ctx, true)
-	if err != nil {
-		return err
-	}
-	var ruleIDs []RuleId
-	for _, r := range rules {
-		if r.PublicKeyTag == name || r.AccountTag == name {
-			ruleIDs = append(ruleIDs, r.Id)
-		}
-	}
-	if len(ruleIDs) > 0 {
-		if err := cl.DeleteRules(ctx, ruleIDs...); err != nil {
-			return err
-		}
-	}
-	keys, err := cl.ListPublicKeys(ctx)
-	if err != nil {
-		return err
-	}
-	var keyIDs []PublicKeyId
-	for _, k := range keys {
-		if slices.Contains(k.Tags, name) {
-			keyIDs = append(keyIDs, k.Id)
-		}
-	}
-	if len(keyIDs) > 0 {
-		if err := cl.ChangeKeyTags(ctx, keyIDs, nil, []string{name}); err != nil {
-			return err
-		}
-	}
-	accounts, err := cl.ListAccounts(ctx)
-	if err != nil {
-		return err
-	}
-	var accountIDs []AccountId
-	for _, a := range accounts {
-		if slices.Contains(a.Tags, name) {
-			accountIDs = append(accountIDs, a.Id)
-		}
-	}
-	if len(accountIDs) > 0 {
-		if err := cl.ChangeAccountTags(ctx, accountIDs, nil, []string{name}); err != nil {
-			return err
-		}
-	}
-	return cl.UpdateTag(ctx, name, "", "")
-}
-
 // LookAlikes are the look-alikes of each tag that has any, see
 // [SimilarTags].
 func LookAlikes(tags []Tag) map[string][]string {

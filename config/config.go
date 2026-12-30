@@ -97,6 +97,8 @@ type ConfigServer struct {
 	// between.
 	AdminListen string `mapstructure:"admin_listen" yaml:"admin_listen,omitempty"`
 	AdminURL    string `mapstructure:"admin_url" yaml:"admin_url,omitempty"`
+	// AdminPasskeyFile enables the optional WebAuthn credential store.
+	AdminPasskeyFile string `mapstructure:"admin_passkey_file" yaml:"admin_passkey_file,omitempty"`
 }
 
 // TLSModes are how the server encrypts: with a certificate made from its own

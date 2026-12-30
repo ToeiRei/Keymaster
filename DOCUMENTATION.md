@@ -415,6 +415,7 @@ server:
   keep_changes_days: 30      # -1 keeps no values, so nothing can be undone
   admin_listen: ""           # for example 127.0.0.1:8444, see Admin UI
   admin_url: ""              # where browsers find it, behind a proxy
+  admin_passkey_file: ""     # optional private file for admin WebAuthn credentials
 ```
 
 - **`tls: self`** needs no certificate of yours: the server makes one from its
@@ -471,6 +472,62 @@ log in there, too. From elsewhere, an SSH tunnel makes your browser one on the s
   network into `trusted_networks`. If the page says that the server sees you at an address of
   Docker, put a proxy in front instead: trusting that address would trust everyone.
 
+### Admin passkeys
+
+To enable passkeys, set `server.admin_url` to the trusted HTTPS URL used
+by browsers and set `server.admin_passkey_file` to a file in a private
+directory writable by the server. The admin URL must use a DNS hostname
+covered by the HTTPS certificate. For example:
+
+```yaml
+server:
+  admin_url: https://keys.example.org:8444/
+  admin_passkey_file: /var/lib/keymaster/admin-passkeys.json
+```
+
+In the admin UI, open **Settings → Passkeys**. Give the passkey a name and
+enter the current server password, then complete the browser prompt. After
+signing out, use **Sign in with a passkey**. Passwords and one-time login
+links remain available.
+
+A passkey ends with the server password it was added under. Changing or removing
+that password removes all passkeys and logs out all other browsers, so nobody who knew
+the old one keeps a way in; add yours again afterwards. This also holds if you
+change it with `keymaster server password` while the server is stopped. To revoke
+a single one, remove it under **Settings → Passkeys**: browsers signed in with it are logged out.
+The Activity page records additions, removals and refused sign-ins.
+
+Back up the passkey file and keep the same admin origin to preserve access across
+a restore.
+
+### Custom SSH authorized-keys paths
+
+Set the SSH connector's **Authorized keys path** account field to the file
+the host uses, as seen by SFTP. It keeps letter case and is not subject to
+tag length limits. An empty field uses `.ssh/authorized_keys`. For an account
+that already uses an `authorized_keys_path:` tag, the tag is still read.
+
+To move an existing tag into the field, enter the exact same SFTP path in
+the field, verify the account, and remove the tag only after verification
+succeeds. A conflicting field and tag stop the operation. On first use of
+an older tag-based account, Keymaster checks the file against its last
+recorded deployment before rewriting it.
+
+An account that was added manually and verified before upgrading may have a
+cached file hash even if Keymaster never deployed to it. The old cache can
+make verify and deploy fail with `authorized_keys_path_change` after you set
+a custom path. If you know Keymaster never deployed to that account, record
+its settings and account-specific rules, remove the account record from
+Keymaster, then add it again manually. Set **Authorized keys path** and restore
+any account-specific rules before the first verify or deploy.
+
+Changing a deployed account to a different file is a separate host
+migration. Keymaster refuses to switch the recorded path in place. Keep an
+independent login, reconcile and revoke stale keys in the old file, and
+set up the account for the new file only after verifying the host's SSH
+configuration and access. Keymaster does not automatically delete the old
+file.
+
 ### In a container
 
 The image `ghcr.io/toeirei/keymaster` runs `keymaster serve`, for AMD64 and ARM64,
@@ -521,6 +578,11 @@ An account represents an existing remote login, such as
 description. Keymaster does not create that login on the host. A user can have
 one account per port of a host, for example for the system sshd and a Gitea
 sshd next to it.
+
+For an SSH account that needs a custom authorized-keys file, add the account
+manually and set its **Authorized keys path** before the first deploy.
+Onboarding installs and records the default file. Keymaster refuses an in-place
+switch to a different file after the managed path is recorded.
 
 To onboard an SSH account in the TUI:
 
@@ -649,6 +711,15 @@ keymaster rule set-expiry 2 2027-06-30
 keymaster rule delete 2
 ```
 
+In the TUI you need no rule for that first kind: press `l` (or the button) on
+a key under **Public Keys** to check the accounts it goes to, or on an account
+under **Accounts** to check its keys with `space`, `enter` or a click, then
+save with `ctrl+s`. **Filter** narrows the list by tag or access, **View**
+groups it by tag, and checking a group checks all in it. Each check is a rule
+for that one key and account. What a wider rule gives stays checked, with the
+rule named beside it; change that under **Rules**. New checks never expire, and
+a changed account still has to be deployed.
+
 Rules are live: a host tagged `os:debian` later gets the ansible key on its
 next deployment, and untagging it takes the key away. Such changes mark the
 accounts as outdated, so `keymaster deploy` picks them up. A rule may name a
@@ -675,6 +746,7 @@ keymaster tag show os:debian          # its keys, accounts and rules
 keymaster tag set os:debian --color blue --description "bookworm and later"
 keymaster tag set os:debian --color auto   # back to the calculated color
 keymaster tag rename debian os:debian      # merges if os:debian exists
+keymaster tag delete os:debian             # off all keys and accounts, with its rules
 ```
 
 Every tag has a color calculated from its name, the same everywhere. A chosen
@@ -684,8 +756,8 @@ color is one of `gray`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
 In the TUI, the key and account forms have a tags field (`enter` adds a tag)
 and the lists a tags column; search finds tags, and **View** groups by tag or
 by the part before `:`. The lists also count the rules naming each key or
-account, and the keys or accounts they reach, as active/total (`2/3`). **Tags** renames tags and sets colors and descriptions; **Rules**
-creates, edits and deletes rules and warns about a rule that matches nothing
+account, and the keys or accounts they reach, as active/total (`2/3`). **Tags** renames and deletes tags and
+sets colors and descriptions; **Rules** creates, edits and deletes rules and warns about a rule that matches nothing
 yet. It picks each side from a grouped list (all, tags, then the keys or
 accounts); type to search it.
 
@@ -698,6 +770,10 @@ plural) they are named. To clean up variants that exist already, the
 **Tags** page has a **Look-alikes** column and a filter for it: check the
 variants, choose **Merge** and pick the name to keep. Their keys, accounts
 and rules get that tag, all in one step.
+
+**Delete** on that page takes a tag off all keys and accounts at once. The rules
+using it are deleted too, as they would match nothing any more, so the access
+they gave ends with the next deployment; Keymaster asks before that.
 
 Links from older versions became rules for one key and one account, with the
 same expiry, and global keys became rules for all accounts; their hosts do not

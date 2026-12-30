@@ -24,7 +24,8 @@ type secret struct {
 	PublicKey      string `json:"public_key"` // derived from the private key once, when the secret is parsed from user input
 	// Hardening restricts the system key line; the zero value is the
 	// OpenSSH line every secret had before the field existed.
-	Hardening hardening `json:"hardening,omitzero"`
+	Hardening          hardening `json:"hardening,omitzero"`
+	AuthorizedKeysPath string    `json:"authorized_keys_path,omitempty"`
 }
 
 // implements [connector.Secret]
@@ -51,6 +52,7 @@ func (s *secret) Fields() []connector.SecretField {
 		{Key: "omit_passphrase", Label: i18n.Text("connector.ssh.secret.omit_passphrase"), Value: strconv.FormatBool(s.OmitPassphrase), Multiline: false, Masked: false},
 		{Key: "key_line", Label: i18n.Text("connector.ssh.secret.key_line"), Value: s.Hardening.profile(), Choices: hardeningChoices()},
 		{Key: "sftp_server_path", Label: i18n.Text("connector.ssh.secret.sftp_server_path"), Value: s.Hardening.SFTPServerPath},
+		{Key: "authorized_keys_path", Label: i18n.Text("connector.ssh.secret.authorized_keys_path"), Value: s.AuthorizedKeysPath},
 	}
 }
 
@@ -187,6 +189,9 @@ func (s *secret) validate() error {
 			return i18n.WrapError(err, "errors.connector.parse_public_key")
 		}
 	}
+	if err := validateKeyPath(s.AuthorizedKeysPath); err != nil {
+		return err
+	}
 	return s.Hardening.validate()
 }
 
@@ -252,7 +257,7 @@ func (c *Connector) ParseSecretFromValues(values map[string]string) (connector.S
 	if keyLine.profile() != profileSFTPServer {
 		keyLine.SFTPServerPath = ""
 	}
-	parsed := &secret{privateKey, passphrase, omitPassphrase, publicKey, keyLine}
+	parsed := &secret{PrivateKey: privateKey, Passphrase: passphrase, OmitPassphrase: omitPassphrase, PublicKey: publicKey, Hardening: keyLine, AuthorizedKeysPath: strings.TrimSpace(values["authorized_keys_path"])}
 	if err := parsed.validate(); err != nil {
 		return nil, err
 	}

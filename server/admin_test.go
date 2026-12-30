@@ -106,6 +106,22 @@ func sent(err error) error {
 }
 
 func (g *gate) CheckAdminPassword(ctx context.Context, password string) error {
+	if err := g.VerifyAdminPassword(ctx, password); err != nil {
+		return err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.passwordLogins++
+	return nil
+}
+
+func (g *gate) AdminPasswordMark(context.Context) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return "mark of " + g.password, nil
+}
+
+func (g *gate) VerifyAdminPassword(ctx context.Context, password string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.tries++
@@ -120,6 +136,25 @@ func (g *gate) AdminLoggedIn(ctx context.Context) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.admin, _ = api.ActorOf(ctx)
+	return nil
+}
+
+func (g *gate) AdminPasskeyLoggedIn(ctx context.Context) error {
+	return g.AdminLoggedIn(ctx)
+}
+
+func (g *gate) AdminPasskeyLoginFailed(ctx context.Context) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.admin, _ = api.ActorOf(ctx)
+	g.passkeyFailures++
+	return nil
+}
+
+func (g *gate) AdminPasskeyChanged(_ context.Context, _ string, added bool) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.passkeyChanges = append(g.passkeyChanges, added)
 	return nil
 }
 

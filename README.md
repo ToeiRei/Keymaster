@@ -126,6 +126,23 @@ or MySQL as your needs grow.
 </td>
 </tr>
 <tr>
+<td valign="top">
+
+**Custom SSH key paths**<br>
+An account can keep its keys in another file than `~/.ssh/authorized_keys`, as
+some SFTP servers need. See
+[Custom SSH authorized-keys paths](DOCUMENTATION.md#custom-ssh-authorized-keys-paths).
+
+</td>
+<td valign="top">
+
+**Admin passkeys**<br>
+Sign in to the admin UI of a server with a passkey instead of its password. See
+[Admin passkeys](DOCUMENTATION.md#admin-passkeys).
+
+</td>
+</tr>
+<tr>
 <td colspan="2" valign="top">
 
 **Use it from anywhere**<br>

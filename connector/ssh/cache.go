@@ -19,9 +19,11 @@ import (
 // deployed authorized_keys, the host key the target presented and what the
 // target said about itself at the last login.
 type cache struct {
-	AuthorizedKeysHash string    `json:"authorized_keys_hash"`
-	KnownHost          string    `json:"known_host,omitempty"`
-	LastSeen           *lastSeen `json:"last_seen,omitempty"`
+	AuthorizedKeysHash string `json:"authorized_keys_hash"`
+	// Nil means this cache predates path tracking. An empty string pins the standard file.
+	ManagedKeysPath *string   `json:"managed_keys_path,omitempty"`
+	KnownHost       string    `json:"known_host,omitempty"`
+	LastSeen        *lastSeen `json:"last_seen,omitempty"`
 }
 
 // implements [connector.Cache]

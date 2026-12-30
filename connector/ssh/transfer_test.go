@@ -129,3 +129,69 @@ func TestPrepareTransferAbortWithoutTransferKey(t *testing.T) {
 		t.Fatalf("abort must not touch a file without the transfer key: %q", remote.content)
 	}
 }
+
+func TestLegacyPathTransferKeepsPathAfterCommit(t *testing.T) {
+	const path = "/home/.ssh/authorized_keys"
+	for _, scenario := range []string{"commit", "cache save fails", "file mismatch"} {
+		t.Run(scenario, func(t *testing.T) {
+			data, publicKey := rotationFixture(t)
+			data.AccountTags = []string{"authorized_keys_path:" + path}
+			c := &Connector{}
+			original := c.makeAuthorizedKeysAtPath(path, data.SystemKeySerial, hardening{}, publicKey, data.Records)
+			legacy := data.Cache.(*cache)
+			legacy.AuthorizedKeysHash = c.hashAuthorizedKeys(original)
+			remoteFile := original
+			if scenario == "file mismatch" {
+				remoteFile += "unrecognized content\n"
+			}
+			host := stubRotation(t, remoteFile, nil)
+			saveErr := errors.New("cache unavailable")
+			var saved connector.Cache
+			saves := 0
+			data.SaveConfirmedCache = func(_ context.Context, confirmed connector.Cache) error {
+				saves++
+				if host.writes != 0 {
+					t.Fatal("path must be saved before uploading the transfer key")
+				}
+				if scenario == "cache save fails" {
+					return saveErr
+				}
+				saved = confirmed
+				return nil
+			}
+			target := connector.ConnectionData{User: "root", Host: "host.example", Port: 22}
+			session, err := c.PrepareTransfer(t.Context(), data, target, transferExpiry, nil, make(chan connector.Progress, 16))
+			if scenario != "commit" {
+				if err == nil || session != nil || host.writes != 0 || !host.closed {
+					t.Fatalf("transfer = %v, writes = %d; want refusal before upload and connection closed", err, host.writes)
+				}
+				if scenario == "cache save fails" && (!errors.Is(err, saveErr) || saves != 1) ||
+					scenario == "file mismatch" && saves != 0 {
+					t.Fatalf("unexpected transfer error %v or save count %d", err, saves)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			session.Commit()
+			confirmed, ok := saved.(*cache)
+			if saves != 1 || !ok || confirmed.ManagedKeysPath == nil || *confirmed.ManagedKeysPath != path ||
+				confirmed.AuthorizedKeysHash != legacy.AuthorizedKeysHash || legacy.ManagedKeysPath != nil {
+				t.Fatalf("expected a copy of the old cache with its confirmed path, got %+v", saved)
+			}
+			if !strings.Contains(host.deployed, " keymaster-transfer\n") {
+				t.Fatal("commit must leave the temporary key installed")
+			}
+			host.remote = []byte(host.deployed)
+			host.authKeyType = ssh.KeyAlgoED25519
+			data.Cache = confirmed
+			if _, err := c.Deploy(t.Context(), data, target, nil, make(chan connector.Progress, 16)); err != nil {
+				t.Fatalf("redeploy after reactivation: %v", err)
+			}
+			if host.deployed != original || saves != 1 {
+				t.Fatal("redeploy must restore the managed file without re-saving the confirmed path")
+			}
+		})
+	}
+}

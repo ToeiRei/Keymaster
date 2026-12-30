@@ -144,6 +144,8 @@ type backendStatus struct {
 	Serving bool `json:"serving"`
 	// Closing backends take no more sessions.
 	Closing bool `json:"closing"`
+	// Failed is when the database did not open, if so.
+	Failed time.Time `json:"failed"`
 }
 
 // backend is the way to the backend of a database.
@@ -347,9 +349,10 @@ func (c backendClient) Close(ctx context.Context) error {
 // another version is replaced if nobody uses it.
 func connectBackend(ctx context.Context, cfg config.Config, at endpoint) (client.Client, error) {
 	b := newBackend(cfg, at)
-	deadline := time.Now().Add(closeTimeout)
+	since := time.Now()
+	deadline := since.Add(closeTimeout)
 	for {
-		c, err := b.connect(ctx)
+		c, err := b.connect(ctx, since)
 		if err == nil {
 			return c, nil
 		}
@@ -373,7 +376,8 @@ func gone(err error) bool {
 	return errors.Is(err, errBackendClosing) || errors.Is(err, ipc.ErrNotRunning) || ipc.HungUp(err)
 }
 
-func (b *backend) connect(ctx context.Context) (client.Client, error) {
+// connect starts a session for a frontend that wants one since then.
+func (b *backend) connect(ctx context.Context, since time.Time) (client.Client, error) {
 	s, err := b.status(ctx)
 	if err != nil {
 		return nil, err
@@ -388,6 +392,13 @@ func (b *backend) connect(ctx context.Context) (client.Client, error) {
 		}
 		if !stopped {
 			return nil, fmt.Errorf("another version of Keymaster (%s) is still running on this database; close it, or end it with 'keymaster server stop --force'", s.Version)
+		}
+		return nil, errBackendClosing
+	}
+	if !s.Failed.IsZero() && s.Failed.Before(since) {
+		// what it has to tell may be over
+		if _, err := b.ask(noStart(ctx), http.MethodPost, stopPath, nil); err != nil {
+			return nil, err
 		}
 		return nil, errBackendClosing
 	}

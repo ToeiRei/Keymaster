@@ -77,7 +77,7 @@ func TestATagIsCreatedBeforeItIsUsed(t *testing.T) {
 	if err := client.CreateTag(ctx, cl, client.Tag{Name: "site:berlin", Color: "red"}); err == nil {
 		t.Fatal("created twice")
 	}
-	if err := client.DeleteTag(ctx, cl, "site:berlin"); err != nil {
+	if err := cl.DeleteTags(ctx, "site:berlin"); err != nil {
 		t.Fatal(err)
 	}
 	if tags, _ := cl.ListTags(ctx); len(tags) != 0 {
@@ -85,7 +85,7 @@ func TestATagIsCreatedBeforeItIsUsed(t *testing.T) {
 	}
 }
 
-func TestDeleteTagTakesItsRulesAlong(t *testing.T) {
+func TestDeleteTagsTakesTheirRulesAlong(t *testing.T) {
 	ctx := context.Background()
 	cl := testui.NewClient()
 	testui.AccessFixture(t, cl)
@@ -97,7 +97,7 @@ func TestDeleteTagTakesItsRulesAlong(t *testing.T) {
 	name := tags[i].Name
 	before, _ := cl.ListRules(ctx, true)
 	keys, _ := cl.ListPublicKeys(ctx)
-	if err := client.DeleteTag(ctx, cl, name); err != nil {
+	if err := cl.DeleteTags(ctx, name); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := client.FindTag(ctx, cl, name); got != (client.Tag{Name: name}) {

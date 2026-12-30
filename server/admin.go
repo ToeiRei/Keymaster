@@ -5,6 +5,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -62,6 +63,8 @@ type Admin struct {
 	URL string
 	// Encrypted tells that browsers only come over HTTPS.
 	Encrypted bool
+	// PasskeyFile enables WebAuthn for an HTTPS admin URL.
+	PasskeyFile string
 
 	Version        string
 	NoSecondFactor bool
@@ -82,6 +85,8 @@ type admin struct {
 	wrong    int
 	links    map[string]adminLink
 	sessions map[string]*adminSession
+	// passkeys is nil without them.
+	passkeys *passkeyStore
 }
 
 type adminLink struct {
@@ -96,8 +101,10 @@ type adminSession struct {
 	actor  api.Actor
 	since  time.Time
 	seen   time.Time // guarded by admin.mu
-	ctx    context.Context
-	cancel context.CancelFunc
+	// passkey is the credential it logged in with, if any, guarded by admin.mu.
+	passkey []byte
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
 // Admin is the handler for the admin UI. It serves browsers on this machine
@@ -113,6 +120,15 @@ func (s *Server) Admin(rules Admin) (http.Handler, error) {
 		connect.WithInterceptors(adminCalls{a}), connect.WithReadMaxBytes(1<<20))
 	// other pages in the browser must not use its login
 	mux.Handle(path, http.NewCrossOriginProtection().Handler(calls))
+	var passkeys *passkeyStore
+	if rules.PasskeyFile != "" {
+		passkeys, err = openAdminPasskeys(a)
+		if err != nil {
+			return nil, err
+		}
+	}
+	a.passkeys = passkeys
+	passkeys.routes(mux)
 	mux.Handle("/", files)
 	a.web = mux
 	s.mu.Lock()
@@ -190,7 +206,7 @@ func (a *admin) useLink(code string) (api.Actor, error) {
 }
 
 // tryPassword slows down after wrong ones and stops after too many.
-func (a *admin) tryPassword(ctx context.Context, password string) error {
+func (a *admin) tryPassword(ctx context.Context, password string, check func(context.Context, string) error) error {
 	if err := api.CheckAdminPassword(password); err != nil {
 		return err
 	}
@@ -213,7 +229,7 @@ func (a *admin) tryPassword(ctx context.Context, password string) error {
 			return ctx.Err()
 		}
 	}
-	err := a.Gate.CheckAdminPassword(ctx, password)
+	err := check(ctx, password)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
@@ -238,7 +254,7 @@ func (h *adminHandler) Login(ctx context.Context, r *pb.AdminLoginRequest) (*pb.
 		}
 	case *pb.AdminLoginRequest_Password:
 		actor.Host, actor.Referer = address, adminReferer
-		err = a.tryPassword(api.WithActor(ctx, actor), with.Password)
+		err = a.tryPassword(api.WithActor(ctx, actor), with.Password, a.Gate.CheckAdminPassword)
 	default:
 		err = api.ErrAdminLogin
 	}
@@ -273,9 +289,13 @@ func (h *adminHandler) Logout(ctx context.Context, _ *pb.AdminLogoutRequest) (*p
 
 func (a *admin) setCookie(ctx context.Context, value string, maxAge int) {
 	if call, ok := connect.CallInfoForHandlerContext(ctx); ok {
-		call.ResponseHeader().Add("Set-Cookie", (&http.Cookie{Name: adminCookie, Value: value, Path: "/", MaxAge: maxAge,
-			HttpOnly: true, Secure: a.Encrypted, SameSite: http.SameSiteStrictMode}).String())
+		call.ResponseHeader().Add("Set-Cookie", a.cookie(value, maxAge).String())
 	}
+}
+
+func (a *admin) cookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{Name: adminCookie, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: a.Encrypted, SameSite: http.SameSiteStrictMode}
 }
 
 // --- Sessions of browsers ---
@@ -366,6 +386,27 @@ func (a *admin) dropOthers(ctx context.Context) {
 	defer a.mu.Unlock()
 	for _, sess := range a.sessions {
 		if sess != adminSessionOf(ctx) {
+			a.drop(sess)
+		}
+	}
+}
+
+// openedWith notes the passkey a session was opened with.
+func (a *admin) openedWith(id string, passkey []byte) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if sess := a.sessions[id]; sess != nil {
+		sess.passkey = passkey
+	}
+}
+
+// dropPasskey ends the sessions opened with a passkey, but not the calling one.
+func (a *admin) dropPasskey(r *http.Request, passkey []byte) {
+	own, _ := r.Cookie(adminCookie)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, sess := range a.sessions {
+		if bytes.Equal(sess.passkey, passkey) && (own == nil || sess.id != own.Value) {
 			a.drop(sess)
 		}
 	}

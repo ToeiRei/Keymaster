@@ -30,7 +30,6 @@ func show(t *testing.T, view func(*gg.Window) gg.View, ready func() bool) *gg.Wi
 }
 
 func TestTagPageRenamesAndMerges(t *testing.T) {
-	ctx := context.Background()
 	cl := testui.NewClient()
 	testui.AccessFixture(t, cl)
 	p := New(cl)
@@ -45,14 +44,14 @@ func TestTagPageRenamesAndMerges(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, NameID) })
 	kittest.Type(t, w, NameID, "x")
 	kittest.Click(t, w, crud.SaveID)
-	kittest.Pump(t, w, func() bool { got, _ := client.FindTag(ctx, cl, "x"+first.Name); return got.Uses() > 0 })
-
-	// merge the two most used: the choice lists the most used first
+	// ask the list, not cl: the page may be writing to it
 	items := p.list.Table().Items()
 	kittest.Pump(t, w, func() bool {
 		items = p.list.Table().Items()
 		return slices.ContainsFunc(items, func(t client.Tag) bool { return t.Name == "x"+first.Name })
 	})
+
+	// merge the two most used: the choice lists the most used first
 	p.list.Table().Select(items[0].Name, items[1].Name)
 	w.TestRender(nil)
 	if kittest.Shown(w, MergeID) {
@@ -65,6 +64,19 @@ func TestTagPageRenamesAndMerges(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.ChooseID(0)) && strings.Contains(kittest.Texts(w), "Merge ") })
 	kittest.Click(t, w, kit.ChooseID(0))
 	kittest.Pump(t, w, func() bool { return len(p.list.Table().Items()) == len(items)-1 })
+
+	// delete one
+	gone := p.list.Table().Items()[0].Name
+	p.list.Table().Select(gone)
+	w.TestRender(nil)
+	if kittest.Shown(w, ID+"_delete") {
+		kittest.Click(t, w, ID+"_delete")
+	} else {
+		kittest.Menu(t, w, crud.MoreID(ID), ID+"_delete")
+	}
+	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "Delete the tag "+gone+"?") })
+	kittest.Click(t, w, kit.YesID)
+	kittest.Pump(t, w, func() bool { return len(p.list.Table().Items()) == len(items)-2 })
 }
 
 // rulePage is the rule page as the window shows it, also covered.

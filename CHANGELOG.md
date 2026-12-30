@@ -85,12 +85,19 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   PIN as well. On the device, `keymaster profile add home --server https://...`
   connects. See
   [Keymaster on a server](DOCUMENTATION.md#keymaster-on-a-server).
+- **Give access with a few clicks**: in the TUI, press `l` on a key to check the
+  accounts it goes to, or on an account to check its keys, and save them all
+  at once. No need to write a rule for each. See
+  [Tags and rules](DOCUMENTATION.md#tags-and-rules).
+- **Delete tags**: the Tags page and `keymaster tag delete` take a tag off all
+  keys and accounts at once, together with the rules using it.
 - **Container image**: `ghcr.io/toeirei/keymaster` runs that server, with a compose
   file, and examples for Nginx and systemd in `contrib/`. See
   [In a container](DOCUMENTATION.md#in-a-container).
 - **Admin UI for the server** (work in progress, bare bones for now): with `admin_listen` set, `keymaster server admin`
   prints a link to a page in your browser where you manage the devices of the
-  server and see who uses it. See [Admin UI](DOCUMENTATION.md#admin-ui).
+  server and see who uses it. With `admin_passkey_file` set, you
+  can sign in with a passkey; changing the server password removes them all. See [Admin UI](DOCUMENTATION.md#admin-ui).
 - **A client without a database**: the `client` build profile makes a smaller
   Keymaster for devices that only use a server.
 - `KEYMASTER_DATABASE_DSN_FILE` reads the DSN from a file, such as a Docker
@@ -132,6 +139,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   saved that way the next time Keymaster writes the configuration. Nothing
   else changes, except that the log file is now `keymaster.default.log`
   instead of `keymaster.log`.
+- **PostgreSQL 14 is no longer supported.** It may keep working, but
+  the database driver is only tested with version 15 and newer.
+- PostgreSQL connections with `sslmode=verify-ca` and no root certificate now
+  also check that the server's certificate matches its host name. If Keymaster
+  stops connecting, correct the host name in the DSN or set `sslrootcert`.
 
 ### Fixed - Unreleased
 

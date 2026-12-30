@@ -222,3 +222,106 @@ func TestRotateKey_RestoresOriginalWhenNewKeyFails(t *testing.T) {
 		t.Fatalf("original file not restored, got %q", old.deployed)
 	}
 }
+
+func TestLegacyPathRotationRollbackUsesRotatedFileCache(t *testing.T) {
+	const keyPath = "/home/.ssh/authorized_keys"
+	data, oldPublic := rotationFixture(t)
+	data.AccountTags = []string{"authorized_keys_path:" + keyPath}
+	c := &Connector{}
+	original := c.makeAuthorizedKeysAtPath(keyPath, data.SystemKeySerial, hardening{}, oldPublic, data.Records)
+	data.Cache.(*cache).AuthorizedKeysHash = c.hashAuthorizedKeys(original)
+	target := stubRotation(t, original, nil)
+
+	rotating := data
+	rotating.SystemKeySerial++
+	newSecret, rotatedCache, err := rotate(rotating, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target.remote = []byte(target.deployed)
+	target.authKeyType = "ssh-ed25519"
+	connection := connector.ConnectionData{Host: "host.example", User: "root", Port: 22}
+	deploy := func() (connector.Cache, error) {
+		return c.Deploy(t.Context(), data, connection, nil, make(chan connector.Progress, 32))
+	}
+	if _, err := deploy(); err == nil || target.writes != 1 {
+		t.Fatalf("stale cache should refuse to overwrite the rotated file: %v, writes = %d", err, target.writes)
+	}
+
+	data.Cache = rotatedCache
+	restored, err := deploy()
+	if err != nil {
+		t.Fatalf("restore the original secret using the rotation cache: %v", err)
+	}
+	if strings.Contains(target.deployed, newSecret.(*secret).PublicKey) || target.deployed != original {
+		t.Fatal("rollback did not restore the original key file")
+	}
+	got := restored.(*cache)
+	if got.ManagedKeysPath == nil || *got.ManagedKeysPath != keyPath || got.AuthorizedKeysHash != c.hashAuthorizedKeys(original) {
+		t.Fatal("rollback did not return the restored path and hash")
+	}
+}
+
+func TestLegacyPathRotationCanRedeployAfterFailedRestore(t *testing.T) {
+	const keyPath = "/home/.ssh/authorized_keys"
+	for _, failSave := range []bool{false, true} {
+		name := "failed restore"
+		if failSave {
+			name = "failed cache save"
+		}
+		t.Run(name, func(t *testing.T) {
+			data, oldPublic := rotationFixture(t)
+			data.AccountTags = []string{"authorized_keys_path:" + keyPath}
+			c := &Connector{}
+			original := c.makeAuthorizedKeysAtPath(keyPath, data.SystemKeySerial, hardening{}, oldPublic, data.Records)
+			legacy := data.Cache.(*cache)
+			legacy.AuthorizedKeysHash = c.hashAuthorizedKeys(original)
+			host := stubRotation(t, original, errors.New("new key refused"))
+			host.failWrite = 2
+			saveErr := errors.New("cache unavailable")
+			var saved connector.Cache
+			rotating := data
+			rotating.SystemKeySerial++
+			rotating.SaveConfirmedCache = func(_ context.Context, confirmed connector.Cache) error {
+				if host.writes != 0 {
+					t.Fatal("path confirmation must be saved before writing to the host")
+				}
+				if failSave {
+					return saveErr
+				}
+				saved = confirmed
+				return nil
+			}
+
+			fresh, _, err := rotate(rotating, "")
+			if failSave {
+				if !errors.Is(err, saveErr) || host.writes != 0 {
+					t.Fatalf("rotation = %v, writes = %d; want cache error and no writes", err, host.writes)
+				}
+				return
+			}
+			if err == nil || fresh != nil || host.writes != 2 {
+				t.Fatalf("rotation = %v, writes = %d; want failure after restore attempt", err, host.writes)
+			}
+			if saved == nil || legacy.ManagedKeysPath != nil {
+				t.Fatal("rotation must save a copy of the confirmed path")
+			}
+			confirmed := saved.(*cache)
+			if confirmed.ManagedKeysPath == nil || *confirmed.ManagedKeysPath != keyPath ||
+				confirmed.AuthorizedKeysHash != legacy.AuthorizedKeysHash {
+				t.Fatal("saved cache must bind the confirmed path and retain the original hash")
+			}
+
+			host.remote = []byte(host.deployed)
+			stubVerifier(t, host, nil)
+			data.Cache = saved
+			connection := connector.ConnectionData{Host: "host.example", User: "root", Port: 22}
+			if _, err := c.Deploy(t.Context(), data, connection, nil, make(chan connector.Progress, 32)); err != nil {
+				t.Fatalf("redeploy with the original key: %v", err)
+			}
+			if host.deployed != original {
+				t.Fatal("redeploy must restore the original key file")
+			}
+		})
+	}
+}

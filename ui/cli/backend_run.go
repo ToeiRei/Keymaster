@@ -136,6 +136,9 @@ func runBackend(ctx context.Context, at, build string, further entrance) error {
 
 	c, service, err := openCore(appConfig)
 	if err != nil {
+		b.mu.Lock()
+		b.status.Failed = time.Now()
+		b.mu.Unlock()
 		b.api.Ready(nil, err)
 		if further != nil {
 			b.closing()
@@ -143,6 +146,7 @@ func runBackend(ctx context.Context, at, build string, further entrance) error {
 		}
 		select {
 		case <-b.told:
+		case <-b.stop:
 		case <-ctx.Done():
 		case <-time.After(5 * time.Second):
 		}
@@ -208,6 +212,7 @@ func (b *backendServer) handler() http.Handler {
 // end makes the backend stop.
 func (b *backendServer) end() { b.stopOnce.Do(func() { close(b.stop) }) }
 
+// ending tells whether the backend serves nobody anymore.
 func (b *backendServer) ending() bool {
 	select {
 	case <-b.stop:
@@ -215,7 +220,7 @@ func (b *backendServer) ending() bool {
 	default:
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		return b.status.Closing
+		return b.status.Closing || !b.status.Failed.IsZero()
 	}
 }
 

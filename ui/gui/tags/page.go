@@ -66,7 +66,7 @@ func New(cl client.Client) *Page {
 		Groupings(byPrefix()).
 		Create(p.creator).CreateLabel(i18n.T("gui.tags.add")).
 		Edit(p.editor).
-		Delete(p.remove).Ask(removeQuestion).
+		Delete(p.remove).ConfirmDelete(removeQuestion).
 		Hold(func(ctx context.Context, t client.Tag) (client.Tag, func(), error) {
 			return client.HoldTag(ctx, cl, t.Name)
 		}).
@@ -216,12 +216,11 @@ func (p *Page) detail(s *stage.Stage, t client.Tag, width float32) gg.View {
 
 // remove deletes tags with all that needs them.
 func (p *Page) remove(ctx context.Context, ts []client.Tag) error {
-	for _, t := range ts {
-		if err := client.DeleteTag(ctx, p.cl, t.Name); err != nil {
-			return err
-		}
+	names := make([]string, len(ts))
+	for i, t := range ts {
+		names[i] = t.Name
 	}
-	return nil
+	return p.cl.DeleteTags(ctx, names...)
 }
 
 // removeQuestion tells what goes with the tags.

@@ -235,6 +235,16 @@ func (s *Service) MergeTags(ctx context.Context, others []string, keep string) e
 	return s.Service.MergeTags(ctx, others, keep)
 }
 
+// DeleteTags is refused while others edit what it changes.
+func (s *Service) DeleteTags(ctx context.Context, names ...string) error {
+	done, err := s.write(ctx, anyRecord)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return s.Service.DeleteTags(ctx, names...)
+}
+
 // CreateRule is refused while an operation runs.
 func (s *Service) CreateRule(ctx context.Context, rule api.Rule) (api.Rule, error) {
 	done, err := s.write(ctx)
@@ -273,6 +283,16 @@ func (s *Service) DeleteRules(ctx context.Context, ids ...api.RuleId) error {
 	}
 	defer done()
 	return s.Service.DeleteRules(ctx, ids...)
+}
+
+// ChangeRules is refused while others edit what it changes.
+func (s *Service) ChangeRules(ctx context.Context, create []api.Rule, remove []api.RuleId) error {
+	done, err := s.write(ctx, ruleRecords(remove...)...)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return s.Service.ChangeRules(ctx, create, remove)
 }
 
 // DeployAccount makes the database read-only while it runs.

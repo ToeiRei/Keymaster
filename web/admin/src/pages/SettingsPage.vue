@@ -8,6 +8,7 @@
 import { t, useCall } from '@keymaster/shared'
 import { admin, guarded } from '../api'
 import ErrorNote from '../ErrorNote.vue'
+import PasskeysPanel from '../PasskeysPanel.vue'
 
 const { data: settings, error, run: load } = useCall(async () => (await guarded(admin.listSettings({}))).settings)
 void load()
@@ -23,4 +24,5 @@ void load()
       <dd>{{ s.values.length ? s.values.join(', ') : '–' }}</dd>
     </template>
   </dl>
+  <PasskeysPanel />
 </template>
