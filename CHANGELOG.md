@@ -64,6 +64,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   short explanation per setting, a summary of your profiles, where the configuration
   and the log are, and after each change where it was saved.
 
+- **Know what you bring in**: when you add a host, the list of keys found there
+  tells which are new to Keymaster, which are weak, and whether keeping one lets
+  it into other accounts, too.
+
 ### Changed - Unreleased
 
 - **Linux binaries now need glibc**, because of the graphical interface: the
@@ -81,6 +85,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - PostgreSQL connections with `sslmode=verify-ca` and no root certificate now
   also check that the server's certificate matches its host name. If Keymaster
   stops connecting, correct the host name in the DSN or set `sslrootcert`.
+
+- Key comments can have at most 1,024 bytes. Some SSH servers ignore longer
+  lines, so the key did not work there. Longer comments you already have stay.
 
 ### Fixed - Unreleased
 

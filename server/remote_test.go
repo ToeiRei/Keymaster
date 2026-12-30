@@ -746,3 +746,63 @@ func TestRenewedCertificatesAreReadAgain(t *testing.T) {
 		t.Error("the renewed certificate was not used")
 	}
 }
+
+// A new key found on a host is access handed out if a rule gives all keys.
+func TestImportingAKeyThatSpreadsNeedsThePassword(t *testing.T) {
+	known, fresh := api.PublicKey{Algorithm: "ssh-ed25519", Data: "K"}, api.PublicKey{Algorithm: "ssh-ed25519", Data: "N"}
+	all, one := []api.Rule{{AccountTag: "lab"}}, []api.Rule{{PublicKeyId: 1, AccountTag: "lab"}}
+	for name, c := range map[string]struct {
+		rules    []api.Rule
+		selected []int
+		remote   server.Remote
+		asks     bool
+		trusted  bool
+	}{
+		"a new key and a rule for all keys": {all, []int{0, 1}, server.Remote{}, true, false},
+		"a known key":                       {all, []int{0}, server.Remote{}, false, false},
+		"no key":                            {all, nil, server.Remote{}, false, false},
+		"no rule for all keys":              {one, []int{0, 1}, server.Remote{}, false, false},
+		"no second factor":                  {all, []int{1}, server.Remote{NoSecondFactor: true}, false, false},
+		"a trusted network":                 {all, []int{1}, server.Remote{TrustedNetworks: []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10")}}, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := serveFar(t, c.remote)
+				var added []api.Actor
+				f.core.Overwrites.InspectHost = func(context.Context, api.UserRequester, chan<- api.ProgressAccount, string, string, int, string, *api.BootstrapCredentials) (api.HostInspection, error) {
+					return api.HostInspection{Id: 7, Keys: []api.PublicKey{known, fresh}}, nil
+				}
+				f.core.Overwrites.CancelOnboarding = func(context.Context, api.OnboardingId) {}
+				f.core.Overwrites.ListPublicKeys = func(context.Context) ([]api.PublicKey, error) { return []api.PublicKey{known}, nil }
+				f.core.Overwrites.ListRules = func(context.Context, bool) ([]api.Rule, error) { return c.rules, nil }
+				f.core.Overwrites.OnboardAccount = func(ctx context.Context, _ chan<- api.ProgressAccount, _ api.OnboardingId, _ string, _ []string, _ []int) (api.Account, error) {
+					actor, _ := api.ActorOf(ctx)
+					added = append(added, actor)
+					return api.Account{Id: 3}, nil
+				}
+				phone := f.login()
+				in, err := phone.InspectHost(t.Context(), nil, make(chan api.ProgressAccount, 9), "ssh", "h", 22, "root", &api.BootstrapCredentials{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				onboard := func() error {
+					_, err := phone.OnboardAccount(t.Context(), make(chan api.ProgressAccount, 9), in.Id, "", nil, c.selected)
+					return err
+				}
+				if c.asks {
+					if err := onboard(); !errors.Is(err, api.ErrPasswordNeeded) || len(added) != 0 {
+						t.Fatalf("without the password: %v, added %d", err, len(added))
+					}
+				}
+				ask, asked := answers("secret")
+				client.OnPassword(phone, ask)
+				if err := onboard(); err != nil || len(added) != 1 {
+					t.Fatalf("added %d: %v", len(added), err)
+				}
+				if (*asked == 1) != c.asks || added[0].Trusted != c.trusted {
+					t.Errorf("asked %d times, actor %+v", *asked, added[0])
+				}
+			})
+		})
+	}
+}

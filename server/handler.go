@@ -6,6 +6,8 @@ package server
 import (
 	"context"
 	"io"
+	"slices"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/toeirei/keymaster/v2/api"
@@ -399,7 +401,7 @@ func (h *handler) InspectHost(ctx context.Context, r *pb.InspectHostRequest, str
 		if err != nil {
 			return nil, err
 		}
-		sess.keepOnboarding(in.Id)
+		sess.keepOnboarding(in)
 		return &pb.Result{Value: &pb.Result_Inspection{Inspection: rpc.FromHostInspection(in)}}, nil
 	})
 }
@@ -422,6 +424,11 @@ func (h *handler) ProbeOnboarding(ctx context.Context, r *pb.ProbeOnboardingRequ
 
 func (h *handler) OnboardAccount(ctx context.Context, r *pb.OnboardAccountRequest, stream *connect.ServerStream[pb.Event]) error {
 	id, sess := api.OnboardingId(r.GetId()), sessionOf(ctx)
+	// before the operation starts: only then does the client ask and repeat it
+	ctx, err := h.admitImport(ctx, sess, id, rpc.ToIds[int](r.GetSelectedKeys()))
+	if err != nil {
+		return err
+	}
 	return operate(ctx, stream, func(ctx context.Context, o *operation) (*pb.Result, error) {
 		if !sess.hasOnboarding(id) {
 			return nil, i18n.NewError("errors.client.onboarding_not_found")
@@ -437,6 +444,46 @@ func (h *handler) OnboardAccount(ctx context.Context, r *pb.OnboardAccountReques
 		}
 		return &pb.Result{Value: &pb.Result_Account{Account: rpc.FromAccount(a)}}, err
 	})
+}
+
+// admitImport refuses an onboarding of a device that has to give the password
+// first: a new key that also gets into other accounts is access handed out.
+func (h *handler) admitImport(ctx context.Context, sess *session, id api.OnboardingId, selected []int) (context.Context, error) {
+	c := callerOf(ctx)
+	if c == nil {
+		return ctx, nil
+	}
+	var picked []api.PublicKey
+	found := sess.found(id)
+	for _, i := range selected {
+		if i >= 0 && i < len(found) {
+			picked = append(picked, found[i])
+		}
+	}
+	if len(picked) == 0 {
+		return ctx, nil
+	}
+	keys, err := h.s.service.ListPublicKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := h.s.service.ListRules(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	checks := api.CheckImports(picked, api.AccessData{keys, rules}, nil, time.Now())
+	if !slices.ContainsFunc(checks, func(c api.ImportCheck) bool { return c.Spreads }) {
+		return ctx, nil
+	}
+	trusted, err := c.unlocked(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+	if actor, ok := api.ActorOf(ctx); ok && trusted {
+		actor.Trusted = true
+		ctx = api.WithActor(ctx, actor)
+	}
+	return ctx, nil
 }
 
 func (h *handler) DecommissionAccount(ctx context.Context, r *pb.DecommissionAccountRequest, stream *connect.ServerStream[pb.Event]) error {

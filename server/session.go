@@ -33,11 +33,12 @@ type session struct {
 	// calls are those still running.
 	calls sync.WaitGroup
 
-	mu          sync.Mutex
-	ended       bool
-	next        uint64
-	operations  map[uint64]*operation
-	onboardings map[api.OnboardingId]bool
+	mu         sync.Mutex
+	ended      bool
+	next       uint64
+	operations map[uint64]*operation
+	// onboardings are the hosts inspected, with the keys found there.
+	onboardings map[api.OnboardingId][]api.PublicKey
 	// unlocked is until when critical calls need no password.
 	unlocked time.Time
 }
@@ -57,7 +58,7 @@ func (s *Server) open(ctx context.Context, referer string, device *api.Device) (
 	}
 	life, cancel := context.WithCancel(context.Background())
 	sess := &session{server: s, id: rand.Text() + rand.Text(), referer: referer, device: device, ctx: life, cancel: cancel,
-		operations: map[uint64]*operation{}, onboardings: map[api.OnboardingId]bool{}}
+		operations: map[uint64]*operation{}, onboardings: map[api.OnboardingId][]api.PublicKey{}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -133,10 +134,17 @@ func (s *session) end() {
 	s.server.changed()
 }
 
-func (s *session) keepOnboarding(id api.OnboardingId) {
+func (s *session) keepOnboarding(in api.HostInspection) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.onboardings[id] = true
+	s.onboardings[in.Id] = in.Keys
+}
+
+// found are the keys on the host inspected as id.
+func (s *session) found(id api.OnboardingId) []api.PublicKey {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.onboardings[id]
 }
 
 // hasOnboarding tells whether the session inspected the host of id: ids of
@@ -144,7 +152,8 @@ func (s *session) keepOnboarding(id api.OnboardingId) {
 func (s *session) hasOnboarding(id api.OnboardingId) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.onboardings[id]
+	_, ok := s.onboardings[id]
+	return ok
 }
 
 func (s *session) dropOnboarding(id api.OnboardingId) {

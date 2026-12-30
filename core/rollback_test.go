@@ -419,3 +419,41 @@ func TestBackupsLeaveTheServerOut(t *testing.T) {
 		t.Errorf("left to a human: %+v", r.OnHosts)
 	}
 }
+
+// The host stays managed, but what onboarding brought in goes away with the
+// next deploy.
+func TestRollbackTakesBackImportedKeys(t *testing.T) {
+	s := newStory(t)
+	mine := must(s.CreatePublicKey(s.Context(), key2, "mine", "", time.Time{}))(s)
+	progress := make(chan api.ProgressAccount, 64)
+	in := must(s.InspectHost(s.phone, nil, progress, "mock", "new.example", 22, "root", &api.BootstrapCredentials{Password: []byte("pw")}))(s)
+	account := must(s.OnboardAccount(s.phone, progress, in.Id, "", nil, []int{0}))(s)
+	if keys := must(s.ListAccountKeys(s.Context(), account.Id, false))(s); len(keys) != 1 {
+		t.Fatalf("imported %+v", keys)
+	}
+
+	r := s.rollback()
+	keys := must(s.ListPublicKeys(s.Context()))(s)
+	if len(keys) != 1 || keys[0].Id != mine.Id || len(must(s.ListRules(s.Context(), true))(s)) != 0 {
+		t.Errorf("left: %+v", keys)
+	}
+	must(s.GetAccount(s.Context(), account.Id))(s)
+	if !slices.Equal(r.Accounts, []api.AccountId{account.Id}) || len(r.OnHosts) != 1 || r.OnHosts[0].Action != "account.onboard" {
+		t.Errorf("to deploy %v, on hosts %+v", r.Accounts, r.OnHosts)
+	}
+}
+
+func TestLongCommentsAreRefusedButOldOnesStay(t *testing.T) {
+	s := newStory(t)
+	long := strings.Repeat("x", api.MaxCommentLength+1)
+	if _, err := s.CreatePublicKey(s.Context(), key1, long, "", time.Time{}); err == nil {
+		t.Error("a long comment was taken")
+	}
+	k := must(s.CreatePublicKey(s.Context(), key1, long[1:], "", time.Time{}))(s)
+	if _, err := s.UpdatePublicKey(s.Context(), k.Id, long, "", time.Time{}); err == nil {
+		t.Error("a comment became too long")
+	}
+	_, err := s.bun.NewUpdate().Model((*db.PublicKeyModel)(nil)).Set("comment = ?", long).Where("id = ?", int(k.Id)).Exec(s.Context())
+	s.ok(err)
+	must(s.UpdatePublicKey(s.Context(), k.Id, long, "still there", time.Time{}))(s)
+}

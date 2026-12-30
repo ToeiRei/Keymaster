@@ -49,3 +49,17 @@ func TestAddLaterKeepsTheLoginKey(t *testing.T) {
 		t.Fatalf("stored %+v, %v", got, err)
 	}
 }
+
+func TestFoundKeyLabelTellsWhatKeepingItMeans(t *testing.T) {
+	in := client.HostInspection{Keys: make([]client.PublicKey, 4), Checks: []client.ImportCheck{{Known: true}, {}, {Weak: true, Spreads: true, Reaches: 12}}}
+	for i := range in.Keys {
+		in.Keys[i] = client.PublicKey{Algorithm: "ssh-ed25519", Data: "12345678", Comment: "me"}
+	}
+	plain := "ssh-ed25519 …12345678 me"
+	for i, want := range []string{plain, plain + " (new to Keymaster)",
+		plain + " (new to Keymaster; weak key; would get into 12 other account(s), too: a rule gives all keys)", plain} {
+		if got := client.FoundKeyLabel(in, i); got != want {
+			t.Errorf("key %d: %q, want %q", i, got, want)
+		}
+	}
+}

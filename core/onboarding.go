@@ -150,6 +150,9 @@ func (c *Core) InspectHost(ctx context.Context, userRequester api.UserRequester,
 	}
 
 	keys := session.ExistingKeys()
+	for i := range keys {
+		keys[i].Comment = api.ShortComment(keys[i].Comment)
+	}
 	id := c.onboarding.add(&onboardingEntry{
 		con:          con,
 		session:      session,
@@ -173,7 +176,29 @@ func (c *Core) InspectHost(ctx context.Context, userRequester api.UserRequester,
 			ExpiresAt: key.ExpiresAt,
 		})
 	}
+	if len(keys) > 0 {
+		if err := c.checkImports(ctx, &inspection); err != nil {
+			c.onboarding.cancel(id)
+			return api.HostInspection{}, err
+		}
+	}
 	return inspection, nil
+}
+
+// checkImports tells what keeping the keys of in would bring with it.
+func (c *Core) checkImports(ctx context.Context, in *api.HostInspection) error {
+	return c.readInTx(ctx, func(ctx context.Context, c *Core) error {
+		data, err := c.loadAccessData(ctx)
+		if err != nil {
+			return err
+		}
+		accounts, err := c.ListAccounts(ctx)
+		if err != nil {
+			return err
+		}
+		in.Checks = api.CheckImports(in.Keys, data, accounts, time.Now())
+		return nil
+	})
 }
 
 // knownTargetCaches returns the connector caches of the accounts already on
@@ -395,7 +420,7 @@ func (c *Core) OnboardAccount(ctx context.Context, progress chan<- api.ProgressA
 					{Key: "data", Value: given[i].model.Data},
 					{Key: "comment", Value: given[i].model.Comment},
 					{Key: "expiresAt", Value: auditTime(time.Time{})},
-				}, watch{touched{keys: []int{given[i].model.ID}}, nil, true}); err != nil {
+				}, watch{touched{keys: []int{given[i].model.ID}}, nil, false}); err != nil {
 					return err
 				}
 			}
@@ -403,7 +428,7 @@ func (c *Core) OnboardAccount(ctx context.Context, progress chan<- api.ProgressA
 			if _, err := tx.NewInsert().Model(&rule).Exec(ctx); err != nil {
 				return err
 			}
-			if err := c.writeChange(ctx, tx, "rule.create", ruleAudit(modelToClientRule(rule)), watch{touched{rules: []int{rule.ID}}, nil, true}); err != nil {
+			if err := c.writeChange(ctx, tx, "rule.create", ruleAudit(modelToClientRule(rule)), watch{touched{rules: []int{rule.ID}}, nil, false}); err != nil {
 				return err
 			}
 			keyIds = append(keyIds, api.PublicKeyId(given[i].model.ID))

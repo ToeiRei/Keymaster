@@ -325,6 +325,9 @@ func (c *Core) CreatePublicKey(ctx context.Context, key string, comment string, 
 	if err != nil {
 		return api.PublicKey{}, err
 	}
+	if err := checkComment(comment); err != nil {
+		return api.PublicKey{}, err
+	}
 
 	publicKeyModel := db.PublicKeyModel{
 		Algorithm:   alg,
@@ -354,6 +357,13 @@ func (c *Core) CreatePublicKey(ctx context.Context, key string, comment string, 
 	}
 
 	return modelToClientPublicKey(publicKeyModel), nil
+}
+
+func checkComment(comment string) error {
+	if len(comment) > api.MaxCommentLength {
+		return i18n.NewError("errors.client.comment_long", api.MaxCommentLength)
+	}
+	return nil
 }
 
 func (c *Core) GetPublicKey(ctx context.Context, id api.PublicKeyId) (api.PublicKey, error) {
@@ -410,10 +420,17 @@ func (c *Core) UpdatePublicKey(ctx context.Context, id api.PublicKeyId, comment 
 
 	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		// MySQL counts only changed rows, so check the key exists first.
-		if exists, err := tx.NewSelect().Model((*db.PublicKeyModel)(nil)).Where("id = ?", int(id)).Exists(ctx); err != nil {
-			return err
-		} else if !exists {
+		stored := db.PublicKeyModel{ID: int(id)}
+		if err := tx.NewSelect().Model(&stored).Column("comment").WherePK().Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 			return i18n.NewError("errors.client.public_key_not_found", id)
+		} else if err != nil {
+			return err
+		}
+		// older versions took longer ones, which may stay
+		if comment != stored.Comment {
+			if err := checkComment(comment); err != nil {
+				return err
+			}
 		}
 		watched, err := newWatch(ctx, tx, touched{keys: []int{int(id)}})
 		if err != nil {

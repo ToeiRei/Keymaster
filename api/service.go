@@ -297,7 +297,8 @@ type Service interface {
 	// other rules already give it for their whole life get no rule. The session
 	// is closed afterwards, whether it succeeds or not, unless it was refused
 	// for its input or with ErrBusy: then it can be tried again. The caller
-	// owns progress and must close it.
+	// owns progress and must close it. On a server, a paired device needs the
+	// password if a selected key spreads, see ImportCheck.
 	OnboardAccount(ctx context.Context, progress chan<- ProgressAccount, id OnboardingId, description string, tags []string, selectedKeys []int) (Account, error)
 
 	// CancelOnboarding closes an inspected session without changing anything.
@@ -674,6 +675,8 @@ type HostInspection struct {
 	Doubtful []int
 	// NewKey describes the key OnboardAccount would write.
 	NewKey []HostInfo
+	// Checks are about the Keys, in their order; older servers send none.
+	Checks []ImportCheck
 }
 
 // KeptByDefault tells for each key found whether it stays unless the user
