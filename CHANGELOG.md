@@ -41,15 +41,20 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   [In a container](DOCUMENTATION.md#in-a-container).
 - **Admin UI for the server** (work in progress, bare bones for now): with `admin_listen` set, `keymaster server admin`
   prints a link to a page in your browser where you manage the devices of the
-  server and see who uses it. With `admin_passkey_file` set, you
-  can sign in with a passkey; changing the server password removes them all. See [Admin UI](DOCUMENTATION.md#admin-ui).
+  server, see who uses it, make and restore backups, rotate all keys at once, move to another
+  database, and read the log. With `admin_passkey_file` set, you can sign in with a passkey;
+  changing the server password removes them all. See [Admin UI](DOCUMENTATION.md#admin-ui).
+- **Scheduled backups**: with `server.backup.dir` set, the server writes one every day and
+  keeps the last seven.
 - **A client without a database**: the `client` build profile makes a smaller
   Keymaster for devices that only use a server.
 - `KEYMASTER_DATABASE_DSN_FILE` reads the DSN from a file, such as a Docker
   secret.
+- **Lock a device** with `keymaster device lock laptop`, or on the **Devices** page: it is out at
+  once until you unlock it.
 - **Undo what a device did**: if one is lost or stolen,
   `keymaster device remove laptop --rollback 24h` or the new **Devices** page cuts
-  it off and takes back what it changed.
+  it off and takes back what it changed: exactly what the preview showed, or nothing.
 - The audit log shows what a change was, from which value to which.
 - `keymaster --version` lists the interfaces the binary contains.
 - **Profiles**: one configuration can name several databases, for example

@@ -128,3 +128,23 @@ func TestRotationRemovesTheNewKeyWhenItCannotBeStored(t *testing.T) {
 		)
 	})
 }
+
+func TestRotatingAllKeysGoesOnAfterAFailure(t *testing.T) {
+	Run(t, func(t *testing.T, km *Keymaster) {
+		web, db, mail := Account("web"), Account("db"), Account("mail")
+		km.Given(web, db, mail, Deployed(web), Deployed(db), Deployed(mail))
+		km.Target(db).Down()
+
+		rotation := km.Try().RotateAll(web, db, mail)
+
+		rotation.ShouldSucceedFor(web, mail)
+		rotation.ShouldFailFor(db, stub.ErrDown)
+		rotation.Progress().ShouldFinish(web, db, mail)
+		km.ShouldUseSecretGeneration(web, 1)
+		km.ShouldUseSecretGeneration(db, 0)
+		km.ShouldUseSecretGeneration(mail, 1)
+		km.ShouldHaveKeyVersion(db, 1)
+		km.Audit().ShouldContain(Entry("account.rotate_key").With("accountId", web, "result", "success"))
+		km.Audit().ShouldContain(Entry("account.rotate_key").With("accountId", db, "result", "error"))
+	})
+}

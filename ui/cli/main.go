@@ -61,10 +61,11 @@ func setupServices(cmd *cobra.Command) error {
 		defauls["database.type"], defauls["database.dsn"] = "sqlite", "./keymaster.db"
 	}
 	// the environment sets only what is known
-	for _, key := range []string{"listen", "path", "tls", "tls_cert", "tls_key", "second_factor", "admin_listen", "admin_url", "admin_passkey_file"} {
+	for _, key := range []string{"listen", "path", "tls", "tls_cert", "tls_key", "second_factor", "admin_listen", "admin_url", "admin_passkey_file", "backup.dir", "backup.every"} {
 		defauls["server."+key] = ""
 	}
 	defauls["server.trusted_networks"], defauls["server.trusted_proxies"], defauls["server.keep_changes_days"] = []string{}, []string{}, 0
+	defauls["server.backup.keep"], defauls["server.rotate_all"] = 0, []string{}
 
 	appConfig, err = config.LoadConfig[config.Config](cmd.Flags(), defauls, optionalConfigPath)
 	// A "file not found" error is expected on first run, so we handle it specifically.
