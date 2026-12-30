@@ -322,3 +322,13 @@ func TestABackupWithAnUnknownConnectorIsRefused(t *testing.T) {
 		}
 	})
 }
+
+func TestEveryPortWorks(t *testing.T) {
+	onEveryEngine(t, func(t *testing.T, c *core.Core) {
+		for port, works := range map[int]bool{-1: false, 0: false, 1: true, 65535: true, 65536: false} {
+			if _, err := c.CreateAccount(t.Context(), "root", "web", port, "", "mock", map[string]string{"succeed": "true"}); (err == nil) != works {
+				t.Errorf("port %d: %v", port, err)
+			}
+		}
+	})
+}

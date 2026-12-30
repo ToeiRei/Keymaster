@@ -168,6 +168,17 @@ func TestListAccountHealth(t *testing.T) {
 	rotating := add("rotating.example", "last_contact_at = ?, connector_secret_rollback = 'x'", recent)
 	off := add("off.example", "is_active = ?", false)
 
+	unusual := func(id api.AccountId) bool {
+		t.Helper()
+		all, err := c.ListAccountHealth(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all[slices.IndexFunc(all, func(h api.AccountHealth) bool { return h.Account == id })].Unusual
+	}
+	if unusual(web) || !unusual(router) {
+		t.Errorf("OpenSSH is unusual: %t, Dropbear: %t", unusual(web), unusual(router))
+	}
 	health, err := c.ListAccountHealth(ctx)
 	if err != nil {
 		t.Fatal(err)

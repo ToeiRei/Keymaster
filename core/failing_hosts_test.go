@@ -151,6 +151,32 @@ func (m *memoryHosts) RotateKey(ctx context.Context, d connector.DeployData, to 
 	return next, textCache("rotating"), nil
 }
 
+// BeginOnboarding finds key1 on the host.
+func (m *memoryHosts) BeginOnboarding(_ context.Context, to connector.ConnectionData, _ []connector.Cache, _ *connector.BootstrapCredentials, _ connector.UserRequester, _ chan<- connector.Progress) (connector.OnboardingSession, error) {
+	return &memoryTakeover{m, m.host(to.Host)}, nil
+}
+
+type memoryTakeover struct {
+	m *memoryHosts
+	h *memoryHost
+}
+
+func (o *memoryTakeover) ExistingKeys() []connector.DeployRecord {
+	return []connector.DeployRecord{{Algorithm: "ssh-ed25519", Data: strings.Fields(key1)[1], Comment: "found"}}
+}
+func (o *memoryTakeover) Skipped() []string { return nil }
+func (o *memoryTakeover) Close()            {}
+
+func (o *memoryTakeover) Complete(_ context.Context, records []connector.DeployRecord, _ int, _ chan<- connector.Progress) (connector.Secret, connector.Cache, error) {
+	secret, err := o.m.ParseSecret(`{"succeed":true}`)
+	if err != nil {
+		return nil, nil, err
+	}
+	d := connector.DeployData{Records: records, Secret: secret}
+	o.h.accepts, o.h.records = []int{0}, content(d)
+	return secret, written(d), o.h.did()
+}
+
 // newManaged is an account on a memoryHost that has its keys, and another key
 // waiting to be deployed.
 func newManaged(t *testing.T) (*story, *memoryHost, api.AccountId) {
@@ -293,10 +319,65 @@ func TestAHostStaysReachableWhateverFails(t *testing.T) {
 						if (err == nil) != (got == "success") || len(logs) < before+2 {
 							t.Errorf("returned %v, but the audit log says %q (%d entries)", err, got, len(logs)-before)
 						}
+						// step 1 is the login, before which nothing happened
+						if how == "cancels" && n > 1 && action != "account.verify" && err != nil {
+							t.Errorf("the host was changed already, but cancelling returned %v", err)
+						}
 						checkManaged(s, h, id, fmt.Sprint(how, " at ", n))
 					})
 				}
 			}
 		})
+	}
+}
+
+// onboard takes over the host called t.Name().
+func onboard(ctx context.Context, s *story, h *memoryHost) (api.Account, error) {
+	s.Helper()
+	m := memory()
+	m.mu.Lock()
+	m.hosts[s.Name()] = h
+	m.mu.Unlock()
+	var found api.HostInspection
+	s.ok(quietly(func(p chan<- api.ProgressAccount) (err error) {
+		found, err = s.InspectHost(ctx, nil, p, "memory", s.Name(), 22, "root", nil)
+		return err
+	}))
+	var a api.Account
+	err := quietly(func(p chan<- api.ProgressAccount) (err error) {
+		a, err = s.OnboardAccount(ctx, p, found.Id, "", nil, []int{0})
+		return err
+	})
+	return a, err
+}
+
+// The host is taken over by then, so Keymaster has to know it.
+func TestAHostTakenOverIsStoredThoughCancelled(t *testing.T) {
+	s := newStory(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	a := must(onboard(ctx, s, &memoryHost{stepAt: 1, at: func() error { cancel(); return nil }}))(s)
+	if must(s.IsAccountDirty(t.Context(), a.Id))(s) {
+		t.Error("it is outdated")
+	}
+}
+
+// A rule gives an expired key to nobody, so onboarding with that key gives
+// it one of its own, which works again when the key does.
+func TestOnboardingWithAnExpiredKeyAddsARule(t *testing.T) {
+	s := newStory(t)
+	k := must(s.CreatePublicKey(t.Context(), key1, "old", "", time.Now().Add(-time.Hour)))(s)
+	must(s.CreateRule(t.Context(), api.Rule{PublicKeyId: k.Id}))(s)
+	a := must(onboard(t.Context(), s, &memoryHost{}))(s)
+	rules := must(s.ListRules(t.Context(), true))(s)
+	if len(rules) != 2 || rules[1].AccountId != a.Id || rules[1].PublicKeyId != k.Id {
+		t.Errorf("rules %+v", rules)
+	}
+}
+
+func TestAnotherConnectorIsAnotherKey(t *testing.T) {
+	s, _, id := newManaged(t)
+	a := must(s.UpdateAccount(t.Context(), id, "root", t.Name(), 22, "", "mock", map[string]string{"succeed": "true"}))(s)
+	if a.Serial != 2 {
+		t.Errorf("serial %d", a.Serial)
 	}
 }
