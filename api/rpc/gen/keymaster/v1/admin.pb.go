@@ -30,6 +30,128 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type WarningKind int32
+
+const (
+	WarningKind_WARNING_KIND_UNSPECIFIED WarningKind = 0
+	// NO_PASSWORD: devices cannot make critical changes.
+	WarningKind_WARNING_KIND_NO_PASSWORD WarningKind = 1
+	// NO_SECOND_FACTOR: every paired device can change everything.
+	WarningKind_WARNING_KIND_NO_SECOND_FACTOR WarningKind = 2
+	// NOT_ENCRYPTED: the server for devices leaves encryption to a proxy.
+	WarningKind_WARNING_KIND_NOT_ENCRYPTED WarningKind = 3
+	// DEVICE_LOCKED: it gave too many wrong passwords.
+	WarningKind_WARNING_KIND_DEVICE_LOCKED WarningKind = 4
+	// BACKUP_FAILED: the last scheduled backup.
+	WarningKind_WARNING_KIND_BACKUP_FAILED WarningKind = 5
+)
+
+// Enum value maps for WarningKind.
+var (
+	WarningKind_name = map[int32]string{
+		0: "WARNING_KIND_UNSPECIFIED",
+		1: "WARNING_KIND_NO_PASSWORD",
+		2: "WARNING_KIND_NO_SECOND_FACTOR",
+		3: "WARNING_KIND_NOT_ENCRYPTED",
+		4: "WARNING_KIND_DEVICE_LOCKED",
+		5: "WARNING_KIND_BACKUP_FAILED",
+	}
+	WarningKind_value = map[string]int32{
+		"WARNING_KIND_UNSPECIFIED":      0,
+		"WARNING_KIND_NO_PASSWORD":      1,
+		"WARNING_KIND_NO_SECOND_FACTOR": 2,
+		"WARNING_KIND_NOT_ENCRYPTED":    3,
+		"WARNING_KIND_DEVICE_LOCKED":    4,
+		"WARNING_KIND_BACKUP_FAILED":    5,
+	}
+)
+
+func (x WarningKind) Enum() *WarningKind {
+	p := new(WarningKind)
+	*p = x
+	return p
+}
+
+func (x WarningKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WarningKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_keymaster_v1_admin_proto_enumTypes[0].Descriptor()
+}
+
+func (WarningKind) Type() protoreflect.EnumType {
+	return &file_keymaster_v1_admin_proto_enumTypes[0]
+}
+
+func (x WarningKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WarningKind.Descriptor instead.
+func (WarningKind) EnumDescriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{0}
+}
+
+type JobKind int32
+
+const (
+	JobKind_JOB_KIND_UNSPECIFIED JobKind = 0
+	JobKind_JOB_KIND_MAINTAIN    JobKind = 1
+	// ROTATE_KEYS replaces the key of every active account. Nobody is asked
+	// anything: an account that needs an answer fails and keeps its key.
+	JobKind_JOB_KIND_ROTATE_KEYS JobKind = 2
+	// RESTORE is started by uploading a backup.
+	JobKind_JOB_KIND_RESTORE JobKind = 3
+	// MOVE is started by MoveDatabase.
+	JobKind_JOB_KIND_MOVE JobKind = 4
+)
+
+// Enum value maps for JobKind.
+var (
+	JobKind_name = map[int32]string{
+		0: "JOB_KIND_UNSPECIFIED",
+		1: "JOB_KIND_MAINTAIN",
+		2: "JOB_KIND_ROTATE_KEYS",
+		3: "JOB_KIND_RESTORE",
+		4: "JOB_KIND_MOVE",
+	}
+	JobKind_value = map[string]int32{
+		"JOB_KIND_UNSPECIFIED": 0,
+		"JOB_KIND_MAINTAIN":    1,
+		"JOB_KIND_ROTATE_KEYS": 2,
+		"JOB_KIND_RESTORE":     3,
+		"JOB_KIND_MOVE":        4,
+	}
+)
+
+func (x JobKind) Enum() *JobKind {
+	p := new(JobKind)
+	*p = x
+	return p
+}
+
+func (x JobKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (JobKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_keymaster_v1_admin_proto_enumTypes[1].Descriptor()
+}
+
+func (JobKind) Type() protoreflect.EnumType {
+	return &file_keymaster_v1_admin_proto_enumTypes[1]
+}
+
+func (x JobKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use JobKind.Descriptor instead.
+func (JobKind) EnumDescriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{1}
+}
+
 type AdminLoginRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to With:
@@ -195,7 +317,16 @@ type ServerStatus struct {
 	// second_factor is false if devices need no password.
 	SecondFactor bool `protobuf:"varint,5,opt,name=second_factor,json=secondFactor,proto3" json:"second_factor,omitempty"`
 	// user is who the browser is logged in as.
-	User          string `protobuf:"bytes,6,opt,name=user,proto3" json:"user,omitempty"`
+	User string `protobuf:"bytes,6,opt,name=user,proto3" json:"user,omitempty"`
+	// devices counts the paired ones.
+	Devices  int64      `protobuf:"varint,7,opt,name=devices,proto3" json:"devices,omitempty"`
+	Warnings []*Warning `protobuf:"bytes,8,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	// name is what the server is called: its machine, or in a container its profile.
+	Name string `protobuf:"bytes,9,opt,name=name,proto3" json:"name,omitempty"`
+	// backups is unset if none are scheduled.
+	Backups *BackupSchedule `protobuf:"bytes,10,opt,name=backups,proto3" json:"backups,omitempty"`
+	// container tells that the server runs in one.
+	Container     bool `protobuf:"varint,11,opt,name=container,proto3" json:"container,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -272,6 +403,1094 @@ func (x *ServerStatus) GetUser() string {
 	return ""
 }
 
+func (x *ServerStatus) GetDevices() int64 {
+	if x != nil {
+		return x.Devices
+	}
+	return 0
+}
+
+func (x *ServerStatus) GetWarnings() []*Warning {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
+func (x *ServerStatus) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ServerStatus) GetBackups() *BackupSchedule {
+	if x != nil {
+		return x.Backups
+	}
+	return nil
+}
+
+func (x *ServerStatus) GetContainer() bool {
+	if x != nil {
+		return x.Container
+	}
+	return false
+}
+
+// BackupSchedule is about the backups the server makes by itself.
+type BackupSchedule struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Folder        string                 `protobuf:"bytes,1,opt,name=folder,proto3" json:"folder,omitempty"`
+	Last          *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last,proto3" json:"last,omitempty"`
+	Next          *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=next,proto3" json:"next,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupSchedule) Reset() {
+	*x = BackupSchedule{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupSchedule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupSchedule) ProtoMessage() {}
+
+func (x *BackupSchedule) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupSchedule.ProtoReflect.Descriptor instead.
+func (*BackupSchedule) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *BackupSchedule) GetFolder() string {
+	if x != nil {
+		return x.Folder
+	}
+	return ""
+}
+
+func (x *BackupSchedule) GetLast() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Last
+	}
+	return nil
+}
+
+func (x *BackupSchedule) GetNext() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Next
+	}
+	return nil
+}
+
+// Warning is something about the server that someone should look at.
+type Warning struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  WarningKind            `protobuf:"varint,1,opt,name=kind,proto3,enum=keymaster.v1.WarningKind" json:"kind,omitempty"`
+	// device is the name of the one it is about, if any.
+	Device        string `protobuf:"bytes,2,opt,name=device,proto3" json:"device,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Warning) Reset() {
+	*x = Warning{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Warning) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Warning) ProtoMessage() {}
+
+func (x *Warning) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Warning.ProtoReflect.Descriptor instead.
+func (*Warning) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Warning) GetKind() WarningKind {
+	if x != nil {
+		return x.Kind
+	}
+	return WarningKind_WARNING_KIND_UNSPECIFIED
+}
+
+func (x *Warning) GetDevice() string {
+	if x != nil {
+		return x.Device
+	}
+	return ""
+}
+
+type StartJobRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  JobKind                `protobuf:"varint,1,opt,name=kind,proto3,enum=keymaster.v1.JobKind" json:"kind,omitempty"`
+	// key_type is for ROTATE_KEYS; empty keeps the types.
+	KeyType       string `protobuf:"bytes,2,opt,name=key_type,json=keyType,proto3" json:"key_type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartJobRequest) Reset() {
+	*x = StartJobRequest{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartJobRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartJobRequest) ProtoMessage() {}
+
+func (x *StartJobRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartJobRequest.ProtoReflect.Descriptor instead.
+func (*StartJobRequest) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *StartJobRequest) GetKind() JobKind {
+	if x != nil {
+		return x.Kind
+	}
+	return JobKind_JOB_KIND_UNSPECIFIED
+}
+
+func (x *StartJobRequest) GetKeyType() string {
+	if x != nil {
+		return x.KeyType
+	}
+	return ""
+}
+
+type GetJobRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetJobRequest) Reset() {
+	*x = GetJobRequest{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetJobRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetJobRequest) ProtoMessage() {}
+
+func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetJobRequest.ProtoReflect.Descriptor instead.
+func (*GetJobRequest) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{7}
+}
+
+type GetJobResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Job           *Job                   `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetJobResponse) Reset() {
+	*x = GetJobResponse{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetJobResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetJobResponse) ProtoMessage() {}
+
+func (x *GetJobResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetJobResponse.ProtoReflect.Descriptor instead.
+func (*GetJobResponse) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *GetJobResponse) GetJob() *Job {
+	if x != nil {
+		return x.Job
+	}
+	return nil
+}
+
+type CancelJobRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelJobRequest) Reset() {
+	*x = CancelJobRequest{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelJobRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelJobRequest) ProtoMessage() {}
+
+func (x *CancelJobRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelJobRequest.ProtoReflect.Descriptor instead.
+func (*CancelJobRequest) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *CancelJobRequest) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+type Job struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Id      int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Kind    JobKind                `protobuf:"varint,2,opt,name=kind,proto3,enum=keymaster.v1.JobKind" json:"kind,omitempty"`
+	User    string                 `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
+	Started *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=started,proto3" json:"started,omitempty"`
+	// ended is unset while it runs.
+	Ended *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=ended,proto3" json:"ended,omitempty"`
+	// error is why it failed as a whole.
+	Error *Error `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	// total and done count accounts, failed ones included.
+	Total    int64         `protobuf:"varint,7,opt,name=total,proto3" json:"total,omitempty"`
+	Done     int64         `protobuf:"varint,8,opt,name=done,proto3" json:"done,omitempty"`
+	Failures []*JobFailure `protobuf:"bytes,9,rep,name=failures,proto3" json:"failures,omitempty"`
+	// saved is the backup the server made before a restore, if it has a folder.
+	Saved         string `protobuf:"bytes,10,opt,name=saved,proto3" json:"saved,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Job) Reset() {
+	*x = Job{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Job) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Job) ProtoMessage() {}
+
+func (x *Job) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Job.ProtoReflect.Descriptor instead.
+func (*Job) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *Job) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *Job) GetKind() JobKind {
+	if x != nil {
+		return x.Kind
+	}
+	return JobKind_JOB_KIND_UNSPECIFIED
+}
+
+func (x *Job) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *Job) GetStarted() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Started
+	}
+	return nil
+}
+
+func (x *Job) GetEnded() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Ended
+	}
+	return nil
+}
+
+func (x *Job) GetError() *Error {
+	if x != nil {
+		return x.Error
+	}
+	return nil
+}
+
+func (x *Job) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *Job) GetDone() int64 {
+	if x != nil {
+		return x.Done
+	}
+	return 0
+}
+
+func (x *Job) GetFailures() []*JobFailure {
+	if x != nil {
+		return x.Failures
+	}
+	return nil
+}
+
+func (x *Job) GetSaved() string {
+	if x != nil {
+		return x.Saved
+	}
+	return ""
+}
+
+type JobFailure struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Account       string                 `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
+	Error         *Error                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JobFailure) Reset() {
+	*x = JobFailure{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JobFailure) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JobFailure) ProtoMessage() {}
+
+func (x *JobFailure) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JobFailure.ProtoReflect.Descriptor instead.
+func (*JobFailure) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *JobFailure) GetAccount() string {
+	if x != nil {
+		return x.Account
+	}
+	return ""
+}
+
+func (x *JobFailure) GetError() *Error {
+	if x != nil {
+		return x.Error
+	}
+	return nil
+}
+
+type GetDatabaseRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDatabaseRequest) Reset() {
+	*x = GetDatabaseRequest{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDatabaseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDatabaseRequest) ProtoMessage() {}
+
+func (x *GetDatabaseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDatabaseRequest.ProtoReflect.Descriptor instead.
+func (*GetDatabaseRequest) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{12}
+}
+
+type DatabaseStatus struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Type  string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	// place is where it is, without credentials.
+	Place string `protobuf:"bytes,2,opt,name=place,proto3" json:"place,omitempty"`
+	// size is in bytes.
+	Size int64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	// migration is the version of its schema.
+	Migration string `protobuf:"bytes,4,opt,name=migration,proto3" json:"migration,omitempty"`
+	// response_micros is how long a simple query took.
+	ResponseMicros int64 `protobuf:"varint,5,opt,name=response_micros,json=responseMicros,proto3" json:"response_micros,omitempty"`
+	// maintained is when it was cleaned up last, unset for never.
+	Maintained *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=maintained,proto3" json:"maintained,omitempty"`
+	// types are those the server can move to.
+	Types []string `protobuf:"bytes,7,rep,name=types,proto3" json:"types,omitempty"`
+	// fixed_by is the flag or variable that names the database. If there is
+	// one, the server cannot move by itself.
+	FixedBy string `protobuf:"bytes,8,opt,name=fixed_by,json=fixedBy,proto3" json:"fixed_by,omitempty"`
+	// container tells that files outside of volumes do not last.
+	Container     bool `protobuf:"varint,9,opt,name=container,proto3" json:"container,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DatabaseStatus) Reset() {
+	*x = DatabaseStatus{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DatabaseStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DatabaseStatus) ProtoMessage() {}
+
+func (x *DatabaseStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DatabaseStatus.ProtoReflect.Descriptor instead.
+func (*DatabaseStatus) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *DatabaseStatus) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *DatabaseStatus) GetPlace() string {
+	if x != nil {
+		return x.Place
+	}
+	return ""
+}
+
+func (x *DatabaseStatus) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *DatabaseStatus) GetMigration() string {
+	if x != nil {
+		return x.Migration
+	}
+	return ""
+}
+
+func (x *DatabaseStatus) GetResponseMicros() int64 {
+	if x != nil {
+		return x.ResponseMicros
+	}
+	return 0
+}
+
+func (x *DatabaseStatus) GetMaintained() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Maintained
+	}
+	return nil
+}
+
+func (x *DatabaseStatus) GetTypes() []string {
+	if x != nil {
+		return x.Types
+	}
+	return nil
+}
+
+func (x *DatabaseStatus) GetFixedBy() string {
+	if x != nil {
+		return x.FixedBy
+	}
+	return ""
+}
+
+func (x *DatabaseStatus) GetContainer() bool {
+	if x != nil {
+		return x.Container
+	}
+	return false
+}
+
+type CheckDatabaseRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Type  string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	// dsn may hold a password; no answer repeats it.
+	Dsn           string `protobuf:"bytes,2,opt,name=dsn,proto3" json:"dsn,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckDatabaseRequest) Reset() {
+	*x = CheckDatabaseRequest{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckDatabaseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckDatabaseRequest) ProtoMessage() {}
+
+func (x *CheckDatabaseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckDatabaseRequest.ProtoReflect.Descriptor instead.
+func (*CheckDatabaseRequest) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *CheckDatabaseRequest) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *CheckDatabaseRequest) GetDsn() string {
+	if x != nil {
+		return x.Dsn
+	}
+	return ""
+}
+
+type CheckDatabaseResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Place string                 `protobuf:"bytes,1,opt,name=place,proto3" json:"place,omitempty"`
+	// unused tells that it is empty, so the server can move there.
+	Unused        bool `protobuf:"varint,2,opt,name=unused,proto3" json:"unused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckDatabaseResponse) Reset() {
+	*x = CheckDatabaseResponse{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckDatabaseResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckDatabaseResponse) ProtoMessage() {}
+
+func (x *CheckDatabaseResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckDatabaseResponse.ProtoReflect.Descriptor instead.
+func (*CheckDatabaseResponse) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *CheckDatabaseResponse) GetPlace() string {
+	if x != nil {
+		return x.Place
+	}
+	return ""
+}
+
+func (x *CheckDatabaseResponse) GetUnused() bool {
+	if x != nil {
+		return x.Unused
+	}
+	return false
+}
+
+type MoveDatabaseRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Type          string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	Dsn           string                 `protobuf:"bytes,2,opt,name=dsn,proto3" json:"dsn,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MoveDatabaseRequest) Reset() {
+	*x = MoveDatabaseRequest{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MoveDatabaseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MoveDatabaseRequest) ProtoMessage() {}
+
+func (x *MoveDatabaseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MoveDatabaseRequest.ProtoReflect.Descriptor instead.
+func (*MoveDatabaseRequest) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *MoveDatabaseRequest) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *MoveDatabaseRequest) GetDsn() string {
+	if x != nil {
+		return x.Dsn
+	}
+	return ""
+}
+
+type ListLogsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// day is one of the days of an answer, empty for the newest.
+	Day string `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"`
+	// level is the least serious one: DEBUG, INFO, WARN or ERROR.
+	Level string `protobuf:"bytes,2,opt,name=level,proto3" json:"level,omitempty"`
+	// text has to be in the entry, in any case.
+	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// before continues a list of the same day, 0 starts with the newest.
+	Before        int64 `protobuf:"varint,4,opt,name=before,proto3" json:"before,omitempty"`
+	Limit         int64 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListLogsRequest) Reset() {
+	*x = ListLogsRequest{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListLogsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListLogsRequest) ProtoMessage() {}
+
+func (x *ListLogsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListLogsRequest.ProtoReflect.Descriptor instead.
+func (*ListLogsRequest) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ListLogsRequest) GetDay() string {
+	if x != nil {
+		return x.Day
+	}
+	return ""
+}
+
+func (x *ListLogsRequest) GetLevel() string {
+	if x != nil {
+		return x.Level
+	}
+	return ""
+}
+
+func (x *ListLogsRequest) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *ListLogsRequest) GetBefore() int64 {
+	if x != nil {
+		return x.Before
+	}
+	return 0
+}
+
+func (x *ListLogsRequest) GetLimit() int64 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type ListLogsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// file is false if the server writes no log file.
+	File    bool        `protobuf:"varint,1,opt,name=file,proto3" json:"file,omitempty"`
+	Day     string      `protobuf:"bytes,2,opt,name=day,proto3" json:"day,omitempty"`
+	Days    []string    `protobuf:"bytes,3,rep,name=days,proto3" json:"days,omitempty"`
+	Entries []*LogEntry `protobuf:"bytes,4,rep,name=entries,proto3" json:"entries,omitempty"`
+	// next is the before of the rest, 0 if there is none.
+	Next          int64 `protobuf:"varint,5,opt,name=next,proto3" json:"next,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListLogsResponse) Reset() {
+	*x = ListLogsResponse{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListLogsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListLogsResponse) ProtoMessage() {}
+
+func (x *ListLogsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListLogsResponse.ProtoReflect.Descriptor instead.
+func (*ListLogsResponse) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ListLogsResponse) GetFile() bool {
+	if x != nil {
+		return x.File
+	}
+	return false
+}
+
+func (x *ListLogsResponse) GetDay() string {
+	if x != nil {
+		return x.Day
+	}
+	return ""
+}
+
+func (x *ListLogsResponse) GetDays() []string {
+	if x != nil {
+		return x.Days
+	}
+	return nil
+}
+
+func (x *ListLogsResponse) GetEntries() []*LogEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *ListLogsResponse) GetNext() int64 {
+	if x != nil {
+		return x.Next
+	}
+	return 0
+}
+
+type LogEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Time          *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=time,proto3" json:"time,omitempty"`
+	Level         string                 `protobuf:"bytes,2,opt,name=level,proto3" json:"level,omitempty"`
+	Message       string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	Fields        []*LogField            `protobuf:"bytes,4,rep,name=fields,proto3" json:"fields,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogEntry) Reset() {
+	*x = LogEntry{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogEntry) ProtoMessage() {}
+
+func (x *LogEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogEntry.ProtoReflect.Descriptor instead.
+func (*LogEntry) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *LogEntry) GetTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Time
+	}
+	return nil
+}
+
+func (x *LogEntry) GetLevel() string {
+	if x != nil {
+		return x.Level
+	}
+	return ""
+}
+
+func (x *LogEntry) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *LogEntry) GetFields() []*LogField {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+type LogField struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogField) Reset() {
+	*x = LogField{}
+	mi := &file_keymaster_v1_admin_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogField) ProtoMessage() {}
+
+func (x *LogField) ProtoReflect() protoreflect.Message {
+	mi := &file_keymaster_v1_admin_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogField.ProtoReflect.Descriptor instead.
+func (*LogField) Descriptor() ([]byte, []int) {
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *LogField) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *LogField) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
 type ListSettingsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -280,7 +1499,7 @@ type ListSettingsRequest struct {
 
 func (x *ListSettingsRequest) Reset() {
 	*x = ListSettingsRequest{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[4]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -292,7 +1511,7 @@ func (x *ListSettingsRequest) String() string {
 func (*ListSettingsRequest) ProtoMessage() {}
 
 func (x *ListSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[4]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -305,7 +1524,7 @@ func (x *ListSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSettingsRequest.ProtoReflect.Descriptor instead.
 func (*ListSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{4}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{21}
 }
 
 type ListSettingsResponse struct {
@@ -317,7 +1536,7 @@ type ListSettingsResponse struct {
 
 func (x *ListSettingsResponse) Reset() {
 	*x = ListSettingsResponse{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[5]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -329,7 +1548,7 @@ func (x *ListSettingsResponse) String() string {
 func (*ListSettingsResponse) ProtoMessage() {}
 
 func (x *ListSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[5]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -342,7 +1561,7 @@ func (x *ListSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSettingsResponse.ProtoReflect.Descriptor instead.
 func (*ListSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{5}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListSettingsResponse) GetSettings() []*Setting {
@@ -364,7 +1583,7 @@ type Setting struct {
 
 func (x *Setting) Reset() {
 	*x = Setting{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[6]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -376,7 +1595,7 @@ func (x *Setting) String() string {
 func (*Setting) ProtoMessage() {}
 
 func (x *Setting) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[6]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -389,7 +1608,7 @@ func (x *Setting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Setting.ProtoReflect.Descriptor instead.
 func (*Setting) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{6}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Setting) GetName() string {
@@ -409,15 +1628,17 @@ func (x *Setting) GetValues() []string {
 type ListActivityRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// after continues a list, 0 starts with the newest.
-	After         int64 `protobuf:"varint,1,opt,name=after,proto3" json:"after,omitempty"`
-	Limit         int64 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	After int64 `protobuf:"varint,1,opt,name=after,proto3" json:"after,omitempty"`
+	Limit int64 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	// device is 0 for the entries about devices and the server.
+	Device        int64 `protobuf:"varint,3,opt,name=device,proto3" json:"device,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListActivityRequest) Reset() {
 	*x = ListActivityRequest{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[7]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -429,7 +1650,7 @@ func (x *ListActivityRequest) String() string {
 func (*ListActivityRequest) ProtoMessage() {}
 
 func (x *ListActivityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[7]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -442,7 +1663,7 @@ func (x *ListActivityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListActivityRequest.ProtoReflect.Descriptor instead.
 func (*ListActivityRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{7}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListActivityRequest) GetAfter() int64 {
@@ -459,6 +1680,13 @@ func (x *ListActivityRequest) GetLimit() int64 {
 	return 0
 }
 
+func (x *ListActivityRequest) GetDevice() int64 {
+	if x != nil {
+		return x.Device
+	}
+	return 0
+}
+
 type ListActivityResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Entries []*AuditLog            `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
@@ -470,7 +1698,7 @@ type ListActivityResponse struct {
 
 func (x *ListActivityResponse) Reset() {
 	*x = ListActivityResponse{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[8]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -482,7 +1710,7 @@ func (x *ListActivityResponse) String() string {
 func (*ListActivityResponse) ProtoMessage() {}
 
 func (x *ListActivityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[8]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -495,7 +1723,7 @@ func (x *ListActivityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListActivityResponse.ProtoReflect.Descriptor instead.
 func (*ListActivityResponse) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{8}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListActivityResponse) GetEntries() []*AuditLog {
@@ -520,7 +1748,7 @@ type ListSessionsRequest struct {
 
 func (x *ListSessionsRequest) Reset() {
 	*x = ListSessionsRequest{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[9]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -532,7 +1760,7 @@ func (x *ListSessionsRequest) String() string {
 func (*ListSessionsRequest) ProtoMessage() {}
 
 func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[9]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -545,7 +1773,7 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{9}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{26}
 }
 
 type ListSessionsResponse struct {
@@ -557,7 +1785,7 @@ type ListSessionsResponse struct {
 
 func (x *ListSessionsResponse) Reset() {
 	*x = ListSessionsResponse{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[10]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -569,7 +1797,7 @@ func (x *ListSessionsResponse) String() string {
 func (*ListSessionsResponse) ProtoMessage() {}
 
 func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[10]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -582,7 +1810,7 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{10}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListSessionsResponse) GetSessions() []*Session {
@@ -616,7 +1844,7 @@ type Session struct {
 
 func (x *Session) Reset() {
 	*x = Session{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[11]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -628,7 +1856,7 @@ func (x *Session) String() string {
 func (*Session) ProtoMessage() {}
 
 func (x *Session) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[11]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -641,7 +1869,7 @@ func (x *Session) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Session.ProtoReflect.Descriptor instead.
 func (*Session) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{11}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Session) GetId() int64 {
@@ -716,7 +1944,7 @@ type EndSessionRequest struct {
 
 func (x *EndSessionRequest) Reset() {
 	*x = EndSessionRequest{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[12]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -728,7 +1956,7 @@ func (x *EndSessionRequest) String() string {
 func (*EndSessionRequest) ProtoMessage() {}
 
 func (x *EndSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[12]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -741,7 +1969,7 @@ func (x *EndSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndSessionRequest.ProtoReflect.Descriptor instead.
 func (*EndSessionRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{12}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *EndSessionRequest) GetId() int64 {
@@ -759,7 +1987,7 @@ type ListLocksRequest struct {
 
 func (x *ListLocksRequest) Reset() {
 	*x = ListLocksRequest{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[13]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -771,7 +1999,7 @@ func (x *ListLocksRequest) String() string {
 func (*ListLocksRequest) ProtoMessage() {}
 
 func (x *ListLocksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[13]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -784,7 +2012,7 @@ func (x *ListLocksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLocksRequest.ProtoReflect.Descriptor instead.
 func (*ListLocksRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{13}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{30}
 }
 
 type ListLocksResponse struct {
@@ -796,7 +2024,7 @@ type ListLocksResponse struct {
 
 func (x *ListLocksResponse) Reset() {
 	*x = ListLocksResponse{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[14]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -808,7 +2036,7 @@ func (x *ListLocksResponse) String() string {
 func (*ListLocksResponse) ProtoMessage() {}
 
 func (x *ListLocksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[14]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -821,7 +2049,7 @@ func (x *ListLocksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLocksResponse.ProtoReflect.Descriptor instead.
 func (*ListLocksResponse) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{14}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListLocksResponse) GetLocks() []*Lock {
@@ -848,7 +2076,7 @@ type Lock struct {
 
 func (x *Lock) Reset() {
 	*x = Lock{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[15]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -860,7 +2088,7 @@ func (x *Lock) String() string {
 func (*Lock) ProtoMessage() {}
 
 func (x *Lock) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[15]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -873,7 +2101,7 @@ func (x *Lock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Lock.ProtoReflect.Descriptor instead.
 func (*Lock) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{15}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Lock) GetId() int64 {
@@ -920,7 +2148,7 @@ type BreakLockRequest struct {
 
 func (x *BreakLockRequest) Reset() {
 	*x = BreakLockRequest{}
-	mi := &file_keymaster_v1_admin_proto_msgTypes[16]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -932,7 +2160,7 @@ func (x *BreakLockRequest) String() string {
 func (*BreakLockRequest) ProtoMessage() {}
 
 func (x *BreakLockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_keymaster_v1_admin_proto_msgTypes[16]
+	mi := &file_keymaster_v1_admin_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -945,7 +2173,7 @@ func (x *BreakLockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BreakLockRequest.ProtoReflect.Descriptor instead.
 func (*BreakLockRequest) Descriptor() ([]byte, []int) {
-	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{16}
+	return file_keymaster_v1_admin_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *BreakLockRequest) GetId() int64 {
@@ -965,23 +2193,103 @@ const file_keymaster_v1_admin_proto_rawDesc = "" +
 	"\bpassword\x18\x02 \x01(\tH\x00R\bpasswordB\x06\n" +
 	"\x04with\"\x14\n" +
 	"\x12AdminLogoutRequest\"\x12\n" +
-	"\x10GetStatusRequest\"\xd8\x01\n" +
+	"\x10GetStatusRequest\"\x8f\x03\n" +
 	"\fServerStatus\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x120\n" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12 \n" +
 	"\vfingerprint\x18\x03 \x01(\tR\vfingerprint\x12!\n" +
 	"\fpassword_set\x18\x04 \x01(\bR\vpasswordSet\x12#\n" +
 	"\rsecond_factor\x18\x05 \x01(\bR\fsecondFactor\x12\x12\n" +
-	"\x04user\x18\x06 \x01(\tR\x04user\"\x15\n" +
+	"\x04user\x18\x06 \x01(\tR\x04user\x12\x18\n" +
+	"\adevices\x18\a \x01(\x03R\adevices\x121\n" +
+	"\bwarnings\x18\b \x03(\v2\x15.keymaster.v1.WarningR\bwarnings\x12\x12\n" +
+	"\x04name\x18\t \x01(\tR\x04name\x126\n" +
+	"\abackups\x18\n" +
+	" \x01(\v2\x1c.keymaster.v1.BackupScheduleR\abackups\x12\x1c\n" +
+	"\tcontainer\x18\v \x01(\bR\tcontainer\"\x88\x01\n" +
+	"\x0eBackupSchedule\x12\x16\n" +
+	"\x06folder\x18\x01 \x01(\tR\x06folder\x12.\n" +
+	"\x04last\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04last\x12.\n" +
+	"\x04next\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04next\"P\n" +
+	"\aWarning\x12-\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x19.keymaster.v1.WarningKindR\x04kind\x12\x16\n" +
+	"\x06device\x18\x02 \x01(\tR\x06device\"W\n" +
+	"\x0fStartJobRequest\x12)\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x15.keymaster.v1.JobKindR\x04kind\x12\x19\n" +
+	"\bkey_type\x18\x02 \x01(\tR\akeyType\"\x0f\n" +
+	"\rGetJobRequest\"5\n" +
+	"\x0eGetJobResponse\x12#\n" +
+	"\x03job\x18\x01 \x01(\v2\x11.keymaster.v1.JobR\x03job\"\"\n" +
+	"\x10CancelJobRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"\xdd\x02\n" +
+	"\x03Job\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12)\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x15.keymaster.v1.JobKindR\x04kind\x12\x12\n" +
+	"\x04user\x18\x03 \x01(\tR\x04user\x124\n" +
+	"\astarted\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\astarted\x120\n" +
+	"\x05ended\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x05ended\x12)\n" +
+	"\x05error\x18\x06 \x01(\v2\x13.keymaster.v1.ErrorR\x05error\x12\x14\n" +
+	"\x05total\x18\a \x01(\x03R\x05total\x12\x12\n" +
+	"\x04done\x18\b \x01(\x03R\x04done\x124\n" +
+	"\bfailures\x18\t \x03(\v2\x18.keymaster.v1.JobFailureR\bfailures\x12\x14\n" +
+	"\x05saved\x18\n" +
+	" \x01(\tR\x05saved\"Q\n" +
+	"\n" +
+	"JobFailure\x12\x18\n" +
+	"\aaccount\x18\x01 \x01(\tR\aaccount\x12)\n" +
+	"\x05error\x18\x02 \x01(\v2\x13.keymaster.v1.ErrorR\x05error\"\x14\n" +
+	"\x12GetDatabaseRequest\"\xa0\x02\n" +
+	"\x0eDatabaseStatus\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
+	"\x05place\x18\x02 \x01(\tR\x05place\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x1c\n" +
+	"\tmigration\x18\x04 \x01(\tR\tmigration\x12'\n" +
+	"\x0fresponse_micros\x18\x05 \x01(\x03R\x0eresponseMicros\x12:\n" +
+	"\n" +
+	"maintained\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"maintained\x12\x14\n" +
+	"\x05types\x18\a \x03(\tR\x05types\x12\x19\n" +
+	"\bfixed_by\x18\b \x01(\tR\afixedBy\x12\x1c\n" +
+	"\tcontainer\x18\t \x01(\bR\tcontainer\"<\n" +
+	"\x14CheckDatabaseRequest\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12\x10\n" +
+	"\x03dsn\x18\x02 \x01(\tR\x03dsn\"E\n" +
+	"\x15CheckDatabaseResponse\x12\x14\n" +
+	"\x05place\x18\x01 \x01(\tR\x05place\x12\x16\n" +
+	"\x06unused\x18\x02 \x01(\bR\x06unused\";\n" +
+	"\x13MoveDatabaseRequest\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12\x10\n" +
+	"\x03dsn\x18\x02 \x01(\tR\x03dsn\"{\n" +
+	"\x0fListLogsRequest\x12\x10\n" +
+	"\x03day\x18\x01 \x01(\tR\x03day\x12\x14\n" +
+	"\x05level\x18\x02 \x01(\tR\x05level\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x16\n" +
+	"\x06before\x18\x04 \x01(\x03R\x06before\x12\x14\n" +
+	"\x05limit\x18\x05 \x01(\x03R\x05limit\"\x92\x01\n" +
+	"\x10ListLogsResponse\x12\x12\n" +
+	"\x04file\x18\x01 \x01(\bR\x04file\x12\x10\n" +
+	"\x03day\x18\x02 \x01(\tR\x03day\x12\x12\n" +
+	"\x04days\x18\x03 \x03(\tR\x04days\x120\n" +
+	"\aentries\x18\x04 \x03(\v2\x16.keymaster.v1.LogEntryR\aentries\x12\x12\n" +
+	"\x04next\x18\x05 \x01(\x03R\x04next\"\x9a\x01\n" +
+	"\bLogEntry\x12.\n" +
+	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x14\n" +
+	"\x05level\x18\x02 \x01(\tR\x05level\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\x12.\n" +
+	"\x06fields\x18\x04 \x03(\v2\x16.keymaster.v1.LogFieldR\x06fields\"4\n" +
+	"\bLogField\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\x15\n" +
 	"\x13ListSettingsRequest\"I\n" +
 	"\x14ListSettingsResponse\x121\n" +
 	"\bsettings\x18\x01 \x03(\v2\x15.keymaster.v1.SettingR\bsettings\"5\n" +
 	"\aSetting\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
-	"\x06values\x18\x02 \x03(\tR\x06values\"A\n" +
+	"\x06values\x18\x02 \x03(\tR\x06values\"Y\n" +
 	"\x13ListActivityRequest\x12\x14\n" +
 	"\x05after\x18\x01 \x01(\x03R\x05after\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x03R\x05limit\"\\\n" +
+	"\x05limit\x18\x02 \x01(\x03R\x05limit\x12\x16\n" +
+	"\x06device\x18\x03 \x01(\x03R\x06device\"\\\n" +
 	"\x14ListActivityResponse\x120\n" +
 	"\aentries\x18\x01 \x03(\v2\x16.keymaster.v1.AuditLogR\aentries\x12\x12\n" +
 	"\x04next\x18\x02 \x01(\x03R\x04next\"\x15\n" +
@@ -1012,7 +2320,20 @@ const file_keymaster_v1_admin_proto_rawDesc = "" +
 	"\asession\x18\x04 \x01(\x03R\asession\x124\n" +
 	"\aexpires\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\aexpires\"\"\n" +
 	"\x10BreakLockRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id2\xbc\t\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id*\xcc\x01\n" +
+	"\vWarningKind\x12\x1c\n" +
+	"\x18WARNING_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18WARNING_KIND_NO_PASSWORD\x10\x01\x12!\n" +
+	"\x1dWARNING_KIND_NO_SECOND_FACTOR\x10\x02\x12\x1e\n" +
+	"\x1aWARNING_KIND_NOT_ENCRYPTED\x10\x03\x12\x1e\n" +
+	"\x1aWARNING_KIND_DEVICE_LOCKED\x10\x04\x12\x1e\n" +
+	"\x1aWARNING_KIND_BACKUP_FAILED\x10\x05*}\n" +
+	"\aJobKind\x12\x18\n" +
+	"\x14JOB_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11JOB_KIND_MAINTAIN\x10\x01\x12\x18\n" +
+	"\x14JOB_KIND_ROTATE_KEYS\x10\x02\x12\x14\n" +
+	"\x10JOB_KIND_RESTORE\x10\x03\x12\x11\n" +
+	"\rJOB_KIND_MOVE\x10\x042\xa5\x0f\n" +
 	"\fAdminService\x12=\n" +
 	"\x05Login\x12\x1f.keymaster.v1.AdminLoginRequest\x1a\x13.keymaster.v1.Empty\x12?\n" +
 	"\x06Logout\x12 .keymaster.v1.AdminLogoutRequest\x1a\x13.keymaster.v1.Empty\x12G\n" +
@@ -1025,12 +2346,23 @@ const file_keymaster_v1_admin_proto_rawDesc = "" +
 	"\tListLocks\x12\x1e.keymaster.v1.ListLocksRequest\x1a\x1f.keymaster.v1.ListLocksResponse\x12@\n" +
 	"\tBreakLock\x12\x1e.keymaster.v1.BreakLockRequest\x1a\x13.keymaster.v1.Empty\x12R\n" +
 	"\vListDevices\x12 .keymaster.v1.ListDevicesRequest\x1a!.keymaster.v1.ListDevicesResponse\x12A\n" +
-	"\tAddDevice\x12\x1e.keymaster.v1.AddDeviceRequest\x1a\x14.keymaster.v1.Device\x12F\n" +
+	"\tAddDevice\x12\x1e.keymaster.v1.AddDeviceRequest\x1a\x14.keymaster.v1.Device\x12B\n" +
+	"\n" +
+	"LockDevice\x12\x1f.keymaster.v1.LockDeviceRequest\x1a\x13.keymaster.v1.Empty\x12F\n" +
 	"\fUnlockDevice\x12!.keymaster.v1.UnlockDeviceRequest\x1a\x13.keymaster.v1.Empty\x12F\n" +
-	"\fRemoveDevice\x12!.keymaster.v1.RemoveDeviceRequest\x1a\x13.keymaster.v1.Empty\x12H\n" +
-	"\x0fPreviewRollback\x12\x1d.keymaster.v1.RollbackRequest\x1a\x16.keymaster.v1.Rollback\x12G\n" +
-	"\x0eRollbackDevice\x12\x1d.keymaster.v1.RollbackRequest\x1a\x16.keymaster.v1.Rollback\x12P\n" +
-	"\x11SetServerPassword\x12&.keymaster.v1.SetServerPasswordRequest\x1a\x13.keymaster.v1.EmptyBFZDgithub.com/toeirei/keymaster/v2/api/rpc/gen/keymaster/v1;keymasterv1b\x06proto3"
+	"\fRemoveDevice\x12!.keymaster.v1.RemoveDeviceRequest\x1a\x13.keymaster.v1.Empty\x12[\n" +
+	"\x0eDeviceActivity\x12#.keymaster.v1.DeviceActivityRequest\x1a$.keymaster.v1.DeviceActivityResponse\x12O\n" +
+	"\x0fPreviewRollback\x12$.keymaster.v1.PreviewRollbackRequest\x1a\x16.keymaster.v1.Rollback\x12M\n" +
+	"\x0eRollbackDevice\x12#.keymaster.v1.RollbackDeviceRequest\x1a\x16.keymaster.v1.Rollback\x12P\n" +
+	"\x11SetServerPassword\x12&.keymaster.v1.SetServerPasswordRequest\x1a\x13.keymaster.v1.Empty\x12:\n" +
+	"\x06Unlock\x12\x1b.keymaster.v1.UnlockRequest\x1a\x13.keymaster.v1.Empty\x12<\n" +
+	"\bStartJob\x12\x1d.keymaster.v1.StartJobRequest\x1a\x11.keymaster.v1.Job\x12C\n" +
+	"\x06GetJob\x12\x1b.keymaster.v1.GetJobRequest\x1a\x1c.keymaster.v1.GetJobResponse\x12@\n" +
+	"\tCancelJob\x12\x1e.keymaster.v1.CancelJobRequest\x1a\x13.keymaster.v1.Empty\x12M\n" +
+	"\vGetDatabase\x12 .keymaster.v1.GetDatabaseRequest\x1a\x1c.keymaster.v1.DatabaseStatus\x12X\n" +
+	"\rCheckDatabase\x12\".keymaster.v1.CheckDatabaseRequest\x1a#.keymaster.v1.CheckDatabaseResponse\x12D\n" +
+	"\fMoveDatabase\x12!.keymaster.v1.MoveDatabaseRequest\x1a\x11.keymaster.v1.Job\x12I\n" +
+	"\bListLogs\x12\x1d.keymaster.v1.ListLogsRequest\x1a\x1e.keymaster.v1.ListLogsResponseBFZDgithub.com/toeirei/keymaster/v2/api/rpc/gen/keymaster/v1;keymasterv1b\x06proto3"
 
 var (
 	file_keymaster_v1_admin_proto_rawDescOnce sync.Once
@@ -1044,85 +2376,148 @@ func file_keymaster_v1_admin_proto_rawDescGZIP() []byte {
 	return file_keymaster_v1_admin_proto_rawDescData
 }
 
-var file_keymaster_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_keymaster_v1_admin_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_keymaster_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_keymaster_v1_admin_proto_goTypes = []any{
-	(*AdminLoginRequest)(nil),        // 0: keymaster.v1.AdminLoginRequest
-	(*AdminLogoutRequest)(nil),       // 1: keymaster.v1.AdminLogoutRequest
-	(*GetStatusRequest)(nil),         // 2: keymaster.v1.GetStatusRequest
-	(*ServerStatus)(nil),             // 3: keymaster.v1.ServerStatus
-	(*ListSettingsRequest)(nil),      // 4: keymaster.v1.ListSettingsRequest
-	(*ListSettingsResponse)(nil),     // 5: keymaster.v1.ListSettingsResponse
-	(*Setting)(nil),                  // 6: keymaster.v1.Setting
-	(*ListActivityRequest)(nil),      // 7: keymaster.v1.ListActivityRequest
-	(*ListActivityResponse)(nil),     // 8: keymaster.v1.ListActivityResponse
-	(*ListSessionsRequest)(nil),      // 9: keymaster.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),     // 10: keymaster.v1.ListSessionsResponse
-	(*Session)(nil),                  // 11: keymaster.v1.Session
-	(*EndSessionRequest)(nil),        // 12: keymaster.v1.EndSessionRequest
-	(*ListLocksRequest)(nil),         // 13: keymaster.v1.ListLocksRequest
-	(*ListLocksResponse)(nil),        // 14: keymaster.v1.ListLocksResponse
-	(*Lock)(nil),                     // 15: keymaster.v1.Lock
-	(*BreakLockRequest)(nil),         // 16: keymaster.v1.BreakLockRequest
-	(*timestamppb.Timestamp)(nil),    // 17: google.protobuf.Timestamp
-	(*AuditLog)(nil),                 // 18: keymaster.v1.AuditLog
-	(*Text)(nil),                     // 19: keymaster.v1.Text
-	(*ListDevicesRequest)(nil),       // 20: keymaster.v1.ListDevicesRequest
-	(*AddDeviceRequest)(nil),         // 21: keymaster.v1.AddDeviceRequest
-	(*UnlockDeviceRequest)(nil),      // 22: keymaster.v1.UnlockDeviceRequest
-	(*RemoveDeviceRequest)(nil),      // 23: keymaster.v1.RemoveDeviceRequest
-	(*RollbackRequest)(nil),          // 24: keymaster.v1.RollbackRequest
-	(*SetServerPasswordRequest)(nil), // 25: keymaster.v1.SetServerPasswordRequest
-	(*Empty)(nil),                    // 26: keymaster.v1.Empty
-	(*ListDevicesResponse)(nil),      // 27: keymaster.v1.ListDevicesResponse
-	(*Device)(nil),                   // 28: keymaster.v1.Device
-	(*Rollback)(nil),                 // 29: keymaster.v1.Rollback
+	(WarningKind)(0),                 // 0: keymaster.v1.WarningKind
+	(JobKind)(0),                     // 1: keymaster.v1.JobKind
+	(*AdminLoginRequest)(nil),        // 2: keymaster.v1.AdminLoginRequest
+	(*AdminLogoutRequest)(nil),       // 3: keymaster.v1.AdminLogoutRequest
+	(*GetStatusRequest)(nil),         // 4: keymaster.v1.GetStatusRequest
+	(*ServerStatus)(nil),             // 5: keymaster.v1.ServerStatus
+	(*BackupSchedule)(nil),           // 6: keymaster.v1.BackupSchedule
+	(*Warning)(nil),                  // 7: keymaster.v1.Warning
+	(*StartJobRequest)(nil),          // 8: keymaster.v1.StartJobRequest
+	(*GetJobRequest)(nil),            // 9: keymaster.v1.GetJobRequest
+	(*GetJobResponse)(nil),           // 10: keymaster.v1.GetJobResponse
+	(*CancelJobRequest)(nil),         // 11: keymaster.v1.CancelJobRequest
+	(*Job)(nil),                      // 12: keymaster.v1.Job
+	(*JobFailure)(nil),               // 13: keymaster.v1.JobFailure
+	(*GetDatabaseRequest)(nil),       // 14: keymaster.v1.GetDatabaseRequest
+	(*DatabaseStatus)(nil),           // 15: keymaster.v1.DatabaseStatus
+	(*CheckDatabaseRequest)(nil),     // 16: keymaster.v1.CheckDatabaseRequest
+	(*CheckDatabaseResponse)(nil),    // 17: keymaster.v1.CheckDatabaseResponse
+	(*MoveDatabaseRequest)(nil),      // 18: keymaster.v1.MoveDatabaseRequest
+	(*ListLogsRequest)(nil),          // 19: keymaster.v1.ListLogsRequest
+	(*ListLogsResponse)(nil),         // 20: keymaster.v1.ListLogsResponse
+	(*LogEntry)(nil),                 // 21: keymaster.v1.LogEntry
+	(*LogField)(nil),                 // 22: keymaster.v1.LogField
+	(*ListSettingsRequest)(nil),      // 23: keymaster.v1.ListSettingsRequest
+	(*ListSettingsResponse)(nil),     // 24: keymaster.v1.ListSettingsResponse
+	(*Setting)(nil),                  // 25: keymaster.v1.Setting
+	(*ListActivityRequest)(nil),      // 26: keymaster.v1.ListActivityRequest
+	(*ListActivityResponse)(nil),     // 27: keymaster.v1.ListActivityResponse
+	(*ListSessionsRequest)(nil),      // 28: keymaster.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),     // 29: keymaster.v1.ListSessionsResponse
+	(*Session)(nil),                  // 30: keymaster.v1.Session
+	(*EndSessionRequest)(nil),        // 31: keymaster.v1.EndSessionRequest
+	(*ListLocksRequest)(nil),         // 32: keymaster.v1.ListLocksRequest
+	(*ListLocksResponse)(nil),        // 33: keymaster.v1.ListLocksResponse
+	(*Lock)(nil),                     // 34: keymaster.v1.Lock
+	(*BreakLockRequest)(nil),         // 35: keymaster.v1.BreakLockRequest
+	(*timestamppb.Timestamp)(nil),    // 36: google.protobuf.Timestamp
+	(*Error)(nil),                    // 37: keymaster.v1.Error
+	(*AuditLog)(nil),                 // 38: keymaster.v1.AuditLog
+	(*Text)(nil),                     // 39: keymaster.v1.Text
+	(*ListDevicesRequest)(nil),       // 40: keymaster.v1.ListDevicesRequest
+	(*AddDeviceRequest)(nil),         // 41: keymaster.v1.AddDeviceRequest
+	(*LockDeviceRequest)(nil),        // 42: keymaster.v1.LockDeviceRequest
+	(*UnlockDeviceRequest)(nil),      // 43: keymaster.v1.UnlockDeviceRequest
+	(*RemoveDeviceRequest)(nil),      // 44: keymaster.v1.RemoveDeviceRequest
+	(*DeviceActivityRequest)(nil),    // 45: keymaster.v1.DeviceActivityRequest
+	(*PreviewRollbackRequest)(nil),   // 46: keymaster.v1.PreviewRollbackRequest
+	(*RollbackDeviceRequest)(nil),    // 47: keymaster.v1.RollbackDeviceRequest
+	(*SetServerPasswordRequest)(nil), // 48: keymaster.v1.SetServerPasswordRequest
+	(*UnlockRequest)(nil),            // 49: keymaster.v1.UnlockRequest
+	(*Empty)(nil),                    // 50: keymaster.v1.Empty
+	(*ListDevicesResponse)(nil),      // 51: keymaster.v1.ListDevicesResponse
+	(*Device)(nil),                   // 52: keymaster.v1.Device
+	(*DeviceActivityResponse)(nil),   // 53: keymaster.v1.DeviceActivityResponse
+	(*Rollback)(nil),                 // 54: keymaster.v1.Rollback
 }
 var file_keymaster_v1_admin_proto_depIdxs = []int32{
-	17, // 0: keymaster.v1.ServerStatus.since:type_name -> google.protobuf.Timestamp
-	6,  // 1: keymaster.v1.ListSettingsResponse.settings:type_name -> keymaster.v1.Setting
-	18, // 2: keymaster.v1.ListActivityResponse.entries:type_name -> keymaster.v1.AuditLog
-	11, // 3: keymaster.v1.ListSessionsResponse.sessions:type_name -> keymaster.v1.Session
-	17, // 4: keymaster.v1.Session.since:type_name -> google.protobuf.Timestamp
-	15, // 5: keymaster.v1.ListLocksResponse.locks:type_name -> keymaster.v1.Lock
-	19, // 6: keymaster.v1.Lock.what:type_name -> keymaster.v1.Text
-	17, // 7: keymaster.v1.Lock.expires:type_name -> google.protobuf.Timestamp
-	0,  // 8: keymaster.v1.AdminService.Login:input_type -> keymaster.v1.AdminLoginRequest
-	1,  // 9: keymaster.v1.AdminService.Logout:input_type -> keymaster.v1.AdminLogoutRequest
-	2,  // 10: keymaster.v1.AdminService.GetStatus:input_type -> keymaster.v1.GetStatusRequest
-	4,  // 11: keymaster.v1.AdminService.ListSettings:input_type -> keymaster.v1.ListSettingsRequest
-	7,  // 12: keymaster.v1.AdminService.ListActivity:input_type -> keymaster.v1.ListActivityRequest
-	9,  // 13: keymaster.v1.AdminService.ListSessions:input_type -> keymaster.v1.ListSessionsRequest
-	12, // 14: keymaster.v1.AdminService.EndSession:input_type -> keymaster.v1.EndSessionRequest
-	13, // 15: keymaster.v1.AdminService.ListLocks:input_type -> keymaster.v1.ListLocksRequest
-	16, // 16: keymaster.v1.AdminService.BreakLock:input_type -> keymaster.v1.BreakLockRequest
-	20, // 17: keymaster.v1.AdminService.ListDevices:input_type -> keymaster.v1.ListDevicesRequest
-	21, // 18: keymaster.v1.AdminService.AddDevice:input_type -> keymaster.v1.AddDeviceRequest
-	22, // 19: keymaster.v1.AdminService.UnlockDevice:input_type -> keymaster.v1.UnlockDeviceRequest
-	23, // 20: keymaster.v1.AdminService.RemoveDevice:input_type -> keymaster.v1.RemoveDeviceRequest
-	24, // 21: keymaster.v1.AdminService.PreviewRollback:input_type -> keymaster.v1.RollbackRequest
-	24, // 22: keymaster.v1.AdminService.RollbackDevice:input_type -> keymaster.v1.RollbackRequest
-	25, // 23: keymaster.v1.AdminService.SetServerPassword:input_type -> keymaster.v1.SetServerPasswordRequest
-	26, // 24: keymaster.v1.AdminService.Login:output_type -> keymaster.v1.Empty
-	26, // 25: keymaster.v1.AdminService.Logout:output_type -> keymaster.v1.Empty
-	3,  // 26: keymaster.v1.AdminService.GetStatus:output_type -> keymaster.v1.ServerStatus
-	5,  // 27: keymaster.v1.AdminService.ListSettings:output_type -> keymaster.v1.ListSettingsResponse
-	8,  // 28: keymaster.v1.AdminService.ListActivity:output_type -> keymaster.v1.ListActivityResponse
-	10, // 29: keymaster.v1.AdminService.ListSessions:output_type -> keymaster.v1.ListSessionsResponse
-	26, // 30: keymaster.v1.AdminService.EndSession:output_type -> keymaster.v1.Empty
-	14, // 31: keymaster.v1.AdminService.ListLocks:output_type -> keymaster.v1.ListLocksResponse
-	26, // 32: keymaster.v1.AdminService.BreakLock:output_type -> keymaster.v1.Empty
-	27, // 33: keymaster.v1.AdminService.ListDevices:output_type -> keymaster.v1.ListDevicesResponse
-	28, // 34: keymaster.v1.AdminService.AddDevice:output_type -> keymaster.v1.Device
-	26, // 35: keymaster.v1.AdminService.UnlockDevice:output_type -> keymaster.v1.Empty
-	26, // 36: keymaster.v1.AdminService.RemoveDevice:output_type -> keymaster.v1.Empty
-	29, // 37: keymaster.v1.AdminService.PreviewRollback:output_type -> keymaster.v1.Rollback
-	29, // 38: keymaster.v1.AdminService.RollbackDevice:output_type -> keymaster.v1.Rollback
-	26, // 39: keymaster.v1.AdminService.SetServerPassword:output_type -> keymaster.v1.Empty
-	24, // [24:40] is the sub-list for method output_type
-	8,  // [8:24] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	36, // 0: keymaster.v1.ServerStatus.since:type_name -> google.protobuf.Timestamp
+	7,  // 1: keymaster.v1.ServerStatus.warnings:type_name -> keymaster.v1.Warning
+	6,  // 2: keymaster.v1.ServerStatus.backups:type_name -> keymaster.v1.BackupSchedule
+	36, // 3: keymaster.v1.BackupSchedule.last:type_name -> google.protobuf.Timestamp
+	36, // 4: keymaster.v1.BackupSchedule.next:type_name -> google.protobuf.Timestamp
+	0,  // 5: keymaster.v1.Warning.kind:type_name -> keymaster.v1.WarningKind
+	1,  // 6: keymaster.v1.StartJobRequest.kind:type_name -> keymaster.v1.JobKind
+	12, // 7: keymaster.v1.GetJobResponse.job:type_name -> keymaster.v1.Job
+	1,  // 8: keymaster.v1.Job.kind:type_name -> keymaster.v1.JobKind
+	36, // 9: keymaster.v1.Job.started:type_name -> google.protobuf.Timestamp
+	36, // 10: keymaster.v1.Job.ended:type_name -> google.protobuf.Timestamp
+	37, // 11: keymaster.v1.Job.error:type_name -> keymaster.v1.Error
+	13, // 12: keymaster.v1.Job.failures:type_name -> keymaster.v1.JobFailure
+	37, // 13: keymaster.v1.JobFailure.error:type_name -> keymaster.v1.Error
+	36, // 14: keymaster.v1.DatabaseStatus.maintained:type_name -> google.protobuf.Timestamp
+	21, // 15: keymaster.v1.ListLogsResponse.entries:type_name -> keymaster.v1.LogEntry
+	36, // 16: keymaster.v1.LogEntry.time:type_name -> google.protobuf.Timestamp
+	22, // 17: keymaster.v1.LogEntry.fields:type_name -> keymaster.v1.LogField
+	25, // 18: keymaster.v1.ListSettingsResponse.settings:type_name -> keymaster.v1.Setting
+	38, // 19: keymaster.v1.ListActivityResponse.entries:type_name -> keymaster.v1.AuditLog
+	30, // 20: keymaster.v1.ListSessionsResponse.sessions:type_name -> keymaster.v1.Session
+	36, // 21: keymaster.v1.Session.since:type_name -> google.protobuf.Timestamp
+	34, // 22: keymaster.v1.ListLocksResponse.locks:type_name -> keymaster.v1.Lock
+	39, // 23: keymaster.v1.Lock.what:type_name -> keymaster.v1.Text
+	36, // 24: keymaster.v1.Lock.expires:type_name -> google.protobuf.Timestamp
+	2,  // 25: keymaster.v1.AdminService.Login:input_type -> keymaster.v1.AdminLoginRequest
+	3,  // 26: keymaster.v1.AdminService.Logout:input_type -> keymaster.v1.AdminLogoutRequest
+	4,  // 27: keymaster.v1.AdminService.GetStatus:input_type -> keymaster.v1.GetStatusRequest
+	23, // 28: keymaster.v1.AdminService.ListSettings:input_type -> keymaster.v1.ListSettingsRequest
+	26, // 29: keymaster.v1.AdminService.ListActivity:input_type -> keymaster.v1.ListActivityRequest
+	28, // 30: keymaster.v1.AdminService.ListSessions:input_type -> keymaster.v1.ListSessionsRequest
+	31, // 31: keymaster.v1.AdminService.EndSession:input_type -> keymaster.v1.EndSessionRequest
+	32, // 32: keymaster.v1.AdminService.ListLocks:input_type -> keymaster.v1.ListLocksRequest
+	35, // 33: keymaster.v1.AdminService.BreakLock:input_type -> keymaster.v1.BreakLockRequest
+	40, // 34: keymaster.v1.AdminService.ListDevices:input_type -> keymaster.v1.ListDevicesRequest
+	41, // 35: keymaster.v1.AdminService.AddDevice:input_type -> keymaster.v1.AddDeviceRequest
+	42, // 36: keymaster.v1.AdminService.LockDevice:input_type -> keymaster.v1.LockDeviceRequest
+	43, // 37: keymaster.v1.AdminService.UnlockDevice:input_type -> keymaster.v1.UnlockDeviceRequest
+	44, // 38: keymaster.v1.AdminService.RemoveDevice:input_type -> keymaster.v1.RemoveDeviceRequest
+	45, // 39: keymaster.v1.AdminService.DeviceActivity:input_type -> keymaster.v1.DeviceActivityRequest
+	46, // 40: keymaster.v1.AdminService.PreviewRollback:input_type -> keymaster.v1.PreviewRollbackRequest
+	47, // 41: keymaster.v1.AdminService.RollbackDevice:input_type -> keymaster.v1.RollbackDeviceRequest
+	48, // 42: keymaster.v1.AdminService.SetServerPassword:input_type -> keymaster.v1.SetServerPasswordRequest
+	49, // 43: keymaster.v1.AdminService.Unlock:input_type -> keymaster.v1.UnlockRequest
+	8,  // 44: keymaster.v1.AdminService.StartJob:input_type -> keymaster.v1.StartJobRequest
+	9,  // 45: keymaster.v1.AdminService.GetJob:input_type -> keymaster.v1.GetJobRequest
+	11, // 46: keymaster.v1.AdminService.CancelJob:input_type -> keymaster.v1.CancelJobRequest
+	14, // 47: keymaster.v1.AdminService.GetDatabase:input_type -> keymaster.v1.GetDatabaseRequest
+	16, // 48: keymaster.v1.AdminService.CheckDatabase:input_type -> keymaster.v1.CheckDatabaseRequest
+	18, // 49: keymaster.v1.AdminService.MoveDatabase:input_type -> keymaster.v1.MoveDatabaseRequest
+	19, // 50: keymaster.v1.AdminService.ListLogs:input_type -> keymaster.v1.ListLogsRequest
+	50, // 51: keymaster.v1.AdminService.Login:output_type -> keymaster.v1.Empty
+	50, // 52: keymaster.v1.AdminService.Logout:output_type -> keymaster.v1.Empty
+	5,  // 53: keymaster.v1.AdminService.GetStatus:output_type -> keymaster.v1.ServerStatus
+	24, // 54: keymaster.v1.AdminService.ListSettings:output_type -> keymaster.v1.ListSettingsResponse
+	27, // 55: keymaster.v1.AdminService.ListActivity:output_type -> keymaster.v1.ListActivityResponse
+	29, // 56: keymaster.v1.AdminService.ListSessions:output_type -> keymaster.v1.ListSessionsResponse
+	50, // 57: keymaster.v1.AdminService.EndSession:output_type -> keymaster.v1.Empty
+	33, // 58: keymaster.v1.AdminService.ListLocks:output_type -> keymaster.v1.ListLocksResponse
+	50, // 59: keymaster.v1.AdminService.BreakLock:output_type -> keymaster.v1.Empty
+	51, // 60: keymaster.v1.AdminService.ListDevices:output_type -> keymaster.v1.ListDevicesResponse
+	52, // 61: keymaster.v1.AdminService.AddDevice:output_type -> keymaster.v1.Device
+	50, // 62: keymaster.v1.AdminService.LockDevice:output_type -> keymaster.v1.Empty
+	50, // 63: keymaster.v1.AdminService.UnlockDevice:output_type -> keymaster.v1.Empty
+	50, // 64: keymaster.v1.AdminService.RemoveDevice:output_type -> keymaster.v1.Empty
+	53, // 65: keymaster.v1.AdminService.DeviceActivity:output_type -> keymaster.v1.DeviceActivityResponse
+	54, // 66: keymaster.v1.AdminService.PreviewRollback:output_type -> keymaster.v1.Rollback
+	54, // 67: keymaster.v1.AdminService.RollbackDevice:output_type -> keymaster.v1.Rollback
+	50, // 68: keymaster.v1.AdminService.SetServerPassword:output_type -> keymaster.v1.Empty
+	50, // 69: keymaster.v1.AdminService.Unlock:output_type -> keymaster.v1.Empty
+	12, // 70: keymaster.v1.AdminService.StartJob:output_type -> keymaster.v1.Job
+	10, // 71: keymaster.v1.AdminService.GetJob:output_type -> keymaster.v1.GetJobResponse
+	50, // 72: keymaster.v1.AdminService.CancelJob:output_type -> keymaster.v1.Empty
+	15, // 73: keymaster.v1.AdminService.GetDatabase:output_type -> keymaster.v1.DatabaseStatus
+	17, // 74: keymaster.v1.AdminService.CheckDatabase:output_type -> keymaster.v1.CheckDatabaseResponse
+	12, // 75: keymaster.v1.AdminService.MoveDatabase:output_type -> keymaster.v1.Job
+	20, // 76: keymaster.v1.AdminService.ListLogs:output_type -> keymaster.v1.ListLogsResponse
+	51, // [51:77] is the sub-list for method output_type
+	25, // [25:51] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_keymaster_v1_admin_proto_init() }
@@ -1140,13 +2535,14 @@ func file_keymaster_v1_admin_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_keymaster_v1_admin_proto_rawDesc), len(file_keymaster_v1_admin_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   17,
+			NumEnums:      2,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_keymaster_v1_admin_proto_goTypes,
 		DependencyIndexes: file_keymaster_v1_admin_proto_depIdxs,
+		EnumInfos:         file_keymaster_v1_admin_proto_enumTypes,
 		MessageInfos:      file_keymaster_v1_admin_proto_msgTypes,
 	}.Build()
 	File_keymaster_v1_admin_proto = out.File

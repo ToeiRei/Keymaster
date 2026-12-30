@@ -4,6 +4,8 @@
 package transport
 
 import (
+	"cmp"
+
 	"github.com/toeirei/keymaster/v2/i18n"
 	"golang.org/x/crypto/ssh"
 )
@@ -31,20 +33,15 @@ func NewDeployerWithAuth(host, user string, auth []ssh.AuthMethod, config *Conne
 	}
 
 	addr := CanonicalizeHostPort(host)
-	client, err := sshDial("tcp", addr, &ssh.ClientConfig{
+	client, err := login(addr, &ssh.ClientConfig{
 		User:            user,
 		Auth:            auth,
 		HostKeyCallback: config.HostKeyCallback,
 		Timeout:         config.ConnectionTimeout,
-	})
+	}, cmp.Or(config.LoginTimeout, DefaultLoginTimeout), config)
 	if err != nil {
 		return nil, ClassifyConnectionError(host, err)
 	}
 
-	sftpClient, err := newSftpClient(client)
-	if err != nil {
-		_ = closeSSHClient(client)
-		return nil, i18n.WrapError(err, "errors.ssh.sftp_client")
-	}
-	return &Deployer{client: client, sftp: &sftpClientAdapter{client: sftpClient}, config: config}, nil
+	return deployerOver(client, config)
 }

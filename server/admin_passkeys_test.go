@@ -320,6 +320,7 @@ func TestAPasskeyEndsWithThePassword(t *testing.T) {
 			halfway := newAuthenticator(t, b, "halfway").begin(strong)
 			signed, challenge := mallory.assertion(2, verified)
 
+			b.unlock(strong)
 			if _, err := b.calls().SetServerPassword(t.Context(), &pb.SetServerPasswordRequest{Password: password}); err != nil {
 				t.Fatal(err)
 			}

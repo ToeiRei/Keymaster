@@ -38,6 +38,8 @@ type (
 	DeployProgressAccounts      = api.DeployProgressAccounts
 	Device                      = api.Device
 	DeviceId                    = api.DeviceId
+	DeviceActivity              = api.DeviceActivity
+	ActivityCount               = api.ActivityCount
 	ExportOptions               = api.ExportOptions
 	Finding                     = api.Finding
 	HostInfo                    = api.HostInfo
@@ -95,11 +97,13 @@ var (
 	ErrLocked    = api.ErrLocked
 	ErrLockLost  = api.ErrLockLost
 
-	ErrDeviceUnknown  = api.ErrDeviceUnknown
-	ErrDeviceLocked   = api.ErrDeviceLocked
-	ErrPasswordNeeded = api.ErrPasswordNeeded
-	ErrPasswordWrong  = api.ErrPasswordWrong
-	ErrNoPassword     = api.ErrNoPassword
+	ErrDeviceUnknown   = api.ErrDeviceUnknown
+	ErrDeviceLocked    = api.ErrDeviceLocked
+	ErrPasswordNeeded  = api.ErrPasswordNeeded
+	ErrPasswordWrong   = api.ErrPasswordWrong
+	ErrNoPassword      = api.ErrNoPassword
+	ErrServerOnly      = api.ErrServerOnly
+	ErrRollbackChanged = api.ErrRollbackChanged
 )
 
 // FindingCodes lists every finding code, most serious first.

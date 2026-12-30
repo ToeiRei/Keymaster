@@ -20,6 +20,8 @@ export default defineConfig({
     license: { fileName: 'licenses.md' },
   },
   server: {
-    proxy: { '/passkeys': { target: server, secure: false }, '/keymaster.v1.AdminService': { target: server, secure: false }, '/locales': { target: server, secure: false } },
+    proxy: Object.fromEntries(
+      ['/passkeys', '/keymaster.v1.AdminService', '/backup', '/restore', '/locales'].map((path) => [path, { target: server, secure: false }]),
+    ),
   },
 })

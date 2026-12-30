@@ -387,6 +387,16 @@ func (s *Service) RotateAccountKey(ctx context.Context, userRequester api.UserRe
 	return s.Service.RotateAccountKey(ctx, userRequester, progress, id, keyType)
 }
 
+// RotateAccountKeys makes the database read-only while it runs.
+func (s *Service) RotateAccountKeys(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccounts, keyType string, ids ...api.AccountId) error {
+	done, err := s.operate(ctx, "operation.rotate", accountRecords(ids...)...)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return s.Service.RotateAccountKeys(ctx, userRequester, progress, keyType, ids...)
+}
+
 // ProbeAccount makes the database read-only while it runs.
 func (s *Service) ProbeAccount(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccount, id api.AccountId) ([]api.HostInfo, error) {
 	done, err := s.operate(ctx, "operation.probe")
@@ -418,13 +428,13 @@ func (s *Service) ImportData(ctx context.Context, r io.Reader) error {
 }
 
 // RollbackDevice is refused while others edit, as it may change any record.
-func (s *Service) RollbackDevice(ctx context.Context, id api.DeviceId, within time.Duration) (api.Rollback, error) {
+func (s *Service) RollbackDevice(ctx context.Context, id api.DeviceId, since time.Time, digest string) (api.Rollback, error) {
 	done, err := s.write(ctx, anyRecord)
 	if err != nil {
 		return api.Rollback{}, err
 	}
 	defer done()
-	return s.Service.RollbackDevice(ctx, id, within)
+	return s.Service.RollbackDevice(ctx, id, since, digest)
 }
 
 // MaintainDatabase makes the database read-only while it runs.

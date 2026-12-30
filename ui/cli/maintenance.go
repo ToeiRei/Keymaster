@@ -76,20 +76,13 @@ Use --all to rotate every active account; failures do not stop the others.`,
 			if err != nil {
 				return err
 			}
-			failed := 0
-			for _, account := range accounts {
-				if err := rotateAccountKey(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), account, keyType); err != nil {
-					if len(accounts) == 1 {
-						return err
-					}
-					failed++
-					_, _ = fmt.Fprintln(cmd.OutOrStdout(), err)
-				}
+			if !all {
+				return rotateAccountKey(cmd.Context(), c, cmd.InOrStdin(), cmd.OutOrStdout(), accounts[0], keyType)
 			}
-			if failed > 0 {
-				return fmt.Errorf("%d of %d accounts failed", failed, len(accounts))
+			rotate := func(ctx context.Context, requester client.UserRequester, progress chan<- client.ProgressAccounts, ids ...client.AccountId) error {
+				return c.RotateAccountKeys(ctx, requester, progress, keyType, ids...)
 			}
-			return nil
+			return runAccountsOperation(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), rotate, accounts, "key rotated", "could not rotate the key")
 		})
 	},
 }

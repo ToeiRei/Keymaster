@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -71,6 +72,17 @@ func (f *front) adminURL(address string) string {
 	return scheme + "://" + net.JoinHostPort(host, port) + "/"
 }
 
+// serverName is what the admin UI calls this server. The hostname of a
+// container is a random id, so there it is the profile, or else the type of
+// the database.
+func serverName(container bool) string {
+	if container {
+		return cmp.Or(activeProfile, appConfig.Database.Type)
+	}
+	name, _ := os.Hostname()
+	return name
+}
+
 // openAdmin starts the admin UI if there is to be one.
 func (f *front) openAdmin(ctx context.Context, c *core.Core, api *server.Server, failed func()) (stop func(), err error) {
 	if f.settings.AdminListen == "" {
@@ -84,7 +96,8 @@ func (f *front) openAdmin(ctx context.Context, c *core.Core, api *server.Server,
 	handler, err := api.Admin(server.Admin{
 		Gate: c, Files: web.Admin(), TrustedNetworks: f.rules.TrustedNetworks, TrustedProxies: f.rules.TrustedProxies,
 		URL: link, Encrypted: strings.HasPrefix(link, "https:"), PasskeyFile: f.settings.AdminPasskeyFile,
-		Version: buildvars.Full, NoSecondFactor: f.rules.NoSecondFactor, Settings: f.shown(),
+		Version: buildvars.Full, NoSecondFactor: f.rules.NoSecondFactor, NotEncrypted: f.settings.TLS == "off", Settings: f.shown(), Name: serverName(inContainer()), Backups: f.adminBackups(),
+		Database: f.adminDatabase(c, failed), Logs: adminLogs(logFile(ctx)),
 	})
 	if err != nil {
 		return nil, errors.Join(err, listener.Close())
@@ -102,14 +115,20 @@ func (f *front) shown() []server.Setting {
 		return server.Setting{Name: name, Values: []string{value}}
 	}
 	days := cmp.Or(s.KeepChangesDays, core.DefaultKeepChanges)
+	var every, keep string
+	if f.backups != nil {
+		every, keep = f.backups.every.String(), strconv.Itoa(f.backups.keep)
+	}
 	return []server.Setting{
 		one("database.type", appConfig.Database.Type),
 		one("server.listen", s.Listen), one("server.path", s.Path),
 		one("server.tls", s.TLS), one("server.tls_cert", s.TLSCert), one("server.tls_key", s.TLSKey),
 		one("server.second_factor", cmp.Or(s.SecondFactor, "required")),
 		one("server.password_every", cmp.Or(f.rules.PasswordEvery, server.DefaultPasswordEvery).String()),
+		{Name: "server.rotate_all", Values: s.RotateAll},
 		{Name: "server.trusted_networks", Values: s.TrustedNetworks}, {Name: "server.trusted_proxies", Values: s.TrustedProxies},
 		one("server.keep_changes_days", strconv.Itoa(days)),
 		one("server.admin_listen", s.AdminListen), one("server.admin_url", s.AdminURL),
+		one("server.backup.dir", s.Backup.Dir), one("server.backup.every", every), one("server.backup.keep", keep),
 	}
 }

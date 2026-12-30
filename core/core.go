@@ -140,9 +140,10 @@ func (c *Core) runInTx(ctx context.Context, fn func(ctx context.Context, tx bun.
 // --- Helper functions ---
 
 // nullTime converts a time.Time into a sql.NullTime, treating the zero value as
-// NULL (i.e. "never expires").
+// NULL (i.e. "never expires"). It drops fractions of a second, which MySQL
+// cannot keep: a rollback has to find the same time after a move there.
 func nullTime(t time.Time) sql.NullTime {
-	return sql.NullTime{Time: t, Valid: !t.IsZero()}
+	return sql.NullTime{Time: t.Truncate(time.Second), Valid: !t.IsZero()}
 }
 
 // nullString converts a string into a sql.NullString, treating the empty string
@@ -1314,6 +1315,8 @@ func (c *Core) runAccount(ctx context.Context, account api.Account, selectOp fun
 		for cp := range connectorProgress {
 			sendProgress(api.ProgressAccountWithError{ProgressAccount: cp})
 		}
+		// what happened on the host is recorded even if cancelled by now
+		ctx := context.WithoutCancel(ctx)
 		c.recordContact(ctx, account.Id, err)
 		if err != nil {
 			fail(err)
@@ -1348,7 +1351,7 @@ func (c *Core) runAccount(ctx context.Context, account api.Account, selectOp fun
 
 	keyCount, opErr := runOp()
 
-	if auditErr := c.writeAuditLog(ctx, c.bun, action, accountOpAuditDetails(account, keyCount, opErr)); auditErr != nil {
+	if auditErr := c.writeAuditLog(context.WithoutCancel(ctx), c.bun, action, accountOpAuditDetails(account, keyCount, opErr)); auditErr != nil {
 		sendProgress(api.ProgressAccountWithError{
 			Progress: 1,
 			Status:   i18n.Text("client.status.error"),
@@ -1423,6 +1426,11 @@ func modelToClientAuditLog(auditLogModel db.AuditLogModel) api.AuditLog {
 }
 
 func (c *Core) ListAuditLogs(ctx context.Context, after api.AuditLogId, limit int) ([]api.AuditLog, error) {
+	return c.listAuditLogs(ctx, after, limit, 0)
+}
+
+// listAuditLogs lists the entries that device wrote, or all for 0.
+func (c *Core) listAuditLogs(ctx context.Context, after api.AuditLogId, limit int, device api.DeviceId) ([]api.AuditLog, error) {
 	var auditLogModels []*db.AuditLogModel
 	query := c.bun.NewSelect().
 		Model(&auditLogModels).
@@ -1432,6 +1440,9 @@ func (c *Core) ListAuditLogs(ctx context.Context, after api.AuditLogId, limit in
 		OrderExpr("id DESC")
 	if after > 0 {
 		query = query.Where("id < ?", after)
+	}
+	if device != 0 {
+		query = query.Where("device_id = ?", device)
 	}
 	if limit > 0 {
 		query = query.Limit(int64(limit))
@@ -1475,6 +1486,10 @@ func (c *Core) DecommissionAccount(ctx context.Context, userRequester api.UserRe
 	}
 
 	remoteErr := c.decommissionTarget(ctx, account, userRequester, progress)
+	recording := context.WithoutCancel(ctx)
+	if remoteErr == nil {
+		ctx = recording // the keys are gone from the host, so the account goes, too
+	}
 
 	details := api.AuditLogDetails{
 		{Key: "accountId", Value: strconv.Itoa(int(id))},
@@ -1487,7 +1502,7 @@ func (c *Core) DecommissionAccount(ctx context.Context, userRequester api.UserRe
 	} else {
 		details = append(details, api.AuditLogDetail{Key: "result", Value: "success"})
 	}
-	if err := c.writeAuditLog(ctx, c.bun, "account.decommission", details); err != nil {
+	if err := c.writeAuditLog(recording, c.bun, "account.decommission", details); err != nil {
 		return errors.Join(remoteErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
 	}
 
