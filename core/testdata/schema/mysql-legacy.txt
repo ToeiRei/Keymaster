@@ -40,7 +40,7 @@ table audit_log
   column timestamp datetime not null default CURRENT_TIMESTAMP DEFAULT_GENERATED
   column username varchar(255) not null
   column action varchar(255) not null
-  column details text
+  column details mediumtext
   column hostname varchar(255)
   column client_impl varchar(64)
   column referrer varchar(255)
@@ -82,7 +82,7 @@ table public_keys
   column id int not null pk auto_increment
   column algorithm varchar(255) not null
   column data text not null
-  column comment varchar(255) not null
+  column comment text not null
   column expires_at datetime
   column description text not null default _utf8mb4\'\' DEFAULT_GENERATED
   index PRIMARY unique=true (id)
