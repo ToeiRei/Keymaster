@@ -4,6 +4,7 @@
 package i18n_test
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -50,4 +51,22 @@ func TestT_BasicAndFormatting(t *testing.T) {
 	if got := i18n.T("all"); got != "Alle" {
 		t.Fatalf("expected German 'Alle', got %q", got)
 	}
+}
+
+// Texts are made in the background while someone picks another language.
+func TestTheLanguageChangesWhileTextsAreMade(t *testing.T) {
+	defer i18n.SetLang(i18n.GetLang())
+	var made sync.WaitGroup
+	made.Go(func() {
+		for range 200 {
+			if i18n.T("menu.deploy") == "menu.deploy" {
+				t.Error("no text")
+			}
+		}
+	})
+	for range 100 {
+		i18n.SetLang("de")
+		i18n.SetLang("en")
+	}
+	made.Wait()
 }

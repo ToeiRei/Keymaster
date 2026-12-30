@@ -5,6 +5,7 @@ package crud
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/form"
@@ -93,7 +94,7 @@ func (l *List[R, ID]) buildRow() {
 	if len(elems) == 0 {
 		return
 	}
-	l.row = form.New[map[string]any](form.Row(elems...).Right()).
+	l.row = form.New[map[string]any](form.Row(elems...).Right().Wrapping()).
 		OnEdge(func(c *kit.Ctx, a form.Action) tea.Cmd {
 			if a == form.Next {
 				l.focus = onTable
@@ -201,9 +202,25 @@ func (l *List[R, ID]) rowWidth() int {
 	return joinedWidth(ws...)
 }
 
+// wrapWidth is the narrowest list whose action row may wrap.
+const wrapWidth = 50
+
+// rowLines is how many lines the action row takes in width w above free
+// lines, 0 when it does not fit: one, or two if enough is left for the table.
+func (l *List[R, ID]) rowLines(c *kit.Ctx, w, free int) int {
+	switch {
+	case l.row == nil || free <= 4:
+	case l.rowWidth() <= w:
+		return 1
+	case w >= wrapWidth && free >= 12 && lipgloss.Height(c.Render(l.row, w, 3)) == 2:
+		return 2
+	}
+	return 0
+}
+
 // counter is the number of checked records, shown beside the action row.
 func (l *List[R, ID]) counter() string {
-	if n := l.table.CheckedCount(); n > 0 {
+	if n := l.table.CheckedCount(); n > 0 && l.toggleOn == nil {
 		return i18n.T("crud.selected_count", n)
 	}
 	return ""

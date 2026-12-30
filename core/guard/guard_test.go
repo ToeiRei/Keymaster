@@ -227,8 +227,8 @@ func TestEveryMethodIsDecided(t *testing.T) {
 		}
 	}
 	iface := reflect.TypeFor[api.Service]()
-	for i := range iface.NumMethod() {
-		if name := iface.Method(i).Name; guarded[name] == unguarded[name] {
+	for method := range iface.Methods() {
+		if name := method.Name; guarded[name] == unguarded[name] {
 			t.Errorf("%s has to be either guarded or listed as unguarded", name)
 		}
 	}

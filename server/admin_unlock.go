@@ -14,7 +14,9 @@ import (
 
 // Unlock lets the browser do what needs the password for a while.
 func (h *adminHandler) Unlock(ctx context.Context, r *pb.UnlockRequest) (*pb.Empty, error) {
-	if err := h.a.tryPassword(ctx, r.GetPassword(), true); err != nil {
+	if err := h.a.tryPassword(ctx, r.GetPassword(), true, func(ctx context.Context, password string) error {
+		return h.a.Gate.CheckAdminPassword(ctx, password, true)
+	}); err != nil {
 		return nil, err
 	}
 	h.a.mu.Lock()

@@ -76,6 +76,7 @@ type loaded struct {
 
 // Page asks which accounts to run on and starts the run.
 type Page struct {
+	self    *kit.Ctx
 	kind    Kind
 	client  client.Client
 	form    *form.Form[start]
@@ -112,17 +113,17 @@ func New(kind Kind, cl client.Client) *Page {
 	).
 		SetInitial(start{ScopeDirty, nil}).
 		Compact().
-		OnSubmit(p.start)
+		OnSubmit(func(_ *kit.Ctx, d start, err error) tea.Cmd { return p.start(d, err) })
 	return p
 }
 
 func (p *Page) Title() string { return i18n.T(p.kind.title()) }
 
-func (p *Page) Mount(c *kit.Ctx) tea.Cmd { return p.load(c) }
+func (p *Page) Mount(c *kit.Ctx) tea.Cmd { p.self = c; return p.load() }
 
-func (p *Page) load(c *kit.Ctx) tea.Cmd {
+func (p *Page) load() tea.Cmd {
 	p.loading = true
-	return c.Go(func(ctx context.Context) tea.Msg {
+	return p.self.Go(func(ctx context.Context) tea.Msg {
 		all, err := p.client.ListAccounts(ctx)
 		if err != nil {
 			return loaded{nil, nil, nil, err}
@@ -152,7 +153,8 @@ func (p *Page) selected() []client.Account {
 	return client.PickAccounts(p.all, p.dirty, data.Scope == ScopeAll, data.Tags)
 }
 
-func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {
+func (p *Page) start(data start, err error) tea.Cmd {
+	c := p.self
 	if err != nil || p.loading || p.err != nil {
 		return nil
 	}
@@ -169,7 +171,7 @@ func (p *Page) start(c *kit.Ctx, data start, err error) tea.Cmd {
 	for _, a := range p.dirty {
 		dirty[a.Id] = true
 	}
-	Run(c, p.kind, p.client, accounts, func(id client.AccountId) bool { return dirty[id] }, func() tea.Cmd { return p.load(c) })
+	Run(c, p.kind, p.client, accounts, func(id client.AccountId) bool { return dirty[id] }, p.load)
 	return nil
 }
 

@@ -396,6 +396,37 @@ func TestLoginsToTheAdminUIAreAudited(t *testing.T) {
 	}
 }
 
+func TestVerifyingAdminPasswordForPasskeyEnrollmentDoesNotAuditLogin(t *testing.T) {
+	s := newStory(t)
+	s.ok(s.SetServerPassword(s.Context(), "correct horse"))
+	s.ok(s.VerifyAdminPassword(s.Context(), "correct horse"))
+	s.ok(s.AdminPasskeyChanged(s.Context(), "Laptop", true))
+	if err := s.VerifyAdminPassword(s.Context(), "wrong password"); !errors.Is(err, api.ErrPasswordWrong) {
+		t.Fatalf("a wrong one: %v", err)
+	}
+	s.ok(s.AdminPasskeyLoginFailed(s.Context()))
+	var got []string
+	for _, l := range must(s.ListAuditLogs(s.Context(), 0, 4))(s) {
+		got = append(got, l.Action)
+	}
+	if want := []string{"server.passkey_login_failed", "server.login_failed", "server.passkey_added", "server.password"}; !slices.Equal(got, want) {
+		t.Errorf("audit log %q, want %q", got, want)
+	}
+}
+
+func TestEveryPasswordChangeMovesTheMark(t *testing.T) {
+	s := newStory(t)
+	mark := func() string { return must(s.AdminPasswordMark(s.Context()))(s) }
+	seen := []string{mark()}
+	for _, password := range []string{"correct horse", "correct horse", ""} {
+		s.ok(s.SetServerPassword(s.Context(), password))
+		if got := mark(); got == seen[len(seen)-1] || got != mark() {
+			t.Fatalf("mark %q after %q", got, seen)
+		}
+		seen = append(seen, mark())
+	}
+}
+
 // A backup has neither devices nor changes; a restore keeps the devices.
 func TestBackupsLeaveTheServerOut(t *testing.T) {
 	s := newStory(t)

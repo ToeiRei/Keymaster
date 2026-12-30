@@ -43,8 +43,8 @@ On the device, 'keymaster profile add <name> --server https://...' connects.
 The server section of the config, or KEYMASTER_SERVER_... in the environment,
 holds the other settings: tls (self, files or off), tls_cert, tls_key, path,
 second_factor (required or off), rotate_all, trusted_networks, trusted_proxies,
-keep_changes_days, admin_listen, admin_url, and backup.dir, backup.every and
-backup.keep for backups the server makes by itself.`,
+keep_changes_days, admin_listen, admin_url, admin_passkey_file, and backup.dir,
+backup.every and backup.keep for backups the server makes by itself.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		settings := appConfig.Server

@@ -95,7 +95,7 @@ func (f *front) openAdmin(ctx context.Context, c *core.Core, api *server.Server,
 	link := f.adminURL(listener.Addr().String())
 	handler, err := api.Admin(server.Admin{
 		Gate: c, Files: web.Admin(), TrustedNetworks: f.rules.TrustedNetworks, TrustedProxies: f.rules.TrustedProxies,
-		URL: link, Encrypted: strings.HasPrefix(link, "https:"),
+		URL: link, Encrypted: strings.HasPrefix(link, "https:"), PasskeyFile: f.settings.AdminPasskeyFile,
 		Version: buildvars.Full, NoSecondFactor: f.rules.NoSecondFactor, NotEncrypted: f.settings.TLS == "off", Settings: f.shown(), Name: serverName(inContainer()), Backups: f.adminBackups(),
 		Database: f.adminDatabase(c, failed), Logs: adminLogs(logFile(ctx)),
 	})

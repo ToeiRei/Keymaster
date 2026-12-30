@@ -123,7 +123,7 @@ Specs are immutable values. Every modifier returns a changed copy.
 | `km.Given`, `km.Create`, `km.Update`, `km.Delete` | `km.Try().Create`, `.Update`, `.Delete`, `.CreateKeyFromLine` |
 | `km.Activate`, `km.Deactivate`, `km.SetTags(spec, tags...)`, `km.RenameTag(old, new)` | `km.Try().Activate`, `.SetTags`, `.RenameTag`, `.CreateRule(client.Rule{...})` |
 | `km.Deploy`, `km.DeployAll`, `km.Verify`, `km.VerifyAll` | `km.Try().Deploy`, `.DeployAll`, `.Verify`, `.VerifyAll` |
-| (each in one call) | `km.Try().Add(fact)`, `.ChangeTags(add, remove, facts...)`, `.SetActive(active, accounts...)`, `.EditTag(name, tag)`, `.MergeTags(keep, others...)` |
+| (each in one call) | `km.Try().Add(fact)`, `.ChangeTags(add, remove, facts...)`, `.SetActive(active, accounts...)`, `.EditTag(name, tag)`, `.MergeTags(keep, others...)`, `.DeleteTags(names...)` |
 | `km.Rotate`, `km.Decommission`, `km.ForceDecommission` | `km.Try().Rotate`, `.Decommission`, `.ForceDecommission` |
 | `km.Inspect`, `km.InspectWith`, `km.Onboard`, `km.CancelOnboarding` | `km.Try().Inspect`, `.InspectWith`, `.Onboard`, `.OnboardSelecting` |
 | `km.Transfer` | `km.Try().Transfer`, `.TransferInto(a, ttl, FailingWriter())` |

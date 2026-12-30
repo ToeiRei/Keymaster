@@ -155,10 +155,15 @@ type ConnectionData struct {
 }
 
 type DeployData struct {
+	AccountTags     []string
 	Records         []DeployRecord
 	Secret          Secret
 	Cache           Cache
 	SystemKeySerial int
+
+	// SaveConfirmedCache persists confirmed metadata before an operation
+	// changes the target. It leaves the current secret and serial intact.
+	SaveConfirmedCache func(context.Context, Cache) error
 }
 
 type DeployRecord struct {

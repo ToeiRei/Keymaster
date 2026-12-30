@@ -79,6 +79,29 @@ already in use, the two merge; the new tag's color and description win.`,
 	},
 }
 
+// tagDeleteCmd deletes tags everywhere.
+var tagDeleteCmd = &cobra.Command{
+	Use:   "delete <tag>...",
+	Short: "Delete tags from all keys and accounts",
+	Long: `Takes the tags off all keys and accounts and deletes the rules using them.
+Access that came from those rules ends with the next deployment.`,
+	Args: cobra.MinimumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return withClient(cmd, func(c client.Client) error {
+			if err := c.DeleteTags(cmd.Context(), args...); err != nil {
+				return fmt.Errorf("failed to delete tags: %w", err)
+			}
+			for _, arg := range args {
+				name, _ := client.NormalizeTag(arg)
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Tag %s deleted\n", name); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	},
+}
+
 // tagSetCmd sets the color and description of a tag.
 var tagSetCmd = &cobra.Command{
 	Use:   "set <tag>",
@@ -527,7 +550,7 @@ func listRules(ctx context.Context, c client.Client, out io.Writer, expired bool
 // registerTagCommands registers the tag and rule commands and the tag
 // subcommands of key and account.
 func registerTagCommands() {
-	tagCmd.AddCommand(tagListCmd, tagShowCmd, tagRenameCmd, tagSetCmd)
+	tagCmd.AddCommand(tagListCmd, tagShowCmd, tagRenameCmd, tagSetCmd, tagDeleteCmd)
 	ruleCmd.AddCommand(ruleListCmd, ruleAddCmd, ruleSetExpiryCmd, ruleDeleteCmd)
 	keyCmd.AddCommand(keyTagCmd, keyUntagCmd)
 	accountCmd.AddCommand(accountTagCmd, accountUntagCmd)

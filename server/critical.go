@@ -12,7 +12,7 @@ var critical = map[string]bool{
 	"UpdatePublicKey": true, "EditPublicKey": true, "SetPublicKeyTags": true, "ChangeKeyTags": true,
 	"SetAccountTags": true, "ChangeAccountTags": true,
 	"EditTag": true, "RenameTag": true, "MergeTags": true,
-	"CreateRule": true, "UpdateRule": true,
+	"CreateRule": true, "UpdateRule": true, "ChangeRules": true,
 	// they may point an account at another host
 	"UpdateAccount": true, "EditAccount": true,
 	"DeleteAccounts": true, "DecommissionAccount": true,
@@ -27,7 +27,7 @@ var critical = map[string]bool{
 	"ServerFingerprint": false, "ListDevices": false, "ListDeviceAuditLogs": false, "DeviceActivity": false, "PreviewRollback": false,
 	"ListTags": false, "ListRules": false, "ListAuditLogs": false, "ListConnectorKeys": false, "ConnectorSecretFields": false,
 	"LeaseRecord": false, "RenewLease": false, "ReleaseLease": false,
-	"DeletePublicKeys": false, "DeleteRule": false, "DeleteRules": false, "UpdateTag": false,
+	"DeletePublicKeys": false, "DeleteRule": false, "DeleteRules": false, "UpdateTag": false, "DeleteTags": false,
 	"CreateAccount": false, "AddAccount": false, "SetAccountActive": false, "SetAccountsActive": false,
 	"NewBootstrapKey": false, "InspectHost": false, "ProbeOnboarding": false, "OnboardAccount": false, "CancelOnboarding": false,
 	"DeployAccount": false, "DeployAccounts": false, "VerifyAccount": false, "VerifyAccounts": false,

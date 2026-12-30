@@ -9,9 +9,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -400,6 +402,25 @@ func (c *Core) CheckServerPassword(ctx context.Context, id api.DeviceId, passwor
 
 // CheckAdminPassword implements [api.Gate].
 func (c *Core) CheckAdminPassword(ctx context.Context, password string, again bool) error {
+	if again {
+		if err := c.verifyAdminPassword(ctx, password, "server.unlock_failed"); err != nil {
+			return err
+		}
+		return c.writeAuditLog(ctx, c.bun, "server.unlock", nil)
+	}
+	if err := c.VerifyAdminPassword(ctx, password); err != nil {
+		return err
+	}
+	return c.adminLoggedIn(ctx, "password")
+}
+
+// VerifyAdminPassword checks the password for an already-authenticated admin
+// action. It audits a wrong password, but does not record a login.
+func (c *Core) VerifyAdminPassword(ctx context.Context, password string) error {
+	return c.verifyAdminPassword(ctx, password, "server.login_failed")
+}
+
+func (c *Core) verifyAdminPassword(ctx context.Context, password, failed string) error {
 	hash, err := setting(ctx, c.bun, passwordSetting)
 	if err != nil {
 		return err
@@ -412,20 +433,45 @@ func (c *Core) CheckAdminPassword(ctx context.Context, password string, again bo
 		return err
 	}
 	if !ok {
-		action := "server.login_failed"
-		if again {
-			action = "server.unlock_failed"
-		}
-		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, action, nil), api.ErrPasswordWrong)
+		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, failed, nil), api.ErrPasswordWrong)
 	}
-	if again {
-		return c.writeAuditLog(ctx, c.bun, "server.unlock", nil)
+	return nil
+}
+
+// AdminPasswordMark is another one after each change of the server password,
+// even to the same one, and tells nothing about it.
+func (c *Core) AdminPasswordMark(ctx context.Context) (string, error) {
+	hash, err := setting(ctx, c.bun, passwordSetting)
+	if err != nil {
+		return "", err
 	}
-	return c.adminLoggedIn(ctx, "password")
+	sum := sha256.Sum256([]byte("admin passkeys\x00" + hash))
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // AdminLoggedIn implements [api.Gate].
-func (c *Core) AdminLoggedIn(ctx context.Context) error { return c.adminLoggedIn(ctx, "link") }
+func (c *Core) AdminLoggedIn(ctx context.Context) error {
+	return c.adminLoggedIn(ctx, "link")
+}
+
+// AdminPasskeyLoggedIn records a verified passkey sign-in to the admin UI.
+func (c *Core) AdminPasskeyLoggedIn(ctx context.Context) error {
+	return c.adminLoggedIn(ctx, "passkey")
+}
+
+// AdminPasskeyLoginFailed records a refused passkey sign-in to the admin UI.
+func (c *Core) AdminPasskeyLoginFailed(ctx context.Context) error {
+	return c.writeAuditLog(ctx, c.bun, "server.passkey_login_failed", nil)
+}
+
+// AdminPasskeyChanged records a committed enrollment or removal.
+func (c *Core) AdminPasskeyChanged(ctx context.Context, name string, added bool) error {
+	action := "server.passkey_removed"
+	if added {
+		action = "server.passkey_added"
+	}
+	return c.writeAuditLog(ctx, c.bun, action, api.AuditLogDetails{{Key: "name", Value: name}})
+}
 
 // BackupTaken implements [api.Gate].
 func (c *Core) BackupTaken(ctx context.Context) error {

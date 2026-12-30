@@ -85,7 +85,9 @@ type ClientOverwrites struct {
 	SetAccountsActive func(ctx context.Context, active bool, ids ...client.AccountId) error
 	EditTag           func(ctx context.Context, name string, t client.Tag) error
 	MergeTags         func(ctx context.Context, others []string, keep string) error
+	DeleteTags        func(ctx context.Context, names ...string) error
 	DeleteRules       func(ctx context.Context, ids ...client.RuleId) error
+	ChangeRules       func(ctx context.Context, create []client.Rule, remove []client.RuleId) error
 
 	// --- Deploy & Verify ---
 	DeployAccount  func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DeployProgressAccount, accountId client.AccountId) error

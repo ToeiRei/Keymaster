@@ -26,6 +26,12 @@ This document outlines the development process and conventions we follow. Please
     ```
     Add `--graphical` (`-g`) for the GUI.
 
+    On Windows, `go run` may end with `unlinkat ... keymaster.exe: Access is denied`.
+    That is harmless: the [background process](DOCUMENTATION.md#the-background-process)
+    still uses the file for a minute, but about 70 MB stay behind in `%TEMP%\go-build...`.
+    Set `KEYMASTER_BACKEND=inprocess` to run without it; then only one Keymaster at a
+    time can use the database.
+
 ### Build profiles
 
 A plain `go build` contains all three interfaces: CLI, TUI and GUI. The build

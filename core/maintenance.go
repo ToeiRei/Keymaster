@@ -236,10 +236,21 @@ func (c *Core) rotateAndStore(ctx context.Context, con connector.Connector, acco
 	ctx = context.WithoutCancel(ctx)
 
 	if err := c.storeConnectorState(ctx, account.Id, newSecret, newData.SystemKeySerial, newCache); err != nil {
+		// The old key and serial are still authoritative, but the host now
+		// holds the rotated file. In particular, a legacy SSH path cannot
+		// be confirmed against its pre-rotation hash at this point.
+		deployData.Cache = newCache
+		var revertedCache connector.Cache
 		var revertErr error
 		forwardProgress(progress, func(connectorProgress chan<- connector.Progress) {
-			_, revertErr = con.Deploy(ctx, deployData, connectionData, userRequester, connectorProgress)
+			revertedCache, revertErr = con.Deploy(ctx, deployData, connectionData, userRequester, connectorProgress)
 		})
+		if revertErr == nil {
+			// A successful restore can include changes to the desired keys
+			// since the previous deployment. Keep the cache of the file
+			// actually restored, without changing the stored secret.
+			revertErr = c.storeConnectorState(ctx, account.Id, nil, 0, revertedCache)
+		}
 		return errors.Join(i18n.WrapError(err, "errors.client.rotate_store"), revertErr)
 	}
 

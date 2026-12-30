@@ -164,6 +164,17 @@ func Groupings[R any](meta *Meta, tags func(R) []string) []crud.Grouping[R] {
 	}
 }
 
+// Filter shows the records with a tag of names, or those without tags; more
+// than one shows the records that have them all.
+func Filter[R any](names []string, tags func(R) []string) crud.Filter[R] {
+	options := make([]crud.FilterOption[R], 0, len(names)+1)
+	for _, name := range names {
+		options = append(options, crud.FilterOption[R]{i18n.RawText(name), func(r R) bool { return slices.Contains(tags(r), name) }})
+	}
+	options = append(options, crud.FilterOption[R]{untagged.Title, func(r R) bool { return len(tags(r)) == 0 }})
+	return crud.OptionFilter(i18n.Text("tags.group_tag"), options...).Repeatable()
+}
+
 // byTag is one group per tag.
 func byTag[R any](meta *Meta, tags func(R) []string) widget.Group[R] {
 	return func(r R) []widget.GroupKey {

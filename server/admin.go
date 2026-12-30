@@ -5,6 +5,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -65,6 +66,8 @@ type Admin struct {
 	URL string
 	// Encrypted tells that browsers only come over HTTPS.
 	Encrypted bool
+	// PasskeyFile enables WebAuthn for an HTTPS admin URL.
+	PasskeyFile string
 
 	Version        string
 	NoSecondFactor bool
@@ -95,6 +98,8 @@ type admin struct {
 	sessions map[string]*adminSession
 	// job is the running or the last one, nil before the first.
 	job *job
+	// passkeys is nil without them.
+	passkeys *passkeyStore
 }
 
 type adminLink struct {
@@ -111,8 +116,10 @@ type adminSession struct {
 	seen   time.Time // guarded by admin.mu
 	// unlocked is until when it needs no password, guarded by admin.mu.
 	unlocked time.Time
-	ctx      context.Context
-	cancel   context.CancelFunc
+	// passkey is the credential it logged in with, if any, guarded by admin.mu.
+	passkey []byte
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
 // Admin is the handler for the admin UI. It serves browsers on this machine
@@ -128,6 +135,15 @@ func (s *Server) Admin(rules Admin) (http.Handler, error) {
 		connect.WithInterceptors(adminCalls{a}), connect.WithReadMaxBytes(1<<20))
 	// other pages in the browser must not use its login
 	mux.Handle(path, http.NewCrossOriginProtection().Handler(calls))
+	var passkeys *passkeyStore
+	if rules.PasskeyFile != "" {
+		passkeys, err = openAdminPasskeys(a)
+		if err != nil {
+			return nil, err
+		}
+	}
+	a.passkeys = passkeys
+	passkeys.routes(mux)
 	mux.Handle("/", files)
 	a.handleBackups(mux)
 	a.web = mux
@@ -205,10 +221,10 @@ func (a *admin) useLink(code string) (api.Actor, error) {
 	return l.actor, nil
 }
 
-// tryPassword slows down after wrong ones and stops after too many. again is
-// for a browser that is logged in: for it a PIN is as good as for a device.
-func (a *admin) tryPassword(ctx context.Context, password string, again bool) error {
-	if !again {
+// tryPassword slows down after wrong ones and stops after too many. pin is for
+// a browser that is logged in: for it a PIN is as good as for a device.
+func (a *admin) tryPassword(ctx context.Context, password string, pin bool, check func(context.Context, string) error) error {
+	if !pin {
 		if err := api.CheckAdminPassword(password); err != nil {
 			return err
 		}
@@ -232,7 +248,7 @@ func (a *admin) tryPassword(ctx context.Context, password string, again bool) er
 			return ctx.Err()
 		}
 	}
-	err := a.Gate.CheckAdminPassword(ctx, password, again)
+	err := check(ctx, password)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
@@ -257,7 +273,9 @@ func (h *adminHandler) Login(ctx context.Context, r *pb.AdminLoginRequest) (*pb.
 		}
 	case *pb.AdminLoginRequest_Password:
 		actor.Host, actor.Referer = address, adminReferer
-		err = a.tryPassword(api.WithActor(ctx, actor), with.Password, false)
+		err = a.tryPassword(api.WithActor(ctx, actor), with.Password, false, func(ctx context.Context, password string) error {
+			return a.Gate.CheckAdminPassword(ctx, password, false)
+		})
 	default:
 		err = api.ErrAdminLogin
 	}
@@ -292,9 +310,13 @@ func (h *adminHandler) Logout(ctx context.Context, _ *pb.AdminLogoutRequest) (*p
 
 func (a *admin) setCookie(ctx context.Context, value string, maxAge int) {
 	if call, ok := connect.CallInfoForHandlerContext(ctx); ok {
-		call.ResponseHeader().Add("Set-Cookie", (&http.Cookie{Name: adminCookie, Value: value, Path: "/", MaxAge: maxAge,
-			HttpOnly: true, Secure: a.Encrypted, SameSite: http.SameSiteStrictMode}).String())
+		call.ResponseHeader().Add("Set-Cookie", a.cookie(value, maxAge).String())
 	}
+}
+
+func (a *admin) cookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{Name: adminCookie, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: a.Encrypted, SameSite: http.SameSiteStrictMode}
 }
 
 // --- Sessions of browsers ---
@@ -424,6 +446,27 @@ func (a *admin) enter(ctx context.Context, header http.Header) (call context.Con
 	call, cancel := context.WithCancel(api.WithSession(api.WithActor(context.WithValue(ctx, adminSessionKey{}, sess), actor), sess.id))
 	stop := context.AfterFunc(sess.ctx, cancel)
 	return call, func() { stop(); cancel() }, nil
+}
+
+// openedWith notes the passkey a session was opened with.
+func (a *admin) openedWith(id string, passkey []byte) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if sess := a.sessions[id]; sess != nil {
+		sess.passkey = passkey
+	}
+}
+
+// dropPasskey ends the sessions opened with a passkey, but not the calling one.
+func (a *admin) dropPasskey(r *http.Request, passkey []byte) {
+	own, _ := r.Cookie(adminCookie)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, sess := range a.sessions {
+		if bytes.Equal(sess.passkey, passkey) && (own == nil || sess.id != own.Value) {
+			a.drop(sess)
+		}
+	}
 }
 
 // adminCalls is the interceptor that lets only logged in browsers through.

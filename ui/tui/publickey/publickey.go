@@ -15,13 +15,17 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/ruleset"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/tui/dashboard"
 	"github.com/toeirei/keymaster/v2/ui/tui/deploy"
+	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget/crud"
+	"github.com/toeirei/keymaster/v2/ui/tui/links"
 	"github.com/toeirei/keymaster/v2/ui/tui/tags"
 )
 
@@ -50,6 +54,7 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 		Delete(func(ctx context.Context, id client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, id) }).
 		DeleteMany(func(ctx context.Context, ids []client.PublicKeyId) error { return cl.DeletePublicKeys(ctx, ids...) }).
 		Multi().
+		Actions(crud.One(i18n.Text("public_key.btn_links"), links.Key(), k.links)).
 		Search().
 		Filters(crud.FlagFilter(i18n.Text("public_key.col_global"), func(r record) bool { return r.AllAccounts })).
 		Groupings(tags.Groupings(&k.meta, func(r record) []string { return r.key.Tags })...).
@@ -64,6 +69,13 @@ func New(cl client.Client) *crud.List[record, client.PublicKeyId] {
 			crud.Many(i18n.Text("public_key.btn_show"), key.Binding{}, k.showKeys),
 		).
 		ReloadAfterChange()
+}
+
+// links opens the accounts the key goes to.
+func (k *store) links(c *kit.Ctx, r record) tea.Cmd {
+	return links.Accounts(c, k.cl, r.key, func() tea.Cmd {
+		return tea.Batch(crud.Reload(c), c.Emit(dashboard.Reload{}))
+	})
 }
 
 func (k *store) knownAccounts() []client.Account {

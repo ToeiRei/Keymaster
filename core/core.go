@@ -878,6 +878,7 @@ func (c *Core) listAccountsDirty(ctx context.Context) ([]api.Account, error) {
 			secret = nil
 		}
 		data := connector.DeployData{
+			AccountTags:     account.Tags,
 			Records:         deployRecords(access[account.Id]),
 			Secret:          secret,
 			Cache:           cache,
@@ -1161,10 +1162,17 @@ func (c *Core) accountDeployData(ctx context.Context, con connector.Connector, a
 	}
 
 	return connector.DeployData{
+		AccountTags:     account.Tags,
 		Records:         deployRecords(access[account.Id]),
 		Secret:          secret,
 		Cache:           cache,
 		SystemKeySerial: account.Serial,
+		SaveConfirmedCache: func(ctx context.Context, cache connector.Cache) error {
+			if err := c.storeConnectorState(ctx, account.Id, nil, 0, cache); err != nil {
+				return fmt.Errorf("save confirmed connector cache: %w", err)
+			}
+			return nil
+		},
 	}, nil
 }
 
@@ -1515,7 +1523,11 @@ func (c *Core) decommissionTarget(ctx context.Context, account api.Account, user
 		return err
 	}
 
-	deployData := connector.DeployData{Secret: secret, Cache: cache, SystemKeySerial: account.Serial}
+	tags, err := tagsOf(ctx, c.bun, accountTagOwner, []int{int(account.Id)})
+	if err != nil {
+		return err
+	}
+	deployData := connector.DeployData{AccountTags: tags[int(account.Id)], Secret: secret, Cache: cache, SystemKeySerial: account.Serial}
 
 	connectorProgress := make(chan connector.Progress)
 	go func() {

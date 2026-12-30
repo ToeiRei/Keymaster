@@ -215,6 +215,14 @@ func (c *Service) MergeTags(ctx context.Context, others []string, keep string) e
 	return err
 }
 
+// DeleteTags logs the wrapped service's DeleteTags.
+func (c *Service) DeleteTags(ctx context.Context, names ...string) error {
+	done := start(ctx, "tag.delete", "count", len(names))
+	err := c.Service.DeleteTags(ctx, names...)
+	done(err)
+	return err
+}
+
 // CreateRule logs the wrapped service's CreateRule: which kind each side
 // is, not the tags it names.
 func (c *Service) CreateRule(ctx context.Context, rule api.Rule) (api.Rule, error) {
@@ -245,6 +253,14 @@ func (c *Service) DeleteRule(ctx context.Context, id api.RuleId) error {
 func (c *Service) DeleteRules(ctx context.Context, ids ...api.RuleId) error {
 	done := start(ctx, "rule.delete", "count", len(ids))
 	err := c.Service.DeleteRules(ctx, ids...)
+	done(err)
+	return err
+}
+
+// ChangeRules logs the wrapped service's ChangeRules.
+func (c *Service) ChangeRules(ctx context.Context, create []api.Rule, remove []api.RuleId) error {
+	done := start(ctx, "rule.change", "created", len(create), "deleted", len(remove))
+	err := c.Service.ChangeRules(ctx, create, remove)
 	done(err)
 	return err
 }

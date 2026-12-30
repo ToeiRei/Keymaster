@@ -165,6 +165,9 @@ const (
 	// KeymasterServiceMergeTagsProcedure is the fully-qualified name of the KeymasterService's
 	// MergeTags RPC.
 	KeymasterServiceMergeTagsProcedure = "/keymaster.v1.KeymasterService/MergeTags"
+	// KeymasterServiceDeleteTagsProcedure is the fully-qualified name of the KeymasterService's
+	// DeleteTags RPC.
+	KeymasterServiceDeleteTagsProcedure = "/keymaster.v1.KeymasterService/DeleteTags"
 	// KeymasterServiceCreateRuleProcedure is the fully-qualified name of the KeymasterService's
 	// CreateRule RPC.
 	KeymasterServiceCreateRuleProcedure = "/keymaster.v1.KeymasterService/CreateRule"
@@ -180,6 +183,9 @@ const (
 	// KeymasterServiceDeleteRulesProcedure is the fully-qualified name of the KeymasterService's
 	// DeleteRules RPC.
 	KeymasterServiceDeleteRulesProcedure = "/keymaster.v1.KeymasterService/DeleteRules"
+	// KeymasterServiceChangeRulesProcedure is the fully-qualified name of the KeymasterService's
+	// ChangeRules RPC.
+	KeymasterServiceChangeRulesProcedure = "/keymaster.v1.KeymasterService/ChangeRules"
 	// KeymasterServiceLeaseRecordProcedure is the fully-qualified name of the KeymasterService's
 	// LeaseRecord RPC.
 	KeymasterServiceLeaseRecordProcedure = "/keymaster.v1.KeymasterService/LeaseRecord"
@@ -346,11 +352,13 @@ type KeymasterServiceClient interface {
 	RenameTag(context.Context, *v1.RenameTagRequest) (*v1.Empty, error)
 	EditTag(context.Context, *v1.EditTagRequest) (*v1.Empty, error)
 	MergeTags(context.Context, *v1.MergeTagsRequest) (*v1.Empty, error)
+	DeleteTags(context.Context, *v1.DeleteTagsRequest) (*v1.Empty, error)
 	CreateRule(context.Context, *v1.CreateRuleRequest) (*v1.Rule, error)
 	ListRules(context.Context, *v1.ListRulesRequest) (*v1.ListRulesResponse, error)
 	UpdateRule(context.Context, *v1.UpdateRuleRequest) (*v1.Rule, error)
 	DeleteRule(context.Context, *v1.DeleteRuleRequest) (*v1.Empty, error)
 	DeleteRules(context.Context, *v1.DeleteRulesRequest) (*v1.Empty, error)
+	ChangeRules(context.Context, *v1.ChangeRulesRequest) (*v1.Empty, error)
 	LeaseRecord(context.Context, *v1.LeaseRecordRequest) (*v1.LeaseRecordResponse, error)
 	RenewLease(context.Context, *v1.RenewLeaseRequest) (*v1.Empty, error)
 	ReleaseLease(context.Context, *v1.ReleaseLeaseRequest) (*v1.Empty, error)
@@ -659,6 +667,12 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("MergeTags")),
 			connect.WithClientOptions(opts...),
 		),
+		deleteTags: connect.NewClient[v1.DeleteTagsRequest, v1.Empty](
+			httpClient,
+			baseURL+KeymasterServiceDeleteTagsProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("DeleteTags")),
+			connect.WithClientOptions(opts...),
+		),
 		createRule: connect.NewClient[v1.CreateRuleRequest, v1.Rule](
 			httpClient,
 			baseURL+KeymasterServiceCreateRuleProcedure,
@@ -687,6 +701,12 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			httpClient,
 			baseURL+KeymasterServiceDeleteRulesProcedure,
 			connect.WithSchema(keymasterServiceMethods.ByName("DeleteRules")),
+			connect.WithClientOptions(opts...),
+		),
+		changeRules: connect.NewClient[v1.ChangeRulesRequest, v1.Empty](
+			httpClient,
+			baseURL+KeymasterServiceChangeRulesProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("ChangeRules")),
 			connect.WithClientOptions(opts...),
 		),
 		leaseRecord: connect.NewClient[v1.LeaseRecordRequest, v1.LeaseRecordResponse](
@@ -947,11 +967,13 @@ type keymasterServiceClient struct {
 	renameTag             *connect.Client[v1.RenameTagRequest, v1.Empty]
 	editTag               *connect.Client[v1.EditTagRequest, v1.Empty]
 	mergeTags             *connect.Client[v1.MergeTagsRequest, v1.Empty]
+	deleteTags            *connect.Client[v1.DeleteTagsRequest, v1.Empty]
 	createRule            *connect.Client[v1.CreateRuleRequest, v1.Rule]
 	listRules             *connect.Client[v1.ListRulesRequest, v1.ListRulesResponse]
 	updateRule            *connect.Client[v1.UpdateRuleRequest, v1.Rule]
 	deleteRule            *connect.Client[v1.DeleteRuleRequest, v1.Empty]
 	deleteRules           *connect.Client[v1.DeleteRulesRequest, v1.Empty]
+	changeRules           *connect.Client[v1.ChangeRulesRequest, v1.Empty]
 	leaseRecord           *connect.Client[v1.LeaseRecordRequest, v1.LeaseRecordResponse]
 	renewLease            *connect.Client[v1.RenewLeaseRequest, v1.Empty]
 	releaseLease          *connect.Client[v1.ReleaseLeaseRequest, v1.Empty]
@@ -1376,6 +1398,15 @@ func (c *keymasterServiceClient) MergeTags(ctx context.Context, req *v1.MergeTag
 	return nil, err
 }
 
+// DeleteTags calls keymaster.v1.KeymasterService.DeleteTags.
+func (c *keymasterServiceClient) DeleteTags(ctx context.Context, req *v1.DeleteTagsRequest) (*v1.Empty, error) {
+	response, err := c.deleteTags.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // CreateRule calls keymaster.v1.KeymasterService.CreateRule.
 func (c *keymasterServiceClient) CreateRule(ctx context.Context, req *v1.CreateRuleRequest) (*v1.Rule, error) {
 	response, err := c.createRule.CallUnary(ctx, connect.NewRequest(req))
@@ -1415,6 +1446,15 @@ func (c *keymasterServiceClient) DeleteRule(ctx context.Context, req *v1.DeleteR
 // DeleteRules calls keymaster.v1.KeymasterService.DeleteRules.
 func (c *keymasterServiceClient) DeleteRules(ctx context.Context, req *v1.DeleteRulesRequest) (*v1.Empty, error) {
 	response, err := c.deleteRules.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ChangeRules calls keymaster.v1.KeymasterService.ChangeRules.
+func (c *keymasterServiceClient) ChangeRules(ctx context.Context, req *v1.ChangeRulesRequest) (*v1.Empty, error) {
+	response, err := c.changeRules.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1735,11 +1775,13 @@ type KeymasterServiceHandler interface {
 	RenameTag(context.Context, *v1.RenameTagRequest) (*v1.Empty, error)
 	EditTag(context.Context, *v1.EditTagRequest) (*v1.Empty, error)
 	MergeTags(context.Context, *v1.MergeTagsRequest) (*v1.Empty, error)
+	DeleteTags(context.Context, *v1.DeleteTagsRequest) (*v1.Empty, error)
 	CreateRule(context.Context, *v1.CreateRuleRequest) (*v1.Rule, error)
 	ListRules(context.Context, *v1.ListRulesRequest) (*v1.ListRulesResponse, error)
 	UpdateRule(context.Context, *v1.UpdateRuleRequest) (*v1.Rule, error)
 	DeleteRule(context.Context, *v1.DeleteRuleRequest) (*v1.Empty, error)
 	DeleteRules(context.Context, *v1.DeleteRulesRequest) (*v1.Empty, error)
+	ChangeRules(context.Context, *v1.ChangeRulesRequest) (*v1.Empty, error)
 	LeaseRecord(context.Context, *v1.LeaseRecordRequest) (*v1.LeaseRecordResponse, error)
 	RenewLease(context.Context, *v1.RenewLeaseRequest) (*v1.Empty, error)
 	ReleaseLease(context.Context, *v1.ReleaseLeaseRequest) (*v1.Empty, error)
@@ -2044,6 +2086,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		connect.WithSchema(keymasterServiceMethods.ByName("MergeTags")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keymasterServiceDeleteTagsHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceDeleteTagsProcedure,
+		svc.DeleteTags,
+		connect.WithSchema(keymasterServiceMethods.ByName("DeleteTags")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keymasterServiceCreateRuleHandler := connect.NewUnaryHandlerSimple(
 		KeymasterServiceCreateRuleProcedure,
 		svc.CreateRule,
@@ -2072,6 +2120,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		KeymasterServiceDeleteRulesProcedure,
 		svc.DeleteRules,
 		connect.WithSchema(keymasterServiceMethods.ByName("DeleteRules")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceChangeRulesHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceChangeRulesProcedure,
+		svc.ChangeRules,
+		connect.WithSchema(keymasterServiceMethods.ByName("ChangeRules")),
 		connect.WithHandlerOptions(opts...),
 	)
 	keymasterServiceLeaseRecordHandler := connect.NewUnaryHandlerSimple(
@@ -2372,6 +2426,8 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceEditTagHandler.ServeHTTP(w, r)
 		case KeymasterServiceMergeTagsProcedure:
 			keymasterServiceMergeTagsHandler.ServeHTTP(w, r)
+		case KeymasterServiceDeleteTagsProcedure:
+			keymasterServiceDeleteTagsHandler.ServeHTTP(w, r)
 		case KeymasterServiceCreateRuleProcedure:
 			keymasterServiceCreateRuleHandler.ServeHTTP(w, r)
 		case KeymasterServiceListRulesProcedure:
@@ -2382,6 +2438,8 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceDeleteRuleHandler.ServeHTTP(w, r)
 		case KeymasterServiceDeleteRulesProcedure:
 			keymasterServiceDeleteRulesHandler.ServeHTTP(w, r)
+		case KeymasterServiceChangeRulesProcedure:
+			keymasterServiceChangeRulesHandler.ServeHTTP(w, r)
 		case KeymasterServiceLeaseRecordProcedure:
 			keymasterServiceLeaseRecordHandler.ServeHTTP(w, r)
 		case KeymasterServiceRenewLeaseProcedure:
@@ -2633,6 +2691,10 @@ func (UnimplementedKeymasterServiceHandler) MergeTags(context.Context, *v1.Merge
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.MergeTags is not implemented"))
 }
 
+func (UnimplementedKeymasterServiceHandler) DeleteTags(context.Context, *v1.DeleteTagsRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.DeleteTags is not implemented"))
+}
+
 func (UnimplementedKeymasterServiceHandler) CreateRule(context.Context, *v1.CreateRuleRequest) (*v1.Rule, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.CreateRule is not implemented"))
 }
@@ -2651,6 +2713,10 @@ func (UnimplementedKeymasterServiceHandler) DeleteRule(context.Context, *v1.Dele
 
 func (UnimplementedKeymasterServiceHandler) DeleteRules(context.Context, *v1.DeleteRulesRequest) (*v1.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.DeleteRules is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) ChangeRules(context.Context, *v1.ChangeRulesRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.ChangeRules is not implemented"))
 }
 
 func (UnimplementedKeymasterServiceHandler) LeaseRecord(context.Context, *v1.LeaseRecordRequest) (*v1.LeaseRecordResponse, error) {
