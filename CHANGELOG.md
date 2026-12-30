@@ -64,6 +64,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   short explanation per setting, a summary of your profiles, where the configuration
   and the log are, and after each change where it was saved.
 
+- **Forgotten keys in other files**: many SSH servers read keys from more than
+  one file, such as `authorized_keys2` on Debian and Ubuntu. Keymaster now tells you if
+  a host has keys there, or if its server does not read the file Keymaster writes at
+  all. It is only a warning. See [Keys in other files](DOCUMENTATION.md#keys-in-other-files).
+
 ### Changed - Unreleased
 
 - **Linux binaries now need glibc**, because of the graphical interface: the

@@ -176,6 +176,7 @@ func (c *Connector) ProbeHost(ctx context.Context, deployData connector.DeployDa
 	}
 	last := seen(addr, client, authKeyType).listing(algs)
 	last.Probe = result
+	last.taking(keySourcesOf(client, connectionData.User, config.AuthorizedKeysPath, loggedInWith(authKeyType, internalPublicKey)))
 	return &cache{AuthorizedKeysHash: connectorCache.AuthorizedKeysHash, ManagedKeysPath: run.cache.ManagedKeysPath, KnownHost: knownHost, LastSeen: last}, nil
 }
 
