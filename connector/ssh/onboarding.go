@@ -130,6 +130,7 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 	records, skipped := parseExistingKeys(string(remote))
 	// A probe that fails says as little about the target as a missing list.
 	algs, _ := sigAlgsProbe(ctx, addr, hostKey, config.ConnectionTimeout)
+	sources := keySourcesOf(client, connectionData.User, "", "").sanitized()
 	follow(context.Background(), client) // the session outlives this call
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	return &onboardingSession{
@@ -143,6 +144,7 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 		records:   records,
 		skipped:   skipped,
 		algs:      algs,
+		sources:   sources,
 	}, nil
 }
 
@@ -196,6 +198,8 @@ type onboardingSession struct {
 	algs []string
 	// probe is what a host test found, nil without one.
 	probe *probeResult
+	// sources is where else the host takes keys from.
+	sources *keySources
 }
 
 // implements [connector.OnboardingSession]
@@ -222,7 +226,7 @@ func (s *onboardingSession) Doubtful() []int {
 func (s *onboardingSession) NewKey() []connector.HostInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.newKeyLocked()
+	return append(s.newKeyLocked(), s.sources.hostInfo()...)
 }
 
 func (s *onboardingSession) newKeyLocked() []connector.HostInfo {
@@ -366,7 +370,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	// The check above logged in with the new key, so the target accepts its type.
-	last := seen(s.addr, s.client, newType.algorithm).listing(s.algs)
+	last := seen(s.addr, s.client, newType.algorithm).listing(s.algs).taking(keySourcesOf(s.client, s.user, "", newSecret.PublicKey))
 	last.Probe = s.probe
 	return newSecret, &cache{AuthorizedKeysHash: s.connector.hashAuthorizedKeys(content), ManagedKeysPath: new(string), KnownHost: s.knownHost, LastSeen: last}, nil
 }

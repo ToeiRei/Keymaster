@@ -459,6 +459,32 @@ The Activity page records additions, removals and refused sign-ins.
 Back up the passkey file and keep the same admin origin to preserve access across
 a restore.
 
+### Keys in other files
+
+An SSH server can take keys from more places than the file Keymaster manages.
+Debian and Ubuntu, for example, also read `.ssh/authorized_keys2`. Whenever
+Keymaster adds, deploys to or verifies a host, it looks at the server's
+configuration (`sshd_config` and what it includes) and tells you if there are keys
+elsewhere. You see it on the account, in the analytics and in
+`keymaster account health`. Keymaster never removes those keys, and nothing fails
+because of them.
+
+It cannot always tell for sure, and then says so:
+
+- On Red Hat, AlmaLinux, Fedora and openSUSE only root may read the configuration.
+  With another user, Keymaster only looks for `authorized_keys2`.
+- `Match` blocks count for certain only if they depend on the user name alone.
+- A program can supply keys (`AuthorizedKeysCommand`, as on Arch). Keymaster names it,
+  but does not know its keys. The same goes for certificates, which it does not check.
+- It does not see options given to `sshd` on the command line.
+- It is tested on Linux. macOS and FreeBSD should work the same; on Windows
+  Keymaster does not find the configuration.
+
+This finds forgotten keys. A host that someone took over can hide them.
+
+On OpenWrt, Dropbear reads root's keys only from `/etc/dropbear/authorized_keys`: set
+that as the path below.
+
 ### Custom SSH authorized-keys paths
 
 Set the SSH connector's **Authorized keys path** account field to the file
@@ -823,11 +849,15 @@ The findings, as `keymaster account health` prints them:
 | `rotation_pending` | A system key rotation did not finish; the old key may still work |
 | `stale` | Keymaster has not reached the host for 30 days |
 | `never_reached` | Keymaster has never reached the host |
+| `keys_not_read` | The server does not read the file Keymaster writes |
+| `other_keys` | The server also takes keys from the files listed, which Keymaster does not manage |
+| `possible_keys` | There are keys in the files listed; Keymaster could not find out whether the server reads them |
 | `foreign_login` | The last login used your SSH agent, not Keymaster's key |
 | `weak_key_line` | Keymaster's key is `restricted` or `plain`, not limited to SFTP |
 | `untested` | The host does not run OpenSSH and was never tested |
 | `unusual_server` | The host does not run OpenSSH; support is best effort |
 
+See [Keys in other files](#keys-in-other-files) for the ones about key files.
 Inactive accounts have no findings. None of this contacts a host: it reads
 what Keymaster recorded when it last logged in.
 

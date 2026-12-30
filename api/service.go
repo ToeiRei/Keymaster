@@ -473,15 +473,18 @@ const FailingAfter = 3
 const StaleAfter = 30 * 24 * time.Hour
 
 // SeriousFindings is how many of FindingCodes need action soon.
-const SeriousFindings = 3
+const SeriousFindings = 4
 
 // FindingCodes lists every finding code, most serious first.
 var FindingCodes = []string{
 	FindingFailing,
 	connector.FindingNothingWorks,
+	connector.FindingKeysNotRead,
 	FindingRotationPending,
 	FindingStale,
 	FindingNeverReached,
+	connector.FindingOtherKeys,
+	connector.FindingPossibleKeys,
 	connector.FindingForeignLogin,
 	connector.FindingWeakKeyLine,
 	connector.FindingUntested,
