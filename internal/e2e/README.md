@@ -28,6 +28,26 @@ the run. If it is cut off, the reaper of testcontainers does it; only a
 `keymaster-e2e...` folder stays in the temporary directory then. Only Docker's build cache stays, so
 the next run is fast, and the images of the databases and the reaper.
 
+## Fuzzing
+
+`TestWeirdNames` makes up usernames, descriptions, tags and key comments (line breaks, quotes, terminal
+codes, scripts of all kinds, Keymaster's own markers, foreign key lines) and takes each through the
+life of an account. Keymaster may refuse a name. If it accepts one, everything has to work as with
+any other: the right people get in and nobody else, lists show one line for each entry, a backup
+brings everything back. It only runs when asked to, for as long as you like:
+
+```sh
+make fuzz FUZZTIME=8h
+```
+
+```powershell
+$env:KEYMASTER_E2E_FUZZ = "8h"; go test -tags e2e -count=1 -parallel 8 -timeout 0 -run TestWeirdNames ./internal/e2e
+```
+
+Findings go to `internal/e2e/fuzz.log` at once, up to three of each kind, and a little later the smallest
+names that still show it; stopping the run loses nothing. Set `KEYMASTER_E2E_FUZZ_SEED` to the seed of a finding to
+try that case again on all four servers. Keep the computer from going to sleep.
+
 ## The tests
 
 | Test | What it protects |
@@ -44,6 +64,7 @@ the next run is fast, and the images of the databases and the reaper.
 | `MovingToAnotherDatabaseKeepsTheHosts` | the same after `migrate` to PostgreSQL or MySQL |
 | `WhatALostDeviceDidIsUndoneOnTheHost` | the container image, two paired devices, and a rollback that reaches the host |
 | `ADeviceCannotGiveAccessWithoutThePassword` | a paired device alone cannot hand out access |
+| `WeirdNames` | see above; skipped unless asked for |
 
 Every test has its own hosts and database. What the client promises on every database is tested in
 [`client/clienttest`](../../client/clienttest/README.md), with a stub instead of hosts; put a test
