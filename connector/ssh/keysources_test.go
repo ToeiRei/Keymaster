@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/toeirei/keymaster/v2/connector"
+	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
+	"golang.org/x/crypto/ssh"
 )
 
 // lookedAt is a target with files; "denied" is one that cannot be read.
@@ -20,11 +22,14 @@ type lookedAt struct {
 	version string
 	files   map[string]string
 	reads   int
+	gone    error
 }
 
 const denied = "\x00denied"
 
 func (l *lookedAt) ServerVersion() string { return l.version }
+
+func (l *lookedAt) Alive() error { return l.gone }
 
 func (l *lookedAt) RealPath(name string) (string, error) {
 	if name == "." {
@@ -107,6 +112,9 @@ func TestKeySources(t *testing.T) {
 		"Windows": {version: "SSH-2.0-OpenSSH_for_Windows_9.5", want: keySources{Unclear: true}},
 		"an included file": {version: open, files: map[string]string{config: debianConfig, main: file, "/etc/ssh/sshd_config.d/keys.conf": "AuthorizedKeysFile %h/.ssh/authorized_keys /etc/keys/%u", "/etc/keys/deploy": file},
 			want: keySources{Others: []string{"/etc/keys/deploy"}}},
+		"an included file, all but some": {version: open, files: map[string]string{config: "Include sshd_config.d/[!0]*.conf", "/etc/ssh/sshd_config.d/0.conf": "AuthorizedKeysFile /etc/no", "/etc/ssh/sshd_config.d/a.conf": "AuthorizedKeysFile .ssh/authorized_keys /etc/keys", "/etc/keys": file},
+			want: keySources{Others: []string{"/etc/keys"}}},
+		"a pattern only glob knows":        {version: open, files: map[string]string{config: "Include sshd_config.d/[[:alpha:]]*.conf", second: file}, want: keySources{Unclear: true, Possible: []string{showOne}}},
 		"an included file nobody may read": {version: open, files: map[string]string{config: debianConfig, "/etc/ssh/sshd_config.d/keys.conf": denied}, want: keySources{Unclear: true}},
 		"a folder nobody may list":         {version: open, files: map[string]string{config: debianConfig, "/etc/ssh/sshd_config.d": denied}, want: keySources{Unclear: true}},
 		"a file nobody may read":           {version: open, files: map[string]string{config: debianConfig, second: denied}, want: keySources{Unclear: true}},
@@ -149,6 +157,16 @@ func TestKeySources(t *testing.T) {
 	}
 }
 
+func TestGoPattern(t *testing.T) {
+	for pattern, want := range map[string]string{
+		"*.conf": "*.conf", "[!0]*": "[^0]*", "[^0]*": "[^0]*", "[a[!]": "[a[!]", `\[!x`: `\[!x`, "x[ab][!c]!": "x[ab][^c]!", "[!": "[^", `\`: `\`,
+	} {
+		if got, ok := goPattern(pattern); !ok || got != want {
+			t.Errorf("%s: %s, want %s", pattern, got, want)
+		}
+	}
+}
+
 func TestSSHDArgs(t *testing.T) {
 	for line, want := range map[string][]string{
 		`a b`:              {"a", "b"},
@@ -182,6 +200,15 @@ func TestKeySourcesAreFindings(t *testing.T) {
 	if kept := (&lastSeen{ServerVersion: last.ServerVersion}).remembering(last); kept.KeySources == nil {
 		t.Error("forgotten by an operation that did not look")
 	}
+	broken := keySourcesOf(&lookedAt{version: "SSH-2.0-OpenSSH_10.0", gone: fs.ErrClosed}, "deploy", "", "")
+	kept := (&lastSeen{ServerVersion: last.ServerVersion}).taking(broken).remembering(last)
+	if len(kept.KeySources.Others) != 2 || !kept.KeySources.Unclear {
+		t.Errorf("after a broken connection: %+v", kept.KeySources)
+	}
+	first := (&lastSeen{ServerVersion: last.ServerVersion}).taking(broken).remembering(&lastSeen{ServerVersion: last.ServerVersion})
+	if first.KeySources == nil || !first.KeySources.Unclear {
+		t.Error("a broken connection leaves no note")
+	}
 }
 
 // Whatever a host sends, reading it ends and stays within the limits.
@@ -197,4 +224,39 @@ func FuzzSSHDConfig(f *testing.F) {
 			t.Errorf("read %d files", host.reads)
 		}
 	})
+}
+
+// goneAfterLooking is a host with a file that never answers.
+type goneAfterLooking struct {
+	*fakeSSHDeployer
+	*lookedAt
+}
+
+func (goneAfterLooking) ServerVersion() string { return "SSH-2.0-OpenSSH_10.0" }
+
+func TestOnboardingSurvivesAStuckLookup(t *testing.T) {
+	h := &fakeHost{}
+	stubHostKeyProbe(t, testHostKey(t), nil)
+	h.install(t)
+	fake, logins := newAuthDeployer, 0
+	stuck := goneAfterLooking{h.takeover, &lookedAt{gone: fs.ErrClosed}}
+	second := &fakeSSHDeployer{}
+	newAuthDeployer = func(addr, user string, auth []ssh.AuthMethod, config *transport.ConnectionConfig) (deployerClient, error) {
+		switch logins++; logins {
+		case 1:
+			_, _ = fake(addr, user, auth, config)
+			return stuck, nil
+		default:
+			return second, nil
+		}
+	}
+	session, err := (&Connector{}).BeginOnboarding(t.Context(), connector.ConnectionData{User: "root", Host: "host.example", Port: 22}, nil,
+		&connector.BootstrapCredentials{Password: []byte("hunter2")}, trustFirstContact{}, make(chan connector.Progress, 16))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	if s := session.(*onboardingSession); s.client != deployerClient(second) || !h.takeover.closed || !s.sources.Unclear {
+		t.Errorf("%d logins, sources %+v", logins, s.sources)
+	}
 }

@@ -27,6 +27,8 @@ type hostFiles interface {
 	ReadFile(name string, limit int) ([]byte, error)
 	ReadDir(name string) ([]string, error)
 	RealPath(name string) (string, error)
+	// Alive fails if the connection is gone.
+	Alive() error
 }
 
 // certainty is whether a part of the configuration counts for a login.
@@ -160,6 +162,11 @@ func (c *sshdConfig) expand(pattern string) []string {
 		c.unreadable = true // no distribution does that
 		return nil
 	}
+	base, ok := goPattern(base)
+	if !ok {
+		c.unreadable = true
+		return nil
+	}
 	names, err := c.files.ReadDir(path.Clean(dir))
 	if err != nil {
 		c.unreadable = c.unreadable || !errors.Is(err, fs.ErrNotExist)
@@ -179,6 +186,31 @@ func (c *sshdConfig) expand(pattern string) []string {
 	}
 	slices.Sort(found)
 	return found
+}
+
+// goPattern translates a glob(3) pattern for [path.Match], false if it has
+// something only glob knows.
+func goPattern(pattern string) (string, bool) {
+	if strings.Contains(pattern, "[:") || strings.Contains(pattern, "[.") || strings.Contains(pattern, "[=") {
+		return "", false
+	}
+	b := []byte(pattern)
+	inSet := false
+	for i := 0; i < len(b); i++ {
+		switch {
+		case b[i] == '\\':
+			i++
+		case inSet:
+			inSet = b[i] != ']'
+		case b[i] == '[':
+			inSet = true
+			if i+1 < len(b) && b[i+1] == '!' {
+				i++
+				b[i] = '^'
+			}
+		}
+	}
+	return string(b), true
 }
 
 // sshdLine splits a line into its keyword, in lower case, and its arguments;

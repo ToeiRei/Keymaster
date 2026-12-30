@@ -83,6 +83,7 @@ func TestKeymasterKnowsWhereKeysComeFrom(t *testing.T) {
 				"a block for this group":          {"", "Match Group " + h.login + "\n" + both, "644"},
 				"a program":                       {"AuthorizedKeysCommand /usr/local/bin/keymaster-test-keys\nAuthorizedKeysCommandUser nobody", "", "644"},
 				"an included file":                {"Include /etc/ssh/keymaster-test.conf", "", "644"},
+				"an included file, by pattern":    {"Include /etc/ssh/[!0]eymaster-test.conf", "", "644"},
 			} {
 				if strings.HasPrefix(c.first, "Include") {
 					if name == "ubuntu 18.04" || name == "almalinux 8" {

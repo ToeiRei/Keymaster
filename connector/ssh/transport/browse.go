@@ -8,6 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+
+	"github.com/pkg/sftp"
 )
 
 // ErrTooLarge tells that a file was only read in part.
@@ -81,4 +84,14 @@ func (d *Deployer) RealPath(name string) (string, error) {
 		return r.RealPath(name)
 	}
 	return "", errors.ErrUnsupported
+}
+
+// Alive fails if the connection is gone; a host that refuses is there.
+func (d *Deployer) Alive() error {
+	_, err := d.RealPath(".")
+	_, refused := errors.AsType[*sftp.StatusError](err)
+	if refused || errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) || errors.Is(err, errors.ErrUnsupported) {
+		return nil
+	}
+	return err
 }

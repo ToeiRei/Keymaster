@@ -35,6 +35,8 @@ type keySources struct {
 	Program string `json:"program,omitempty"`
 	// Unclear tells that Keymaster could not find out for sure.
 	Unclear bool `json:"unclear,omitempty"`
+	// broken tells that the connection broke while looking.
+	broken bool
 }
 
 // keySourcesOf looks for them on the target behind client, nil if that cannot
@@ -45,6 +47,14 @@ func keySourcesOf(client deployerClient, user, managed, systemKey string) *keySo
 	if !ok {
 		return nil
 	}
+	found := lookForKeys(files, client.ServerVersion(), user, managed, systemKey)
+	if found != nil && files.Alive() != nil {
+		return &keySources{Unclear: true, broken: true}
+	}
+	return found
+}
+
+func lookForKeys(files hostFiles, serverVersion, user, managed, systemKey string) *keySources {
 	home, err := files.RealPath(".")
 	if errors.Is(err, errors.ErrUnsupported) {
 		return nil
@@ -58,8 +68,8 @@ func keySourcesOf(client deployerClient, user, managed, systemKey string) *keySo
 	}
 
 	var read, possible []string
-	switch name, _ := splitSoftware(serverSoftware(client.ServerVersion())); {
-	case isOpenSSH(serverSoftware(client.ServerVersion())):
+	switch name, _ := splitSoftware(serverSoftware(serverVersion)); {
+	case isOpenSSH(serverSoftware(serverVersion)):
 		read, possible = found.askOpenSSH(files, user, home)
 	case name == "Dropbear" && user == "root" && isOpenWrt(files):
 		read = []string{"/etc/dropbear/authorized_keys"}
@@ -200,7 +210,7 @@ func (k *keySources) sanitized() *keySources {
 	if k == nil {
 		return nil
 	}
-	return &keySources{cleanPaths(k.Others), cleanPaths(k.Possible), k.NotRead, cleanPath(k.Program), k.Unclear}
+	return &keySources{cleanPaths(k.Others), cleanPaths(k.Possible), k.NotRead, cleanPath(k.Program), k.Unclear, k.broken}
 }
 
 // maxShownPath bounds the paths kept of a host.

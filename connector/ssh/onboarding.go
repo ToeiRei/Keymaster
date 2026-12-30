@@ -131,6 +131,13 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 	// A probe that fails says as little about the target as a missing list.
 	algs, _ := sigAlgsProbe(ctx, addr, hostKey, config.ConnectionTimeout)
 	sources := keySourcesOf(client, connectionData.User, "", "").sanitized()
+	if sources != nil && sources.broken {
+		// a file on a stuck mount is no reason not to onboard the host
+		client.Close()
+		if client, err = newAuthDeployer(addr, connectionData.User, auth, config); err != nil {
+			return nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
+		}
+	}
 	follow(context.Background(), client) // the session outlives this call
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	return &onboardingSession{

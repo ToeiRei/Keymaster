@@ -170,6 +170,10 @@ func (s *lastSeen) remembering(prev *lastSeen) *lastSeen {
 	}
 	if s.KeySources == nil {
 		s.KeySources = prev.KeySources
+	} else if s.KeySources.broken && prev.KeySources != nil {
+		known := *prev.KeySources
+		known.Unclear = true
+		s.KeySources = &known
 	}
 	return s
 }
