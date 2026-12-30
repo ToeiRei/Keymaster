@@ -1,4 +1,4 @@
-.PHONY: fmt vet lint test e2e check staticcheck vulncheck fix housekeeping notice build release install clean tags proto web
+.PHONY: fmt vet lint test e2e fuzz check staticcheck vulncheck fix housekeeping notice build release install clean tags proto web
 
 # Versioning
 VERSION ?= dev
@@ -33,6 +33,11 @@ test:
 e2e:
 	go vet -composites=false -tags e2e ./internal/e2e
 	go test -tags e2e -count=1 -timeout 15m ./internal/e2e
+
+# Weird names against the same servers, e.g. overnight: make fuzz FUZZTIME=8h
+FUZZTIME ?= 10m
+fuzz:
+	KEYMASTER_E2E_FUZZ=$(FUZZTIME) go test -tags e2e -count=1 -parallel 8 -timeout 0 -run TestWeirdNames ./internal/e2e
 
 
 staticcheck:

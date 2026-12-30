@@ -280,6 +280,16 @@ func (h *host) read(t *testing.T) string {
 // admits tells whether k gets a shell.
 func (h *host) admits(t *testing.T, k key) bool {
 	t.Helper()
+	in, err := h.logsIn(t, k)
+	if err != nil {
+		t.Fatalf("login of %s broke off, which says nothing about its key: %v", k.name, err)
+	}
+	return in
+}
+
+// logsIn is admits with an error if the host hangs up.
+func (h *host) logsIn(t *testing.T, k key) (bool, error) {
+	t.Helper()
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort(h.name, h.port), 10*time.Second)
 	if err != nil {
 		t.Fatalf("the host does not answer: %v", err)
@@ -291,18 +301,18 @@ func (h *host) admits(t *testing.T, k key) bool {
 	if err != nil {
 		_ = conn.Close()
 		if !strings.Contains(err.Error(), "unable to authenticate") {
-			t.Fatalf("login of %s broke off, which says nothing about its key: %v", k.name, err)
+			return false, err
 		}
-		return false
+		return false, nil
 	}
 	client := ssh.NewClient(c, channels, requests)
 	defer func() { _ = client.Close() }()
 	session, err := client.NewSession()
 	if err != nil {
-		return false
+		return false, nil
 	}
 	out, err := session.Output("id -un")
-	return err == nil && strings.TrimSuffix(string(out), "\n") == h.login
+	return err == nil && strings.TrimSuffix(string(out), "\n") == h.login, nil
 }
 
 func (h *host) shouldAdmit(t *testing.T, keys ...key) {

@@ -92,16 +92,21 @@ func TestWeirdNames(t *testing.T) {
 	if err != nil && onlyErr != nil {
 		t.Skip("takes long; set KEYMASTER_E2E_FUZZ to a time such as 8h")
 	}
-	log := newFuzzLog(t)
+	servers := []string{"debian 13", "ubuntu 18.04", "alpine", "dropbear"}
 	if onlyErr == nil {
-		h := newHost(t, openSSH, nil)
-		if err := h.tryNames(t, namesOf(only)); err != nil {
-			t.Errorf("seed %d: %v: %v", only, namesOf(only), err)
+		for _, name := range servers {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				if err := newHost(t, farm[name], nil).tryNames(t, namesOf(only)); err != nil {
+					t.Errorf("%v: %v", namesOf(only), err)
+				}
+			})
 		}
 		return
 	}
+	log := newFuzzLog(t)
 	end := time.Now().Add(duration)
-	for _, name := range slices.Repeat([]string{"debian 13", "ubuntu 18.04", "alpine", "dropbear"}, 2) {
+	for _, name := range slices.Repeat(servers, 2) {
 		k := farm[name]
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -216,7 +221,7 @@ func (h *host) shrink(t *testing.T, n names, f *finding) (names, *finding) {
 // fuzzUser is the user id of the login a case uses.
 const fuzzUser = "4242"
 
-// login adds a login with that name to the host and returns the host as seen
+// loginNamed adds a login with that name to the host and returns the host as seen
 // by it. If the host cannot have such a login, ok is false.
 func (h *host) loginNamed(t *testing.T, name string) (as *host, ok bool) {
 	t.Helper()
@@ -232,7 +237,9 @@ func (h *host) loginNamed(t *testing.T, name string) (as *host, ok bool) {
 		printf '%s:*:20000:0:99999:7:::\n' "$n" >> /etc/shadow
 		rm -rf /home/fuzz; mkdir -p /home/fuzz/.ssh`)
 	h.sh(t, as.first.line()+"\n", `cat > `+as.path+`; chown -R `+fuzzUser+`:`+fuzzUser+` /home/fuzz; chmod 700 /home/fuzz /home/fuzz/.ssh; chmod 600 `+as.path)
-	return as, as.admits(t, as.first)
+	// Dropbear hangs up on names it finds too long
+	ok, err := as.logsIn(t, as.first)
+	return as, ok && err == nil
 }
 
 // tryNames uses Keymaster with these names. Refusing them is fine; accepting
@@ -410,8 +417,11 @@ func (h *host) tryNames(t *testing.T, n names) error {
 	if err := who("after Keymaster is removed", []key{alice, weird}, []key{mallory}); err != nil {
 		return err
 	}
-	if left := as.read(t); strings.Contains(left, " do not remove\n") && !slices.Contains(n.Comment, "do not remove") {
-		return found("Keymaster stays on the host after it is removed", "before:\n%s\nafter:\n%s", written, left)
+	left := as.read(t)
+	for line := range strings.Lines(left) {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") && !strings.Contains(line, alice.data()) && !strings.Contains(line, weird.data()) {
+			return found("Keymaster stays on the host after it is removed", "before:\n%s\nafter:\n%s", written, left)
+		}
 	}
 	return output
 }
