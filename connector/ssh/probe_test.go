@@ -45,7 +45,7 @@ type fakeProbeHost struct {
 	blocked    bool
 }
 
-func (h *fakeProbeHost) connect(_, _ string, _ ssh.PublicKey, signer ssh.Signer, _ string) (deployerClient, error) {
+func (h *fakeProbeHost) connect(_ context.Context, _, _ string, _ ssh.PublicKey, signer ssh.Signer, _ string) (deployerClient, error) {
 	key := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
 	refused := errors.New("ssh: handshake failed: ssh: unable to authenticate")
 	var line string

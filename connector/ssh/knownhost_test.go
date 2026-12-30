@@ -4,6 +4,7 @@
 package ssh
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
@@ -55,7 +56,7 @@ func stubHostKeyProbe(t *testing.T, key ssh.PublicKey, err error) {
 	t.Helper()
 	old := hostKeyProbe
 	t.Cleanup(func() { hostKeyProbe = old })
-	hostKeyProbe = func(string, time.Duration) (ssh.PublicKey, error) { return key, err }
+	hostKeyProbe = func(context.Context, string, time.Duration) (ssh.PublicKey, error) { return key, err }
 }
 
 func TestProbeHostKey_CapturesPresentedKey(t *testing.T) {
@@ -84,7 +85,7 @@ func TestProbeHostKey_CapturesPresentedKey(t *testing.T) {
 		_, _, _, _ = ssh.NewServerConn(conn, serverConfig)
 	}()
 
-	got, err := probeHostKey(listener.Addr().String(), time.Second)
+	got, err := probeHostKey(t.Context(), listener.Addr().String(), time.Second)
 	if err != nil {
 		t.Fatalf("probeHostKey: %v", err)
 	}
@@ -102,7 +103,7 @@ func TestResolveKnownHost_MatchNeedsNoPrompt(t *testing.T) {
 	// counts as a match.
 	stored := marshalKnownHost(key) + "\n"
 
-	hostKey, knownHost, err := resolveKnownHost("host.example:22", stored, requester, time.Second)
+	hostKey, knownHost, err := resolveKnownHost(t.Context(), "host.example:22", stored, requester, time.Second)
 	if err != nil {
 		t.Fatalf("resolveKnownHost: %v", err)
 	}
@@ -138,7 +139,7 @@ func TestResolveKnownHost_UserChoices(t *testing.T) {
 			stubHostKeyProbe(t, key, nil)
 			requester := &fakeUserRequester{choice: tc.choice}
 
-			hostKey, knownHost, err := resolveKnownHost("host.example:22", tc.stored, requester, time.Second)
+			hostKey, knownHost, err := resolveKnownHost(t.Context(), "host.example:22", tc.stored, requester, time.Second)
 			if err != nil {
 				t.Fatalf("resolveKnownHost: %v", err)
 			}
@@ -189,7 +190,7 @@ func TestResolveKnownHost_AbortsWithoutConsent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			stubHostKeyProbe(t, key, nil)
 
-			hostKey, knownHost, err := resolveKnownHost("host.example:22", tc.stored, tc.requester, time.Second)
+			hostKey, knownHost, err := resolveKnownHost(t.Context(), "host.example:22", tc.stored, tc.requester, time.Second)
 			if err == nil {
 				t.Fatalf("expected an error, got known host %q", knownHost)
 			}
@@ -207,7 +208,7 @@ func TestResolveKnownHost_ProbeFailurePropagates(t *testing.T) {
 	stubHostKeyProbe(t, nil, errors.New("dial tcp: connection refused"))
 
 	requester := &fakeUserRequester{choice: hostKeyTrust}
-	if _, _, err := resolveKnownHost("host.example:22", "", requester, time.Second); err == nil {
+	if _, _, err := resolveKnownHost(t.Context(), "host.example:22", "", requester, time.Second); err == nil {
 		t.Fatal("expected the probe failure to propagate")
 	}
 	if len(requester.asked) != 0 {
@@ -237,7 +238,10 @@ func TestConnectKnownHost(t *testing.T) {
 			dials, probes := 0, 0
 			old := hostKeyProbe
 			t.Cleanup(func() { hostKeyProbe = old })
-			hostKeyProbe = func(string, time.Duration) (ssh.PublicKey, error) { probes++; return tc.presented, nil }
+			hostKeyProbe = func(context.Context, string, time.Duration) (ssh.PublicKey, error) {
+				probes++
+				return tc.presented, nil
+			}
 			config := transport.DefaultConnectionConfig()
 
 			_, hostKey, known, err := connectKnownHost(t.Context(), "host.example:22", "root", marshalKnownHost(pinned), tc.requester, config, func() (deployerClient, error) {
@@ -264,5 +268,29 @@ func TestConnectKnownHost(t *testing.T) {
 				t.Errorf("stored %q, want %q", known, want)
 			}
 		})
+	}
+}
+
+// Otherwise the core counts the cancel as a failed contact.
+func TestProbeHostKey_CancelIsACancel(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close() //nolint:errcheck // test server
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()                         //nolint:errcheck // test server connection
+		_, _ = conn.Read(make([]byte, len("SSH"))) // the handshake is under way
+		cancel()
+		<-t.Context().Done()
+	}()
+	if _, err := probeHostKey(ctx, listener.Addr().String(), time.Minute); !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v", err)
 	}
 }

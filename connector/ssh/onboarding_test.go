@@ -416,3 +416,48 @@ func TestOnboarding_ProbeFoundNothing(t *testing.T) {
 		t.Fatal("nothing may be written")
 	}
 }
+
+// followingDeployer fails once a context it follows has ended.
+type followingDeployer struct {
+	*fakeSSHDeployer
+	ctx  context.Context
+	gone bool
+}
+
+func (d *followingDeployer) Follow(ctx context.Context) {
+	d.gone = d.gone || d.ctx != nil && d.ctx.Err() != nil
+	d.ctx = ctx
+}
+
+func (d *followingDeployer) Outlast(context.Context) { d.Follow(context.Background()) }
+
+func (d *followingDeployer) DeployAuthorizedKeys(content string) error {
+	if d.Follow(d.ctx); d.gone {
+		return context.Canceled
+	}
+	return d.fakeSSHDeployer.DeployAuthorizedKeys(content)
+}
+
+// cancelling cancels the operation in place of an answer.
+type cancelling struct {
+	trustFirstContact
+	cancel context.CancelFunc
+}
+
+func (c cancelling) RequestChoice(fmt.Stringer, []fmt.Stringer) int { c.cancel(); return -1 }
+
+func TestOnboarding_GoesOnAfterACancelledProbe(t *testing.T) {
+	h := &fakeHost{original: testAuthorizedKeyLine(t, "alice") + "\n"}
+	begun, _ := beginTestOnboarding(t, h)
+	defer begun.Close()
+	session := begun.(*onboardingSession)
+	session.client = &followingDeployer{fakeSSHDeployer: h.takeover}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	if _, err := session.Probe(ctx, cancelling{cancel: cancel}, make(chan connector.Progress, 64)); err == nil {
+		t.Fatal("the test was cancelled")
+	}
+	if _, _, err := session.Complete(t.Context(), session.ExistingKeys(), 1, make(chan connector.Progress, 16)); err != nil {
+		t.Errorf("finishing after a cancelled test: %v", err)
+	}
+}

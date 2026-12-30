@@ -14,15 +14,17 @@ func TestLoginsToOneTargetWaitForASlot(t *testing.T) {
 		t.Cleanup(func() { loginSlots.Clear() })
 		done := make([]func(), maxLogins)
 		for i := range done {
-			done[i] = loginSlot(busy)
+			done[i], _ = loginSlot(t.Context(), busy)
 		}
 		started := false
 		go func() {
-			defer loginSlot(busy)()
+			done, _ := loginSlot(t.Context(), busy)
+			defer done()
 			started = true
 		}()
 
-		loginSlot(other)() // does not wait
+		free, _ := loginSlot(t.Context(), other) // does not wait
+		free()
 		synctest.Wait()
 		if started {
 			t.Fatal("a login started although all slots are taken")
