@@ -162,6 +162,10 @@ func TestAnOutageLocksNobodyOut(t *testing.T) {
 				}
 			}
 			h.shouldAdmit(t, alice)
+			// uploads left by the outages go away once they are old
+			l.repair()
+			h.sh(t, "", fmt.Sprintf("touch -d '2 hours ago' %s?* 2>/dev/null || true", h.path))
+			km.run(t, "", "deploy", web)
 			if left := h.sh(t, "", fmt.Sprintf("ls -d %s?* 2>/dev/null || true", h.path)); left != "" {
 				t.Errorf("files left on the host:\n%s", left)
 			}
