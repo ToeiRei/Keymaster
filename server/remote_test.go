@@ -463,6 +463,51 @@ func TestALockedDeviceForgetsThePassword(t *testing.T) {
 	})
 }
 
+// Locking by hand counts even if the password is being checked meanwhile.
+func TestADeviceLockedByHandForgetsThePassword(t *testing.T) {
+	for _, during := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			f := serveFar(t, server.Remote{})
+			laptop := newSigner(t, newKey(t))
+			f.gate.devices = append(f.gate.devices, api.Device{Id: 2, Name: "laptop", PublicKey: string(laptop.PublicKey().Marshal())})
+			other, err := f.dial(laptop, f.fingerprint(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ask, _ := answers("secret")
+			client.OnPassword(other, ask)
+			if err := critical(t, other); err != nil {
+				t.Fatal(err)
+			}
+			lock := func() {
+				f.gate.checking = nil
+				if err := other.LockDevice(t.Context(), 1); err != nil {
+					t.Error(err)
+				}
+			}
+			c := f.login()
+			ask, _ = answers("secret")
+			client.OnPassword(c, ask)
+			if during {
+				f.gate.checking = lock
+			}
+			if err := critical(t, c); !during && err != nil {
+				t.Fatal(err)
+			}
+			if !during {
+				lock()
+			}
+			f.gate.mu.Lock()
+			f.gate.devices[0].Locked = false
+			f.gate.mu.Unlock()
+			synctest.Wait()
+			if err := critical(t, f.login()); !errors.Is(err, api.ErrPasswordNeeded) {
+				t.Errorf("locked during the check %v, then let in again: %v", during, err)
+			}
+		})
+	}
+}
+
 // The old password must not unlock a device after the new one is set.
 func TestAPasswordChangedWhileItIsChecked(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

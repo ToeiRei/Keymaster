@@ -342,7 +342,7 @@ It has at least 6 characters. Enter it once and that device is good for 8 hours,
 the TUI, the GUI and for commands; `password_every` in the
 [settings](#settings-of-the-server) changes how long. Within that time, whoever has
 the device needs no password, so [remove a lost one](#a-lost-or-stolen-device) at
-once: that ends it, as do a new password and a restart of the server. After 10
+once: that ends it, as do locking the device, a new password and a restart of the server. After 10
 wrong ones in a row the device is locked; `keymaster device unlock <name>` on the server lets it in again.
 Until you set a password, devices cannot make these changes at all.
 

@@ -63,7 +63,7 @@ type Server struct {
 	// numbers name sessions without giving their secret away.
 	numbers int64
 	// unlocked is until when devices need no password for critical calls; locks
-	// counts how often that ended for all.
+	// counts how often that ended for some, so a check that began before is void.
 	unlocked map[api.DeviceId]time.Time
 	locks    int
 	// admin is the admin UI, nil without one.

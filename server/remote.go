@@ -354,7 +354,8 @@ func (s *Server) unlockedNow(id api.DeviceId) bool {
 }
 
 // unlocking returns how to unlock the device once its password is checked. It
-// does nothing if all were locked meanwhile: that was the old password.
+// does nothing if any were locked meanwhile: this one, or that was the old
+// password. Another device is asked again.
 func (s *Server) unlocking(id api.DeviceId) func(time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -404,6 +405,7 @@ func (s *Server) dropRemoved(ctx context.Context) error {
 			ending.Go(sess.end)
 		}
 	}
+	s.locks++
 	maps.DeleteFunc(s.unlocked, func(id api.DeviceId, _ time.Time) bool { return !allowed[id] })
 	if s.admin != nil {
 		s.admin.dropDevices(ctx, allowed)
