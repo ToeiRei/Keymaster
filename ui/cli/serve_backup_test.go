@@ -7,6 +7,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -98,6 +99,25 @@ func TestScheduledBackupsKeepTheLastAndNothingElseIsDeleted(t *testing.T) {
 	})
 }
 
+func TestTheBackupJustMadeIsKept(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"keymaster-auto-29990101T000000Z.json.zst", "keymaster-auto-29990102T000000Z.json.zst"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := newBackupFolder(config.ConfigBackup{Dir: dir, Keep: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.run(t.Context(), mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{ExportData: func(context.Context, io.Writer, client.ExportOptions) error { return nil }}))); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); len(got) != 2 || got[0] > "keymaster-auto-2999" || got[1] != "keymaster-auto-29990102T000000Z.json.zst" {
+		t.Errorf("the folder has %v", got)
+	}
+}
+
 func TestAScheduledBackupCanBeRestored(t *testing.T) {
 	c, err := core.OpenMemory("test")
 	if err != nil {
@@ -127,6 +147,22 @@ func TestAScheduledBackupCanBeRestored(t *testing.T) {
 	}
 	if err := backup.Load(t.Context(), c, file); err != nil {
 		t.Error(err)
+	}
+
+	// before a restore that replaces the audit log, it is saved as well
+	backups := (&front{backups: b}).adminBackups()
+	for _, audit := range []bool{false, true} {
+		name, err := backups.Save(t.Context(), c, audit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := os.ReadFile(filepath.Join(b.dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info, err := backups.Inspect(bytes.NewReader(content)); err != nil || info.Audit != audit {
+			t.Errorf("audit %v: it has %+v, %v", audit, info, err)
+		}
 	}
 }
 

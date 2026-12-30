@@ -7,6 +7,7 @@ package server_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -224,6 +225,7 @@ func TestARestoreSavesFirst(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var steps []string
 		var failing error
+		var audit bool // the uploaded file has the audit log
 		_, open := serveAdminWith(t, server.Backups{
 			Write: func(context.Context, api.Service, io.Writer, api.ExportOptions) error { return nil },
 			Read: func(_ context.Context, _ api.Service, r io.Reader) error {
@@ -235,10 +237,10 @@ func TestARestoreSavesFirst(t *testing.T) {
 				if raw, _ := io.ReadAll(r); string(raw) != "good" {
 					return api.BackupInfo{}, errors.New("not a backup")
 				}
-				return api.BackupInfo{Accounts: 3}, nil
+				return api.BackupInfo{Accounts: 3, Audit: audit}, nil
 			},
-			Save: func(context.Context, api.Service) (string, error) {
-				steps = append(steps, "save")
+			Save: func(_ context.Context, _ api.Service, audit bool) (string, error) {
+				steps = append(steps, fmt.Sprintf("save, audit %v", audit))
 				return "before.zst", failing
 			},
 		})
@@ -254,15 +256,15 @@ func TestARestoreSavesFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if j := b.job(); !slices.Equal(steps, []string{"save", "read good"}) || j.GetSaved() != "before.zst" || j.GetEnded() == nil || j.GetError() != nil {
+		if j := b.job(); !slices.Equal(steps, []string{"save, audit false", "read good"}) || j.GetSaved() != "before.zst" || j.GetEnded() == nil || j.GetError() != nil {
 			t.Errorf("did %v: %v", steps, j)
 		}
-		failing, steps = errors.New("disk full"), nil
+		audit, failing, steps = true, errors.New("disk full"), nil
 		if _, err := b.post("/restore", "good"); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if j := b.job(); !slices.Equal(steps, []string{"save"}) || j.GetError() == nil {
+		if j := b.job(); !slices.Equal(steps, []string{"save, audit true"}) || j.GetError() == nil {
 			t.Errorf("without a backup it did %v: %v", steps, j)
 		}
 	})

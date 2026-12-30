@@ -32,9 +32,9 @@ type Backups struct {
 	Read  func(ctx context.Context, s api.Service, r io.Reader) error
 	// Inspect fails if Read would not take the file.
 	Inspect func(r io.Reader) (api.BackupInfo, error)
-	// Save puts a backup into the server's folder and returns its name; nil
-	// without a folder.
-	Save func(ctx context.Context, s api.Service) (name string, err error)
+	// Save puts a backup into the server's folder, with the audit log if asked
+	// to, and returns its name; nil without a folder.
+	Save func(ctx context.Context, s api.Service, audit bool) (name string, err error)
 	// Schedule tells about the backups the server makes by itself, nil if it
 	// does not.
 	Schedule func() BackupSchedule
@@ -140,12 +140,13 @@ func (a *admin) restore(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.Backups.Inspect(bytes.NewReader(file)); err != nil {
+	info, err := a.Backups.Inspect(bytes.NewReader(file))
+	if err != nil {
 		return err
 	}
 	started, err := a.startJob(r.Context(), pb.JobKind_JOB_KIND_RESTORE, func(ctx context.Context, j *job) error {
 		if a.Backups.Save != nil {
-			saved, err := a.Backups.Save(ctx, a.s.service)
+			saved, err := a.Backups.Save(ctx, a.s.service, info.Audit)
 			if err != nil {
 				return err
 			}

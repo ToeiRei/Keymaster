@@ -443,8 +443,8 @@ A login ends after 30 minutes without use, even if the page stays open, and afte
 
 **Backups, restoring them, rotating all keys, moving the database and changing the password** need the server's
 password again, and then every 15 minutes without such an action. Without a password they are
-off, so set one first. A restore starts with a backup of what is there: in `backup.dir`, or
-downloaded by your browser. Rotating all keys goes on when you close the page. Nobody is
+off, so set one first. A restore starts with a backup of what is there, with the audit log if
+the restore replaces it: in `backup.dir`, or downloaded by your browser. Rotating all keys goes on when you close the page. Nobody is
 asked anything meanwhile, so a host whose key changed fails; its account keeps the old key.
 
 **To move to another database**, for example from SQLite to PostgreSQL, enter its DSN on the

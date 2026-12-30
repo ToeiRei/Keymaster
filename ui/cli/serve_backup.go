@@ -87,9 +87,9 @@ func (b *backupFolder) scheduled() ([]string, error) {
 
 // save writes a backup of s that appears in the folder only when it is
 // complete, readable by the owner only: it holds the system keys.
-func (b *backupFolder) save(ctx context.Context, s api.Service, prefix string) (name string, err error) {
+func (b *backupFolder) save(ctx context.Context, s api.Service, prefix string, audit bool) (name string, err error) {
 	var content bytes.Buffer
-	if err := backup.Write(ctx, s, &content, api.ExportOptions{}); err != nil {
+	if err := backup.Write(ctx, s, &content, api.ExportOptions{Audit: audit}); err != nil {
 		return "", err
 	}
 	if err := os.MkdirAll(b.dir, 0o700); err != nil {
@@ -115,14 +115,17 @@ func (b *backupFolder) save(ctx context.Context, s api.Service, prefix string) (
 
 // run makes the backup that is due and deletes the oldest beyond keep.
 func (b *backupFolder) run(ctx context.Context, s api.Service) error {
-	if _, err := b.save(ctx, s, "keymaster-auto-"); err != nil {
+	made, err := b.save(ctx, s, "keymaster-auto-", false)
+	if err != nil {
 		return err
 	}
 	names, err := b.scheduled()
 	if err != nil {
 		return err
 	}
-	for _, name := range names[:max(0, len(names)-b.keep)] {
+	// it is not the last one if the clock was ahead before
+	names = slices.DeleteFunc(names, func(name string) bool { return name == made })
+	for _, name := range names[:max(0, len(names)-(b.keep-1))] {
 		err = errors.Join(err, os.Remove(filepath.Join(b.dir, name)))
 	}
 	return err
@@ -196,8 +199,8 @@ func (f *front) adminBackups() server.Backups {
 	}}
 	if f.backups != nil {
 		b.Schedule = f.backups.schedule
-		b.Save = func(ctx context.Context, s api.Service) (string, error) {
-			return f.backups.save(ctx, s, "keymaster-before-restore-")
+		b.Save = func(ctx context.Context, s api.Service, audit bool) (string, error) {
+			return f.backups.save(ctx, s, "keymaster-before-restore-", audit)
 		}
 	}
 	return b
