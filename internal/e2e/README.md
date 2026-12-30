@@ -44,8 +44,8 @@ make fuzz FUZZTIME=8h
 $env:KEYMASTER_E2E_FUZZ = "8h"; go test -tags e2e -count=1 -parallel 8 -timeout 0 -run TestWeirdNames ./internal/e2e
 ```
 
-Findings go to `internal/e2e/fuzz.log` at once, up to three of each kind, with the smallest names that
-still show it; stopping the run loses nothing. Set `KEYMASTER_E2E_FUZZ_SEED` to the seed of a finding to
+Findings go to `internal/e2e/fuzz.log` at once, up to three of each kind, and a little later the smallest
+names that still show it; stopping the run loses nothing. Set `KEYMASTER_E2E_FUZZ_SEED` to the seed of a finding to
 try that case again on all four servers. Keep the computer from going to sleep.
 
 ## The tests

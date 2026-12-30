@@ -175,6 +175,10 @@ func (l *fuzzLog) try(t *testing.T, h *host, on string, seed uint64) {
 		l.seen[f.what]++
 		ok = l.seen[f.what] <= maxExamples
 	}
+	if ok {
+		// at once, as shrinking takes a while and the run may be cut off
+		l.write("FOUND on %s, seed %d: %s\n  names: %v\n  %s\n", on, seed, f.what, n, indented(f.detail))
+	}
 	l.mu.Unlock()
 	if !ok {
 		return
@@ -183,7 +187,11 @@ func (l *fuzzLog) try(t *testing.T, h *host, on string, seed uint64) {
 	small, f := h.shrink(t, n, f)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.write("FOUND on %s, seed %d: %s\n  smallest names: %v\n  %s\n", on, seed, f.what, small, strings.ReplaceAll(strings.ToValidUTF8(f.detail, "?"), "\n", "\n  "))
+	l.write("SMALLEST for seed %d: %v\n  %s\n", seed, small, indented(f.detail))
+}
+
+func indented(detail string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(detail, "?"), "\n", "\n  ")
 }
 
 func (l *fuzzLog) finish(t *testing.T) {
@@ -254,6 +262,9 @@ func (h *host) tryNames(t *testing.T, n names) error {
 		login = text(n.Login)
 	}
 	as, exists := h.loginNamed(t, login)
+	if !exists && len(n.Login) == 0 {
+		return found("the server does not even let a plain login in", "nothing was tested")
+	}
 
 	km := newKeymaster(t, "", "")
 	defer km.stop(t)
