@@ -294,14 +294,16 @@ func CopyAll(ctx, stop context.Context, from, to bun.IDB) error {
 }
 
 // ContinueIds makes Postgres number new rows after those of tables: explicit
-// ids do not advance its sequences.
+// ids do not advance its sequences. It never sets one back, as a transaction
+// that fails would not undo that.
 func ContinueIds(ctx context.Context, idb bun.IDB, tables ...string) error {
 	if idb.Dialect().Name() != dialect.PG {
 		return nil
 	}
 	for _, table := range tables {
 		if _, err := idb.NewSelect().Table(table).
-			ColumnExpr("setval(pg_get_serial_sequence(?, 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL)", table).
+			ColumnExpr("setval(pg_get_serial_sequence(?, 'id'), MAX(id))", table).
+			Having("MAX(id) > COALESCE(pg_sequence_last_value(pg_get_serial_sequence(?, 'id')::regclass), 0)", table).
 			Exec(ctx); err != nil {
 			return err
 		}
