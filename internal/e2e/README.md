@@ -39,6 +39,7 @@ the next run is fast, and the images of the databases and the reaper.
 | `AnotherHostKeyStopsADeploy` | nothing is written to a host that is not the known one |
 | `AStrictHostDoesNotBlockKeymaster` | OpenSSH's default `PerSourcePenalties` leave Keymaster alone, with many runs or many accounts |
 | `AHostThatIsDownDoesNotStopTheOthers` | one dead host does not hold up the rest |
+| `AnOutageLocksNobodyOut` | the connection dies after every single packet of a deploy and a rotation; people still get in, and Keymaster can repair the host (skipped until that is fixed) |
 | `AnUpgradeKeepsTheHosts` | hosts deployed by the last release work on after the upgrade |
 | `MovingToAnotherDatabaseKeepsTheHosts` | the same after `migrate` to PostgreSQL or MySQL |
 | `WhatALostDeviceDidIsUndoneOnTheHost` | the container image, two paired devices, and a rollback that reaches the host |
@@ -51,7 +52,7 @@ here only if it needs a real host or the real program.
 After a release, set `lastRelease` in `installations_test.go`.
 
 Not covered: the TUI and the GUI, onboarding (it has no command), entering the server's
-password (it needs a terminal), and a host that disappears during a write.
+password (it needs a terminal), and a host that loses power during a write.
 
 The other tests turn `PerSourcePenalties` off where the server knows them, as the logins that
 have to fail would get the test blocked.
