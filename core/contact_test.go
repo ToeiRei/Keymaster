@@ -62,3 +62,21 @@ func TestContactsAreCounted(t *testing.T) {
 		t.Fatalf("after a contact: %d failures, contact %v, failure %v (the last failure stays)", m.ContactFailures, m.LastContactAt, m.LastFailureAt)
 	}
 }
+
+// Cancelling must not hide what was started on a host.
+func TestCancelledOperationsAreAudited(t *testing.T) {
+	c, _ := newSeededClient(t, 1, 0)
+	ctx, cancel := context.WithCancel(t.Context())
+	progress := make(chan api.ProgressAccount)
+	done := make(chan error, 1)
+	go func() { done <- c.DeployAccount(ctx, nil, progress, 1); close(progress) }()
+	<-progress
+	cancel()
+	for range progress {
+	}
+	err := <-done
+	logs, listErr := c.ListAuditLogs(t.Context(), 0, 1)
+	if listErr != nil || len(logs) != 1 || logs[0].Action != "account.deploy" {
+		t.Fatalf("deploy ended with %v, but the last entry is %+v (%v)", err, logs, listErr)
+	}
+}

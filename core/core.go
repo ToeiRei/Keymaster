@@ -1315,6 +1315,8 @@ func (c *Core) runAccount(ctx context.Context, account api.Account, selectOp fun
 		for cp := range connectorProgress {
 			sendProgress(api.ProgressAccountWithError{ProgressAccount: cp})
 		}
+		// what happened on the host is recorded even if cancelled by now
+		ctx := context.WithoutCancel(ctx)
 		c.recordContact(ctx, account.Id, err)
 		if err != nil {
 			fail(err)
@@ -1349,7 +1351,7 @@ func (c *Core) runAccount(ctx context.Context, account api.Account, selectOp fun
 
 	keyCount, opErr := runOp()
 
-	if auditErr := c.writeAuditLog(ctx, c.bun, action, accountOpAuditDetails(account, keyCount, opErr)); auditErr != nil {
+	if auditErr := c.writeAuditLog(context.WithoutCancel(ctx), c.bun, action, accountOpAuditDetails(account, keyCount, opErr)); auditErr != nil {
 		sendProgress(api.ProgressAccountWithError{
 			Progress: 1,
 			Status:   i18n.Text("client.status.error"),
@@ -1484,6 +1486,10 @@ func (c *Core) DecommissionAccount(ctx context.Context, userRequester api.UserRe
 	}
 
 	remoteErr := c.decommissionTarget(ctx, account, userRequester, progress)
+	recording := context.WithoutCancel(ctx)
+	if remoteErr == nil {
+		ctx = recording // the keys are gone from the host, so the account goes, too
+	}
 
 	details := api.AuditLogDetails{
 		{Key: "accountId", Value: strconv.Itoa(int(id))},
@@ -1496,7 +1502,7 @@ func (c *Core) DecommissionAccount(ctx context.Context, userRequester api.UserRe
 	} else {
 		details = append(details, api.AuditLogDetail{Key: "result", Value: "success"})
 	}
-	if err := c.writeAuditLog(ctx, c.bun, "account.decommission", details); err != nil {
+	if err := c.writeAuditLog(recording, c.bun, "account.decommission", details); err != nil {
 		return errors.Join(remoteErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
 	}
 

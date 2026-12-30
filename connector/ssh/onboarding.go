@@ -105,19 +105,19 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 	}
 
 	config := transport.DefaultConnectionConfig()
+	config.Context = ctx
+	if credentials.UseAgent {
+		config.LoginTimeout = transport.AgentLoginTimeout
+	}
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
-	hostKey, knownHost, err := resolveKnownHost(addr, knownHostOf(known), userRequester, config.ConnectionTimeout)
+	client, hostKey, knownHost, err := connectKnownHost(ctx, addr, connectionData.User, knownHostOf(known), userRequester, config, func() (deployerClient, error) {
+		progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
+		return newAuthDeployer(addr, connectionData.User, auth, config)
+	})
 	if err != nil {
 		return nil, err
-	}
-	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
-
-	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
-	client, err := newAuthDeployer(addr, connectionData.User, auth, config)
-	if err != nil {
-		return nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}
 
 	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.reading_keys")}
@@ -129,7 +129,16 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 
 	records, skipped := parseExistingKeys(string(remote))
 	// A probe that fails says as little about the target as a missing list.
-	algs, _ := sigAlgsProbe(addr, hostKey, config.ConnectionTimeout)
+	algs, _ := sigAlgsProbe(ctx, addr, hostKey, config.ConnectionTimeout)
+	sources := keySourcesOf(client, connectionData.User, "", "").sanitized()
+	if sources != nil && sources.broken {
+		// a file on a stuck mount is no reason not to onboard the host
+		client.Close()
+		if client, err = newAuthDeployer(addr, connectionData.User, auth, config); err != nil {
+			return nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
+		}
+	}
+	follow(context.Background(), client) // the session outlives this call
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	return &onboardingSession{
 		connector: c,
@@ -142,6 +151,7 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 		records:   records,
 		skipped:   skipped,
 		algs:      algs,
+		sources:   sources,
 	}, nil
 }
 
@@ -195,6 +205,8 @@ type onboardingSession struct {
 	algs []string
 	// probe is what a host test found, nil without one.
 	probe *probeResult
+	// sources is where else the host takes keys from.
+	sources *keySources
 }
 
 // implements [connector.OnboardingSession]
@@ -221,7 +233,7 @@ func (s *onboardingSession) Doubtful() []int {
 func (s *onboardingSession) NewKey() []connector.HostInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.newKeyLocked()
+	return append(s.newKeyLocked(), s.sources.hostInfo()...)
 }
 
 func (s *onboardingSession) newKeyLocked() []connector.HostInfo {
@@ -258,8 +270,10 @@ func (s *onboardingSession) Probe(ctx context.Context, userRequester connector.U
 	if userRequester == nil {
 		return nil, i18n.NewError("errors.connector.probe_unattended")
 	}
+	outlast(ctx, s.client) // the onboarding goes on after a cancelled test
+	defer follow(context.Background(), s.client)
 	// A probe that fails says as little about the target as a missing list.
-	algs, _ := sigAlgsProbe(s.addr, s.hostKey, transport.DefaultConnectionConfig().ConnectionTimeout)
+	algs, _ := sigAlgsProbe(ctx, s.addr, s.hostKey, transport.DefaultConnectionConfig().ConnectionTimeout)
 	plan := planProbe(algs, s.client.AuthKeyType(), s.client.ServerVersion(), hardening{}, false)
 	run := probeRun{
 		c: s.connector, ctx: ctx, client: s.client, addr: s.addr, user: s.user,
@@ -332,6 +346,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
+	follow(ctx, s.client)
 	if s.probe != nil && s.probe.Restriction == "" {
 		// the test saw no key line work, so a guess would fail as well
 		return nil, nil, i18n.NewError("errors.connector.probe_nothing_works", s.addr)
@@ -352,7 +367,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 	}
 
 	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.verifying_login")}
-	if err := s.connector.verifyKeyLogin(s.addr, s.user, s.hostKey, signer, content, ""); err != nil {
+	if err := s.connector.verifyKeyLogin(ctx, s.addr, s.user, s.hostKey, signer, content, ""); err != nil {
 		progress <- connector.Progress{Progress: 0.8, Status: i18n.Text("connector.status.restoring_keys")}
 		if restoreErr := s.client.DeployAuthorizedKeys(s.original); restoreErr != nil {
 			return nil, nil, i18n.WrapError(restoreErr, "errors.connector.onboarding_restore", err)
@@ -362,7 +377,7 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
 	// The check above logged in with the new key, so the target accepts its type.
-	last := seen(s.addr, s.client, newType.algorithm).listing(s.algs)
+	last := seen(s.addr, s.client, newType.algorithm).listing(s.algs).taking(keySourcesOf(s.client, s.user, "", newSecret.PublicKey))
 	last.Probe = s.probe
 	return newSecret, &cache{AuthorizedKeysHash: s.connector.hashAuthorizedKeys(content), ManagedKeysPath: new(string), KnownHost: s.knownHost, LastSeen: last}, nil
 }
@@ -370,8 +385,9 @@ func (s *onboardingSession) Complete(ctx context.Context, records []connector.De
 // verifyKeyLogin proves a new key works, on a second connection, before the
 // connection holding the old credentials is let go. It also checks that the
 // file on the host is what was written.
-func (c *Connector) verifyKeyLogin(addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected, keyPath string) error {
+func (c *Connector) verifyKeyLogin(ctx context.Context, addr, user string, hostKey ssh.PublicKey, signer ssh.Signer, expected, keyPath string) error {
 	config := transport.DefaultConnectionConfig()
+	config.Context = ctx
 	config.AuthorizedKeysPath = keyPath
 	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
 

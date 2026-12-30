@@ -5,6 +5,7 @@
 package transport
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
@@ -82,7 +83,7 @@ func TestNewDeployer_KeyFailureSurvivesMissingAgent(t *testing.T) {
 		t.Fatalf("generate key: %v", err)
 	}
 	sshAgentGetter = func() agent.Agent { return nil }
-	sshDial = func(string, string, *ssh.ClientConfig) (sshClientIface, error) {
+	sshDial = func(context.Context, string, string, *ssh.ClientConfig) (sshClientIface, error) {
 		return nil, fmt.Errorf("connection refused")
 	}
 
