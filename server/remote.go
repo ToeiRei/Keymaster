@@ -269,7 +269,15 @@ func refererOf(claimed string) string {
 // admit decides about a call of the session. trusted tells that the network
 // took the place of the password.
 func (c *caller) admit(ctx context.Context, sess *session, procedure string) (trusted bool, err error) {
-	if !Critical(path.Base(procedure)) || c.NoSecondFactor {
+	if !Critical(path.Base(procedure)) {
+		return false, nil
+	}
+	return c.unlocked(ctx, sess)
+}
+
+// unlocked is admit for what is known to be critical.
+func (c *caller) unlocked(ctx context.Context, sess *session) (trusted bool, err error) {
+	if c.NoSecondFactor {
 		return false, nil
 	}
 	sess.mu.Lock()

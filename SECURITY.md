@@ -48,7 +48,7 @@ of the server can log in to every managed account.
 | reaches the server over the network | see that it is a Keymaster server and its fingerprint; nothing else without a paired key |
 | sits between device and server | not read or change anything with `tls: self`, as devices know the server's fingerprint; with a certificate from a CA, only by getting a false one for your host name |
 | runs the proxy that ends the encryption | read and change everything, the password included |
-| has a paired device, not the password | read all records but no secrets, deploy, verify, rotate keys, onboard and add accounts, switch accounts on and off, and take access away |
+| has a paired device, not the password | read all records but no secrets, deploy, verify, rotate keys, onboard and add accounts (but not bring in a new key that way while a rule gives *all* keys), switch accounts on and off, and take access away |
 | has a paired device and the password | do everything, including a backup with all private keys |
 | is the server's user, or root there | do everything; there the password is not asked for |
 | opens the admin UI | nothing from outside `trusted_networks`; from there, only log in with a link or the password. PINs do not work, and after ten wrong passwords only a link does |

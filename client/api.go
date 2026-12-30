@@ -42,6 +42,7 @@ type (
 	Finding                     = api.Finding
 	HostInfo                    = api.HostInfo
 	HostInspection              = api.HostInspection
+	ImportCheck                 = api.ImportCheck
 	LeaseId                     = api.LeaseId
 	NewPublicKey                = api.NewPublicKey
 	NoLeases                    = api.NoLeases

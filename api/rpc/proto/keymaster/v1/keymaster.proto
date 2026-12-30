@@ -367,6 +367,14 @@ message HostInspection {
   bool can_probe = 4;
   repeated int64 doubtful = 5;
   repeated HostInfo new_key = 6;
+  repeated ImportCheck checks = 7;
+}
+
+message ImportCheck {
+  bool known = 1;
+  bool weak = 2;
+  bool spreads = 3;
+  int64 reaches = 4;
 }
 
 message OnboardingProbe {

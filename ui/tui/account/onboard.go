@@ -267,8 +267,8 @@ func (p *onboarding) newReview(target string) *form.Form[map[string]any] {
 	parts := []form.Part{form.NewLabel(intro)}
 	initial := map[string]any{}
 	kept := in.KeptByDefault()
-	for i, k := range in.Keys {
-		parts = append(parts, form.NewCheckbox(reviewID(i), i18n.RawText(client.KeyLabel(k))))
+	for i := range in.Keys {
+		parts = append(parts, form.NewCheckbox(reviewID(i), i18n.RawText(client.FoundKeyLabel(*in, i))))
 		initial[reviewID(i)] = kept[i]
 	}
 	if len(in.Skipped) > 0 {

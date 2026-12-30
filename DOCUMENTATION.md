@@ -329,7 +329,9 @@ A stolen laptop should not be enough to give someone access. A paired device can
 look at everything, deploy, verify, rotate keys, add accounts and take access
 away. The server's password or PIN is needed for what cannot be taken back once
 it got out: adding keys and rules, changing the tags of keys and accounts,
-editing or deleting accounts, transfers, backups, and managing devices.
+editing or deleting accounts, transfers, backups, and managing devices. Onboarding
+needs it only if you keep a key that is new to Keymaster while a rule gives *all*
+keys to some accounts, as the new key then gets into those, too.
 
 It has at least 6 characters. Keymaster asks for it when needed, and again after
 15 minutes without such a change. After 10 wrong ones in a row the device is

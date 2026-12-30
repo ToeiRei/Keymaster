@@ -242,12 +242,21 @@ func FromHostInspection(in api.HostInspection) *pb.HostInspection {
 	return &pb.HostInspection{
 		Id: int64(in.Id), Keys: Each(in.Keys, FromPublicKey), Skipped: Each(in.Skipped, valid), CanProbe: in.CanProbe,
 		Doubtful: FromIds(in.Doubtful), NewKey: Each(in.NewKey, FromHostInfo),
+		Checks: Each(in.Checks, fromImportCheck),
 	}
 }
 
 // ToHostInspection is the way back of [FromHostInspection].
 func ToHostInspection(in *pb.HostInspection) api.HostInspection {
-	return api.HostInspection{api.OnboardingId(in.GetId()), Each(in.GetKeys(), ToPublicKey), in.GetSkipped(), in.GetCanProbe(), ToIds[int](in.GetDoubtful()), Each(in.GetNewKey(), ToHostInfo)}
+	return api.HostInspection{api.OnboardingId(in.GetId()), Each(in.GetKeys(), ToPublicKey), in.GetSkipped(), in.GetCanProbe(), ToIds[int](in.GetDoubtful()), Each(in.GetNewKey(), ToHostInfo), Each(in.GetChecks(), toImportCheck)}
+}
+
+func fromImportCheck(c api.ImportCheck) *pb.ImportCheck {
+	return &pb.ImportCheck{Known: c.Known, Weak: c.Weak, Spreads: c.Spreads, Reaches: int64(c.Reaches)}
+}
+
+func toImportCheck(c *pb.ImportCheck) api.ImportCheck {
+	return api.ImportCheck{c.GetKnown(), c.GetWeak(), c.GetSpreads(), int(c.GetReaches())}
 }
 
 // FromOnboardingProbe converts the result of testing a new host.

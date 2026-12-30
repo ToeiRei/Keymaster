@@ -9,6 +9,8 @@ import (
 	"net"
 	"strconv"
 	"strings"
+
+	"github.com/toeirei/keymaster/v2/i18n"
 )
 
 // OnboardingConnector is the only connector onboarding offers so far.
@@ -99,4 +101,28 @@ func KeyLabel(k PublicKey) string {
 		tail = tail[len(tail)-8:]
 	}
 	return strings.TrimSpace(fmt.Sprintf("%s …%s %s", k.Algorithm, tail, k.Comment))
+}
+
+// FoundKeyLabel is [KeyLabel] for the i-th key found on a host, with what to
+// know before keeping it.
+func FoundKeyLabel(in HostInspection, i int) string {
+	label := KeyLabel(in.Keys[i])
+	if i >= len(in.Checks) {
+		return label
+	}
+	var notes []string
+	c := in.Checks[i]
+	if !c.Known {
+		notes = append(notes, i18n.T("onboarding.key_new"))
+	}
+	if c.Weak {
+		notes = append(notes, i18n.T("onboarding.key_weak"))
+	}
+	if c.Spreads {
+		notes = append(notes, i18n.T("onboarding.key_spreads", c.Reaches))
+	}
+	if len(notes) == 0 {
+		return label
+	}
+	return label + " (" + strings.Join(notes, "; ") + ")"
 }

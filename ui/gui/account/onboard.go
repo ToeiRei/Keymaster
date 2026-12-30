@@ -268,10 +268,10 @@ func (ob *onboarding) reviewView() ([]gg.View, []gg.View) {
 		intro = i18n.T("onboarding.review_keys")
 	}
 	body := []gg.View{kit.Wrapped(intro)}
-	for i, k := range in.Keys {
+	for i := range in.Keys {
 		body = append(body, gg.Checkbox(gg.CheckboxCfg{
 			ID:       KeepID(i),
-			Label:    client.KeyLabel(k),
+			Label:    client.FoundKeyLabel(*in, i),
 			Selected: ob.kept[i],
 			OnClick:  func(ctx gg.EventCtx) { ob.kept[i] = !ob.kept[i]; ctx.Consume() },
 		}))
