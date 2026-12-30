@@ -49,7 +49,7 @@ func TestTheLifeOfAnAccount(t *testing.T) {
 
 			km.run(t, "", "decommission", "--yes", web)
 			h.shouldAdmit(t, alice)
-			if left := h.read(t); strings.Contains(strings.ToLower(left), "keymaster") {
+			if left := h.read(t); strings.Contains(strings.ToLower(left), "keymaster") || strings.Contains(left, "do not remove") {
 				t.Errorf("Keymaster is still on the host:\n%s", left)
 			}
 		})

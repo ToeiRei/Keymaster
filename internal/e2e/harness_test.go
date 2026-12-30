@@ -211,6 +211,8 @@ type host struct {
 	name      string
 	port      string
 	first     key
+	// login is who logs in with the keys.
+	login string
 }
 
 // newHost starts a server; others may log in as well, as on a host someone set
@@ -238,7 +240,7 @@ func newHost(t *testing.T, k kind, others []key, options ...testcontainers.Conta
 	if k.path == "" {
 		k.path = defaultFile
 	}
-	h := &host{kind: k, container: c, first: newKey(t, "first")}
+	h := &host{kind: k, container: c, first: newKey(t, "first"), login: k.user}
 	endpoint, err := c.PortEndpoint(t.Context(), "22/tcp", "")
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +277,7 @@ func (h *host) sh(t *testing.T, input, script string) string {
 // write puts lines into authorized_keys as the user would.
 func (h *host) write(t *testing.T, lines string) {
 	t.Helper()
-	h.sh(t, lines, fmt.Sprintf(`f=%s; d=$(dirname $f); mkdir -p $d; cat > $f; chown -R %s $d; chmod 700 $d; chmod 600 $f`, h.path, h.user))
+	h.sh(t, lines, fmt.Sprintf(`f=%s; d=$(dirname $f); mkdir -p $d; cat > $f; chown -R %s $d; chmod 700 $d; chmod 600 $f`, h.path, h.login))
 }
 
 func (h *host) read(t *testing.T) string {
@@ -286,29 +288,39 @@ func (h *host) read(t *testing.T) string {
 // admits tells whether k gets a shell.
 func (h *host) admits(t *testing.T, k key) bool {
 	t.Helper()
+	in, err := h.logsIn(t, k)
+	if err != nil {
+		t.Fatalf("login of %s broke off, which says nothing about its key: %v", k.name, err)
+	}
+	return in
+}
+
+// logsIn is admits with an error if the host hangs up.
+func (h *host) logsIn(t *testing.T, k key) (bool, error) {
+	t.Helper()
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort(h.name, h.port), 10*time.Second)
 	if err != nil {
 		t.Fatalf("the host does not answer: %v", err)
 	}
 	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
 	c, channels, requests, err := ssh.NewClientConn(conn, h.name, &ssh.ClientConfig{
-		User: h.user, Auth: []ssh.AuthMethod{ssh.PublicKeys(k.signer)}, HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		User: h.login, Auth: []ssh.AuthMethod{ssh.PublicKeys(k.signer)}, HostKeyCallback: ssh.InsecureIgnoreHostKey(),
 	})
 	if err != nil {
 		_ = conn.Close()
 		if !strings.Contains(err.Error(), "unable to authenticate") {
-			t.Fatalf("login of %s broke off, which says nothing about its key: %v", k.name, err)
+			return false, err
 		}
-		return false
+		return false, nil
 	}
 	client := ssh.NewClient(c, channels, requests)
 	defer func() { _ = client.Close() }()
 	session, err := client.NewSession()
 	if err != nil {
-		return false
+		return false, nil
 	}
 	out, err := session.Output("id -un")
-	return err == nil && strings.TrimSpace(string(out)) == h.user
+	return err == nil && strings.TrimSuffix(string(out), "\n") == h.login, nil
 }
 
 func (h *host) shouldAdmit(t *testing.T, keys ...key) {
@@ -348,14 +360,18 @@ func newKeymaster(t *testing.T, dbType, dsn string) *keymaster {
 	if err := os.WriteFile(km.config, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		// it holds the database open; t's context has ended by now
-		km.global = nil
-		if out, err := km.command(context.Background(), "", "server", "stop", "--force").CombinedOutput(); err != nil {
-			t.Logf("stop the background process: %v\n%s", err, out)
-		}
-	})
+	t.Cleanup(func() { km.stop(t) })
 	return km
+}
+
+// stop ends the background process, which holds the database open.
+func (km *keymaster) stop(t *testing.T) {
+	t.Helper()
+	km.global = nil
+	// t's context may have ended by now
+	if out, err := km.command(context.Background(), "", "server", "stop", "--force").CombinedOutput(); err != nil {
+		t.Logf("stop the background process: %v\n%s", err, out)
+	}
 }
 
 func (km *keymaster) command(ctx context.Context, input string, args ...string) *exec.Cmd {
@@ -419,12 +435,12 @@ func id(t *testing.T, out string) string {
 // addHost adds h, reached at address and port, and returns the account's name.
 func (km *keymaster) addHost(t *testing.T, h *host, address, port string) string {
 	t.Helper()
-	args := []string{"account", "create", "--username", h.user, "--hostname", address, "--port", port, "--secret-file", "private_key=" + h.first.file(t)}
+	args := []string{"account", "create", "--username", h.login, "--hostname", address, "--port", port, "--secret-file", "private_key=" + h.first.file(t)}
 	for _, s := range h.secret {
 		args = append(args, "--secret", s)
 	}
 	km.run(t, "", args...)
-	return h.user + "@" + net.JoinHostPort(address, port)
+	return h.login + "@" + net.JoinHostPort(address, port)
 }
 
 func (km *keymaster) addKey(t *testing.T, k key) string {

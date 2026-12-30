@@ -22,8 +22,8 @@ func TestKeymasterKnowsWhereKeysComeFrom(t *testing.T) {
 			web := km.addHost(t, h, h.name, h.port)
 			km.run(t, trust, "deploy", web)
 
-			home := strings.TrimSpace(h.sh(t, "", "eval echo ~"+h.user))
-			second, extra := home+"/.ssh/authorized_keys2", "/etc/keymaster-test/"+h.user
+			home := strings.TrimSpace(h.sh(t, "", "eval echo ~"+h.login))
+			second, extra := home+"/.ssh/authorized_keys2", "/etc/keymaster-test/"+h.login
 			openSSH := k.dockerfile == "openssh.Dockerfile"
 			var changed bool // the configuration
 
@@ -57,7 +57,7 @@ func TestKeymasterKnowsWhereKeysComeFrom(t *testing.T) {
 
 			check("as installed", "", key{})
 			guest := newKey(t, "guest")
-			h.sh(t, guest.line()+"\n", fmt.Sprintf(`mkdir -p %[1]s/.ssh; cat > %[2]s; chown -R %[3]s %[1]s/.ssh; chmod 700 %[1]s/.ssh; chmod 600 %[2]s`, home, second, h.user))
+			h.sh(t, guest.line()+"\n", fmt.Sprintf(`mkdir -p %[1]s/.ssh; cat > %[2]s; chown -R %[3]s %[1]s/.ssh; chmod 700 %[1]s/.ssh; chmod 600 %[2]s`, home, second, h.login))
 			check("authorized_keys2", second, guest)
 			h.sh(t, "", "rm "+second)
 			if !openSSH || k.path != "" {
@@ -78,9 +78,9 @@ func TestKeymasterKnowsWhereKeysComeFrom(t *testing.T) {
 			for what, c := range map[string]struct{ first, last, mode string }{
 				"another file":                    {both, "", "644"},
 				"another file, unreadable config": {both, "", "600"},
-				"a block for this user":           {"", "Match User " + h.user + "\n" + both, "644"},
+				"a block for this user":           {"", "Match User " + h.login + "\n" + both, "644"},
 				"a block for another user":        {"", "Match User nobody\n" + both, "644"},
-				"a block for this group":          {"", "Match Group " + h.user + "\n" + both, "644"},
+				"a block for this group":          {"", "Match Group " + h.login + "\n" + both, "644"},
 				"a program":                       {"AuthorizedKeysCommand /usr/local/bin/keymaster-test-keys\nAuthorizedKeysCommandUser nobody", "", "644"},
 				"an included file":                {"Include /etc/ssh/keymaster-test.conf", "", "644"},
 			} {
