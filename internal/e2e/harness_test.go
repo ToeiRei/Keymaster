@@ -116,6 +116,8 @@ type kind struct {
 	args             []string
 	// path is the authorized_keys file, defaultFile if empty.
 	path string
+	// user is who logs in, login if empty.
+	user string
 	// secret holds the account settings this server needs.
 	secret []string
 }
@@ -128,6 +130,8 @@ var (
 	oldOpenSSH = kind{dockerfile: "openssh.Dockerfile", base: "ubuntu:18.04"}
 	dropbear   = kind{dockerfile: "dropbear.Dockerfile", base: "debian:13-slim",
 		secret: []string{"key_line=sftp-server", "sftp_server_path=/usr/lib/sftp-server"}}
+	openWrt = kind{dockerfile: "openwrt.Dockerfile", base: "openwrt/rootfs:x86-64", user: "root", path: "/etc/dropbear/authorized_keys",
+		secret: []string{"key_line=sftp-server", "sftp_server_path=/usr/libexec/sftp-server", "authorized_keys_path=/etc/dropbear/authorized_keys"}}
 	tinySSH   = kind{dockerfile: "tinyssh.Dockerfile", base: "debian:13-slim", secret: []string{"key_line=plain"}}
 	otherPath = kind{dockerfile: "openssh.Dockerfile", base: "debian:13-slim",
 		args: append([]string{"-o", "AuthorizedKeysFile=/etc/ssh/keys/%u"}, noPenalties...),
@@ -153,6 +157,7 @@ var farm = map[string]kind{
 	"locked down":    lockedDown,
 	"other key path": otherPath,
 	"dropbear":       dropbear,
+	"openwrt":        openWrt,
 	"tinyssh":        tinySSH,
 }
 
@@ -227,6 +232,9 @@ func newHost(t *testing.T, k kind, others []key, options ...testcontainers.Conta
 	if err != nil {
 		t.Fatalf("start %s on %s: %v", k.dockerfile, k.base, err)
 	}
+	if k.user == "" {
+		k.user = login
+	}
 	if k.path == "" {
 		k.path = defaultFile
 	}
@@ -267,7 +275,7 @@ func (h *host) sh(t *testing.T, input, script string) string {
 // write puts lines into authorized_keys as the user would.
 func (h *host) write(t *testing.T, lines string) {
 	t.Helper()
-	h.sh(t, lines, fmt.Sprintf(`f=%s; d=$(dirname $f); mkdir -p $d; cat > $f; chown -R deploy:deploy $d; chmod 700 $d; chmod 600 $f`, h.path))
+	h.sh(t, lines, fmt.Sprintf(`f=%s; d=$(dirname $f); mkdir -p $d; cat > $f; chown -R %s $d; chmod 700 $d; chmod 600 $f`, h.path, h.user))
 }
 
 func (h *host) read(t *testing.T) string {
@@ -284,7 +292,7 @@ func (h *host) admits(t *testing.T, k key) bool {
 	}
 	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
 	c, channels, requests, err := ssh.NewClientConn(conn, h.name, &ssh.ClientConfig{
-		User: login, Auth: []ssh.AuthMethod{ssh.PublicKeys(k.signer)}, HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		User: h.user, Auth: []ssh.AuthMethod{ssh.PublicKeys(k.signer)}, HostKeyCallback: ssh.InsecureIgnoreHostKey(),
 	})
 	if err != nil {
 		_ = conn.Close()
@@ -300,7 +308,7 @@ func (h *host) admits(t *testing.T, k key) bool {
 		return false
 	}
 	out, err := session.Output("id -un")
-	return err == nil && strings.TrimSpace(string(out)) == login
+	return err == nil && strings.TrimSpace(string(out)) == h.user
 }
 
 func (h *host) shouldAdmit(t *testing.T, keys ...key) {
@@ -411,12 +419,12 @@ func id(t *testing.T, out string) string {
 // addHost adds h, reached at address and port, and returns the account's name.
 func (km *keymaster) addHost(t *testing.T, h *host, address, port string) string {
 	t.Helper()
-	args := []string{"account", "create", "--username", login, "--hostname", address, "--port", port, "--secret-file", "private_key=" + h.first.file(t)}
+	args := []string{"account", "create", "--username", h.user, "--hostname", address, "--port", port, "--secret-file", "private_key=" + h.first.file(t)}
 	for _, s := range h.secret {
 		args = append(args, "--secret", s)
 	}
 	km.run(t, "", args...)
-	return login + "@" + net.JoinHostPort(address, port)
+	return h.user + "@" + net.JoinHostPort(address, port)
 }
 
 func (km *keymaster) addKey(t *testing.T, k key) string {

@@ -19,7 +19,7 @@ works on hosts.
 ## The farm
 
 `farm` in `harness_test.go` lists the servers: Debian, Ubuntu (18.04 for an old OpenSSH), Alpine,
-AlmaLinux, Fedora, openSUSE and Arch with the OpenSSH they ship, Dropbear, TinySSH, and OpenSSH with
+AlmaLinux, Fedora, openSUSE and Arch with the OpenSSH they ship, Dropbear, OpenWrt, TinySSH, and OpenSSH with
 its keys in another file or locked down. To add a distribution, add a line with its image; the
 Dockerfiles are in `hosts`.
 
@@ -34,6 +34,7 @@ the next run is fast, and the images of the databases and the reaper.
 |---|---|
 | `TheLifeOfAnAccount` | deploy, taking access away, rotation, drift and decommissioning, on the whole farm |
 | `TheSystemKeyGetsNoShell` | Keymaster's own key opens no shell once deployed, on all but TinySSH, which cannot restrict a key |
+| `KeymasterKnowsWhereKeysComeFrom` | keys in other files the server reads are noticed, and there is no warning about those it ignores |
 | `ARotationTheHostRefusesIsUndone` | a new key that does not work never replaces the old one |
 | `AKeyTypeTheHostDoesNotKnowIsNeverInstalled` | an unsupported key type stops before the host is touched |
 | `AnotherHostKeyStopsADeploy` | nothing is written to a host that is not the known one |
