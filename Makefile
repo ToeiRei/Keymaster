@@ -1,4 +1,4 @@
-.PHONY: fmt vet lint test e2e fuzz check staticcheck vulncheck fix housekeeping notice build release install clean tags proto web
+.PHONY: fmt vet lint test e2e fuzz fuzz-parsers check staticcheck vulncheck fix housekeeping notice build release install clean tags proto web
 
 # Versioning
 VERSION ?= dev
@@ -39,6 +39,11 @@ FUZZTIME ?= 10m
 fuzz:
 	KEYMASTER_E2E_FUZZ=$(FUZZTIME) go test -tags e2e -count=1 -parallel 8 -timeout 0 -run TestWeirdNames ./internal/e2e
 
+# Everything that reads what hosts, backups and other sides send, FUZZTIME each
+fuzz-parsers:
+	set -e; for p in $$(git grep -l '^func Fuzz' -- '*_test.go' | xargs -n1 dirname | sort -u); do \
+		for f in $$(grep -ho '^func Fuzz[A-Za-z]*' $$p/*_test.go | cut -c6-); do \
+			go test -run '^$$' -fuzz "^$$f$$" -fuzztime $(FUZZTIME) ./$$p; done; done
 
 staticcheck:
 	$(ANALYZER_TOOL) staticcheck ./...
