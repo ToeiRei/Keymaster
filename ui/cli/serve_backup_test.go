@@ -99,23 +99,38 @@ func TestScheduledBackupsKeepTheLastAndNothingElseIsDeleted(t *testing.T) {
 	})
 }
 
-func TestTheBackupJustMadeIsKept(t *testing.T) {
+func TestBackupsOfAClockThatWasAheadGoFirst(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"keymaster-auto-29990101T000000Z.json.zst", "keymaster-auto-29990102T000000Z.json.zst"} {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+	for _, day := range []string{"01", "02", "03"} {
+		if err := os.WriteFile(filepath.Join(dir, "keymaster-auto-299901"+day+"T000000Z.json.zst"), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	b, err := newBackupFolder(config.ConfigBackup{Dir: dir, Keep: 2})
+	b, err := newBackupFolder(config.ConfigBackup{Dir: dir, Keep: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.run(t.Context(), mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{ExportData: func(context.Context, io.Writer, client.ExportOptions) error { return nil }}))); err != nil {
-		t.Fatal(err)
-	}
-	if got := names(t, dir); len(got) != 2 || got[0] > "keymaster-auto-2999" || got[1] != "keymaster-auto-29990102T000000Z.json.zst" {
-		t.Errorf("the folder has %v", got)
-	}
+	c := mock.NewClient(mock.WitchOverwrites(mock.ClientOverwrites{ExportData: func(context.Context, io.Writer, client.ExportOptions) error { return nil }}))
+	synctest.Test(t, func(t *testing.T) {
+		for _, want := range [][]string{
+			{"20000101", "29990102", "29990103"},
+			{"20000101", "20000102", "29990103"},
+			{"20000101", "20000102", "20000103"},
+			{"20000102", "20000103", "20000104"},
+		} {
+			if err := b.run(t.Context(), c); err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, name := range names(t, dir) {
+				got = append(got, name[len("keymaster-auto-"):][:8])
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("the folder has %v, want %v", got, want)
+			}
+			time.Sleep(24 * time.Hour)
+		}
+	})
 }
 
 func TestAScheduledBackupCanBeRestored(t *testing.T) {

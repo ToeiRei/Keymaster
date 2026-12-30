@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/toeirei/keymaster/v2/config"
@@ -46,13 +45,10 @@ func (f *front) adminDatabase(c *core.Core, end func()) server.Database {
 // moveDatabase copies c into an unused database and puts that into the active
 // profile. The old one becomes a profile of its own, the way back.
 func moveDatabase(ctx context.Context, c *core.Core, dbType, dsn string) error {
-	if dbType == "sqlite" && !strings.HasPrefix(dsn, "file:") {
+	if file, _, _ := strings.Cut(strings.TrimPrefix(dsn, "file:"), "?"); dbType == "sqlite" && file != "" {
 		// the next start may be from another folder
-		file, query, hasQuery := strings.Cut(dsn, "?")
-		if abs, err := filepath.Abs(file); err == nil && file != "" && file != ":memory:" {
-			if dsn = abs; hasQuery {
-				dsn += "?" + query
-			}
+		if e, err := endpointOf(config.ConfigDatabase{Type: dbType, Dsn: dsn}); err == nil {
+			dsn = e.database.Dsn
 		}
 	}
 	configMu.Lock()

@@ -123,8 +123,10 @@ func (b *backupFolder) run(ctx context.Context, s api.Service) error {
 	if err != nil {
 		return err
 	}
-	// it is not the last one if the clock was ahead before
-	names = slices.DeleteFunc(names, func(name string) bool { return name == made })
+	// files from the future go first: the clock was ahead when they were made
+	if i := slices.Index(names, made); i >= 0 {
+		names = slices.Concat(names[i+1:], names[:i])
+	}
 	for _, name := range names[:max(0, len(names)-(b.keep-1))] {
 		err = errors.Join(err, os.Remove(filepath.Join(b.dir, name)))
 	}

@@ -44,9 +44,17 @@ func TestAMovedServerStartsOnTheNewDatabase(t *testing.T) {
 	if raw, _ := os.ReadFile(path); strings.Contains(string(raw), "home-old") {
 		t.Errorf("a failed move changed the config:\n%s", raw)
 	}
-	if err := moveDatabase(t.Context(), c, "sqlite", next); err != nil {
+	for _, dsn := range []string{"", "file:", ":memory:"} {
+		if err := moveDatabase(t.Context(), c, "sqlite", dsn); err == nil {
+			t.Errorf("it moved to %q", dsn)
+		}
+	}
+	// the next start may be from another folder
+	t.Chdir(dir)
+	if err := moveDatabase(t.Context(), c, "sqlite", "file:next.db"); err != nil {
 		t.Fatal(err)
 	}
+	t.Chdir(t.TempDir())
 	if err := c.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +63,7 @@ func TestAMovedServerStartsOnTheNewDatabase(t *testing.T) {
 	if _, err := runProfilesOutput(t, "--config", path, "profile", "list"); err != nil {
 		t.Fatal(err)
 	}
-	if activeProfile != "home" || appConfig.Database.Dsn != next || appConfig.Profiles["home-old"].Database.Dsn != old {
+	if activeProfile != "home" || appConfig.Database.Dsn != "file:"+filepath.ToSlash(next) || appConfig.Profiles["home-old"].Database.Dsn != old {
 		t.Fatalf("profile %q on %q, all: %+v", activeProfile, appConfig.Database.Dsn, appConfig.Profiles)
 	}
 	c, err = core.Open(config.Config{Database: appConfig.Database}, "test")
