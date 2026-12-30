@@ -4,6 +4,7 @@
 package ssh
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
@@ -21,7 +22,7 @@ func stubSigAlgs(t *testing.T, algs []string, err error) {
 	t.Helper()
 	old := sigAlgsProbe
 	t.Cleanup(func() { sigAlgsProbe = old })
-	sigAlgsProbe = func(string, ssh.PublicKey, time.Duration) ([]string, error) { return algs, err }
+	sigAlgsProbe = func(context.Context, string, ssh.PublicKey, time.Duration) ([]string, error) { return algs, err }
 }
 
 // serveSSH runs a golang.org/x/crypto/ssh server on a loopback port that
@@ -84,7 +85,7 @@ func TestProbeServerSigAlgs_ReadsWhatTheServerAccepts(t *testing.T) {
 			config.AddHostKey(signer)
 			addr := serveSSH(t, config)
 
-			got, err := probeServerSigAlgs(addr, signer.PublicKey(), 5*time.Second)
+			got, err := probeServerSigAlgs(t.Context(), addr, signer.PublicKey(), 5*time.Second)
 			if err != nil {
 				t.Fatalf("probe: %v", err)
 			}
@@ -93,7 +94,7 @@ func TestProbeServerSigAlgs_ReadsWhatTheServerAccepts(t *testing.T) {
 			}
 
 			// A list from a host other than the pinned one is not handed out.
-			if got, err := probeServerSigAlgs(addr, testHostKey(t), 5*time.Second); err == nil || got != nil {
+			if got, err := probeServerSigAlgs(t.Context(), addr, testHostKey(t), 5*time.Second); err == nil || got != nil {
 				t.Errorf("with another pinned host key: got %v, %v, want an error", got, err)
 			}
 		})
@@ -106,7 +107,7 @@ func TestProbeServerSigAlgs_ReadsWhatTheServerAccepts(t *testing.T) {
 		}
 		config := &ssh.ServerConfig{Ciphers: []string{ssh.CipherChaCha20Poly1305}}
 		config.AddHostKey(signer)
-		if got, err := probeServerSigAlgs(serveSSH(t, config), signer.PublicKey(), 5*time.Second); err == nil || got != nil {
+		if got, err := probeServerSigAlgs(t.Context(), serveSSH(t, config), signer.PublicKey(), 5*time.Second); err == nil || got != nil {
 			t.Errorf("got %v, %v, want an error", got, err)
 		}
 	})

@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center">A lightweight, agentless SSH key manager that just does the job.</p>
+<p align="center"><b>The right SSH keys on the right hosts. Nothing to install on them.</b></p>
 
 <p align="center">
   <a href="https://github.com/ToeiRei/Keymaster/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ToeiRei/Keymaster/actions/workflows/ci.yml/badge.svg"></a>
@@ -18,11 +18,11 @@
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
-  <a href="#core-features">Features</a> ·
-  <a href="#the-interface">Interface</a> ·
+  <a href="#what-it-does">Features</a> ·
+  <a href="#grows-with-you">Grows with you</a> ·
   <a href="DOCUMENTATION.md">Documentation</a> ·
   <a href="FAQ.md">FAQ</a> ·
-  <a href="#contributing">Contributing</a>
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 <picture>
@@ -30,143 +30,57 @@
   <img alt="The dashboard of Keymaster's graphical interface with example data" src="docs/logo/window-light.png">
 </picture>
 
-## What is Keymaster?
+Keymaster keeps track of who may log in where, and writes the `authorized_keys`
+files of your hosts over SSH. Start with one program and one file. When
+you outgrow that, add a server; the way you work stays the same.
 
-Keymaster centralizes control of your `authorized_keys` files. Fed up with
-complex configuration management tools or manually scattering keys across your
-fleet? Keymaster is for you. It uses a SQLite database as the source of truth
-and an SSH "system key" for each managed account to maintain access. No agents
-to install on remote hosts, no complex server setup.
+> A tool should do the job without making you manage the tool itself.
 
-See the [documentation](DOCUMENTATION.md) for the full guide and the
-[FAQ](FAQ.md) for what Keymaster manages and where its scope ends.
+## Quickstart
 
-## Core Features
+1. Download Keymaster from the [releases page](https://github.com/ToeiRei/Keymaster/releases), or:
 
-<table>
-<tr>
-<td width="50%" valign="top">
+   ```sh
+   go install github.com/toeirei/keymaster/v2@latest
+   ```
 
-**Agentless deployment**<br>
-Uses standard SSH/SFTP to connect to hosts and manage `authorized_keys` files.
-No remote agents required.
+2. Run `keymaster`. It creates its database, `keymaster.db`, in the current
+   directory; [choose another place](DOCUMENTATION.md#configuration) if you like.
 
-</td>
-<td width="50%" valign="top">
+3. Under **Accounts**, add a login such as `root@web1` and pick which of its
+   keys to keep.
 
-**Automatic system key hardening**<br>
-Adds SFTP-only restrictions to its own system key on deployment, when
-supported by the SSH server.
+   **This rewrites `authorized_keys`: keys you do not pick are removed.** Keep
+   another way into the host. [More on onboarding](DOCUMENTATION.md#onboarding-an-account)
 
-</td>
-</tr>
-<tr>
-<td valign="top">
+4. Add public keys, give them to accounts, and deploy.
 
-**Modern interactive TUI**<br>
-A beautiful and responsive terminal UI built with `lipgloss` that makes key
-management intuitive and efficient.
+## What it does
 
-</td>
-<td valign="top">
+- **Rules instead of lists.** Give one key to one host, or everything tagged
+  `admins` to everything tagged `os:debian`, with an end date if you want.
+- **Careful with your hosts.** After a deploy, Keymaster checks that it can still log
+  in, and puts the old file back if not.
+- **Finds changes made by hand.** `keymaster audit` compares hosts with what
+  should be there; run it from cron.
+- **Rotates its own keys.** Each onboarded account has its own, limited to file transfer where
+  the SSH server supports it.
+- **Not only OpenSSH.** Dropbear works too, and Keymaster can
+  [test what a host supports](DOCUMENTATION.md#testing-a-host).
+- **Remembers.** An audit log of what changed, and backups you can restore.
 
-**Graphical interface**<br>
-`keymaster -g` opens the same features in a window on Windows, Linux and
-Apple-silicon Macs; on Windows, a double-click is enough.
+## Grows with you
 
-</td>
-</tr>
-<tr>
-<td valign="top">
+| You have | You use |
+|---|---|
+| A few machines | Keymaster and its SQLite file. No setup |
+| Many hosts | Tags and rules, and the [commands](DOCUMENTATION.md#deployment-and-audit) in scripts and cron |
+| Several databases | [Profiles](DOCUMENTATION.md#profiles) (next release) |
+| Several devices | [Keymaster on a server](DOCUMENTATION.md#keymaster-on-a-server) (next release): one place works on the database and the hosts, your devices connect to it |
+| A database server already | PostgreSQL or MySQL; [`migrate`](DOCUMENTATION.md#backups-restore-and-database-migration) copies everything over |
 
-**Key rotation**<br>
-`rotate-key` installs and tests a new per-account key before removing the old
-one.
-
-</td>
-<td valign="top">
-
-**Fleet-wide actions**<br>
-Deploy key updates or `audit` your entire fleet for configuration drift with a
-single command.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-**Guided onboarding**<br>
-Adding a host verifies its host key, lets you keep the keys already on it and
-never stores the login credential you used.
-
-</td>
-<td valign="top">
-
-**Database portability**<br>
-`backup` accounts, keys, tags and rules to compressed JSON, `restore` them, or
-`migrate` them from SQLite to PostgreSQL/MySQL. The audit log can be included,
-trimmed by age or count.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-**Scriptable CLI**<br>
-Manage keys and accounts, deploy, audit, and run maintenance commands from
-scripts.
-
-</td>
-<td valign="top">
-
-**Flexible backend**<br>
-Start with the default zero-config SQLite database, and migrate to PostgreSQL
-or MySQL as your needs grow.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-**Custom SSH key paths**<br>
-An account can keep its keys in another file than `~/.ssh/authorized_keys`, as
-some SFTP servers need. See
-[Custom SSH authorized-keys paths](DOCUMENTATION.md#custom-ssh-authorized-keys-paths).
-
-</td>
-<td valign="top">
-
-**Admin passkeys**<br>
-Sign in to the admin UI of a server with a passkey instead of its password. See
-[Admin passkeys](DOCUMENTATION.md#admin-passkeys).
-
-</td>
-</tr>
-<tr>
-<td colspan="2" valign="top">
-
-**Use it from anywhere**<br>
-Run `keymaster serve` at home, on a machine or
-[in a container](DOCUMENTATION.md#in-a-container), and manage your hosts from
-any paired device.
-
-</td>
-</tr>
-</table>
-
-**Multi-language support:** the interface is fully internationalized. We are
-actively looking for translators! See [Contributing](#contributing).
-
-## The Interface
-
-Keymaster comes with a terminal interface (TUI) and a
-[graphical one](DOCUMENTATION.md#graphical-interface) with the same pages.
-The dashboard shows key-management status and recent activity at a glance.
-
-| | Start it with |
-| --- | --- |
-| Terminal | `keymaster` |
-| Window | `keymaster --graphical` or `keymaster -g` |
+Work in the terminal interface, with commands, or from the next release on in a
+[window](DOCUMENTATION.md#graphical-interface) (`keymaster -g`).
 
 <details>
 <summary>More of the window: accounts and analytics</summary>
@@ -183,116 +97,22 @@ The dashboard shows key-management status and recent activity at a glance.
 
 </details>
 
-<details>
-<summary>The dashboard in the terminal</summary>
+## Know before you use it
 
-```text
-🔑 Keymaster
-An agentless SSH key manager that just does the job.
-─────────────────────────────────────────────────────────────────────────────────────────────────────
-▌Dashboard     System Status
- Public Keys
- Accounts      Managed Accounts: 33/33 (active/total)
- Verify        Public Keys:      15 (4 for all accounts)
- Deploy
- Audit Log     Deployment Status
- Settings
- Help          Current: 33
-               Dirty:    0
+- Keymaster stores the private keys it logs in with **unencrypted** in its database
+  and backups. Protect both, and read the
+  [security notes](DOCUMENTATION.md#system-key-and-security). Your users' private
+  keys are never stored.
+- It manages keys, not people: it creates no users and is no identity provider.
+  The [FAQ](FAQ.md) says where its scope ends.
 
-               Security Posture
+## More
 
-               Key-Type Spread: ecdsa-sha2-nistp256: 1, ssh-ed25519: 7, ssh-rsa: 7
+- [Documentation](DOCUMENTATION.md), [FAQ](FAQ.md) and [changelog](CHANGELOG.md)
+- Found a bug? **Help → Report a bug** in Keymaster prepares a report. For
+  vulnerabilities, see [SECURITY.md](SECURITY.md).
+- Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md) and open an issue
+  before larger changes. Translations are welcome, too: they are in [`locales/`](locales/).
+  We have a [Code of Conduct](CODE_OF_CONDUCT.md).
 
-               Recent Activity
-
-               Time          Action          Details
-               Dec 13 15:34  Unassign Key    account="Docker (SuSE MicroOS) (current)" publicKeyId="r
-               Dec 13 15:36  Unassign Key    account="Jettison (current)" publicKeyId="root@ansible (
-               Dec 13 15:38  Verify Account  account="Jettison (current)" result=error error="remote 
-               Dec 13 15:38  Verify Account  account="Docker (SuSE MicroOS) (current)" result=error e
-               Dec 13 15:39  Deploy Account  accounts="Jettison (current), Docker (SuSE MicroOS) (cur
-               Dec 13 15:39  Deploy Account  account="Jettison (current)" result=success keyCount=4 c
-               Dec 13 15:39  Deploy Account  account="Docker (SuSE MicroOS) (current)" result=success 
-
-
-─────────────────────────────────────────────────────────────────────────────────────────────────────
-↑/k up • ↓/j down • →/enter open • r reload • q quit • ? help
-```
-
-</details>
-
-In **Audit Log**, select an entry and press Enter to inspect its complete
-recorded details. Scroll with the arrow keys or `j`/`k`, and close with Esc.
-Press `f` to filter activity. The dashboard's activity filter is configurable
-under **Settings**; filtering does not delete audit entries.
-
-## Quickstart
-
-1. **Install:** download a prebuilt binary from the
-   [releases page](https://github.com/ToeiRei/Keymaster/releases), or install with Go:
-
-   ```sh
-   go install github.com/toeirei/keymaster/v2@latest
-   ```
-
-2. **Start Keymaster:**
-
-   ```sh
-   keymaster       # terminal interface
-   ```
-
-   The default SQLite database is `keymaster.db` in the **current working
-   directory**. See [configuration](DOCUMENTATION.md#configuration) to choose
-   a persistent location.
-
-3. **Add your first account:** Open **Accounts** and add an
-   existing remote login, host, port, and optional description. Choose a
-   one-time login method, verify the host key, and select the existing keys
-   you want to keep. Keymaster installs and verifies its system key.
-
-   > [!WARNING]
-   > **Onboarding rewrites `authorized_keys`:** unselected keys and skipped
-   > lines are removed. Review the selection and keep independent recovery
-   > access. See [onboarding](DOCUMENTATION.md#onboarding-an-account) for details.
-
-4. **Manage access:** Add or import public keys, give them to accounts with rules, and
-   deploy changes from the TUI or the GUI. For CLI commands, backups, transfers, and
-   troubleshooting, see the [documentation](DOCUMENTATION.md).
-
-### A Note on Security & The System Key
-
-> [!IMPORTANT]
-> Keymaster stores its system private keys and other connector secrets
-> unencrypted in the database and backups. Restrict access to both and keep
-> independent recovery access. The system key's SFTP restrictions are not a
-> filesystem sandbox. Read the [security guidance](DOCUMENTATION.md#system-key-and-security)
-> before use.
-
-## Philosophy
-
-This tool was born out of frustration. Existing solutions for SSH key management often felt like using a sledgehammer to crack a nut—requiring complex configuration, server daemons, and constant management. This is especially true for smaller teams or homelabs where simplicity is paramount.
-
-Keymaster is different. It's built on a simple premise:
-
-> A tool should do the job without making you manage the tool itself.
-
-It's designed for sysadmins and developers who want a straightforward, reliable way to control SSH access without the overhead. It's powerful enough for a fleet but simple enough for a home lab.
-
-## Contributing
-
-Keymaster is an open-source project, and contributions are always welcome! Whether it's reporting a bug, submitting a feature request, or writing code, we appreciate your help.
-
-We are particularly looking for help with **translations**. If you speak a language other than English, you can contribute by opening a pull request that adds or improves a file in [`locales/`](locales/).
-
-Use **Help → Report a bug** in the TUI to prepare a bug report.
-Review the draft for sensitive information before submitting it on GitHub.
-For vulnerabilities, follow the private reporting process in [SECURITY.md](SECURITY.md).
-
-Please read our [**Contributing Guidelines**](CONTRIBUTING.md) for details on our code conventions and the development process. All contributors are expected to follow our [**Code of Conduct**](CODE_OF_CONDUCT.md).
-
----
-
-## License
-
-This project is licensed under the MIT License - see the `LICENSE` file for details. For a detailed list of third-party dependencies and their license texts, please see the `NOTICE.md` file.
+MIT licensed, see [LICENSE](LICENSE). Third-party licenses are in [NOTICE.md](NOTICE.md).
