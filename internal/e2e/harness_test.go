@@ -206,6 +206,8 @@ type host struct {
 	name      string
 	port      string
 	first     key
+	// login is who logs in with the keys.
+	login string
 }
 
 // newHost starts a server; others may log in as well, as on a host someone set
@@ -230,7 +232,7 @@ func newHost(t *testing.T, k kind, others []key, options ...testcontainers.Conta
 	if k.path == "" {
 		k.path = defaultFile
 	}
-	h := &host{kind: k, container: c, first: newKey(t, "first")}
+	h := &host{kind: k, container: c, first: newKey(t, "first"), login: login}
 	endpoint, err := c.PortEndpoint(t.Context(), "22/tcp", "")
 	if err != nil {
 		t.Fatal(err)
@@ -284,7 +286,7 @@ func (h *host) admits(t *testing.T, k key) bool {
 	}
 	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
 	c, channels, requests, err := ssh.NewClientConn(conn, h.name, &ssh.ClientConfig{
-		User: login, Auth: []ssh.AuthMethod{ssh.PublicKeys(k.signer)}, HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		User: h.login, Auth: []ssh.AuthMethod{ssh.PublicKeys(k.signer)}, HostKeyCallback: ssh.InsecureIgnoreHostKey(),
 	})
 	if err != nil {
 		_ = conn.Close()
@@ -300,7 +302,7 @@ func (h *host) admits(t *testing.T, k key) bool {
 		return false
 	}
 	out, err := session.Output("id -un")
-	return err == nil && strings.TrimSpace(string(out)) == login
+	return err == nil && strings.TrimSuffix(string(out), "\n") == h.login
 }
 
 func (h *host) shouldAdmit(t *testing.T, keys ...key) {
@@ -340,14 +342,18 @@ func newKeymaster(t *testing.T, dbType, dsn string) *keymaster {
 	if err := os.WriteFile(km.config, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		// it holds the database open; t's context has ended by now
-		km.global = nil
-		if out, err := km.command(context.Background(), "", "server", "stop", "--force").CombinedOutput(); err != nil {
-			t.Logf("stop the background process: %v\n%s", err, out)
-		}
-	})
+	t.Cleanup(func() { km.stop(t) })
 	return km
+}
+
+// stop ends the background process, which holds the database open.
+func (km *keymaster) stop(t *testing.T) {
+	t.Helper()
+	km.global = nil
+	// t's context may have ended by now
+	if out, err := km.command(context.Background(), "", "server", "stop", "--force").CombinedOutput(); err != nil {
+		t.Logf("stop the background process: %v\n%s", err, out)
+	}
 }
 
 func (km *keymaster) command(ctx context.Context, input string, args ...string) *exec.Cmd {
