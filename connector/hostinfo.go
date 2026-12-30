@@ -31,6 +31,14 @@ type HostDescriber interface {
 	Findings(secret Secret) []Finding
 }
 
+// Movable is implemented by caches that keep something when their account
+// moves to another target; of others nothing is kept.
+type Movable interface {
+	// Moved is the cache for the new target; sameServer tells that only the
+	// user changed.
+	Moved(sameServer bool) Cache
+}
+
 // KeyCompared is implemented by secrets that tell whether another one of
 // their connector holds the same key.
 type KeyCompared interface {

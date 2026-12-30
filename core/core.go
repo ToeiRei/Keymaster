@@ -933,10 +933,11 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 			return err
 		}
 		stored := db.AccountModel{ID: int(id)}
-		if err := tx.NewSelect().Model(&stored).Column("serial", "connector", "connector_secret").WherePK().Scan(ctx); err != nil {
+		if err := tx.NewSelect().Model(&stored).Column("username", "host", "port", "serial", "connector", "connector_secret", "connector_cache").WherePK().Scan(ctx); err != nil {
 			return err
 		}
 		accountModel.Serial = stored.Serial
+		accountModel.ConnectorCache = movedCache(stored, accountModel)
 		var newSerial api.AuditLogDetails
 		if replacesKey(stored, accountModel) {
 			accountModel.Serial++
@@ -946,7 +947,7 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 		// update account
 		if _, err := tx.NewUpdate().
 			Model(&accountModel).
-			Column("username", "host", "port", "description", "serial", "connector", "connector_secret").
+			Column("username", "host", "port", "description", "serial", "connector", "connector_secret", "connector_cache").
 			WherePK().
 			Exec(ctx); db.IsUniqueViolation(err) {
 			return i18n.NewError("errors.client.account_exists", api.Address(username, host, port))
@@ -976,6 +977,32 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 	}
 
 	return c.GetAccount(ctx, id)
+}
+
+// movedCache is stored's cache for updated: at another target, nothing was
+// deployed yet.
+func movedCache(stored, updated db.AccountModel) string {
+	sameServer := stored.Host == updated.Host && stored.Port == updated.Port
+	if sameServer && stored.Username == updated.Username {
+		return stored.ConnectorCache
+	}
+	con, err := connector.Resolve(stored.Connector)
+	if err != nil || stored.Connector != updated.Connector {
+		return ""
+	}
+	cache, err := con.ParseCache(stored.ConnectorCache)
+	if err != nil {
+		return ""
+	}
+	movable, ok := cache.(connector.Movable)
+	if !ok {
+		return ""
+	}
+	moved, err := movable.Moved(sameServer).Serialize()
+	if err != nil {
+		return ""
+	}
+	return moved
 }
 
 // replacesKey reports whether updated holds another system key than stored.

@@ -159,3 +159,45 @@ func TestListAccountsDirtySkipsInactiveAccounts(t *testing.T) {
 		t.Fatalf("inactive accounts required %d queries, want 4", len(queries))
 	}
 }
+
+// Nothing was deployed to the new target yet, whatever the old one holds.
+func TestAMovedAccountIsDirty(t *testing.T) {
+	for name, c := range map[string]struct {
+		user, host string
+		port       int
+		dirty      bool
+	}{
+		"only described": {"ops", "nas.example", 22, false},
+		"another user":   {"root", "nas.example", 22, true},
+		"another host":   {"ops", "nas2.example", 22, true},
+		"another port":   {"ops", "nas.example", 2222, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			core, err := OpenMemory("test.keymaster.moved")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = core.Close(context.Background()) }()
+			secret := map[string]string{"succeed": "true"}
+			account, err := core.CreateAccount(ctx, "ops", "nas.example", 22, "", "mock", secret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := core.DeployAccount(ctx, nil, make(chan api.ProgressAccount, 64), account.Id); err != nil {
+				t.Fatal(err)
+			}
+			if dirty, err := core.IsAccountDirty(ctx, account.Id); dirty || err != nil {
+				t.Fatalf("after the deploy: %v, %v", dirty, err)
+			}
+			if _, err := core.UpdateAccount(ctx, account.Id, c.user, c.host, c.port, "moved", "mock", secret); err != nil {
+				t.Fatal(err)
+			}
+			dirty, err := core.IsAccountDirty(ctx, account.Id)
+			listed, listErr := core.ListAccountsDirty(ctx)
+			if err != nil || listErr != nil || dirty != c.dirty || (len(listed) == 1) != c.dirty {
+				t.Errorf("dirty %v, listed %d, want %v (%v, %v)", dirty, len(listed), c.dirty, err, listErr)
+			}
+		})
+	}
+}

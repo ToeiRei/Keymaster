@@ -112,3 +112,14 @@ func TestCacheOf_RejectsForeignCache(t *testing.T) {
 type foreignCache struct{}
 
 func (foreignCache) Serialize() (string, error) { return "", nil }
+
+func TestAMovedCacheKeepsOnlyWhatIsTrueOfTheServer(t *testing.T) {
+	path := "/etc/ssh/keys/deploy"
+	c := &cache{(&Connector{}).hashAuthorizedKeys("x"), &path, marshalKnownHost(testHostKey(t)), &lastSeen{ServerVersion: "SSH-2.0-OpenSSH_9.6"}}
+	if got := *c.Moved(false).(*cache); got != (cache{}) {
+		t.Errorf("another server: %+v", got)
+	}
+	if got := *c.Moved(true).(*cache); got != (cache{KnownHost: c.KnownHost, LastSeen: c.LastSeen}) {
+		t.Errorf("another user: %+v", got)
+	}
+}

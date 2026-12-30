@@ -123,7 +123,8 @@ type Service interface {
 	EditAccount(ctx context.Context, id AccountId, d AccountData) (Account, error)
 
 	// UpdateAccount replaces the fields of an account, with the rules of
-	// CreateAccount.
+	// CreateAccount. With another user, host or port the account is dirty until
+	// a deploy or verify reached the new target.
 	UpdateAccount(ctx context.Context, id AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (Account, error)
 
 	// SetAccountActive enables or disables an account. Inactive accounts are
