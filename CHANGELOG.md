@@ -97,6 +97,7 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   the connection broke right then, nobody could log in, not even Keymaster. The
   file is now replaced in one step, on every server that can do so, such as
   OpenSSH.
+- A file left in `.ssh` by a broken connection is removed by the next deploy.
 - Settings changed in the TUI are saved to the configuration file Keymaster
   was started with (`--config`, or `keymaster.yaml` in the working
   directory) instead of always to your user configuration, where they seemed

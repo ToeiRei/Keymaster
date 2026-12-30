@@ -518,7 +518,9 @@ func (d *Deployer) DeployAuthorizedKeys(content string) error {
 	}
 
 	// 2. Upload to a temporary file within the .ssh directory for atomic rename.
-	tmpPath := path.Join(sshDir, fmt.Sprintf("authorized_keys.keymaster.%d", time.Now().UnixNano()))
+	// Always the same name, so that one left by an outage goes away.
+	tmpPath := path.Join(sshDir, "authorized_keys_keymaster")
+	_ = d.sftp.Remove(tmpPath)
 	f, err := d.sftp.Create(tmpPath)
 	if err != nil {
 		return fmt.Errorf("failed to create temporary file on remote: %w", err)
@@ -608,7 +610,9 @@ func deployKeyFile(fs sftpClient, finalPath, content string) error {
 			return fmt.Errorf("chmod key directory: %w", err)
 		}
 	}
-	tmp := path.Join(dir, fmt.Sprintf("%s.keymaster.%d", path.Base(finalPath), time.Now().UnixNano()))
+	// Not "_keymaster": files here can be named after users.
+	tmp := finalPath + ".keymaster-new"
+	_ = fs.Remove(tmp)
 	f, err := fs.Create(tmp)
 	if err != nil {
 		return fmt.Errorf("create temporary key file: %w", err)

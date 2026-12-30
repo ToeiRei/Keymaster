@@ -162,6 +162,9 @@ func TestAnOutageLocksNobodyOut(t *testing.T) {
 				}
 			}
 			h.shouldAdmit(t, alice)
+			if left := h.sh(t, "", fmt.Sprintf("ls -d %s?* 2>/dev/null || true", h.path)); left != "" {
+				t.Errorf("files left on the host:\n%s", left)
+			}
 		})
 	}
 }
