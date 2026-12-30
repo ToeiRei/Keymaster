@@ -13,7 +13,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   file. If the connection broke right then, nobody could log in, not even
   Keymaster. The file is now replaced in one step, on every server that can do
   so, such as OpenSSH.
-- A file left in `.ssh` by a broken connection is removed by the next deploy.
+- A file left in `.ssh` by a broken connection, also by an older version, is
+  removed by a later deploy, once it is an hour old.
+- If the host's disk is full, the old `authorized_keys` stays in place.
 
 ## [2.1.0] - 2026-12-16
 
