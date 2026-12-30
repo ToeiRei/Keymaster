@@ -106,19 +106,12 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.checking_host_key")}
-	hostKey, knownHost, err := resolveKnownHost(addr, connectorCache.KnownHost, userRequester, config.ConnectionTimeout)
+	client, hostKey, knownHost, err := connectKnownHost(ctx, addr, connectionData.User, connectorCache.KnownHost, userRequester, config, func() (deployerClient, error) {
+		progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
+		return newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config)
+	})
 	if err != nil {
 		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
-
-	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
-	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config)
-	if err != nil {
-		return nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}
 	defer client.Close()
 
@@ -253,19 +246,12 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.checking_host_key")}
-	hostKey, knownHost, err := resolveKnownHost(addr, connectorCache.KnownHost, userRequester, config.ConnectionTimeout)
+	client, _, knownHost, err := connectKnownHost(ctx, addr, connectionData.User, connectorCache.KnownHost, userRequester, config, func() (deployerClient, error) {
+		progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
+		return newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config)
+	})
 	if err != nil {
 		return false, nil, err
-	}
-	if err := ctx.Err(); err != nil {
-		return false, nil, err
-	}
-	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
-
-	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
-	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config)
-	if err != nil {
-		return false, nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}
 	defer client.Close()
 
@@ -356,16 +342,12 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
-	hostKey, _, err := resolveKnownHost(addr, connectorCache.KnownHost, userRequester, config.ConnectionTimeout)
+	client, _, _, err := connectKnownHost(ctx, addr, connectionData.User, connectorCache.KnownHost, userRequester, config, func() (deployerClient, error) {
+		progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
+		return newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config)
+	})
 	if err != nil {
 		return err
-	}
-	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
-
-	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
-	client, err := newDeployer(addr, connectionData.User, security.FromString(connectorSecret.PrivateKey), connectorSecret.passphraseBytes(), config)
-	if err != nil {
-		return i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}
 	defer client.Close()
 

@@ -108,16 +108,12 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
-	hostKey, knownHost, err := resolveKnownHost(addr, knownHostOf(known), userRequester, config.ConnectionTimeout)
+	client, hostKey, knownHost, err := connectKnownHost(ctx, addr, connectionData.User, knownHostOf(known), userRequester, config, func() (deployerClient, error) {
+		progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
+		return newAuthDeployer(addr, connectionData.User, auth, config)
+	})
 	if err != nil {
 		return nil, err
-	}
-	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
-
-	progress <- connector.Progress{Progress: 0.3, Status: i18n.Text("connector.status.connecting")}
-	client, err := newAuthDeployer(addr, connectionData.User, auth, config)
-	if err != nil {
-		return nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}
 
 	progress <- connector.Progress{Progress: 0.6, Status: i18n.Text("connector.status.reading_keys")}

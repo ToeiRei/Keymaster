@@ -1,4 +1,4 @@
-.PHONY: fmt vet lint test check staticcheck vulncheck fix housekeeping notice build release install clean tags proto web
+.PHONY: fmt vet lint test e2e check staticcheck vulncheck fix housekeeping notice build release install clean tags proto web
 
 # Versioning
 VERSION ?= dev
@@ -28,6 +28,11 @@ lint:
 
 test:
 	go test ./... -v -race
+
+# The real program against SSH servers in Docker; see internal/e2e/README.md
+e2e:
+	go vet -composites=false -tags e2e ./internal/e2e
+	go test -tags e2e -count=1 -timeout 15m ./internal/e2e
 
 
 staticcheck:
