@@ -55,6 +55,7 @@ type gate struct {
 	// passkeyFailures counts refused passkey sign-ins.
 	passkeyFailures int
 	admin           api.Actor // the last who came there
+	checking        func()    // called while a password is checked
 }
 
 func newKey(t *testing.T) ed25519.PrivateKey {
@@ -101,6 +102,9 @@ func (g *gate) HasServerPassword(context.Context) (bool, error) {
 	return g.password != "", nil
 }
 func (g *gate) CheckServerPassword(_ context.Context, id api.DeviceId, password string) error {
+	if g.checking != nil {
+		g.checking()
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if password == g.password {
@@ -389,27 +393,91 @@ func TestCriticalCallsNeedThePassword(t *testing.T) {
 		if err := export(t, c); err != nil || *asked != 2 {
 			t.Fatalf("asked %d times: %v", *asked, err)
 		}
-		time.Sleep(14 * time.Minute)
-		if err := export(t, c); err != nil {
-			t.Fatalf("after 14 minutes: %v", err)
+		time.Sleep(7 * time.Hour)
+		// each command has a session of its own
+		if err := export(t, f.login()); err != nil {
+			t.Fatalf("another session after 7 hours: %v", err)
 		}
-		time.Sleep(14 * time.Minute)
-		if err := export(t, c); err != nil {
-			t.Fatalf("each call starts the time again: %v", err)
-		}
-		time.Sleep(16 * time.Minute)
+		time.Sleep(time.Hour)
 		if err := export(t, c); !errors.Is(err, api.ErrPasswordNeeded) || *asked != 3 {
-			t.Fatalf("after 16 minutes: %v", err)
+			t.Fatalf("after 8 hours: %v", err)
 		}
 		if f.exports[0] != (api.Actor{User: "phone", Host: "100.64.0.7", Referer: "app", Device: 1}) {
 			t.Errorf("the actor is %+v", f.exports[0])
 		}
-		if len(f.exports) != 3 {
+		if len(f.exports) != 2 {
 			t.Errorf("%d exports", len(f.exports))
 		}
-		// one device's password is not another session's
+	})
+}
+
+func TestThePasswordCountsForOneDevice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := serveFar(t, server.Remote{PasswordEvery: 30 * time.Minute})
+		laptop := newSigner(t, newKey(t))
+		f.gate.devices = append(f.gate.devices, api.Device{Id: 2, Name: "laptop", PublicKey: string(laptop.PublicKey().Marshal())})
+		c := f.login()
+		ask, _ := answers("secret")
+		client.OnPassword(c, ask)
+		if err := export(t, c); err != nil {
+			t.Fatal(err)
+		}
+		other, err := f.dial(laptop, f.fingerprint(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := export(t, other); !errors.Is(err, api.ErrPasswordNeeded) {
+			t.Errorf("another device: %v", err)
+		}
+		time.Sleep(30 * time.Minute)
 		if err := export(t, f.login()); !errors.Is(err, api.ErrPasswordNeeded) {
-			t.Errorf("another session: %v", err)
+			t.Errorf("after the configured time: %v", err)
+		}
+	})
+}
+
+// A device that is let in again has to give the password again.
+func TestALockedDeviceForgetsThePassword(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := serveFar(t, server.Remote{})
+		c := f.login()
+		ask, _ := answers("secret")
+		client.OnPassword(c, ask)
+		if err := export(t, c); err != nil {
+			t.Fatal(err)
+		}
+		// wrong passwords need no session that lacks it
+		f.gate.mu.Lock()
+		f.gate.devices = append(f.gate.devices, api.Device{Id: 2, Name: "laptop"})
+		f.gate.devices[0].Locked = true
+		f.gate.mu.Unlock()
+		if err := c.RemoveDevice(t.Context(), 2); err != nil {
+			t.Fatal(err)
+		}
+		f.gate.mu.Lock()
+		f.gate.devices[0].Locked = false
+		f.gate.mu.Unlock()
+		synctest.Wait()
+		if err := export(t, f.login()); !errors.Is(err, api.ErrPasswordNeeded) {
+			t.Errorf("after unlocking: %v", err)
+		}
+	})
+}
+
+// The old password must not unlock a device after the new one is set.
+func TestAPasswordChangedWhileItIsChecked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := serveFar(t, server.Remote{})
+		c := f.login()
+		client.OnPassword(c, func(ctx context.Context, wrong error) (string, error) {
+			if wrong != nil {
+				return "", client.ErrPasswordNeeded
+			}
+			return "secret", nil
+		})
+		f.gate.checking = func() { f.api.LockAll(t.Context()) }
+		if err := export(t, c); err == nil {
+			t.Error("the old password still counts")
 		}
 	})
 }

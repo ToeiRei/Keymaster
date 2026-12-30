@@ -61,7 +61,7 @@ func setupServices(cmd *cobra.Command) error {
 		defauls["database.type"], defauls["database.dsn"] = "sqlite", "./keymaster.db"
 	}
 	// the environment sets only what is known
-	for _, key := range []string{"listen", "path", "tls", "tls_cert", "tls_key", "second_factor", "admin_listen", "admin_url", "admin_passkey_file"} {
+	for _, key := range []string{"listen", "path", "tls", "tls_cert", "tls_key", "second_factor", "password_every", "admin_listen", "admin_url", "admin_passkey_file"} {
 		defauls["server."+key] = ""
 	}
 	defauls["server.trusted_networks"], defauls["server.trusted_proxies"], defauls["server.keep_changes_days"] = []string{}, []string{}, 0

@@ -331,9 +331,12 @@ away. The server's password or PIN is needed for what cannot be taken back once
 it got out: adding keys and rules, changing the tags of keys and accounts,
 editing or deleting accounts, transfers, backups, and managing devices.
 
-It has at least 6 characters. Keymaster asks for it when needed, and again after
-15 minutes without such a change. After 10 wrong ones in a row the device is
-locked; `keymaster device unlock <name>` on the server lets it in again.
+It has at least 6 characters. Enter it once and that device is good for 8 hours, in
+the TUI, the GUI and for commands; `password_every` in the
+[settings](#settings-of-the-server) changes how long. Within that time, whoever has
+the device needs no password, so [remove a lost one](#a-lost-or-stolen-device) at
+once: that ends it, as do a new password and a restart of the server. After 10
+wrong ones in a row the device is locked; `keymaster device unlock <name>` on the server lets it in again.
 Until you set a password, devices cannot make these changes at all.
 
 ### A lost or stolen device
@@ -369,6 +372,7 @@ server:
   tls_cert: ""               # for files; read again when they change
   tls_key: ""
   second_factor: required    # off: no password needed, for protected networks
+  password_every: 8h         # how long a device needs the password only once
   trusted_networks: []       # paired devices there need no password
   trusted_proxies: []        # whose X-Forwarded-For counts
   keep_changes_days: 30      # -1 keeps no values, so nothing can be undone

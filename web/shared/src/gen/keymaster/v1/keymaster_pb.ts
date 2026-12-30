@@ -3615,8 +3615,8 @@ export const KeymasterService: GenService<{
     output: typeof LoginResponseSchema;
   },
   /**
-   * Unlock gives the server's password or PIN, so the session may make
-   * critical calls until it made none for 15 minutes.
+   * Unlock gives the server's password or PIN, so the device may make
+   * critical calls for as long as the server is set to.
    *
    * @generated from rpc keymaster.v1.KeymasterService.Unlock
    */

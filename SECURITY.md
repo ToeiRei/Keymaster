@@ -49,7 +49,7 @@ of the server can log in to every managed account.
 | sits between device and server | not read or change anything with `tls: self`, as devices know the server's fingerprint; with a certificate from a CA, only by getting a false one for your host name |
 | runs the proxy that ends the encryption | read and change everything, the password included |
 | has a paired device, not the password | read all records but no secrets, deploy, verify, rotate keys, onboard and add accounts, switch accounts on and off, and take access away |
-| has a paired device and the password | do everything, including a backup with all private keys |
+| has a paired device and the password, or a device that gave it in the last 8 hours (`password_every`) | do everything, including a backup with all private keys |
 | is the server's user, or root there | do everything; there the password is not asked for |
 | opens the admin UI | nothing from outside `trusted_networks`; from there, only log in with a link or the password. PINs do not work, and after ten wrong passwords only a link does |
 | is logged in to the admin UI | manage devices, the password and sessions; to reach keys and accounts, pair a device of their own, which the audit log shows |

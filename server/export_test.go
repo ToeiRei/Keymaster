@@ -4,6 +4,7 @@
 package server
 
 import (
+	"context"
 	"maps"
 	"slices"
 	"time"
@@ -14,3 +15,6 @@ func Decided() []string { return slices.Collect(maps.Keys(critical)) }
 
 // CheckNow makes f look at its files at the next connection.
 func CheckNow(f *Files) { f.checked = time.Time{} }
+
+// LockAll is what a new password does.
+func (s *Server) LockAll(ctx context.Context) { s.lockAll(ctx) }

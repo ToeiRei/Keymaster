@@ -30,8 +30,8 @@ service KeymasterService {
   // Login starts a session like OpenSession. Each challenge works once and
   // for a minute.
   rpc Login(LoginRequest) returns (LoginResponse);
-  // Unlock gives the server's password or PIN, so the session may make
-  // critical calls until it made none for 15 minutes.
+  // Unlock gives the server's password or PIN, so the device may make
+  // critical calls for as long as the server is set to.
   rpc Unlock(UnlockRequest) returns (Empty);
 
   // --- Running operations ---

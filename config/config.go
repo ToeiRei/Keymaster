@@ -65,6 +65,9 @@ type ConfigServer struct {
 	TLSKey  string `mapstructure:"tls_key" yaml:"tls_key,omitempty"`
 	// SecondFactor is required or off.
 	SecondFactor string `mapstructure:"second_factor" yaml:"second_factor,omitempty"`
+	// PasswordEvery is how long a device needs the password only once, such as
+	// 8h; empty for the default.
+	PasswordEvery string `mapstructure:"password_every" yaml:"password_every,omitempty"`
 	// TrustedNetworks need no second factor; TrustedProxies are believed in
 	// X-Forwarded-For.
 	TrustedNetworks []string `mapstructure:"trusted_networks" yaml:"trusted_networks,omitempty"`

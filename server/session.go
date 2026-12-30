@@ -38,8 +38,6 @@ type session struct {
 	next        uint64
 	operations  map[uint64]*operation
 	onboardings map[api.OnboardingId]bool
-	// unlocked is until when critical calls need no password.
-	unlocked time.Time
 }
 
 type sessionKey struct{}

@@ -41,8 +41,8 @@ On the device, 'keymaster profile add <name> --server https://...' connects.
 
 The server section of the config, or KEYMASTER_SERVER_... in the environment,
 holds the other settings: tls (self, files or off), tls_cert, tls_key, path,
-second_factor (required or off), trusted_networks, trusted_proxies,
-keep_changes_days, admin_listen, admin_url and admin_passkey_file.`,
+second_factor (required or off), password_every (such as 8h),
+trusted_networks, trusted_proxies, keep_changes_days, admin_listen, admin_url and admin_passkey_file.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		settings := appConfig.Server
@@ -134,6 +134,11 @@ func newFront(s config.ConfigServer) (*front, error) {
 		f.rules.NoSecondFactor = true
 	default:
 		return nil, fmt.Errorf("server.second_factor is %q: use required or off", s.SecondFactor)
+	}
+	if s.PasswordEvery != "" {
+		if f.rules.PasswordEvery, err = time.ParseDuration(s.PasswordEvery); err != nil || f.rules.PasswordEvery <= 0 {
+			return nil, fmt.Errorf("server.password_every is %q: use a time such as 8h or 30m", s.PasswordEvery)
+		}
 	}
 	if !slices.Contains(config.TLSModes, f.settings.TLS) {
 		return nil, fmt.Errorf("server.tls is %q: use one of %s", s.TLS, strings.Join(config.TLSModes, ", "))

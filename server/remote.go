@@ -5,6 +5,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -12,6 +13,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/netip"
 	"path"
@@ -31,9 +33,9 @@ import (
 const (
 	// challengeTTL is how long a login may take; a FIDO key waits for a touch.
 	challengeTTL = time.Minute
-	// unlockTTL is how long a session stays unlocked after its last critical
-	// call.
-	unlockTTL = 15 * time.Minute
+	// DefaultPasswordEvery is how long a device needs the password only once,
+	// unless configured: a working day.
+	DefaultPasswordEvery = 8 * time.Hour
 	// maxUnlockPause bounds the wait after wrong passwords.
 	maxUnlockPause = 30 * time.Second
 	// readTimeout is how long a device may take to send a request.
@@ -48,6 +50,9 @@ type Remote struct {
 	// NoSecondFactor lets every paired device make critical calls without the
 	// password.
 	NoSecondFactor bool
+	// PasswordEvery is how long a device that gave the password does not need
+	// it again; zero is [DefaultPasswordEvery].
+	PasswordEvery time.Duration
 	// TrustedNetworks do not need it either.
 	TrustedNetworks []netip.Prefix
 	// TrustedProxies are believed when they name their caller in
@@ -272,10 +277,7 @@ func (c *caller) admit(ctx context.Context, sess *session, procedure string) (tr
 	if !Critical(path.Base(procedure)) || c.NoSecondFactor {
 		return false, nil
 	}
-	sess.mu.Lock()
-	defer sess.mu.Unlock()
-	if now := time.Now(); now.Before(sess.unlocked) {
-		sess.unlocked = now.Add(unlockTTL)
+	if c.s.unlockedNow(sess.device.Id) {
 		return false, nil
 	}
 	if c.trusted {
@@ -316,13 +318,12 @@ func (h *handler) Unlock(ctx context.Context, r *pb.UnlockRequest) (*pb.Empty, e
 			return nil, ctx.Err()
 		}
 	}
+	unlock := h.s.unlocking(sess.device.Id)
 	err := c.Gate.CheckServerPassword(ctx, sess.device.Id, r.GetPassword())
 	switch {
 	case err == nil:
 		u.wrong = 0
-		sess.mu.Lock()
-		sess.unlocked = time.Now().Add(unlockTTL)
-		sess.mu.Unlock()
+		unlock(cmp.Or(c.PasswordEvery, DefaultPasswordEvery))
 	case errors.Is(err, api.ErrPasswordWrong):
 		u.wrong++
 	case errors.Is(err, api.ErrDeviceLocked):
@@ -331,16 +332,36 @@ func (h *handler) Unlock(ctx context.Context, r *pb.UnlockRequest) (*pb.Empty, e
 	return empty(err)
 }
 
-// lockAll makes every session give the password again, and every browser but
+// unlockedNow tells whether the device gave the password recently enough. Its
+// key proves which one it is, so that holds for all its sessions.
+func (s *Server) unlockedNow(id api.DeviceId) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return time.Now().Before(s.unlocked[id])
+}
+
+// unlocking returns how to unlock the device once its password is checked. It
+// does nothing if all were locked meanwhile: that was the old password.
+func (s *Server) unlocking(id api.DeviceId) func(time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	locks := s.locks
+	return func(d time.Duration) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.locks == locks {
+			s.unlocked[id] = time.Now().Add(d)
+		}
+	}
+}
+
+// lockAll makes every device give the password again, and every browser but
 // the calling one log in again.
 func (s *Server) lockAll(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, sess := range s.sessions {
-		sess.mu.Lock()
-		sess.unlocked = time.Time{}
-		sess.mu.Unlock()
-	}
+	clear(s.unlocked)
+	s.locks++
 	if s.admin != nil {
 		s.admin.dropOthers(ctx)
 	}
@@ -370,6 +391,7 @@ func (s *Server) dropRemoved(ctx context.Context) error {
 			ending.Go(sess.end)
 		}
 	}
+	maps.DeleteFunc(s.unlocked, func(id api.DeviceId, _ time.Time) bool { return !allowed[id] })
 	if s.admin != nil {
 		s.admin.dropDevices(ctx, allowed)
 	}

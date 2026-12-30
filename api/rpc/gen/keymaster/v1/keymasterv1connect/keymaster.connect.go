@@ -297,8 +297,8 @@ type KeymasterServiceClient interface {
 	// Login starts a session like OpenSession. Each challenge works once and
 	// for a minute.
 	Login(context.Context, *v1.LoginRequest) (*v1.LoginResponse, error)
-	// Unlock gives the server's password or PIN, so the session may make
-	// critical calls until it made none for 15 minutes.
+	// Unlock gives the server's password or PIN, so the device may make
+	// critical calls for as long as the server is set to.
 	Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error)
 	// Answer replies to an event of a running operation that asks for it.
 	Answer(context.Context, *v1.AnswerRequest) (*v1.Empty, error)
@@ -1656,8 +1656,8 @@ type KeymasterServiceHandler interface {
 	// Login starts a session like OpenSession. Each challenge works once and
 	// for a minute.
 	Login(context.Context, *v1.LoginRequest) (*v1.LoginResponse, error)
-	// Unlock gives the server's password or PIN, so the session may make
-	// critical calls until it made none for 15 minutes.
+	// Unlock gives the server's password or PIN, so the device may make
+	// critical calls for as long as the server is set to.
 	Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error)
 	// Answer replies to an event of a running operation that asks for it.
 	Answer(context.Context, *v1.AnswerRequest) (*v1.Empty, error)
