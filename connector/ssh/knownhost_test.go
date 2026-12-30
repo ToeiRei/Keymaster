@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/toeirei/keymaster/v2/connector"
+	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -211,5 +212,57 @@ func TestResolveKnownHost_ProbeFailurePropagates(t *testing.T) {
 	}
 	if len(requester.asked) != 0 {
 		t.Fatal("expected no user request when the host key could not be read")
+	}
+}
+
+func TestConnectKnownHost(t *testing.T) {
+	pinned, other := testHostKey(t), testHostKey(t)
+	refused := errors.New("refused")
+	for _, tc := range []struct {
+		name      string
+		presented ssh.PublicKey
+		login     error
+		requester *fakeUserRequester
+		dials     int
+		probes    int
+		known     ssh.PublicKey
+		wantErr   string
+	}{
+		{"known key takes one connection", pinned, nil, &fakeUserRequester{}, 1, 0, pinned, ""},
+		{"a refused login is not a changed key", pinned, refused, &fakeUserRequester{}, 1, 0, nil, "refused"},
+		{"changed key, trusted", other, nil, &fakeUserRequester{choice: hostKeyTrust}, 2, 1, other, ""},
+		{"changed key, declined", other, nil, &fakeUserRequester{choice: -1}, 1, 1, nil, "host key"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dials, probes := 0, 0
+			old := hostKeyProbe
+			t.Cleanup(func() { hostKeyProbe = old })
+			hostKeyProbe = func(string, time.Duration) (ssh.PublicKey, error) { probes++; return tc.presented, nil }
+			config := transport.DefaultConnectionConfig()
+
+			_, hostKey, known, err := connectKnownHost(t.Context(), "host.example:22", "root", marshalKnownHost(pinned), tc.requester, config, func() (deployerClient, error) {
+				dials++
+				if err := config.HostKeyCallback("host.example:22", nil, tc.presented); err != nil {
+					return nil, err
+				}
+				return nil, tc.login
+			})
+
+			if dials != tc.dials || probes != tc.probes {
+				t.Errorf("%d logins and %d probes, want %d and %d", dials, probes, tc.dials, tc.probes)
+			}
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(strings.ToLower(err.Error()), tc.wantErr) {
+					t.Fatalf("got error %v, want one about %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := marshalKnownHost(tc.known); known != want || marshalKnownHost(hostKey) != want {
+				t.Errorf("stored %q, want %q", known, want)
+			}
+		})
 	}
 }

@@ -84,6 +84,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Fixed - Unreleased
 
+- Newer SSH servers (OpenSSH 9.8 and later) no longer block Keymaster for a while when
+  it works on many accounts of one host, or on the same account many times in a
+  row; at most five logins to a host are under way at once. Adding many accounts of one host in a hurry can still trigger it.
 - The serial of an account tells which version of Keymaster's key is on the
   host: it goes up with every rotation instead of staying 0. The TUI shows it on
   the edit page, and the audit log with each rotation. Existing accounts start

@@ -7,8 +7,10 @@
 package e2e_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTheLifeOfAnAccount(t *testing.T) {
@@ -145,4 +147,40 @@ func TestAHostThatIsDownDoesNotStopTheOthers(t *testing.T) {
 
 	up.shouldAdmit(t, alice)
 	km.run(t, "", "audit", web)
+}
+
+// Newer OpenSSH blocks an address that connects without logging in too often.
+func TestAStrictHostDoesNotBlockKeymaster(t *testing.T) {
+	strict := kind{dockerfile: "openssh.Dockerfile", base: "debian:13-slim"}
+
+	t.Run("one account, many times", func(t *testing.T) {
+		t.Parallel()
+		h, km := newHost(t, strict, nil), newKeymaster(t, "", "")
+		web := km.addHost(t, h, h.name, h.port)
+		km.run(t, trust, "deploy", web)
+		for range 40 {
+			km.run(t, "", "audit", web)
+		}
+	})
+
+	t.Run("many accounts at once", func(t *testing.T) {
+		t.Parallel()
+		const accounts = 20
+		h, km := newHost(t, strict, nil), newKeymaster(t, "", "")
+		h.sh(t, "", fmt.Sprintf(`for i in $(seq %d); do
+			useradd -m -s /bin/sh u$i; usermod -p '*' u$i
+			cp -r /home/deploy/.ssh /home/u$i/; chown -R u$i:u$i /home/u$i/.ssh
+		done`, accounts))
+		for i := range accounts {
+			km.run(t, "", "account", "create", "--username", fmt.Sprintf("u%d", i+1), "--hostname", h.name, "--port", h.port,
+				"--secret-file", "private_key="+h.first.file(t))
+		}
+		// a first contact has to look at the host key, which counts; leave time in between
+		for i := range accounts {
+			km.run(t, trust, "deploy", fmt.Sprintf("u%d@%s:%s", i+1, h.name, h.port))
+			time.Sleep(time.Second / 2)
+		}
+		km.run(t, "", "audit")
+		km.run(t, "", "audit")
+	})
 }

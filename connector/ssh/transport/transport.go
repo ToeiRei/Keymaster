@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -306,7 +307,24 @@ func (d *Deployer) AuthKeyType() string {
 // replace the dialing behavior. It returns an `sshClientIface` so tests can
 // provide fake clients.
 var sshDial = func(network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
+	defer loginSlot(addr)()
 	return ssh.Dial(network, addr, cfg)
+}
+
+// maxLogins is how many logins to one target may be under way at once. OpenSSH
+// starts to drop connections at 10 (MaxStartups), counting those of others.
+const maxLogins = 5
+
+// loginSlots holds a chan struct{} per address.
+var loginSlots sync.Map
+
+// loginSlot waits until another login to addr may start and returns how to
+// end it.
+func loginSlot(addr string) (done func()) {
+	v, _ := loginSlots.LoadOrStore(addr, make(chan struct{}, maxLogins))
+	slots := v.(chan struct{})
+	slots <- struct{}{}
+	return func() { <-slots }
 }
 
 // newSftpClient is a package-level wrapper used to create an sftpRaw from an
