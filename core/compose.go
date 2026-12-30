@@ -194,7 +194,7 @@ func (c *Core) keepSensitive(ctx context.Context, id api.AccountId, d api.Accoun
 // SetAccountsActive implements [api.Service].
 func (c *Core) SetAccountsActive(ctx context.Context, active bool, ids ...api.AccountId) error {
 	return c.atomically(ctx, func(ctx context.Context, c *Core) error {
-		for _, id := range ids {
+		for _, id := range unique(ids) {
 			if _, err := c.SetAccountActive(ctx, id, active); err != nil {
 				return err
 			}
@@ -205,6 +205,16 @@ func (c *Core) SetAccountsActive(ctx context.Context, active bool, ids ...api.Ac
 
 // EditTag implements [api.Service].
 func (c *Core) EditTag(ctx context.Context, name string, t api.Tag) error {
+	name, err := api.NormalizeTag(name)
+	if err != nil {
+		return err
+	}
+	if t.Name, err = api.NormalizeTag(t.Name); err != nil {
+		return err
+	}
+	if t.Color, err = api.ParseTagColor(t.Color); err != nil {
+		return err
+	}
 	return c.atomically(ctx, func(ctx context.Context, c *Core) error {
 		tags, err := c.ListTags(ctx)
 		if err != nil {
@@ -230,6 +240,10 @@ func (c *Core) EditTag(ctx context.Context, name string, t api.Tag) error {
 
 // MergeTags implements [api.Service].
 func (c *Core) MergeTags(ctx context.Context, others []string, keep string) error {
+	others, err := api.NormalizeTags(others)
+	if err != nil {
+		return err
+	}
 	return c.atomically(ctx, func(ctx context.Context, c *Core) error {
 		for _, name := range others {
 			if err := c.RenameTag(ctx, name, keep); err != nil {
@@ -242,6 +256,10 @@ func (c *Core) MergeTags(ctx context.Context, others []string, keep string) erro
 
 // DeleteTags implements [api.Service].
 func (c *Core) DeleteTags(ctx context.Context, names ...string) error {
+	names, err := api.NormalizeTags(names)
+	if err != nil {
+		return err
+	}
 	return c.atomically(ctx, func(ctx context.Context, c *Core) error {
 		for _, name := range names {
 			if err := c.deleteTag(ctx, name); err != nil {
@@ -255,7 +273,7 @@ func (c *Core) DeleteTags(ctx context.Context, names ...string) error {
 // DeleteRules implements [api.Service].
 func (c *Core) DeleteRules(ctx context.Context, ids ...api.RuleId) error {
 	return c.atomically(ctx, func(ctx context.Context, c *Core) error {
-		for _, id := range ids {
+		for _, id := range unique(ids) {
 			if err := c.DeleteRule(ctx, id); err != nil {
 				return err
 			}
