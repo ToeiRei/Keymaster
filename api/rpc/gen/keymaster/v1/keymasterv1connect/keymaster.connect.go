@@ -204,12 +204,21 @@ const (
 	// KeymasterServiceAddDeviceProcedure is the fully-qualified name of the KeymasterService's
 	// AddDevice RPC.
 	KeymasterServiceAddDeviceProcedure = "/keymaster.v1.KeymasterService/AddDevice"
+	// KeymasterServiceLockDeviceProcedure is the fully-qualified name of the KeymasterService's
+	// LockDevice RPC.
+	KeymasterServiceLockDeviceProcedure = "/keymaster.v1.KeymasterService/LockDevice"
 	// KeymasterServiceUnlockDeviceProcedure is the fully-qualified name of the KeymasterService's
 	// UnlockDevice RPC.
 	KeymasterServiceUnlockDeviceProcedure = "/keymaster.v1.KeymasterService/UnlockDevice"
 	// KeymasterServiceRemoveDeviceProcedure is the fully-qualified name of the KeymasterService's
 	// RemoveDevice RPC.
 	KeymasterServiceRemoveDeviceProcedure = "/keymaster.v1.KeymasterService/RemoveDevice"
+	// KeymasterServiceListDeviceAuditLogsProcedure is the fully-qualified name of the
+	// KeymasterService's ListDeviceAuditLogs RPC.
+	KeymasterServiceListDeviceAuditLogsProcedure = "/keymaster.v1.KeymasterService/ListDeviceAuditLogs"
+	// KeymasterServiceDeviceActivityProcedure is the fully-qualified name of the KeymasterService's
+	// DeviceActivity RPC.
+	KeymasterServiceDeviceActivityProcedure = "/keymaster.v1.KeymasterService/DeviceActivity"
 	// KeymasterServicePreviewRollbackProcedure is the fully-qualified name of the KeymasterService's
 	// PreviewRollback RPC.
 	KeymasterServicePreviewRollbackProcedure = "/keymaster.v1.KeymasterService/PreviewRollback"
@@ -267,6 +276,9 @@ const (
 	// KeymasterServiceRotateAccountKeyProcedure is the fully-qualified name of the KeymasterService's
 	// RotateAccountKey RPC.
 	KeymasterServiceRotateAccountKeyProcedure = "/keymaster.v1.KeymasterService/RotateAccountKey"
+	// KeymasterServiceRotateAccountKeysProcedure is the fully-qualified name of the KeymasterService's
+	// RotateAccountKeys RPC.
+	KeymasterServiceRotateAccountKeysProcedure = "/keymaster.v1.KeymasterService/RotateAccountKeys"
 	// KeymasterServiceProbeAccountProcedure is the fully-qualified name of the KeymasterService's
 	// ProbeAccount RPC.
 	KeymasterServiceProbeAccountProcedure = "/keymaster.v1.KeymasterService/ProbeAccount"
@@ -356,10 +368,13 @@ type KeymasterServiceClient interface {
 	ServerFingerprint(context.Context, *v1.ServerFingerprintRequest) (*v1.ServerFingerprintResponse, error)
 	ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error)
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
+	LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
-	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
-	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	ListDeviceAuditLogs(context.Context, *v1.ListDeviceAuditLogsRequest) (*v1.ListAuditLogsResponse, error)
+	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
+	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error)
+	RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error)
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
 	// CreateAdminLink makes a link that opens the admin UI in a browser. It
 	// works once and for a minute.
@@ -379,6 +394,7 @@ type KeymasterServiceClient interface {
 	OnboardAccount(context.Context, *v1.OnboardAccountRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	DecommissionAccount(context.Context, *v1.DecommissionAccountRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	RotateAccountKey(context.Context, *v1.RotateAccountKeyRequest) (*connect.ServerStreamForClient[v1.Event], error)
+	RotateAccountKeys(context.Context, *v1.RotateAccountKeysRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	ProbeAccount(context.Context, *v1.ProbeAccountRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	CreateAccountTransfer(context.Context, *v1.CreateAccountTransferRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	ExportData(context.Context, *v1.ExportDataRequest) (*connect.ServerStreamForClient[v1.Event], error)
@@ -733,6 +749,12 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("AddDevice")),
 			connect.WithClientOptions(opts...),
 		),
+		lockDevice: connect.NewClient[v1.LockDeviceRequest, v1.Empty](
+			httpClient,
+			baseURL+KeymasterServiceLockDeviceProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("LockDevice")),
+			connect.WithClientOptions(opts...),
+		),
 		unlockDevice: connect.NewClient[v1.UnlockDeviceRequest, v1.Empty](
 			httpClient,
 			baseURL+KeymasterServiceUnlockDeviceProcedure,
@@ -745,13 +767,25 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("RemoveDevice")),
 			connect.WithClientOptions(opts...),
 		),
-		previewRollback: connect.NewClient[v1.RollbackRequest, v1.Rollback](
+		listDeviceAuditLogs: connect.NewClient[v1.ListDeviceAuditLogsRequest, v1.ListAuditLogsResponse](
+			httpClient,
+			baseURL+KeymasterServiceListDeviceAuditLogsProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("ListDeviceAuditLogs")),
+			connect.WithClientOptions(opts...),
+		),
+		deviceActivity: connect.NewClient[v1.DeviceActivityRequest, v1.DeviceActivityResponse](
+			httpClient,
+			baseURL+KeymasterServiceDeviceActivityProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("DeviceActivity")),
+			connect.WithClientOptions(opts...),
+		),
+		previewRollback: connect.NewClient[v1.PreviewRollbackRequest, v1.Rollback](
 			httpClient,
 			baseURL+KeymasterServicePreviewRollbackProcedure,
 			connect.WithSchema(keymasterServiceMethods.ByName("PreviewRollback")),
 			connect.WithClientOptions(opts...),
 		),
-		rollbackDevice: connect.NewClient[v1.RollbackRequest, v1.Rollback](
+		rollbackDevice: connect.NewClient[v1.RollbackDeviceRequest, v1.Rollback](
 			httpClient,
 			baseURL+KeymasterServiceRollbackDeviceProcedure,
 			connect.WithSchema(keymasterServiceMethods.ByName("RollbackDevice")),
@@ -859,6 +893,12 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("RotateAccountKey")),
 			connect.WithClientOptions(opts...),
 		),
+		rotateAccountKeys: connect.NewClient[v1.RotateAccountKeysRequest, v1.Event](
+			httpClient,
+			baseURL+KeymasterServiceRotateAccountKeysProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("RotateAccountKeys")),
+			connect.WithClientOptions(opts...),
+		),
 		probeAccount: connect.NewClient[v1.ProbeAccountRequest, v1.Event](
 			httpClient,
 			baseURL+KeymasterServiceProbeAccountProcedure,
@@ -950,10 +990,13 @@ type keymasterServiceClient struct {
 	serverFingerprint     *connect.Client[v1.ServerFingerprintRequest, v1.ServerFingerprintResponse]
 	listDevices           *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
 	addDevice             *connect.Client[v1.AddDeviceRequest, v1.Device]
+	lockDevice            *connect.Client[v1.LockDeviceRequest, v1.Empty]
 	unlockDevice          *connect.Client[v1.UnlockDeviceRequest, v1.Empty]
 	removeDevice          *connect.Client[v1.RemoveDeviceRequest, v1.Empty]
-	previewRollback       *connect.Client[v1.RollbackRequest, v1.Rollback]
-	rollbackDevice        *connect.Client[v1.RollbackRequest, v1.Rollback]
+	listDeviceAuditLogs   *connect.Client[v1.ListDeviceAuditLogsRequest, v1.ListAuditLogsResponse]
+	deviceActivity        *connect.Client[v1.DeviceActivityRequest, v1.DeviceActivityResponse]
+	previewRollback       *connect.Client[v1.PreviewRollbackRequest, v1.Rollback]
+	rollbackDevice        *connect.Client[v1.RollbackDeviceRequest, v1.Rollback]
 	setServerPassword     *connect.Client[v1.SetServerPasswordRequest, v1.Empty]
 	createAdminLink       *connect.Client[v1.CreateAdminLinkRequest, v1.AdminLink]
 	listAuditLogs         *connect.Client[v1.ListAuditLogsRequest, v1.ListAuditLogsResponse]
@@ -971,6 +1014,7 @@ type keymasterServiceClient struct {
 	onboardAccount        *connect.Client[v1.OnboardAccountRequest, v1.Event]
 	decommissionAccount   *connect.Client[v1.DecommissionAccountRequest, v1.Event]
 	rotateAccountKey      *connect.Client[v1.RotateAccountKeyRequest, v1.Event]
+	rotateAccountKeys     *connect.Client[v1.RotateAccountKeysRequest, v1.Event]
 	probeAccount          *connect.Client[v1.ProbeAccountRequest, v1.Event]
 	createAccountTransfer *connect.Client[v1.CreateAccountTransferRequest, v1.Event]
 	exportData            *connect.Client[v1.ExportDataRequest, v1.Event]
@@ -1482,6 +1526,15 @@ func (c *keymasterServiceClient) AddDevice(ctx context.Context, req *v1.AddDevic
 	return nil, err
 }
 
+// LockDevice calls keymaster.v1.KeymasterService.LockDevice.
+func (c *keymasterServiceClient) LockDevice(ctx context.Context, req *v1.LockDeviceRequest) (*v1.Empty, error) {
+	response, err := c.lockDevice.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // UnlockDevice calls keymaster.v1.KeymasterService.UnlockDevice.
 func (c *keymasterServiceClient) UnlockDevice(ctx context.Context, req *v1.UnlockDeviceRequest) (*v1.Empty, error) {
 	response, err := c.unlockDevice.CallUnary(ctx, connect.NewRequest(req))
@@ -1500,8 +1553,26 @@ func (c *keymasterServiceClient) RemoveDevice(ctx context.Context, req *v1.Remov
 	return nil, err
 }
 
+// ListDeviceAuditLogs calls keymaster.v1.KeymasterService.ListDeviceAuditLogs.
+func (c *keymasterServiceClient) ListDeviceAuditLogs(ctx context.Context, req *v1.ListDeviceAuditLogsRequest) (*v1.ListAuditLogsResponse, error) {
+	response, err := c.listDeviceAuditLogs.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeviceActivity calls keymaster.v1.KeymasterService.DeviceActivity.
+func (c *keymasterServiceClient) DeviceActivity(ctx context.Context, req *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error) {
+	response, err := c.deviceActivity.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // PreviewRollback calls keymaster.v1.KeymasterService.PreviewRollback.
-func (c *keymasterServiceClient) PreviewRollback(ctx context.Context, req *v1.RollbackRequest) (*v1.Rollback, error) {
+func (c *keymasterServiceClient) PreviewRollback(ctx context.Context, req *v1.PreviewRollbackRequest) (*v1.Rollback, error) {
 	response, err := c.previewRollback.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -1510,7 +1581,7 @@ func (c *keymasterServiceClient) PreviewRollback(ctx context.Context, req *v1.Ro
 }
 
 // RollbackDevice calls keymaster.v1.KeymasterService.RollbackDevice.
-func (c *keymasterServiceClient) RollbackDevice(ctx context.Context, req *v1.RollbackRequest) (*v1.Rollback, error) {
+func (c *keymasterServiceClient) RollbackDevice(ctx context.Context, req *v1.RollbackDeviceRequest) (*v1.Rollback, error) {
 	response, err := c.rollbackDevice.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -1631,6 +1702,11 @@ func (c *keymasterServiceClient) RotateAccountKey(ctx context.Context, req *v1.R
 	return c.rotateAccountKey.CallServerStream(ctx, connect.NewRequest(req))
 }
 
+// RotateAccountKeys calls keymaster.v1.KeymasterService.RotateAccountKeys.
+func (c *keymasterServiceClient) RotateAccountKeys(ctx context.Context, req *v1.RotateAccountKeysRequest) (*connect.ServerStreamForClient[v1.Event], error) {
+	return c.rotateAccountKeys.CallServerStream(ctx, connect.NewRequest(req))
+}
+
 // ProbeAccount calls keymaster.v1.KeymasterService.ProbeAccount.
 func (c *keymasterServiceClient) ProbeAccount(ctx context.Context, req *v1.ProbeAccountRequest) (*connect.ServerStreamForClient[v1.Event], error) {
 	return c.probeAccount.CallServerStream(ctx, connect.NewRequest(req))
@@ -1728,10 +1804,13 @@ type KeymasterServiceHandler interface {
 	ServerFingerprint(context.Context, *v1.ServerFingerprintRequest) (*v1.ServerFingerprintResponse, error)
 	ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error)
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
+	LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
-	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
-	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	ListDeviceAuditLogs(context.Context, *v1.ListDeviceAuditLogsRequest) (*v1.ListAuditLogsResponse, error)
+	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
+	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error)
+	RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error)
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
 	// CreateAdminLink makes a link that opens the admin UI in a browser. It
 	// works once and for a minute.
@@ -1751,6 +1830,7 @@ type KeymasterServiceHandler interface {
 	OnboardAccount(context.Context, *v1.OnboardAccountRequest, *connect.ServerStream[v1.Event]) error
 	DecommissionAccount(context.Context, *v1.DecommissionAccountRequest, *connect.ServerStream[v1.Event]) error
 	RotateAccountKey(context.Context, *v1.RotateAccountKeyRequest, *connect.ServerStream[v1.Event]) error
+	RotateAccountKeys(context.Context, *v1.RotateAccountKeysRequest, *connect.ServerStream[v1.Event]) error
 	ProbeAccount(context.Context, *v1.ProbeAccountRequest, *connect.ServerStream[v1.Event]) error
 	CreateAccountTransfer(context.Context, *v1.CreateAccountTransferRequest, *connect.ServerStream[v1.Event]) error
 	ExportData(context.Context, *v1.ExportDataRequest, *connect.ServerStream[v1.Event]) error
@@ -2101,6 +2181,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		connect.WithSchema(keymasterServiceMethods.ByName("AddDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keymasterServiceLockDeviceHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceLockDeviceProcedure,
+		svc.LockDevice,
+		connect.WithSchema(keymasterServiceMethods.ByName("LockDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keymasterServiceUnlockDeviceHandler := connect.NewUnaryHandlerSimple(
 		KeymasterServiceUnlockDeviceProcedure,
 		svc.UnlockDevice,
@@ -2111,6 +2197,18 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		KeymasterServiceRemoveDeviceProcedure,
 		svc.RemoveDevice,
 		connect.WithSchema(keymasterServiceMethods.ByName("RemoveDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceListDeviceAuditLogsHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceListDeviceAuditLogsProcedure,
+		svc.ListDeviceAuditLogs,
+		connect.WithSchema(keymasterServiceMethods.ByName("ListDeviceAuditLogs")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceDeviceActivityHandler := connect.NewUnaryHandlerSimple(
+		KeymasterServiceDeviceActivityProcedure,
+		svc.DeviceActivity,
+		connect.WithSchema(keymasterServiceMethods.ByName("DeviceActivity")),
 		connect.WithHandlerOptions(opts...),
 	)
 	keymasterServicePreviewRollbackHandler := connect.NewUnaryHandlerSimple(
@@ -2225,6 +2323,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		KeymasterServiceRotateAccountKeyProcedure,
 		svc.RotateAccountKey,
 		connect.WithSchema(keymasterServiceMethods.ByName("RotateAccountKey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	keymasterServiceRotateAccountKeysHandler := connect.NewServerStreamHandlerSimple(
+		KeymasterServiceRotateAccountKeysProcedure,
+		svc.RotateAccountKeys,
+		connect.WithSchema(keymasterServiceMethods.ByName("RotateAccountKeys")),
 		connect.WithHandlerOptions(opts...),
 	)
 	keymasterServiceProbeAccountHandler := connect.NewServerStreamHandlerSimple(
@@ -2371,10 +2475,16 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceListDevicesHandler.ServeHTTP(w, r)
 		case KeymasterServiceAddDeviceProcedure:
 			keymasterServiceAddDeviceHandler.ServeHTTP(w, r)
+		case KeymasterServiceLockDeviceProcedure:
+			keymasterServiceLockDeviceHandler.ServeHTTP(w, r)
 		case KeymasterServiceUnlockDeviceProcedure:
 			keymasterServiceUnlockDeviceHandler.ServeHTTP(w, r)
 		case KeymasterServiceRemoveDeviceProcedure:
 			keymasterServiceRemoveDeviceHandler.ServeHTTP(w, r)
+		case KeymasterServiceListDeviceAuditLogsProcedure:
+			keymasterServiceListDeviceAuditLogsHandler.ServeHTTP(w, r)
+		case KeymasterServiceDeviceActivityProcedure:
+			keymasterServiceDeviceActivityHandler.ServeHTTP(w, r)
 		case KeymasterServicePreviewRollbackProcedure:
 			keymasterServicePreviewRollbackHandler.ServeHTTP(w, r)
 		case KeymasterServiceRollbackDeviceProcedure:
@@ -2413,6 +2523,8 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceDecommissionAccountHandler.ServeHTTP(w, r)
 		case KeymasterServiceRotateAccountKeyProcedure:
 			keymasterServiceRotateAccountKeyHandler.ServeHTTP(w, r)
+		case KeymasterServiceRotateAccountKeysProcedure:
+			keymasterServiceRotateAccountKeysHandler.ServeHTTP(w, r)
 		case KeymasterServiceProbeAccountProcedure:
 			keymasterServiceProbeAccountHandler.ServeHTTP(w, r)
 		case KeymasterServiceCreateAccountTransferProcedure:
@@ -2656,6 +2768,10 @@ func (UnimplementedKeymasterServiceHandler) AddDevice(context.Context, *v1.AddDe
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.AddDevice is not implemented"))
 }
 
+func (UnimplementedKeymasterServiceHandler) LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.LockDevice is not implemented"))
+}
+
 func (UnimplementedKeymasterServiceHandler) UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.UnlockDevice is not implemented"))
 }
@@ -2664,11 +2780,19 @@ func (UnimplementedKeymasterServiceHandler) RemoveDevice(context.Context, *v1.Re
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.RemoveDevice is not implemented"))
 }
 
-func (UnimplementedKeymasterServiceHandler) PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error) {
+func (UnimplementedKeymasterServiceHandler) ListDeviceAuditLogs(context.Context, *v1.ListDeviceAuditLogsRequest) (*v1.ListAuditLogsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.ListDeviceAuditLogs is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.DeviceActivity is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.PreviewRollback is not implemented"))
 }
 
-func (UnimplementedKeymasterServiceHandler) RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error) {
+func (UnimplementedKeymasterServiceHandler) RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.RollbackDevice is not implemented"))
 }
 
@@ -2738,6 +2862,10 @@ func (UnimplementedKeymasterServiceHandler) DecommissionAccount(context.Context,
 
 func (UnimplementedKeymasterServiceHandler) RotateAccountKey(context.Context, *v1.RotateAccountKeyRequest, *connect.ServerStream[v1.Event]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.RotateAccountKey is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) RotateAccountKeys(context.Context, *v1.RotateAccountKeysRequest, *connect.ServerStream[v1.Event]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.RotateAccountKeys is not implemented"))
 }
 
 func (UnimplementedKeymasterServiceHandler) ProbeAccount(context.Context, *v1.ProbeAccountRequest, *connect.ServerStream[v1.Event]) error {

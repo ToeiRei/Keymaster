@@ -10,6 +10,7 @@ package devices
 import (
 	"cmp"
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -45,12 +46,16 @@ type undo struct {
 	p     *Page
 	d     client.Device
 	hours int
+	// since is when those hours began, the same for the preview and the run
+	since time.Time
 	// preview is that of the hours in shown, 0 before the first
 	preview client.Rollback
 	shown   int
 	// gen drops the previews of times picked before
-	gen     int
-	err     string
+	gen int
+	err string
+	// changed is set if the last run did nothing, as its preview was outdated
+	changed bool
 	running bool
 	// closed is set once the dialog is gone; what a run came to is then said
 	// on its own
@@ -91,11 +96,17 @@ func (u *undo) pick(w *gg.Window, hours int) {
 	if u.running || u.hours == hours {
 		return
 	}
-	u.hours, u.err = hours, ""
+	u.hours, u.since, u.changed = hours, time.Now().Add(-time.Duration(hours)*time.Hour), false
+	u.load(w)
+}
+
+// load gets the preview of the time picked, also again.
+func (u *undo) load(w *gg.Window) {
+	u.err, u.shown = "", 0
 	u.gen++
-	gen := u.gen
+	gen, hours, since := u.gen, u.hours, u.since
 	kit.Load(w, func(ctx context.Context) (client.Rollback, error) {
-		return u.p.cl.PreviewRollback(ctx, u.d.Id, time.Duration(hours)*time.Hour)
+		return u.p.cl.PreviewRollback(ctx, u.d.Id, since)
 	}, func(_ *gg.Window, r client.Rollback, err error) {
 		if gen != u.gen {
 			return
@@ -111,14 +122,19 @@ func (u *undo) run(w *gg.Window) {
 	if u.running || u.shown != u.hours {
 		return
 	}
-	u.running, u.err = true, ""
+	u.running, u.err, u.changed = true, "", false
+	since, digest := u.since, u.preview.Digest
 	kit.Load(w, func(ctx context.Context) (client.Rollback, error) {
-		return u.p.cl.RollbackDevice(ctx, u.d.Id, time.Duration(u.hours)*time.Hour)
+		return u.p.cl.RollbackDevice(ctx, u.d.Id, since, digest)
 	}, func(w *gg.Window, r client.Rollback, err error) {
 		u.running = false
-		if err != nil {
+		switch {
+		case errors.Is(err, client.ErrRollbackChanged) && !u.closed:
+			u.changed = true
+			u.load(w)
+		case err != nil:
 			u.err = i18n.T("devices.failed", err)
-		} else {
+		default:
 			u.done = &r
 		}
 		u.p.list.Reload(w)
@@ -190,8 +206,11 @@ func (u *undo) view(w *gg.Window) gg.View {
 		}), i18n.T("devices.rollback_hint"), "", room),
 		u.previewed(s, room),
 	}
-	if u.err != "" {
+	switch {
+	case u.err != "":
 		views = append(views, s.Banner(room, stage.ToneBad, stage.IconWarn, u.err, ""))
+	case u.changed:
+		views = append(views, s.Banner(room, stage.ToneWarn, stage.IconWarn, i18n.T("gui.devices.rollback_changed"), ""))
 	}
 	ok := stage.Button{ID: UndoID, Label: i18n.T("devices.rollback"), Kind: stage.Primary, Danger: true, Busy: u.running}
 	if u.shown == u.hours && len(u.preview.Undone) > 0 {

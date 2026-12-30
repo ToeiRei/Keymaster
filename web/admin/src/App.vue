@@ -9,6 +9,7 @@ import { language, languages, setLanguage, t } from '@keymaster/shared'
 import { watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { admin, loggedIn } from './api'
+import PasswordPrompt from './PasswordPrompt.vue'
 import { pages, router } from './router'
 
 const route = useRoute()
@@ -39,4 +40,5 @@ async function logout() {
   </header>
   <p>{{ t('admin.wip') }}</p>
   <main><RouterView /></main>
+  <PasswordPrompt />
 </template>

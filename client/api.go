@@ -42,6 +42,8 @@ type (
 	DeployProgressAccounts      = api.DeployProgressAccounts
 	Device                      = api.Device
 	DeviceId                    = api.DeviceId
+	DeviceActivity              = api.DeviceActivity
+	ActivityCount               = api.ActivityCount
 	Difference                  = api.Difference
 	ExportOptions               = api.ExportOptions
 	Finding                     = api.Finding
@@ -104,11 +106,13 @@ var (
 	ErrLocked    = api.ErrLocked
 	ErrLockLost  = api.ErrLockLost
 
-	ErrDeviceUnknown  = api.ErrDeviceUnknown
-	ErrDeviceLocked   = api.ErrDeviceLocked
-	ErrPasswordNeeded = api.ErrPasswordNeeded
-	ErrPasswordWrong  = api.ErrPasswordWrong
-	ErrNoPassword     = api.ErrNoPassword
+	ErrDeviceUnknown   = api.ErrDeviceUnknown
+	ErrDeviceLocked    = api.ErrDeviceLocked
+	ErrPasswordNeeded  = api.ErrPasswordNeeded
+	ErrPasswordWrong   = api.ErrPasswordWrong
+	ErrNoPassword      = api.ErrNoPassword
+	ErrServerOnly      = api.ErrServerOnly
+	ErrRollbackChanged = api.ErrRollbackChanged
 )
 
 // What a deploy changes, and why, see [Difference].

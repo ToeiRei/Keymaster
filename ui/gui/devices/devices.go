@@ -3,7 +3,7 @@
 // This source code is licensed under the MIT license found in the LICENSE file.
 
 // Package devices is the page for the devices that may use the server from
-// elsewhere: pair, unlock and remove them, and undo what one changed.
+// elsewhere: pair, lock, unlock and remove them, and undo what one changed.
 package devices
 
 import (
@@ -29,6 +29,7 @@ const (
 	ID            = "devices"
 	NameID        = "device_name"
 	KeyID         = "device_key"
+	LockID        = "devices_lock"
 	UnlockID      = "devices_unlock"
 	RollbackID    = "devices_rollback"
 	RemoveID      = "devices_remove"
@@ -114,6 +115,8 @@ func New(cl client.Client) *Page {
 		Blank(crud.Blank{Picture: picture, Title: i18n.T("gui.devices.blank_title"), Text: i18n.T("gui.devices.blank_text")}).
 		Action(crud.Action[client.Device]{ID: UnlockID, Label: i18n.T("devices.unlock"), Icon: stage.IconVerify, Main: true,
 			For: func(d client.Device) bool { return state(d) == locked }, Do: p.unlock}).
+		Action(crud.Action[client.Device]{ID: LockID, Label: i18n.T("devices.lock"), Icon: stage.IconLock,
+			For: func(d client.Device) bool { return state(d) == active }, Do: p.lock}).
 		Action(crud.Action[client.Device]{ID: RollbackID, Label: i18n.T("devices.rollback"), Icon: stage.IconReload,
 			Do: func(w *gg.Window, ds []client.Device) { p.rollback(w, ds[0]) }}).
 		Action(crud.Action[client.Device]{ID: RemoveID, Label: i18n.T("gui.devices.remove"), Icon: stage.IconTrash, Many: true, Danger: true, Line: true, Key: kit.Delete,
@@ -171,6 +174,10 @@ func (p *Page) change(w *gg.Window, title string, fn func(context.Context) error
 		}
 		p.list.Reload(w)
 	})
+}
+
+func (p *Page) lock(w *gg.Window, ds []client.Device) {
+	p.change(w, i18n.T("devices.lock"), func(ctx context.Context) error { return p.cl.LockDevice(ctx, ds[0].Id) })
 }
 
 func (p *Page) unlock(w *gg.Window, ds []client.Device) {

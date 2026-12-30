@@ -175,8 +175,17 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 		authKeyType = signer.PublicKey().Type()
 	}
 
+	sources := keySourcesOf(client, connectionData.User, config.AuthorizedKeysPath, loggedInWith(authKeyType, internalPublicKey))
 	progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.done")}
-	return &cache{AuthorizedKeysHash: c.hashAuthorizedKeys(authorizedKeys), ManagedKeysPath: &config.AuthorizedKeysPath, KnownHost: knownHost, LastSeen: seen(addr, client, authKeyType).remembering(connectorCache.LastSeen)}, nil
+	return &cache{AuthorizedKeysHash: c.hashAuthorizedKeys(authorizedKeys), ManagedKeysPath: &config.AuthorizedKeysPath, KnownHost: knownHost, LastSeen: seen(addr, client, authKeyType).taking(sources).remembering(connectorCache.LastSeen)}, nil
+}
+
+// loggedInWith is the system key, or nothing if it did not log in.
+func loggedInWith(authKeyType, systemKey string) string {
+	if authKeyType == "" {
+		return ""
+	}
+	return systemKey
 }
 
 // readOriginal reads authorized_keys for a later restore; missing reads as empty.
@@ -297,6 +306,7 @@ func (c *Connector) verify(ctx context.Context, deployData connector.DeployData,
 	remoteHash := c.hashAuthorizedKeys(remote)
 	expectedHash := c.hashAuthorizedKeys(expected)
 
+	sources := keySourcesOf(client, connectionData.User, config.AuthorizedKeysPath, loggedInWith(client.AuthKeyType(), internalPublicKey))
 	ok := remoteHash == expectedHash
 	if ok {
 		progress <- connector.Progress{Progress: 1, Status: i18n.Text("connector.status.verified")}
@@ -311,7 +321,7 @@ func (c *Connector) verify(ctx context.Context, deployData connector.DeployData,
 		// An observed unmanaged file is not evidence of a previous deployment.
 		remoteHash = ""
 	}
-	return ok, &cache{AuthorizedKeysHash: remoteHash, ManagedKeysPath: trackedPath, KnownHost: knownHost, LastSeen: seen(addr, client, client.AuthKeyType()).remembering(connectorCache.LastSeen)}, nil
+	return ok, &cache{AuthorizedKeysHash: remoteHash, ManagedKeysPath: trackedPath, KnownHost: knownHost, LastSeen: seen(addr, client, client.AuthKeyType()).taking(sources).remembering(connectorCache.LastSeen)}, nil
 }
 
 func (c *Connector) VerifyOffline(ctx context.Context, deployData connector.DeployData) (bool, error) {

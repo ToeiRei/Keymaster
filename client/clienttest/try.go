@@ -237,6 +237,11 @@ func (a Attempt) Rotate(account AccountSpec, keyType string) *Outcome {
 	return a.km.rotate(account, keyType)
 }
 
+func (a Attempt) RotateAll(accounts ...AccountSpec) *Outcome {
+	a.km.t.Helper()
+	return a.km.rotateAll(accounts)
+}
+
 func (a Attempt) Decommission(account AccountSpec) *Outcome {
 	a.km.t.Helper()
 	return a.km.decommission(account, false)

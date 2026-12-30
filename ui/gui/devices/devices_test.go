@@ -23,20 +23,37 @@ import (
 
 type fake struct {
 	client.Client
-	undone   chan time.Duration
+	shown    time.Time
+	digest   string
+	undone   chan time.Time
 	password chan string
+	locked   chan client.DeviceId
+}
+
+func newFake() *fake {
+	return &fake{mock.NewClient(), time.Time{}, "seen", make(chan time.Time, 1), make(chan string, 1), make(chan client.DeviceId, 1)}
+}
+
+func (f *fake) LockDevice(_ context.Context, id client.DeviceId) error {
+	f.locked <- id
+	return nil
 }
 
 func (f *fake) ListDevices(context.Context) ([]client.Device, error) {
-	return []client.Device{{Id: 4, Name: "phone", Locked: true}, {Id: 5, Name: "old", Removed: true}}, nil
+	return []client.Device{{Id: 4, Name: "phone", Locked: true}, {Id: 5, Name: "old", Removed: true}, {Id: 6, Name: "laptop"}}, nil
 }
 
-func (f *fake) PreviewRollback(context.Context, client.DeviceId, time.Duration) (client.Rollback, error) {
-	return client.Rollback{Undone: []client.AuditChange{{Record: client.Record{Kind: client.AccountRecord, Id: 1}, Field: "host", Before: "evil", After: "good"}}}, nil
+func (f *fake) PreviewRollback(_ context.Context, _ client.DeviceId, since time.Time) (client.Rollback, error) {
+	f.shown = since
+	return client.Rollback{Digest: f.digest, Undone: []client.AuditChange{{Record: client.Record{Kind: client.AccountRecord, Id: 1}, Field: "host", Before: "evil", After: "good"}}}, nil
 }
 
-func (f *fake) RollbackDevice(_ context.Context, _ client.DeviceId, within time.Duration) (client.Rollback, error) {
-	f.undone <- within
+func (f *fake) RollbackDevice(_ context.Context, _ client.DeviceId, since time.Time, digest string) (client.Rollback, error) {
+	if digest != "seen" {
+		f.digest = "seen"
+		return client.Rollback{}, client.ErrRollbackChanged
+	}
+	f.undone <- since
 	return client.Rollback{Undone: make([]client.AuditChange, 1)}, nil
 }
 
@@ -56,7 +73,7 @@ func shown(t *testing.T, f *fake) (*Page, *gg.Window) {
 }
 
 func TestRollback(t *testing.T) {
-	f := &fake{mock.NewClient(), make(chan time.Duration, 1), make(chan string, 1)}
+	f := newFake()
 	p, w := shown(t, f)
 	p.rollback(w, p.list.All()[0])
 	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), "good") })
@@ -68,8 +85,29 @@ func TestRollback(t *testing.T) {
 	// disabled until the preview of the new span is there
 	kittest.Pump(t, w, func() bool { return w.TestClick(kittest.ID(t, w, UndoID)) == nil })
 	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), i18n.T("devices.rollback_done", 1)) })
-	if d := <-f.undone; d != 2*time.Hour {
-		t.Errorf("undid %v", d)
+	if since := <-f.undone; since != f.shown || time.Since(since) < 2*time.Hour || time.Since(since) > 3*time.Hour {
+		t.Errorf("undid %v, showed %v", since, f.shown)
+	}
+}
+
+// If something changed since the preview, nothing is undone until one has seen
+// a new one.
+func TestAnOutdatedPreviewIsLoadedAgain(t *testing.T) {
+	f := newFake()
+	f.digest = "outdated"
+	p, w := shown(t, f)
+	p.rollback(w, p.list.All()[0])
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, UndoID) && w.TestClick(kittest.ID(t, w, UndoID)) == nil })
+	kittest.Pump(t, w, func() bool {
+		return strings.Contains(strings.ReplaceAll(kittest.Texts(w), "\n", " "), i18n.T("gui.devices.rollback_changed"))
+	})
+	if len(f.undone) != 0 {
+		t.Fatal("undone what the preview did not show")
+	}
+	kittest.Pump(t, w, func() bool { return w.TestClick(kittest.ID(t, w, UndoID)) == nil })
+	kittest.Pump(t, w, func() bool { return strings.Contains(kittest.Texts(w), i18n.T("devices.rollback_done", 1)) })
+	if since := <-f.undone; since != f.shown {
+		t.Errorf("undid %v, showed %v", since, f.shown)
 	}
 }
 
@@ -80,7 +118,7 @@ type late struct {
 	err        error
 }
 
-func (l *late) RollbackDevice(context.Context, client.DeviceId, time.Duration) (client.Rollback, error) {
+func (l *late) RollbackDevice(context.Context, client.DeviceId, time.Time, string) (client.Rollback, error) {
 	close(l.begun)
 	<-l.end
 	return client.Rollback{Undone: make([]client.AuditChange, 1)}, l.err
@@ -89,7 +127,7 @@ func (l *late) RollbackDevice(context.Context, client.DeviceId, time.Duration) (
 // Leaving the dialog does not stop what runs, so what comes of it is told.
 func TestWhatARollbackCameToIsToldAfterItsDialogIsClosed(t *testing.T) {
 	for want, err := range map[string]error{"no space left": errors.New("no space left"), "": nil} {
-		l := &late{&fake{mock.NewClient(), make(chan time.Duration, 1), make(chan string, 1)}, make(chan struct{}), make(chan struct{}), err}
+		l := &late{newFake(), make(chan struct{}), make(chan struct{}), err}
 		if want == "" {
 			want = i18n.T("devices.rollback_done", 1)
 		}
@@ -110,7 +148,7 @@ func TestWhatARollbackCameToIsToldAfterItsDialogIsClosed(t *testing.T) {
 }
 
 func TestPassword(t *testing.T) {
-	f := &fake{mock.NewClient(), make(chan time.Duration, 1), make(chan string, 1)}
+	f := newFake()
 	_, w := shown(t, f)
 	kittest.Click(t, w, ServerID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, PasswordID) })
@@ -126,17 +164,27 @@ func TestPassword(t *testing.T) {
 
 // Only what fits the state of a device is offered.
 func TestMenuFitsTheState(t *testing.T) {
-	f := &fake{mock.NewClient(), nil, nil}
+	f := newFake()
 	p, w := shown(t, f)
 	p.list.Table().Select("4")
 	w.TestRender(nil)
-	if !kittest.Shown(w, UnlockID) {
-		t.Error("a locked device cannot be unlocked")
+	if !kittest.Shown(w, UnlockID) || kittest.Shown(w, LockID) {
+		t.Error("a locked device cannot be unlocked, or can be locked")
 	}
 	p.list.Table().Select("5")
 	w.TestRender(nil)
-	if kittest.Shown(w, UnlockID) || kittest.Shown(w, RemoveID) || !kittest.Shown(w, RollbackID) {
+	if kittest.Shown(w, UnlockID) || kittest.Shown(w, LockID) || kittest.Shown(w, RemoveID) || !kittest.Shown(w, RollbackID) {
 		t.Errorf("a removed device offers the wrong actions")
+	}
+	p.list.Table().Select("6")
+	w.TestRender(nil)
+	if kittest.Shown(w, UnlockID) {
+		t.Error("an active device can be unlocked")
+	}
+	kittest.Click(t, w, LockID)
+	kittest.Pump(t, w, func() bool { return len(f.locked) == 1 })
+	if id := <-f.locked; id != 6 {
+		t.Errorf("locked %v", id)
 	}
 }
 
@@ -149,7 +197,7 @@ func TestTheOutcomeOfARollbackWaits(t *testing.T) {
 			if err != nil {
 				want = err.Error()
 			}
-			l := &late{&fake{mock.NewClient(), make(chan time.Duration, 1), make(chan string, 1)}, make(chan struct{}), make(chan struct{}), err}
+			l := &late{newFake(), make(chan struct{}), make(chan struct{}), err}
 			p := New(l)
 			database := "one"
 			w := kittest.Window(t, nil, func(w *gg.Window) gg.View { kit.UseDatabase(w, database); return kit.Leaving(w, p.View(w)) })

@@ -17,22 +17,29 @@ var critical = map[string]bool{
 	"UpdateAccount": true, "EditAccount": true,
 	"DeleteAccounts": true, "DecommissionAccount": true,
 	"CreateAccountTransfer": true, "ExportData": true, "ImportData": true, "MaintainDatabase": true,
-	"AddDevice": true, "UnlockDevice": true, "RemoveDevice": true, "RollbackDevice": true, "SetServerPassword": true, "CreateAdminLink": true,
+	"AddDevice": true, "LockDevice": true, "UnlockDevice": true, "RemoveDevice": true, "RollbackDevice": true, "SetServerPassword": true, "CreateAdminLink": true,
 
 	"OpenSession": false, "KeepAlive": false, "CloseSession": false, "StartLogin": false, "Login": false, "Unlock": false,
 	"Answer": false, "Cancel": false,
 	"GetPublicKey": false, "GetPublicKeys": false, "ListPublicKeys": false, "ListAccountKeys": false,
 	"GetAccount": false, "GetAccounts": false, "ListAccounts": false, "ListAccountsDirty": false, "ListKeyAccounts": false,
 	"ListAccountAccess": false, "AccountHostInfo": false, "ListServers": false, "ListAccountHealth": false, "IsAccountDirty": false,
-	"ServerFingerprint": false, "ListDevices": false, "PreviewRollback": false,
+	"ServerFingerprint": false, "ListDevices": false, "ListDeviceAuditLogs": false, "DeviceActivity": false, "PreviewRollback": false,
 	"ListTags": false, "ListRules": false, "ListAuditLogs": false, "ListConnectorKeys": false, "ConnectorSecretFields": false,
 	"LeaseRecord": false, "RenewLease": false, "ReleaseLease": false,
 	"DeletePublicKeys": false, "DeleteRule": false, "DeleteRules": false, "UpdateTag": false, "DeleteTags": false,
 	"CreateAccount": false, "AddAccount": false, "SetAccountActive": false, "SetAccountsActive": false,
 	"NewBootstrapKey": false, "InspectHost": false, "ProbeOnboarding": false, "OnboardAccount": false, "CancelOnboarding": false,
 	"DeployAccount": false, "DeployAccounts": false, "VerifyAccount": false, "VerifyAccounts": false, "CompareAccounts": false,
-	"RotateAccountKey": false, "ProbeAccount": false,
+	"RotateAccountKey": false, "RotateAccountKeys": false, "ProbeAccount": false,
 }
+
+// serverOnly are calls no paired device may make, with or without the
+// password: they hand out every secret, or replace everything at once.
+var serverOnly = map[string]bool{"ExportData": true, "ImportData": true}
+
+// rotateAll is another one, except for the devices in [Remote.RotateAll].
+const rotateAll = "RotateAccountKeys"
 
 // Critical tells whether a call needs more than a paired device; one that
 // nobody decided about does.

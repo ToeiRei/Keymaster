@@ -370,7 +370,14 @@ A stolen laptop should not be enough to give someone access. A paired device can
 look at everything, deploy, verify, rotate keys, add accounts and take access
 away. The server's password or PIN is needed for what cannot be taken back once
 it got out: adding keys and rules, changing the tags of keys and accounts,
-editing or deleting accounts, transfers, backups, and managing devices.
+editing or deleting accounts, transfers, and managing devices.
+
+Backups, restoring them and `migrate` are not possible from a paired device at all,
+as they hand out or replace everything at once. Do that on the server itself or in
+its [admin UI](#admin-ui). The same goes for `rotate-key --all`, except for
+the devices named in `rotate_all` in the [settings](#settings-of-the-server); one account
+at a time works for all. The name counts, so take it out of the list when you remove the
+device: another one paired under that name would have the right too.
 
 It has at least 6 characters. Keymaster asks for it when needed, and again after
 15 minutes without such a change. After 10 wrong ones in a row the device is
@@ -381,10 +388,14 @@ Until you set a password, devices cannot make these changes at all.
 
 ```bash
 keymaster device list                          # when and from where each was last seen
+keymaster device lock laptop                   # out at once, but still paired
 keymaster device remove laptop --rollback 24h
 ```
 
-This cuts the device off at once and then shows what it changed in the last 24
+Locking gives you time to look first; `keymaster device unlock laptop` lets it in again.
+If someone else may know the server's password, change it, too.
+
+Removing cuts the device off at once and then shows what it changed in the last 24
 hours. If you agree, those changes are undone; what someone else changed since
 stays. Deploy afterwards, as hosts only change then. What the device did on
 hosts cannot be undone from here, such as rotated keys or onboarded hosts; it is
@@ -410,13 +421,24 @@ server:
   tls_cert: ""               # for files; read again when they change
   tls_key: ""
   second_factor: required    # off: no password needed, for protected networks
+  rotate_all: []             # names of the paired devices that may use rotate-key --all
   trusted_networks: []       # paired devices there need no password
   trusted_proxies: []        # whose X-Forwarded-For counts
   keep_changes_days: 30      # -1 keeps no values, so nothing can be undone
   admin_listen: ""           # for example 127.0.0.1:8444, see Admin UI
   admin_url: ""              # where browsers find it, behind a proxy
   admin_passkey_file: ""     # optional private file for admin WebAuthn credentials
+  backup:
+    dir: ""                  # a folder on the server; without it, no scheduled backups
+    every: 24h
+    keep: 7                  # older ones are deleted
 ```
+
+- **Scheduled backups** are like those of `keymaster backup`, without the audit log, and
+  hold the private keys that reach your hosts: only the user of the server may read the
+  folder. Copy them to another machine, as a broken disk takes both. Only files named
+  `keymaster-auto-...` are ever deleted. In the environment, the settings are
+  `KEYMASTER_SERVER_BACKUP_DIR`, `_EVERY` and `_KEEP`.
 
 - **`tls: self`** needs no certificate of yours: the server makes one from its
   identity, and devices know its fingerprint. With **`files`**, devices check your
@@ -436,9 +458,11 @@ server:
 > **Work in progress:** the admin UI is bare bones for now. Its functions work, but it has
 > no design yet, and pages may change.
 
-The server can show a small admin UI in the browser: add, remove and roll back devices,
-see who uses the server and what they lock, end sessions, set the password, and look at
-the settings and what happened. Accounts and keys are not in there. It is off until you give it an
+The server can show a small admin UI in the browser: add, lock, remove and roll back devices,
+see when each did something, who uses the server and what they lock, end sessions, set the
+password, make and restore backups, rotate all keys, clean up the database or move to another
+one, and look at the settings, the log and what happened. The status page warns, for example
+when a device is locked. Accounts and keys are not in there. It is off until you give it an
 address of its own:
 
 ```yaml
@@ -456,7 +480,26 @@ keymaster server admin
 From a paired device, `keymaster --profile home server admin` does the same and needs the
 server's password. You can also log in with that password itself, if it has at least 10
 characters that are not all digits; a PIN is not enough. After 10 wrong ones only a link works.
-A login ends after 30 minutes without use, and after 12 hours.
+A login ends after 30 minutes without use, even if the page stays open, and after 12 hours.
+
+**Backups, restoring them, rotating all keys, moving the database and changing the password** need the server's
+password again, and then every 15 minutes without such an action. Without a password they are
+off, so set one first. A restore starts with a backup of what is there, with the audit log if
+the restore replaces it: in `backup.dir`, or downloaded by your browser. Rotating all keys goes on when you close the page. Nobody is
+asked anything meanwhile, so a host whose key changed fails; its account keeps the old key.
+
+**To move to another database**, for example from SQLite to PostgreSQL, enter its DSN on the
+database page and test it. It has to be empty. The server copies everything, also what a backup
+leaves out: paired devices, the password, its identity, and what a rollback needs. Then it puts
+the new database into the profile it runs with and ends with an error, so that systemd or
+Docker start it again; otherwise start it yourself. The old database is not touched. To go
+back, stop the server and make its profile, such as `default-old`, the default; changes made
+since are only in the new one. If a flag or variable such as `KEYMASTER_DATABASE_DSN` names
+the database, as is usual in containers, the server cannot move by itself.
+
+**To undo what a device did**, open its page, pick the day it started, and look at the
+preview. The server undoes exactly that: if anything changed since, it refuses and you look
+again. The commands, TUI and GUI are as strict.
 
 **Only browsers on the server itself and in `trusted_networks` get in**, and they have to
 log in there, too. From elsewhere, an SSH tunnel makes your browser one on the server:
@@ -471,6 +514,8 @@ log in there, too. From elsewhere, an SSH tunnel makes your browser one on the s
 - **In a container**, `127.0.0.1` is the container's own. Use `:8444`, publish the port, and put your home
   network into `trusted_networks`. If the page says that the server sees you at an address of
   Docker, put a proxy in front instead: trusting that address would trust everyone.
+  The status page says that the server runs in a container. The server is called by its profile there, or
+  by the type of its database if a variable names that; elsewhere by its hostname.
 
 ### Admin passkeys
 
@@ -499,6 +544,32 @@ The Activity page records additions, removals and refused sign-ins.
 
 Back up the passkey file and keep the same admin origin to preserve access across
 a restore.
+
+### Keys in other files
+
+An SSH server can take keys from more places than the file Keymaster manages.
+Debian and Ubuntu, for example, also read `.ssh/authorized_keys2`. Whenever
+Keymaster adds, deploys to or verifies a host, it looks at the server's
+configuration (`sshd_config` and what it includes) and tells you if there are keys
+elsewhere. You see it on the account, in the analytics and in
+`keymaster account health`. Keymaster never removes those keys, and nothing fails
+because of them.
+
+It cannot always tell for sure, and then says so:
+
+- On Red Hat, AlmaLinux, Fedora and openSUSE only root may read the configuration.
+  With another user, Keymaster only looks for `authorized_keys2`.
+- `Match` blocks count for certain only if they depend on the user name alone.
+- A program can supply keys (`AuthorizedKeysCommand`, as on Arch). Keymaster names it,
+  but does not know its keys. The same goes for certificates, which it does not check.
+- It does not see options given to `sshd` on the command line.
+- It is tested on Linux. macOS and FreeBSD should work the same; on Windows
+  Keymaster does not find the configuration.
+
+This finds forgotten keys. A host that someone took over can hide them.
+
+On OpenWrt, Dropbear reads root's keys only from `/etc/dropbear/authorized_keys`: set
+that as the path below.
 
 ### Custom SSH authorized-keys paths
 
@@ -548,8 +619,13 @@ also holds the identity of the server: without it, devices refuse the server as
 a different one. The settings above come from the environment, such as
 `KEYMASTER_SERVER_TRUSTED_PROXIES`.
 
-To keep a backup outside the container, make it from a paired device:
-`keymaster --profile home backup`.
+To keep a backup outside the container, download it in the [admin UI](#admin-ui), or
+make it in the container and copy it out:
+
+```bash
+docker compose exec keymaster keymaster backup /data/backup.json.zst
+docker compose cp keymaster:/data/backup.json.zst .
+```
 
 ### Behind Nginx
 
@@ -875,11 +951,15 @@ The findings, as `keymaster account health` prints them:
 | `rotation_pending` | A system key rotation did not finish; the old key may still work |
 | `stale` | Keymaster has not reached the host for 30 days |
 | `never_reached` | Keymaster has never reached the host |
+| `keys_not_read` | The server does not read the file Keymaster writes |
+| `other_keys` | The server also takes keys from the files listed, which Keymaster does not manage |
+| `possible_keys` | There are keys in the files listed; Keymaster could not find out whether the server reads them |
 | `foreign_login` | The last login used your SSH agent, not Keymaster's key |
 | `weak_key_line` | Keymaster's key is `restricted` or `plain`, not limited to SFTP |
 | `untested` | The host does not run OpenSSH and was never tested |
 | `unusual_server` | The host does not run OpenSSH; support is best effort |
 
+See [Keys in other files](#keys-in-other-files) for the ones about key files.
 Inactive accounts have no findings. None of this contacts a host: it reads
 what Keymaster recorded when it last logged in.
 
@@ -1107,7 +1187,8 @@ keymaster restore ./keymaster-backup.json.zst
 ```
 
 The TUI's **Database** page does the same: back up to a file, restore from
-one, or migrate into another database.
+one, or migrate into another database. With a profile on a server, all of this
+works only on the server itself or in its [admin UI](#admin-ui).
 
 Backups contain connector secrets, including system private keys. Protect them
 like the database. The audit log is included only with `--audit`;

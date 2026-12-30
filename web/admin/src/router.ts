@@ -8,8 +8,12 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { loggedIn } from './api'
 import ActivityPage from './pages/ActivityPage.vue'
+import DatabasePage from './pages/DatabasePage.vue'
+import DevicePage from './pages/DevicePage.vue'
 import DevicesPage from './pages/DevicesPage.vue'
 import LoginPage from './pages/LoginPage.vue'
+import LogsPage from './pages/LogsPage.vue'
+import MaintenancePage from './pages/MaintenancePage.vue'
 import SessionsPage from './pages/SessionsPage.vue'
 import SettingsPage from './pages/SettingsPage.vue'
 import StatusPage from './pages/StatusPage.vue'
@@ -19,7 +23,10 @@ export const pages = [
   { path: '/', component: StatusPage, title: 'admin.status' },
   { path: '/devices', component: DevicesPage, title: 'devices.entity_plural' },
   { path: '/sessions', component: SessionsPage, title: 'admin.sessions' },
+  { path: '/maintenance', component: MaintenancePage, title: 'admin.maintenance' },
+  { path: '/database', component: DatabasePage, title: 'admin.database' },
   { path: '/activity', component: ActivityPage, title: 'admin.activity' },
+  { path: '/logs', component: LogsPage, title: 'admin.logs' },
   { path: '/settings', component: SettingsPage, title: 'menu.settings' },
 ]
 
@@ -27,6 +34,7 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     ...pages.map(({ path, component }) => ({ path, component })),
+    { path: '/devices/:id(\\d+)', component: DevicePage, props: true },
     { path: '/login', component: LoginPage },
     { path: '/:rest(.*)', redirect: '/' },
   ],

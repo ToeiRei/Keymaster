@@ -262,14 +262,28 @@ func ToDevice(d *pb.Device) api.Device {
 func FromRollback(r api.Rollback) *pb.Rollback {
 	return &pb.Rollback{
 		Undone: Each(r.Undone, fromAuditChange), Kept: Each(r.Kept, fromAuditChange),
-		OnHosts: Each(r.OnHosts, FromAuditLog), Accounts: FromIds(r.Accounts),
+		OnHosts: Each(r.OnHosts, FromAuditLog), Accounts: FromIds(r.Accounts), Digest: r.Digest,
 	}
 }
 
 // ToRollback is the way back of [FromRollback].
 func ToRollback(r *pb.Rollback) api.Rollback {
 	return api.Rollback{Each(r.GetUndone(), toAuditChange), Each(r.GetKept(), toAuditChange),
-		Each(r.GetOnHosts(), ToAuditLog), ToIds[api.AccountId](r.GetAccounts())}
+		Each(r.GetOnHosts(), ToAuditLog), ToIds[api.AccountId](r.GetAccounts()), r.GetDigest()}
+}
+
+// FromDeviceActivity converts when a device did something.
+func FromDeviceActivity(a api.DeviceActivity) *pb.DeviceActivityResponse {
+	return &pb.DeviceActivityResponse{KeptSince: FromTime(a.KeptSince), Counts: Each(a.Counts, func(c api.ActivityCount) *pb.ActivityCount {
+		return &pb.ActivityCount{Start: FromTime(c.Start), Count: int64(c.Count)}
+	})}
+}
+
+// ToDeviceActivity is the way back of [FromDeviceActivity].
+func ToDeviceActivity(a *pb.DeviceActivityResponse) api.DeviceActivity {
+	return api.DeviceActivity{Each(a.GetCounts(), func(c *pb.ActivityCount) api.ActivityCount {
+		return api.ActivityCount{ToTime(c.GetStart()), int(c.GetCount())}
+	}), ToTime(a.GetKeptSince())}
 }
 
 // FromHostInspection converts what was found on a new host.

@@ -434,10 +434,23 @@ func (km *Keymaster) Rotate(a AccountSpec, keyType string) *Outcome {
 	return km.rotate(a, keyType).must()
 }
 
+// RotateAll is Rotate for several accounts in one call; each must succeed.
+func (km *Keymaster) RotateAll(accounts ...AccountSpec) *Outcome {
+	km.t.Helper()
+	return km.rotateAll(accounts).must()
+}
+
 func (km *Keymaster) rotate(a AccountSpec, keyType string) *Outcome {
 	km.t.Helper()
 	log, err := km.call().RotateAccountKey(km.accountId(a), keyType)
 	return km.outcome("rotate the key of "+a.alias, log, err)
+}
+
+func (km *Keymaster) rotateAll(accounts []AccountSpec) *Outcome {
+	km.t.Helper()
+	ids := km.accountIds(accounts)
+	log, err := km.call().RotateAccountKeys("", ids...)
+	return km.outcome("rotate the keys of "+strings.Join(aliases(accounts), ", "), log, err, ids...)
 }
 
 // Decommission removes Keymaster from an account's target and deletes the

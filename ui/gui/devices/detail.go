@@ -38,6 +38,10 @@ func (p *Page) detail(s *stage.Stage, d client.Device, width float32) gg.View {
 		buttons = append(buttons, s.Button(stage.Button{ID: UnlockID + "_detail", Label: i18n.T("devices.unlock"), Icon: stage.IconVerify, Kind: stage.Primary,
 			Do: func(w *gg.Window) { p.unlock(w, []client.Device{d}) }}))
 	}
+	if state(d) == active {
+		buttons = append(buttons, s.Button(stage.Button{ID: LockID + "_detail", Label: i18n.T("devices.lock"), Icon: stage.IconLock,
+			Do: func(w *gg.Window) { p.lock(w, []client.Device{d}) }}))
+	}
 	buttons = append(buttons, s.Button(stage.Button{ID: RollbackID + "_detail", Label: i18n.T("devices.rollback"), Icon: stage.IconReload,
 		Do: func(w *gg.Window) { p.rollback(w, d) }}))
 	below = append(below, stage.Row(inner, 8, buttons...))

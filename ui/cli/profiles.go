@@ -235,16 +235,24 @@ func useProfile(name string) {
 
 // databaseOverridden reports whether the database flags or environment name
 // the database, which overrides the profiles.
-func databaseOverridden(cmd *cobra.Command) bool {
+func databaseOverridden(cmd *cobra.Command) bool { return databaseSetBy(cmd) != "" }
+
+// databaseSetBy is the flag or variable that overrides the profiles, "" if
+// none does.
+func databaseSetBy(cmd *cobra.Command) string {
 	for _, key := range []string{"database.type", "database.dsn"} {
 		if f := cmd.Flags().Lookup(key); f != nil && f.Changed {
-			return true
+			return "--" + key
 		}
-		if _, ok := os.LookupEnv("KEYMASTER_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))); ok {
-			return true
+		env := "KEYMASTER_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+		if _, ok := os.LookupEnv(env); ok {
+			return env
 		}
 	}
-	return os.Getenv(envDSNFile) != ""
+	if os.Getenv(envDSNFile) != "" {
+		return envDSNFile
+	}
+	return ""
 }
 
 // needsDatabase reports whether c opens the database. The root command does

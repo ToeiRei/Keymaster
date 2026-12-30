@@ -466,6 +466,14 @@ func (h *handler) RotateAccountKey(ctx context.Context, r *pb.RotateAccountKeyRe
 	})
 }
 
+func (h *handler) RotateAccountKeys(ctx context.Context, r *pb.RotateAccountKeysRequest, stream *connect.ServerStream[pb.Event]) error {
+	return operate(ctx, stream, func(ctx context.Context, o *operation) (*pb.Result, error) {
+		return nil, o.accountsProgress(func(p chan<- api.ProgressAccounts) error {
+			return h.s.service.RotateAccountKeys(ctx, o, p, r.GetKeyType(), rpc.ToIds[api.AccountId](r.GetIds())...)
+		})
+	})
+}
+
 func (h *handler) ProbeAccount(ctx context.Context, r *pb.ProbeAccountRequest, stream *connect.ServerStream[pb.Event]) error {
 	return operate(ctx, stream, func(ctx context.Context, o *operation) (*pb.Result, error) {
 		var is []api.HostInfo
@@ -524,6 +532,13 @@ func (h *handler) AddDevice(ctx context.Context, r *pb.AddDeviceRequest) (*pb.De
 	return one(d, err, rpc.FromDevice)
 }
 
+func (h *handler) LockDevice(ctx context.Context, r *pb.LockDeviceRequest) (*pb.Empty, error) {
+	if err := h.s.service.LockDevice(ctx, api.DeviceId(r.GetId())); err != nil {
+		return nil, err
+	}
+	return empty(h.s.dropRemoved(ctx))
+}
+
 func (h *handler) UnlockDevice(ctx context.Context, r *pb.UnlockDeviceRequest) (*pb.Empty, error) {
 	return empty(h.s.service.UnlockDevice(ctx, api.DeviceId(r.GetId())))
 }
@@ -535,13 +550,25 @@ func (h *handler) RemoveDevice(ctx context.Context, r *pb.RemoveDeviceRequest) (
 	return empty(h.s.dropRemoved(ctx))
 }
 
-func (h *handler) PreviewRollback(ctx context.Context, r *pb.RollbackRequest) (*pb.Rollback, error) {
-	b, err := h.s.service.PreviewRollback(ctx, api.DeviceId(r.GetId()), r.GetWithin().AsDuration())
+func (h *handler) ListDeviceAuditLogs(ctx context.Context, r *pb.ListDeviceAuditLogsRequest) (*pb.ListAuditLogsResponse, error) {
+	ls, err := h.s.service.ListDeviceAuditLogs(ctx, api.DeviceId(r.GetId()), api.AuditLogId(r.GetAfter()), int(r.GetLimit()))
+	return one(ls, err, func(ls []api.AuditLog) *pb.ListAuditLogsResponse {
+		return &pb.ListAuditLogsResponse{Entries: rpc.Each(ls, rpc.FromAuditLog)}
+	})
+}
+
+func (h *handler) DeviceActivity(ctx context.Context, r *pb.DeviceActivityRequest) (*pb.DeviceActivityResponse, error) {
+	a, err := h.s.service.DeviceActivity(ctx, api.DeviceId(r.GetId()), rpc.ToTime(r.GetFrom()))
+	return one(a, err, rpc.FromDeviceActivity)
+}
+
+func (h *handler) PreviewRollback(ctx context.Context, r *pb.PreviewRollbackRequest) (*pb.Rollback, error) {
+	b, err := h.s.service.PreviewRollback(ctx, api.DeviceId(r.GetId()), rpc.ToTime(r.GetSince()))
 	return one(b, err, rpc.FromRollback)
 }
 
-func (h *handler) RollbackDevice(ctx context.Context, r *pb.RollbackRequest) (*pb.Rollback, error) {
-	b, err := h.s.service.RollbackDevice(ctx, api.DeviceId(r.GetId()), r.GetWithin().AsDuration())
+func (h *handler) RollbackDevice(ctx context.Context, r *pb.RollbackDeviceRequest) (*pb.Rollback, error) {
+	b, err := h.s.service.RollbackDevice(ctx, api.DeviceId(r.GetId()), rpc.ToTime(r.GetSince()), r.GetDigest())
 	if err != nil {
 		return nil, err
 	}
