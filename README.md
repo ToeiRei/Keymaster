@@ -9,6 +9,8 @@
 
 **The right SSH keys on the right hosts. Nothing to install on them.**
 
+**[Website](https://keymaster.stargazer.at)** · **[Documentation](https://keymaster.stargazer.at/docs/)** (latest release)
+
 Keymaster keeps track of who may log in where, and writes the `authorized_keys`
 files of your hosts over SSH. Start with one program and one file. When
 you outgrow that, add a server; the way you work stays the same.
