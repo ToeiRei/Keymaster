@@ -669,7 +669,7 @@ func (c *Core) ListAccountHealth(ctx context.Context) ([]api.AccountHealth, erro
 // or host, or a port no SSH server can listen on.
 func checkAddress(username, host string, port int) error {
 	for _, part := range []string{username, host} {
-		if strings.TrimSpace(part) == "" || utf8.RuneCountInString(part) > 255 {
+		if strings.Trim(part, " \t[]") == "" || utf8.RuneCountInString(part) > 255 {
 			return i18n.NewError("errors.client.address_invalid")
 		}
 	}

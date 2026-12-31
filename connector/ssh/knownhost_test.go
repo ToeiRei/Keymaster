@@ -16,6 +16,7 @@ import (
 
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/connector/ssh/transport"
+	"github.com/toeirei/keymaster/v2/util/security"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -292,5 +293,49 @@ func TestProbeHostKey_CancelIsACancel(t *testing.T) {
 	}()
 	if _, err := probeHostKey(ctx, listener.Addr().String(), time.Minute); !errors.Is(err, context.Canceled) {
 		t.Errorf("got %v", err)
+	}
+}
+
+// An empty host would be this machine, so nothing may be dialed for one, not
+// even to look at its key.
+func TestNoHostIsNeverDialed(t *testing.T) {
+	oldProbe, oldDeployer, oldAuth := hostKeyProbe, newDeployer, newAuthDeployer
+	t.Cleanup(func() { hostKeyProbe, newDeployer, newAuthDeployer = oldProbe, oldDeployer, oldAuth })
+	dialed := errors.New("dialed")
+	hostKeyProbe = func(context.Context, string, time.Duration) (ssh.PublicKey, error) { return nil, dialed }
+	newDeployer = func(string, string, security.Secret, []byte, *transport.ConnectionConfig) (deployerClient, error) {
+		return nil, dialed
+	}
+	newAuthDeployer = func(string, string, []ssh.AuthMethod, *transport.ConnectionConfig) (deployerClient, error) {
+		return nil, dialed
+	}
+
+	c, ctx := &Connector{}, t.Context()
+	data, _ := rotationFixture(t)
+	progress := make(chan connector.Progress, 100)
+	for _, host := range []string{"", " ", "[]", " [ ] ", "[[]]"} {
+		to := connector.ConnectionData{Host: host, Port: 22, User: "root"}
+		for name, run := range map[string]func() error{
+			"deploy":       func() error { _, err := c.Deploy(ctx, data, to, nil, progress); return err },
+			"verify":       func() error { _, _, err := c.Verify(ctx, data, to, nil, progress); return err },
+			"decommission": func() error { return c.Decommission(ctx, data, to, nil, progress) },
+			"probe":        func() error { _, err := c.ProbeHost(ctx, data, to, nil, progress); return err },
+			"rotate":       func() error { _, _, err := c.RotateKey(ctx, data, to, "", nil, progress); return err },
+			"transfer": func() error {
+				_, err := c.PrepareTransfer(ctx, data, to, time.Now().Add(time.Hour), nil, progress)
+				return err
+			},
+			"onboard": func() error {
+				_, err := c.BeginOnboarding(ctx, to, nil, &connector.BootstrapCredentials{Password: []byte("x")}, nil, progress)
+				return err
+			},
+		} {
+			if err := run(); err == nil || errors.Is(err, dialed) {
+				t.Errorf("%s with the host %q: %v", name, host, err)
+			}
+			for len(progress) > 0 {
+				<-progress
+			}
+		}
 	}
 }

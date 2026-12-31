@@ -293,7 +293,7 @@ func TestAnAddressIsNeeded(t *testing.T) {
 	onEveryEngine(t, func(t *testing.T, c *core.Core) {
 		secret := map[string]string{"succeed": "true"}
 		a := mockAccount(t, c, "root", "web")
-		for _, bad := range [][2]string{{"", "web"}, {"root", ""}, {"root", " "}, {"root", strings.Repeat("ü", 256)}, {strings.Repeat("x", 256), "web"}} {
+		for _, bad := range [][2]string{{"", "web"}, {"root", ""}, {"root", " "}, {"root", "[]"}, {"root", strings.Repeat("ü", 256)}, {strings.Repeat("x", 256), "web"}} {
 			if _, err := c.CreateAccount(t.Context(), bad[0], bad[1], 22, "", "mock", secret); err == nil {
 				t.Errorf("created %.20q at %.20q", bad[0], bad[1])
 			}

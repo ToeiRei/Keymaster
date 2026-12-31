@@ -162,26 +162,28 @@ func stable(t *testing.T, first interface{ Serialize() (string, error) }, parse 
 	}
 }
 
-// An account's host is the one that is dialed.
+// An account's host is the one that is dialed, and none is not dialed at all.
 func FuzzAddress(f *testing.F) {
-	for _, host := range []string{"example.org", "192.0.2.1", "2001:db8::1", "[2001:db8::1]", "fe80::1%eth0", "user@host", "host:22", " h ", "[", "a]b"} {
+	for _, host := range []string{"example.org", "192.0.2.1", "2001:db8::1", "[2001:db8::1]", "fe80::1%eth0", "user@host", "host:22", " h ", "[", "a]b", "[]", " "} {
 		f.Add(host, 22)
 	}
 	f.Fuzz(func(t *testing.T, host string, port int) {
 		want := strings.TrimSpace(transport.StripIPv6Brackets(strings.TrimSpace(host)))
-		if want == "" || port < 1 || port > 65535 {
+		if port < 1 || port > 65535 {
 			return
 		}
-		addr, err := transport.CanonicalizeHostPort(canonicalSSHAddress(host, port))
+		addr, err := canonicalSSHAddress(host, port)
 		if err != nil {
+			if want != "" && !strings.ContainsAny(want, "[]") {
+				t.Fatalf("%q: %v", host, err)
+			}
 			return // nothing is dialed
 		}
 		got, gotPort, err := net.SplitHostPort(addr)
 		if err != nil {
 			return
 		}
-		plain := !strings.ContainsAny(want, "@[]") // user@host is taken as host
-		if strings.TrimSpace(got) == "" || plain && got != want || gotPort != strconv.Itoa(port) {
+		if strings.TrimSpace(got) == "" || got != want || gotPort != strconv.Itoa(port) {
 			t.Fatalf("%q port %d dials %q port %s", host, port, got, gotPort)
 		}
 	})
