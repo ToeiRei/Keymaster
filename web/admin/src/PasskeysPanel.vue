@@ -63,7 +63,7 @@ function remove(id: string) {
 
 <template>
   <section v-if="enabled" aria-labelledby="admin-passkeys">
-    <h2 id="admin-passkeys">{{ t('admin.passkeys') }}</h2>
+    <h2 id="admin-passkeys" tabindex="-1">{{ t('admin.passkeys') }}</h2>
     <p v-if="!keys.length && !busy">{{ t('admin.passkey_empty') }}</p>
     <ul v-if="keys.length">
       <li v-for="key in keys" :key="key.id">

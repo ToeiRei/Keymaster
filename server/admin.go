@@ -35,6 +35,10 @@ const (
 	adminLife = 12 * time.Hour
 	// maxActivity bounds one answer of ListActivity.
 	maxActivity = 200
+	// maxSearched bounds how many entries one answer looks through, and
+	// maxTerms for how many words.
+	maxSearched = 5000
+	maxTerms    = 10
 
 	adminCookie = "keymaster_admin"
 	// adminRefresh is the header of calls a page makes by itself; they do not
@@ -569,29 +573,31 @@ func (h *adminHandler) ListActivity(ctx context.Context, r *pb.ListActivityReque
 	if limit <= 0 || limit > maxActivity {
 		limit = maxActivity
 	}
+	device := api.DeviceId(r.GetDevice())
+	list := h.s.service.ListAuditLogs
+	if device != 0 {
+		list = func(ctx context.Context, after api.AuditLogId, limit int) ([]api.AuditLog, error) {
+			return h.s.service.ListDeviceAuditLogs(ctx, device, after, limit)
+		}
+	}
+	terms := newActivityTerms(r.GetTerms())
+	batch := maxActivity
+	if len(terms) == 0 && (device != 0 || r.GetAll()) {
+		batch = limit + 1 // one more tells whether there is a rest
+	}
 	res := &pb.ListActivityResponse{}
 	after := api.AuditLogId(r.GetAfter())
-	if r.GetDevice() != 0 {
-		// one more tells whether there is a rest
-		page, err := h.s.service.ListDeviceAuditLogs(ctx, api.DeviceId(r.GetDevice()), after, limit+1)
-		if err != nil {
-			return nil, err
-		}
-		if len(page) > limit {
-			page = page[:limit]
-			res.Next = int64(page[limit-1].Id)
-		}
-		res.Entries = rpc.Each(page, rpc.FromAuditLog)
-		return res, nil
-	}
-	for {
-		page, err := h.s.service.ListAuditLogs(ctx, after, maxActivity)
+	for seen := 0; ; {
+		page, err := list(ctx, after, batch)
 		if err != nil {
 			return nil, err
 		}
 		for _, l := range page {
 			after = l.Id
-			if !strings.HasPrefix(l.Action, "device.") && !strings.HasPrefix(l.Action, "server.") {
+			if device == 0 && !r.GetAll() && !strings.HasPrefix(l.Action, "device.") && !strings.HasPrefix(l.Action, "server.") {
+				continue
+			}
+			if !matchesAll(terms, l) {
 				continue
 			}
 			if len(res.Entries) == limit {
@@ -600,10 +606,49 @@ func (h *adminHandler) ListActivity(ctx context.Context, r *pb.ListActivityReque
 			}
 			res.Entries = append(res.Entries, rpc.FromAuditLog(l))
 		}
-		if len(page) < maxActivity {
+		if len(page) < batch {
+			return res, nil
+		}
+		// a rare word must not read a long log at once
+		if seen += len(page); len(terms) > 0 && seen >= maxSearched {
+			res.Next = int64(after)
 			return res, nil
 		}
 	}
+}
+
+// activityTerm is a word to look for in the activity.
+type activityTerm struct {
+	text    string
+	actions []string
+}
+
+func newActivityTerms(terms []*pb.ActivityTerm) []activityTerm {
+	return rpc.Each(terms[:min(len(terms), maxTerms)], func(t *pb.ActivityTerm) activityTerm {
+		return activityTerm{text: strings.ToLower(t.GetText()), actions: t.GetActions()}
+	})
+}
+
+// matchesAll tells whether an entry has every term.
+func matchesAll(terms []activityTerm, l api.AuditLog) bool {
+	if len(terms) == 0 {
+		return true
+	}
+	parts := []string{l.Action, l.Metadata.Hostuser + "@" + l.Metadata.Hostname}
+	for _, d := range l.Details {
+		parts = append(parts, d.Key+": "+d.Value)
+	}
+	for _, c := range l.Changes {
+		parts = append(parts, c.Record.Name, c.Field)
+		if !c.Secret {
+			parts = append(parts, c.Before, c.After)
+		}
+	}
+	// a line break is in no search, so that nothing matches across parts
+	text := strings.ToLower(strings.Join(parts, "\n"))
+	return !slices.ContainsFunc(terms, func(t activityTerm) bool {
+		return !slices.Contains(t.actions, l.Action) && (t.text == "" || !strings.Contains(text, t.text))
+	})
 }
 
 func (h *adminHandler) ListSessions(ctx context.Context, _ *pb.ListSessionsRequest) (*pb.ListSessionsResponse, error) {

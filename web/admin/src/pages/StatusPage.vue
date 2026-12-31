@@ -60,12 +60,12 @@ async function setPassword() {
     <h2>{{ t('admin.warnings') }}</h2>
     <ul>
       <li v-for="(w, i) in status.warnings" :key="i">
-        <RouterLink v-if="w.kind === WarningKind.DEVICE_LOCKED" to="/devices">{{ warning(w) }}</RouterLink>
+        <RouterLink v-if="w.kind === WarningKind.DEVICE_LOCKED" to="/clients">{{ warning(w) }}</RouterLink>
         <template v-else>{{ warning(w) }}</template>
       </li>
     </ul>
   </section>
-  <p v-if="status && !status.devices"><RouterLink to="/devices">{{ t('admin.devices_none') }}</RouterLink></p>
+  <p v-if="status && !status.devices"><RouterLink to="/clients">{{ t('admin.devices_none') }}</RouterLink></p>
   <dl v-if="status">
     <dt>{{ t('admin.version') }}</dt>
     <dd>{{ status.version }}</dd>
@@ -83,7 +83,7 @@ async function setPassword() {
     <dd>{{ status.user }}</dd>
   </dl>
 
-  <h2>{{ t('devices.password') }}</h2>
+  <h2 id="password" tabindex="-1">{{ t('devices.password') }}</h2>
   <p>{{ t('devices.password_hint') }} {{ t('admin.password_hint') }}</p>
   <form @submit.prevent="setPassword">
     <label>{{ t('devices.password_new') }} <input v-model="password" type="password" autocomplete="new-password" /></label>

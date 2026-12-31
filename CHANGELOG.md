@@ -39,10 +39,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - **Container image**: `ghcr.io/toeirei/keymaster` runs that server, with a compose
   file, and examples for Nginx and systemd in `contrib/`. See
   [In a container](DOCUMENTATION.md#in-a-container).
-- **Admin UI for the server** (work in progress, bare bones for now): with `admin_listen` set, `keymaster server admin`
+- **Admin UI for the server** (work in progress): with `admin_listen` set, `keymaster server admin`
   prints a link to a page in your browser where you manage the devices of the
   server, see who uses it, make and restore backups, rotate all keys at once, move to another
-  database, and read the log. With `admin_passkey_file` set, you can sign in with a passkey;
+  database, and read the log. Its search (Ctrl K) finds pages, clients, settings and what
+  happened, also by other words for the same. With `admin_passkey_file` set, you can sign in with a passkey;
   changing the server password removes them all. See [Admin UI](DOCUMENTATION.md#admin-ui).
 - **Scheduled backups**: with `server.backup.dir` set, the server writes one every day and
   keeps the last seven.

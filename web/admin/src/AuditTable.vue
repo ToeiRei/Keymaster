@@ -4,46 +4,64 @@
   This source code is licensed under the MIT license found in the LICENSE file.
 -->
 <script setup lang="ts">
-// A list of audit entries: those given, or what the server has, page by page.
-import { type AuditLog, formatTime, hasText, t, timestampDate, useCall } from '@keymaster/shared'
-import { ref } from 'vue'
-import { admin, guarded } from './api'
+// What happened, page by page as the server has it.
+import { type AuditLog, formatTime, t, timestampDate } from '@keymaster/shared'
+import { onUnmounted, watch } from 'vue'
+import { actionName, listActivity } from './activity'
 import AuditDetails from './AuditDetails.vue'
+import DataTable from './DataTable.vue'
 import ErrorNote from './ErrorNote.vue'
+import Pager from './Pager.vue'
+import { type Column, useCursor } from './table'
 
-const props = defineProps<{ entries?: AuditLog[]; device?: bigint }>()
+const props = defineProps<{
+  /** Only what this one did. */
+  device?: bigint
+  /** Everything, not only what is about clients and the server. */
+  all?: boolean
+  query?: string
+}>()
 
-const loaded = ref<AuditLog[]>([])
-const next = ref(0n)
-const { error, running, run: more } = useCall(async () => {
-  const page = await guarded(admin.listActivity({ after: next.value, limit: 50n, device: props.device ?? 0n }))
-  loaded.value.push(...page.entries)
-  next.value = page.next
+const { rows, error, running, page, more, restart, go } = useCursor<AuditLog>(async (after, limit) => {
+  const found = await listActivity({ ...props, after, limit })
+  return { rows: found.entries, next: found.next }
 })
-if (!props.entries) void more()
+void restart()
+let timer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => [props.query, props.all],
+  () => {
+    clearTimeout(timer)
+    timer = setTimeout(restart, 250)
+  },
+)
+onUnmounted(() => clearTimeout(timer))
 
-const action = (e: AuditLog) => (hasText(`audit.action.${e.action}`) ? t(`audit.action.${e.action}`) : e.action)
+const columns = (): Column<AuditLog>[] => [
+  { id: 'time', title: t('dashboard.log_col_time') },
+  { id: 'action', title: t('dashboard.log_col_action') },
+  { id: 'user', title: t('admin.user'), value: (e) => `${e.hostuser}@${e.hostname}` },
+  { id: 'details', title: t('dashboard.log_col_details') },
+]
 </script>
 
 <template>
-  <table>
-    <thead>
-      <tr>
-        <th>{{ t('dashboard.log_col_time') }}</th>
-        <th>{{ t('dashboard.log_col_action') }}</th>
-        <th>{{ t('admin.user') }}</th>
-        <th>{{ t('dashboard.log_col_details') }}</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr v-for="e in entries ?? loaded" :key="String(e.id)">
-        <td>{{ e.timestamp ? formatTime(timestampDate(e.timestamp)) : '' }}</td>
-        <td>{{ action(e) }}</td>
-        <td>{{ e.hostuser }}@{{ e.hostname }}</td>
-        <td><AuditDetails :details="e.details" /></td>
-      </tr>
-    </tbody>
-  </table>
   <ErrorNote :text="error" />
-  <button v-if="next" type="button" :disabled="running" @click="more()">{{ t('admin.more') }}</button>
+  <template v-if="rows">
+    <DataTable fixed :label="t('admin.activity')" :columns="columns()" :rows="rows" :row-key="(e) => String(e.id)" :empty="t(more ? 'admin.search_further' : query ? 'admin.logs_none' : 'admin.activity_none')">
+      <template #time="{ row }"><span class="time">{{ row.timestamp ? formatTime(timestampDate(row.timestamp)) : '' }}</span></template>
+      <template #action="{ row }"><b>{{ actionName(row) }}</b></template>
+      <template #details="{ row }"><AuditDetails :details="row.details" /></template>
+    </DataTable>
+    <Pager :model-value="page" :more="more" :busy="running" @update:model-value="go" />
+  </template>
 </template>
+
+<style scoped>
+.time {
+  white-space: nowrap;
+}
+b {
+  font-weight: 600;
+}
+</style>

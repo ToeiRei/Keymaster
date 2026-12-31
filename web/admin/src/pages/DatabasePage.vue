@@ -79,7 +79,7 @@ async function move() {
       </dd>
     </dl>
 
-    <h2>{{ t('admin.database_move') }}</h2>
+    <h2 id="move" tabindex="-1">{{ t('admin.database_move') }}</h2>
     <p>{{ t('admin.database_move_hint') }}</p>
     <p v-if="database.fixedBy"><strong>{{ t('admin.database_fixed', database.fixedBy) }}</strong></p>
     <p v-if="database.container"><strong>{{ t('admin.database_container') }}</strong></p>

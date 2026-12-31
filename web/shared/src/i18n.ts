@@ -46,9 +46,25 @@ export function hasText(id: string): boolean {
   return id in texts.value
 }
 
+/** All texts whose ids start with prefix, by the rest of their ids. */
+export function textsUnder(prefix: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(texts.value).flatMap(([id, text]) => (id.startsWith(prefix) ? [[id.slice(prefix.length), text]] : [])))
+}
+
+/** Returns the text named id for n things, with n and args filled in. For one thing it is id_one. */
+export function tn(id: string, n: number, ...args: unknown[]): string {
+  return n === 1 ? t(`${id}_one`, ...args) : t(id, n, ...args)
+}
+
+// Old English has no rules of its own
+const locale = () => (language.value.startsWith('art-') ? 'en' : language.value)
+
 /** Prints a time as people in the current language write it. */
 export function formatTime(time: Date): string {
-  // Old English has no rules of its own
-  const locale = language.value.startsWith('art-') ? 'en' : language.value
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(time)
+  return new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'medium' }).format(time)
+}
+
+/** Prints the parts of a day, such as "Mon, 28 Dec". */
+export function formatDay(time: Date, parts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }): string {
+  return new Intl.DateTimeFormat(locale(), parts).format(time)
 }

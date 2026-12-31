@@ -2,3 +2,4 @@
 *.sh text eol=lf
 # The same on every system, or the built admin UI would differ.
 web/** text eol=lf
+*.ttf binary

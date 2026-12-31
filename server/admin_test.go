@@ -593,6 +593,75 @@ func TestActivityIsAboutTheServer(t *testing.T) {
 	}
 }
 
+func TestActivityCanBeSearched(t *testing.T) {
+	f, open := serveAdmin(t)
+	all := []api.AuditLog{
+		{Id: 7, Action: "public_key.create", Details: api.AuditLogDetails{{Key: "comment", Value: "Ada@Laptop"}}},
+		{Id: 6, Action: "device.delete", Details: api.AuditLogDetails{{Key: "name", Value: "laptop"}}},
+		{Id: 5, Action: "device.delete", Details: api.AuditLogDetails{{Key: "name", Value: "phone"}}},
+		{Id: 4, Action: "account.update", Changes: []api.AuditChange{{Field: "host", Before: "old-laptop"}}},
+		{Id: 3, Action: "account.update", Changes: []api.AuditChange{{Field: "connectorSecret", Before: "laptop", Secret: true}}},
+	}
+	f.core.Overwrites.ListAuditLogs = func(_ context.Context, after api.AuditLogId, limit int) ([]api.AuditLog, error) {
+		if after != 0 {
+			return nil, nil
+		}
+		return all, nil
+	}
+	b := open("127.0.0.1:1")
+	if err := b.login(withPassword(strong)); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		r    *pb.ListActivityRequest
+		want []int64
+	}{
+		{"everything", &pb.ListActivityRequest{All: true}, []int64{7, 6, 5, 4, 3}},
+		{"a word in any case, but no secret", &pb.ListActivityRequest{All: true, Terms: []*pb.ActivityTerm{{Text: "LAPTOP"}}}, []int64{7, 6, 4}},
+		{"only about devices and the server", &pb.ListActivityRequest{Terms: []*pb.ActivityTerm{{Text: "laptop"}}}, []int64{6}},
+		{"a word for an action", &pb.ListActivityRequest{All: true, Terms: []*pb.ActivityTerm{{Text: "entfernt", Actions: []string{"device.delete"}}}}, []int64{6, 5}},
+		{"all words", &pb.ListActivityRequest{All: true, Terms: []*pb.ActivityTerm{{Text: "phone"}, {Text: "entfernt", Actions: []string{"device.delete"}}}}, []int64{5}},
+		{"an empty word is in nothing", &pb.ListActivityRequest{All: true, Terms: []*pb.ActivityTerm{{}}}, nil},
+	} {
+		page, err := b.calls().ListActivity(t.Context(), c.r)
+		if err != nil {
+			t.Fatal(c.name, err)
+		}
+		var got []int64
+		for _, e := range page.GetEntries() {
+			got = append(got, e.GetId())
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestASearchReadsOnlyPartOfALongLog(t *testing.T) {
+	f, open := serveAdmin(t)
+	read := 0
+	f.core.Overwrites.ListAuditLogs = func(_ context.Context, after api.AuditLogId, limit int) ([]api.AuditLog, error) {
+		if after == 0 {
+			after = 1_000_001
+		}
+		page := make([]api.AuditLog, limit)
+		for i := range page {
+			page[i] = api.AuditLog{Id: after - api.AuditLogId(i) - 1, Action: "device.create"}
+		}
+		read += limit
+		return page, nil
+	}
+	b := open("127.0.0.1:1")
+	if err := b.login(withPassword(strong)); err != nil {
+		t.Fatal(err)
+	}
+	page, err := b.calls().ListActivity(t.Context(), &pb.ListActivityRequest{Terms: []*pb.ActivityTerm{{Text: "nowhere"}}})
+	if err != nil || len(page.GetEntries()) != 0 || read > 10_000 || page.GetNext() != int64(1_000_001-read) {
+		t.Errorf("read %d: %v %v", read, page.GetNext(), err)
+	}
+}
+
 func TestActivityOfOneDevice(t *testing.T) {
 	f, open := serveAdmin(t)
 	f.core.Overwrites.ListDeviceAuditLogs = func(_ context.Context, id api.DeviceId, after api.AuditLogId, limit int) ([]api.AuditLog, error) {

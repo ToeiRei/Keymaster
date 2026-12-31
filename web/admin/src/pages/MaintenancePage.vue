@@ -86,18 +86,18 @@ async function restore() {
 
   <JobNote v-if="job" :job="job" />
 
-  <h2>{{ t('admin.backup') }}</h2>
+  <h2 id="backup" tabindex="-1">{{ t('admin.backup') }}</h2>
   <p>{{ t('admin.backup_hint') }}</p>
-  <p><input id="audit" v-model="audit" type="checkbox" /> <label class="inline" for="audit">{{ t('admin.backup_audit') }}</label></p>
+  <p><label class="inline"><input id="audit" v-model="audit" type="checkbox" />{{ t('admin.backup_audit') }}</label></p>
   <button type="button" :disabled="busy" @click="action.run(() => download(audit))">{{ t('admin.backup') }}</button>
 
-  <h2>{{ t('admin.schedule') }}</h2>
+  <h2 id="schedule" tabindex="-1">{{ t('admin.schedule') }}</h2>
   <p v-if="data?.status.backups">
     {{ t('admin.schedule_on', data.status.backups.folder, data.status.backups.last ? formatTime(timestampDate(data.status.backups.last)) : t('devices.never'), data.status.backups.next ? formatTime(timestampDate(data.status.backups.next)) : '') }}
   </p>
   <p v-else-if="data">{{ t('admin.schedule_off') }}</p>
 
-  <h2>{{ t('admin.restore') }}</h2>
+  <h2 id="restore" tabindex="-1">{{ t('admin.restore') }}</h2>
   <label>{{ t('admin.restore_file') }} <input type="file" accept=".zst" :disabled="busy" @change="choose" /></label>
   <form v-if="contents && data" @submit.prevent="restore">
     <p>{{ t('admin.restore_holds', formatTime(new Date(contents.created)), contents.keys, contents.accounts, contents.rules, contents.tags) }}</p>
@@ -107,11 +107,11 @@ async function restore() {
     <button :disabled="busy || typed !== data.status.name">{{ t('admin.restore') }}</button>
   </form>
 
-  <h2>{{ t('admin.rotate') }}</h2>
+  <h2 id="rotate" tabindex="-1">{{ t('admin.rotate') }}</h2>
   <p>{{ t('admin.rotate_hint') }}</p>
   <button type="button" :disabled="busy" @click="rotate">{{ t('admin.rotate') }}</button>
 
-  <h2>{{ t('admin.maintain') }}</h2>
+  <h2 id="maintain" tabindex="-1">{{ t('admin.maintain') }}</h2>
   <p>{{ t('admin.maintain_hint') }}</p>
   <button type="button" :disabled="busy" @click="start(JobKind.MAINTAIN)">{{ t('admin.maintain') }}</button>
 </template>

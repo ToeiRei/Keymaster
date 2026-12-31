@@ -134,4 +134,7 @@ EOF
   echo "| Package | License |"
   echo "| ------- | ------- |"
   tr -d '\r' <"$web_licenses" | sed -nE 's#^\#\# (.+) - [^ ]+ \((.*)\)$#| [`\1`](https://www.npmjs.com/package/\1) | \2 |#p' | sed -E 's/\| \((.*)\) \|$/| \1 |/' | LC_ALL=C sort
+
+  echo
+  echo "Its font is [Geist](https://github.com/vercel/geist-font), under the OFL-1.1."
 } >NOTICE.md
