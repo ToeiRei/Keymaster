@@ -122,11 +122,11 @@ This is a big one for us! We take pride in having a well-documented codebase.
 
 The TUI is built with the Bubble Tea framework, following the Model-View-Update (MVU) architecture.
 
-*   **State Management**: Each major view (e.g., `accounts`, `public_keys`) has its own model (`accountsModel`, `publicKeysModel`) and manages its own state. The `mainModel` in `tui.go` acts as a router.
-*   **Styling**: All UI styles are defined in `internal/tui/styles.go`. Please use these shared styles to maintain a consistent look and feel. Do not define inline styles.
+*   **Pages** are in `ui/tui/<page>` and built from the parts in `ui/tui/kit`; read [ui/tui/kit/README.md](ui/tui/kit/README.md) first. `ui/tui/root.go` puts them together.
+*   **Styling**: Use the shared styles of the kit to keep a consistent look and feel. Do not define inline styles.
 *   **Internationalization (i18n)**: All user-facing strings **must** use the i18n system.
     *   Use `i18n.T("message.id")` to get a translated string.
-    *   Add new string IDs to `internal/i18n/locales/en.yaml`. If you speak another language, feel free to add it to the corresponding file!
+    *   Add new string IDs to all files in `locales/`; `active.en.yaml` is the English one.
 
 ### Graphical User Interface (GUI)
 
@@ -153,7 +153,8 @@ The database belongs to `core`; nothing outside it runs queries.
 
 *   Never store user private keys in the database.
 *   Treat `keymaster.db` as a secret (restrict permissions).
-*   All system keys deployed must be SFTP-only.
+*   Deployed system keys are restricted to SFTP where the server supports it.
+*   Before you add something that asks for a password, or that a client can call, go through the checklist in [SECURITY-MODEL.md](SECURITY-MODEL.md).
 
 ---
 
