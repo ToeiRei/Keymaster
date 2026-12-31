@@ -6,6 +6,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/spf13/viper"
 	kmclient "github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/config"
+	"github.com/toeirei/keymaster/v2/internal/errcat"
 )
 
 // uiPrefs are the settings an interactive frontend shows and saves.
@@ -23,6 +25,8 @@ type uiPrefs struct {
 	Activity kmclient.AuditFilter
 	// GUITheme is the GUI's own theme, apart from the TUI's.
 	GUITheme string
+	// the rest is the GUI's too, as in [config.Config]
+	GUIBackground, GUIName, GUIAvatar, GUIHiddenHints, GUIUnlocked, GUISound, GUISidebar string
 }
 
 // frontendRun is what an interactive frontend gets from the composition root.
@@ -36,10 +40,19 @@ type frontendRun struct {
 	Profile   string
 	Prefs     uiPrefs
 	SavePrefs func(uiPrefs) error
-	Migrate   func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error
-	Profiles  profileOps
+	// Window is how large the window of a graphical frontend was the last
+	// time; SaveWindow remembers it.
+	Window     string
+	SaveWindow func(string)
+	// Open opens the database of another profile in place of Client.
+	Open     func(profile string) (opened, error)
+	Migrate  func(ctx context.Context, source kmclient.Client, dbType, dsn string, opts kmclient.ExportOptions) error
+	Profiles profileOps
 	// ConfigFile and LogFile are shown in the settings.
 	ConfigFile, LogFile string
+	// Restart starts the program again, with profile, once the frontend
+	// has ended.
+	Restart func(profile string)
 }
 
 // frontend is an interactive frontend.
@@ -146,7 +159,8 @@ func runTUI(ctx context.Context, session *loggingSession, run func() error) erro
 
 // currentPrefs are the frontend settings from the configuration.
 func currentPrefs() uiPrefs {
-	return uiPrefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter), appConfig.GUITheme}
+	return uiPrefs{appConfig.Language, appConfig.Theme, kmclient.AuditFilter(appConfig.DashboardAuditFilter), appConfig.GUITheme,
+		appConfig.GUIBackground, appConfig.GUIName, appConfig.GUIAvatar, appConfig.GUIHiddenHints, appConfig.GUIUnlocked, appConfig.GUISound, appConfig.GUISidebar}
 }
 
 // savePrefs persists the frontend settings; on failure the configuration
@@ -154,12 +168,12 @@ func currentPrefs() uiPrefs {
 func savePrefs(p uiPrefs) error {
 	configMu.Lock()
 	defer configMu.Unlock()
-	keys := []string{"language", "theme", "dashboard_audit_filter", "gui_theme"}
+	keys := []string{"language", "theme", "dashboard_audit_filter", "gui_theme", "gui_background", "gui_name", "gui_avatar", "gui_hidden_hints", "gui_unlocked", "gui_sound", "gui_sidebar"}
 	prev := make([]string, len(keys))
 	for i, k := range keys {
 		prev[i] = viper.GetString(k)
 	}
-	for i, v := range []string{p.Language, p.Theme, string(p.Activity), p.GUITheme} {
+	for i, v := range []string{p.Language, p.Theme, string(p.Activity), p.GUITheme, p.GUIBackground, p.GUIName, p.GUIAvatar, p.GUIHiddenHints, p.GUIUnlocked, p.GUISound, p.GUISidebar} {
 		viper.Set(keys[i], v)
 	}
 	if err := config.Save(); err != nil {
@@ -169,4 +183,14 @@ func savePrefs(p uiPrefs) error {
 		return err
 	}
 	return nil
+}
+
+// saveWindow remembers how large the window was. That is not worth an error:
+// if it fails, the next window opens as this one did.
+func saveWindow(size string) {
+	configMu.Lock()
+	defer configMu.Unlock()
+	if err := config.Remember("gui_window", size); err != nil {
+		slog.Debug("cannot save the size of the window", "error_category", errcat.Of(err))
+	}
 }

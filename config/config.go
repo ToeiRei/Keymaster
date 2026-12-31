@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
@@ -40,6 +42,24 @@ type Config struct {
 	DashboardAuditFilter string                   `mapstructure:"dashboard_audit_filter" yaml:"dashboard_audit_filter"`
 	// GUITheme is the graphical interface's theme; "" follows the system.
 	GUITheme string `mapstructure:"gui_theme" yaml:"gui_theme,omitempty"`
+	// GUIBackground is the pattern behind its pages, "" for none.
+	GUIBackground string `mapstructure:"gui_background" yaml:"gui_background,omitempty"`
+	// GUIName and GUIAvatar are the name and picture it shows for the user:
+	// a built-in one or a file beside the configuration; "" for initials.
+	GUIName   string `mapstructure:"gui_name" yaml:"gui_name,omitempty"`
+	GUIAvatar string `mapstructure:"gui_avatar" yaml:"gui_avatar,omitempty"`
+	// GUIHiddenHints are the hints the user has closed, separated by commas.
+	GUIHiddenHints string `mapstructure:"gui_hidden_hints" yaml:"gui_hidden_hints,omitempty"`
+	// GUIUnlocked are the patterns the user has found, separated by commas.
+	GUIUnlocked string `mapstructure:"gui_unlocked" yaml:"gui_unlocked,omitempty"`
+	// GUISound is "on" if its window opens with a sound.
+	GUISound string `mapstructure:"gui_sound" yaml:"gui_sound,omitempty"`
+	// GUISidebar has "narrow" if its navigation shows only icons, and "open"
+	// if it shows names in a small window as well.
+	GUISidebar string `mapstructure:"gui_sidebar" yaml:"gui_sidebar,omitempty"`
+	// GUIWindow is how large its window was, such as "1280x800", with
+	// " maximized" if it filled the screen.
+	GUIWindow string `mapstructure:"gui_window" yaml:"gui_window,omitempty"`
 }
 
 // ConfigLogging is the logging section of the configuration.
@@ -107,6 +127,8 @@ type ConfigDatabase struct {
 // ConfigProfile is a named database, or a server that has one, selected with
 // --profile.
 type ConfigProfile struct {
+	// Label is a friendly name to show, "" to show the profile's own.
+	Label    string         `mapstructure:"label" yaml:"label,omitempty"`
 	Database ConfigDatabase `mapstructure:"database" yaml:"database,omitempty"`
 	Server   ConfigRemote   `mapstructure:"server" yaml:"server,omitempty"`
 }
@@ -120,6 +142,9 @@ type ConfigRemote struct {
 	Identity string `mapstructure:"identity" yaml:"identity"`
 }
 
+// MostLabel is how many characters the label of a profile can have.
+const MostLabel = 60
+
 // DatabaseTypes are the database types a profile can use.
 var DatabaseTypes = []string{"sqlite", "postgres", "mysql"}
 
@@ -127,6 +152,9 @@ var DatabaseTypes = []string{"sqlite", "postgres", "mysql"}
 func ValidateProfile(name string, p ConfigProfile) error {
 	if !ValidProfileName(name) {
 		return fmt.Errorf("invalid profile name %q: use lowercase letters, digits, '-' and '_'", name)
+	}
+	if utf8.RuneCountInString(p.Label) > MostLabel || strings.ContainsFunc(p.Label, unicode.IsControl) {
+		return fmt.Errorf("the label of profile %q has to be one line of at most %d characters", name, MostLabel)
 	}
 	if p.Server != (ConfigRemote{}) {
 		return checkRemote(name, p)
@@ -151,17 +179,13 @@ func checkRemote(name string, p ConfigProfile) error {
 }
 
 // PutProfile adds the profile name, or replaces the profile old ("" adds),
-// renaming it if name differs; the default follows a rename. The running
-// profile cannot be renamed.
-func (c Config) PutProfile(old, name string, p ConfigProfile, running string) (Config, error) {
+// renaming it if name differs; the default follows a rename.
+func (c Config) PutProfile(old, name string, p ConfigProfile) (Config, error) {
 	if err := ValidateProfile(name, p); err != nil {
 		return c, err
 	}
 	if _, ok := c.Profiles[old]; old != "" && !ok {
 		return c, fmt.Errorf("unknown profile %q", old)
-	}
-	if old != "" && old == running && name != old {
-		return c, fmt.Errorf("profile %q is in use", old)
 	}
 	if _, ok := c.Profiles[name]; ok && name != old {
 		return c, fmt.Errorf("a profile %q exists already", name)
@@ -210,11 +234,16 @@ func (c Config) SetDefaultProfile(name string) (Config, error) {
 func SaveProfiles(c Config) error {
 	profiles := make(map[string]any, len(c.Profiles))
 	for name, p := range c.Profiles {
+		entry := map[string]any{}
 		if p.Server != (ConfigRemote{}) {
-			profiles[name] = map[string]any{"server": map[string]any{"url": p.Server.URL, "fingerprint": p.Server.Fingerprint, "identity": p.Server.Identity}}
-			continue
+			entry["server"] = map[string]any{"url": p.Server.URL, "fingerprint": p.Server.Fingerprint, "identity": p.Server.Identity}
+		} else {
+			entry["database"] = map[string]any{"type": p.Database.Type, "dsn": p.Database.Dsn}
 		}
-		profiles[name] = map[string]any{"database": map[string]any{"type": p.Database.Type, "dsn": p.Database.Dsn}}
+		if p.Label != "" {
+			entry["label"] = p.Label
+		}
+		profiles[name] = entry
 	}
 	prevProfiles, prevDefault := viper.Get("profiles"), viper.Get("default_profile")
 	viper.Set("profiles", profiles)
@@ -591,4 +620,45 @@ func Save() error {
 		return err
 	}
 	return writeFile(path, &currentConfig)
+}
+
+// Remember writes the text value for key, a name on the top level, into the
+// file in use and leaves all else in it as it is. [Save] writes what this
+// process has read at its start, which would undo what another one has saved
+// since. Without a file nothing is written.
+func Remember(key, value string) error {
+	path, err := SavePath()
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var file yaml.Node
+	if err := yaml.Unmarshal(data, &file); err != nil {
+		return err
+	}
+	if len(file.Content) != 1 || file.Content[0].Kind != yaml.MappingNode {
+		return fmt.Errorf("%s holds no settings", path)
+	}
+	top := file.Content[0]
+	text := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value}
+	found := false
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		if top.Content[i].Value == key {
+			top.Content[i+1], found = text, true
+		}
+	}
+	if !found {
+		top.Content = append(top.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, text)
+	}
+	if err := writeFile(path, &file); err != nil {
+		return err
+	}
+	viper.Set(key, value)
+	return nil
 }

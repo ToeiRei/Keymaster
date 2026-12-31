@@ -207,7 +207,16 @@ func Execute() error {
 			"error", errorText(err, appConfig.Database.Dsn), "error_category", errcat.Of(err))
 	}
 	closed = true
-	return errors.Join(err, session.close())
+	err = errors.Join(err, session.close())
+	if again := restartArgs; again != nil && err == nil {
+		restartArgs = nil
+		stop()
+		if err = relaunch(again, restartEnv); err != nil {
+			err = fmt.Errorf("start again: %w", err)
+			fmt.Fprintln(os.Stderr, "Error:", err)
+		}
+	}
+	return err
 }
 
 func applyDefaultFlags(cmd *cobra.Command) {
@@ -275,7 +284,7 @@ func NewRootCmd() *cobra.Command {
 			detachFromExplorer(cmd, fe)
 			// i18n is initialized by PersistentPreRunE; the client opens and
 			// migrates the database itself.
-			client, err := newClient(cmd.Context(), appConfig)
+			clients, err := openClients(cmd)
 			if err != nil {
 				return fmt.Errorf("initialize frontend client: %w", err)
 			}
@@ -283,21 +292,19 @@ func NewRootCmd() *cobra.Command {
 			defer func() {
 				if !closed {
 					// the frontend panicked
-					_ = closeClient(cmd, client)
+					_ = clients.close()
 				}
 			}()
 			test, _ := cmd.Flags().GetBool("test")
 			configFile, _ := config.SavePath()
-			var migrate func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error
-			if serverBuilt {
-				migrate = func(ctx context.Context, dbType, dsn string, opts kmclient.ExportOptions) error {
-					return migrateTo(ctx, client, dbType, dsn, opts)
-				}
+			migrate := migrateTo
+			if !serverBuilt {
+				migrate = nil
 			}
-			err = fe.run(cmd.Context(), frontendRun{client, test, cmd.Version, databaseType(), activeProfile,
-				currentPrefs(), savePrefs, migrate, profileStore(), configFile, logFile(cmd.Context())})
+			err = fe.run(cmd.Context(), frontendRun{clients.current(), test, cmd.Version, databaseType(), activeProfile,
+				currentPrefs(), savePrefs, appConfig.GUIWindow, saveWindow, clients.open, migrate, profileStore(), configFile, logFile(cmd.Context()), restartWith})
 			closed = true
-			if closeErr := closeClient(cmd, client); closeErr != nil {
+			if closeErr := clients.close(); closeErr != nil {
 				err = errors.Join(err, fmt.Errorf("close frontend client: %w", closeErr))
 			}
 			return err

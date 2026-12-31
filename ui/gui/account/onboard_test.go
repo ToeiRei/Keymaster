@@ -5,6 +5,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -13,7 +14,10 @@ import (
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/testui"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
+	"github.com/toeirei/keymaster/v2/ui/gui/person"
 )
 
 // hosts fakes the onboarding calls the in-memory client lacks: every host
@@ -76,7 +80,7 @@ func TestOnboardKeepsAllButDoubtfulKeys(t *testing.T) {
 	kittest.Type(t, w, HostID, "new.example")
 	kittest.Click(t, w, NextID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, FinishID) })
-	if texts := kittest.Texts(w); !strings.Contains(texts, "…Akeepme1 alice") {
+	if texts := kittest.Texts(w); !strings.Contains(texts, "…Akeepme1") || !strings.Contains(texts, "alice") {
 		t.Fatalf("found keys not listed:\n%s", texts)
 	}
 	kittest.Click(t, w, FinishID)
@@ -99,7 +103,7 @@ func TestOnboardBackDropsTheSession(t *testing.T) {
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, KeepID(1)) })
 	kittest.Click(t, w, BackID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, HostID) })
-	if !strings.HasSuffix(w.FocusID(), MethodID) {
+	if !strings.HasSuffix(w.FocusID(), HostID) {
 		t.Fatalf("focus on %q", w.FocusID())
 	}
 	if _, cancelled, _ := cl.state(); !slices.Equal(cancelled, []client.OnboardingId{7}) {
@@ -126,7 +130,9 @@ func TestOnboardManualShowsTheLineThenConnects(t *testing.T) {
 	// leaving drops the session and wipes the throwaway key
 	key := ob.bootstrap.PrivateKey
 	kittest.Key(t, w, FinishID, gg.KeyEscape)
-	kittest.Pump(t, w, func() bool { return !w.DialogIsVisible() })
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, HostID) })
+	kittest.Key(t, w, HostID, gg.KeyEscape)
+	kittest.Pump(t, w, func() bool { return kit.Covered(w) == nil })
 	if _, cancelled, _ := cl.state(); len(cancelled) != 1 || string(key) == cl.private {
 		t.Fatalf("cancelled %v, key %q", cancelled, key)
 	}
@@ -138,10 +144,85 @@ func TestOnboardLaterShowsTheGeneratedLine(t *testing.T) {
 	ob.o.Method, ob.o.Host = client.OnboardLater, "later.example"
 	ob.show(w)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, LoginKeyID) })
-	kittest.Click(t, w, NextID)
+	// below the fold of the test window: the keyboard reaches it
+	kittest.Key(t, w, NextID, gg.KeyEnter)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, LineOKID) })
 	accounts, err := cl.ListAccounts(context.Background())
 	if err != nil || !slices.ContainsFunc(accounts, func(a client.Account) bool { return a.Host == "later.example" }) {
 		t.Fatalf("not stored: %v", err)
+	}
+}
+
+func TestWelcomeOnAStartWithoutAccounts(t *testing.T) {
+	cl := testui.NewClient()
+	p, w := page(t, cl)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, StartID) })
+	kittest.Click(t, w, CloseSetupID)
+	kittest.Pump(t, w, func() bool { return kit.Covered(w) == nil && kittest.Shown(w, ID+"_create_first") })
+	if len(p.Actions(w)) != 0 {
+		t.Fatal("the empty list has buttons in its head")
+	}
+	// once is enough
+	w.TestRender(nil)
+	if kit.Covered(w) != nil {
+		t.Fatal("welcomed again")
+	}
+	kittest.Click(t, w, ID+"_create_first")
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, HostID) })
+}
+
+// silent is a host that does not answer the first time.
+type silent struct {
+	*hosts
+	tried bool
+}
+
+func (s *silent) InspectHost(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, key, host string, port int, user string, cr *client.BootstrapCredentials) (client.HostInspection, error) {
+	if !s.tried {
+		s.tried = true
+		return client.HostInspection{}, errors.New("dial tcp: i/o timeout")
+	}
+	return s.hosts.InspectHost(ctx, ur, pc, key, host, port, user, cr)
+}
+
+func TestOnboardFailureSaysWhyAndRetries(t *testing.T) {
+	cl := &silent{hosts: &hosts{Client: testui.NewClient()}}
+	testui.AccessFixture(t, cl.Client)
+	_, w := page(t, cl)
+	kittest.Click(t, w, AddID)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, HostID) })
+	kittest.Type(t, w, HostID, "new.example")
+	kittest.Click(t, w, NextID)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, RetryID) })
+	if texts := kittest.Texts(w); !strings.Contains(texts, "new.example does not answer") || !strings.Contains(texts, "i/o timeout") {
+		t.Fatalf("failure page:\n%s", texts)
+	}
+	kittest.Click(t, w, RetryID)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, FinishID) })
+}
+
+func TestEscFromAFieldLeavesTheSetup(t *testing.T) {
+	_, _, w := wizard(t)
+	kittest.Click(t, w, AddID)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, HostID) })
+	kittest.Key(t, w, HostID, gg.KeyEscape)
+	kittest.Pump(t, w, func() bool { return kit.Covered(w) == nil })
+}
+
+func TestSetupAsksWhoUsesKeymaster(t *testing.T) {
+	var saved person.Person
+	st := person.New(t.TempDir(), func() person.Person { return saved }, func(_ *gg.Window, p person.Person) error { saved = p; return nil })
+	p := New(testui.NewClient())
+	shown := view(p)
+	w := kittest.Window(t, nil, func(w *gg.Window) gg.View { person.Use(w, st); return shown(w) })
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, StartID) })
+	kittest.Click(t, w, StartID)
+	kittest.Pump(t, w, func() bool { return kittest.Shown(w, person.NameID) })
+	kittest.Type(t, w, person.NameID, "Ada")
+	kittest.Click(t, w, stage.ChoiceID(person.PictureID, "waves"))
+	kittest.Click(t, w, PersonNextID)
+	kittest.Pump(t, w, func() bool { return !kittest.Shown(w, person.NameID) })
+	if !strings.Contains(saved.Name, "Ada") || saved.Picture != "waves" {
+		t.Errorf("saved %+v", saved)
 	}
 }

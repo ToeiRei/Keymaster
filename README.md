@@ -1,13 +1,34 @@
-# 🔑 Keymaster
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/keymaster-dark.svg">
+    <img alt="Keymaster" src="docs/logo/keymaster-light.svg" width="380">
+  </picture>
+</h1>
 
-[![CI](https://github.com/ToeiRei/Keymaster/actions/workflows/ci.yml/badge.svg)](https://github.com/ToeiRei/Keymaster/actions/workflows/ci.yml)
-[![Coverage](coverage.svg)](coverage.svg)
-[![Release](https://img.shields.io/github/v/tag/ToeiRei/Keymaster?label=release)](https://github.com/ToeiRei/Keymaster/releases)
-[![Go](https://img.shields.io/badge/go-1.27.5-blue.svg)](https://golang.org)
-[![PkgGoDev](https://pkg.go.dev/badge/github.com/toeirei/keymaster/v2)](https://pkg.go.dev/github.com/toeirei/keymaster/v2)
-[![License](https://img.shields.io/github/license/ToeiRei/Keymaster)](LICENSE)
+<p align="center"><b>The right SSH keys on the right hosts. Nothing to install on them.</b></p>
 
-**The right SSH keys on the right hosts. Nothing to install on them.**
+<p align="center">
+  <a href="https://github.com/ToeiRei/Keymaster/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ToeiRei/Keymaster/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="coverage.svg"><img alt="Coverage" src="coverage.svg"></a>
+  <a href="https://github.com/ToeiRei/Keymaster/releases"><img alt="Release" src="https://img.shields.io/github/v/tag/ToeiRei/Keymaster?label=release"></a>
+  <a href="https://golang.org"><img alt="Go" src="https://img.shields.io/badge/go-1.27.5-blue.svg"></a>
+  <a href="https://pkg.go.dev/github.com/toeirei/keymaster/v2"><img alt="PkgGoDev" src="https://pkg.go.dev/badge/github.com/toeirei/keymaster/v2"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/ToeiRei/Keymaster"></a>
+</p>
+
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#what-it-does">Features</a> ·
+  <a href="#grows-with-you">Grows with you</a> ·
+  <a href="DOCUMENTATION.md">Documentation</a> ·
+  <a href="FAQ.md">FAQ</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/window-dark.png">
+  <img alt="The dashboard of Keymaster's graphical interface with example data" src="docs/logo/window-light.png">
+</picture>
 
 Keymaster keeps track of who may log in where, and writes the `authorized_keys`
 files of your hosts over SSH. Start with one program and one file. When
@@ -60,6 +81,21 @@ you outgrow that, add a server; the way you work stays the same.
 
 Work in the terminal interface, with commands, or from the next release on in a
 [window](DOCUMENTATION.md#graphical-interface) (`keymaster -g`).
+
+<details>
+<summary>More of the window: accounts and analytics</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/accounts-dark.png">
+  <img alt="The list of accounts with their tags, status and last contact, with example data" src="docs/logo/accounts-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/analytics-dark.png">
+  <img alt="Deploys and verifies of a year in the graphical interface, with example data" src="docs/logo/analytics-light.png">
+</picture>
+
+</details>
 
 ## Know before you use it
 

@@ -4,13 +4,17 @@
 package client_test
 
 import (
+	"crypto/ed25519"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/toeirei/keymaster/v2/client"
+	"golang.org/x/crypto/ssh"
 )
 
 // script answers choices and texts in order.
@@ -43,6 +47,46 @@ func TestHandoverSavesThenFinishes(t *testing.T) {
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != "PRIVATE" {
 		t.Fatalf("file holds %q, %v", got, err)
+	}
+}
+
+// asked keeps the prompts and aborts.
+type asked struct{ prompts []string }
+
+func (*asked) RequestText(fmt.Stringer) string { return "" }
+
+func (a *asked) RequestChoice(q fmt.Stringer, _ []fmt.Stringer) int {
+	a.prompts = append(a.prompts, q.String())
+	return -1
+}
+
+func TestHandoverNeverShowsTheKey(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := ssh.MarshalPrivateKey(private, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{string(pem.EncodeToMemory(block)): ssh.FingerprintSHA256(signer.PublicKey()), "SECRET STUFF": ""} {
+		ur := &asked{}
+		h := &client.Handover{ur, client.Account{}, nil}
+		if _, err := h.Write([]byte(key)); !errors.Is(err, client.ErrTransferRefused) {
+			t.Fatalf("err %v", err)
+		}
+		for line := range strings.Lines(key) {
+			if len(ur.prompts) != 1 || strings.Contains(ur.prompts[0], strings.TrimSpace(line)) {
+				t.Fatal("the prompt shows the key")
+			}
+		}
+		if !strings.Contains(ur.prompts[0], want) {
+			t.Errorf("no fingerprint: %s", ur.prompts[0])
+		}
 	}
 }
 

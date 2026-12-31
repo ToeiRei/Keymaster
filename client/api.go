@@ -33,6 +33,10 @@ type (
 	AuditLogMetadata            = api.AuditLogMetadata
 	BootstrapCredentials        = api.BootstrapCredentials
 	BootstrapKey                = api.BootstrapKey
+	Change                      = api.Change
+	ChangeReason                = api.ChangeReason
+	CompareData                 = api.CompareData
+	Comparison                  = api.Comparison
 	DecommissionProgressAccount = api.DecommissionProgressAccount
 	DeployProgressAccount       = api.DeployProgressAccount
 	DeployProgressAccounts      = api.DeployProgressAccounts
@@ -40,11 +44,15 @@ type (
 	DeviceId                    = api.DeviceId
 	DeviceActivity              = api.DeviceActivity
 	ActivityCount               = api.ActivityCount
+	Difference                  = api.Difference
 	ExportOptions               = api.ExportOptions
 	Finding                     = api.Finding
 	HostInfo                    = api.HostInfo
 	HostInspection              = api.HostInspection
+	HostKey                     = api.HostKey
+	KeyDifference               = api.KeyDifference
 	LeaseId                     = api.LeaseId
+	LineDifference              = api.LineDifference
 	NewPublicKey                = api.NewPublicKey
 	NoLeases                    = api.NoLeases
 	OnboardingId                = api.OnboardingId
@@ -79,6 +87,9 @@ const (
 	FindingStale           = api.FindingStale
 	FindingNeverReached    = api.FindingNeverReached
 	FindingRotationPending = api.FindingRotationPending
+	FindingKeysNotRead     = api.FindingKeysNotRead
+	FindingOtherKeys       = api.FindingOtherKeys
+	FindingPossibleKeys    = api.FindingPossibleKeys
 	MaxTagLength           = api.MaxTagLength
 	TagColorAuto           = api.TagColorAuto
 	LeaseTTL               = api.LeaseTTL
@@ -88,6 +99,7 @@ const (
 	RuleRecord             = api.RuleRecord
 	DeviceRecord           = api.DeviceRecord
 	MinServerPassword      = api.MinServerPassword
+	MaxUnlockAttempts      = api.MaxUnlockAttempts
 )
 
 // The errors a frontend can tell apart, see package api.
@@ -106,6 +118,24 @@ var (
 	ErrRollbackChanged = api.ErrRollbackChanged
 )
 
+// What a deploy changes, and why, see [Difference].
+const (
+	Unchanged = api.Unchanged
+	Added     = api.Added
+	Removed   = api.Removed
+	Changed   = api.Changed
+
+	ReasonNone    = api.ReasonNone
+	ReasonRule    = api.ReasonRule
+	ReasonNoRule  = api.ReasonNoRule
+	ReasonExpired = api.ReasonExpired
+	ReasonUnknown = api.ReasonUnknown
+	ReasonExpiry  = api.ReasonExpiry
+	ReasonText    = api.ReasonText
+	ReasonSystem  = api.ReasonSystem
+	ReasonMarked  = api.ReasonMarked
+)
+
 // FindingCodes lists every finding code, most serious first.
 var FindingCodes = api.FindingCodes
 
@@ -115,6 +145,16 @@ var TagColors = api.TagColors
 // Address is [api.Address].
 func Address(username, host string, port int) string {
 	return api.Address(username, host, port)
+}
+
+// Compare is [api.Compare].
+func Compare(account AccountId, c Comparison, data CompareData) Difference {
+	return api.Compare(account, c, data)
+}
+
+// OutOfSync is [api.OutOfSync].
+func OutOfSync(err error) bool {
+	return api.OutOfSync(err)
 }
 
 // Expired is [api.Expired].

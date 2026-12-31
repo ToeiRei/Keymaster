@@ -85,7 +85,7 @@ func TestProfilesCommandLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "NAME  TYPE    DEFAULT  SELECTED\na     sqlite  yes      \nb     sqlite           yes\n"
+	want := "NAME  LABEL  TYPE    DEFAULT  SELECTED\na            sqlite  yes      \nb            sqlite           yes\n"
 	if out != want {
 		t.Fatalf("output:\n%q\nwant:\n%q", out, want)
 	}
@@ -212,10 +212,13 @@ func TestProfileStoreSavesToTheConfig(t *testing.T) {
 	if err := s.Put("", profileEntry{Name: "c", Type: "mysql", DSN: "u@/c"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Put("a", profileEntry{Name: "main", Type: "sqlite", DSN: filepath.Join(dir, "a.db")}); err == nil || !strings.Contains(err.Error(), "in use") {
-		t.Fatalf("rename running: %v", err)
+	if err := s.Put("a", profileEntry{Name: "main", Type: "sqlite", DSN: filepath.Join(dir, "a.db")}); err != nil || activeProfile != "main" {
+		t.Fatalf("rename running: %v, active %q", err, activeProfile)
 	}
-	if err := s.Put("a", profileEntry{Name: "a", Type: "sqlite", DSN: filepath.Join(dir, "main.db")}); err != nil {
+	if err := s.Delete("main"); err == nil {
+		t.Fatal("the renamed running profile is deleted")
+	}
+	if err := s.Put("main", profileEntry{Name: "a", Type: "sqlite", DSN: filepath.Join(dir, "main.db")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Delete("b"); err != nil {
@@ -266,13 +269,16 @@ func TestProfileCommands(t *testing.T) {
 		t.Fatalf("add: %q", out)
 	}
 	run("postgres://u:secret@h/db\n", "set", "pg", "--dsn", "-")
+	run("", "set", "pg", "--label", " Summer event ")
 	run("", "rename", "pg", "postgres")
 	run("", "default", "postgres")
 	run("", "delete", "a")
+	run("", "set", "b", "--label", "x")
+	run("", "set", "b", "--label", "")
 	fails("exists already", "add", "b", "--type", "sqlite", "--dsn", "./x.db")
 	fails("unknown database type", "add", "x", "--type", "oracle", "--dsn", "x")
 	fails("invalid profile name", "add", "Bad", "--type", "sqlite", "--dsn", "x")
-	fails("give --type and/or --dsn", "set", "b")
+	fails("give --label, --type and/or --dsn", "set", "b")
 	fails("unknown profile", "delete", "zz")
 	fails("give a profile or --none", "default")
 
@@ -281,12 +287,12 @@ func TestProfileCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(data)
-	for _, want := range []string{"default_profile: postgres", "postgres:", "postgres://u:secret@h/db", "b.db"} {
+	for _, want := range []string{"default_profile: postgres", "postgres:", "postgres://u:secret@h/db", "b.db", "label: Summer event"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("config misses %q:\n%s", want, s)
 		}
 	}
-	for _, gone := range []string{"a.db", "pg:"} {
+	for _, gone := range []string{"a.db", "pg:", "label: x", `label: ""`} {
 		if strings.Contains(s, gone) {
 			t.Errorf("config still has %q:\n%s", gone, s)
 		}
@@ -294,7 +300,7 @@ func TestProfileCommands(t *testing.T) {
 	if out := run("", "default", "--none"); out != "No default profile\n" {
 		t.Fatalf("default --none: %q", out)
 	}
-	if out := run("", "list"); strings.Contains(out, "secret") || !strings.Contains(out, "postgres  postgres") {
+	if out := run("", "list"); strings.Contains(out, "secret") || !strings.Contains(out, "postgres  Summer event  postgres") {
 		t.Fatalf("list:\n%s", out)
 	}
 }

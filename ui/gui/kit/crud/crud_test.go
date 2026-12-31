@@ -10,10 +10,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
+	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
 )
 
@@ -96,6 +100,50 @@ func TestCreateValidatesWarnsAndReloads(t *testing.T) {
 	}
 }
 
+// The key to save does nothing to a dialog that is saving, was cancelled or
+// is only seen fading out.
+func TestSavingByKeyHappensOnce(t *testing.T) {
+	s := &store{}
+	l := names(s)
+	w := kittest.Window(t, nil, func(w *gg.Window) gg.View { stage.FreshSave(w); return kit.Leaving(w, l.View(w)) })
+	kittest.Pump(t, w, func() bool { return l.loaded })
+	stage.Still(w, false)
+	open := func(name string) {
+		kittest.Pump(t, w, func() bool { return kittest.Shown(w, "names_create") })
+		kittest.Click(t, w, "names_create")
+		kittest.Pump(t, w, func() bool { return w.DialogIsVisible() && kittest.Shown(w, SaveID) })
+		kittest.Type(t, w, "name_field", name)
+		// a dialog that is not there yet has nothing to fade out
+		in := time.Now().Add(400 * time.Millisecond)
+		kittest.Pump(t, w, func() bool { return time.Now().After(in) })
+		w.TestRender(nil)
+	}
+	open("once")
+	stage.PressSave(w)
+	stage.PressSave(w)
+	kittest.Pump(t, w, func() bool { return !w.DialogIsVisible() })
+	w.TestRender(nil)
+	if !kittest.Shown(w, SaveID) {
+		t.Fatal("the dialog does not fade out")
+	}
+	if stage.PressSave(w) {
+		t.Error("the picture of the dialog saves")
+	}
+	kittest.Pump(t, w, func() bool { return !l.Loading() })
+
+	open("never")
+	kittest.Click(t, w, CancelID)
+	w.TestRender(nil)
+	if stage.PressSave(w) {
+		t.Error("saves what was cancelled")
+	}
+	kit.Wait()
+	w.FrameFn()
+	if got := s.get(); !slices.Equal(got, []string{"once"}) {
+		t.Errorf("stored %v", got)
+	}
+}
+
 func TestDeleteAsksFirst(t *testing.T) {
 	s := &store{names: []string{"alpha", "beta"}}
 	l := names(s)
@@ -104,15 +152,7 @@ func TestDeleteAsksFirst(t *testing.T) {
 	w.TestRender(nil)
 	kittest.Click(t, w, "names_delete")
 	w.TestRender(nil)
-	var yes string
-	for _, id := range w.EffectiveIDs() {
-		if strings.HasSuffix(id, ":1") {
-			yes = id
-		}
-	}
-	if err := w.TestClick(yes); err != nil {
-		t.Fatal(err)
-	}
+	kittest.Click(t, w, kit.YesID)
 	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 1 })
 	if !slices.Equal(s.get(), []string{"alpha"}) {
 		t.Fatalf("left %v", s.get())
@@ -123,13 +163,57 @@ func TestFilterToggles(t *testing.T) {
 	s := &store{names: []string{"alpha", "beta"}}
 	l := names(s)
 	w := loaded(t, l)
-	kittest.Click(t, w, "names_filter_a")
+	kittest.Choose(t, w, FilterID("names"), stage.ChoiceID(ShowID("names"), "0"))
 	if got := l.Table().Items(); !slices.Equal(got, []string{"beta"}) {
 		t.Fatalf("filtered %v", got)
 	}
-	kittest.Click(t, w, "names_filter_a")
+	if s := kittest.Texts(w); !strings.Contains(s, "1 of 2 names") {
+		t.Fatalf("no count:\n%s", s)
+	}
+	kittest.Click(t, w, ClearID("names"))
 	if len(l.Table().Items()) != 2 {
 		t.Fatal("filter did not turn off")
+	}
+}
+
+func TestSearchWithoutMatchesOffersAWayBack(t *testing.T) {
+	l := names(&store{names: []string{"alpha", "beta"}})
+	w := loaded(t, l)
+	kittest.Type(t, w, SearchID("names"), "zzz")
+	if s := kittest.Texts(w); !strings.Contains(s, "No matches") {
+		t.Fatalf("texts:\n%s", s)
+	}
+	kittest.Click(t, w, ClearID("names"))
+	if n := len(l.Table().Visible()); n != 2 {
+		t.Fatalf("%d after clearing", n)
+	}
+}
+
+func TestEmptyListOffersToCreate(t *testing.T) {
+	l := names(&store{})
+	w := loaded(t, l)
+	if s := kittest.Texts(w); !strings.Contains(s, "No names yet") || !kittest.Shown(w, "names_create") {
+		t.Fatalf("texts:\n%s", s)
+	}
+}
+
+func TestMoreActionsThanFitAreInAMenu(t *testing.T) {
+	l := names(&store{names: []string{"alpha"}})
+	ran := ""
+	for _, id := range []string{"a", "b", "c", "d", "e", "f"} {
+		l.Action(Action[string]{ID: "names_" + id, Label: "Do " + id, Many: true, Do: func(*gg.Window, []string) { ran = id }})
+	}
+	w := loaded(t, l)
+	l.Table().Select("alpha")
+	w.TestRender(nil)
+	if kittest.Shown(w, "names_f") {
+		t.Fatal("too many buttons")
+	}
+	kittest.Click(t, w, MoreID("names"))
+	w.TestRender(nil)
+	kittest.Click(t, w, "names_f")
+	if ran != "f" {
+		t.Fatalf("ran %q", ran)
 	}
 }
 
@@ -157,32 +241,17 @@ func TestGroupingsInTheToolbar(t *testing.T) {
 	initial := func(n string) [][]table.GroupKey { return [][]table.GroupKey{{{Text: n[:1]}}} }
 	l := names(s).Groupings(table.Grouping[string]{Label: "Initial", Levels: []string{"Initial"}, Paths: initial})
 	w := loaded(t, l)
-	if !kittest.Shown(w, GroupID("names")) || strings.Contains(kittest.Texts(w), "Initial: a") {
+	if !kittest.Shown(w, DisplayID("names")) || l.group >= 0 {
 		t.Fatalf("select or headers before grouping:\n%s", kittest.Texts(w))
 	}
-	l.SetGroup(0)
-	w.TestRender(nil)
-	if s := kittest.Texts(w); !strings.Contains(s, "Initial: a (2)") || !strings.Contains(s, "Initial: b (1)") {
+	kittest.Choose(t, w, DisplayID("names"), stage.ChoiceID(GroupID("names"), "0"))
+	if s := kittest.Texts(w); !strings.Contains(s, "a\n2\n") || !strings.Contains(s, "b\n1\n") {
 		t.Fatalf("grouped:\n%s", s)
 	}
 	l.SetGroup(-1)
 	w.TestRender(nil)
-	if strings.Contains(kittest.Texts(w), "Initial: a") {
+	if strings.Contains(kittest.Texts(w), "a\n2\n") {
 		t.Fatal("still grouped")
-	}
-}
-
-func TestChipLinesAndTheirToggle(t *testing.T) {
-	s := &store{names: []string{"alpha", "beta"}}
-	l := names(s).Chips("Chips", func(n string) []table.Chip { return []table.Chip{{Text: "tag-" + n, Color: "blue"}} })
-	w := loaded(t, l)
-	if s := kittest.Texts(w); !strings.Contains(s, "tag-alpha") || !strings.Contains(s, "tag-beta") {
-		t.Fatalf("no chip lines:\n%s", s)
-	}
-	kittest.Click(t, w, ChipsID("names"))
-	w.TestRender(nil)
-	if strings.Contains(kittest.Texts(w), "tag-alpha") {
-		t.Fatal("toggle did not hide the chip lines")
 	}
 }
 
@@ -252,5 +321,68 @@ func TestTheFocusStaysWhereTheUserPutsIt(t *testing.T) {
 	kittest.Type(t, w, "second_field", "xyz")
 	if first != "" || second != "xyz" {
 		t.Fatalf("first %q, second %q", first, second)
+	}
+}
+
+func TestDetailsShowOnlyForOneRecord(t *testing.T) {
+	l := names(&store{names: []string{"alpha", "beta", "gamma"}})
+	l.Detail(func(s *stage.Stage, n string, width float32) gg.View {
+		return l.DetailHead(s, width, width-32, func(float32) gg.View {
+			return gg.Row(gg.ContainerCfg{ID: "about_" + n, Width: 50, Height: 20, Sizing: gg.FixedFixed})
+		})
+	})
+	w := kittest.Window(t, nil, func(w *gg.Window) gg.View { return kit.Within(w, 700, func() gg.View { return l.View(w) }) })
+	kittest.Pump(t, w, func() bool { return l.loaded })
+	want := func(when, name string) {
+		t.Helper()
+		w.TestRender(nil)
+		for _, n := range []string{"alpha", "beta", "gamma"} {
+			if kittest.Shown(w, "about_"+n) != (n == name) {
+				t.Fatalf("%s: the details of %s are wrong, want those of %q", when, n, name)
+			}
+		}
+		if kittest.Shown(w, CloseID("names")) != (name != "") {
+			t.Fatalf("%s: wrong close button", when)
+		}
+	}
+	want("nothing selected", "")
+	kittest.Click(t, w, table.RowID(1))
+	want("clicked", "beta")
+	kittest.Click(t, w, CloseID("names"))
+	want("closed", "")
+	kittest.Click(t, w, table.RowID(0)+"_check")
+	want("one selected", "alpha")
+	kittest.Click(t, w, table.RowID(1)+"_check")
+	want("two selected", "")
+	kittest.Click(t, w, table.RowID(1)+"_check")
+	want("one again", "alpha")
+	kittest.Click(t, w, CloseID("names"))
+	want("closed", "")
+	if n := len(l.table.Selected()); n != 0 {
+		t.Fatalf("%d still selected", n)
+	}
+}
+
+func TestNoMatchesNamesWhatNarrows(t *testing.T) {
+	i18n.SetLang("en")
+	for _, c := range []struct {
+		query    string
+		filtered bool
+		want     []string
+	}{
+		{"zzz", false, []string{"No matches for “zzz”", "Clear search"}},
+		{"zzz", true, []string{"No matches for “zzz”", "Reset search and filters"}},
+		{" ", true, []string{"No matches", "Reset filters"}},
+	} {
+		w := kittest.Window(t, nil, func(w *gg.Window) gg.View {
+			return gg.Column(NoMatches(stage.New(w), "x", 600, c.query, c.filtered, func(*gg.Window) {}))
+		})
+		w.TestRender(nil)
+		s := kittest.Texts(w)
+		for _, want := range c.want {
+			if !strings.Contains(s, want) {
+				t.Errorf("%q, filtered %v: no %q in\n%s", c.query, c.filtered, want, s)
+			}
+		}
 	}
 }

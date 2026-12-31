@@ -17,6 +17,64 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   its own theme setting (`gui_theme`), which follows your desktop's light or
   dark mode by default. See
   [Graphical interface](DOCUMENTATION.md#graphical-interface).
+- **A logo**: a key whose teeth come off and become the arms of a K. It opens
+  the graphical interface, moves while something large loads, and is the icon
+  of the window. With "reduce motion" set in your system it stands still.
+- **Restart with Ctrl+R**, on macOS ⌘R: the graphical interface closes and
+  opens again on the same profile. While a deploy or another step by step page
+  is open, it asks first.
+- **The audit log in pages of 50** in the graphical interface, loaded as you
+  turn them, however long the log is. Search and filters look through all of
+  it, not only what is on screen.
+- **The rules in pages of 25** in the graphical interface, looking as before.
+  A tag with more rules than that goes on on the next page.
+- **Rounder corners in the graphical interface**, the larger a thing, the
+  rounder: buttons, fields, menus, cards and dialogs.
+- **Geist as the font of the graphical interface**, the same on macOS, Windows
+  and Linux.
+- **How long a key or rule still lasts**: lists in the graphical interface say
+  "4 days" or "13 days ago"; point at it for the exact date.
+- **Tags are changed where one sees them**: point at a tag on the page of an
+  account or a key to remove it, or add one with "+ Tag". If someone would lose
+  access by that, Keymaster asks first.
+- **The page of an account** starts with the last contact, the last deploy, the
+  next key that expires and the server. What needs attention has the button that
+  helps, and the history is grouped by day.
+- **The window keeps its size**: the graphical interface opens as large as it
+  was when it was closed, also maximized (`gui_window`).
+- **Testing a host shows how far it got**: to its name, over the network or to
+  the login, with what helps and a button to try again.
+- **Notices about an account are stacked**: the most important one is on top, a
+  click lays them all out.
+- **The types of a new system key are explained** when it is rotated: what each
+  is for, how strong it is and which one is post-quantum.
+- **Any period in the activity of analytics**: pick two days in a calendar, type
+  them, or take the last 7 days, this month and others. The map of the year
+  fills wide windows.
+- **Back, forward and the navigation in the title bar**: go back to where you
+  were, account by account, with ⌘← and ⌘→ on macOS, Alt+← and Alt+→ elsewhere.
+  The button beside them, or Ctrl+B (⌘B), folds the navigation to its icons.
+- **See what a deploy changes before it does**: in the graphical interface,
+  Deploy and Verify take the whole window and go step by step. Keymaster reads
+  the hosts first and shows, per account, per key or as the lines of
+  `authorized_keys`, which keys come, go or change, and why. Accounts can be
+  left out, and a key Keymaster does not know can be added instead of
+  removed. Nothing is written until you agree. Adding one tells which other
+  accounts a rule for all keys would give it to, and where it gets access for
+  longer than now, a key that only looks like Keymaster's own is named as
+  such, and Verify tells if a host takes keys from other files, too.
+- **A new look for the graphical interface**: details open next to the list,
+  lists can be filtered, grouped and sorted, the dashboard shows what needs
+  attention, analytics shows activity over time, and the first start
+  leads through the setup. Esc goes a step back in deploy, verify, the setup
+  and a new rule. Rules are grouped by who gets access, or by where to, with
+  how much each one reaches. Each rule tells in a sentence whom it lets in,
+  and an account or a key tells why it has access. Tags can be added and deleted
+  on their page. The database is changed in the menu at the end of the
+  navigation, and the settings have an optional name, a picture and a pattern for the
+  background.
+- **Clients**: the page for paired laptops and phones has this name now, in the
+  TUI and the GUI. The command is still `keymaster device`.
 - **Use Keymaster in several places at once**: TUI, GUI and commands can work on
   the same database at the same time, instead of failing because the
   database is in use. While someone edits an entry or works on hosts, the
@@ -50,10 +108,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   Keymaster for devices that only use a server.
 - `KEYMASTER_DATABASE_DSN_FILE` reads the DSN from a file, such as a Docker
   secret.
-- **Lock a device** with `keymaster device lock laptop`, or on the **Devices** page: it is out at
+- **Lock a device** with `keymaster device lock laptop`, or on the **Clients** page: it is out at
   once until you unlock it.
 - **Undo what a device did**: if one is lost or stolen,
-  `keymaster device remove laptop --rollback 24h` or the new **Devices** page cuts
+  `keymaster device remove laptop --rollback 24h` or the new **Clients** page cuts
   it off and takes back what it changed: exactly what the preview showed, or nothing.
 - The audit log shows what a change was, from which value to which.
 - `keymaster --version` lists the interfaces the binary contains.
@@ -64,6 +122,14 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   Manage them in **Settings → Manage profiles…** or with
   `keymaster profile list|add|set|rename|delete|default`. Each profile logs to
   its own file.
+- **Friendly names for profiles**: `keymaster profile set event --label "Summer
+  event"`, or the settings, give a profile a name that Keymaster shows in its
+  place. The name for `--profile` stays the same.
+- **The keys of the TUI work in the graphical interface too**: move with `j` and
+  `k`, search with `/`, edit with `e`, save with Ctrl+S (⌘S) and more. **Help**
+  lists them all.
+- **An app for macOS**: `scripts/macos_app.sh` builds `Keymaster.app` for Macs
+  with Apple silicon.
 - The TUI header shows the profile and the database type you are working on.
 - The settings page is easier to find your way around: framed sections with a
   short explanation per setting, a summary of your profiles, where the configuration
@@ -94,6 +160,9 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Fixed - Unreleased
 
+- Moving an account to another Keymaster no longer shows its private key on the
+  screen, neither in the TUI nor in the graphical interface; you see its type
+  and fingerprint.
 - Newer SSH servers (OpenSSH 9.8 and later) no longer block Keymaster for a while when
   it works on many accounts of one host, or on the same account many times in a
   row; at most five logins to a host are under way at once. Adding many accounts of one host in a hurry can still trigger it.

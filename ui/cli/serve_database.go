@@ -88,11 +88,12 @@ func movedProfiles(c config.Config, active string, to config.ConfigDatabase) (co
 		// the only one needs no default, one of two does
 		c.DefaultProfile = cmp.Or(c.DefaultProfile, active)
 	}
-	c, err := c.PutProfile(active, active, config.ConfigProfile{Database: to}, active)
+	c, err := c.PutProfile(active, active, config.ConfigProfile{Label: old.Label, Database: to})
 	if err != nil {
 		return c, err
 	}
-	return c.PutProfile("", name, old, active)
+	old.Label = "" // two of the same name could not be told apart
+	return c.PutProfile("", name, old)
 }
 
 // adminLogs reads the log file at path for the admin UI; nil without one.

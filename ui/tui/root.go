@@ -35,7 +35,7 @@ type Options struct {
 	Prefs   Prefs
 	// SavePrefs persists changed settings; nil keeps them for the session.
 	SavePrefs func(Prefs) error
-	// Migrate copies the database into another; nil hides migration.
+	// Migrate copies the database of a client into another; nil hides migration.
 	Migrate database.Migrate
 	// Profiles manages the database profiles in the settings; nil hides them.
 	Profiles *ProfileStore
@@ -65,7 +65,7 @@ var _ kit.Component = (*Root)(nil)
 var _ kit.Container = (*Root)(nil)
 
 func New(o Options) *Root {
-	r := &Root{opts: o, help: widget.NewKeyHelp(), header: header{logoTitle, profileLabel(o.Profile, o.Database), "dashboard.subtitle"}, passwords: newPasswords(o.Client)}
+	r := &Root{opts: o, help: widget.NewKeyHelp(), header: header{logoTitle, profileLabel(shownProfile(o), o.Database), "dashboard.subtitle"}, passwords: newPasswords(o.Client)}
 	r.stack = layout.NewStack(layout.Vertical,
 		layout.Item{Comp: &r.header, Size: layout.Func(headerHeight)},
 		layout.Item{Comp: newContent(o), Size: layout.Flex(1)},

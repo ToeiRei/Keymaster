@@ -50,6 +50,7 @@ archives:
       - README.md
       - CHANGELOG.md
       - contrib/keymaster.desktop
+      - contrib/keymaster.svg
       - contrib/docker/compose.yaml
       - contrib/docker/.env.example
       - contrib/nginx/keymaster.conf

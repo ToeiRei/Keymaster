@@ -205,6 +205,11 @@ type Service interface {
 
 	VerifyAccounts(ctx context.Context, userRequester UserRequester, progress chan<- VerifyProgressAccounts, accountIds ...AccountId) error
 
+	// CompareAccounts is VerifyAccounts that also tells what differs, in the
+	// order of accountIds. Nothing on the hosts changes. Accounts that could
+	// not be read are left out; progress has their errors.
+	CompareAccounts(ctx context.Context, userRequester UserRequester, progress chan<- VerifyProgressAccounts, accountIds ...AccountId) ([]Difference, error)
+
 	// --- Leases ---
 
 	// LeaseRecord reserves a record for an editor: until the lease ends,
@@ -483,6 +488,11 @@ const (
 	// FindingRotationPending: a key rotation did not finish; the old key may
 	// still work on the host.
 	FindingRotationPending = "rotation_pending"
+	// FindingKeysNotRead, FindingOtherKeys and FindingPossibleKeys are the
+	// connector's findings about keys outside of the managed file.
+	FindingKeysNotRead  = connector.FindingKeysNotRead
+	FindingOtherKeys    = connector.FindingOtherKeys
+	FindingPossibleKeys = connector.FindingPossibleKeys
 )
 
 // FailingAfter is how many failed contacts in a row make an account failing.

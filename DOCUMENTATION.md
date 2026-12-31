@@ -57,7 +57,13 @@ On Linux, [`contrib/keymaster.desktop`](contrib/keymaster.desktop) adds
 Keymaster to your desktop's application menu: copy it to
 `~/.local/share/applications/`. Launchers start programs in your home
 directory, so give the database an absolute DSN (see
-[configuration](#configuration)).
+[configuration](#configuration)). For its icon, copy
+[`contrib/keymaster.svg`](contrib/keymaster.svg) to
+`~/.local/share/icons/hicolor/scalable/apps/`.
+
+On macOS, [`scripts/macos_app.sh`](scripts/macos_app.sh) builds
+`Keymaster.app` from the source, for the Dock and Launchpad. It needs Xcode 26
+or later. The app starts in your home directory as well.
 
 With several [profiles](#profiles) and none selected, a small window asks
 which one to open; Escape or **Quit** ends Keymaster without opening a
@@ -67,7 +73,40 @@ the question.
 **Settings** in the GUI shares the language and the dashboard's activity
 filter with the TUI. The GUI has its own theme, saved as `gui_theme`:
 **System** (the default) follows the light or dark mode of your desktop, or
-pick one of the built-in themes.
+choose **Light** or **Dark**. An older setting that names another theme uses the
+one of the two that is closest.
+
+The end of the navigation shows who you are and the database in use. Click it
+for your user name with the name of the computer (`computer\user`), to change to
+the database of another [profile](#profiles) without a restart, and for the
+settings and the help. After a change, the log stays in the file of the profile
+you started with.
+
+In the settings you can add a friendly name and a picture (`gui_name`,
+`gui_avatar`), which only this window shows, and a subtle pattern behind the
+pages (`gui_background`: `grain`, `glow`, `contour`, `dots`, `grid`, `plus` or
+`weave`). A picture of your own is copied next to the configuration. The files
+Keymaster uses can be shown in their folder.
+
+Ctrl+R, on macOS ⌘R, starts the window again on the same profile. Ctrl+B (⌘B)
+folds the navigation, Alt+← and Alt+→ (⌘← and ⌘→) go back and forward. All shortcuts
+are on the help page.
+
+The window opens in the size it had when you last closed it (`gui_window`, such
+as `1280x800` or `1280x800 maximized`), but never larger than the screen. Its
+place is left to your system. Without a config file nothing is remembered.
+
+**Tags** can be added and deleted on their own page. Deleting one takes it off
+all keys and accounts and deletes the rules that use it; Keymaster tells you
+before.
+
+In lists, click a row to open it and right-click it for a menu. Click its left
+end to select it, one or several, and work on all of them. The two
+buttons at the end of the search line open the filters and the display: how the
+list is grouped and sorted, and its columns. Filters that are set show below the
+search, each with a cross to end it. A search or filter stays while you look at
+a record and come back. When the window gets narrow, less important columns give
+way; the display brings back any of them.
 
 Requirements and limits:
 
@@ -189,8 +228,9 @@ profiles:
     database: {type: sqlite, dsn: ./event-2027.db}
 ```
 
-Profile names use lowercase letters, digits, `-` and `_`. Keymaster picks the
-profile in this order:
+Profile names use lowercase letters, digits, `-` and `_`. A profile can also have
+a friendly name, `label: Summer event 2027`, which Keymaster shows in its place;
+commands keep using the name. Keymaster picks the profile in this order:
 
 1. `--profile <name>`
 2. the `KEYMASTER_PROFILE` environment variable
@@ -219,12 +259,13 @@ You can edit `profiles` by hand, or let Keymaster do it. In the TUI or the GUI,
 **Settings → Manage profiles…** lists the profiles and lets you add,
 duplicate, change, rename and delete them, and make one the default (`*`).
 Changes are saved at once and apply at the next start; the profile Keymaster
-runs on can be changed but not renamed or deleted. On the command line:
+runs on can be changed and renamed but not deleted. On the command line:
 
 ```sh
 keymaster profile add event-2027 --type sqlite --dsn ./event-2027.db
 echo "postgres://keymaster:secret@db/keymaster" | keymaster profile add main --type postgres --dsn -
 keymaster profile set event-2027 --dsn /srv/keymaster/event-2027.db
+keymaster profile set event-2027 --label "Summer event 2027"
 keymaster profile rename event-2027 event
 keymaster profile default main     # --none removes the default
 keymaster profile delete event
@@ -358,7 +399,7 @@ Removing cuts the device off at once and then shows what it changed in the last 
 hours. If you agree, those changes are undone; what someone else changed since
 stays. Deploy afterwards, as hosts only change then. What the device did on
 hosts cannot be undone from here, such as rotated keys or onboarded hosts; it is
-listed so you can look at it. The **Devices** page of the TUI and the GUI does
+listed so you can look at it. The **Clients** page of the TUI and the GUI does
 the same.
 
 For this, Keymaster keeps the values before and after each change for 30 days. The
@@ -839,6 +880,17 @@ An unknown tag is an error; a known tag without active accounts prints
 "No accounts to process." and succeeds. In the TUI, **Deploy** and **Verify**
 have a tags field that narrows the chosen accounts (outdated or all) to those
 with all of the tags.
+
+In the graphical interface, **Deploy** and **Verify** take the whole window.
+Both choose the accounts first and then read the hosts, which writes nothing.
+The review shows per account, per key or as lines of `authorized_keys` what is
+added, removed or updated, and the rule or reason behind it. Untick an account
+to leave it as it is. A host that does not answer is listed with its error and
+is not deployed to. Keys that Keymaster does not know can be added from there,
+with a rule for the accounts they are on; otherwise a deploy removes them.
+After a verify, bringing hosts in line starts a deploy with its own review.
+Changes made on a host between the review and the deploy are overwritten, as
+with every deploy.
 
 Commands that accept an account selector generally accept its ID, hostname,
 `user@host` or `user@host:port`. If a hostname or `user@host` matches multiple

@@ -16,6 +16,12 @@ func db(t, dsn string) cfg.ConfigProfile {
 	return cfg.ConfigProfile{Database: cfg.ConfigDatabase{t, dsn}}
 }
 
+func labelled(label string) cfg.ConfigProfile {
+	p := db("sqlite", "./x.db")
+	p.Label = label
+	return p
+}
+
 func TestValidateProfile(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
@@ -23,6 +29,9 @@ func TestValidateProfile(t *testing.T) {
 		errPart string
 	}{
 		{"ok", db("postgres", "postgres://x"), ""},
+		{"ok", labelled("Sömmer " + strings.Repeat("ö", cfg.MostLabel-7)), ""},
+		{"x", labelled(strings.Repeat("ö", cfg.MostLabel+1)), "label"},
+		{"x", labelled("two\nlines"), "label"},
 		{"Bad Name", db("sqlite", "./x.db"), "invalid profile name"},
 		{"x", db("oracle", "./x.db"), `unknown database type "oracle"`},
 		{"x", db("sqlite", "  "), "needs a dsn"},
@@ -37,30 +46,27 @@ func TestValidateProfile(t *testing.T) {
 func TestPutProfile(t *testing.T) {
 	c := cfg.Config{DefaultProfile: "a", Profiles: profiles("a", "b")}
 
-	added, err := c.PutProfile("", "c", db("mysql", "u@/c"), "")
+	added, err := c.PutProfile("", "c", db("mysql", "u@/c"))
 	if err != nil || len(added.Profiles) != 3 || len(c.Profiles) != 2 {
 		t.Fatalf("add: %v, %v (original changed: %v)", err, added.Profiles, len(c.Profiles) != 2)
 	}
-	if _, err := c.PutProfile("", "b", db("sqlite", "./x.db"), ""); err == nil || !strings.Contains(err.Error(), "exists already") {
+	if _, err := c.PutProfile("", "b", db("sqlite", "./x.db")); err == nil || !strings.Contains(err.Error(), "exists already") {
 		t.Fatalf("add over existing: %v", err)
 	}
-	renamed, err := c.PutProfile("a", "main", db("sqlite", "./a.db"), "")
+	renamed, err := c.PutProfile("a", "main", db("sqlite", "./a.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := renamed.Profiles["a"]; ok || renamed.DefaultProfile != "main" {
 		t.Fatalf("rename: %+v", renamed)
 	}
-	if _, err := c.PutProfile("a", "b", db("sqlite", "./a.db"), ""); err == nil {
+	if _, err := c.PutProfile("a", "b", db("sqlite", "./a.db")); err == nil {
 		t.Fatal("rename onto an existing profile succeeded")
 	}
-	if _, err := c.PutProfile("zz", "zz", db("sqlite", "./a.db"), ""); err == nil {
+	if _, err := c.PutProfile("zz", "zz", db("sqlite", "./a.db")); err == nil {
 		t.Fatal("edit of an unknown profile succeeded")
 	}
-	if _, err := c.PutProfile("b", "x", db("sqlite", "./b.db"), "b"); err == nil || !strings.Contains(err.Error(), "in use") {
-		t.Fatalf("rename running: %v", err)
-	}
-	edited, err := c.PutProfile("b", "b", db("postgres", "postgres://b"), "b")
+	edited, err := c.PutProfile("b", "b", db("postgres", "postgres://b"))
 	if err != nil || edited.Profiles["b"].Database.Type != "postgres" {
 		t.Fatalf("edit: %v, %+v", err, edited.Profiles["b"])
 	}

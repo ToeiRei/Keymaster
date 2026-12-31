@@ -242,6 +242,15 @@ func isNetworkError(err error) bool {
 }
 
 func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress) (bool, connector.Cache, error) {
+	return c.verify(ctx, deployData, connectionData, userRequester, progress, func(client deployerClient, _ string) (string, error) {
+		content, err := client.GetAuthorizedKeys()
+		return string(content), err
+	})
+}
+
+// verify compares the target's file, which read fetches and may keep, with
+// the expected one.
+func (c *Connector) verify(ctx context.Context, deployData connector.DeployData, connectionData connector.ConnectionData, userRequester connector.UserRequester, progress chan<- connector.Progress, read func(client deployerClient, expected string) (string, error)) (bool, connector.Cache, error) {
 	if ctx.Err() != nil {
 		return false, nil, ctx.Err()
 	}
@@ -286,15 +295,15 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 	if err := ctx.Err(); err != nil {
 		return false, nil, err
 	}
-	remoteBytes, err := client.GetAuthorizedKeys()
+	remote, err := read(client, expected)
 	if err != nil {
 		return false, nil, i18n.WrapError(err, "errors.connector.read_keys")
 	}
 
-	if err := c.checkLegacyKeyFile(connectorCache, config.AuthorizedKeysPath, string(remoteBytes)); err != nil && c.hashAuthorizedKeys(expected) != c.hashAuthorizedKeys(string(remoteBytes)) {
+	if err := c.checkLegacyKeyFile(connectorCache, config.AuthorizedKeysPath, remote); err != nil && c.hashAuthorizedKeys(expected) != c.hashAuthorizedKeys(remote) {
 		return false, nil, err
 	}
-	remoteHash := c.hashAuthorizedKeys(string(remoteBytes))
+	remoteHash := c.hashAuthorizedKeys(remote)
 	expectedHash := c.hashAuthorizedKeys(expected)
 
 	sources := keySourcesOf(client, connectionData.User, config.AuthorizedKeysPath, loggedInWith(client.AuthKeyType(), internalPublicKey))

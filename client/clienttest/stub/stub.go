@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/toeirei/keymaster/v2/connector"
 	"github.com/toeirei/keymaster/v2/i18n"
@@ -214,6 +215,40 @@ func (c *Connector) Verify(ctx context.Context, data connector.DeployData, conn 
 		return false, nil, err
 	}
 	return seen.Hash == fingerprint(data.Records, data.SystemKeySerial, s.Gen), seen, nil
+}
+
+// *[Connector] implements [connector.Comparer]
+var _ connector.Comparer = (*Connector)(nil)
+
+// Compare is Verify with the keys of both sides; it is recorded as [OpVerify].
+func (c *Connector) Compare(ctx context.Context, data connector.DeployData, conn connector.ConnectionData, requester connector.UserRequester, progress chan<- connector.Progress) (connector.Comparison, connector.Cache, error) {
+	inSync, seen, err := c.Verify(ctx, data, conn, requester, progress)
+	if err != nil {
+		return connector.Comparison{}, nil, err
+	}
+	t, _, err := c.target(ctx, data, conn)
+	if err != nil {
+		return connector.Comparison{}, nil, err
+	}
+	held, wanted := t.Authorized(), data.Records
+	return connector.Comparison{InSync: inSync, Held: targetKeys(held), Wanted: targetKeys(wanted), HeldFile: file(held), WantedFile: file(wanted)}, seen, nil
+}
+
+func targetKeys(records []connector.DeployRecord) []connector.TargetKey {
+	keys := make([]connector.TargetKey, len(records))
+	for i, r := range records {
+		keys[i] = connector.TargetKey{Algorithm: r.Algorithm, Data: r.Data, Comment: r.Comment, ExpiresAt: r.ExpiresAt}
+	}
+	return keys
+}
+
+func file(records []connector.DeployRecord) string {
+	lines := make([]string, len(records))
+	for i, r := range records {
+		lines[i] = recordLine(r)
+	}
+	slices.Sort(lines)
+	return strings.Join(lines, "\n")
 }
 
 func (c *Connector) Decommission(ctx context.Context, data connector.DeployData, conn connector.ConnectionData, requester connector.UserRequester, progress chan<- connector.Progress) error {

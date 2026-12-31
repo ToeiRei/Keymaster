@@ -24,32 +24,62 @@ import (
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 // Field is one labelled control of a [Form].
 type Field interface {
 	// ID is the ID of the field's control.
 	ID() string
-	view(w *gg.Window) gg.View
+	// view draws the field width wide
+	view(s *stage.Stage, width float32) gg.View
 	// validate checks the value and keeps the message to show; "" is fine.
 	validate() string
+	// state is what is entered, to tell whether it changed.
+	state() string
 }
 
 // Form lays out fields under each other.
 type Form struct {
 	fields []Field
+	// start is the state when it was first shown
+	start string
+	shown bool
 }
 
 // New is a form of fields.
-func New(fields ...Field) *Form { return &Form{fields} }
+func New(fields ...Field) *Form { return &Form{fields: fields} }
 
-// View shows the fields.
+// gap is the room between two fields.
+const gap = 20
+
+// View shows the fields, as wide as [kit.Room].
 func (f *Form) View(w *gg.Window) gg.View {
-	views := make([]gg.View, len(f.fields))
-	for i, fl := range f.fields {
-		views[i] = fl.view(w)
+	if !f.shown {
+		f.start, f.shown = f.state(), true
 	}
-	return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, Content: views})
+	return f.column(stage.New(w), kit.Room(w))
+}
+
+func (f *Form) state() string {
+	var all strings.Builder
+	for _, fl := range f.fields {
+		all.WriteString(strconv.Quote(fl.state()))
+	}
+	return all.String()
+}
+
+// Changed reports whether anything was entered since the form was first shown.
+func (f *Form) Changed() bool { return f.shown && f.state() != f.start }
+
+func (f *Form) column(s *stage.Stage, width float32) gg.View {
+	var views []gg.View
+	for _, fl := range f.fields {
+		if v := fl.view(s, width); v != nil {
+			views = append(views, v)
+		}
+	}
+	return stage.Column(width, gap, views...)
 }
 
 // Validate checks every field and shows the problems; it reports whether
@@ -64,14 +94,14 @@ func (f *Form) Validate() bool {
 	return ok
 }
 
-// labelled puts label above control and the message, if any, below.
-func labelled(label string, control gg.View, msg string) gg.View {
-	t := gg.CurrentTheme()
-	content := []gg.View{gg.Text(gg.TextCfg{Text: label, TextStyle: t.TextStyleBodySmall}), control}
-	if msg != "" {
-		content = append(content, kit.Styled(msg, t.TextStyleError))
+// First is the ID of the first field with a control, for the focus.
+func (f *Form) First() string {
+	for _, fl := range f.fields {
+		if id := fl.ID(); id != "" {
+			return id
+		}
 	}
-	return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: content})
+	return ""
 }
 
 // Text edits a string.
@@ -80,6 +110,10 @@ type Text struct {
 	value                  *string
 	required, readOnly     bool
 	multiline, masked      bool
+	mono, date             bool
+	height                 float32
+	hint                   string
+	quick                  []stage.Option
 	check                  func(string) error
 	msg                    string
 }
@@ -107,28 +141,38 @@ func (t *Text) Multiline() *Text { t.multiline = true; return t }
 // Masked hides the value, for passwords.
 func (t *Text) Masked() *Text { t.masked = true; return t }
 
+// Mono writes the value in the font for keys and paths.
+func (t *Text) Mono() *Text { t.mono = true; return t }
+
+// Hint is shown below the field.
+func (t *Text) Hint(s string) *Text { t.hint = s; return t }
+
 // Check refuses values check returns an error for, with its text.
 func (t *Text) Check(check func(string) error) *Text { t.check = check; return t }
 
 func (t *Text) ID() string { return t.id }
 
-func (t *Text) view(*gg.Window) gg.View {
-	mode := gg.InputSingleLine
-	if t.multiline {
-		mode = gg.InputMultiline
-	}
-	return labelled(t.label, gg.Input(gg.InputCfg{
-		ID:            t.id,
-		Text:          *t.value,
-		Placeholder:   t.placeholder,
-		ReadOnly:      t.readOnly,
-		IsPassword:    t.masked,
-		Mode:          mode,
-		Sizing:        gg.FillFit,
-		A11YCfg:       gg.A11YCfg{A11YLabel: t.label},
-		OnTextChanged: func(s string, _ gg.EventCtx) { *t.value, t.msg = s, "" },
-	}), t.msg)
+func (t *Text) view(s *stage.Stage, width float32) gg.View {
+	return s.Labelled(t.label, s.Input(stage.Input{
+		ID:          t.id,
+		Value:       *t.value,
+		Placeholder: t.placeholder,
+		Label:       t.label,
+		Width:       width,
+		Height:      t.height,
+		Masked:      t.masked,
+		Multiline:   t.multiline,
+		ReadOnly:    t.readOnly,
+		Mono:        t.mono,
+		Bad:         t.msg != "",
+		Date:        t.date,
+		Clear:       t.date && !t.required,
+		Quick:       t.quick,
+		Change:      func(_ *gg.Window, v string) { *t.value, t.msg = v, "" },
+	}), t.hint, t.msg, width)
 }
+
+func (t *Text) state() string { return *t.value }
 
 func (t *Text) validate() string {
 	t.msg = ""
@@ -175,9 +219,14 @@ func (p *Parsed[T]) Placeholder(s string) *Parsed[T] { p.text.Placeholder(s); re
 // Required refuses an empty text.
 func (p *Parsed[T]) Required() *Parsed[T] { p.text.Required(); return p }
 
+// Hint is shown below the field.
+func (p *Parsed[T]) Hint(s string) *Parsed[T] { p.text.Hint(s); return p }
+
 func (p *Parsed[T]) ID() string { return p.text.id }
 
-func (p *Parsed[T]) view(w *gg.Window) gg.View { return p.text.view(w) }
+func (p *Parsed[T]) view(s *stage.Stage, width float32) gg.View { return p.text.view(s, width) }
+
+func (p *Parsed[T]) state() string { return p.raw }
 
 func (p *Parsed[T]) validate() string {
 	if p.raw == "" {
@@ -213,9 +262,24 @@ func ParseTime(s string) (time.Time, error) {
 	return time.Time{}, errors.New(i18n.T("form.invalid"))
 }
 
-// Date edits a time; empty means none (the zero time).
+// Date edits a time, typed or picked from a calendar; empty means none (the
+// zero time).
 func Date(id, label string, value *time.Time) *Parsed[time.Time] {
-	return NewParsed(id, label, value, ParseTime, FormatTime).Placeholder(i18n.T("gui.form_time_placeholder"))
+	p := NewParsed(id, label, value, ParseTime, FormatTime).Placeholder(i18n.T("gui.form_time_placeholder"))
+	p.text.date = true
+	return p
+}
+
+// Expiry is a [Date] in the future, with buttons for usual times from now.
+func Expiry(id, label string, value *time.Time) *Parsed[time.Time] {
+	p, now := Date(id, label, value), time.Now()
+	for _, q := range []struct {
+		key string
+		day time.Time
+	}{{"gui.in_30_days", now.AddDate(0, 0, 30)}, {"gui.in_90_days", now.AddDate(0, 0, 90)}, {"gui.in_1_year", now.AddDate(1, 0, 0)}} {
+		p.text.quick = append(p.text.quick, stage.Option{Label: i18n.T(q.key), Value: q.day.Format(time.DateOnly)})
+	}
+	return p
 }
 
 // Choices picks any number of options, shown as toggles; with [Choices.New]
@@ -289,36 +353,46 @@ func (c *Choices) add() {
 	c.input, c.msg = "", ""
 }
 
-func (c *Choices) view(*gg.Window) gg.View {
+// manyChoices are more than one looks through; a field narrows them down.
+const manyChoices = 12
+
+func (c *Choices) view(s *stage.Stage, width float32) gg.View {
 	options := c.shown()
-	toggles := make([]gg.View, 0, len(options)+1)
+	typed := strings.ToLower(strings.TrimSpace(c.input))
+	var toggles []gg.View
 	for i, o := range options {
-		if c.color != nil {
-			toggles = append(toggles, kit.ChipToggle(ChoiceID(c.id, i), o, c.color(o), slices.Contains(*c.value, o), func(*gg.Window) { c.toggle(o) }))
+		on := slices.Contains(*c.value, o)
+		if len(options) > manyChoices && typed != "" && !on && !strings.Contains(strings.ToLower(o), typed) {
 			continue
 		}
-		toggles = append(toggles, gg.Checkbox(gg.CheckboxCfg{
-			// by index: an option such as os:debian may contain the ID separator
-			ID:       ChoiceID(c.id, i),
-			Label:    o,
-			Selected: slices.Contains(*c.value, o),
-			OnClick:  func(ctx gg.EventCtx) { c.toggle(o); ctx.Consume() },
-		}))
+		color := ""
+		if c.color != nil {
+			color = c.color(o)
+		}
+		// by index: an option such as os:debian may contain the ID separator
+		toggles = append(toggles, kit.ChipToggle(ChoiceID(c.id, i), o, color, on, func(*gg.Window) { c.toggle(o) }))
 	}
-	content := []gg.View{gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: toggles})}
+	var content []gg.View
+	if len(toggles) > 0 {
+		content = append(content, stage.Flow(width, 6, toggles...))
+	}
 	if c.normalize != nil {
-		content = append(content, gg.Input(gg.InputCfg{
-			ID:            c.id,
-			Text:          c.input,
-			Placeholder:   cmp.Or(c.hint, i18n.T("gui.form_add_option")),
-			Sizing:        gg.FillFit,
-			A11YCfg:       gg.A11YCfg{A11YLabel: c.label},
-			OnTextChanged: func(s string, _ gg.EventCtx) { c.input, c.msg = s, "" },
-			OnEnter:       func(ctx gg.EventCtx) { c.add(); ctx.Consume() },
+		content = append(content, s.Input(stage.Input{
+			ID:          c.id,
+			Value:       c.input,
+			Placeholder: cmp.Or(c.hint, i18n.T("gui.form_add_option")),
+			Label:       c.label,
+			Icon:        stage.IconPlus,
+			Width:       width,
+			Bad:         c.msg != "",
+			Change:      func(_ *gg.Window, v string) { c.input, c.msg = v, "" },
+			Enter:       func(*gg.Window) { c.add() },
 		}))
 	}
-	return labelled(c.label, gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: content}), c.msg)
+	return s.Labelled(c.label, stage.Column(width, 8, content...), "", c.msg, width)
 }
+
+func (c *Choices) state() string { return strings.Join(append(slices.Clone(*c.value), c.input), "\n") }
 
 func (c *Choices) validate() string {
 	// what is still typed in counts, so it is not lost on save

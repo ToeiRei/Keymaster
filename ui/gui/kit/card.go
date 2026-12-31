@@ -6,6 +6,7 @@ package kit
 import (
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/i18n"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 // CardWidth is the width of a [Card].
@@ -13,21 +14,12 @@ const CardWidth = 340
 
 // Card is a panel with a title over content, for a [Cards] layout.
 func Card(title string, content ...gg.View) gg.View {
-	t := gg.CurrentTheme()
-	return gg.Column(gg.ContainerCfg{
-		Width:   CardWidth,
-		Sizing:  gg.FixedFit,
-		Color:   t.ColorPanel,
-		Radius:  gg.RadiusMedium,
-		Padding: gg.PaddingMedium,
-		Spacing: gg.SpacingSmall,
-		Content: append([]gg.View{gg.Text(gg.TextCfg{Text: title, TextStyle: t.TextStyleTitleSmall})}, content...),
-	})
+	return onStage(func(s *stage.Stage) gg.View { return s.Panel(CardWidth, title, nil, content...) })
 }
 
 // Cards lays cards out in rows that wrap at the width they get.
 func Cards(cards ...gg.View) gg.View {
-	return gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, Content: cards})
+	return gg.Wrap(gg.ContainerCfg{Sizing: gg.FillFit, SizeBorder: gg.NoBorder, Padding: gg.NoPadding, Spacing: gg.SpacingPx(16), Content: cards})
 }
 
 // Field is a label with its value.
@@ -46,30 +38,27 @@ const DetailsCloseID = "kit_details_close"
 
 const (
 	detailsWidth  = 720
-	detailsLabel  = 200
 	detailsChrome = 180
 )
 
 // Details shows groups of fields read-only, scrolling when they are taller
 // than the window; fields without a value are left out.
 func Details(w *gg.Window, title string, groups []Group) {
-	ww, _ := w.WindowSize()
 	Dialog(w, gg.DialogCfg{
-		DialogType: gg.DialogCustom,
-		Title:      title,
-		Width:      min(detailsWidth, float32(ww)-40),
-		FocusID:    DetailsCloseID,
+		Title:   title,
+		Width:   detailsWidth,
+		FocusID: DetailsCloseID,
 		CustomView: func(w *gg.Window) gg.View {
-			return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, Content: []gg.View{
-				Scroll(w, "kit_details", detailsChrome, groupViews(groups)...),
-				Buttons(PrimaryButton(DetailsCloseID, i18n.T("crud.close"), func(w *gg.Window) { w.DialogDismiss() })),
-			}})
+			return DialogBody(w,
+				Scroll(w, "kit_details", detailsChrome, groupViews(stage.New(w), Room(w)-ScrollRoom, groups)...),
+				Buttons(PrimaryButton(DetailsCloseID, i18n.T("crud.close"), dismiss)),
+			)
 		},
-	})
+	}, ClickAway)
 }
 
-func groupViews(groups []Group) []gg.View {
-	t := gg.CurrentTheme()
+func groupViews(s *stage.Stage, width float32, groups []Group) []gg.View {
+	label := min(180, width/3)
 	var out []gg.View
 	for _, g := range groups {
 		var rows []gg.View
@@ -77,20 +66,14 @@ func groupViews(groups []Group) []gg.View {
 			if f.Value == "" {
 				continue
 			}
-			rows = append(rows, gg.Row(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: []gg.View{
-				gg.Column(gg.ContainerCfg{Width: detailsLabel, Sizing: gg.FixedFit, Padding: gg.NoPadding, Content: []gg.View{
-					Styled(f.Label, t.TextStyleSecondary),
-				}}),
-				Wrapped(f.Value),
-			}}))
+			rows = append(rows, stage.ListLine(width, 44,
+				stage.Column(label, 0, s.Paragraph(f.Label, s.Muted, stage.SizeText, false, label)),
+				s.Paragraph(f.Value, s.Colors.Text, stage.SizeText, false, width-label-12-2*stage.Pad)))
 		}
 		if len(rows) == 0 {
 			continue
 		}
-		if g.Heading != "" {
-			out = append(out, gg.Text(gg.TextCfg{Text: g.Heading, TextStyle: t.TextStyleTitleSmall}))
-		}
-		out = append(out, gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingSmall, Content: rows}))
+		out = append(out, gg.Column(s.Sheet(width, g.Heading, nil, rows...)))
 	}
 	return out
 }

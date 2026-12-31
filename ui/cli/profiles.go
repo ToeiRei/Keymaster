@@ -70,6 +70,8 @@ func selectProfile(cmd *cobra.Command) error {
 type profileEntry struct {
 	// Type is a database type, or serverType with the address as DSN.
 	Name, Type, DSN string
+	// Label is a friendly name to show, "" to show Name.
+	Label string
 	// Identity and Fingerprint are of a server.
 	Identity, Fingerprint string
 	Default, Running      bool
@@ -97,7 +99,7 @@ func databaseType() string {
 }
 
 func entryOf(name string, p config.ConfigProfile) profileEntry {
-	e := profileEntry{Name: name, Type: p.Database.Type, DSN: p.Database.Dsn}
+	e := profileEntry{Name: name, Label: p.Label, Type: p.Database.Type, DSN: p.Database.Dsn}
 	if p.Server != (config.ConfigRemote{}) {
 		e.Type, e.DSN, e.Identity, e.Fingerprint = serverType, p.Server.URL, p.Server.Identity, p.Server.Fingerprint
 	}
@@ -107,11 +109,12 @@ func entryOf(name string, p config.ConfigProfile) profileEntry {
 // profile is the way back of entryOf; it asks a server without fingerprint
 // for it.
 func (e profileEntry) profile(ctx context.Context) (config.ConfigProfile, error) {
+	label := strings.TrimSpace(e.Label)
 	if e.Type != serverType {
-		return config.ConfigProfile{Database: config.ConfigDatabase{e.Type, e.DSN}}, nil
+		return config.ConfigProfile{Label: label, Database: config.ConfigDatabase{e.Type, e.DSN}}, nil
 	}
 	r, err := checkServer(ctx, config.ConfigRemote{e.DSN, strings.TrimSpace(e.Fingerprint), cmp.Or(strings.TrimSpace(e.Identity), agentIdentity)})
-	return config.ConfigProfile{Server: r}, err
+	return config.ConfigProfile{Label: label, Server: r}, err
 }
 
 // profileOps reads and saves the profiles for a frontend; each frontend
@@ -124,9 +127,10 @@ type profileOps struct {
 	SetDefault func(name string) error
 }
 
-// profileChoice is a profile offered by the start picker.
+// profileChoice is a profile offered by the start picker; Label is a friendly
+// name to show, "" to show Name.
 type profileChoice struct {
-	Name, Database string
+	Name, Label, Database string
 }
 
 // pickProfile lets the user pick the profile in the interactive frontend.
@@ -135,7 +139,8 @@ type profileChoice struct {
 var pickProfile = func(cmd *cobra.Command) error {
 	choices := make([]profileChoice, 0, len(appConfig.Profiles))
 	for _, name := range appConfig.ProfileNames() {
-		choices = append(choices, profileChoice{name, databaseLabel(appConfig.Profiles[name].Database, appConfig.Profiles[name].Server)})
+		p := appConfig.Profiles[name]
+		choices = append(choices, profileChoice{name, p.Label, databaseLabel(p.Database, p.Server)})
 	}
 	fe := rootFrontend(cmd)
 	if fe == nil {
@@ -201,7 +206,13 @@ func profileStore() profileOps {
 			}
 			configMu.Lock()
 			defer configMu.Unlock()
-			return save(appConfig.PutProfile(old, p.Name, profile, activeProfile))
+			if err := save(appConfig.PutProfile(old, p.Name, profile)); err != nil {
+				return err
+			}
+			if old != "" && old == activeProfile {
+				activeProfile = p.Name
+			}
+			return nil
 		},
 		Delete: func(name string) error {
 			configMu.Lock()
@@ -315,27 +326,31 @@ right one; --fingerprint gives it without asking.`,
 			return err
 		}
 		return editProfiles(cmd, "Profile "+args[0]+" added", func(c config.Config) (config.Config, error) {
-			return c.PutProfile("", args[0], config.ConfigProfile{Database: config.ConfigDatabase{dbType, dsn}}, "")
+			return c.PutProfile("", args[0], config.ConfigProfile{Label: profileLabel(cmd), Database: config.ConfigDatabase{dbType, dsn}})
 		})
 	},
 }
 
 var profileSetCmd = &cobra.Command{
 	Use:         "set <name>",
-	Short:       "Change the database type or DSN of a profile",
-	Long:        `Changes the database type and/or DSN of a profile; a flag that is not given keeps its value.`,
+	Short:       "Change the label, database type or DSN of a profile",
+	Long:        `Changes the label, database type and/or DSN of a profile; a flag that is not given keeps its value.`,
 	Args:        cobra.ExactArgs(1),
 	Annotations: noDatabase,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if !cmd.Flags().Changed("type") && !cmd.Flags().Changed("dsn") {
-			return errors.New("give --type and/or --dsn")
+		database := cmd.Flags().Changed("type") || cmd.Flags().Changed("dsn")
+		if !database && !cmd.Flags().Changed("label") {
+			return errors.New("give --label, --type and/or --dsn")
 		}
 		p, ok := appConfig.Profiles[args[0]]
 		if !ok {
 			return fmt.Errorf("unknown profile %q", args[0])
 		}
-		if p.Server != (config.ConfigRemote{}) {
+		if database && p.Server != (config.ConfigRemote{}) {
 			return errors.New("the profile uses a server; delete it and add it again to change that")
+		}
+		if cmd.Flags().Changed("label") {
+			p.Label = profileLabel(cmd)
 		}
 		if cmd.Flags().Changed("type") {
 			p.Database.Type, _ = cmd.Flags().GetString("type")
@@ -348,7 +363,7 @@ var profileSetCmd = &cobra.Command{
 			p.Database.Dsn = dsn
 		}
 		return editProfiles(cmd, "Profile "+args[0]+" updated", func(c config.Config) (config.Config, error) {
-			return c.PutProfile(args[0], args[0], p, "")
+			return c.PutProfile(args[0], args[0], p)
 		})
 	},
 }
@@ -364,7 +379,7 @@ var profileRenameCmd = &cobra.Command{
 			return fmt.Errorf("unknown profile %q", args[0])
 		}
 		return editProfiles(cmd, "Profile "+args[0]+" renamed to "+args[1], func(c config.Config) (config.Config, error) {
-			return c.PutProfile(args[0], args[1], p, "")
+			return c.PutProfile(args[0], args[1], p)
 		})
 	},
 }
@@ -407,6 +422,7 @@ func registerProfileCommands() {
 	profileCmd.AddCommand(profileListCmd, profileAddCmd, profileSetCmd, profileRenameCmd, profileDeleteCmd, profileDefaultCmd)
 	for _, c := range []*cobra.Command{profileAddCmd, profileSetCmd} {
 		if c.Flags().Lookup("type") == nil {
+			c.Flags().String("label", "", "Friendly name to show; empty shows the name")
 			c.Flags().String("type", "", "Database type: "+strings.Join(config.DatabaseTypes, ", "))
 			c.Flags().String("dsn", "", "Database connection string; - reads it from standard input")
 		}
@@ -455,7 +471,7 @@ func addServerProfile(cmd *cobra.Command, name string) error {
 		return err
 	}
 	if err := editProfiles(cmd, "Profile "+name+" added", func(c config.Config) (config.Config, error) {
-		return c.PutProfile("", name, config.ConfigProfile{Server: r}, "")
+		return c.PutProfile("", name, config.ConfigProfile{Label: profileLabel(cmd), Server: r})
 	}); err != nil {
 		return err
 	}
@@ -469,6 +485,12 @@ func addServerProfile(cmd *cobra.Command, name string) error {
 	}
 	_, _ = fmt.Fprintln(out, "The server knows this device")
 	return c.Close(ctx)
+}
+
+// profileLabel is the --label flag.
+func profileLabel(cmd *cobra.Command) string {
+	label, _ := cmd.Flags().GetString("label")
+	return strings.TrimSpace(label)
 }
 
 // profileDSN is the --dsn flag, read from standard input for "-".
@@ -514,9 +536,9 @@ func listProfiles(out io.Writer) error {
 		return ""
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "NAME\tTYPE\tDEFAULT\tSELECTED")
+	_, _ = fmt.Fprintln(w, "NAME\tLABEL\tTYPE\tDEFAULT\tSELECTED")
 	for _, name := range names {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", name, entryOf(name, appConfig.Profiles[name]).Type,
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", name, appConfig.Profiles[name].Label, entryOf(name, appConfig.Profiles[name]).Type,
 			mark(name == appConfig.DefaultProfile), mark(name == activeProfile))
 	}
 	return w.Flush()

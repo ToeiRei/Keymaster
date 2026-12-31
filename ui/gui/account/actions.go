@@ -4,18 +4,14 @@
 package account
 
 import (
-	"cmp"
 	"context"
 	"errors"
-	"strings"
 
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/deploy"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
-	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
-	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
 	"github.com/toeirei/keymaster/v2/ui/gui/run"
 )
 
@@ -25,11 +21,7 @@ func title() string { return i18n.T("account.entity_plural") }
 // runOn deploys to or verifies the records.
 func (p *Page) runOn(kind deploy.Kind) func(*gg.Window, []record) {
 	return func(w *gg.Window, rs []record) {
-		dirty := make(map[client.AccountId]bool, len(rs))
-		for _, r := range rs {
-			dirty[r.account.Id] = r.dirty
-		}
-		deploy.Run(w, kind, p.cl, accounts(rs), func(id client.AccountId) bool { return dirty[id] }, p.list.Reload)
+		deploy.Run(w, kind, p.cl, accounts(rs), p.list.Reload)
 	}
 }
 
@@ -66,19 +58,13 @@ func (p *Page) setActive(active bool) func(*gg.Window, []record) {
 // The client asks before the test through the run's requester.
 func (p *Page) probe(w *gg.Window, r record) {
 	var info []client.HostInfo
-	op := client.Each(func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount, id client.AccountId) error {
-		var err error
-		info, err = p.cl.ProbeAccount(ctx, ur, pc, id)
-		return err
-	})
-	run.Open(w, i18n.T("account.probe.running", r.account.String()), op, []client.Account{r.account}, func(w *gg.Window, res run.Result) {
-		p.list.Reload(w)
-		if res.Err == nil && !res.Cancelled && len(res.Failed) == 0 {
-			lines := []string{i18n.T("account.probe.done", r.account.String()), ""}
-			lines = append(lines, client.HostInfoLines(info)...)
-			kit.Message(w, i18n.T("account.btn_probe"), strings.Join(lines, "\n"))
-		}
-	})
+	run.OpenHost(w, run.Host{Title: i18n.T("onboarding.btn_probe"), Name: r.account.String(), Done: i18n.T("gui.way.restored"),
+		Op: func(ctx context.Context, ur client.UserRequester, pc chan<- client.ProgressAccount) (err error) {
+			info, err = p.cl.ProbeAccount(ctx, ur, pc, r.account.Id)
+			return err
+		},
+		Found:  func() []client.HostInfo { return info },
+		Closed: func(w *gg.Window, _ run.Result) { p.list.Reload(w) }})
 }
 
 // confirmDecommission asks before deleting accounts: Keymaster's key and
@@ -166,64 +152,4 @@ func (p *Page) transfer(w *gg.Window, a client.Account) {
 			kit.Message(w, t, i18n.T("account.transfer.done", a.String()))
 		}
 	})
-}
-
-// via is the rules a key comes from, "rule 3", each with its own expiry if
-// it has one.
-func via(a client.Access) string {
-	parts := make([]string, len(a.Via))
-	for i, v := range a.Via {
-		s := i18n.T("account.via_rule", v.Rule)
-		if !v.ExpiresAt.IsZero() {
-			s += " (" + form.FormatTime(v.ExpiresAt) + ")"
-		}
-		parts[i] = s
-	}
-	return strings.Join(parts, ", ")
-}
-
-func accessTable() *table.Table[client.Access] {
-	return table.New("account_access", func(a client.Access) string { return a.PublicKey.Algorithm + " " + a.PublicKey.Data },
-		table.Column[client.Access]{ID: "comment", Title: i18n.T("public_key.col_comment"), Text: func(a client.Access) string { return a.PublicKey.Comment }},
-		table.Column[client.Access]{ID: "algorithm", Title: i18n.T("public_key.col_algorithm"), Text: func(a client.Access) string { return a.PublicKey.Algorithm }},
-		table.Column[client.Access]{ID: "tags", Title: i18n.T("tags.col"), Text: func(a client.Access) string { return strings.Join(a.PublicKey.Tags, ", ") }},
-		table.Column[client.Access]{ID: "expires", Title: i18n.T("rules.col_expires_at"), Text: func(a client.Access) string {
-			return cmp.Or(form.FormatTime(a.ExpiresAt), i18n.T("crud.never"))
-		}},
-		table.Column[client.Access]{ID: "via", Title: i18n.T("account.col_via"), Text: via, Width: 260},
-	).QuickFilter(i18n.T("crud.search_placeholder"))
-}
-
-// showAccess shows the keys that reach the account now and why: the rules
-// each one comes through.
-func (p *Page) showAccess(w *gg.Window, r record) {
-	t := accessTable().MaxHeight(420)
-	status := i18n.T("crud.loading", i18n.T("public_key.entity_plural"))
-	ww, _ := w.WindowSize()
-	width := min(860, float32(ww)-40)
-	kit.Dialog(w, gg.DialogCfg{
-		DialogType: gg.DialogCustom,
-		Title:      i18n.T("account.access_title", r.account.String()),
-		Width:      width,
-		FocusID:    AccessCloseID,
-		CustomView: func(w *gg.Window) gg.View {
-			content := []gg.View{}
-			if status != "" {
-				content = append(content, kit.Muted(status))
-			}
-			content = append(content, t.View(w), kit.Buttons(
-				kit.PrimaryButton(AccessCloseID, i18n.T("crud.close"), func(w *gg.Window) { w.DialogDismiss() }),
-			))
-			return gg.Column(gg.ContainerCfg{Sizing: gg.FillFit, Padding: gg.NoPadding, Spacing: gg.SpacingMedium, Content: content})
-		},
-	})
-	id := r.account.Id
-	kit.Load(w, func(ctx context.Context) ([]client.Access, error) { return p.cl.ListAccountAccess(ctx, id) },
-		func(_ *gg.Window, access []client.Access, err error) {
-			status = ""
-			if err != nil {
-				status = i18n.T("crud.error_loading", i18n.T("public_key.entity_plural"), err)
-			}
-			t.SetItems(access)
-		})
 }

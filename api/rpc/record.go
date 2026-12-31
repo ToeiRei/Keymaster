@@ -62,7 +62,7 @@ func ToPublicKey(k *pb.PublicKey) api.PublicKey {
 // out by the core.
 func FromSecretField(f api.SecretField) *pb.SecretField {
 	return &pb.SecretField{
-		Key: f.Key, Label: FromText(f.Label), Value: valid(f.Value), Multiline: f.Multiline, Masked: f.Masked, Sensitive: f.Sensitive, IsSet: f.IsSet,
+		Key: f.Key, Label: FromText(f.Label), Value: valid(f.Value), Multiline: f.Multiline, Masked: f.Masked, Sensitive: f.Sensitive, IsSet: f.IsSet, Public: valid(f.Public),
 		Choices: Each(f.Choices, func(c api.SecretChoice) *pb.SecretChoice {
 			return &pb.SecretChoice{Value: c.Value, Label: FromText(c.Label)}
 		}),
@@ -71,7 +71,7 @@ func FromSecretField(f api.SecretField) *pb.SecretField {
 
 // ToSecretField is the way back of [FromSecretField].
 func ToSecretField(f *pb.SecretField) api.SecretField {
-	return api.SecretField{f.GetKey(), ToText(f.GetLabel()), f.GetValue(), f.GetMultiline(), f.GetMasked(), f.GetSensitive(), f.GetIsSet(),
+	return api.SecretField{f.GetKey(), ToText(f.GetLabel()), f.GetValue(), f.GetMultiline(), f.GetMasked(), f.GetSensitive(), f.GetIsSet(), f.GetPublic(),
 		Each(f.GetChoices(), func(c *pb.SecretChoice) api.SecretChoice { return api.SecretChoice{c.GetValue(), ToText(c.GetLabel())} })}
 }
 
@@ -106,18 +106,53 @@ func ToAccountData(d *pb.AccountData) api.AccountData {
 func FromAccess(a api.Access) *pb.Access {
 	return &pb.Access{
 		PublicKey: FromPublicKey(a.PublicKey), ExpiresAt: FromTime(a.ExpiresAt), AllAccounts: a.AllAccounts,
-		Via: Each(a.Via, func(s api.AccessSource) *pb.AccessSource {
-			return &pb.AccessSource{Rule: int64(s.Rule), ExpiresAt: FromTime(s.ExpiresAt)}
-		}),
+		Via: Each(a.Via, fromAccessSource),
 	}
 }
 
 // ToAccess is the way back of [FromAccess].
 func ToAccess(a *pb.Access) api.Access {
 	return api.Access{ToPublicKey(a.GetPublicKey()), ToTime(a.GetExpiresAt()), a.GetAllAccounts(),
-		Each(a.GetVia(), func(s *pb.AccessSource) api.AccessSource {
-			return api.AccessSource{api.RuleId(s.GetRule()), ToTime(s.GetExpiresAt())}
+		Each(a.GetVia(), toAccessSource)}
+}
+
+// FromDifference converts what sets a host apart.
+func FromDifference(d api.Difference) *pb.Difference {
+	return &pb.Difference{
+		Account: int64(d.Account), InSync: d.InSync, Detailed: d.Detailed, Keys: Each(d.Keys, fromKeyDifference),
+		Lines: Each(d.Lines, func(l api.LineDifference) *pb.LineDifference {
+			return &pb.LineDifference{Change: pb.Change(l.Change), Text: valid(l.Text)}
+		}),
+	}
+}
+
+// ToDifference is the way back of [FromDifference].
+func ToDifference(d *pb.Difference) api.Difference {
+	return api.Difference{api.AccountId(d.GetAccount()), d.GetInSync(), d.GetDetailed(), Each(d.GetKeys(), toKeyDifference),
+		Each(d.GetLines(), func(l *pb.LineDifference) api.LineDifference {
+			return api.LineDifference{api.Change(l.GetChange()), l.GetText()}
 		})}
+}
+
+func fromKeyDifference(k api.KeyDifference) *pb.KeyDifference {
+	return &pb.KeyDifference{
+		Change: pb.Change(k.Change), Reason: pb.ChangeReason(k.Reason), PublicKey: int64(k.PublicKey), Algorithm: valid(k.Algorithm), Data: valid(k.Data),
+		Comment: valid(k.Comment), HostComment: valid(k.HostComment), HostOptions: valid(k.HostOptions), System: k.System,
+		HostExpiresAt: FromTime(k.HostExpiresAt), ExpiresAt: FromTime(k.ExpiresAt), Via: Each(k.Via, fromAccessSource),
+	}
+}
+
+func toKeyDifference(k *pb.KeyDifference) api.KeyDifference {
+	return api.KeyDifference{api.Change(k.GetChange()), api.ChangeReason(k.GetReason()), api.PublicKeyId(k.GetPublicKey()), k.GetAlgorithm(), k.GetData(),
+		k.GetComment(), k.GetHostComment(), k.GetHostOptions(), k.GetSystem(), ToTime(k.GetHostExpiresAt()), ToTime(k.GetExpiresAt()), Each(k.GetVia(), toAccessSource)}
+}
+
+func fromAccessSource(s api.AccessSource) *pb.AccessSource {
+	return &pb.AccessSource{Rule: int64(s.Rule), ExpiresAt: FromTime(s.ExpiresAt)}
+}
+
+func toAccessSource(s *pb.AccessSource) api.AccessSource {
+	return api.AccessSource{api.RuleId(s.GetRule()), ToTime(s.GetExpiresAt())}
 }
 
 // FromHostInfo converts a line about a host.

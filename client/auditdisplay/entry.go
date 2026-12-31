@@ -54,9 +54,14 @@ func changes(list []client.AuditChange) []client.AuditLogDetail {
 	return rows
 }
 
+// ChangeRow is a change as what changed and what became of it.
+func ChangeRow(c client.AuditChange) client.AuditLogDetail {
+	return changes([]client.AuditChange{c})[0]
+}
+
 // Change is a change in one line.
 func Change(c client.AuditChange) string {
-	row := changes([]client.AuditChange{c})[0]
+	row := ChangeRow(c)
 	if row.Value == "" {
 		return row.Key
 	}

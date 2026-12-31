@@ -30,7 +30,7 @@ var critical = map[string]bool{
 	"DeletePublicKeys": false, "DeleteRule": false, "DeleteRules": false, "UpdateTag": false, "DeleteTags": false,
 	"CreateAccount": false, "AddAccount": false, "SetAccountActive": false, "SetAccountsActive": false,
 	"NewBootstrapKey": false, "InspectHost": false, "ProbeOnboarding": false, "OnboardAccount": false, "CancelOnboarding": false,
-	"DeployAccount": false, "DeployAccounts": false, "VerifyAccount": false, "VerifyAccounts": false,
+	"DeployAccount": false, "DeployAccounts": false, "VerifyAccount": false, "VerifyAccounts": false, "CompareAccounts": false,
 	"RotateAccountKey": false, "RotateAccountKeys": false, "ProbeAccount": false,
 }
 

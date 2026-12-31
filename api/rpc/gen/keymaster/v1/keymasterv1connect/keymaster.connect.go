@@ -258,6 +258,9 @@ const (
 	// KeymasterServiceVerifyAccountsProcedure is the fully-qualified name of the KeymasterService's
 	// VerifyAccounts RPC.
 	KeymasterServiceVerifyAccountsProcedure = "/keymaster.v1.KeymasterService/VerifyAccounts"
+	// KeymasterServiceCompareAccountsProcedure is the fully-qualified name of the KeymasterService's
+	// CompareAccounts RPC.
+	KeymasterServiceCompareAccountsProcedure = "/keymaster.v1.KeymasterService/CompareAccounts"
 	// KeymasterServiceInspectHostProcedure is the fully-qualified name of the KeymasterService's
 	// InspectHost RPC.
 	KeymasterServiceInspectHostProcedure = "/keymaster.v1.KeymasterService/InspectHost"
@@ -385,6 +388,7 @@ type KeymasterServiceClient interface {
 	DeployAccounts(context.Context, *v1.DeployAccountsRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	VerifyAccount(context.Context, *v1.VerifyAccountRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	VerifyAccounts(context.Context, *v1.VerifyAccountsRequest) (*connect.ServerStreamForClient[v1.Event], error)
+	CompareAccounts(context.Context, *v1.CompareAccountsRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	InspectHost(context.Context, *v1.InspectHostRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	ProbeOnboarding(context.Context, *v1.ProbeOnboardingRequest) (*connect.ServerStreamForClient[v1.Event], error)
 	OnboardAccount(context.Context, *v1.OnboardAccountRequest) (*connect.ServerStreamForClient[v1.Event], error)
@@ -853,6 +857,12 @@ func NewKeymasterServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(keymasterServiceMethods.ByName("VerifyAccounts")),
 			connect.WithClientOptions(opts...),
 		),
+		compareAccounts: connect.NewClient[v1.CompareAccountsRequest, v1.Event](
+			httpClient,
+			baseURL+KeymasterServiceCompareAccountsProcedure,
+			connect.WithSchema(keymasterServiceMethods.ByName("CompareAccounts")),
+			connect.WithClientOptions(opts...),
+		),
 		inspectHost: connect.NewClient[v1.InspectHostRequest, v1.Event](
 			httpClient,
 			baseURL+KeymasterServiceInspectHostProcedure,
@@ -998,6 +1008,7 @@ type keymasterServiceClient struct {
 	deployAccounts        *connect.Client[v1.DeployAccountsRequest, v1.Event]
 	verifyAccount         *connect.Client[v1.VerifyAccountRequest, v1.Event]
 	verifyAccounts        *connect.Client[v1.VerifyAccountsRequest, v1.Event]
+	compareAccounts       *connect.Client[v1.CompareAccountsRequest, v1.Event]
 	inspectHost           *connect.Client[v1.InspectHostRequest, v1.Event]
 	probeOnboarding       *connect.Client[v1.ProbeOnboardingRequest, v1.Event]
 	onboardAccount        *connect.Client[v1.OnboardAccountRequest, v1.Event]
@@ -1661,6 +1672,11 @@ func (c *keymasterServiceClient) VerifyAccounts(ctx context.Context, req *v1.Ver
 	return c.verifyAccounts.CallServerStream(ctx, connect.NewRequest(req))
 }
 
+// CompareAccounts calls keymaster.v1.KeymasterService.CompareAccounts.
+func (c *keymasterServiceClient) CompareAccounts(ctx context.Context, req *v1.CompareAccountsRequest) (*connect.ServerStreamForClient[v1.Event], error) {
+	return c.compareAccounts.CallServerStream(ctx, connect.NewRequest(req))
+}
+
 // InspectHost calls keymaster.v1.KeymasterService.InspectHost.
 func (c *keymasterServiceClient) InspectHost(ctx context.Context, req *v1.InspectHostRequest) (*connect.ServerStreamForClient[v1.Event], error) {
 	return c.inspectHost.CallServerStream(ctx, connect.NewRequest(req))
@@ -1808,6 +1824,7 @@ type KeymasterServiceHandler interface {
 	DeployAccounts(context.Context, *v1.DeployAccountsRequest, *connect.ServerStream[v1.Event]) error
 	VerifyAccount(context.Context, *v1.VerifyAccountRequest, *connect.ServerStream[v1.Event]) error
 	VerifyAccounts(context.Context, *v1.VerifyAccountsRequest, *connect.ServerStream[v1.Event]) error
+	CompareAccounts(context.Context, *v1.CompareAccountsRequest, *connect.ServerStream[v1.Event]) error
 	InspectHost(context.Context, *v1.InspectHostRequest, *connect.ServerStream[v1.Event]) error
 	ProbeOnboarding(context.Context, *v1.ProbeOnboardingRequest, *connect.ServerStream[v1.Event]) error
 	OnboardAccount(context.Context, *v1.OnboardAccountRequest, *connect.ServerStream[v1.Event]) error
@@ -2272,6 +2289,12 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 		connect.WithSchema(keymasterServiceMethods.ByName("VerifyAccounts")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keymasterServiceCompareAccountsHandler := connect.NewServerStreamHandlerSimple(
+		KeymasterServiceCompareAccountsProcedure,
+		svc.CompareAccounts,
+		connect.WithSchema(keymasterServiceMethods.ByName("CompareAccounts")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keymasterServiceInspectHostHandler := connect.NewServerStreamHandlerSimple(
 		KeymasterServiceInspectHostProcedure,
 		svc.InspectHost,
@@ -2488,6 +2511,8 @@ func NewKeymasterServiceHandler(svc KeymasterServiceHandler, opts ...connect.Han
 			keymasterServiceVerifyAccountHandler.ServeHTTP(w, r)
 		case KeymasterServiceVerifyAccountsProcedure:
 			keymasterServiceVerifyAccountsHandler.ServeHTTP(w, r)
+		case KeymasterServiceCompareAccountsProcedure:
+			keymasterServiceCompareAccountsHandler.ServeHTTP(w, r)
 		case KeymasterServiceInspectHostProcedure:
 			keymasterServiceInspectHostHandler.ServeHTTP(w, r)
 		case KeymasterServiceProbeOnboardingProcedure:
@@ -2813,6 +2838,10 @@ func (UnimplementedKeymasterServiceHandler) VerifyAccount(context.Context, *v1.V
 
 func (UnimplementedKeymasterServiceHandler) VerifyAccounts(context.Context, *v1.VerifyAccountsRequest, *connect.ServerStream[v1.Event]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.VerifyAccounts is not implemented"))
+}
+
+func (UnimplementedKeymasterServiceHandler) CompareAccounts(context.Context, *v1.CompareAccountsRequest, *connect.ServerStream[v1.Event]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.KeymasterService.CompareAccounts is not implemented"))
 }
 
 func (UnimplementedKeymasterServiceHandler) InspectHost(context.Context, *v1.InspectHostRequest, *connect.ServerStream[v1.Event]) error {

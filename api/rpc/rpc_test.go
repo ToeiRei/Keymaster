@@ -103,6 +103,7 @@ func TestRecordsArriveWhole(t *testing.T) {
 	roundTrip(t, FromAccount, ToAccount)
 	roundTrip(t, FromAccountData, ToAccountData)
 	roundTrip(t, FromAccess, ToAccess)
+	roundTrip(t, FromDifference, ToDifference)
 	roundTrip(t, FromHostInfo, ToHostInfo)
 	roundTrip(t, FromServer, ToServer)
 	roundTrip(t, FromAccountHealth, ToAccountHealth)

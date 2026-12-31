@@ -335,6 +335,16 @@ func (s *Service) VerifyAccounts(ctx context.Context, userRequester api.UserRequ
 	return s.Service.VerifyAccounts(ctx, userRequester, progress, accountIds...)
 }
 
+// CompareAccounts makes the database read-only while it runs.
+func (s *Service) CompareAccounts(ctx context.Context, userRequester api.UserRequester, progress chan<- api.VerifyProgressAccounts, accountIds ...api.AccountId) ([]api.Difference, error) {
+	done, err := s.operate(ctx, "operation.verify")
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	return s.Service.CompareAccounts(ctx, userRequester, progress, accountIds...)
+}
+
 // InspectHost makes the database read-only while it runs, not while the host
 // waits to be onboarded.
 func (s *Service) InspectHost(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccount, connectorKey string, host string, port int, username string, credentials *api.BootstrapCredentials) (api.HostInspection, error) {

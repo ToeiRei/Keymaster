@@ -9,6 +9,7 @@ package sshkey
 
 import (
 	"crypto/rsa"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -117,4 +118,33 @@ func CheckHostKeyAlgorithm(key ssh.PublicKey) string {
 	default:
 		return ""
 	}
+}
+
+// Fingerprint is that of a key as ssh-keygen writes it, "" if keyData, base64
+// as [Parse] returns it, cannot be read.
+func Fingerprint(keyData string) string {
+	raw, err := base64.StdEncoding.DecodeString(keyData)
+	if err != nil || len(raw) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(raw)
+	return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
+}
+
+// PublicHalf is the public half of a private key as an authorized_keys line. ok
+// tells whether it is a private key at all; of an encrypted one the line is
+// empty where the format hides the public half too.
+func PublicHalf(privateKey string) (line string, ok bool) {
+	signer, err := ssh.ParsePrivateKey([]byte(privateKey))
+	if err == nil {
+		return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))), true
+	}
+	missing, encrypted := errors.AsType[*ssh.PassphraseMissingError](err)
+	if !encrypted {
+		return "", false
+	}
+	if missing.PublicKey == nil {
+		return "", true
+	}
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(missing.PublicKey))), true
 }

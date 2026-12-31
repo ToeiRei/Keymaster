@@ -6,10 +6,11 @@ package tags
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	gg "github.com/go-gui-org/go-gui/gui"
@@ -19,7 +20,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
-	"github.com/toeirei/keymaster/v2/ui/gui/kit/table"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 // IDs of the rule page's own controls.
@@ -37,136 +38,499 @@ const (
 	sideId  = "id:"
 )
 
+// expiredValue is the one choice of the filter for expired rules.
+const expiredValue = "expired"
+
 type ruleRecord struct {
 	rule client.Rule
-	// the keys and the active accounts the rule matches now
-	keys, accounts int
+	// the sides as people name them
+	keyName, accountName string
+	// the keys and the active accounts the rule matches now, and the expired
+	// keys it names
+	keys, expiredKeys, accounts int
+	// why it lets nobody in and which rule allows the same, see hint
+	idleText, coveredText string
+}
+
+// ruleSet is what a load of the rule page reads.
+type ruleSet struct {
+	records  []ruleRecord
+	keys     []client.PublicKey
+	accounts []client.Account
+	tags     []client.Tag
+	// dirty are the accounts that have yet to be deployed to
+	dirty map[client.AccountId]bool
+	// how many there are that a rule can reach
+	validKeys, activeAccounts int
+	covers                    covers
 }
 
 // Rules is the rule list: which keys (one, by tag, or all) go to which
 // accounts (one, by tag, or all).
 type Rules struct {
-	cl   client.Client
-	list *crud.List[ruleRecord]
+	// held are the rules with those that close because they are gone, fresh is
+	// the rule just created and drawing the one whose line is being drawn
+	held           []ruleRecord
+	closing        map[client.RuleId]bool
+	fresh, drawing client.RuleId
 
-	// the keys, accounts and tags of the last load, written off the frame thread
-	mu       sync.Mutex
-	keys     []client.PublicKey
-	accounts []client.Account
-	tags     []string
-	meta     Meta
+	cl client.Client
+
+	// the rest is state of the frame thread
+	ruleSet
+	meta            Meta
+	loaded, loading bool
+	// opening is set while a rule is being reserved for its dialog
+	opening bool
+	err     error
+	gen     int
+
+	// the search and the values of the filters
+	search       string
+	tag, expired []string
+	// the column the rules are sorted by, "" for their own order
+	sortBy string
+	desc   bool
+	// byAccounts groups the rules by their accounts, not by their keys
+	byAccounts bool
+	// the selection, and the rule the keyboard is on
+	selected map[client.RuleId]bool
+	active   client.RuleId
+	// open are the rules that show whom they let in where, layout what the
+	// heights of the list were last, want the rule another page asked for
+	open   map[client.RuleId]*whom
+	layout [2]float32
+	want   client.RuleId
+	// page is the one shown, pageOf what it is a page of, top is set to show it
+	// from its top and seek the rule whose page to go to
+	page   int
+	pageOf string
+	top    bool
+	seek   client.RuleId
+	// the rule whose context menu is open
+	menuAt client.RuleId
 }
 
-// *[Rules] implements [kit.Refresher]
-var _ kit.Refresher = (*Rules)(nil)
+var (
+	_ kit.Refresher = (*Rules)(nil)
+	_ kit.Headed    = (*Rules)(nil)
+	_ kit.Subtitled = (*Rules)(nil)
+	_ kit.Placed    = (*Rules)(nil)
+)
 
 // NewRules is the rule page.
 func NewRules(cl client.Client) *Rules {
-	p := &Rules{cl: cl}
-	p.list = crud.New(RulesID, i18n.T("rules.entity_singular"), i18n.T("rules.entity_plural"),
-		func(r ruleRecord) string { return strconv.FormatInt(int64(r.rule.Id), 10) }, p.load, p.columns()...).
-		Create(p.createEditor).
-		Edit(p.expiryEditor).Hold(p.hold).
-		Delete(p.delete).
-		Filter(i18n.T("rules.expired"), func(r ruleRecord) bool { return client.Expired(r.rule.ExpiresAt, time.Now()) })
-	return p
+	return &Rules{cl: cl, selected: map[client.RuleId]bool{}, open: map[client.RuleId]*whom{}}
 }
 
-// View is the page.
-func (p *Rules) View(w *gg.Window) gg.View { return p.list.View(w) }
+// Subtitle says what a rule is.
+func (p *Rules) Subtitle() string { return i18n.T("gui.rules.subtitle") }
+
+// Actions are reload and add, in the header of the page; the blank page has
+// its own button.
+func (p *Rules) Actions(*gg.Window) []gg.View {
+	if p.blank() {
+		return nil
+	}
+	return []gg.View{
+		kit.SymbolButton(RulesID+"_reload", stage.IconReload, i18n.T("crud.reload"), p.Refresh, kit.Shortcut(kit.Reload)),
+		kit.PrimaryButton(RulesID+"_create", i18n.T("gui.rules.add"), p.create, kit.Icon(stage.IconPlus), kit.Shortcut(kit.New)),
+	}
+}
+
+// Place shows the rules of a tag, opens the rule Key or starts a new one.
+func (p *Rules) Place(w *gg.Window, pl kit.Place) {
+	p.search, p.expired, p.tag = "", nil, slices.Clone(pl.Filters["tag"])
+	clear(p.selected)
+	if id, err := strconv.Atoi(pl.Key); err == nil {
+		p.want = client.RuleId(id)
+		p.seek = p.want
+	}
+	if pl.New {
+		p.create(w)
+	}
+}
 
 // Refresh loads the list again.
-func (p *Rules) Refresh(w *gg.Window) { p.list.Reload(w) }
+func (p *Rules) Refresh(w *gg.Window) {
+	p.gen++
+	gen := p.gen
+	p.loading = true
+	kit.Load(w, p.load, func(_ *gg.Window, set ruleSet, err error) {
+		if gen != p.gen {
+			return
+		}
+		p.loading, p.loaded, p.err = false, true, err
+		if err != nil {
+			return
+		}
+		p.leave(w, set.records)
+		p.ruleSet = set
+		p.meta.Set(set.tags)
+		p.reopen()
+		// the selection keeps what is still there
+		for id := range p.selected {
+			if !slices.ContainsFunc(p.records, func(r ruleRecord) bool { return r.rule.Id == id }) {
+				delete(p.selected, id)
+			}
+		}
+	})
+}
 
-func (p *Rules) load(ctx context.Context) ([]ruleRecord, error) {
-	pks, err := p.cl.ListPublicKeys(ctx)
-	if err != nil {
-		return nil, err
+// The motions of the list: rules that close because they are gone, and the
+// line to a rule that is new.
+const (
+	rulesLeaving = "rules:leaving"
+	ruleDrawn    = "rules:drawn"
+)
+
+// leave lets the rules that are not among now close softly, and draws the line
+// to the one that was just created.
+func (p *Rules) leave(w *gg.Window, now []ruleRecord) {
+	const most = 12
+	p.closing, p.held = map[client.RuleId]bool{}, slices.Clone(now)
+	at := make(map[client.RuleId]bool, len(now))
+	for _, r := range now {
+		at[r.rule.Id] = true
 	}
-	accounts, err := p.cl.ListAccounts(ctx)
-	if err != nil {
-		return nil, err
+	after := client.RuleId(0)
+	for _, r := range p.records {
+		if !at[r.rule.Id] {
+			// where it was: behind the one before it
+			i := slices.IndexFunc(p.held, func(x ruleRecord) bool { return x.rule.Id == after })
+			p.held = slices.Insert(p.held, i+1, r)
+			p.closing[r.rule.Id] = true
+			if len(p.closing) > most {
+				p.closing = nil
+				break
+			}
+		}
+		after = r.rule.Id
 	}
-	tags, err := p.cl.ListTags(ctx)
+	stage.Begin(w, rulesLeaving)
+	if p.fresh != 0 && at[p.fresh] {
+		p.drawing, p.seek, p.fresh = p.fresh, p.fresh, 0
+		stage.Begin(w, ruleDrawn)
+	}
+}
+
+// drawn are the rules the list draws, and how much of each is there: those
+// shown, and those on their way out.
+func (p *Rules) drawn(w *gg.Window, rules []ruleRecord) ([]ruleRecord, func(ruleRecord) (tall, line float32)) {
+	left := float32(0)
+	if len(p.closing) > 0 {
+		if left = 1 - stage.Move(w, rulesLeaving, 1, stage.Gone); left > 0 {
+			rules = p.around(p.arranged(p.held), rules)
+		} else {
+			p.closing = nil
+		}
+	}
+	line := float32(1)
+	if p.drawing != 0 {
+		if line = stage.Move(w, ruleDrawn, 1, stage.Drawn); line >= 1 {
+			p.drawing = 0
+		}
+	}
+	return rules, func(r ruleRecord) (float32, float32) {
+		switch {
+		case p.closing[r.rule.Id]:
+			return left, left
+		case r.rule.Id == p.drawing:
+			return 1, line
+		}
+		return 1, 1
+	}
+}
+
+// load runs off the frame thread.
+func (p *Rules) load(ctx context.Context) (ruleSet, error) {
+	var set ruleSet
+	var err error
+	if set.keys, err = p.cl.ListPublicKeys(ctx); err != nil {
+		return set, err
+	}
+	if set.accounts, err = p.cl.ListAccounts(ctx); err != nil {
+		return set, err
+	}
+	if set.tags, err = p.cl.ListTags(ctx); err != nil {
+		return set, err
+	}
+	dirty, err := p.cl.ListAccountsDirty(ctx)
 	if err != nil {
-		return nil, err
+		return set, err
+	}
+	set.dirty = map[client.AccountId]bool{}
+	for _, a := range dirty {
+		set.dirty[a.Id] = true
 	}
 	rules, err := p.cl.ListRules(ctx, true)
 	if err != nil {
-		return nil, err
+		return set, err
 	}
-	p.mu.Lock()
-	p.keys, p.accounts, p.tags = pks, accounts, Names(tags)
-	p.mu.Unlock()
-	p.meta.Set(tags)
 	now := time.Now()
-	records := make([]ruleRecord, len(rules))
+	for _, k := range set.keys {
+		if !client.Expired(k.ExpiresAt, now) {
+			set.validKeys++
+		}
+	}
+	for _, a := range set.accounts {
+		if a.IsActive {
+			set.activeAccounts++
+		}
+	}
+	set.covers = newCovers(rules, set.keys, set.accounts, now)
+	set.records = make([]ruleRecord, len(rules))
 	for i, r := range rules {
-		records[i] = ruleRecord{r, ruleset.MatchedKeys(pks, r, now), ruleset.MatchedAccounts(accounts, r)}
-	}
-	return records, nil
-}
-
-func (p *Rules) cached() ([]client.PublicKey, []client.Account, []string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.keys, p.accounts, p.tags
-}
-
-func (p *Rules) columns() []table.Column[ruleRecord] {
-	n := func(id, title string, v func(ruleRecord) int) table.Column[ruleRecord] {
-		return table.Column[ruleRecord]{ID: id, Title: i18n.T(title), Text: func(r ruleRecord) string { return strconv.Itoa(v(r)) },
-			Compare: func(a, b ruleRecord) int { return cmp.Compare(v(a), v(b)) }}
-	}
-	id := n("id", "rules.col_id", func(r ruleRecord) int { return int(r.rule.Id) })
-	id.Width = 60
-	return []table.Column[ruleRecord]{
-		id,
-		{ID: "keys", Title: i18n.T("rules.col_keys"), Text: func(r ruleRecord) string {
-			pks, _, _ := p.cached()
-			return ruleset.KeyText(r.rule, pks)
-		}, Width: 260, Fill: true, Look: func(r ruleRecord) table.Look { return p.meta.Look(r.rule.PublicKeyTag) }},
-		{ID: "accounts", Title: i18n.T("rules.col_accounts"), Text: func(r ruleRecord) string {
-			_, accounts, _ := p.cached()
-			return ruleset.AccountText(r.rule, accounts)
-		}, Width: 220, Look: func(r ruleRecord) table.Look { return p.meta.Look(r.rule.AccountTag) }},
-		n("matched_keys", "rules.col_matched_keys", func(r ruleRecord) int { return r.keys }),
-		n("matched_accounts", "rules.col_matched_accounts", func(r ruleRecord) int { return r.accounts }),
-		{ID: "expires", Title: i18n.T("rules.col_expires_at"), Width: 150, Text: func(r ruleRecord) string {
-			return cmp.Or(form.FormatTime(r.rule.ExpiresAt), i18n.T("crud.never"))
-		}, Look: func(r ruleRecord) table.Look {
-			if client.Expired(r.rule.ExpiresAt, time.Now()) {
-				return table.Look{Tone: kit.ToneBad}
+		rec := ruleRecord{rule: r, keyName: KeySide(r, set.keys), accountName: AccountSide(r, set.accounts),
+			keys: ruleset.MatchedKeys(set.keys, r, now), accounts: ruleset.MatchedAccounts(set.accounts, r)}
+		for _, k := range set.keys {
+			if client.Expired(k.ExpiresAt, now) && r.MatchesKey(k) {
+				rec.expiredKeys++
 			}
-			return table.Look{}
-		}},
+		}
+		if rec.idleText = rec.idle(now); rec.idleText == "" && !client.Expired(r.ExpiresAt, now) {
+			rec.coveredText = set.covered(r)
+		}
+		set.records[i] = rec
+	}
+	return set, nil
+}
+
+// blank reports that there are no rules yet.
+func (p *Rules) blank() bool { return p.loaded && p.err == nil && len(p.records) == 0 }
+
+// narrowed reports whether the search or a filter is on.
+func (p *Rules) narrowed() bool { return p.search != "" || len(p.tag) > 0 || len(p.expired) > 0 }
+
+func (p *Rules) clearFilters(*gg.Window) { p.search, p.tag, p.expired = "", nil, nil }
+
+// shown are the records the search and the filters let through, sorted, and
+// those that share a side together.
+func (p *Rules) shown() []ruleRecord { return p.arranged(p.records) }
+
+// arranged are those of records that the filters let through, in the order of
+// the list.
+func (p *Rules) arranged(records []ruleRecord) []ruleRecord {
+	rules := p.sorted(records)
+	first := map[string]int{}
+	for i, r := range rules {
+		if _, ok := first[p.share(r)]; !ok {
+			first[p.share(r)] = i
+		}
+	}
+	slices.SortStableFunc(rules, func(a, b ruleRecord) int { return first[p.share(a)] - first[p.share(b)] })
+	return rules
+}
+
+func (p *Rules) sorted(records []ruleRecord) []ruleRecord {
+	now, query := time.Now(), strings.ToLower(strings.TrimSpace(p.search))
+	var out []ruleRecord
+	for _, r := range records {
+		if len(p.expired) > 0 && !client.Expired(r.rule.ExpiresAt, now) {
+			continue
+		}
+		if len(p.tag) > 0 && !slices.Contains(p.tag, r.rule.PublicKeyTag) && !slices.Contains(p.tag, r.rule.AccountTag) {
+			continue
+		}
+		text := r.keyName + "\n" + r.accountName
+		if !r.rule.ExpiresAt.IsZero() {
+			text += "\n" + Moment(r.rule.ExpiresAt) + "\n" + ExpirySentence(r.rule.ExpiresAt)
+		}
+		if !strings.Contains(strings.ToLower(text), query) {
+			continue
+		}
+		out = append(out, r)
+	}
+	var by func(a, b ruleRecord) int
+	switch p.sortBy {
+	case "keys":
+		by = func(a, b ruleRecord) int {
+			return cmp.Compare(strings.ToLower(a.keyName), strings.ToLower(b.keyName))
+		}
+	case "accounts":
+		by = func(a, b ruleRecord) int {
+			return cmp.Compare(strings.ToLower(a.accountName), strings.ToLower(b.accountName))
+		}
+	case "expires":
+		by = func(a, b ruleRecord) int { return compareExpiry(a.rule.ExpiresAt, b.rule.ExpiresAt) }
+	default:
+		return out
+	}
+	slices.SortStableFunc(out, func(a, b ruleRecord) int {
+		if p.desc {
+			a, b = b, a
+		}
+		return by(a, b)
+	})
+	return out
+}
+
+// compareExpiry orders by time, never last.
+func compareExpiry(a, b time.Time) int {
+	switch {
+	case a.IsZero() && b.IsZero():
+		return 0
+	case a.IsZero():
+		return 1
+	case b.IsZero():
+		return -1
+	}
+	return a.Compare(b)
+}
+
+// sort goes from ascending over descending to the order of the rules.
+func (p *Rules) sort(col string) {
+	switch {
+	case p.sortBy != col:
+		p.sortBy, p.desc = col, false
+	case !p.desc:
+		p.desc = true
+	default:
+		p.sortBy = ""
 	}
 }
 
-// keyOptions are all keys, the known tags, then the keys.
-func (p *Rules) keyOptions() []form.Option {
-	pks, _, tags := p.cached()
-	opts := []form.Option{{Value: sideAll, Label: i18n.T("rules.all_keys")}}
-	for _, t := range tags {
-		opts = append(opts, form.Option{Value: sideTag + t, Label: i18n.T("rules.tag", t)})
-	}
-	for _, k := range pks {
-		opts = append(opts, form.Option{Value: sideId + strconv.FormatInt(int64(k.Id), 10), Label: k.String()})
-	}
-	return opts
+// chosen are the selected records, in the order shown.
+func (p *Rules) chosen() []ruleRecord {
+	return slices.DeleteFunc(p.shown(), func(r ruleRecord) bool { return !p.selected[r.rule.Id] })
 }
 
-// accountOptions are all accounts, the known tags, then the accounts.
-func (p *Rules) accountOptions() []form.Option {
-	_, accounts, tags := p.cached()
-	opts := []form.Option{{Value: sideAll, Label: i18n.T("rules.all_accounts")}}
-	for _, t := range tags {
-		opts = append(opts, form.Option{Value: sideTag + t, Label: i18n.T("rules.tag", t)})
+// pick selects the rule id: alone, toggled or from the active one up to it.
+func (p *Rules) pick(id client.RuleId, toggle, extend bool) {
+	rs := p.onPage(p.shown())
+	at := func(id client.RuleId) int {
+		return slices.IndexFunc(rs, func(r ruleRecord) bool { return r.rule.Id == id })
 	}
-	for _, a := range accounts {
-		opts = append(opts, form.Option{Value: sideId + strconv.FormatInt(int64(a.Id), 10), Label: a.String()})
+	switch from, to := at(p.active), at(id); {
+	case extend && from >= 0 && to >= 0:
+		clear(p.selected)
+		for _, r := range rs[min(from, to) : max(from, to)+1] {
+			p.selected[r.rule.Id] = true
+		}
+		return
+	case toggle:
+		if p.selected[id] {
+			delete(p.selected, id)
+		} else {
+			p.selected[id] = true
+		}
+	default:
+		clear(p.selected)
+		p.selected[id] = true
 	}
-	return opts
+	p.active = id
+}
+
+// askDelete asks before the rules rs are deleted.
+func (p *Rules) askDelete(w *gg.Window, rs []ruleRecord) {
+	if len(rs) == 0 {
+		return
+	}
+	// an own question: the one of the lists does not fit the word for a rule
+	title, question := i18n.T("gui.rules.delete_title"), i18n.T("gui.rules.confirm_delete")
+	if len(rs) > 1 {
+		title, question = i18n.T("crud.delete"), i18n.T("gui.rules.confirm_delete_many", len(rs))
+	}
+	kit.ConfirmDanger(w, title, question, i18n.T("crud.delete"), func(w *gg.Window) {
+		kit.Go(w, func(ctx context.Context) error { return p.delete(ctx, rs) }, func(w *gg.Window, err error) {
+			if err != nil {
+				kit.Error(w, i18n.T("crud.delete"), errors.New(i18n.T("crud.error_deleting", i18n.T("rules.entity_singular"), err)))
+			}
+			p.Refresh(w)
+		})
+	})
+}
+
+func (p *Rules) delete(ctx context.Context, rs []ruleRecord) error {
+	ids := make([]client.RuleId, len(rs))
+	for i, r := range rs {
+		ids[i] = r.rule.Id
+	}
+	return p.cl.DeleteRules(ctx, ids...)
+}
+
+// ruleEdit is the open dialog for the expiry of a rule, the only thing of a
+// rule that can change.
+type ruleEdit struct {
+	r              ruleRecord
+	form           *form.Form
+	expiresAt      time.Time
+	err            string
+	saving, closed bool
+	// release ends the reservation of the rule
+	release func()
+}
+
+// close ends the reservation with the dialog.
+func (ed *ruleEdit) close() {
+	if !ed.closed {
+		ed.closed = true
+		ed.release()
+	}
+}
+
+type heldRule struct {
+	now     client.Rule
+	release func()
+}
+
+// edit reserves the rule and opens its dialog.
+func (p *Rules) edit(w *gg.Window, r ruleRecord) {
+	if p.opening {
+		return
+	}
+	p.opening = true
+	kit.Load(w, func(ctx context.Context) (heldRule, error) {
+		now, release, err := client.HoldRule(ctx, p.cl, r.rule.Id)
+		return heldRule{now, release}, err
+	}, func(w *gg.Window, h heldRule, err error) {
+		p.opening = false
+		if err != nil {
+			kit.Error(w, i18n.T("gui.rules.edit_expiry"), errors.New(i18n.T("crud.error_opening", i18n.T("rules.entity_singular"), err)))
+			return
+		}
+		r.rule = h.now
+		p.editHeld(w, r, h.release)
+	})
+}
+
+func (p *Rules) editHeld(w *gg.Window, r ruleRecord, release func()) {
+	ed := &ruleEdit{r: r, expiresAt: r.rule.ExpiresAt, release: release}
+	ed.form = form.New(form.Expiry(ExpiresID, i18n.T("rules.form.expires_at_label"), &ed.expiresAt))
+	kit.Dialog(w, gg.DialogCfg{Title: i18n.T("gui.rules.edit_expiry"), Width: 480, OnCancelNo: func(*gg.Window) { ed.close() }, CustomView: func(w *gg.Window) gg.View {
+		s, room := stage.New(w), kit.Room(w)
+		parts := []gg.View{s.Paragraph(ed.r.sentence(), s.Muted, stage.SizeText, false, room), ed.form.View(w)}
+		if ed.err != "" {
+			parts = append(parts, s.Banner(room, stage.ToneBad, stage.IconWarn, ed.err, ""))
+		}
+		parts = append(parts, kit.Buttons(
+			kit.Button(crud.CancelID, i18n.T("crud.btn_cancel"), func(w *gg.Window) { ed.close(); w.DialogDismiss() }),
+			kit.PrimaryButton(crud.SaveID, i18n.T("crud.btn_save"), func(w *gg.Window) { p.save(w, ed) }, kit.Spinning(ed.saving), kit.Saves())))
+		return kit.DialogBody(w, parts...)
+	}}, func() bool { return !ed.saving && !ed.form.Changed() })
+}
+
+func (p *Rules) save(w *gg.Window, ed *ruleEdit) {
+	if ed.closed || ed.saving || !ed.form.Validate() {
+		return
+	}
+	ed.saving, ed.err = true, ""
+	id, at := ed.r.rule.Id, ed.expiresAt
+	kit.Go(w, func(ctx context.Context) error {
+		_, err := p.cl.UpdateRule(ctx, id, at)
+		return err
+	}, func(w *gg.Window, err error) {
+		ed.saving = false
+		if err != nil {
+			ed.err = err.Error()
+			return
+		}
+		if !ed.closed {
+			ed.close()
+			w.DialogDismiss()
+		}
+		p.Refresh(w)
+	})
 }
 
 // side reads a picked side: the tag or the id; both empty mean everything.
@@ -183,85 +547,4 @@ func side(v string) (string, int, error) {
 		return "", n, nil
 	}
 	return "", 0, nil
-}
-
-type ruleData struct {
-	keys, accounts string
-	expiresAt      time.Time
-}
-
-func (d ruleData) rule() (client.Rule, error) {
-	keyTag, keyID, err := side(d.keys)
-	if err != nil {
-		return client.Rule{}, err
-	}
-	accountTag, accountID, err := side(d.accounts)
-	if err != nil {
-		return client.Rule{}, err
-	}
-	return client.Rule{0, client.PublicKeyId(keyID), keyTag, client.AccountId(accountID), accountTag, d.expiresAt}, nil
-}
-
-func (p *Rules) createEditor() *crud.Editor {
-	d := &ruleData{}
-	return &crud.Editor{
-		Title: i18n.T("crud.btn_create") + " · " + i18n.T("rules.entity_singular"),
-		Form: form.New(
-			form.NewSelect(KeySideID, i18n.T("rules.form.keys_label"), &d.keys, p.keyOptions).
-				Placeholder(i18n.T("rules.form.pick")).Required(),
-			form.NewSelect(AccSideID, i18n.T("rules.form.accounts_label"), &d.accounts, p.accountOptions).
-				Placeholder(i18n.T("rules.form.pick")).Required(),
-			form.Date(ExpiresID, i18n.T("rules.form.expires_at_label"), &d.expiresAt),
-		),
-		Warn: func() string { return p.warn(*d) },
-		Save: func(ctx context.Context) error {
-			r, err := d.rule()
-			if err != nil {
-				return err
-			}
-			_, err = p.cl.CreateRule(ctx, r)
-			return err
-		},
-	}
-}
-
-// warn warns of a rule that reaches nobody now, e.g. by a typo in a tag.
-func (p *Rules) warn(d ruleData) string {
-	pks, accounts, _ := p.cached()
-	r, err := d.rule()
-	if err != nil {
-		// saving reports it
-		return ""
-	}
-	if ruleset.MatchedKeys(pks, r, time.Now()) == 0 || ruleset.MatchedAccounts(accounts, r) == 0 {
-		return i18n.T("rules.matches_nothing")
-	}
-	return ""
-}
-
-// hold reserves the rule of r for its editor.
-func (p *Rules) hold(ctx context.Context, r ruleRecord) (ruleRecord, func(), error) {
-	rule, release, err := client.HoldRule(ctx, p.cl, r.rule.Id)
-	r.rule = rule
-	return r, release, err
-}
-
-func (p *Rules) expiryEditor(r ruleRecord) *crud.Editor {
-	expiresAt := r.rule.ExpiresAt
-	return &crud.Editor{
-		Title: i18n.T("crud.btn_edit") + " · " + i18n.T("rules.entity_singular") + " " + strconv.FormatInt(int64(r.rule.Id), 10),
-		Form:  form.New(form.Date(ExpiresID, i18n.T("rules.form.expires_at_label"), &expiresAt)),
-		Save: func(ctx context.Context) error {
-			_, err := p.cl.UpdateRule(ctx, r.rule.Id, expiresAt)
-			return err
-		},
-	}
-}
-
-func (p *Rules) delete(ctx context.Context, rs []ruleRecord) error {
-	ids := make([]client.RuleId, len(rs))
-	for i, r := range rs {
-		ids[i] = r.rule.Id
-	}
-	return p.cl.DeleteRules(ctx, ids...)
 }

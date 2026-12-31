@@ -11,6 +11,7 @@ import (
 	"github.com/toeirei/keymaster/v2/api"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/util/keyfile"
+	"golang.org/x/crypto/ssh"
 )
 
 // ErrTransferRefused is what a [Handover] answers when the user does not
@@ -19,7 +20,8 @@ var ErrTransferRefused = api.ErrTransferRefused
 
 // Handover is a writer for CreateAccountTransfer that offers the key to the
 // user through Requester until they are done: copy it, save it to a new
-// file, or both. Leaving without either asks first.
+// file, or both. Leaving without either asks first. The key itself is never
+// shown, only its type and fingerprint.
 type Handover struct {
 	Requester UserRequester
 	Account   Account
@@ -66,7 +68,7 @@ func (h *Handover) offer(key string) error {
 	}
 	status, kept := "", false
 	for {
-		prompt := i18n.T("account.transfer.handover", h.Account.String(), key)
+		prompt := i18n.T("account.transfer.handover", h.Account.String()) + describe(key)
 		if status != "" {
 			prompt += "\n\n" + status
 		}
@@ -97,6 +99,16 @@ func (h *Handover) offer(key string) error {
 			}
 		}
 	}
+}
+
+// describe tells which private key it is, without the key.
+func describe(key string) string {
+	signer, err := ssh.ParsePrivateKey([]byte(key))
+	if err != nil {
+		return ""
+	}
+	pub := signer.PublicKey()
+	return "\n" + i18n.T("account.transfer.key", pub.Type(), ssh.FingerprintSHA256(pub))
 }
 
 func (h *Handover) leaveAnyway() bool {

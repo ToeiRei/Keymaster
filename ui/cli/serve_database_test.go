@@ -106,6 +106,12 @@ func TestMovedProfiles(t *testing.T) {
 	if len(c.Profiles) != 2 {
 		t.Errorf("the original changed: %+v", c.Profiles)
 	}
+	labelled := db("1")
+	labelled.Label = "Home"
+	next, err = movedProfiles(config.Config{Profiles: map[string]config.ConfigProfile{"a": labelled}}, "a", config.ConfigDatabase{Type: "sqlite", Dsn: "2"})
+	if err != nil || next.Profiles["a"].Label != "Home" || next.Profiles["a-old"] != db("1") {
+		t.Errorf("the label: %+v, %v", next, err)
+	}
 	if _, err := movedProfiles(c, "", config.ConfigDatabase{Type: "sqlite", Dsn: "2"}); err == nil {
 		t.Error("moved without a profile")
 	}

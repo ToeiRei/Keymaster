@@ -15,6 +15,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/gui/kit"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/crud"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/kittest"
+	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
 )
 
 type fake struct {
@@ -63,7 +64,7 @@ func TestChangesApplyAndSave(t *testing.T) {
 	var applied Prefs
 	p := New(Prefs{Language: "en"}, func(p Prefs) error { saved = append(saved, p); return nil },
 		func(_ *gg.Window, p Prefs) { applied = p }, Env{ConfigFile: "/etc/km.yaml"})
-	w := kittest.Window(t, nil, p.View)
+	w := kittest.Window(t, nil, withHeader(p))
 	t.Cleanup(func() { i18n.SetLang("en") })
 	w.TestRender(nil)
 	if dups := w.TestDuplicateIDs(); len(dups) > 0 {
@@ -76,12 +77,14 @@ func TestChangesApplyAndSave(t *testing.T) {
 	p.prefs.Language, p.prefs.Activity, p.changed = "de", client.AuditNotable, true
 	w.TestRender(nil)
 	kittest.Pump(t, w, func() bool { return len(saved) == 1 })
-	if want := (Prefs{"de", "", client.AuditNotable}); saved[0] != want || applied != want {
+	if want := (Prefs{Language: "de", Activity: client.AuditNotable}); saved[0] != want || applied != want {
 		t.Fatalf("saved %+v, applied %+v, want %+v", saved[0], applied, want)
 	}
-	if i18n.GetLang() != "de" || !strings.Contains(kittest.Texts(w), "Gespeichert in /etc/km.yaml") {
+	if i18n.GetLang() != "de" || !strings.Contains(kittest.Texts(w), "Gespeichert.") {
 		t.Fatalf("language %s:\n%s", i18n.GetLang(), kittest.Texts(w))
 	}
+	// only for a moment
+	kittest.Pump(t, w, func() bool { w.TestStep(toldFor); return !strings.Contains(kittest.Texts(w), "Gespeichert.") })
 }
 
 func TestUnsetLanguageShowsTheActiveOne(t *testing.T) {
@@ -107,14 +110,17 @@ func TestSaveFailureKeepsTheSession(t *testing.T) {
 func TestProfiles(t *testing.T) {
 	f := newFake()
 	p := New(Prefs{Language: "en"}, nil, nil, Env{Profiles: f.store()})
-	w := kittest.Window(t, nil, p.View)
+	w := kittest.Window(t, nil, withHeader(p))
 	w.TestRender(nil)
-	if s := kittest.Texts(w); !strings.Contains(s, "Profiles: 2 · default: main · running: main (sqlite)") {
-		t.Fatalf("summary:\n%s", s)
+	s := kittest.Texts(w)
+	for _, want := range []string{"Profiles: 2 · default: main", "sqlite, main.db", "Running"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("card misses %q:\n%s", want, s)
+		}
 	}
 	kittest.Click(t, w, ProfilesID)
 	w.TestRender(nil)
-	l := p.profiles.(*profiles).list
+	l := p.profiles.list
 	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 2 })
 	if s := kittest.Texts(w); strings.Contains(s, "secret") || strings.Contains(s, "main.db") {
 		t.Fatalf("list shows a DSN:\n%s", s)
@@ -123,10 +129,11 @@ func TestProfiles(t *testing.T) {
 	kittest.Click(t, w, ProfileListID+"_create")
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, NameID) })
 	kittest.Type(t, w, NameID, "event")
+	kittest.Type(t, w, LabelID, "Summer event")
 	kittest.Type(t, w, DSNID, "./event.db")
 	kittest.Click(t, w, crud.SaveID)
 	kittest.Pump(t, w, func() bool { return len(l.Table().Items()) == 3 })
-	if got := f.profiles[2]; got != (Profile{Name: "event", Type: "sqlite", DSN: "./event.db"}) {
+	if got := f.profiles[2]; got != (Profile{Name: "event", Label: "Summer event", Type: "sqlite", DSN: "./event.db"}) {
 		t.Fatalf("created %+v", got)
 	}
 
@@ -141,5 +148,38 @@ func TestProfiles(t *testing.T) {
 	w.TestRender(nil)
 	if p.profiles != nil {
 		t.Fatal("back does not return to the settings")
+	}
+}
+
+// withHeader is the page as the window shows it, with its own header.
+func withHeader(p *Page) func(*gg.Window) gg.View {
+	return func(w *gg.Window) gg.View {
+		body := p.View(w)
+		head := p.Header(w)
+		if head == nil {
+			head = stage.Row(0, 0, p.Actions(w)...)
+		}
+		return gg.Column(gg.ContainerCfg{Sizing: gg.FillFill, Content: []gg.View{head, body}})
+	}
+}
+
+func TestPicksThemeAndCopiesPaths(t *testing.T) {
+	var saved []Prefs
+	p := New(Prefs{Language: "en"}, func(p Prefs) error { saved = append(saved, p); return nil }, nil,
+		Env{ConfigFile: "/home/demo/.config/keymaster/keymaster.yaml"})
+	w := kittest.Window(t, nil, p.View)
+	w.TestRender(nil)
+	kittest.Click(t, w, ConfigCopyID)
+	w.TestRender(nil)
+	if p.copied != ConfigCopyID {
+		t.Fatal("path not copied")
+	}
+	if kittest.Shown(w, LogCopyID) || !strings.Contains(kittest.Texts(w), "off") {
+		t.Fatal("no log, but it can be copied")
+	}
+	kittest.Click(t, w, stage.ChoiceID(ThemeID, kit.DarkTheme))
+	kittest.Pump(t, w, func() bool { return len(saved) == 1 })
+	if saved[0].Theme != kit.DarkTheme {
+		t.Fatalf("saved %+v", saved[0])
 	}
 }

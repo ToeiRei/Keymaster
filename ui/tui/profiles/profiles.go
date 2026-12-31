@@ -26,6 +26,8 @@ import (
 type Profile struct {
 	// Type is a database type, or "server" with the address as DSN.
 	Name, Type, DSN string
+	// Label is a friendly name to show, "" to show Name.
+	Label string
 	// Identity and Fingerprint are of a server.
 	Identity, Fingerprint string
 	Default, Running      bool
@@ -46,6 +48,7 @@ type Store struct {
 
 type data struct {
 	Name        string `form:"name"`
+	Label       string `form:"label"`
 	Type        string `form:"type"`
 	DSN         string `form:"dsn"`
 	Identity    string `form:"identity"`
@@ -56,19 +59,20 @@ type data struct {
 func New(s *Store) *crud.List[Profile, string] {
 	list := func(context.Context) ([]Profile, error) { return s.List() }
 	put := func(old string, d data) (Profile, error) {
-		p := Profile{Name: d.Name, Type: d.Type, DSN: d.DSN, Identity: d.Identity, Fingerprint: d.Fingerprint}
+		p := Profile{Name: d.Name, Label: d.Label, Type: d.Type, DSN: d.DSN, Identity: d.Identity, Fingerprint: d.Fingerprint}
 		return p, s.Put(old, p)
 	}
 	rows := func() []form.Part {
 		return []form.Part{
 			form.NewText("name", i18n.Text("profiles.name")).Hint(i18n.Text("profiles.name_hint")),
+			form.NewText("label", i18n.Text("profiles.label")).Hint(i18n.Text("profiles.label_hint")),
 			form.NewRadio("type", i18n.Text("profiles.type"), s.Types, func(t string) string { return t }),
 			form.NewText("dsn", i18n.Text("profiles.dsn")).Hint(i18n.Text("profiles.dsn_hint")),
 			form.NewText("identity", i18n.Text("profiles.identity")).Hint(i18n.Text("profiles.identity_hint")),
 			form.NewText("fingerprint", i18n.Text("profiles.fingerprint")).Hint(i18n.Text("profiles.fingerprint_hint")),
 		}
 	}
-	toData := func(p Profile) data { return data{p.Name, p.Type, p.DSN, p.Identity, p.Fingerprint} }
+	toData := func(p Profile) data { return data{p.Name, p.Label, p.Type, p.DSN, p.Identity, p.Fingerprint} }
 	preset := data{Type: "sqlite"}
 	if len(s.Types) > 0 {
 		preset.Type = s.Types[0]
@@ -77,13 +81,14 @@ func New(s *Store) *crud.List[Profile, string] {
 		func(p Profile) string { return p.Name }, list).
 		Columns(
 			widget.TextColumn(i18n.Text("profiles.col_name"), widget.AutoWidth(), func(p Profile) string { return p.Name }),
+			widget.TextColumn(i18n.Text("profiles.col_label"), widget.AutoWidth(), func(p Profile) string { return p.Label }),
 			widget.TextColumn(i18n.Text("profiles.col_type"), widget.AutoWidth(), func(p Profile) string { return p.Type }),
 			mark(i18n.Text("profiles.col_default"), func(p Profile) bool { return p.Default }),
 			mark(i18n.Text("profiles.col_running"), func(p Profile) bool { return p.Running }),
 		).
 		Create(crud.CreateForm(rows, func(_ context.Context, d data) (Profile, error) { return put("", d) }).
 			Preset(func() data { return preset }).
-			Duplicate(func(p Profile) data { d := toData(p); d.Name += "-copy"; return d })).
+			Duplicate(func(p Profile) data { d := toData(p); d.Name, d.Label = d.Name+"-copy", ""; return d })).
 		Update(crud.UpdateForm(rows, toData, func(_ context.Context, name string, d data) (Profile, error) { return put(name, d) }).
 			Info(func(p Profile) []form.Part {
 				if !p.Running {

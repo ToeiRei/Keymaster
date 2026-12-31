@@ -418,6 +418,15 @@ func (km *Keymaster) verifyAll(accounts []AccountSpec) *Outcome {
 	return km.outcome("verify "+strings.Join(aliases(accounts), ", "), log, err, ids...)
 }
 
+// Compare compares accounts in one call and returns the differences of those
+// that could be read.
+func (km *Keymaster) Compare(accounts ...AccountSpec) ([]client.Difference, *Outcome) {
+	km.t.Helper()
+	ids := km.accountIds(accounts)
+	differences, log, err := km.call().CompareAccounts(ids...)
+	return differences, km.outcome("compare "+strings.Join(aliases(accounts), ", "), log, err, ids...)
+}
+
 // Rotate replaces the system key of an account with one of keyType ("" for
 // the current type), which must succeed.
 func (km *Keymaster) Rotate(a AccountSpec, keyType string) *Outcome {

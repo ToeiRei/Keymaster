@@ -7,9 +7,11 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -166,5 +168,43 @@ func TestCheckHostKeyAlgorithm_FromTestKeys(t *testing.T) {
 		if !f.expectWarning && warn != "" {
 			t.Fatalf("did not expect warning for %s, got: %s", f.path, warn)
 		}
+	}
+}
+
+func TestPublicHalf(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
+	plain, err := ssh.MarshalPrivateKey(key, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked, err := ssh.MarshalPrivateKeyWithPassphrase(key, "", []byte("secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, block := range map[string]*pem.Block{"plain": plain, "encrypted": locked} {
+		if line, ok := PublicHalf(string(pem.EncodeToMemory(block))); !ok || line != want {
+			t.Errorf("%s: %q, %t, want %q", name, line, ok, want)
+		}
+	}
+	if line, ok := PublicHalf("ssh-ed25519 AAAA"); ok || line != "" {
+		t.Errorf("a public key passes as a private one: %q", line)
+	}
+	_, data, _, _, err := Parse(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Fingerprint(data); got != ssh.FingerprintSHA256(signer.PublicKey()) {
+		t.Errorf("fingerprint %q", got)
+	}
+	if got := Fingerprint("no base64!"); got != "" {
+		t.Errorf("fingerprint of nothing: %q", got)
 	}
 }

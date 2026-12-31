@@ -26,6 +26,10 @@ func TestGalleryOpensEveryDialog(t *testing.T) {
 		w.DialogDismiss()
 		w.TestRender(nil)
 	}
+	kittest.Click(t, w, AskID)
+	kittest.Pump(t, w, w.DialogIsVisible)
+	kittest.Click(t, w, kit.SecretCancelID)
+	kittest.Pump(t, w, func() bool { return p.status == "password done" })
 	kittest.Click(t, w, BusyID)
 	kittest.Pump(t, w, func() bool { return kittest.Shown(w, kit.BusyCancelID) })
 	kittest.Click(t, w, kit.BusyCancelID)

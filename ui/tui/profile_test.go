@@ -13,7 +13,7 @@ import (
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/kittest"
 )
 
-var choices = []ProfileChoice{{"default", "sqlite"}, {"event-2027", "postgres"}}
+var choices = []ProfileChoice{{"default", "", "sqlite"}, {"event-2027", "Sommer-Fest für alle", "postgres"}}
 
 func startPicker(t *testing.T) (*profilePicker, *kittest.Harness) {
 	t.Helper()
@@ -25,7 +25,7 @@ func startPicker(t *testing.T) (*profilePicker, *kittest.Harness) {
 func TestProfilePickerShowsNamesAndTypes(t *testing.T) {
 	_, h := startPicker(t)
 	screen := ansi.Strip(h.View())
-	for _, want := range []string{"default     sqlite", "event-2027  postgres", i18n.T("profile.pick")} {
+	for _, want := range []string{"default               sqlite", "Sommer-Fest für alle  postgres", i18n.T("profile.pick")} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("picker misses %q:\n%s", want, screen)
 		}

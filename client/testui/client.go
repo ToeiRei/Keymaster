@@ -45,6 +45,9 @@ type Client struct {
 	accountIdCounter   client.AccountId
 	auditLogIdCounter  client.AuditLogId
 	ruleIdCounter      client.RuleId
+
+	// pace is how long a tenth of a deploy or verify takes
+	pace time.Duration
 }
 
 // *[Client] implements [client.Client]
@@ -134,8 +137,13 @@ func NewClient() *Client {
 		tagMetadata:  make(map[string]client.Tag),
 		remoteStates: make(map[client.AccountId]string),
 		deployCaches: make(map[client.AccountId]string),
+		pace:         100 * time.Millisecond,
 	}
 }
+
+// SetPace makes a tenth of a simulated deploy or verify take d instead of
+// 100ms, for tests that wait for them.
+func (c *Client) SetPace(d time.Duration) { c.pace = d }
 
 func (c *Client) Close(ctx context.Context) error {
 	return nil
@@ -424,7 +432,7 @@ func (c *Client) DeployAccounts(ctx context.Context, userRequester client.UserRe
 			deployProgress.Accounts[accountId].Progress = 1
 			if errors.Is(ctx.Err(), context.Canceled) {
 				deployProgress.Accounts[accountId].Status = i18n.Text("client.status.canceled")
-				deployProgress.Accounts[accountId].Err = errors.New("canceled")
+				deployProgress.Accounts[accountId].Err = ctx.Err()
 			} else {
 				deployProgress.Accounts[accountId].Status = i18n.Text("client.status.error")
 				deployProgress.Accounts[accountId].Err = ctx.Err()
@@ -445,7 +453,7 @@ accountLoop:
 
 		// simulate deplay
 		for _i := range 5 {
-			time.Sleep(time.Millisecond * 100)
+			time.Sleep(c.pace)
 			if checkContextCanceled(account.Id, deployProgress) {
 				continue accountLoop
 			}
@@ -465,7 +473,7 @@ accountLoop:
 
 		// simulate deplay
 		for _i := range 5 {
-			time.Sleep(time.Millisecond * 100)
+			time.Sleep(c.pace)
 			if checkContextCanceled(account.Id, deployProgress) {
 				continue accountLoop
 			}
@@ -520,7 +528,7 @@ func (c *Client) VerifyAccounts(ctx context.Context, userRequester client.UserRe
 			deployProgress.Accounts[accountId].Progress = 1
 			if errors.Is(ctx.Err(), context.Canceled) {
 				deployProgress.Accounts[accountId].Status = i18n.Text("client.status.canceled")
-				deployProgress.Accounts[accountId].Err = errors.New("canceled")
+				deployProgress.Accounts[accountId].Err = ctx.Err()
 			} else {
 				deployProgress.Accounts[accountId].Status = i18n.Text("client.status.error")
 				deployProgress.Accounts[accountId].Err = ctx.Err()
@@ -541,7 +549,7 @@ accountLoop:
 
 		// simulate deplay
 		for _i := range 5 {
-			time.Sleep(time.Millisecond * 100)
+			time.Sleep(c.pace)
 			if checkContextCanceled(account.Id, verifyProgress) {
 				continue accountLoop
 			}
@@ -560,7 +568,7 @@ accountLoop:
 
 		// simulate deplay
 		for _i := range 5 {
-			time.Sleep(time.Millisecond * 100)
+			time.Sleep(c.pace)
 			if checkContextCanceled(account.Id, verifyProgress) {
 				continue accountLoop
 			}
@@ -576,7 +584,7 @@ accountLoop:
 			c.deployCaches[account.Id] = c.remoteStates[account.Id]
 
 			verifyProgress.Accounts[account.Id].Status = i18n.Text("client.status.error")
-			verifyProgress.Accounts[account.Id].Err = errors.New("account is out of sync")
+			verifyProgress.Accounts[account.Id].Err = i18n.NewError("errors.client.out_of_sync")
 		} else {
 			verifyProgress.Accounts[account.Id].Status = i18n.Text("client.status.finished")
 		}

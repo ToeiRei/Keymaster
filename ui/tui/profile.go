@@ -4,19 +4,39 @@
 package tui
 
 import (
+	"cmp"
 	"context"
-	"fmt"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/keys"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/layout"
 	"github.com/toeirei/keymaster/v2/ui/tui/kit/widget"
 )
 
-// ProfileChoice is a profile to start on: its name and database type.
+// ProfileChoice is a profile to start on: its name, the friendly one to show
+// if there is one, and its database type.
 type ProfileChoice struct {
-	Name, Database string
+	Name, Label, Database string
+}
+
+func (c ProfileChoice) shown() string { return cmp.Or(c.Label, c.Name) }
+
+// shownProfile is the friendly name of the profile o runs on, else its name.
+func shownProfile(o Options) string {
+	if o.Profiles == nil {
+		return o.Profile
+	}
+	// an unreadable list tells why where one manages it
+	ps, _ := o.Profiles.List()
+	for _, p := range ps {
+		if p.Name == o.Profile {
+			return cmp.Or(p.Label, p.Name)
+		}
+	}
+	return o.Profile
 }
 
 // profileLabel names the database in the header: "event · sqlite", or the
@@ -48,10 +68,10 @@ func newProfilePicker(choices []ProfileChoice) *profilePicker {
 	p := &profilePicker{help: widget.NewKeyHelp()}
 	width := 0
 	for _, ch := range choices {
-		width = max(width, len(ch.Name))
+		width = max(width, lipgloss.Width(ch.shown()))
 	}
 	list := widget.NewList(choices, func(ch ProfileChoice) string {
-		return fmt.Sprintf("%-*s  %s", width, ch.Name, ch.Database)
+		return ch.shown() + strings.Repeat(" ", width-lipgloss.Width(ch.shown())+2) + ch.Database
 	}, func(_ *kit.Ctx, items []ProfileChoice) tea.Cmd {
 		p.chosen = items[0].Name
 		return tea.Quit

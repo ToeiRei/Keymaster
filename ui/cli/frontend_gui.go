@@ -8,6 +8,7 @@ package cli
 
 import (
 	"context"
+	"strings"
 
 	"github.com/toeirei/keymaster/v2/ui/gui"
 )
@@ -25,11 +26,27 @@ func runGUIFrontend(ctx context.Context, f frontendRun) error {
 	save := func(g gui.Prefs) error {
 		p := f.Prefs
 		p.Language, p.GUITheme, p.Activity = g.Language, g.Theme, g.Activity
+		p.GUIBackground, p.GUIName, p.GUIAvatar, p.GUIHiddenHints, p.GUIUnlocked = g.Background, g.Person.Name, g.Person.Picture, g.HiddenHints, g.Unlocked
+		p.GUISound, p.GUISidebar = "", ""
+		if g.Sound {
+			p.GUISound = "on"
+		}
+		if g.NarrowNav {
+			p.GUISidebar = "narrow"
+		}
+		if g.OpenNav {
+			p.GUISidebar += " open"
+		}
 		return f.SavePrefs(p)
 	}
-	prefs := gui.Prefs{f.Prefs.Language, f.Prefs.GUITheme, f.Prefs.Activity}
-	return gui.Run(ctx, gui.Options{f.Client, f.Test, f.Version, f.Database, f.Profile, prefs, save,
-		f.Migrate, guiProfileStore(f.Profiles), f.ConfigFile, f.LogFile})
+	prefs := gui.Prefs{f.Prefs.Language, f.Prefs.GUITheme, f.Prefs.Activity, f.Prefs.GUIBackground,
+		gui.Person{Name: f.Prefs.GUIName, Picture: f.Prefs.GUIAvatar}, f.Prefs.GUIHiddenHints, f.Prefs.GUIUnlocked, f.Prefs.GUISound == "on", strings.Contains(f.Prefs.GUISidebar, "narrow"), strings.Contains(f.Prefs.GUISidebar, "open")}
+	open := func(profile string) (gui.Opened, error) {
+		o, err := f.Open(profile)
+		return gui.Opened(o), err
+	}
+	return gui.Run(ctx, gui.Options{f.Client, f.Test, f.Version, f.Database, f.Profile, prefs, save, f.Window, f.SaveWindow, open,
+		f.Migrate, guiProfileStore(f.Profiles), f.ConfigFile, f.LogFile, f.Restart})
 }
 
 // pickProfileGUI asks for the start profile in a window; "" if the user

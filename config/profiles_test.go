@@ -231,9 +231,9 @@ func TestServerProfiles(t *testing.T) {
 	}
 	for want, p := range map[string]cfg.ConfigProfile{
 		"needs the url": {Server: cfg.ConfigRemote{URL: "https://x", Identity: "agent"}},
-		"both":          {cfg.ConfigDatabase{"sqlite", "./x.db"}, home.Server},
+		"both":          {Database: cfg.ConfigDatabase{"sqlite", "./x.db"}, Server: home.Server},
 	} {
-		if _, err := got.PutProfile("", "bad", p, ""); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := got.PutProfile("", "bad", p); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("put: %v, want %s", err, want)
 		}
 		got.Profiles["bad"] = p
@@ -241,5 +241,51 @@ func TestServerProfiles(t *testing.T) {
 			t.Errorf("resolve: %v, want %s", err, want)
 		}
 		delete(got.Profiles, "bad")
+	}
+}
+
+// Another process may have saved since this one started, and people write into
+// the file as well: only the one value changes.
+func TestRememberChangesOneValue(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "custom.yaml")
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("language: en\n")
+	resetViper()
+	t.Cleanup(resetViper)
+	if _, err := cfg.LoadConfig[cfg.Config](pflag.NewFlagSet("test", pflag.ContinueOnError), nil, &path); err != nil {
+		t.Fatal(err)
+	}
+	write("# mine\nlanguage: de # since then\nunknown: 1\n")
+	for _, size := range []string{"1280x800", "1000x700 maximized"} {
+		if err := cfg.Remember("gui_window", size); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		if want := "# mine\nlanguage: de # since then\nunknown: 1\ngui_window: " + size + "\n"; err != nil || string(data) != want {
+			t.Fatalf("file = %q, %v; want %q", data, err, want)
+		}
+	}
+	for _, broken := range []string{"", "a: [", "- a\n"} {
+		write(broken)
+		if err := cfg.Remember("gui_window", "1x1"); err == nil {
+			t.Errorf("%q: no error", broken)
+		}
+		if data, _ := os.ReadFile(path); string(data) != broken {
+			t.Errorf("%q became %q", broken, data)
+		}
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.Remember("gui_window", "1x1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("a file was written: %v", err)
 	}
 }

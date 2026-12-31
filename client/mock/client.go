@@ -95,6 +95,8 @@ type ClientOverwrites struct {
 	VerifyAccount  func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.VerifyProgressAccount, accountId client.AccountId) error
 	VerifyAccounts func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.VerifyProgressAccounts, accountIds ...client.AccountId) error
 
+	CompareAccounts func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.VerifyProgressAccounts, accountIds ...client.AccountId) ([]client.Difference, error)
+
 	// --- Other ---
 	ListAuditLogs         func(ctx context.Context, after client.AuditLogId, limit int) ([]client.AuditLog, error)
 	ListConnectorKeys     func(ctx context.Context) ([]string, error)
@@ -515,6 +517,22 @@ func (m *Client) VerifyAccounts(ctx context.Context, userRequester client.UserRe
 		return m.BaseClient.VerifyAccounts(ctx, userRequester, progress, accountIds...)
 	}
 	panic("Client.VerifyAccounts not implemented")
+}
+
+// CompareAccounts implements client.Client.
+func (m *Client) CompareAccounts(ctx context.Context, userRequester client.UserRequester, progress chan<- client.VerifyProgressAccounts, accountIds ...client.AccountId) ([]client.Difference, error) {
+	if m.Pre != nil {
+		err := m.Pre("CompareAccounts", map[string]any{"ctx": ctx, "userRequester": userRequester, "accountIds": accountIds})
+		if err != nil {
+			return nil, err
+		}
+	}
+	if m.Overwrites.CompareAccounts != nil {
+		return m.Overwrites.CompareAccounts(ctx, userRequester, progress, accountIds...)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.CompareAccounts(ctx, userRequester, progress, accountIds...)
+	}
+	panic("Client.CompareAccounts not implemented")
 }
 
 // --- Other ---
