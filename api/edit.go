@@ -62,7 +62,14 @@ func KeepSecret(fields []SecretField, stored, edited map[string]string) map[stri
 
 // CheckTagChange refuses a tag that is to be added and removed at once.
 func CheckTagChange(add, remove []string) error {
-	if both := slices.DeleteFunc(slices.Clone(add), func(tag string) bool { return !slices.Contains(remove, tag) }); len(both) > 0 {
+	add, err := NormalizeTags(add)
+	if err != nil {
+		return err
+	}
+	if remove, err = NormalizeTags(remove); err != nil {
+		return err
+	}
+	if both := slices.DeleteFunc(add, func(tag string) bool { return !slices.Contains(remove, tag) }); len(both) > 0 {
 		return i18n.NewError("tags.change.both", strings.Join(both, ", "))
 	}
 	return nil

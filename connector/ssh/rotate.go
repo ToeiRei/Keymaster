@@ -45,7 +45,10 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	if err := configureKeyPath(config, deployData); err != nil {
 		return nil, nil, err
 	}
-	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+	addr, err := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
 	client, hostKey, knownHost, err := connectKnownHost(ctx, addr, connectionData.User, connectorCache.KnownHost, userRequester, config, func() (deployerClient, error) {

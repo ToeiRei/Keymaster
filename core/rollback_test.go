@@ -530,3 +530,115 @@ func TestDeviceActivityCountsWhatADeviceDid(t *testing.T) {
 		t.Error("an unknown device was active")
 	}
 }
+
+// What Keymaster knows of a host belongs to its address, and the serial to
+// the key: a rollback brings each back with the other.
+func TestRollbackBringsBackWhatIsKnownOfTheHost(t *testing.T) {
+	s := newStory(t)
+	ctx := t.Context()
+	read := func(id api.AccountId) (m db.AccountModel) {
+		t.Helper()
+		s.ok(s.bun.NewSelect().Model(&m).Where("id = ?", int(id)).Scan(ctx))
+		return m
+	}
+	know := func(id api.AccountId, what string) {
+		t.Helper()
+		_, err := s.bun.NewUpdate().Model((*db.AccountModel)(nil)).Set("connector_cache = ?", what).Where("id = ?", int(id)).Exec(ctx)
+		s.ok(err)
+	}
+	moved, rekeyed, renamed := s.account(ctx, "moved"), s.account(ctx, "rekeyed"), s.account(ctx, "renamed")
+	for _, a := range []api.Account{moved, rekeyed, renamed} {
+		know(a.Id, `{"hash":""}`)
+	}
+	was := []db.AccountModel{read(moved.Id), read(rekeyed.Id)}
+
+	must(s.EditAccount(s.phone, moved.Id, api.AccountData{"root", "elsewhere", 22, "", "ssh", nil, nil, nil}))(s)
+	if m := read(moved.Id); m.Serial != was[0].Serial {
+		t.Errorf("the same key got serial %d", m.Serial)
+	}
+	must(s.UpdateAccount(s.phone, rekeyed.Id, "root", "rekeyed", 22, "", "ssh", map[string]string{"private_key": testPrivateKeyPEM(t)}))(s)
+	if m := read(rekeyed.Id); m.Serial != was[1].Serial+1 {
+		t.Errorf("another key has serial %d", m.Serial)
+	}
+	must(s.EditAccount(s.phone, renamed.Id, api.AccountData{"root", "renamed", 22, "text", "ssh", nil, nil, nil}))(s)
+	know(moved.Id, "of elsewhere")
+	know(renamed.Id, "newer")
+
+	s.rollback()
+	for i, id := range []api.AccountId{moved.Id, rekeyed.Id} {
+		if m := read(id); m != was[i] {
+			t.Errorf("before %+v\nafter %+v", was[i], m)
+		}
+	}
+	if m := read(renamed.Id); m.ConnectorCache != "newer" || m.Description != "" {
+		t.Errorf("renamed is %+v", m)
+	}
+}
+
+// A device that is active again by then stays so, and one whose name was
+// given away stays removed.
+func TestRollbackOfRemovedDevices(t *testing.T) {
+	s := newStory(t)
+	ctx := t.Context()
+	tablet, laptop := must(s.AddDevice(ctx, "tablet", key1))(s), must(s.AddDevice(ctx, "laptop", key2))(s)
+	s.ok(s.RemoveDevice(s.phone, tablet.Id))
+	s.ok(s.RemoveDevice(s.phone, laptop.Id))
+	must(s.AddDevice(ctx, "Laptop", key1+" x"))(s) // takes laptop's name and tablet's key
+	r := s.rollback()
+	for _, d := range must(s.ListDevices(ctx))(s) {
+		if (d.Id == tablet.Id || d.Id == laptop.Id) && !d.Removed {
+			t.Errorf("%s is back next to its successor", d.Name)
+		}
+	}
+	if len(r.Kept) != 2 {
+		t.Errorf("kept %+v", r.Kept)
+	}
+
+	s = newStory(t)
+	tablet = must(s.AddDevice(ctx, "tablet", key1))(s)
+	s.ok(s.RemoveDevice(s.phone, tablet.Id))
+	if r := s.rollback(); len(r.Kept) != 0 {
+		t.Errorf("kept %+v", r.Kept)
+	}
+	must(s.FindDevice(ctx, wire(s, key1)))(s)
+}
+
+func TestOnlySecretsAreHiddenInTheAuditLog(t *testing.T) {
+	s := newStory(t)
+	ctx := t.Context()
+	must(s.AddPublicKey(ctx, api.NewPublicKey{"ssh-ed25519", strings.Fields(key1)[1], "alice", "d", time.Now().Add(time.Hour), []string{"team"}, true}))(s)
+	a := s.account(ctx, "web", "prod")
+	must(s.CreateRule(ctx, api.Rule{PublicKeyId: 1, AccountId: a.Id}))(s)
+	must(s.SetAccountActive(ctx, a.Id, false))(s)
+	s.ok(s.UpdateTag(ctx, "prod", "red", "live"))
+	must(s.AddDevice(ctx, "tablet", key1))(s)
+	named := 0
+	for _, l := range must(s.ListAuditLogs(ctx, 0, 0))(s) {
+		for _, c := range l.Changes {
+			if c.Field == "publicKeyId" {
+				named++
+			}
+			if c.Secret != (c.Field == "connectorSecret") || c.Secret == (c.Before+c.After != "") {
+				t.Errorf("%s shows %+v", l.Action, c)
+			}
+			if c.Field == "publicKeyId" && c.After != "1" {
+				t.Errorf("%s shows %+v", l.Action, c)
+			}
+		}
+	}
+	if named != 2 {
+		t.Errorf("%d of 2 rules show their key", named)
+	}
+}
+
+// Someone else brought a deleted tag back: nothing is left to undo, and
+// nothing was kept from being undone.
+func TestRollbackOfWhatIsBackAlready(t *testing.T) {
+	s := newStory(t)
+	a := s.account(t.Context(), "web", "prod")
+	s.ok(s.SetAccountTags(s.phone, a.Id, nil))
+	s.ok(s.SetAccountTags(t.Context(), a.Id, []string{"prod"}))
+	if r := s.rollback(); len(r.Kept)+len(r.Undone) != 0 {
+		t.Errorf("kept %+v, undone %+v", r.Kept, r.Undone)
+	}
+}

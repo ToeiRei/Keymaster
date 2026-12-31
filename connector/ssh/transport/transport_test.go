@@ -198,14 +198,23 @@ func TestHostPortHelpers(t *testing.T) {
 		if h != c.host || p != c.port {
 			t.Errorf("ParseHostPort(%q) => host=%q port=%q; want host=%q port=%q", c.in, h, p, c.host, c.port)
 		}
-		canon := CanonicalizeHostPort(c.in)
-		if canon != c.canon {
-			t.Errorf("CanonicalizeHostPort(%q) => %q; want %q", c.in, canon, c.canon)
+		canon, err := CanonicalizeHostPort(c.in)
+		if err != nil || canon != c.canon {
+			t.Errorf("CanonicalizeHostPort(%q) => %q, %v; want %q", c.in, canon, err, c.canon)
 		}
 		// Join should reconstruct canon from components
 		joined := JoinHostPort(h, p, "22")
 		if joined != c.canon {
 			t.Errorf("JoinHostPort(%q,%q,22) => %q; want %q", h, p, joined, c.canon)
+		}
+	}
+}
+
+// An address without a host would connect to this machine.
+func TestNoHostIsNotDialed(t *testing.T) {
+	for _, in := range []string{"", " ", ":22", "[ ]:22", "user@", "[[2001:db8::1]]:22"} {
+		if addr, err := CanonicalizeHostPort(in); err == nil {
+			t.Errorf("CanonicalizeHostPort(%q) => %q", in, addr)
 		}
 	}
 }

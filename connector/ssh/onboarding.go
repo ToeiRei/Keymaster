@@ -109,7 +109,10 @@ func (c *Connector) BeginOnboarding(ctx context.Context, connectionData connecto
 	if credentials.UseAgent {
 		config.LoginTimeout = transport.AgentLoginTimeout
 	}
-	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+	addr, err := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+	if err != nil {
+		return nil, err
+	}
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
 	client, hostKey, knownHost, err := connectKnownHost(ctx, addr, connectionData.User, knownHostOf(known), userRequester, config, func() (deployerClient, error) {

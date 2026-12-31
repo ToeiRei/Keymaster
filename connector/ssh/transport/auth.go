@@ -32,7 +32,10 @@ func NewDeployerWithAuth(host, user string, auth []ssh.AuthMethod, config *Conne
 		return nil, i18n.NewError("errors.ssh.no_hostkey_callback")
 	}
 
-	addr := CanonicalizeHostPort(host)
+	addr, err := CanonicalizeHostPort(host)
+	if err != nil {
+		return nil, err
+	}
 	client, err := login(addr, &ssh.ClientConfig{
 		User:            user,
 		Auth:            auth,

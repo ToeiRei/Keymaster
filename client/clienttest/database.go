@@ -91,13 +91,30 @@ var servers = map[Engine]*server{
 // databaseCount names the scenarios' databases.
 var databaseCount atomic.Int64
 
+// slotOf is a test's use of an engine.
+type slotOf struct {
+	t      testing.TB
+	engine Engine
+}
+
+// slotted holds the slotOf of the tests that have a slot.
+var slotted sync.Map
+
 // takeSlot waits until a scenario may use engine and frees the slot when t
-// ends.
+// ends. A test that has one already keeps it.
 func takeSlot(t testing.TB, engine Engine) {
-	if s, ok := servers[engine]; ok {
-		s.slots <- struct{}{}
-		t.Cleanup(func() { <-s.slots })
+	s, ok := servers[engine]
+	if !ok {
+		return
 	}
+	if _, has := slotted.LoadOrStore(slotOf{t, engine}, true); has {
+		return
+	}
+	s.slots <- struct{}{}
+	t.Cleanup(func() {
+		slotted.Delete(slotOf{t, engine})
+		<-s.slots
+	})
 }
 
 // Database returns the DSN of a fresh, empty database of engine for t,

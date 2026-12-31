@@ -77,7 +77,8 @@ type Service interface {
 	// --- Account Management ---
 
 	// CreateAccount adds an account. Accounts are unique by user, host and
-	// port; the port is between 1 and 65535.
+	// port; the port is between 1 and 65535. The host is stored without the
+	// brackets of an IPv6 address.
 	CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (Account, error)
 
 	GetAccount(ctx context.Context, id AccountId) (Account, error)

@@ -88,10 +88,14 @@ func JoinHostPort(host, port, defaultPort string) string {
 	return net.JoinHostPort(h, p)
 }
 
-// CanonicalizeHostPort returns host:port form using default 22 if missing.
-func CanonicalizeHostPort(input string) string {
-	host, port, _ := ParseHostPort(input)
-	return JoinHostPort(host, port, "22")
+// CanonicalizeHostPort returns host:port form using default 22 if missing. An
+// input without a host is an error: dialing it would reach this machine.
+func CanonicalizeHostPort(input string) (string, error) {
+	host, port, err := ParseHostPort(input)
+	if err != nil || strings.TrimSpace(StripIPv6Brackets(strings.TrimSpace(host))) == "" {
+		return "", i18n.NewError("errors.ssh.no_host", input)
+	}
+	return JoinHostPort(host, port, "22"), nil
 }
 
 // Default timeout values for SSH operations
@@ -592,7 +596,10 @@ func newDeployerInternal(host, user string, privateKey security.Secret, passphra
 	hostKeyCallback := config.HostKeyCallback
 
 	// Add port 22 if not specified.
-	addr := CanonicalizeHostPort(host)
+	addr, err := CanonicalizeHostPort(host)
+	if err != nil {
+		return nil, err
+	}
 
 	// keyErr keeps why the provided key could not be used, so it is not lost
 	// when there is no agent to fall back to.

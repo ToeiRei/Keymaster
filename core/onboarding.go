@@ -114,7 +114,8 @@ func (c *Core) InspectHost(ctx context.Context, userRequester api.UserRequester,
 	if credentials != nil {
 		defer credentials.Zero()
 	}
-	if err := checkPort(port); err != nil {
+	host, err := checkAddress(username, host, port)
+	if err != nil {
 		return api.HostInspection{}, err
 	}
 

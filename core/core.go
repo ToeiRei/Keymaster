@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/bobg/go-generics/v4/slices"
 	"github.com/toeirei/keymaster/v2/api"
@@ -180,6 +181,16 @@ func intIds[T ~int](ids []T) []int {
 		ints[i] = int(id)
 	}
 	return ints
+}
+
+// unique are ids without repetitions, in their order.
+func unique[T comparable](ids []T) []T {
+	seen := make(map[T]bool, len(ids))
+	return stdslices.DeleteFunc(stdslices.Clone(ids), func(id T) bool {
+		known := seen[id]
+		seen[id] = true
+		return known
+	})
 }
 
 // auditIds renders a list of numeric ids as a comma-separated string.
@@ -369,6 +380,7 @@ func (c *Core) GetPublicKey(ctx context.Context, id api.PublicKeyId) (api.Public
 }
 
 func (c *Core) GetPublicKeys(ctx context.Context, ids ...api.PublicKeyId) ([]api.PublicKey, error) {
+	ids = unique(ids)
 	publicKeys, err := c.publicKeys(ctx, slices.Map(ids, func(id api.PublicKeyId) int { return int(id) }))
 	if err != nil {
 		return nil, err
@@ -409,6 +421,7 @@ func (c *Core) UpdatePublicKey(ctx context.Context, id api.PublicKeyId, comment 
 		ExpiresAt:   nullTime(expiresAt),
 	}
 
+	var key api.PublicKey
 	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		// MySQL counts only changed rows, so check the key exists first.
 		if exists, err := tx.NewSelect().Model((*db.PublicKeyModel)(nil)).Where("id = ?", int(id)).Exists(ctx); err != nil {
@@ -428,21 +441,27 @@ func (c *Core) UpdatePublicKey(ctx context.Context, id api.PublicKeyId, comment 
 			return err
 		}
 
-		return c.writeChange(ctx, tx, "public_key.update", api.AuditLogDetails{
+		if err := c.writeChange(ctx, tx, "public_key.update", api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(int(id))},
 			{Key: "comment", Value: comment},
 			{Key: "description", Value: description},
 			{Key: "expiresAt", Value: auditTime(expiresAt)},
-		}, watched)
+		}, watched); err != nil {
+			return err
+		}
+		key, err = c.inTx(tx).GetPublicKey(ctx, id)
+		return err
 	})
 	if err != nil {
 		return api.PublicKey{}, err
 	}
-
-	return c.GetPublicKey(ctx, id)
+	return key, nil
 }
 
 func (c *Core) DeletePublicKeys(ctx context.Context, ids ...api.PublicKeyId) error {
+	if ids = unique(ids); len(ids) == 0 {
+		return nil
+	}
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		watched, err := newWatch(ctx, tx, touched{keys: intIds(ids), keyTags: intIds(ids), keyRules: intIds(ids)})
 		if err != nil {
@@ -646,7 +665,32 @@ func (c *Core) ListAccountHealth(ctx context.Context) ([]api.AccountHealth, erro
 	return health, nil
 }
 
-// checkPort refuses a port no SSH server can listen on.
+// checkAddress returns host as accounts store it, and refuses what no account
+// can have: a missing or endless user or host, or a port no SSH server can
+// listen on.
+func checkAddress(username, host string, port int) (string, error) {
+	host = plainHost(host)
+	for _, part := range []string{username, host} {
+		if strings.TrimSpace(part) == "" || utf8.RuneCountInString(part) > 255 {
+			return "", i18n.NewError("errors.client.address_invalid")
+		}
+	}
+	if strings.ContainsAny(host, "[]") {
+		return "", i18n.NewError("errors.ssh.no_host", host)
+	}
+	return host, checkPort(port)
+}
+
+// plainHost is host without spaces around it and the brackets of an IPv6
+// address, so that one host cannot have two accounts for the same user.
+func plainHost(host string) string {
+	host = strings.TrimSpace(host)
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = strings.TrimSpace(host[1 : len(host)-1])
+	}
+	return host
+}
+
 func checkPort(port int) error {
 	if port < 1 || port > 65535 {
 		return i18n.NewError("errors.client.port_invalid", port)
@@ -669,7 +713,8 @@ func serializeSecret(connectorKey string, values map[string]string) (string, err
 }
 
 func (c *Core) CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (api.Account, error) {
-	if err := checkPort(port); err != nil {
+	host, err := checkAddress(username, host, port)
+	if err != nil {
 		return api.Account{}, err
 	}
 	serializedSecret, err := serializeSecret(connectorKey, connectorSecret)
@@ -749,6 +794,7 @@ func (c *Core) withAccountTags(ctx context.Context, accounts []api.Account) ([]a
 }
 
 func (c *Core) GetAccounts(ctx context.Context, ids ...api.AccountId) ([]api.Account, error) {
+	ids = unique(ids)
 	var accountModels []*db.AccountModel
 	err := c.bun.NewSelect().
 		Model(&accountModels).
@@ -910,7 +956,8 @@ func (c *Core) ListKeyAccounts(ctx context.Context, publicKeyId api.PublicKeyId,
 }
 
 func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (api.Account, error) {
-	if err := checkPort(port); err != nil {
+	host, err := checkAddress(username, host, port)
+	if err != nil {
 		return api.Account{}, err
 	}
 	serializedSecret, err := serializeSecret(connectorKey, connectorSecret)
@@ -928,13 +975,16 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 		ConnectorSecret: serializedSecret,
 	}
 
+	var account api.Account
 	err = c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		watched, err := newWatch(ctx, tx, touched{accounts: []int{int(id)}})
 		if err != nil {
 			return err
 		}
 		stored := db.AccountModel{ID: int(id)}
-		if err := tx.NewSelect().Model(&stored).Column("serial", "connector", "connector_secret").WherePK().Scan(ctx); err != nil {
+		if err := tx.NewSelect().Model(&stored).Column("serial", "connector", "connector_secret").WherePK().Scan(ctx); errors.Is(err, sql.ErrNoRows) {
+			return i18n.NewError("errors.client.account_not_found", id)
+		} else if err != nil {
 			return err
 		}
 		accountModel.Serial = stored.Serial
@@ -955,14 +1005,7 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 			return err
 		}
 
-		if err := tx.NewSelect().
-			Model(&accountModel).
-			WherePK().
-			Scan(ctx); err != nil {
-			return err
-		}
-
-		return c.writeChange(ctx, tx, "account.update", append(api.AuditLogDetails{
+		if err := c.writeChange(ctx, tx, "account.update", append(api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(int(id))},
 			{Key: "username", Value: username},
 			{Key: "host", Value: host},
@@ -970,13 +1013,16 @@ func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username str
 			{Key: "description", Value: description},
 			{Key: "connector", Value: connectorKey},
 			{Key: "connectorSecret", Value: auditSecret(connectorSecret)},
-		}, newSerial...), watched)
+		}, newSerial...), watched); err != nil {
+			return err
+		}
+		account, err = c.inTx(tx).GetAccount(ctx, id)
+		return err
 	})
 	if err != nil {
 		return api.Account{}, err
 	}
-
-	return c.GetAccount(ctx, id)
+	return account, nil
 }
 
 // replacesKey reports whether updated holds another system key than stored.
@@ -1001,43 +1047,38 @@ func replacesKey(stored, updated db.AccountModel) bool {
 }
 
 func (c *Core) SetAccountActive(ctx context.Context, id api.AccountId, active bool) (api.Account, error) {
-	accountModel := db.AccountModel{ID: int(id)}
-
+	var account api.Account
 	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		// MySQL counts only changed rows, so check the account exists first.
+		if exists, err := tx.NewSelect().Model((*db.AccountModel)(nil)).Where("id = ?", int(id)).Exists(ctx); err != nil {
+			return err
+		} else if !exists {
+			return i18n.NewError("errors.client.account_not_found", id)
+		}
 		watched, err := newWatch(ctx, tx, touched{accounts: []int{int(id)}})
 		if err != nil {
 			return err
 		}
-		res, err := tx.NewUpdate().
+		if _, err := tx.NewUpdate().
 			Model((*db.AccountModel)(nil)).
 			Set("is_active = ?", active).
 			Where("id = ?", int(id)).
-			Exec(ctx)
-		if err != nil {
+			Exec(ctx); err != nil {
 			return err
 		}
-		rowsAffected, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if rowsAffected == 0 {
-			return i18n.NewError("errors.client.account_not_found", id)
-		}
-
-		if err := tx.NewSelect().Model(&accountModel).WherePK().Scan(ctx); err != nil {
-			return err
-		}
-
-		return c.writeChange(ctx, tx, "account.set_active", api.AuditLogDetails{
+		if err := c.writeChange(ctx, tx, "account.set_active", api.AuditLogDetails{
 			{Key: "id", Value: strconv.Itoa(int(id))},
 			{Key: "active", Value: strconv.FormatBool(active)},
-		}, watched)
+		}, watched); err != nil {
+			return err
+		}
+		account, err = c.inTx(tx).GetAccount(ctx, id)
+		return err
 	})
 	if err != nil {
 		return api.Account{}, err
 	}
-
-	return c.GetAccount(ctx, id)
+	return account, nil
 }
 
 func (c *Core) DeleteAccounts(ctx context.Context, ids ...api.AccountId) error {
@@ -1047,6 +1088,9 @@ func (c *Core) DeleteAccounts(ctx context.Context, ids ...api.AccountId) error {
 // deleteAccounts deletes accounts; onHost if their hosts were cleaned up, so
 // that bringing the accounts back would not help.
 func (c *Core) deleteAccounts(ctx context.Context, onHost bool, ids ...api.AccountId) error {
+	if ids = unique(ids); len(ids) == 0 {
+		return nil
+	}
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		watched, err := newWatch(ctx, tx, touched{accounts: intIds(ids), accountTags: intIds(ids), accountRules: intIds(ids)})
 		if err != nil {
@@ -1204,6 +1248,9 @@ type accountProgressUpdate struct {
 // entry through c.bun, so this must be called on a pooled *bun.DB client, never
 // on a transaction-bound one (a bun.Tx is not safe for concurrent use).
 func (c *Core) runAccounts(ctx context.Context, selectOp func(connector.Connector) connectorOperation, action string, userRequester connector.UserRequester, progress chan<- api.ProgressAccounts, concurrent int, accountIds ...api.AccountId) error {
+	if accountIds = unique(accountIds); len(accountIds) == 0 {
+		return nil
+	}
 	accounts, err := c.GetAccounts(ctx, accountIds...)
 	if err != nil {
 		return err

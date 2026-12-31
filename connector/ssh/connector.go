@@ -118,7 +118,10 @@ func (c *Connector) Deploy(ctx context.Context, deployData connector.DeployData,
 	}
 	authorizedKeys := c.makeAuthorizedKeysAtPath(config.AuthorizedKeysPath, deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
 
-	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+	addr, err := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+	if err != nil {
+		return nil, err
+	}
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.checking_host_key")}
 	client, hostKey, knownHost, err := connectKnownHost(ctx, addr, connectionData.User, connectorCache.KnownHost, userRequester, config, func() (deployerClient, error) {
@@ -267,7 +270,10 @@ func (c *Connector) Verify(ctx context.Context, deployData connector.DeployData,
 	}
 	expected := c.makeAuthorizedKeysAtPath(config.AuthorizedKeysPath, deployData.SystemKeySerial, connectorSecret.Hardening, internalPublicKey, deployData.Records)
 
-	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+	addr, err := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+	if err != nil {
+		return false, nil, err
+	}
 
 	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.checking_host_key")}
 	client, _, knownHost, err := connectKnownHost(ctx, addr, connectionData.User, connectorCache.KnownHost, userRequester, config, func() (deployerClient, error) {
@@ -364,7 +370,10 @@ func (c *Connector) Decommission(ctx context.Context, deployData connector.Deplo
 	if err := configureKeyPath(config, deployData); err != nil {
 		return err
 	}
-	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+	addr, err := canonicalSSHAddress(connectionData.Host, connectionData.Port)
+	if err != nil {
+		return err
+	}
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
 	client, _, _, err := connectKnownHost(ctx, addr, connectionData.User, connectorCache.KnownHost, userRequester, config, func() (deployerClient, error) {
@@ -442,11 +451,17 @@ func (c *Connector) withoutManagedBlock(content, internalPublicKey string) (rema
 	return remaining, true
 }
 
-func canonicalSSHAddress(host string, port int) string {
+// canonicalSSHAddress is the address to connect to. A missing host is an
+// error, also in more brackets: dialing it would reach this machine.
+func canonicalSSHAddress(host string, port int) (string, error) {
+	name := strings.TrimSpace(transport.StripIPv6Brackets(strings.TrimSpace(host)))
+	if name == "" || strings.ContainsAny(name, "[]") {
+		return "", i18n.NewError("errors.ssh.no_host", host)
+	}
 	if port <= 0 {
 		port = 22
 	}
-	return net.JoinHostPort(strings.TrimSpace(host), strconv.Itoa(port))
+	return net.JoinHostPort(name, strconv.Itoa(port)), nil
 }
 
 // makeAuthorizedKeys renders the authorized_keys content for an account. The

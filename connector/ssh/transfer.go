@@ -113,7 +113,10 @@ func (c *Connector) PrepareTransfer(ctx context.Context, data connector.DeployDa
 	if err := configureKeyPath(config, data); err != nil {
 		return nil, err
 	}
-	addr := canonicalSSHAddress(target.Host, target.Port)
+	addr, err := canonicalSSHAddress(target.Host, target.Port)
+	if err != nil {
+		return nil, err
+	}
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
 	remote, hostKey, _, err := connectKnownHost(ctx, addr, target.User, cache.KnownHost, requester, config, func() (deployerClient, error) {
 		progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.connecting")}
