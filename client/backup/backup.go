@@ -60,12 +60,21 @@ func Write(ctx context.Context, c client.Client, w io.Writer, opts client.Export
 // Read restores a compressed snapshot from r into c, replacing its data, see
 // [client.Client.ImportData].
 func Read(ctx context.Context, c client.Client, r io.Reader) error {
-	zr, err := zstd.NewReader(r)
+	zr, err := Open(r)
 	if err != nil {
 		return err
 	}
-	defer zr.Close()
+	defer func() { _ = zr.Close() }()
 	return c.ImportData(ctx, zr)
+}
+
+// Open returns the snapshot in the backup r, uncompressed.
+func Open(r io.Reader) (io.ReadCloser, error) {
+	zr, err := zstd.NewReader(r)
+	if err != nil {
+		return nil, err
+	}
+	return zr.IOReadCloser(), nil
 }
 
 // Copy exports src and restores it into dst: dst's keys, accounts, tags and

@@ -239,20 +239,34 @@ type Service interface {
 	// Names and keys are unique among the devices that are not removed.
 	AddDevice(ctx context.Context, name string, publicKey string) (Device, error)
 
-	// UnlockDevice forgets the wrong passwords of a device.
+	// LockDevice keeps a device from using the server until UnlockDevice; its
+	// sessions end at once, with what they run. Locking it again does nothing.
+	// Audits device.lock.
+	LockDevice(ctx context.Context, id DeviceId) error
+
+	// UnlockDevice lets a locked device in again and forgets its wrong passwords.
 	UnlockDevice(ctx context.Context, id DeviceId) error
 
 	// RemoveDevice keeps a device from using the server; its sessions end at
 	// once, with what they run. Removing it again does nothing.
 	RemoveDevice(ctx context.Context, id DeviceId) error
 
-	// PreviewRollback tells what RollbackDevice would do now.
-	PreviewRollback(ctx context.Context, id DeviceId, within time.Duration) (Rollback, error)
+	// ListDeviceAuditLogs is ListAuditLogs for what the device did, removed or
+	// not. What was done about it, such as removing it, is not among it.
+	ListDeviceAuditLogs(ctx context.Context, id DeviceId, after AuditLogId, limit int) ([]AuditLog, error)
 
-	// RollbackDevice undoes what the device, removed or not, changed within
-	// the given time, in one transaction with one audit entry. A value that
-	// someone else changed since stays. Nothing happens on hosts.
-	RollbackDevice(ctx context.Context, id DeviceId, within time.Duration) (Rollback, error)
+	// DeviceActivity counts what the device did since from.
+	DeviceActivity(ctx context.Context, id DeviceId, from time.Time) (DeviceActivity, error)
+
+	// PreviewRollback tells what RollbackDevice would do now.
+	PreviewRollback(ctx context.Context, id DeviceId, since time.Time) (Rollback, error)
+
+	// RollbackDevice undoes what the device, removed or not, changed since the
+	// given second, in one transaction with one audit entry. A value that
+	// someone else changed since stays. Nothing happens on hosts. digest is
+	// that of the preview: if it would do anything else by now, it does
+	// nothing and fails with ErrRollbackChanged.
+	RollbackDevice(ctx context.Context, id DeviceId, since time.Time, digest string) (Rollback, error)
 
 	// SetServerPassword sets the password or PIN that devices need for
 	// critical calls (see MinServerPassword); an empty one removes it.
@@ -322,6 +336,11 @@ type Service interface {
 	// account's Serial goes up by one with the new key. The
 	// caller owns progress and must close it.
 	RotateAccountKey(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccount, id AccountId, keyType string) error
+
+	// RotateAccountKeys is RotateAccountKey for several accounts at once. One
+	// that fails keeps its key and does not stop the others; its error is in
+	// the progress. Cancelling leaves out those that have not started.
+	RotateAccountKeys(ctx context.Context, userRequester UserRequester, progress chan<- ProgressAccounts, keyType string, ids ...AccountId) error
 
 	// ProbeAccount tests the target with temporary keys after asking and stores
 	// the result (nothing on error). Audits account.probe.requested and
@@ -474,15 +493,18 @@ const FailingAfter = 3
 const StaleAfter = 30 * 24 * time.Hour
 
 // SeriousFindings is how many of FindingCodes need action soon.
-const SeriousFindings = 3
+const SeriousFindings = 4
 
 // FindingCodes lists every finding code, most serious first.
 var FindingCodes = []string{
 	FindingFailing,
 	connector.FindingNothingWorks,
+	connector.FindingKeysNotRead,
 	FindingRotationPending,
 	FindingStale,
 	FindingNeverReached,
+	connector.FindingOtherKeys,
+	connector.FindingPossibleKeys,
 	connector.FindingForeignLogin,
 	connector.FindingWeakKeyLine,
 	connector.FindingUntested,

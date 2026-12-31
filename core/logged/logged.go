@@ -341,6 +341,14 @@ func (c *Service) RotateAccountKey(ctx context.Context, userRequester api.UserRe
 	return err
 }
 
+// RotateAccountKeys logs the wrapped service's RotateAccountKeys.
+func (c *Service) RotateAccountKeys(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccounts, keyType string, ids ...api.AccountId) error {
+	done := start(ctx, "account.rotate_key", "count", len(ids), "key_type", keyType)
+	err := c.Service.RotateAccountKeys(ctx, userRequester, progress, keyType, ids...)
+	done(err)
+	return err
+}
+
 // ProbeOnboarding logs the wrapped service's ProbeOnboarding.
 func (c *Service) ProbeOnboarding(ctx context.Context, userRequester api.UserRequester, progress chan<- api.ProgressAccount, id api.OnboardingId) (api.OnboardingProbe, error) {
 	done := start(ctx, "account.probe", "onboarding_id", id)
@@ -401,6 +409,14 @@ func (c *Service) AddDevice(ctx context.Context, name string, publicKey string) 
 	return result, err
 }
 
+// LockDevice logs the wrapped service's LockDevice.
+func (c *Service) LockDevice(ctx context.Context, id api.DeviceId) error {
+	done := start(ctx, "device.lock", "device_id", id)
+	err := c.Service.LockDevice(ctx, id)
+	done(err)
+	return err
+}
+
 // UnlockDevice logs the wrapped service's UnlockDevice.
 func (c *Service) UnlockDevice(ctx context.Context, id api.DeviceId) error {
 	done := start(ctx, "device.unlock", "device_id", id)
@@ -418,9 +434,9 @@ func (c *Service) RemoveDevice(ctx context.Context, id api.DeviceId) error {
 }
 
 // RollbackDevice logs the wrapped service's RollbackDevice.
-func (c *Service) RollbackDevice(ctx context.Context, id api.DeviceId, within time.Duration) (api.Rollback, error) {
+func (c *Service) RollbackDevice(ctx context.Context, id api.DeviceId, since time.Time, digest string) (api.Rollback, error) {
 	done := start(ctx, "device.rollback", "device_id", id)
-	result, err := c.Service.RollbackDevice(ctx, id, within)
+	result, err := c.Service.RollbackDevice(ctx, id, since, digest)
 	done(err)
 	return result, err
 }

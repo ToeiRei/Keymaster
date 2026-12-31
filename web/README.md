@@ -5,7 +5,7 @@ TypeScript and [Vue 3](https://vuejs.org), built with Vite.
 | Folder | What it is |
 |---|---|
 | `shared/` | what every web frontend needs: the API, its texts and errors, the translations. `src/gen` is generated. |
-| `admin/` | the admin UI of `keymaster serve`: devices, sessions, locks, password, settings, activity |
+| `admin/` | the admin UI of `keymaster serve`: devices, sessions, locks, password, maintenance, database, logs, settings, activity |
 | `web.go` | embeds `admin/dist` into the program |
 
 The admin UI is work in progress, a bare skeleton: every page works, none is designed.
@@ -41,6 +41,10 @@ out of date. After adding a package, run `make notice` as well.
   those only for the admin UI start with `admin.`. The server offers them, so restart it.
 - **Calls** go through `guarded(admin.…)`, which notices when the login is gone.
   `useCall` keeps the result, the error and whether it runs.
+- **What needs the server's password again** goes through `withPassword`, which asks and
+  tries once more. Backups are plain requests, with `post`.
+- **Pages that refresh** use `useRefresh` and pass its options on to their calls, so an open
+  page does not keep the browser logged in.
 - **Errors and texts of the server** are rendered here, in the chosen language:
   `describeError(e)`, `textOf(text)`.
 - **Ids are `bigint`**, as the API has 64-bit numbers.

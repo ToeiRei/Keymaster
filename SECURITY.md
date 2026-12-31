@@ -49,10 +49,10 @@ of the server can log in to every managed account.
 | sits between device and server | not read or change anything with `tls: self`, as devices know the server's fingerprint; with a certificate from a CA, only by getting a false one for your host name |
 | runs the proxy that ends the encryption | read and change everything, the password included |
 | has a paired device, not the password | read all records but no secrets, deploy, verify, rotate keys, onboard and add accounts, switch accounts on and off, and take access away |
-| has a paired device and the password | do everything, including a backup with all private keys |
+| has a paired device and the password | change everything, also decommission accounts, pair more devices and change the password; get temporary keys for single accounts with transfers. A backup with all private keys, or restoring one, is refused; the same password opens the admin UI, though, so limit `trusted_networks` of the admin UI and change the password when someone leaves |
 | is the server's user, or root there | do everything; there the password is not asked for |
 | opens the admin UI | nothing from outside `trusted_networks`; from there, only log in with a link or the password. PINs do not work, and after ten wrong passwords only a link does |
-| is logged in to the admin UI | manage devices, the password and sessions; to reach keys and accounts, pair a device of their own, which the audit log shows |
+| is logged in to the admin UI | manage devices, the password and sessions, read the log, and see what each device did; with the server's password as well, which it asks for again, take a backup with all private keys, replace everything with another one, move the server to another database, make it connect to a database address of their choice, and rotate all keys; to reach keys and accounts, pair a device of their own, which the audit log shows |
 | controls a managed host | not log in elsewhere: each account has a key of its own, unless accounts share one after an upgrade |
 
 **The password** is checked by the server, which slows down wrong attempts and

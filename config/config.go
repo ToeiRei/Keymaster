@@ -65,6 +65,8 @@ type ConfigServer struct {
 	TLSKey  string `mapstructure:"tls_key" yaml:"tls_key,omitempty"`
 	// SecondFactor is required or off.
 	SecondFactor string `mapstructure:"second_factor" yaml:"second_factor,omitempty"`
+	// RotateAll names the paired devices that may rotate all keys at once.
+	RotateAll []string `mapstructure:"rotate_all" yaml:"rotate_all,omitempty"`
 	// TrustedNetworks need no second factor; TrustedProxies are believed in
 	// X-Forwarded-For.
 	TrustedNetworks []string `mapstructure:"trusted_networks" yaml:"trusted_networks,omitempty"`
@@ -79,6 +81,17 @@ type ConfigServer struct {
 	AdminURL    string `mapstructure:"admin_url" yaml:"admin_url,omitempty"`
 	// AdminPasskeyFile enables the optional WebAuthn credential store.
 	AdminPasskeyFile string `mapstructure:"admin_passkey_file" yaml:"admin_passkey_file,omitempty"`
+	// Backup is about the backups the server makes by itself.
+	Backup ConfigBackup `mapstructure:"backup" yaml:"backup,omitempty"`
+}
+
+// ConfigBackup is the server.backup section: none are made without Dir.
+type ConfigBackup struct {
+	Dir string `mapstructure:"dir" yaml:"dir,omitempty"`
+	// Every is a duration such as "24h", the default; Keep is how many stay,
+	// 0 for the default of 7.
+	Every string `mapstructure:"every" yaml:"every,omitempty"`
+	Keep  int    `mapstructure:"keep" yaml:"keep,omitempty"`
 }
 
 // TLSModes are how the server encrypts: with a certificate made from its own
@@ -505,6 +518,29 @@ func SavePath() (string, error) {
 		return used, nil
 	}
 	return GetConfigPath(false)
+}
+
+// CanSave tells why [Save] would fail to write its file, without changing it.
+func CanSave() error {
+	path, err := SavePath()
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err == nil {
+		return f.Close()
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err = os.CreateTemp(filepath.Dir(path), ".keymaster-*.tmp")
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Close(), os.Remove(f.Name()))
 }
 
 // writeFile writes c to path as YAML, creating its directory.

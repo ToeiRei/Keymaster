@@ -24,7 +24,7 @@ import (
 
 var deviceCmd = &cobra.Command{
 	Use:   "device",
-	Short: "Manage the devices that may use the server (add, list, unlock, remove)",
+	Short: "Manage the devices that may use the server (add, list, lock, unlock, remove)",
 	Long: `Devices reach a server started with 'keymaster serve' and log in with their
 SSH key. These commands work on the server and, with its password, from a
 paired device.`,
@@ -106,9 +106,30 @@ var deviceListCmd = &cobra.Command{
 	},
 }
 
+var deviceLockCmd = &cobra.Command{
+	Use:   "lock <name>",
+	Short: "Keep a device out until it is unlocked",
+	Long: `Locks a device at once: its sessions end, with what they run. It stays paired,
+and 'keymaster device unlock' lets it in again.`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return withClient(cmd, func(c client.Client) error {
+			d, err := findDevice(cmd, c, args[0])
+			if err != nil {
+				return err
+			}
+			if err := c.LockDevice(cmd.Context(), d.Id); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Device %s locked\n", d.Name)
+			return err
+		})
+	},
+}
+
 var deviceUnlockCmd = &cobra.Command{
 	Use:   "unlock <name>",
-	Short: "Let a device in again after too many wrong passwords",
+	Short: "Let a locked device in again",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return withClient(cmd, func(c client.Client) error {
@@ -159,7 +180,8 @@ you to decide. This works for a device that is removed already, too.`,
 			if within <= 0 {
 				return nil
 			}
-			preview, err := c.PreviewRollback(ctx, d.Id, within)
+			since := time.Now().Add(-within)
+			preview, err := c.PreviewRollback(ctx, d.Id, since)
 			if err != nil {
 				return err
 			}
@@ -174,7 +196,7 @@ you to decide. This works for a device that is removed already, too.`,
 					return errors.New("nothing was undone; the device stays removed")
 				}
 			}
-			done, err := c.RollbackDevice(ctx, d.Id, within)
+			done, err := c.RollbackDevice(ctx, d.Id, since, preview.Digest)
 			if err != nil {
 				return err
 			}
@@ -294,7 +316,7 @@ func registerDeviceCommands() {
 		deviceRemoveCmd.Flags().Bool("yes", false, "Do not ask before undoing")
 		serverPasswordCmd.Flags().Bool("remove", false, "Remove the password")
 	}
-	deviceCmd.AddCommand(deviceAddCmd, deviceListCmd, deviceUnlockCmd, deviceRemoveCmd)
+	deviceCmd.AddCommand(deviceAddCmd, deviceListCmd, deviceLockCmd, deviceUnlockCmd, deviceRemoveCmd)
 	for _, c := range deviceCmd.Commands() {
 		applyDefaultFlags(c)
 	}

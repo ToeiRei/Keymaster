@@ -265,6 +265,12 @@ func (c calls) RotateAccountKey(id client.AccountId, keyType string) (*ProgressL
 	})
 }
 
+func (c calls) RotateAccountKeys(keyType string, ids ...client.AccountId) (*ProgressLog, error) {
+	return collectAccounts(func(p chan<- client.ProgressAccounts) error {
+		return c.km.c.RotateAccountKeys(c.km.ctx, c.km.answers, p, keyType, ids...)
+	})
+}
+
 func (c calls) ProbeOnboarding(id client.OnboardingId) (client.OnboardingProbe, *ProgressLog, error) {
 	var info client.OnboardingProbe
 	log, err := collectAccount(0, func(p chan<- client.ProgressAccount) error {
@@ -319,16 +325,25 @@ func (c calls) AddDevice(name, key string) (client.Device, error) {
 	return c.km.c.AddDevice(c.km.ctx, name, key)
 }
 
+func (c calls) LockDevice(id client.DeviceId) error   { return c.km.c.LockDevice(c.km.ctx, id) }
 func (c calls) UnlockDevice(id client.DeviceId) error { return c.km.c.UnlockDevice(c.km.ctx, id) }
 
 func (c calls) RemoveDevice(id client.DeviceId) error { return c.km.c.RemoveDevice(c.km.ctx, id) }
 
-func (c calls) PreviewRollback(id client.DeviceId, within time.Duration) (client.Rollback, error) {
-	return c.km.c.PreviewRollback(c.km.ctx, id, within)
+func (c calls) ListDeviceAuditLogs(id client.DeviceId, after client.AuditLogId, limit int) ([]client.AuditLog, error) {
+	return c.km.c.ListDeviceAuditLogs(c.km.ctx, id, after, limit)
 }
 
-func (c calls) RollbackDevice(id client.DeviceId, within time.Duration) (client.Rollback, error) {
-	return c.km.c.RollbackDevice(c.km.ctx, id, within)
+func (c calls) DeviceActivity(id client.DeviceId, from time.Time) (client.DeviceActivity, error) {
+	return c.km.c.DeviceActivity(c.km.ctx, id, from)
+}
+
+func (c calls) PreviewRollback(id client.DeviceId, since time.Time) (client.Rollback, error) {
+	return c.km.c.PreviewRollback(c.km.ctx, id, since)
+}
+
+func (c calls) RollbackDevice(id client.DeviceId, since time.Time, digest string) (client.Rollback, error) {
+	return c.km.c.RollbackDevice(c.km.ctx, id, since, digest)
 }
 
 func (c calls) SetServerPassword(password string) error {

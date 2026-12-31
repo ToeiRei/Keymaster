@@ -97,6 +97,10 @@ vulnerability checks, and tests. The analyzers are declared separately in
 project, rather than relying on globally installed binaries. Dependabot tracks
 their releases. A new Go release can still require updated analyzer support.
 
+If you change how Keymaster works on hosts, run `make e2e` too: it uses the real
+program against SSH servers in Docker. See
+[internal/e2e/README.md](internal/e2e/README.md).
+
 After changing a proto file in `api/rpc/proto`, run `make proto` and commit the
 generated code with it; CI fails if they differ.
 

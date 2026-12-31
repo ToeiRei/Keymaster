@@ -51,7 +51,7 @@ func (km *Keymaster) DevicesShouldBe(names ...string) {
 // RollbackShouldFindNothing checks that a device changed nothing lately.
 func (km *Keymaster) RollbackShouldFindNothing(name string) {
 	km.t.Helper()
-	r, err := km.call().PreviewRollback(km.device(name).Id, time.Hour)
+	r, err := km.call().PreviewRollback(km.device(name).Id, time.Now().Add(-time.Hour))
 	if err != nil {
 		km.fatalf("preview the rollback of %s:\n%s", name, describeError(err))
 	}
