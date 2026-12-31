@@ -282,9 +282,7 @@ func (u *undo) update(ctx context.Context, ch change, now values) error {
 	if len(restored) == 0 {
 		return nil
 	}
-	if ch.old[cacheField] != nil && slices.ContainsFunc(addressFields, func(f string) bool { return restored[f] != nil }) {
-		restored[cacheField] = ch.old[cacheField]
-	}
+	moves := slices.ContainsFunc(addressFields, func(f string) bool { return restored[f] != nil })
 	if restored[secretField] != nil && ch.old[serialField] != nil {
 		restored[serialField] = ch.old[serialField]
 	}
@@ -293,9 +291,21 @@ func (u *undo) update(ctx context.Context, ch change, now values) error {
 			restored[field] = value
 		}
 	}
+	// others may have moved it too, then nothing is known of where it is now
+	back := moves && ch.old[cacheField] != nil && !slices.ContainsFunc(addressFields, func(f string) bool { return string(restored[f]) != string(ch.old[f]) })
+	if back {
+		restored[cacheField] = ch.old[cacheField]
+	}
 	model, err := modelOf(ch.rowKey, restored)
 	if err != nil {
 		return err
+	}
+	if account, ok := model.(*db.AccountModel); ok && moves && !back {
+		stored, err := modelOf(ch.rowKey, now)
+		if err != nil {
+			return err
+		}
+		account.ConnectorCache = movedCache(*stored.(*db.AccountModel), *account)
 	}
 	if ok, err := fits(ctx, u.idb, model); err != nil {
 		return err
