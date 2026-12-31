@@ -1,3 +1,7 @@
+# Copyright (c) 2027 Keymaster Team
+# Keymaster - SSH key management system
+# This source code is licensed under the MIT license found in the LICENSE file.
+
 # OpenWrt, whose Dropbear takes the keys of root from /etc/dropbear
 ARG BASE
 FROM ${BASE}

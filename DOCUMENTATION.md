@@ -1,3 +1,9 @@
+<!--
+  Copyright (c) 2027 Keymaster Team
+  Keymaster - SSH key management system
+  This source code is licensed under the MIT license found in the LICENSE file.
+-->
+
 # Keymaster documentation
 
 Keymaster manages SSH public keys in the `authorized_keys` files of remote

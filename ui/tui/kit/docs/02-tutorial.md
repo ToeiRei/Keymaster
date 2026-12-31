@@ -1,3 +1,9 @@
+<!--
+  Copyright (c) 2027 Keymaster Team
+  Keymaster - SSH key management system
+  This source code is licensed under the MIT license found in the LICENSE file.
+-->
+
 # 2. Tutorial: a first page
 
 This chapter builds a small "notes" page in six steps. It loads notes in the

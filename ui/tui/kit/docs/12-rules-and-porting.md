@@ -1,3 +1,9 @@
+<!--
+  Copyright (c) 2027 Keymaster Team
+  Keymaster - SSH key management system
+  This source code is licensed under the MIT license found in the LICENSE file.
+-->
+
 # 12. Rules, pitfalls and building blocks
 
 A checklist to keep at hand while writing components, plus notes on the

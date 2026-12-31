@@ -1,3 +1,7 @@
+# Copyright (c) 2027 Keymaster Team
+# Keymaster - SSH key management system
+# This source code is licensed under the MIT license found in the LICENSE file.
+
 # Desktop entry for Keymaster's graphical interface on Linux.
 # Copy it to ~/.local/share/applications/ (or /usr/share/applications/) and
 # adjust Exec if keymaster is not on the PATH. Launchers start it in your home

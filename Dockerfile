@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1
+# Copyright (c) 2027 Keymaster Team
+# Keymaster - SSH key management system
+# This source code is licensed under the MIT license found in the LICENSE file.
 
 # The Keymaster server: see "In a container" in DOCUMENTATION.md, and
 # contrib/docker for a compose file.
