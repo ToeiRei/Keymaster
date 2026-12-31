@@ -122,4 +122,13 @@ func TestAMovedCacheKeepsOnlyWhatIsTrueOfTheServer(t *testing.T) {
 	if got := *c.Moved(true).(*cache); got != (cache{KnownHost: c.KnownHost, LastSeen: c.LastSeen}) {
 		t.Errorf("another user: %+v", got)
 	}
+
+	c.LastSeen.KeySources = &keySources{Others: []string{"/root/.ssh/authorized_keys2"}}
+	got := c.Moved(true).(*cache)
+	if got.LastSeen.KeySources != nil || got.LastSeen.ServerVersion != c.LastSeen.ServerVersion {
+		t.Errorf("another user still has the key files of the old one: %+v", got.LastSeen)
+	}
+	if c.LastSeen.KeySources == nil {
+		t.Error("the cache it came from has changed")
+	}
 }

@@ -45,7 +45,14 @@ func (c *cache) Moved(sameServer bool) connector.Cache {
 	if !sameServer {
 		return &cache{}
 	}
-	return &cache{KnownHost: c.KnownHost, LastSeen: c.LastSeen}
+	last := c.LastSeen
+	if last != nil && last.KeySources != nil {
+		// where keys come from depends on the user
+		kept := *last
+		kept.KeySources = nil
+		last = &kept
+	}
+	return &cache{KnownHost: c.KnownHost, LastSeen: last}
 }
 
 func (c *Connector) ParseCache(raw string) (connector.Cache, error) {
