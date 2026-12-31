@@ -412,7 +412,7 @@ func TestCriticalCallsNeedThePassword(t *testing.T) {
 
 func TestThePasswordCountsForOneDevice(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := serveFar(t, server.Remote{PasswordEvery: 30 * time.Minute})
+		f := serveFar(t, server.Remote{AskEvery: 30 * time.Minute})
 		laptop := newSigner(t, newKey(t))
 		f.gate.devices = append(f.gate.devices, api.Device{Id: 2, Name: "laptop", PublicKey: string(laptop.PublicKey().Marshal())})
 		c := f.login()

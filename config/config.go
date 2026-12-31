@@ -65,9 +65,9 @@ type ConfigServer struct {
 	TLSKey  string `mapstructure:"tls_key" yaml:"tls_key,omitempty"`
 	// SecondFactor is required or off.
 	SecondFactor string `mapstructure:"second_factor" yaml:"second_factor,omitempty"`
-	// PasswordEvery is how long a device needs the password only once, such as
+	// AskEvery is how long a device needs the password only once, such as
 	// 8h; empty for the default.
-	PasswordEvery string `mapstructure:"password_every" yaml:"password_every,omitempty"`
+	AskEvery string `mapstructure:"ask_every" yaml:"ask_every,omitempty"`
 	// RotateAll names the paired devices that may rotate all keys at once.
 	RotateAll []string `mapstructure:"rotate_all" yaml:"rotate_all,omitempty"`
 	// TrustedNetworks need no second factor; TrustedProxies are believed in

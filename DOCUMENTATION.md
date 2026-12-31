@@ -339,7 +339,7 @@ at a time works for all. The name counts, so take it out of the list when you re
 device: another one paired under that name would have the right too.
 
 It has at least 6 characters. Enter it once and that device is good for 8 hours, in
-the TUI, the GUI and for commands; `password_every` in the
+the TUI, the GUI and for commands; `ask_every` in the
 [settings](#settings-of-the-server) changes how long. Within that time, whoever has
 the device needs no password, so [remove a lost one](#a-lost-or-stolen-device) at
 once: that ends it, as do locking the device, a new password and a restart of the server. After 10
@@ -383,7 +383,7 @@ server:
   tls_cert: ""               # for files; read again when they change
   tls_key: ""
   second_factor: required    # off: no password needed, for protected networks
-  password_every: 8h         # how long a device needs the password only once
+  ask_every: 8h              # how long a device needs the password only once
   rotate_all: []             # names of the paired devices that may use rotate-key --all
   trusted_networks: []       # paired devices there need no password
   trusted_proxies: []        # whose X-Forwarded-For counts

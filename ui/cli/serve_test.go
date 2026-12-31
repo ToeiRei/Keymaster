@@ -145,23 +145,23 @@ func TestServeOffersTheDatabaseToPairedDevices(t *testing.T) {
 
 func TestServerSettingsAreChecked(t *testing.T) {
 	for want, s := range map[string]config.ConfigServer{
-		"second_factor":             {SecondFactor: "maybe"},
-		"password_every":            {PasswordEvery: "8"},
-		"password_every is \"-1h\"": {PasswordEvery: "-1h"},
-		"tls is":                    {TLS: "on"},
-		"tls_cert":                  {TLS: "files"},
-		"trusted_networks":          {TrustedNetworks: []string{"home"}},
-		"trusted_proxies":           {TrustedProxies: []string{"10.0.0.1/99"}},
-		"admin_listen":              {AdminListen: "8444"},
-		"admin_url":                 {AdminListen: ":8444", AdminURL: "keys.example.net"},
+		"second_factor":        {SecondFactor: "maybe"},
+		"ask_every":            {AskEvery: "8"},
+		"ask_every is \"-1h\"": {AskEvery: "-1h"},
+		"tls is":               {TLS: "on"},
+		"tls_cert":             {TLS: "files"},
+		"trusted_networks":     {TrustedNetworks: []string{"home"}},
+		"trusted_proxies":      {TrustedProxies: []string{"10.0.0.1/99"}},
+		"admin_listen":         {AdminListen: "8444"},
+		"admin_url":            {AdminListen: ":8444", AdminURL: "keys.example.net"},
 	} {
 		if _, err := newFront(s); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%+v: %v, want %s", s, err, want)
 		}
 	}
-	f, err := newFront(config.ConfigServer{PasswordEvery: "30m", TrustedNetworks: []string{" 192.168.1.7/24", "", "::1"}})
+	f, err := newFront(config.ConfigServer{AskEvery: "30m", TrustedNetworks: []string{" 192.168.1.7/24", "", "::1"}})
 	if err != nil || len(f.rules.TrustedNetworks) != 2 || f.rules.TrustedNetworks[0].String() != "192.168.1.0/24" ||
-		f.rules.PasswordEvery != 30*time.Minute || f.rules.NoSecondFactor || f.settings.TLS != "self" || f.settings.Listen != defaultListen {
+		f.rules.AskEvery != 30*time.Minute || f.rules.NoSecondFactor || f.settings.TLS != "self" || f.settings.Listen != defaultListen {
 		t.Errorf("%+v, %v", f, err)
 	}
 }

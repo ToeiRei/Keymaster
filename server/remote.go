@@ -33,9 +33,9 @@ import (
 const (
 	// challengeTTL is how long a login may take; a FIDO key waits for a touch.
 	challengeTTL = time.Minute
-	// DefaultPasswordEvery is how long a device needs the password only once,
+	// DefaultAskEvery is how long a device needs the password only once,
 	// unless configured: a working day.
-	DefaultPasswordEvery = 8 * time.Hour
+	DefaultAskEvery = 8 * time.Hour
 	// maxUnlockPause bounds the wait after wrong passwords.
 	maxUnlockPause = 30 * time.Second
 	// readTimeout is how long a device may take to send a request.
@@ -50,9 +50,9 @@ type Remote struct {
 	// NoSecondFactor lets every paired device make critical calls without the
 	// password.
 	NoSecondFactor bool
-	// PasswordEvery is how long a device that gave the password does not need
-	// it again; zero is [DefaultPasswordEvery].
-	PasswordEvery time.Duration
+	// AskEvery is how long a device that gave the password does not need
+	// it again; zero is [DefaultAskEvery].
+	AskEvery time.Duration
 	// TrustedNetworks do not need it either.
 	TrustedNetworks []netip.Prefix
 	// RotateAll names the devices that may rotate many keys with one call.
@@ -336,7 +336,7 @@ func (h *handler) Unlock(ctx context.Context, r *pb.UnlockRequest) (*pb.Empty, e
 	switch {
 	case err == nil:
 		u.wrong = 0
-		unlock(cmp.Or(c.PasswordEvery, DefaultPasswordEvery))
+		unlock(cmp.Or(c.AskEvery, DefaultAskEvery))
 	case errors.Is(err, api.ErrPasswordWrong):
 		u.wrong++
 	case errors.Is(err, api.ErrDeviceLocked):
