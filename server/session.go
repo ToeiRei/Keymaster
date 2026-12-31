@@ -28,6 +28,8 @@ type session struct {
 	// ctx is done when the session ends.
 	ctx    context.Context
 	cancel context.CancelFunc
+	// proved is when it gave the password last, guarded by server.mu.
+	proved time.Time
 	// timer ends the session unless a call resets it in time.
 	timer *time.Timer
 	// calls are those still running.

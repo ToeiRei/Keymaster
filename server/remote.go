@@ -36,6 +36,9 @@ const (
 	// DefaultAskEvery is how long a device needs the password only once,
 	// unless configured: a working day.
 	DefaultAskEvery = 8 * time.Hour
+	// proofTTL is how long the password counts for setting a new one: just
+	// long enough to repeat the call that asked for it.
+	proofTTL = time.Minute
 	// maxUnlockPause bounds the wait after wrong passwords.
 	maxUnlockPause = 30 * time.Second
 	// readTimeout is how long a device may take to send a request.
@@ -290,7 +293,7 @@ func (c *caller) admit(ctx context.Context, sess *session, procedure string) (tr
 	if !Critical(call) || c.NoSecondFactor {
 		return false, nil
 	}
-	if c.s.unlockedNow(sess.device.Id) {
+	if call == setPassword && c.s.provedNow(sess) || call != setPassword && c.s.unlockedNow(sess.device.Id) {
 		return false, nil
 	}
 	if c.trusted {
@@ -331,7 +334,7 @@ func (h *handler) Unlock(ctx context.Context, r *pb.UnlockRequest) (*pb.Empty, e
 			return nil, ctx.Err()
 		}
 	}
-	unlock := h.s.unlocking(sess.device.Id)
+	unlock := h.s.unlocking(sess)
 	err := c.Gate.CheckServerPassword(ctx, sess.device.Id, r.GetPassword())
 	switch {
 	case err == nil:
@@ -353,10 +356,17 @@ func (s *Server) unlockedNow(id api.DeviceId) bool {
 	return time.Now().Before(s.unlocked[id])
 }
 
-// unlocking returns how to unlock the device once its password is checked. It
+// provedNow tells whether this session gave the password just now.
+func (s *Server) provedNow(sess *session) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !sess.proved.IsZero() && time.Since(sess.proved) < proofTTL
+}
+
+// unlocking returns how to unlock the session's device once its password is checked. It
 // does nothing if any were locked meanwhile: this one, or that was the old
 // password. Another device is asked again.
-func (s *Server) unlocking(id api.DeviceId) func(time.Duration) {
+func (s *Server) unlocking(sess *session) func(time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	locks := s.locks
@@ -364,7 +374,8 @@ func (s *Server) unlocking(id api.DeviceId) func(time.Duration) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.locks == locks {
-			s.unlocked[id] = time.Now().Add(d)
+			sess.proved = time.Now()
+			s.unlocked[sess.device.Id] = sess.proved.Add(d)
 		}
 	}
 }
@@ -374,18 +385,30 @@ func (s *Server) unlocking(id api.DeviceId) func(time.Duration) {
 func (s *Server) lockAll(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	clear(s.unlocked)
-	s.locks++
+	s.forgetAll()
 	if s.admin != nil {
 		s.admin.dropOthers(ctx)
 	}
 }
 
+// forgetAll makes every device give the password again; s.mu is held.
+func (s *Server) forgetAll() {
+	clear(s.unlocked)
+	for _, sess := range s.sessions {
+		sess.proved = time.Time{}
+	}
+	s.locks++
+}
+
 // dropRemoved ends the sessions of devices that may no longer log in. It
 // waits for what they run, but not for the calling session.
 func (s *Server) dropRemoved(ctx context.Context) error {
-	devices, err := s.service.ListDevices(ctx)
+	devices, err := s.service.ListDevices(context.WithoutCancel(ctx))
 	if err != nil {
+		// nobody knows who was locked, so all give the password again
+		s.mu.Lock()
+		s.forgetAll()
+		s.mu.Unlock()
 		return err
 	}
 	allowed := map[api.DeviceId]bool{}

@@ -925,3 +925,68 @@ func TestRenewedCertificatesAreReadAgain(t *testing.T) {
 		t.Error("the renewed certificate was not used")
 	}
 }
+
+// Whoever has a stolen device cannot shut the others out with a new password.
+func TestANewPasswordNeedsTheOldOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := serveFar(t, server.Remote{})
+		c := f.login()
+		ask, _ := answers("secret")
+		client.OnPassword(c, ask)
+		if err := critical(t, c); err != nil {
+			t.Fatal(err)
+		}
+		// a copy of the key gets another session
+		if err := f.login().SetServerPassword(t.Context(), "stolen"); !errors.Is(err, api.ErrPasswordNeeded) {
+			t.Errorf("another session at once: %v", err)
+		}
+		time.Sleep(time.Minute)
+		if err := critical(t, c); err != nil {
+			t.Fatalf("still unlocked: %v", err)
+		}
+		client.OnPassword(c, nil)
+		if err := c.SetServerPassword(t.Context(), "stolen"); !errors.Is(err, api.ErrPasswordNeeded) || f.gate.password != "secret" {
+			t.Errorf("a minute later: %v, the password is %q", err, f.gate.password)
+		}
+		ask, asked := answers("wrong", "secret")
+		client.OnPassword(c, ask)
+		if err := c.SetServerPassword(t.Context(), "another"); err != nil || *asked != 2 || f.gate.password != "another" {
+			t.Errorf("asked %d times: %v", *asked, err)
+		}
+		if err := c.SetServerPassword(t.Context(), "third"); !errors.Is(err, api.ErrPasswordNeeded) {
+			t.Errorf("the old password counts for the next change: %v", err)
+		}
+	})
+}
+
+// If nobody can tell who was locked, everyone gives the password again.
+func TestALockCountsEvenIfTheListFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := serveFar(t, server.Remote{})
+		laptop := newSigner(t, newKey(t))
+		f.gate.devices = append(f.gate.devices, api.Device{Id: 2, Name: "laptop", PublicKey: string(laptop.PublicKey().Marshal())})
+		other, err := f.dial(laptop, f.fingerprint(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := f.login()
+		for _, c := range []*remote.Client{c, other} {
+			ask, _ := answers("secret")
+			client.OnPassword(c, ask)
+			if err := critical(t, c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		broken := errors.New("no database")
+		f.core.Overwrites.ListDevices = func(context.Context) ([]api.Device, error) { return nil, broken }
+		if err := other.LockDevice(t.Context(), 1); err == nil {
+			t.Error("the failure is hidden")
+		}
+		f.gate.mu.Lock()
+		f.gate.devices[0].Locked = false
+		f.gate.mu.Unlock()
+		if err := critical(t, f.login()); !errors.Is(err, api.ErrPasswordNeeded) {
+			t.Errorf("locked and let in again: %v", err)
+		}
+	})
+}
