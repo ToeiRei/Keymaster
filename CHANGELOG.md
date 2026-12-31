@@ -59,7 +59,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   the hosts first and shows, per account, per key or as the lines of
   `authorized_keys`, which keys come, go or change, and why. Accounts can be
   left out, and a key Keymaster does not know can be added instead of
-  removed. Nothing is written until you agree.
+  removed. Nothing is written until you agree. Adding one tells which other
+  accounts a rule for all keys would give it to, a key that only looks like
+  Keymaster's own is named as such, and Verify tells if a host takes keys from
+  other files, too.
 - **A new look for the graphical interface**: details open next to the list,
   lists can be filtered, grouped and sorted, the dashboard shows what needs
   attention, analytics shows activity over time, and the first start

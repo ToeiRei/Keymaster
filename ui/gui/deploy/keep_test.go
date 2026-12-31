@@ -174,3 +174,48 @@ func TestAKeyWhoseTimeMayBeUpIsNotKeptInSilence(t *testing.T) {
 		t.Errorf("offers to keep it:\n%s", kittest.Texts(w))
 	}
 }
+
+// A rule for all keys takes a key that is added further than the accounts it
+// was on.
+func TestKeepingAKeyTellsWhereElseItGets(t *testing.T) {
+	cl := newClient()
+	fx := testui.AccessFixture(t, cl)
+	bare, a1 := fx.Accounts["bare"], fx.Accounts["a1"]
+	line, _ := testui.NewKey(t)
+	parts := strings.Fields(line)
+	f := newFlow(Verify, cl, []client.Account{bare}, nil)
+	f.read = []client.Account{bare}
+	f.differences = map[client.AccountId]client.Difference{bare.Id: {Keys: []client.KeyDifference{
+		{Change: client.Removed, Reason: client.ReasonUnknown, Algorithm: parts[0], Data: parts[1], Comment: "guest"},
+		{Change: client.Removed, Reason: client.ReasonMarked, Algorithm: parts[0], Data: "x", Comment: "keymaster-rotating"},
+	}}}
+	keys := f.unknownKeys()
+	if len(keys) != 1 {
+		t.Fatalf("offers %+v", keys)
+	}
+	now := time.Now()
+	f.data = data{accounts: []client.Account{bare, a1, fx.Accounts["off"]}}
+	for name, c := range map[string]struct {
+		rule client.Rule
+		want []client.Account
+	}{
+		"all accounts":     {client.Rule{}, []client.Account{a1}},
+		"one by its tag":   {client.Rule{AccountTag: "site:berlin", ExpiresAt: now.Add(time.Hour)}, []client.Account{a1}},
+		"over":             {client.Rule{ExpiresAt: now.Add(-time.Hour)}, nil},
+		"where it is":      {client.Rule{AccountId: bare.Id}, nil},
+		"keys with a tag":  {client.Rule{PublicKeyTag: "mine"}, nil},
+		"another key only": {client.Rule{PublicKeyId: 1}, nil},
+	} {
+		f.data.rules = []client.Rule{c.rule}
+		if got := keys[0].spreads(f.data, now); !slices.Equal(idsOf(got), idsOf(c.want)) {
+			t.Errorf("%s: %v", name, names(got))
+		}
+	}
+	f.data.rules = []client.Rule{{}}
+	w := covered(t)
+	f.keep(w, keys)
+	w.TestRender(nil)
+	if texts := kittest.Texts(w); !strings.Contains(texts, "rule for all keys") || !strings.Contains(texts, accountTitle(a1)) {
+		t.Errorf("does not warn:\n%s", texts)
+	}
+}

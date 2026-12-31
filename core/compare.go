@@ -72,7 +72,7 @@ func (c *Core) CompareAccounts(ctx context.Context, userRequester api.UserReques
 	for _, a := range accounts {
 		target := accountConnectionData(a)
 		if comparison, ok := compared[target]; ok {
-			differences = append(differences, api.Compare(a.Id, hostState(comparison), api.CompareData{Access: access[a.Id], Expired: expired[a.Id], Keys: data.Keys}))
+			differences = append(differences, api.Compare(a.Id, hostState(comparison), api.CompareData{Now: now, Access: access[a.Id], Expired: expired[a.Id], Keys: data.Keys}))
 		} else if d, ok := read[target]; ok {
 			d.Account = a.Id
 			differences = append(differences, d)

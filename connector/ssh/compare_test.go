@@ -96,22 +96,23 @@ func TestTargetKeysSplitsOptions(t *testing.T) {
 // that would remove it without a word.
 func TestTargetKeysTellsWhoseAKeyIs(t *testing.T) {
 	const a, b = "ssh-ed25519 " + keyA, "ssh-ed25519 " + keyB
-	for line, system := range map[string]bool{
-		a + " do not remove":             false,
-		"no-pty " + a + " do not remove": false,
-		`command="/usr/bin/backup",` + sshRestrictOptions + " " + a + " do not remove":      false,
-		`command="/opt/not-sftp-server",` + sshRestrictOptions + " " + a + " do not remove": false,
+	type whose struct{ system, marked bool }
+	for line, want := range map[string]whose{
+		a + " do not remove":             {},
+		"no-pty " + a + " do not remove": {},
+		`command="/usr/bin/backup",` + sshRestrictOptions + " " + a + " do not remove":      {},
+		`command="/opt/not-sftp-server",` + sshRestrictOptions + " " + a + " do not remove": {},
 		// the account's own, however it is written
-		b + " do not remove": true,
-		b + " renamed":       true,
-		// one from before, in what only Keymaster writes
-		hardening{}.line(a, sshInternalKeyComment):                                          true,
-		hardening{profileSFTPServer, "/usr/lib/sftp-server"}.line(a, sshInternalKeyComment): true,
-		hardening{Profile: profileRestricted}.line(a, sshInternalKeyComment):                true,
-		hardening{Profile: profilePlain}.line(a, sshRetiringKeyComment):                     true,
+		b + " do not remove": {system: true},
+		b + " renamed":       {system: true},
+		// one from before, or a stranger's in what only Keymaster writes
+		hardening{}.line(a, sshInternalKeyComment):                                          {marked: true},
+		hardening{profileSFTPServer, "/usr/lib/sftp-server"}.line(a, sshInternalKeyComment): {marked: true},
+		hardening{Profile: profileRestricted}.line(a, sshInternalKeyComment):                {marked: true},
+		hardening{Profile: profilePlain}.line(a, sshRetiringKeyComment):                     {marked: true},
 	} {
-		if got := targetKeys(line, b); len(got) != 1 || got[0].System != system {
-			t.Errorf("%s: %+v, want system %t", line, got, system)
+		if got := targetKeys(line, b); len(got) != 1 || (whose{got[0].System, got[0].Marked}) != want {
+			t.Errorf("%s: %+v, want %+v", line, got, want)
 		}
 	}
 }

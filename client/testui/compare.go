@@ -53,7 +53,7 @@ func (c *Client) CompareAccounts(ctx context.Context, userRequester client.UserR
 			Wanted:     targetKeys(file),
 			HeldFile:   held,
 			WantedFile: file,
-		}, client.CompareData{Access: access[a.Id], Expired: expired[a.Id], Keys: keys})
+		}, client.CompareData{Now: now, Access: access[a.Id], Expired: expired[a.Id], Keys: keys})
 	}
 	return out, nil
 }

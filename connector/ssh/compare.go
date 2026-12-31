@@ -76,8 +76,9 @@ func targetKeys(content, system string) []connector.TargetKey {
 			Algorithm: pub.Type(),
 			Data:      base64.StdEncoding.EncodeToString(pub.Marshal()),
 			Comment:   comment,
-			System:    own != nil && bytes.Equal(pub.Marshal(), own.Marshal()) || isSystemLine(trimmed, comment, options),
+			System:    own != nil && bytes.Equal(pub.Marshal(), own.Marshal()),
 		}
+		key.Marked = !key.System && isSystemLine(trimmed, comment, options)
 		if rest, ok := strings.CutPrefix(comment, globalKeyCommentPrefix); ok && (rest == "" || rest[0] == ' ') {
 			key.Comment = strings.TrimSpace(rest)
 		}
@@ -101,7 +102,7 @@ func targetKeys(content, system string) []connector.TargetKey {
 }
 
 // isSystemLine tells whether a line that has another key than the account's
-// system key is an old one of Keymaster's. Its comment "do not remove" is one
+// system key looks like an old one of Keymaster's. Its comment "do not remove" is one
 // people use as well, so that counts only with the options of a [hardening];
 // one without any is left for the user to decide.
 func isSystemLine(line, comment string, options []string) bool {

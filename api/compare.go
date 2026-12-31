@@ -75,10 +75,14 @@ const (
 	ReasonUnknown
 	// ReasonExpiry: a changed key stops working at another time.
 	ReasonExpiry
-	// ReasonText: a changed key has another comment or other options.
+	// ReasonText: a changed key has another comment or other options. With
+	// other options, it may stop working at another time as well.
 	ReasonText
 	// ReasonSystem: the key is Keymaster's own.
 	ReasonSystem
+	// ReasonMarked: a removed key is marked as Keymaster's, but is neither its
+	// current one nor known: a leftover, or someone else's in disguise.
+	ReasonMarked
 )
 
 // KeyDifference is a key of an account's host, of Keymaster, or of both.
@@ -129,13 +133,18 @@ type HostKey struct {
 	Options string
 	// ExpiresAt is when the host stops accepting it; zero never.
 	ExpiresAt time.Time
-	// System is set for the keys Keymaster logs in with.
+	// System is set for the key Keymaster logs in with.
 	System bool
+	// Marked is set for any other key in a line as only Keymaster writes them.
+	// Anyone who can write to the host can imitate that.
+	Marked bool
 }
 
 // CompareData is what [Compare] needs besides the comparison: the access the
-// account has now, what it would have if nothing expired, and all keys.
+// account has now, what it would have if nothing expired, and all keys; Now
+// is when the host was read.
 type CompareData struct {
+	Now     time.Time
 	Access  []Access
 	Expired []Access
 	Keys    []PublicKey
@@ -155,11 +164,14 @@ func Compare(account AccountId, c Comparison, data CompareData) Difference {
 	for _, a := range data.Access {
 		access[a.PublicKey.Id] = a
 	}
+	c.Held = withoutOver(c.Held, data.Now)
 	held, want := map[id][]HostKey{}, map[id][]HostKey{}
 	for _, k := range c.Held {
 		held[idOf(k)] = append(held[idOf(k)], k)
 	}
 	for _, k := range c.Wanted {
+		// what Keymaster itself writes is no disguise
+		k.System, k.Marked = k.System || k.Marked, false
 		want[idOf(k)] = append(want[idOf(k)], k)
 	}
 	// Keymaster may have a key more than once, with other comments
@@ -190,6 +202,7 @@ func Compare(account AccountId, c Comparison, data CompareData) Difference {
 			continue
 		}
 		wanted[idOf(k)] = true
+		k = want[idOf(k)][0]
 		// a key may be there twice, on either side; a line that has no like on
 		// the other one is the news
 		on := held[idOf(k)]
@@ -206,9 +219,12 @@ func Compare(account AccountId, c Comparison, data CompareData) Difference {
 		} else {
 			e.HostExpiresAt, e.HostComment, e.HostOptions = h.ExpiresAt, printable(h.Comment), printable(h.Options)
 			switch {
+			case h.Options != k.Options:
+				// matters more than an end, which shows in the times
+				e.Change, e.Reason = Changed, ReasonText
 			case !h.ExpiresAt.Equal(k.ExpiresAt):
 				e.Change, e.Reason = Changed, ReasonExpiry
-			case h.Comment != k.Comment || h.Options != k.Options:
+			case h.Comment != k.Comment:
 				e.Change, e.Reason = Changed, ReasonText
 			}
 		}
@@ -223,12 +239,18 @@ func Compare(account AccountId, c Comparison, data CompareData) Difference {
 			continue
 		}
 		gone[idOf(k)] = true
+		// one that is there twice works as long as the line that lasts longest
+		lines := held[idOf(k)]
+		k = slices.MaxFunc(lines, func(a, b HostKey) int { return compareEnds(a.ExpiresAt, b.ExpiresAt) })
+		marked := !slices.ContainsFunc(lines, func(l HostKey) bool { return !l.Marked })
 		e := entry(k)
 		e.Change, e.HostExpiresAt, e.HostComment, e.HostOptions = Removed, k.ExpiresAt, e.Comment, printable(k.Options)
 		expired := slices.ContainsFunc(data.Expired, func(a Access) bool { return a.PublicKey.Id == e.PublicKey })
 		switch {
 		case e.System:
 			e.Reason = ReasonSystem
+		case e.PublicKey == 0 && marked:
+			e.Reason = ReasonMarked
 		case e.PublicKey == 0:
 			e.Reason = ReasonUnknown
 		case expired:
@@ -242,6 +264,29 @@ func Compare(account AccountId, c Comparison, data CompareData) Difference {
 		return strings.Compare(strings.ToLower(a.Comment), strings.ToLower(b.Comment))
 	})
 	return d
+}
+
+// withoutOver leaves out the lines that are over at now if the key has another
+// one that is not: they change nothing about who gets in, or until when.
+func withoutOver(lines []HostKey, now time.Time) []HostKey {
+	return slices.DeleteFunc(slices.Clone(lines), func(l HostKey) bool {
+		return Expired(l.ExpiresAt, now) && slices.ContainsFunc(lines, func(o HostKey) bool {
+			return o.Algorithm == l.Algorithm && o.Data == l.Data && !Expired(o.ExpiresAt, now)
+		})
+	})
+}
+
+// compareEnds orders ends by time; zero, which is never, comes last.
+func compareEnds(a, b time.Time) int {
+	switch {
+	case a.IsZero() && b.IsZero():
+		return 0
+	case a.IsZero():
+		return 1
+	case b.IsZero():
+		return -1
+	}
+	return a.Compare(b)
 }
 
 // alike tells whether two lines for the same key say the same.

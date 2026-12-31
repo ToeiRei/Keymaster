@@ -95,6 +95,7 @@ const (
 	ChangeReason_CHANGE_REASON_EXPIRY      ChangeReason = 5
 	ChangeReason_CHANGE_REASON_TEXT        ChangeReason = 6
 	ChangeReason_CHANGE_REASON_SYSTEM      ChangeReason = 7
+	ChangeReason_CHANGE_REASON_MARKED      ChangeReason = 8
 )
 
 // Enum value maps for ChangeReason.
@@ -108,6 +109,7 @@ var (
 		5: "CHANGE_REASON_EXPIRY",
 		6: "CHANGE_REASON_TEXT",
 		7: "CHANGE_REASON_SYSTEM",
+		8: "CHANGE_REASON_MARKED",
 	}
 	ChangeReason_value = map[string]int32{
 		"CHANGE_REASON_UNSPECIFIED": 0,
@@ -118,6 +120,7 @@ var (
 		"CHANGE_REASON_EXPIRY":      5,
 		"CHANGE_REASON_TEXT":        6,
 		"CHANGE_REASON_SYSTEM":      7,
+		"CHANGE_REASON_MARKED":      8,
 	}
 )
 
@@ -9603,7 +9606,7 @@ const file_keymaster_v1_keymaster_proto_rawDesc = "" +
 	"\x12CHANGE_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fCHANGE_ADDED\x10\x01\x12\x12\n" +
 	"\x0eCHANGE_REMOVED\x10\x02\x12\x12\n" +
-	"\x0eCHANGE_CHANGED\x10\x03*\xe2\x01\n" +
+	"\x0eCHANGE_CHANGED\x10\x03*\xfc\x01\n" +
 	"\fChangeReason\x12\x1d\n" +
 	"\x19CHANGE_REASON_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12CHANGE_REASON_RULE\x10\x01\x12\x19\n" +
@@ -9612,7 +9615,8 @@ const file_keymaster_v1_keymaster_proto_rawDesc = "" +
 	"\x15CHANGE_REASON_UNKNOWN\x10\x04\x12\x18\n" +
 	"\x14CHANGE_REASON_EXPIRY\x10\x05\x12\x16\n" +
 	"\x12CHANGE_REASON_TEXT\x10\x06\x12\x18\n" +
-	"\x14CHANGE_REASON_SYSTEM\x10\a*\xa1\x01\n" +
+	"\x14CHANGE_REASON_SYSTEM\x10\a\x12\x18\n" +
+	"\x14CHANGE_REASON_MARKED\x10\b*\xa1\x01\n" +
 	"\n" +
 	"RecordKind\x12\x1b\n" +
 	"\x17RECORD_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +

@@ -300,6 +300,7 @@ enum ChangeReason {
   CHANGE_REASON_EXPIRY = 5;
   CHANGE_REASON_TEXT = 6;
   CHANGE_REASON_SYSTEM = 7;
+  CHANGE_REASON_MARKED = 8;
 }
 
 message KeyDifference {

@@ -236,6 +236,46 @@ func TestVerifyInSync(t *testing.T) {
 	}
 }
 
+// readingElsewhere is a client whose hosts take keys from other files as well.
+type readingElsewhere struct{ *testui.Client }
+
+func (c readingElsewhere) ListAccountHealth(ctx context.Context) ([]client.AccountHealth, error) {
+	health, err := c.Client.ListAccountHealth(ctx)
+	for i := range health {
+		health[i].Findings = []client.Finding{{Code: client.FindingOtherKeys, Detail: "/root/.ssh/authorized_keys2"}}
+	}
+	return health, err
+}
+
+// That the files match does not mean that nobody else gets in.
+func TestVerifyTellsAboutKeysInOtherFiles(t *testing.T) {
+	cl := newClient()
+	fx := testui.AccessFixture(t, cl)
+	inSync(t, cl)
+	a1 := fx.Accounts["a1"]
+	w := covered(t)
+	Run(w, Verify, readingElsewhere{cl}, []client.Account{a1}, nil)
+	f := flowOf(t, w)
+	arrive(t, w, f, reviewing)
+	contains(t, w, "Everything matches", "Keys in other files", accountTitle(a1)+" (/root/.ssh/authorized_keys2)")
+	if len(f.elsewhere) != 1 {
+		t.Errorf("tells about hosts that were not read: %v", f.elsewhere)
+	}
+}
+
+// Both a restriction that goes and a new end are told.
+func TestTheReasonNamesOptionsAndEnd(t *testing.T) {
+	f := newFlow(Deploy, newClient(), nil, nil)
+	k := client.KeyDifference{Change: client.Changed, Reason: client.ReasonText, HostOptions: `command="x"`}
+	if got := f.reason(k); !strings.Contains(got, `command="x"`) || strings.Contains(got, "expiry") {
+		t.Errorf("says %q", got)
+	}
+	k.ExpiresAt = time.Now().Add(time.Hour)
+	if got := f.reason(k); !strings.Contains(got, `command="x"`) || !strings.Contains(got, "expiry") {
+		t.Errorf("says %q", got)
+	}
+}
+
 func TestKeepAnUnknownKey(t *testing.T) {
 	cl := newClient()
 	fx := testui.AccessFixture(t, cl)

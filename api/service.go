@@ -488,6 +488,11 @@ const (
 	// FindingRotationPending: a key rotation did not finish; the old key may
 	// still work on the host.
 	FindingRotationPending = "rotation_pending"
+	// FindingKeysNotRead, FindingOtherKeys and FindingPossibleKeys are the
+	// connector's findings about keys outside of the managed file.
+	FindingKeysNotRead  = connector.FindingKeysNotRead
+	FindingOtherKeys    = connector.FindingOtherKeys
+	FindingPossibleKeys = connector.FindingPossibleKeys
 )
 
 // FailingAfter is how many failed contacts in a row make an account failing.

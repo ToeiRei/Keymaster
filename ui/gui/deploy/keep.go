@@ -118,6 +118,17 @@ func (u unknownKey) kept(now time.Time) []host {
 	return slices.DeleteFunc(slices.Clone(u.on), func(h host) bool { return h.over(now) })
 }
 
+// spreads are the other accounts u gets into once Keymaster has it, as the
+// rules for all keys give it to them.
+func (u unknownKey) spreads(d data, now time.Time) []client.Account {
+	return slices.DeleteFunc(slices.Clone(d.accounts), func(a client.Account) bool {
+		return !a.IsActive || slices.ContainsFunc(u.on, func(h host) bool { return h.account.Id == a.Id }) ||
+			!slices.ContainsFunc(d.rules, func(r client.Rule) bool {
+				return r.AllKeys() && !client.Expired(r.ExpiresAt, now) && r.MatchesAccount(a.Id, a.Tags)
+			})
+	})
+}
+
 func (f *flow) unknownNotice(s *stage.Stage, width float32, keys []unknownKey) gg.View {
 	const most = 3
 	var parts []string
@@ -195,6 +206,11 @@ func (f *flow) keep(w *gg.Window, keys []unknownKey) {
 				}
 				if lost != "" {
 					about = append(about, s.Paragraph(lost, s.Warn, stage.SizeSmall, false, room-32))
+				}
+				if can {
+					if others := k.spreads(f.data, time.Now()); len(others) > 0 {
+						about = append(about, s.Paragraph(i18n.T("gui.flow.keep_spreads", names(others)), s.Warn, stage.SizeSmall, false, room-32))
+					}
 				}
 				// what cannot be kept has room there, but no box to tick
 				box := stage.Row(24, 0)

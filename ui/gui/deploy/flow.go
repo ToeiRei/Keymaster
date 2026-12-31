@@ -92,7 +92,10 @@ type flow struct {
 	outdated    bool
 	differences map[client.AccountId]client.Difference
 	unreadErrs  map[client.AccountId]error
-	view        string
+	// elsewhere are the findings of a verify about keys that count besides
+	// the file that was compared, or instead of it
+	elsewhere map[client.AccountId][]client.Finding
+	view      string
 	// skipped accounts stay as they are
 	skipped map[client.AccountId]bool
 	// toggled are the cards and rows opened or closed by hand
@@ -227,6 +230,7 @@ func (f *flow) compare(w *gg.Window, accounts []client.Account) {
 func (f *flow) readHosts(w *gg.Window, accounts []client.Account) {
 	var differences []client.Difference
 	var seen data
+	var health []client.AccountHealth
 	op := func(ctx context.Context, ur client.UserRequester, progress chan<- client.ProgressAccounts, ids ...client.AccountId) (err error) {
 		// before the hosts, so that nothing is taken for seen that was not
 		if seen, err = f.fetch(ctx); err != nil {
@@ -237,7 +241,11 @@ func (f *flow) readHosts(w *gg.Window, accounts []client.Account) {
 		if len(there) == 0 {
 			return i18n.NewError("errors.client.account_not_found", ids[0])
 		}
-		differences, err = f.cl.CompareAccounts(ctx, ur, progress, there...)
+		if differences, err = f.cl.CompareAccounts(ctx, ur, progress, there...); err != nil || f.kind != Verify {
+			return err
+		}
+		// what was read stays worth showing after a cancel
+		health, err = f.cl.ListAccountHealth(context.WithoutCancel(ctx))
 		return err
 	}
 	f.start(w, op, accounts, func(w *gg.Window, res run.Result) {
@@ -249,6 +257,7 @@ func (f *flow) readHosts(w *gg.Window, accounts []client.Account) {
 		for _, d := range differences {
 			f.differences[d.Account] = d
 		}
+		f.elsewhere = elsewhere(health, f.differences)
 		f.unreadErrs = map[client.AccountId]error{}
 		for id, p := range f.last.Accounts {
 			f.unreadErrs[id] = p.Err
@@ -265,6 +274,26 @@ func (f *flow) readHosts(w *gg.Window, accounts []client.Account) {
 		f.said = map[client.Failure]client.AccountId{}
 		f.enter(w, reviewing)
 	})
+}
+
+// elsewhereCodes are the findings [flow.elsewhere] is about.
+var elsewhereCodes = []string{client.FindingKeysNotRead, client.FindingOtherKeys, client.FindingPossibleKeys}
+
+// elsewhere picks the findings of elsewhereCodes of the accounts that were
+// read.
+func elsewhere(health []client.AccountHealth, read map[client.AccountId]client.Difference) map[client.AccountId][]client.Finding {
+	found := map[client.AccountId][]client.Finding{}
+	for _, h := range health {
+		if _, ok := read[h.Account]; !ok {
+			continue
+		}
+		for _, f := range h.Findings {
+			if slices.Contains(elsewhereCodes, f.Code) {
+				found[h.Account] = append(found[h.Account], f)
+			}
+		}
+	}
+	return found
 }
 
 // those are the ones of accounts that are in d, as they are there.

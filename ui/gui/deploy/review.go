@@ -17,6 +17,7 @@ import (
 	gg "github.com/go-gui-org/go-gui/gui"
 	"github.com/toeirei/keymaster/v2/client"
 	"github.com/toeirei/keymaster/v2/client/ruleset"
+	"github.com/toeirei/keymaster/v2/client/stats"
 	"github.com/toeirei/keymaster/v2/i18n"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/form"
 	"github.com/toeirei/keymaster/v2/ui/gui/kit/stage"
@@ -59,7 +60,10 @@ func (f *flow) reviewView(s *stage.Stage, width float32) []gg.View {
 				text = f.runErr.Error()
 			}
 		}
-		return present(s.Heading(width, donePicture(s, picture), title, text), outdated, notice, same)
+		if len(matching) > 0 && len(f.elsewhere) > 0 {
+			picture, text = warn, i18n.T("gui.flow.elsewhere_text")
+		}
+		return present(append([]gg.View{s.Heading(width, donePicture(s, picture), title, text), outdated, notice, same}, f.elsewhereViews(s, width)...)...)
 	}
 
 	title, text := i18n.T("gui.flow.deploy_review_title"), f.summary()
@@ -96,7 +100,37 @@ func (f *flow) reviewView(s *stage.Stage, width float32) []gg.View {
 			views = append(views, f.accountCard(s, width, a, len(differing) <= openCards))
 		}
 	}
-	return present(append(views, notice, same)...)
+	return present(append(append(views, notice, same), f.elsewhereViews(s, width)...)...)
+}
+
+// elsewhereViews warn about hosts where the files that were compared do not
+// tell all about who gets in, a banner per finding.
+func (f *flow) elsewhereViews(s *stage.Stage, width float32) []gg.View {
+	const most = 3
+	var views []gg.View
+	for _, code := range elsewhereCodes {
+		var on []string
+		for _, a := range f.read {
+			for _, found := range f.elsewhere[a.Id] {
+				if found.Code != code {
+					continue
+				}
+				if found.Detail == "" {
+					on = append(on, accountTitle(a))
+				} else {
+					on = append(on, accountTitle(a)+" ("+found.Detail+")")
+				}
+			}
+		}
+		if len(on) == 0 {
+			continue
+		}
+		if more := len(on) - most; more > 0 {
+			on = append(on[:most], "+"+strconv.Itoa(more))
+		}
+		views = append(views, s.Banner(width, stage.ToneWarn, stage.IconWarn, stats.FindingName(code), strings.Join(on, ", ")+". "+i18n.T("analytics.explain."+code)))
+	}
+	return views
 }
 
 // summary counts what the selected accounts gain and lose.
@@ -406,11 +440,17 @@ func (f *flow) reason(k client.KeyDifference) string {
 		return i18n.T("gui.flow.reason_expiry", when(k, true), when(k, false))
 	case client.ReasonText:
 		if k.HostOptions != "" {
-			return i18n.T("gui.flow.reason_options", k.HostOptions)
+			text := i18n.T("gui.flow.reason_options", k.HostOptions)
+			if !k.HostExpiresAt.Equal(k.ExpiresAt) {
+				text += "; " + i18n.T("gui.flow.reason_expiry", when(k, true), when(k, false))
+			}
+			return text
 		}
 		return i18n.T("gui.flow.reason_comment", k.HostComment)
 	case client.ReasonSystem:
 		return i18n.T("gui.flow.reason_system")
+	case client.ReasonMarked:
+		return i18n.T("gui.flow.reason_marked")
 	}
 	return ""
 }

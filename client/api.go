@@ -87,6 +87,9 @@ const (
 	FindingStale           = api.FindingStale
 	FindingNeverReached    = api.FindingNeverReached
 	FindingRotationPending = api.FindingRotationPending
+	FindingKeysNotRead     = api.FindingKeysNotRead
+	FindingOtherKeys       = api.FindingOtherKeys
+	FindingPossibleKeys    = api.FindingPossibleKeys
 	MaxTagLength           = api.MaxTagLength
 	TagColorAuto           = api.TagColorAuto
 	LeaseTTL               = api.LeaseTTL
@@ -130,6 +133,7 @@ const (
 	ReasonExpiry  = api.ReasonExpiry
 	ReasonText    = api.ReasonText
 	ReasonSystem  = api.ReasonSystem
+	ReasonMarked  = api.ReasonMarked
 )
 
 // FindingCodes lists every finding code, most serious first.

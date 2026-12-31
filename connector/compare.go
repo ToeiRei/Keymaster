@@ -42,6 +42,9 @@ type TargetKey struct {
 	// ExpiresAt is when the target stops accepting it, or the earliest that
 	// may be; zero never.
 	ExpiresAt time.Time
-	// System is set for the keys Keymaster logs in with.
+	// System is set for the key Keymaster logs in with.
 	System bool
+	// Marked is set for any other key in a line as only Keymaster writes them.
+	// Anyone who can write to the target can imitate that.
+	Marked bool
 }
