@@ -95,7 +95,7 @@ func (c *Core) CreateRule(ctx context.Context, rule api.Rule) (api.Rule, error) 
 	if err != nil {
 		return api.Rule{}, err
 	}
-	rule.Id = 0
+	rule.Id, rule.ExpiresAt = 0, nullTime(rule.ExpiresAt).Time
 	err = c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if rule.PublicKeyId != 0 {
 			if exists, err := tx.NewSelect().Model((*db.PublicKeyModel)(nil)).Where("id = ?", int(rule.PublicKeyId)).Exists(ctx); err != nil {
@@ -156,6 +156,7 @@ func getRule(ctx context.Context, idb bun.IDB, id api.RuleId) (api.Rule, error) 
 
 // UpdateRule implements [api.Service].
 func (c *Core) UpdateRule(ctx context.Context, id api.RuleId, expiresAt time.Time) (api.Rule, error) {
+	expiresAt = nullTime(expiresAt).Time // as it is stored
 	var rule api.Rule
 	err := c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		var err error

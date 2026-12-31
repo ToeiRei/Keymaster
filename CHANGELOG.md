@@ -112,7 +112,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   seconds per step after that; until now it could hold up every change, even
   removing a key. Cancelling ends the connection at once,
   or, if keys were just being replaced, after finishing or undoing that.
-- The audit log also has the entry of an operation that was cancelled.
+- The audit log also has the entry of an operation that was cancelled, now
+  including key rotations.
 - A file left in `.ssh` by a broken connection, also by an older version, is
   removed by a later deploy, once it is an hour old.
 - If the host's disk is full, the old `authorized_keys` stays in place.
@@ -120,6 +121,13 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   was started with (`--config`, or `keymaster.yaml` in the working
   directory) instead of always to your user configuration, where they seemed
   to get lost.
+- PostgreSQL: after a restore that failed, new accounts or keys could be refused.
+- MySQL: users and hosts that differ only in upper and lower case or accents are
+  now different accounts, as on the other databases; long key comments work;
+  setting an account active that already is no longer fails.
+- A backup with accounts this Keymaster cannot handle is refused, instead of
+  leaving a list of accounts that no longer opens.
+- An account needs a user and a host, also when a script adds it.
 
 - `keymaster version` no longer shows `commit: dev` when the commit is
   unknown (`go run`, `go install` of a release). Installs of a branch or

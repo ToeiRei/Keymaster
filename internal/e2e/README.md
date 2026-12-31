@@ -24,7 +24,7 @@ its keys in another file or locked down. To add a distribution, add a line with 
 Dockerfiles are in `hosts`.
 
 **Nothing stays behind:** containers, networks, volumes and the images built here are removed after
-the run. If it is cut off, the reaper of testcontainers does it; only a
+the run. If it is cut off, the reaper of testcontainers does it five minutes later; only a
 `keymaster-e2e...` folder stays in the temporary directory then. Only Docker's build cache stays, so
 the next run is fast, and the images of the databases and the reaper.
 

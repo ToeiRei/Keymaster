@@ -47,6 +47,9 @@ func run(m *testing.M) int {
 	if runtime.GOOS == "windows" && os.Getenv("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE") == "" {
 		_ = os.Setenv("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
 	}
+	// the reaper removes the images 10 seconds after the last container ended,
+	// while the next one may still be building
+	_ = os.Setenv("RYUK_RECONNECTION_TIMEOUT", "5m")
 	dir, err := os.MkdirTemp("", "keymaster-e2e")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

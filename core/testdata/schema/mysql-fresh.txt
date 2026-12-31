@@ -7,7 +7,7 @@ table account_tags
 table accounts
   column id bigint not null pk auto_increment
   column username varchar(255) not null
-  column host varchar(255) not null default 
+  column host varchar(255) not null
   column port bigint not null default 22
   column serial bigint not null default 0
   column is_active tinyint(1) not null default 1
@@ -43,7 +43,7 @@ table audit_log
   column client_impl varchar(255)
   column referrer varchar(255)
   column action varchar(255) not null
-  column details text
+  column details mediumtext
   column device_id bigint
   index PRIMARY unique=true (id)
 table bun_migration_locks
@@ -82,7 +82,7 @@ table public_keys
   column id bigint not null pk auto_increment
   column algorithm varchar(255) not null
   column data text not null
-  column comment varchar(255) not null
+  column comment text not null
   column expires_at datetime
   column description text not null default _utf8mb4\'\' DEFAULT_GENERATED
   index PRIMARY unique=true (id)

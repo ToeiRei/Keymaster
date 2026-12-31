@@ -100,7 +100,7 @@ func tagsOf(ctx context.Context, idb bun.IDB, o tagOwner, ids []int) (map[int][]
 		Tag   string `bun:"tag"`
 	}
 	q := idb.NewSelect().Model(o.model).ColumnExpr("? AS owner", bun.Ident(o.column)).Column("tag").
-		OrderExpr("?, tag", bun.Ident(o.column))
+		OrderExpr("?", bun.Ident(o.column))
 	if ids != nil {
 		q = q.Where("? IN (?)", bun.Ident(o.column), bun.List(ids))
 	}
@@ -109,6 +109,9 @@ func tagsOf(ctx context.Context, idb bun.IDB, o tagOwner, ids []int) (map[int][]
 	}
 	for _, r := range rows {
 		tags[r.Owner] = append(tags[r.Owner], r.Tag)
+	}
+	for _, list := range tags {
+		slices.Sort(list) // databases order by their collation
 	}
 	return tags, nil
 }

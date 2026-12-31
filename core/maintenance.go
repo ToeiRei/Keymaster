@@ -149,7 +149,7 @@ func (c *Core) RotateAccountKey(ctx context.Context, userRequester api.UserReque
 	default:
 		details = append(details, api.AuditLogDetail{Key: "serial", Value: strconv.Itoa(account.Serial + 1)}, api.AuditLogDetail{Key: "result", Value: "success"})
 	}
-	if err := c.writeAuditLog(ctx, c.bun, "account.rotate_key", details); err != nil {
+	if err := c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "account.rotate_key", details); err != nil {
 		return errors.Join(rotateErr, i18n.WrapError(err, "errors.client.audit_write_failed"))
 	}
 
@@ -552,6 +552,10 @@ func checkSnapshot(snap *snapshot) error {
 			snap.Accounts[i].Port = 22
 		}
 		if err := checkPort(snap.Accounts[i].Port); err != nil {
+			return err
+		}
+		// one no connector knows would keep all accounts from being listed
+		if _, err := connector.Resolve(a.Connector); err != nil {
 			return err
 		}
 		accounts[a.ID] = true
