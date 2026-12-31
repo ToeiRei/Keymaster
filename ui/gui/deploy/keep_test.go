@@ -139,7 +139,7 @@ func TestAKeyWhoseTimeMayBeUpIsNotKeptInSilence(t *testing.T) {
 	if len(keys) != 1 || !keys[0].restricted {
 		t.Fatalf("got %+v", keys)
 	}
-	if lost := keys[0].lost(now); !strings.Contains(lost, names([]client.Account{a1})) || !strings.Contains(lost, "May be over") {
+	if lost := keys[0].lost(now, nil); !strings.Contains(lost, names([]client.Account{a1})) || !strings.Contains(lost, "May be over") {
 		t.Errorf("says %q", lost)
 	}
 	if err := adopt(t.Context(), cl, keys); err != nil {
@@ -217,5 +217,74 @@ func TestKeepingAKeyTellsWhereElseItGets(t *testing.T) {
 	w.TestRender(nil)
 	if texts := kittest.Texts(w); !strings.Contains(texts, "rule for all keys") || !strings.Contains(texts, accountTitle(a1)) {
 		t.Errorf("does not warn:\n%s", texts)
+	}
+}
+
+// Where a host ends a key, or did already, a rule for all keys may let it in
+// for longer. A deploy does not remove it there then.
+func TestKeepingAKeyTellsWhereItGetsLonger(t *testing.T) {
+	cl := newClient()
+	fx := testui.AccessFixture(t, cl)
+	bare, a1, a2 := fx.Accounts["bare"], fx.Accounts["a1"], fx.Accounts["a2"]
+	line, _ := testui.NewKey(t)
+	parts := strings.Fields(line)
+	now := time.Now()
+	accounts := []client.Account{bare, a1, a2}
+	f := newFlow(Deploy, cl, accounts, nil)
+	f.read = accounts
+	differs := func(at time.Time) client.Difference {
+		return client.Difference{Keys: []client.KeyDifference{{Change: client.Removed, Reason: client.ReasonUnknown,
+			Algorithm: parts[0], Data: parts[1], Comment: "guest", HostExpiresAt: at}}}
+	}
+	// without an end, over, and with an end
+	f.differences = map[client.AccountId]client.Difference{
+		bare.Id: differs(time.Time{}), a1.Id: differs(now.Add(-time.Hour)), a2.Id: differs(now.Add(5 * time.Hour)),
+	}
+	f.data = data{accounts: accounts}
+	keys := f.unknownKeys()
+	if len(keys) != 1 {
+		t.Fatalf("offers %+v", keys)
+	}
+	for name, c := range map[string]struct {
+		rule client.Rule
+		want []client.Account
+	}{
+		"without an end":       {client.Rule{}, []client.Account{a1, a2}},
+		"ends after the host":  {client.Rule{ExpiresAt: now.Add(6 * time.Hour)}, []client.Account{a1, a2}},
+		"ends before the host": {client.Rule{ExpiresAt: now.Add(time.Hour)}, []client.Account{a1}},
+		"over":                 {client.Rule{ExpiresAt: now.Add(-time.Minute)}, nil},
+		"one account":          {client.Rule{AccountId: a2.Id}, []client.Account{a2}},
+		"another key only":     {client.Rule{PublicKeyId: 1}, nil},
+	} {
+		f.data.rules = []client.Rule{c.rule}
+		got := keys[0].longer(f.data, now)
+		slices.SortFunc(got, func(a, b client.Account) int {
+			return slices.Index(idsOf(accounts), a.Id) - slices.Index(idsOf(accounts), b.Id)
+		})
+		if !slices.Equal(idsOf(got), idsOf(c.want)) {
+			t.Errorf("%s: %v", name, names(got))
+		}
+		if others := keys[0].spreads(f.data, now); len(others) > 0 {
+			t.Errorf("%s: also spreads to %v", name, names(others))
+		}
+	}
+
+	shown := func(rules ...client.Rule) string {
+		f.data.rules = rules
+		w := covered(t)
+		f.keep(w, f.unknownKeys())
+		w.TestRender(nil)
+		return kittest.Texts(w)
+	}
+	if texts := shown(client.Rule{}); !strings.Contains(texts, "lets it in longer") || strings.Contains(texts, "a deploy removes it there") {
+		t.Errorf("with a rule for all keys:\n%s", texts)
+	}
+	if texts := shown(); strings.Contains(texts, "lets it in longer") || !strings.Contains(texts, "a deploy removes it there") {
+		t.Errorf("without one:\n%s", texts)
+	}
+	// over everywhere: it cannot be added, so no rule gives it anything
+	f.differences = map[client.AccountId]client.Difference{a1.Id: differs(now.Add(-time.Hour))}
+	if texts := shown(client.Rule{}); strings.Contains(texts, "lets it in longer") || !strings.Contains(texts, "a deploy removes it there") {
+		t.Errorf("over everywhere:\n%s", texts)
 	}
 }

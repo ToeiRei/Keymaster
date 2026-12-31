@@ -92,11 +92,12 @@ func on(hosts []host) string {
 }
 
 // lost says where the key cannot be kept and why, "" if it can everywhere.
-func (u unknownKey) lost(now time.Time) string {
+// It leaves out the accounts in regained.
+func (u unknownKey) lost(now time.Time, regained []client.Account) string {
 	var ended, unsure []host
 	for _, h := range u.on {
 		switch {
-		case !h.over(now):
+		case !h.over(now), hasAccount(regained, h.account.Id):
 		case h.local:
 			unsure = append(unsure, h)
 		default:
@@ -122,11 +123,34 @@ func (u unknownKey) kept(now time.Time) []host {
 // rules for all keys give it to them.
 func (u unknownKey) spreads(d data, now time.Time) []client.Account {
 	return slices.DeleteFunc(slices.Clone(d.accounts), func(a client.Account) bool {
-		return !a.IsActive || slices.ContainsFunc(u.on, func(h host) bool { return h.account.Id == a.Id }) ||
-			!slices.ContainsFunc(d.rules, func(r client.Rule) bool {
-				return r.AllKeys() && !client.Expired(r.ExpiresAt, now) && r.MatchesAccount(a.Id, a.Tags)
-			})
+		return slices.ContainsFunc(u.on, func(h host) bool { return h.account.Id == a.Id }) || !d.opens(a, time.Time{}, now)
 	})
+}
+
+// longer are the accounts u is on that let it in longer than their hosts do
+// once Keymaster has it, also where it is over already, as the rules for all
+// keys give it to them.
+func (u unknownKey) longer(d data, now time.Time) []client.Account {
+	var accounts []client.Account
+	for _, h := range u.on {
+		if !h.expiresAt.IsZero() && d.opens(h.account, h.expiresAt, now) {
+			accounts = append(accounts, h.account)
+		}
+	}
+	return accounts
+}
+
+// opens tells whether a rule for all keys gives a to a new key, for longer
+// than until.
+func (d data) opens(a client.Account, until, now time.Time) bool {
+	return a.IsActive && slices.ContainsFunc(d.rules, func(r client.Rule) bool {
+		return r.AllKeys() && !client.Expired(r.ExpiresAt, now) && r.MatchesAccount(a.Id, a.Tags) &&
+			(r.ExpiresAt.IsZero() || r.ExpiresAt.After(until))
+	})
+}
+
+func hasAccount(accounts []client.Account, id client.AccountId) bool {
+	return slices.ContainsFunc(accounts, func(a client.Account) bool { return a.Id == id })
 }
 
 func (f *flow) unknownNotice(s *stage.Stage, width float32, keys []unknownKey) gg.View {
@@ -198,7 +222,14 @@ func (f *flow) keep(w *gg.Window, keys []unknownKey) {
 			}
 			for i, k := range keys {
 				name := keyName(k.KeyDifference)
-				lost, can := k.lost(time.Now()), len(k.kept(time.Now())) > 0
+				now := time.Now()
+				can := len(k.kept(now)) > 0
+				// a key that cannot be ticked gets nowhere
+				var others, longer []client.Account
+				if can {
+					others, longer = k.spreads(f.data, now), k.longer(f.data, now)
+				}
+				lost := k.lost(now, longer)
 				toggle := func(*gg.Window) { ticked[i] = can && !ticked[i] }
 				about := []gg.View{
 					s.Paragraph(name, s.Colors.Text, stage.SizeText, true, room-32),
@@ -207,10 +238,11 @@ func (f *flow) keep(w *gg.Window, keys []unknownKey) {
 				if lost != "" {
 					about = append(about, s.Paragraph(lost, s.Warn, stage.SizeSmall, false, room-32))
 				}
-				if can {
-					if others := k.spreads(f.data, time.Now()); len(others) > 0 {
-						about = append(about, s.Paragraph(i18n.T("gui.flow.keep_spreads", names(others)), s.Warn, stage.SizeSmall, false, room-32))
-					}
+				if len(longer) > 0 {
+					about = append(about, s.Paragraph(i18n.T("gui.flow.keep_longer", names(longer)), s.Warn, stage.SizeSmall, false, room-32))
+				}
+				if len(others) > 0 {
+					about = append(about, s.Paragraph(i18n.T("gui.flow.keep_spreads", names(others)), s.Warn, stage.SizeSmall, false, room-32))
 				}
 				// what cannot be kept has room there, but no box to tick
 				box := stage.Row(24, 0)
