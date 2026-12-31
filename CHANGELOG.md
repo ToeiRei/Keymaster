@@ -128,7 +128,8 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   outdated until Keymaster has deployed to it. Before, it was listed as up to date,
   although old keys could still be on the new host. Keymaster also asks you
   to confirm the new host's key. If you moved an account with an older version,
-  verify it once.
+  verify it once. If Keymaster cannot log in to the new host, the account is
+  still listed as up to date, so the failed verify is what counts there.
 
 ## [2.1.0] - 2026-12-16
 

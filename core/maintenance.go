@@ -235,7 +235,7 @@ func (c *Core) rotateAndStore(ctx context.Context, con connector.Connector, acco
 	// secret from being stored, or the cleanup below from running.
 	ctx = context.WithoutCancel(ctx)
 
-	if err := c.storeConnectorState(ctx, account.Id, newSecret, newData.SystemKeySerial, newCache); err != nil {
+	if err := c.storeConnectorState(ctx, account, newSecret, newData.SystemKeySerial, newCache); err != nil {
 		// The old key and serial are still authoritative, but the host now
 		// holds the rotated file. In particular, a legacy SSH path cannot
 		// be confirmed against its pre-rotation hash at this point.
@@ -249,7 +249,7 @@ func (c *Core) rotateAndStore(ctx context.Context, con connector.Connector, acco
 			// A successful restore can include changes to the desired keys
 			// since the previous deployment. Keep the cache of the file
 			// actually restored, without changing the stored secret.
-			revertErr = c.storeConnectorState(ctx, account.Id, nil, 0, revertedCache)
+			revertErr = c.storeConnectorState(ctx, account, nil, 0, revertedCache)
 		}
 		return errors.Join(i18n.WrapError(err, "errors.client.rotate_store"), revertErr)
 	}
@@ -260,7 +260,7 @@ func (c *Core) rotateAndStore(ctx context.Context, con connector.Connector, acco
 		cache, err = con.Deploy(ctx, newData, connectionData, userRequester, connectorProgress)
 	})
 	if err == nil {
-		err = c.storeConnectorState(ctx, account.Id, nil, 0, cache)
+		err = c.storeConnectorState(ctx, account, nil, 0, cache)
 	}
 	if err != nil {
 		return i18n.WrapError(err, "errors.client.rotate_cleanup_pending")
@@ -327,7 +327,7 @@ func (c *Core) probeAndStore(ctx context.Context, con connector.Connector, probe
 	// a refused test is not a failed contact, so only success is recorded
 	c.recordContact(ctx, account.Id, nil)
 	// The target is back as it was; keep what the test found.
-	return c.storeConnectorState(context.WithoutCancel(ctx), account.Id, nil, 0, cache)
+	return c.storeConnectorState(context.WithoutCancel(ctx), account, nil, 0, cache)
 }
 
 // recordContact notes a contact with the account's host: success resets the
@@ -351,9 +351,10 @@ func (c *Core) recordContact(ctx context.Context, id api.AccountId, opErr error)
 }
 
 // storeConnectorState writes the account's connector cache and, if given, its
-// secret with the serial of the key in it.
-func (c *Core) storeConnectorState(ctx context.Context, id api.AccountId, secret connector.Secret, serial int, cache connector.Cache) error {
-	model := db.AccountModel{ID: int(id)}
+// secret with the serial of the key in it. An account that was moved meanwhile
+// keeps its own: they are from the old host.
+func (c *Core) storeConnectorState(ctx context.Context, account api.Account, secret connector.Secret, serial int, cache connector.Cache) error {
+	model := db.AccountModel{ID: int(account.Id)}
 	columns := []string{"connector_cache"}
 	if secret != nil {
 		serialized, err := secret.Serialize()
@@ -369,13 +370,15 @@ func (c *Core) storeConnectorState(ctx context.Context, id api.AccountId, secret
 	}
 	model.ConnectorCache = serialized
 
-	result, err := c.bun.NewUpdate().Model(&model).Column(columns...).WherePK().Exec(ctx)
+	result, err := c.bun.NewUpdate().Model(&model).Column(columns...).WherePK().
+		Where("username = ?", account.Username).Where("host = ?", account.Host).
+		Where("port = ?", account.Port).Where("connector = ?", account.Connector).Exec(ctx)
 	if err != nil {
 		return err
 	}
 	// a new secret always changes the row; MySQL counts only changed rows
 	if rows, err := result.RowsAffected(); secret != nil && err == nil && rows == 0 {
-		return i18n.NewError("errors.client.account_not_found", id)
+		return i18n.NewError("errors.client.account_not_found", account.Id)
 	}
 	return nil
 }

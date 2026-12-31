@@ -9,6 +9,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -199,5 +200,38 @@ func TestAMovedAccountIsDirty(t *testing.T) {
 				t.Errorf("dirty %v, listed %d, want %v (%v, %v)", dirty, len(listed), c.dirty, err, listErr)
 			}
 		})
+	}
+}
+
+// What an operation found on the old host says nothing about the new one.
+func TestAnAccountMovedDuringADeployIsDirty(t *testing.T) {
+	ctx := t.Context()
+	core, err := OpenMemory("test.keymaster.moved_meanwhile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = core.Close(context.Background()) }()
+	secret := map[string]string{"succeed": "true"}
+	account, err := core.CreateAccount(ctx, "ops", "nas.example", 22, "", "mock", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moving := func(con connector.Connector) connectorOperation {
+		return func(ctx context.Context, data connector.DeployData, to connector.ConnectionData, ask connector.UserRequester, progress chan<- connector.Progress) (bool, connector.Cache, error) {
+			cache, err := con.Deploy(ctx, data, to, ask, progress)
+			_, moveErr := core.UpdateAccount(ctx, account.Id, "ops", "nas2.example", 22, "", "mock", secret)
+			return true, cache, errors.Join(err, moveErr)
+		}
+	}
+	updates := make(chan accountProgressUpdate, 64)
+	core.runAccount(ctx, account, moving, "account.deploy", updates, nil)
+	close(updates)
+	for u := range updates {
+		if u.progress.Err != nil {
+			t.Fatal(u.progress.Err)
+		}
+	}
+	if dirty, err := core.IsAccountDirty(ctx, account.Id); !dirty || err != nil {
+		t.Errorf("dirty %v, %v", dirty, err)
 	}
 }

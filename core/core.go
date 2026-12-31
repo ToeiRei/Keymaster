@@ -1195,7 +1195,7 @@ func (c *Core) accountDeployData(ctx context.Context, con connector.Connector, a
 		Cache:           cache,
 		SystemKeySerial: account.Serial,
 		SaveConfirmedCache: func(ctx context.Context, cache connector.Cache) error {
-			if err := c.storeConnectorState(ctx, account.Id, nil, 0, cache); err != nil {
+			if err := c.storeConnectorState(ctx, account, nil, 0, cache); err != nil {
 				return fmt.Errorf("save confirmed connector cache: %w", err)
 			}
 			return nil
@@ -1350,18 +1350,7 @@ func (c *Core) runAccount(ctx context.Context, account api.Account, selectOp fun
 			return 0, err
 		}
 
-		serializedCache, err := cache.Serialize()
-		if err != nil {
-			fail(err)
-			return 0, err
-		}
-
-		_, err = c.bun.NewUpdate().
-			Model(&db.AccountModel{ID: int(account.Id), ConnectorCache: serializedCache}).
-			Column("connector_cache").
-			WherePK().
-			Exec(ctx)
-		if err != nil {
+		if err := c.storeConnectorState(ctx, account, nil, 0, cache); err != nil {
 			fail(err)
 			return 0, err
 		}
