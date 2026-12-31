@@ -23,7 +23,8 @@ import (
 // fake has one device that changed a host name and rotated a key.
 type fake struct {
 	client.Client
-	undone   time.Duration
+	shown    time.Time
+	undone   time.Time
 	password string
 }
 
@@ -31,15 +32,20 @@ func (f *fake) ListDevices(context.Context) ([]client.Device, error) {
 	return []client.Device{{Id: 4, Name: "phone", Fingerprint: "SHA256:abc", Locked: true, LastAddress: "100.64.0.7"}}, nil
 }
 
-func (f *fake) PreviewRollback(context.Context, client.DeviceId, time.Duration) (client.Rollback, error) {
+func (f *fake) PreviewRollback(_ context.Context, _ client.DeviceId, since time.Time) (client.Rollback, error) {
+	f.shown = since
 	return client.Rollback{
+		Digest:  "seen",
 		Undone:  []client.AuditChange{{Record: client.Record{Kind: client.AccountRecord, Id: 1}, Field: "host", Before: "evil", After: "good"}},
 		OnHosts: []client.AuditLog{{Action: "account.rotate_key"}},
 	}, nil
 }
 
-func (f *fake) RollbackDevice(_ context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error) {
-	f.undone = within
+func (f *fake) RollbackDevice(_ context.Context, _ client.DeviceId, since time.Time, digest string) (client.Rollback, error) {
+	if digest != "seen" {
+		return client.Rollback{}, client.ErrRollbackChanged
+	}
+	f.undone = since
 	return client.Rollback{Undone: make([]client.AuditChange, 1), Accounts: []client.AccountId{1}}, nil
 }
 
@@ -67,14 +73,14 @@ func TestRollbackShowsWhatItDoesFirst(t *testing.T) {
 	press(t, h, "Roll back")
 	h.Press("ctrl+s")
 	h.Await(func() bool { return strings.Contains(screen(h), "evil → good") })
-	if s := screen(h); !strings.Contains(s, i18n.T("devices.rollback_hosts")) || f.undone != 0 {
+	if s := screen(h); !strings.Contains(s, i18n.T("devices.rollback_hosts")) || !f.undone.IsZero() {
 		t.Fatalf("preview (undone %v):\n%s", f.undone, s)
 	}
 	h.Press("right")
 	h.Press("enter")
 	h.Await(func() bool { return strings.Contains(screen(h), i18n.T("devices.rollback_deploy", 1)) })
-	if f.undone != 2*time.Hour {
-		t.Errorf("undid %v", f.undone)
+	if ago := time.Since(f.undone); f.undone != f.shown || ago < 2*time.Hour || ago > 3*time.Hour {
+		t.Errorf("undid %v, showed %v", f.undone, f.shown)
 	}
 }
 

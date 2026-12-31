@@ -245,7 +245,7 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 			sessionID = cookie.Value
 		}
 		if action == "register-begin" {
-			if s.admin.find(sessionID) == nil {
+			if s.admin.find(sessionID, true) == nil {
 				http.Error(w, "Sign in to Keymaster.", http.StatusUnauthorized)
 				return
 			}
@@ -261,7 +261,7 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 				passkeyFailure(w, err)
 				return
 			}
-			switch err := s.admin.tryPassword(api.WithActor(r.Context(), actor), input.Password, s.gate.VerifyAdminPassword); {
+			switch err := s.admin.tryPassword(api.WithActor(r.Context(), actor), input.Password, false, s.gate.VerifyAdminPassword); {
 			case errors.Is(err, api.ErrAdminPaused):
 				http.Error(w, err.Error(), http.StatusForbidden)
 				return
@@ -271,7 +271,7 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			if s.admin.find(sessionID) == nil {
+			if s.admin.find(sessionID, true) == nil {
 				http.Error(w, "Sign in to Keymaster.", http.StatusUnauthorized)
 				return
 			}
@@ -285,7 +285,7 @@ func (s *passkeyStore) handle(action string) http.HandlerFunc {
 
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if !login && s.admin.find(sessionID) == nil {
+		if !login && s.admin.find(sessionID, true) == nil {
 			http.Error(w, "Sign in to Keymaster.", http.StatusUnauthorized)
 			return
 		}
@@ -534,7 +534,7 @@ func (s *passkeyStore) auditRefused(r *http.Request) {
 // appear as successful changes. Keep a service-log record if the database is unavailable.
 func (s *passkeyStore) auditChange(r *http.Request, name string, added bool) {
 	cookie, _ := r.Cookie(adminCookie)
-	session := s.admin.find(cookie.Value)
+	session := s.admin.find(cookie.Value, true)
 	address, _ := r.Context().Value(adminAddressKey{}).(string)
 	actor := api.Actor{User: adminUser, Host: address, Referer: adminReferer}
 	if session != nil {

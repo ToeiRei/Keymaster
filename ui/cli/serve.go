@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -41,8 +42,9 @@ On the device, 'keymaster profile add <name> --server https://...' connects.
 
 The server section of the config, or KEYMASTER_SERVER_... in the environment,
 holds the other settings: tls (self, files or off), tls_cert, tls_key, path,
-second_factor (required or off), trusted_networks, trusted_proxies,
-keep_changes_days, admin_listen, admin_url and admin_passkey_file.`,
+second_factor (required or off), rotate_all, trusted_networks, trusted_proxies,
+keep_changes_days, admin_listen, admin_url, admin_passkey_file, and backup.dir,
+backup.every and backup.keep for backups the server makes by itself.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		settings := appConfig.Server
@@ -57,6 +59,7 @@ keep_changes_days, admin_listen, admin_url and admin_passkey_file.`,
 		if err != nil {
 			return err
 		}
+		front.databaseSetBy = databaseSetBy(cmd)
 		front.started = func(address, fingerprint string) {
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "listening on %s\nfingerprint: %s\n", address, fingerprint)
 		}
@@ -67,7 +70,10 @@ keep_changes_days, admin_listen, admin_url and admin_passkey_file.`,
 		case !stopped:
 			return errors.New("the database is in use by another frontend or server of yours; see 'keymaster server status'")
 		}
-		return runBackend(cmd.Context(), at.name, buildID(), front)
+		if err := runBackend(cmd.Context(), at.name, buildID(), front); err != nil || !front.moved.Load() {
+			return err
+		}
+		return errMoved
 	},
 }
 
@@ -83,6 +89,11 @@ type front struct {
 	settings config.ConfigServer
 	rules    server.Remote
 	files    *server.Files
+	backups  *backupFolder
+	// databaseSetBy is what overrides the profiles, see [databaseSetBy].
+	databaseSetBy string
+	// moved tells that the server ends to start on another database.
+	moved atomic.Bool
 	// started hears where it listens and its fingerprint.
 	started func(address, fingerprint string)
 }
@@ -110,6 +121,7 @@ func prefixes(setting string, list []string) ([]netip.Prefix, error) {
 // newFront checks the settings before anything is opened.
 func newFront(s config.ConfigServer) (*front, error) {
 	f := &front{settings: s}
+	f.rules.RotateAll = s.RotateAll
 	if f.settings.Listen == "" {
 		f.settings.Listen = defaultListen
 	}
@@ -146,6 +158,9 @@ func newFront(s config.ConfigServer) (*front, error) {
 			return nil, fmt.Errorf("the certificate of the server: %w", err)
 		}
 	}
+	if f.backups, err = newBackupFolder(s.Backup); err != nil {
+		return nil, err
+	}
 	return f, f.checkAdmin()
 }
 
@@ -181,10 +196,11 @@ func (f *front) open(ctx context.Context, c *core.Core, api *server.Server, fail
 		return nil, err
 	}
 	f.notices(ctx, c)
+	stopBackups := f.backups.start(c)
 	if f.started != nil {
 		f.started(listener.Addr().String(), ssh.FingerprintSHA256(public))
 	}
-	return func() { stopAdmin(); stopDevices() }, nil
+	return func() { stopBackups(); stopAdmin(); stopDevices() }, nil
 }
 
 // serve serves handler, encrypted as mode says; self makes the certificate

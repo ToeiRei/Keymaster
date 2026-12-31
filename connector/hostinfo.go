@@ -62,6 +62,12 @@ const (
 	FindingNothingWorks = "nothing_works"
 	// FindingWeakKeyLine: the system key is not confined to file transfer.
 	FindingWeakKeyLine = "weak_key_line"
+	// FindingKeysNotRead: the server does not read the file Keymaster writes.
+	FindingKeysNotRead = "keys_not_read"
+	// FindingOtherKeys: the server also takes keys from the files in Detail.
+	FindingOtherKeys = "other_keys"
+	// FindingPossibleKeys: it may take keys from the files in Detail.
+	FindingPossibleKeys = "possible_keys"
 	// FindingForeignLogin: the last login did not use the system key.
 	FindingForeignLogin = "foreign_login"
 )

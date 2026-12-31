@@ -19,14 +19,17 @@ type Client struct {
 
 type ClientOverwrites struct {
 	// --- Devices ---
-	ServerFingerprint func(ctx context.Context) (string, error)
-	ListDevices       func(ctx context.Context) ([]client.Device, error)
-	AddDevice         func(ctx context.Context, name string, publicKey string) (client.Device, error)
-	UnlockDevice      func(ctx context.Context, id client.DeviceId) error
-	RemoveDevice      func(ctx context.Context, id client.DeviceId) error
-	PreviewRollback   func(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error)
-	RollbackDevice    func(ctx context.Context, id client.DeviceId, within time.Duration) (client.Rollback, error)
-	SetServerPassword func(ctx context.Context, password string) error
+	ServerFingerprint   func(ctx context.Context) (string, error)
+	ListDevices         func(ctx context.Context) ([]client.Device, error)
+	AddDevice           func(ctx context.Context, name string, publicKey string) (client.Device, error)
+	LockDevice          func(ctx context.Context, id client.DeviceId) error
+	UnlockDevice        func(ctx context.Context, id client.DeviceId) error
+	RemoveDevice        func(ctx context.Context, id client.DeviceId) error
+	ListDeviceAuditLogs func(ctx context.Context, id client.DeviceId, after client.AuditLogId, limit int) ([]client.AuditLog, error)
+	DeviceActivity      func(ctx context.Context, id client.DeviceId, from time.Time) (client.DeviceActivity, error)
+	PreviewRollback     func(ctx context.Context, id client.DeviceId, since time.Time) (client.Rollback, error)
+	RollbackDevice      func(ctx context.Context, id client.DeviceId, since time.Time, digest string) (client.Rollback, error)
+	SetServerPassword   func(ctx context.Context, password string) error
 
 	// --- Lifecycle & Initialization ---
 	Close func(ctx context.Context) error
@@ -102,6 +105,7 @@ type ClientOverwrites struct {
 	CancelOnboarding      func(ctx context.Context, id client.OnboardingId)
 	DecommissionAccount   func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.DecommissionProgressAccount, id client.AccountId, force bool) error
 	RotateAccountKey      func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, keyType string) error
+	RotateAccountKeys     func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccounts, keyType string, ids ...client.AccountId) error
 	ProbeOnboarding       func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error)
 	ProbeAccount          func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId) ([]client.HostInfo, error)
 	CreateAccountTransfer func(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.AccountId, ttl time.Duration, w io.Writer) error
@@ -648,6 +652,21 @@ func (m *Client) RotateAccountKey(ctx context.Context, userRequester client.User
 		return m.BaseClient.RotateAccountKey(ctx, userRequester, progress, id, keyType)
 	}
 	panic("Client.RotateAccountKey not implemented")
+}
+
+func (m *Client) RotateAccountKeys(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccounts, keyType string, ids ...client.AccountId) error {
+	if m.Pre != nil {
+		err := m.Pre("RotateAccountKeys", map[string]any{"ctx": ctx, "userRequester": userRequester, "progress": progress, "ids": ids, "keyType": keyType})
+		if err != nil {
+			return err
+		}
+	}
+	if m.Overwrites.RotateAccountKeys != nil {
+		return m.Overwrites.RotateAccountKeys(ctx, userRequester, progress, keyType, ids...)
+	} else if m.BaseClient != nil {
+		return m.BaseClient.RotateAccountKeys(ctx, userRequester, progress, keyType, ids...)
+	}
+	panic("Client.RotateAccountKeys not implemented")
 }
 
 func (m *Client) ProbeOnboarding(ctx context.Context, userRequester client.UserRequester, progress chan<- client.ProgressAccount, id client.OnboardingId) (client.OnboardingProbe, error) {

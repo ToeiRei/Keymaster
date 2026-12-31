@@ -48,16 +48,12 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	addr := canonicalSSHAddress(connectionData.Host, connectionData.Port)
 
 	progress <- connector.Progress{Progress: 0.1, Status: i18n.Text("connector.status.checking_host_key")}
-	hostKey, knownHost, err := resolveKnownHost(addr, connectorCache.KnownHost, userRequester, config.ConnectionTimeout)
+	client, hostKey, knownHost, err := connectKnownHost(ctx, addr, connectionData.User, connectorCache.KnownHost, userRequester, config, func() (deployerClient, error) {
+		progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.connecting")}
+		return newDeployer(addr, connectionData.User, security.FromString(oldSecret.PrivateKey), oldSecret.passphraseBytes(), config)
+	})
 	if err != nil {
 		return nil, nil, err
-	}
-	config.HostKeyCallback = ssh.FixedHostKey(hostKey)
-
-	progress <- connector.Progress{Progress: 0.2, Status: i18n.Text("connector.status.connecting")}
-	client, err := newDeployer(addr, connectionData.User, security.FromString(oldSecret.PrivateKey), oldSecret.passphraseBytes(), config)
-	if err != nil {
-		return nil, nil, i18n.WrapError(err, "errors.connector.connect", connectionData.User, addr)
 	}
 	defer client.Close()
 
@@ -65,7 +61,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	// ask the target before writing.
 	var algs []string
 	if client.AuthKeyType() != newType.algorithm {
-		if algs, err = refusesKeyType(addr, hostKey, config.ConnectionTimeout, client, newType, userRequester); err != nil {
+		if algs, err = refusesKeyType(ctx, addr, hostKey, config.ConnectionTimeout, client, newType, userRequester); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -98,7 +94,7 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 	}
 
 	progress <- connector.Progress{Progress: 0.7, Status: i18n.Text("connector.status.verifying_login")}
-	if err := c.verifyKeyLogin(addr, connectionData.User, hostKey, signer, content, config.AuthorizedKeysPath); err != nil {
+	if err := c.verifyKeyLogin(ctx, addr, connectionData.User, hostKey, signer, content, config.AuthorizedKeysPath); err != nil {
 		progress <- connector.Progress{Progress: 0.9, Status: i18n.Text("connector.status.restoring_keys")}
 		if restoreErr := client.DeployAuthorizedKeys(string(original)); restoreErr != nil {
 			return nil, nil, i18n.WrapError(restoreErr, "errors.connector.onboarding_restore", err)
@@ -119,9 +115,9 @@ func (c *Connector) RotateKey(ctx context.Context, deployData connector.DeployDa
 // is the user's call: the login with the new key will tell, and a failed one
 // puts the previous file back. With no one to ask, the rotation stops. It
 // returns the list the target sent, nil if none.
-func refusesKeyType(addr string, hostKey ssh.PublicKey, timeout time.Duration, client deployerClient, t keyType, userRequester connector.UserRequester) ([]string, error) {
+func refusesKeyType(ctx context.Context, addr string, hostKey ssh.PublicKey, timeout time.Duration, client deployerClient, t keyType, userRequester connector.UserRequester) ([]string, error) {
 	// A probe that fails says as little about the target as a missing list.
-	algs, _ := sigAlgsProbe(addr, hostKey, timeout)
+	algs, _ := sigAlgsProbe(ctx, addr, hostKey, timeout)
 	if settled, accepted := listsKeyType(algs, client.AuthKeyType(), t.algorithm); settled {
 		if accepted {
 			return algs, nil

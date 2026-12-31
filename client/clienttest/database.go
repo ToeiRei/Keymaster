@@ -180,6 +180,8 @@ func (s *server) start(engine Engine) error {
 			mysql.WithPassword("keymaster"),
 			mysql.WithDatabase("keymaster"),
 			testcontainers.WithCmdArgs("--max-connections=400"),
+			// in memory: a scenario creates every table, and MySQL syncs each one to disk
+			testcontainers.WithTmpfs(map[string]string{"/var/lib/mysql": "rw"}),
 			// the module waits a minute, too short while other binaries start containers
 			testcontainers.WithWaitStrategy(wait.ForLog("port: 3306  MySQL Community Server").WithStartupTimeout(4*time.Minute)),
 		)

@@ -6,7 +6,9 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -29,23 +31,23 @@ var onHostActions = []string{
 var errPreview = errors.New("preview")
 
 // PreviewRollback implements [api.Service].
-func (c *Core) PreviewRollback(ctx context.Context, id api.DeviceId, within time.Duration) (api.Rollback, error) {
-	return c.rollback(ctx, id, within, true)
+func (c *Core) PreviewRollback(ctx context.Context, id api.DeviceId, since time.Time) (api.Rollback, error) {
+	return c.rollback(ctx, id, since, "", true)
 }
 
 // RollbackDevice implements [api.Service].
-func (c *Core) RollbackDevice(ctx context.Context, id api.DeviceId, within time.Duration) (api.Rollback, error) {
-	return c.rollback(ctx, id, within, false)
+func (c *Core) RollbackDevice(ctx context.Context, id api.DeviceId, since time.Time, digest string) (api.Rollback, error) {
+	return c.rollback(ctx, id, since, digest, false)
 }
 
-func (c *Core) rollback(ctx context.Context, id api.DeviceId, within time.Duration, preview bool) (api.Rollback, error) {
+func (c *Core) rollback(ctx context.Context, id api.DeviceId, from time.Time, digest string, preview bool) (api.Rollback, error) {
 	var result api.Rollback
 	err := c.atomically(ctx, func(ctx context.Context, c *Core) error {
 		device, err := getDevice(ctx, c.bun, id)
 		if err != nil {
 			return err
 		}
-		since := time.Now().Add(-within).Unix()
+		since := from.Unix()
 		var entries []*db.AuditLogModel
 		if err := c.bun.NewSelect().Model(&entries).Where("device_id = ?", device.ID).Order("id DESC").Scan(ctx); err != nil {
 			return err
@@ -91,6 +93,12 @@ func (c *Core) rollback(ctx context.Context, id api.DeviceId, within time.Durati
 				result.OnHosts = append(result.OnHosts, modelToClientAuditLog(*e))
 			}
 		}
+		if result.Digest, err = rollbackDigest(result, changes); err != nil {
+			return err
+		}
+		if !preview && digest != result.Digest {
+			return api.ErrRollbackChanged
+		}
 		dirty, err := c.listAccountsDirty(ctx)
 		if err != nil {
 			return err
@@ -103,7 +111,7 @@ func (c *Core) rollback(ctx context.Context, id api.DeviceId, within time.Durati
 		}
 
 		entry, err := c.newAuditLog(ctx, "device.rollback", append(deviceAudit(device),
-			api.AuditLogDetail{Key: "within", Value: within.String()},
+			api.AuditLogDetail{Key: "since", Value: from.UTC().Format(time.RFC3339)},
 			api.AuditLogDetail{Key: "undone", Value: strconv.Itoa(len(result.Undone))},
 			api.AuditLogDetail{Key: "kept", Value: strconv.Itoa(len(result.Kept))}))
 		if err != nil {
@@ -118,6 +126,26 @@ func (c *Core) rollback(ctx context.Context, id api.DeviceId, within time.Durati
 		return api.Rollback{}, err
 	}
 	return result, nil
+}
+
+// rollbackDigest stands for what a rollback does. Secrets are not in it, as it
+// leaves the core; the ids of the changes tell them apart. Neither are the
+// accounts: others may deploy them meanwhile.
+func rollbackDigest(r api.Rollback, changes []db.AuditChangeModel) (string, error) {
+	ids := make([]int, len(changes))
+	for i, m := range changes {
+		ids[i] = m.ID
+	}
+	hosts := make([]api.AuditLogId, len(r.OnHosts))
+	for i, l := range r.OnHosts {
+		hosts[i] = l.Id
+	}
+	raw, err := json.Marshal([]any{r.Undone, r.Kept, hosts, ids})
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // undo takes changes back, newest first.

@@ -4,6 +4,7 @@
 package transport
 
 import (
+	"context"
 	"crypto/ed25519"
 	"fmt"
 	"net"
@@ -37,7 +38,7 @@ func TestNewDeployer_PrivateKeyFailsAgentSucceeds(t *testing.T) {
 
 	// 3) Make sshDial fail on first call (system key), succeed on second (agent)
 	call := 0
-	sshDial = func(network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
+	sshDial = func(_ context.Context, network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
 		call++
 		if call == 1 {
 			return nil, fmt.Errorf("simulated system key dial failure")
@@ -88,7 +89,7 @@ func TestNewDeployer_ConfigHostKeyCallbackWins(t *testing.T) {
 		return nil
 	}
 
-	sshDial = func(network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
+	sshDial = func(_ context.Context, network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
 		if cfg.HostKeyCallback == nil {
 			t.Fatal("expected a host key callback on the client config")
 		}
@@ -133,7 +134,7 @@ func TestDeployer_ReportsServerVersionAndAuthKeyType(t *testing.T) {
 	}
 	const version = "SSH-2.0-OpenSSH_9.6"
 	keyRejected := false
-	sshDial = func(network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
+	sshDial = func(_ context.Context, network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
 		if keyRejected {
 			keyRejected = false
 			return nil, fmt.Errorf("simulated system key dial failure")

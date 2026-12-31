@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -85,6 +86,14 @@ func withPassword(password string) *pb.AdminLoginRequest {
 	return &pb.AdminLoginRequest{With: &pb.AdminLoginRequest_Password{Password: password}}
 }
 
+// unlock gives the password again.
+func (b *browser) unlock(password string) {
+	b.t.Helper()
+	if _, err := b.calls().Unlock(b.t.Context(), &pb.UnlockRequest{Password: password}); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
 // status tells whether the browser is logged in.
 func (b *browser) status() error {
 	_, err := b.calls().GetStatus(b.t.Context(), &pb.GetStatusRequest{})
@@ -105,13 +114,15 @@ func sent(err error) error {
 	return err
 }
 
-func (g *gate) CheckAdminPassword(ctx context.Context, password string) error {
+func (g *gate) CheckAdminPassword(ctx context.Context, password string, again bool) error {
 	if err := g.VerifyAdminPassword(ctx, password); err != nil {
 		return err
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.passwordLogins++
+	if !again {
+		g.passwordLogins++
+	}
 	return nil
 }
 
@@ -130,6 +141,17 @@ func (g *gate) VerifyAdminPassword(ctx context.Context, password string) error {
 		return api.ErrPasswordWrong
 	}
 	return nil
+}
+
+func (g *gate) BackupTaken(ctx context.Context) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.backups++
+	return nil
+}
+
+func (g *gate) DatabaseInfo(context.Context) (api.DatabaseInfo, error) {
+	return api.DatabaseInfo{Type: "sqlite", Place: "/data/km.db"}, nil
 }
 
 func (g *gate) AdminLoggedIn(ctx context.Context) error {
@@ -163,15 +185,24 @@ const strong = "correct horse"
 // serveAdmin is a server for devices with an admin UI for 192.168.1.0/24.
 func serveAdmin(t *testing.T) (f *far, open func(from string) *browser) {
 	t.Helper()
+	return serveAdminWith(t, server.Backups{})
+}
+
+func serveAdminWith(t *testing.T, backups server.Backups, more ...func(*server.Admin)) (f *far, open func(from string) *browser) {
+	t.Helper()
 	f = serveFar(t, server.Remote{NoSecondFactor: true})
 	f.gate.password = strong
 	f.core.Overwrites.ServerFingerprint = func(context.Context) (string, error) { return f.fingerprint(), nil }
-	handler, err := f.api.Admin(server.Admin{
-		Gate: f.gate, URL: "https://:8444/", Encrypted: true, Version: "1",
+	rules := server.Admin{
+		Gate: f.gate, URL: "https://:8444/", Encrypted: true, Version: "1", Backups: backups,
 		Files:           fstest.MapFS{"index.html": {Data: []byte("page")}, "assets/a-1.js": {Data: []byte("script")}, "licenses.md": {Data: []byte("x")}},
 		TrustedNetworks: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")},
 		TrustedProxies:  []netip.Prefix{netip.MustParsePrefix("10.0.0.1/32")},
-	})
+	}
+	for _, change := range more {
+		change(&rules)
+	}
+	handler, err := f.api.Admin(rules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,6 +326,20 @@ func TestABrowserIsLoggedInForAWhile(t *testing.T) {
 		time.Sleep(30 * time.Minute)
 		if err := b.status(); !errors.Is(err, api.ErrAdminLogin) {
 			t.Errorf("after a pause: %v", err)
+		}
+		login()
+		for range 3 {
+			time.Sleep(10 * time.Minute)
+			// the page asks by itself; nobody has to be there
+			b.header = http.Header{"Keymaster-Refresh": {"1"}}
+			err := b.status()
+			b.header = nil
+			if errors.Is(err, api.ErrAdminLogin) {
+				break
+			}
+		}
+		if err := b.status(); !errors.Is(err, api.ErrAdminLogin) {
+			t.Errorf("a page kept it logged in: %v", err)
 		}
 		login()
 		for range 47 {
@@ -491,7 +536,15 @@ func TestANewPasswordLogsOtherBrowsersOut(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := b.calls().SetServerPassword(t.Context(), &pb.SetServerPasswordRequest{Password: "another horse"}); err != nil {
+	set := func() error {
+		_, err := b.calls().SetServerPassword(t.Context(), &pb.SetServerPasswordRequest{Password: "another horse"})
+		return sent(err)
+	}
+	if err := set(); !errors.Is(err, api.ErrPasswordNeeded) {
+		t.Fatalf("without the old password: %v", err)
+	}
+	b.unlock(strong)
+	if err := set(); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.status(); err != nil {
@@ -538,6 +591,71 @@ func TestActivityIsAboutTheServer(t *testing.T) {
 	if len(got) != 10 || got[0] != 1000 || got[9] != 100 {
 		t.Errorf("got %v", got)
 	}
+}
+
+func TestActivityOfOneDevice(t *testing.T) {
+	f, open := serveAdmin(t)
+	f.core.Overwrites.ListDeviceAuditLogs = func(_ context.Context, id api.DeviceId, after api.AuditLogId, limit int) ([]api.AuditLog, error) {
+		if id != 7 {
+			t.Errorf("asked for %d", id)
+		}
+		all := []api.AuditLog{{Id: 3, Action: "account.create"}, {Id: 2, Action: "rule.create"}, {Id: 1, Action: "tag.update"}}
+		if after != 0 {
+			all = all[3-int(after)+1:]
+		}
+		return all[:min(limit, len(all))], nil
+	}
+	b := open("127.0.0.1:1")
+	if err := b.login(withPassword(strong)); err != nil {
+		t.Fatal(err)
+	}
+	first, err := b.calls().ListActivity(t.Context(), &pb.ListActivityRequest{Limit: 2, Device: 7})
+	if err != nil || len(first.GetEntries()) != 2 || first.GetNext() != 2 {
+		t.Fatal(first, err)
+	}
+	rest, err := b.calls().ListActivity(t.Context(), &pb.ListActivityRequest{Limit: 2, Device: 7, After: first.GetNext()})
+	if err != nil || len(rest.GetEntries()) != 1 || rest.GetNext() != 0 {
+		t.Error(rest, err)
+	}
+}
+
+func TestTheStatusWarns(t *testing.T) {
+	f := serveFar(t, server.Remote{})
+	f.gate.password = strong
+	f.core.Overwrites.ServerFingerprint = func(context.Context) (string, error) { return f.fingerprint(), nil }
+	f.core.Overwrites.ListDevices = func(context.Context) ([]api.Device, error) {
+		return []api.Device{{Id: 1, Name: "laptop"}, {Id: 2, Name: "phone", Locked: true}, {Id: 3, Name: "old", Locked: true, Removed: true}}, nil
+	}
+	handler, err := f.api.Admin(server.Admin{Gate: f.gate, NotEncrypted: true, Name: "homelab", Database: server.Database{Container: true}, Files: fstest.MapFS{"index.html": {Data: []byte("page")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &browser{t: t, handler: handler, from: "127.0.0.1:1"}
+	if err := b.login(withPassword(strong)); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want ...string) {
+		t.Helper()
+		status, err := b.calls().GetStatus(t.Context(), &pb.GetStatusRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status.GetName() != "homelab" || !status.GetContainer() {
+			t.Errorf("name %q, container %v", status.GetName(), status.GetContainer())
+		}
+		var got []string
+		for _, w := range status.GetWarnings() {
+			got = append(got, strings.TrimPrefix(w.GetKind().String(), "WARNING_KIND_")+w.GetDevice())
+		}
+		if status.GetDevices() != 2 || !slices.Equal(got, want) {
+			t.Errorf("%d devices, warnings %v, want %v", status.GetDevices(), got, want)
+		}
+	}
+	check("NOT_ENCRYPTED", "DEVICE_LOCKEDphone")
+	f.gate.mu.Lock()
+	f.gate.password = ""
+	f.gate.mu.Unlock()
+	check("NO_PASSWORD", "NOT_ENCRYPTED", "DEVICE_LOCKEDphone")
 }
 
 var _ client.AdminLinker = (*remote.Client)(nil)

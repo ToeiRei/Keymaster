@@ -4,6 +4,7 @@
 package transport
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -28,7 +29,7 @@ func TestNewDeployer_PrivateKeySuccess(t *testing.T) {
 		t.Fatalf("generate key: %v", err)
 	}
 
-	sshDial = func(network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
+	sshDial = func(_ context.Context, network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
 		return &ssh.Client{}, nil
 	}
 	newSftpClient = func(c sshClientIface) (sftpRaw, error) { return &mockSftp{}, nil }
@@ -56,7 +57,7 @@ func TestNewDeployer_SftpCreationFails(t *testing.T) {
 		t.Fatalf("generate key: %v", err)
 	}
 
-	sshDial = func(network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
+	sshDial = func(_ context.Context, network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
 		return &ssh.Client{}, nil
 	}
 	newSftpClient = func(c sshClientIface) (sftpRaw, error) { return nil, fmt.Errorf("sftp init failed") }
@@ -75,7 +76,7 @@ func TestNewDeployer_HostKeyMismatchClassified(t *testing.T) {
 	// Provide a non-nil agent to reach the agent connection attempt (or private key path)
 	sshAgentGetter = func() agent.Agent { return agent.NewKeyring() }
 
-	sshDial = func(network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
+	sshDial = func(_ context.Context, network, addr string, cfg *ssh.ClientConfig) (sshClientIface, error) {
 		if cfg != nil && cfg.HostKeyCallback != nil {
 			// Load a valid test host key and present it to the callback so that
 			// the marshal operation inside the callback does not panic.

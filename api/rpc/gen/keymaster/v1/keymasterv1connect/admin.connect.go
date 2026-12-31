@@ -67,12 +67,17 @@ const (
 	AdminServiceListDevicesProcedure = "/keymaster.v1.AdminService/ListDevices"
 	// AdminServiceAddDeviceProcedure is the fully-qualified name of the AdminService's AddDevice RPC.
 	AdminServiceAddDeviceProcedure = "/keymaster.v1.AdminService/AddDevice"
+	// AdminServiceLockDeviceProcedure is the fully-qualified name of the AdminService's LockDevice RPC.
+	AdminServiceLockDeviceProcedure = "/keymaster.v1.AdminService/LockDevice"
 	// AdminServiceUnlockDeviceProcedure is the fully-qualified name of the AdminService's UnlockDevice
 	// RPC.
 	AdminServiceUnlockDeviceProcedure = "/keymaster.v1.AdminService/UnlockDevice"
 	// AdminServiceRemoveDeviceProcedure is the fully-qualified name of the AdminService's RemoveDevice
 	// RPC.
 	AdminServiceRemoveDeviceProcedure = "/keymaster.v1.AdminService/RemoveDevice"
+	// AdminServiceDeviceActivityProcedure is the fully-qualified name of the AdminService's
+	// DeviceActivity RPC.
+	AdminServiceDeviceActivityProcedure = "/keymaster.v1.AdminService/DeviceActivity"
 	// AdminServicePreviewRollbackProcedure is the fully-qualified name of the AdminService's
 	// PreviewRollback RPC.
 	AdminServicePreviewRollbackProcedure = "/keymaster.v1.AdminService/PreviewRollback"
@@ -82,6 +87,25 @@ const (
 	// AdminServiceSetServerPasswordProcedure is the fully-qualified name of the AdminService's
 	// SetServerPassword RPC.
 	AdminServiceSetServerPasswordProcedure = "/keymaster.v1.AdminService/SetServerPassword"
+	// AdminServiceUnlockProcedure is the fully-qualified name of the AdminService's Unlock RPC.
+	AdminServiceUnlockProcedure = "/keymaster.v1.AdminService/Unlock"
+	// AdminServiceStartJobProcedure is the fully-qualified name of the AdminService's StartJob RPC.
+	AdminServiceStartJobProcedure = "/keymaster.v1.AdminService/StartJob"
+	// AdminServiceGetJobProcedure is the fully-qualified name of the AdminService's GetJob RPC.
+	AdminServiceGetJobProcedure = "/keymaster.v1.AdminService/GetJob"
+	// AdminServiceCancelJobProcedure is the fully-qualified name of the AdminService's CancelJob RPC.
+	AdminServiceCancelJobProcedure = "/keymaster.v1.AdminService/CancelJob"
+	// AdminServiceGetDatabaseProcedure is the fully-qualified name of the AdminService's GetDatabase
+	// RPC.
+	AdminServiceGetDatabaseProcedure = "/keymaster.v1.AdminService/GetDatabase"
+	// AdminServiceCheckDatabaseProcedure is the fully-qualified name of the AdminService's
+	// CheckDatabase RPC.
+	AdminServiceCheckDatabaseProcedure = "/keymaster.v1.AdminService/CheckDatabase"
+	// AdminServiceMoveDatabaseProcedure is the fully-qualified name of the AdminService's MoveDatabase
+	// RPC.
+	AdminServiceMoveDatabaseProcedure = "/keymaster.v1.AdminService/MoveDatabase"
+	// AdminServiceListLogsProcedure is the fully-qualified name of the AdminService's ListLogs RPC.
+	AdminServiceListLogsProcedure = "/keymaster.v1.AdminService/ListLogs"
 )
 
 // AdminServiceClient is a client for the keymaster.v1.AdminService service.
@@ -94,7 +118,8 @@ type AdminServiceClient interface {
 	// ListSettings shows the effective settings. They come from the config file
 	// and the environment, and can only be changed there.
 	ListSettings(context.Context, *v1.ListSettingsRequest) (*v1.ListSettingsResponse, error)
-	// ListActivity lists the audit entries about devices and the server.
+	// ListActivity lists the audit entries about devices and the server, or all
+	// that one device wrote.
 	ListActivity(context.Context, *v1.ListActivityRequest) (*v1.ListActivityResponse, error)
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// EndSession cancels what the session runs and waits for it.
@@ -105,11 +130,36 @@ type AdminServiceClient interface {
 	BreakLock(context.Context, *v1.BreakLockRequest) (*v1.Empty, error)
 	ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error)
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
+	LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
-	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
-	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
+	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error)
+	RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error)
+	// SetServerPassword needs Unlock first if there is a password already.
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
+	// Unlock takes the server's password again. What needs it is then free
+	// until 15 minutes pass without such a call: changing the password,
+	// rotating all keys, backups and restoring them. The last two are plain
+	// requests beside this service: POST backup, restore/check and restore.
+	Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error)
+	// StartJob starts work that goes on without the browser. There is one job
+	// at a time.
+	StartJob(context.Context, *v1.StartJobRequest) (*v1.Job, error)
+	// GetJob returns the running job, or the last one.
+	GetJob(context.Context, *v1.GetJobRequest) (*v1.GetJobResponse, error)
+	// CancelJob stops the job where that leaves nothing half done.
+	CancelJob(context.Context, *v1.CancelJobRequest) (*v1.Empty, error)
+	GetDatabase(context.Context, *v1.GetDatabaseRequest) (*v1.DatabaseStatus, error)
+	// CheckDatabase connects to another database without changing it. It needs
+	// Unlock first, as MoveDatabase does.
+	CheckDatabase(context.Context, *v1.CheckDatabaseRequest) (*v1.CheckDatabaseResponse, error)
+	// MoveDatabase copies everything into an unused database, puts that into
+	// the config file and ends the server for a restart. The old one stays as
+	// it is.
+	MoveDatabase(context.Context, *v1.MoveDatabaseRequest) (*v1.Job, error)
+	// ListLogs reads the server's log file, newest first.
+	ListLogs(context.Context, *v1.ListLogsRequest) (*v1.ListLogsResponse, error)
 }
 
 // NewAdminServiceClient constructs a client for the keymaster.v1.AdminService service. By default,
@@ -189,6 +239,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("AddDevice")),
 			connect.WithClientOptions(opts...),
 		),
+		lockDevice: connect.NewClient[v1.LockDeviceRequest, v1.Empty](
+			httpClient,
+			baseURL+AdminServiceLockDeviceProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("LockDevice")),
+			connect.WithClientOptions(opts...),
+		),
 		unlockDevice: connect.NewClient[v1.UnlockDeviceRequest, v1.Empty](
 			httpClient,
 			baseURL+AdminServiceUnlockDeviceProcedure,
@@ -201,13 +257,19 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("RemoveDevice")),
 			connect.WithClientOptions(opts...),
 		),
-		previewRollback: connect.NewClient[v1.RollbackRequest, v1.Rollback](
+		deviceActivity: connect.NewClient[v1.DeviceActivityRequest, v1.DeviceActivityResponse](
+			httpClient,
+			baseURL+AdminServiceDeviceActivityProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("DeviceActivity")),
+			connect.WithClientOptions(opts...),
+		),
+		previewRollback: connect.NewClient[v1.PreviewRollbackRequest, v1.Rollback](
 			httpClient,
 			baseURL+AdminServicePreviewRollbackProcedure,
 			connect.WithSchema(adminServiceMethods.ByName("PreviewRollback")),
 			connect.WithClientOptions(opts...),
 		),
-		rollbackDevice: connect.NewClient[v1.RollbackRequest, v1.Rollback](
+		rollbackDevice: connect.NewClient[v1.RollbackDeviceRequest, v1.Rollback](
 			httpClient,
 			baseURL+AdminServiceRollbackDeviceProcedure,
 			connect.WithSchema(adminServiceMethods.ByName("RollbackDevice")),
@@ -217,6 +279,54 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AdminServiceSetServerPasswordProcedure,
 			connect.WithSchema(adminServiceMethods.ByName("SetServerPassword")),
+			connect.WithClientOptions(opts...),
+		),
+		unlock: connect.NewClient[v1.UnlockRequest, v1.Empty](
+			httpClient,
+			baseURL+AdminServiceUnlockProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("Unlock")),
+			connect.WithClientOptions(opts...),
+		),
+		startJob: connect.NewClient[v1.StartJobRequest, v1.Job](
+			httpClient,
+			baseURL+AdminServiceStartJobProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("StartJob")),
+			connect.WithClientOptions(opts...),
+		),
+		getJob: connect.NewClient[v1.GetJobRequest, v1.GetJobResponse](
+			httpClient,
+			baseURL+AdminServiceGetJobProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetJob")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelJob: connect.NewClient[v1.CancelJobRequest, v1.Empty](
+			httpClient,
+			baseURL+AdminServiceCancelJobProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("CancelJob")),
+			connect.WithClientOptions(opts...),
+		),
+		getDatabase: connect.NewClient[v1.GetDatabaseRequest, v1.DatabaseStatus](
+			httpClient,
+			baseURL+AdminServiceGetDatabaseProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetDatabase")),
+			connect.WithClientOptions(opts...),
+		),
+		checkDatabase: connect.NewClient[v1.CheckDatabaseRequest, v1.CheckDatabaseResponse](
+			httpClient,
+			baseURL+AdminServiceCheckDatabaseProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("CheckDatabase")),
+			connect.WithClientOptions(opts...),
+		),
+		moveDatabase: connect.NewClient[v1.MoveDatabaseRequest, v1.Job](
+			httpClient,
+			baseURL+AdminServiceMoveDatabaseProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("MoveDatabase")),
+			connect.WithClientOptions(opts...),
+		),
+		listLogs: connect.NewClient[v1.ListLogsRequest, v1.ListLogsResponse](
+			httpClient,
+			baseURL+AdminServiceListLogsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListLogs")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -235,11 +345,21 @@ type adminServiceClient struct {
 	breakLock         *connect.Client[v1.BreakLockRequest, v1.Empty]
 	listDevices       *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
 	addDevice         *connect.Client[v1.AddDeviceRequest, v1.Device]
+	lockDevice        *connect.Client[v1.LockDeviceRequest, v1.Empty]
 	unlockDevice      *connect.Client[v1.UnlockDeviceRequest, v1.Empty]
 	removeDevice      *connect.Client[v1.RemoveDeviceRequest, v1.Empty]
-	previewRollback   *connect.Client[v1.RollbackRequest, v1.Rollback]
-	rollbackDevice    *connect.Client[v1.RollbackRequest, v1.Rollback]
+	deviceActivity    *connect.Client[v1.DeviceActivityRequest, v1.DeviceActivityResponse]
+	previewRollback   *connect.Client[v1.PreviewRollbackRequest, v1.Rollback]
+	rollbackDevice    *connect.Client[v1.RollbackDeviceRequest, v1.Rollback]
 	setServerPassword *connect.Client[v1.SetServerPasswordRequest, v1.Empty]
+	unlock            *connect.Client[v1.UnlockRequest, v1.Empty]
+	startJob          *connect.Client[v1.StartJobRequest, v1.Job]
+	getJob            *connect.Client[v1.GetJobRequest, v1.GetJobResponse]
+	cancelJob         *connect.Client[v1.CancelJobRequest, v1.Empty]
+	getDatabase       *connect.Client[v1.GetDatabaseRequest, v1.DatabaseStatus]
+	checkDatabase     *connect.Client[v1.CheckDatabaseRequest, v1.CheckDatabaseResponse]
+	moveDatabase      *connect.Client[v1.MoveDatabaseRequest, v1.Job]
+	listLogs          *connect.Client[v1.ListLogsRequest, v1.ListLogsResponse]
 }
 
 // Login calls keymaster.v1.AdminService.Login.
@@ -341,6 +461,15 @@ func (c *adminServiceClient) AddDevice(ctx context.Context, req *v1.AddDeviceReq
 	return nil, err
 }
 
+// LockDevice calls keymaster.v1.AdminService.LockDevice.
+func (c *adminServiceClient) LockDevice(ctx context.Context, req *v1.LockDeviceRequest) (*v1.Empty, error) {
+	response, err := c.lockDevice.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // UnlockDevice calls keymaster.v1.AdminService.UnlockDevice.
 func (c *adminServiceClient) UnlockDevice(ctx context.Context, req *v1.UnlockDeviceRequest) (*v1.Empty, error) {
 	response, err := c.unlockDevice.CallUnary(ctx, connect.NewRequest(req))
@@ -359,8 +488,17 @@ func (c *adminServiceClient) RemoveDevice(ctx context.Context, req *v1.RemoveDev
 	return nil, err
 }
 
+// DeviceActivity calls keymaster.v1.AdminService.DeviceActivity.
+func (c *adminServiceClient) DeviceActivity(ctx context.Context, req *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error) {
+	response, err := c.deviceActivity.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // PreviewRollback calls keymaster.v1.AdminService.PreviewRollback.
-func (c *adminServiceClient) PreviewRollback(ctx context.Context, req *v1.RollbackRequest) (*v1.Rollback, error) {
+func (c *adminServiceClient) PreviewRollback(ctx context.Context, req *v1.PreviewRollbackRequest) (*v1.Rollback, error) {
 	response, err := c.previewRollback.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -369,7 +507,7 @@ func (c *adminServiceClient) PreviewRollback(ctx context.Context, req *v1.Rollba
 }
 
 // RollbackDevice calls keymaster.v1.AdminService.RollbackDevice.
-func (c *adminServiceClient) RollbackDevice(ctx context.Context, req *v1.RollbackRequest) (*v1.Rollback, error) {
+func (c *adminServiceClient) RollbackDevice(ctx context.Context, req *v1.RollbackDeviceRequest) (*v1.Rollback, error) {
 	response, err := c.rollbackDevice.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
@@ -386,6 +524,78 @@ func (c *adminServiceClient) SetServerPassword(ctx context.Context, req *v1.SetS
 	return nil, err
 }
 
+// Unlock calls keymaster.v1.AdminService.Unlock.
+func (c *adminServiceClient) Unlock(ctx context.Context, req *v1.UnlockRequest) (*v1.Empty, error) {
+	response, err := c.unlock.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// StartJob calls keymaster.v1.AdminService.StartJob.
+func (c *adminServiceClient) StartJob(ctx context.Context, req *v1.StartJobRequest) (*v1.Job, error) {
+	response, err := c.startJob.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetJob calls keymaster.v1.AdminService.GetJob.
+func (c *adminServiceClient) GetJob(ctx context.Context, req *v1.GetJobRequest) (*v1.GetJobResponse, error) {
+	response, err := c.getJob.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CancelJob calls keymaster.v1.AdminService.CancelJob.
+func (c *adminServiceClient) CancelJob(ctx context.Context, req *v1.CancelJobRequest) (*v1.Empty, error) {
+	response, err := c.cancelJob.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetDatabase calls keymaster.v1.AdminService.GetDatabase.
+func (c *adminServiceClient) GetDatabase(ctx context.Context, req *v1.GetDatabaseRequest) (*v1.DatabaseStatus, error) {
+	response, err := c.getDatabase.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CheckDatabase calls keymaster.v1.AdminService.CheckDatabase.
+func (c *adminServiceClient) CheckDatabase(ctx context.Context, req *v1.CheckDatabaseRequest) (*v1.CheckDatabaseResponse, error) {
+	response, err := c.checkDatabase.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// MoveDatabase calls keymaster.v1.AdminService.MoveDatabase.
+func (c *adminServiceClient) MoveDatabase(ctx context.Context, req *v1.MoveDatabaseRequest) (*v1.Job, error) {
+	response, err := c.moveDatabase.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListLogs calls keymaster.v1.AdminService.ListLogs.
+func (c *adminServiceClient) ListLogs(ctx context.Context, req *v1.ListLogsRequest) (*v1.ListLogsResponse, error) {
+	response, err := c.listLogs.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // AdminServiceHandler is an implementation of the keymaster.v1.AdminService service.
 type AdminServiceHandler interface {
 	// Login takes the code of a login link, or the server's password. A PIN
@@ -396,7 +606,8 @@ type AdminServiceHandler interface {
 	// ListSettings shows the effective settings. They come from the config file
 	// and the environment, and can only be changed there.
 	ListSettings(context.Context, *v1.ListSettingsRequest) (*v1.ListSettingsResponse, error)
-	// ListActivity lists the audit entries about devices and the server.
+	// ListActivity lists the audit entries about devices and the server, or all
+	// that one device wrote.
 	ListActivity(context.Context, *v1.ListActivityRequest) (*v1.ListActivityResponse, error)
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// EndSession cancels what the session runs and waits for it.
@@ -407,11 +618,36 @@ type AdminServiceHandler interface {
 	BreakLock(context.Context, *v1.BreakLockRequest) (*v1.Empty, error)
 	ListDevices(context.Context, *v1.ListDevicesRequest) (*v1.ListDevicesResponse, error)
 	AddDevice(context.Context, *v1.AddDeviceRequest) (*v1.Device, error)
+	LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error)
 	UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error)
 	RemoveDevice(context.Context, *v1.RemoveDeviceRequest) (*v1.Empty, error)
-	PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
-	RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error)
+	DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error)
+	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error)
+	RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error)
+	// SetServerPassword needs Unlock first if there is a password already.
 	SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error)
+	// Unlock takes the server's password again. What needs it is then free
+	// until 15 minutes pass without such a call: changing the password,
+	// rotating all keys, backups and restoring them. The last two are plain
+	// requests beside this service: POST backup, restore/check and restore.
+	Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error)
+	// StartJob starts work that goes on without the browser. There is one job
+	// at a time.
+	StartJob(context.Context, *v1.StartJobRequest) (*v1.Job, error)
+	// GetJob returns the running job, or the last one.
+	GetJob(context.Context, *v1.GetJobRequest) (*v1.GetJobResponse, error)
+	// CancelJob stops the job where that leaves nothing half done.
+	CancelJob(context.Context, *v1.CancelJobRequest) (*v1.Empty, error)
+	GetDatabase(context.Context, *v1.GetDatabaseRequest) (*v1.DatabaseStatus, error)
+	// CheckDatabase connects to another database without changing it. It needs
+	// Unlock first, as MoveDatabase does.
+	CheckDatabase(context.Context, *v1.CheckDatabaseRequest) (*v1.CheckDatabaseResponse, error)
+	// MoveDatabase copies everything into an unused database, puts that into
+	// the config file and ends the server for a restart. The old one stays as
+	// it is.
+	MoveDatabase(context.Context, *v1.MoveDatabaseRequest) (*v1.Job, error)
+	// ListLogs reads the server's log file, newest first.
+	ListLogs(context.Context, *v1.ListLogsRequest) (*v1.ListLogsResponse, error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -487,6 +723,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("AddDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceLockDeviceHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceLockDeviceProcedure,
+		svc.LockDevice,
+		connect.WithSchema(adminServiceMethods.ByName("LockDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceUnlockDeviceHandler := connect.NewUnaryHandlerSimple(
 		AdminServiceUnlockDeviceProcedure,
 		svc.UnlockDevice,
@@ -497,6 +739,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		AdminServiceRemoveDeviceProcedure,
 		svc.RemoveDevice,
 		connect.WithSchema(adminServiceMethods.ByName("RemoveDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceDeviceActivityHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceDeviceActivityProcedure,
+		svc.DeviceActivity,
+		connect.WithSchema(adminServiceMethods.ByName("DeviceActivity")),
 		connect.WithHandlerOptions(opts...),
 	)
 	adminServicePreviewRollbackHandler := connect.NewUnaryHandlerSimple(
@@ -515,6 +763,54 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		AdminServiceSetServerPasswordProcedure,
 		svc.SetServerPassword,
 		connect.WithSchema(adminServiceMethods.ByName("SetServerPassword")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceUnlockHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceUnlockProcedure,
+		svc.Unlock,
+		connect.WithSchema(adminServiceMethods.ByName("Unlock")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceStartJobHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceStartJobProcedure,
+		svc.StartJob,
+		connect.WithSchema(adminServiceMethods.ByName("StartJob")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceGetJobHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceGetJobProcedure,
+		svc.GetJob,
+		connect.WithSchema(adminServiceMethods.ByName("GetJob")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceCancelJobHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceCancelJobProcedure,
+		svc.CancelJob,
+		connect.WithSchema(adminServiceMethods.ByName("CancelJob")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceGetDatabaseHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceGetDatabaseProcedure,
+		svc.GetDatabase,
+		connect.WithSchema(adminServiceMethods.ByName("GetDatabase")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceCheckDatabaseHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceCheckDatabaseProcedure,
+		svc.CheckDatabase,
+		connect.WithSchema(adminServiceMethods.ByName("CheckDatabase")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceMoveDatabaseHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceMoveDatabaseProcedure,
+		svc.MoveDatabase,
+		connect.WithSchema(adminServiceMethods.ByName("MoveDatabase")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceListLogsHandler := connect.NewUnaryHandlerSimple(
+		AdminServiceListLogsProcedure,
+		svc.ListLogs,
+		connect.WithSchema(adminServiceMethods.ByName("ListLogs")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/keymaster.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -541,16 +837,36 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListDevicesHandler.ServeHTTP(w, r)
 		case AdminServiceAddDeviceProcedure:
 			adminServiceAddDeviceHandler.ServeHTTP(w, r)
+		case AdminServiceLockDeviceProcedure:
+			adminServiceLockDeviceHandler.ServeHTTP(w, r)
 		case AdminServiceUnlockDeviceProcedure:
 			adminServiceUnlockDeviceHandler.ServeHTTP(w, r)
 		case AdminServiceRemoveDeviceProcedure:
 			adminServiceRemoveDeviceHandler.ServeHTTP(w, r)
+		case AdminServiceDeviceActivityProcedure:
+			adminServiceDeviceActivityHandler.ServeHTTP(w, r)
 		case AdminServicePreviewRollbackProcedure:
 			adminServicePreviewRollbackHandler.ServeHTTP(w, r)
 		case AdminServiceRollbackDeviceProcedure:
 			adminServiceRollbackDeviceHandler.ServeHTTP(w, r)
 		case AdminServiceSetServerPasswordProcedure:
 			adminServiceSetServerPasswordHandler.ServeHTTP(w, r)
+		case AdminServiceUnlockProcedure:
+			adminServiceUnlockHandler.ServeHTTP(w, r)
+		case AdminServiceStartJobProcedure:
+			adminServiceStartJobHandler.ServeHTTP(w, r)
+		case AdminServiceGetJobProcedure:
+			adminServiceGetJobHandler.ServeHTTP(w, r)
+		case AdminServiceCancelJobProcedure:
+			adminServiceCancelJobHandler.ServeHTTP(w, r)
+		case AdminServiceGetDatabaseProcedure:
+			adminServiceGetDatabaseHandler.ServeHTTP(w, r)
+		case AdminServiceCheckDatabaseProcedure:
+			adminServiceCheckDatabaseHandler.ServeHTTP(w, r)
+		case AdminServiceMoveDatabaseProcedure:
+			adminServiceMoveDatabaseHandler.ServeHTTP(w, r)
+		case AdminServiceListLogsProcedure:
+			adminServiceListLogsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -604,6 +920,10 @@ func (UnimplementedAdminServiceHandler) AddDevice(context.Context, *v1.AddDevice
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.AddDevice is not implemented"))
 }
 
+func (UnimplementedAdminServiceHandler) LockDevice(context.Context, *v1.LockDeviceRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.LockDevice is not implemented"))
+}
+
 func (UnimplementedAdminServiceHandler) UnlockDevice(context.Context, *v1.UnlockDeviceRequest) (*v1.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.UnlockDevice is not implemented"))
 }
@@ -612,14 +932,50 @@ func (UnimplementedAdminServiceHandler) RemoveDevice(context.Context, *v1.Remove
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.RemoveDevice is not implemented"))
 }
 
-func (UnimplementedAdminServiceHandler) PreviewRollback(context.Context, *v1.RollbackRequest) (*v1.Rollback, error) {
+func (UnimplementedAdminServiceHandler) DeviceActivity(context.Context, *v1.DeviceActivityRequest) (*v1.DeviceActivityResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.DeviceActivity is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.Rollback, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.PreviewRollback is not implemented"))
 }
 
-func (UnimplementedAdminServiceHandler) RollbackDevice(context.Context, *v1.RollbackRequest) (*v1.Rollback, error) {
+func (UnimplementedAdminServiceHandler) RollbackDevice(context.Context, *v1.RollbackDeviceRequest) (*v1.Rollback, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.RollbackDevice is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) SetServerPassword(context.Context, *v1.SetServerPasswordRequest) (*v1.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.SetServerPassword is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) Unlock(context.Context, *v1.UnlockRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.Unlock is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) StartJob(context.Context, *v1.StartJobRequest) (*v1.Job, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.StartJob is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetJob(context.Context, *v1.GetJobRequest) (*v1.GetJobResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.GetJob is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) CancelJob(context.Context, *v1.CancelJobRequest) (*v1.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.CancelJob is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetDatabase(context.Context, *v1.GetDatabaseRequest) (*v1.DatabaseStatus, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.GetDatabase is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) CheckDatabase(context.Context, *v1.CheckDatabaseRequest) (*v1.CheckDatabaseResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.CheckDatabase is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) MoveDatabase(context.Context, *v1.MoveDatabaseRequest) (*v1.Job, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.MoveDatabase is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListLogs(context.Context, *v1.ListLogsRequest) (*v1.ListLogsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("keymaster.v1.AdminService.ListLogs is not implemented"))
 }

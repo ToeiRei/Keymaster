@@ -47,15 +47,20 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
   [In a container](DOCUMENTATION.md#in-a-container).
 - **Admin UI for the server** (work in progress, bare bones for now): with `admin_listen` set, `keymaster server admin`
   prints a link to a page in your browser where you manage the devices of the
-  server and see who uses it. With `admin_passkey_file` set, you
-  can sign in with a passkey; changing the server password removes them all. See [Admin UI](DOCUMENTATION.md#admin-ui).
+  server, see who uses it, make and restore backups, rotate all keys at once, move to another
+  database, and read the log. With `admin_passkey_file` set, you can sign in with a passkey;
+  changing the server password removes them all. See [Admin UI](DOCUMENTATION.md#admin-ui).
+- **Scheduled backups**: with `server.backup.dir` set, the server writes one every day and
+  keeps the last seven.
 - **A client without a database**: the `client` build profile makes a smaller
   Keymaster for devices that only use a server.
 - `KEYMASTER_DATABASE_DSN_FILE` reads the DSN from a file, such as a Docker
   secret.
+- **Lock a device** with `keymaster device lock laptop`, or on the **Devices** page: it is out at
+  once until you unlock it.
 - **Undo what a device did**: if one is lost or stolen,
   `keymaster device remove laptop --rollback 24h` or the new **Devices** page cuts
-  it off and takes back what it changed.
+  it off and takes back what it changed: exactly what the preview showed, or nothing.
 - The audit log shows what a change was, from which value to which.
 - `keymaster --version` lists the interfaces the binary contains.
 - **Profiles**: one configuration can name several databases, for example
@@ -69,6 +74,11 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - The settings page is easier to find your way around: framed sections with a
   short explanation per setting, a summary of your profiles, where the configuration
   and the log are, and after each change where it was saved.
+
+- **Forgotten keys in other files**: many SSH servers read keys from more than
+  one file, such as `authorized_keys2` on Debian and Ubuntu. Keymaster now tells you if
+  a host has keys there, or if its server does not read the file Keymaster writes at
+  all. It is only a warning. See [Keys in other files](DOCUMENTATION.md#keys-in-other-files).
 
 ### Changed - Unreleased
 
@@ -90,11 +100,28 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 
 ### Fixed - Unreleased
 
+- Newer SSH servers (OpenSSH 9.8 and later) no longer block Keymaster for a while when
+  it works on many accounts of one host, or on the same account many times in a
+  row; at most five logins to a host are under way at once. Adding many accounts of one host in a hurry can still trigger it.
 - The serial of an account tells which version of Keymaster's key is on the
   host: it goes up with every rotation instead of staying 0. The TUI shows it on
   the edit page, and the audit log with each rotation. Existing accounts start
   counting at their next rotation; no host has to be deployed again. See
   [Rotating the system key](DOCUMENTATION.md#rotating-the-system-key).
+- **A lost connection can no longer lock everyone out of a host.** While
+  Keymaster replaced `authorized_keys`, there was a brief moment without the file. If
+  the connection broke right then, nobody could log in, not even Keymaster. The
+  file is now replaced in one step, on every server that can do so, such as
+  OpenSSH.
+- **A host that stops answering no longer blocks Keymaster.** It gets 30 seconds
+  to log in (2 minutes with an SSH agent, which may ask you first) and 60
+  seconds per step after that; until now it could hold up every change, even
+  removing a key. Cancelling ends the connection at once,
+  or, if keys were just being replaced, after finishing or undoing that.
+- The audit log also has the entry of an operation that was cancelled.
+- A file left in `.ssh` by a broken connection, also by an older version, is
+  removed by a later deploy, once it is an hour old.
+- If the host's disk is full, the old `authorized_keys` stays in place.
 - Settings changed in the TUI are saved to the configuration file Keymaster
   was started with (`--config`, or `keymaster.yaml` in the working
   directory) instead of always to your user configuration, where they seemed

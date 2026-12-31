@@ -38,7 +38,7 @@ form {
   gap: 0.75rem;
   max-width: 30rem;
 }
-label {
+label:not(.inline) {
   display: grid;
   gap: 0.25rem;
 }

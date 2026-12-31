@@ -44,3 +44,6 @@ keymaster.log
 keymaster.log.lock
 keymaster-????-??-??.log.gz
 .keymaster-log-*.tmp
+
+# What the end-to-end fuzzing found
+internal/e2e/fuzz.log

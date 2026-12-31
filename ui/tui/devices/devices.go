@@ -52,6 +52,9 @@ func New(cl client.Client) *crud.List[client.Device, client.DeviceId] {
 		Create(crud.CreateForm(rows, func(ctx context.Context, p pairing) (client.Device, error) { return cl.AddDevice(ctx, p.Name, p.Key) })).
 		Delete(cl.RemoveDevice).
 		Actions(
+			crud.One(i18n.Text("devices.lock"), key.Binding{}, func(c *kit.Ctx, d client.Device) tea.Cmd {
+				return work(c, "devices.lock", func(ctx context.Context) (string, error) { return "", cl.LockDevice(ctx, d.Id) })
+			}),
 			crud.One(i18n.Text("devices.unlock"), key.Binding{}, func(c *kit.Ctx, d client.Device) tea.Cmd {
 				return work(c, "devices.unlock", func(ctx context.Context) (string, error) { return "", cl.UnlockDevice(ctx, d.Id) })
 			}),
@@ -120,7 +123,7 @@ type hours struct {
 }
 
 func askHours(c *kit.Ctx, cl client.Client, d client.Device) tea.Cmd {
-	ask(c, "devices.rollback", hours{2}, func(h hours) tea.Cmd { return preview(c, cl, d, time.Duration(h.Hours)*time.Hour) },
+	ask(c, "devices.rollback", hours{2}, func(h hours) tea.Cmd { return preview(c, cl, d, time.Now().Add(-time.Duration(h.Hours)*time.Hour)) },
 		form.NewNumber("hours", i18n.Text("devices.rollback_hours")).Range(1, 24*30).Hint(i18n.Text("devices.rollback_hint")))
 	return nil
 }
@@ -131,9 +134,9 @@ type previewed struct {
 }
 
 // preview shows what a rollback does and asks before it does it.
-func preview(c *kit.Ctx, cl client.Client, d client.Device, within time.Duration) tea.Cmd {
+func preview(c *kit.Ctx, cl client.Client, d client.Device, since time.Time) tea.Cmd {
 	run := func(ctx context.Context, _ progress.Report) previewed {
-		r, err := cl.PreviewRollback(ctx, d.Id, within)
+		r, err := cl.PreviewRollback(ctx, d.Id, since)
 		return previewed{r, err}
 	}
 	progress.New(progress.Spinner, i18n.Text("devices.rollback"), run).Cancellable().Open(c, func(p previewed) tea.Cmd {
@@ -147,7 +150,7 @@ func preview(c *kit.Ctx, cl client.Client, d client.Device, within time.Duration
 				choice.Choice{Label: i18n.Text("crud.btn_cancel"), Keys: []key.Binding{keys.Cancel()}, ClickOutside: true},
 				choice.Choice{Label: i18n.Text("devices.rollback"), Do: func() tea.Cmd {
 					return work(c, "devices.rollback", func(ctx context.Context) (string, error) {
-						r, err := cl.RollbackDevice(ctx, d.Id, within)
+						r, err := cl.RollbackDevice(ctx, d.Id, since, p.r.Digest)
 						return auditdisplay.RolledBack(r), err
 					})
 				}})

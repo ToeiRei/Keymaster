@@ -271,7 +271,10 @@ func TestConnectorHostKeyTrust(t *testing.T) {
 				stubVerifier(t, deployer, nil)
 				oldNewDeployer := newDeployer
 				defer func() { newDeployer = oldNewDeployer }()
-				newDeployer = func(string, string, security.Secret, []byte, *transport.ConnectionConfig) (deployerClient, error) {
+				newDeployer = func(_, _ string, _ security.Secret, _ []byte, config *transport.ConnectionConfig) (deployerClient, error) {
+					if err := config.HostKeyCallback("", nil, hostKey); err != nil {
+						return nil, err
+					}
 					connected = true
 					return deployer, nil
 				}

@@ -229,6 +229,11 @@ func (s *Service) Locks() []api.Lock {
 	return locks
 }
 
+// Operate implements [api.LockKeeper].
+func (s *Service) Operate(ctx context.Context, name string) (done func(), err error) {
+	return s.operate(ctx, name)
+}
+
 // BreakLease implements [api.LockKeeper].
 func (s *Service) BreakLease(id api.LeaseId) {
 	s.mu.Lock()

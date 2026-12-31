@@ -24,7 +24,8 @@ service AdminService {
   // ListSettings shows the effective settings. They come from the config file
   // and the environment, and can only be changed there.
   rpc ListSettings(ListSettingsRequest) returns (ListSettingsResponse);
-  // ListActivity lists the audit entries about devices and the server.
+  // ListActivity lists the audit entries about devices and the server, or all
+  // that one device wrote.
   rpc ListActivity(ListActivityRequest) returns (ListActivityResponse);
 
   // --- Who uses the server ---
@@ -41,11 +42,40 @@ service AdminService {
 
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
   rpc AddDevice(AddDeviceRequest) returns (Device);
+  rpc LockDevice(LockDeviceRequest) returns (Empty);
   rpc UnlockDevice(UnlockDeviceRequest) returns (Empty);
   rpc RemoveDevice(RemoveDeviceRequest) returns (Empty);
-  rpc PreviewRollback(RollbackRequest) returns (Rollback);
-  rpc RollbackDevice(RollbackRequest) returns (Rollback);
+  rpc DeviceActivity(DeviceActivityRequest) returns (DeviceActivityResponse);
+  rpc PreviewRollback(PreviewRollbackRequest) returns (Rollback);
+  rpc RollbackDevice(RollbackDeviceRequest) returns (Rollback);
+  // SetServerPassword needs Unlock first if there is a password already.
   rpc SetServerPassword(SetServerPasswordRequest) returns (Empty);
+
+  // --- Running the server ---
+
+  // Unlock takes the server's password again. What needs it is then free
+  // until 15 minutes pass without such a call: changing the password,
+  // rotating all keys, backups and restoring them. The last two are plain
+  // requests beside this service: POST backup, restore/check and restore.
+  rpc Unlock(UnlockRequest) returns (Empty);
+  // StartJob starts work that goes on without the browser. There is one job
+  // at a time.
+  rpc StartJob(StartJobRequest) returns (Job);
+  // GetJob returns the running job, or the last one.
+  rpc GetJob(GetJobRequest) returns (GetJobResponse);
+  // CancelJob stops the job where that leaves nothing half done.
+  rpc CancelJob(CancelJobRequest) returns (Empty);
+
+  rpc GetDatabase(GetDatabaseRequest) returns (DatabaseStatus);
+  // CheckDatabase connects to another database without changing it. It needs
+  // Unlock first, as MoveDatabase does.
+  rpc CheckDatabase(CheckDatabaseRequest) returns (CheckDatabaseResponse);
+  // MoveDatabase copies everything into an unused database, puts that into
+  // the config file and ends the server for a restart. The old one stays as
+  // it is.
+  rpc MoveDatabase(MoveDatabaseRequest) returns (Job);
+  // ListLogs reads the server's log file, newest first.
+  rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
 }
 
 message AdminLoginRequest {
@@ -68,6 +98,147 @@ message ServerStatus {
   bool second_factor = 5;
   // user is who the browser is logged in as.
   string user = 6;
+  // devices counts the paired ones.
+  int64 devices = 7;
+  repeated Warning warnings = 8;
+  // name is what the server is called: its machine, or in a container its profile.
+  string name = 9;
+  // backups is unset if none are scheduled.
+  BackupSchedule backups = 10;
+  // container tells that the server runs in one.
+  bool container = 11;
+}
+// BackupSchedule is about the backups the server makes by itself.
+message BackupSchedule {
+  string folder = 1;
+  google.protobuf.Timestamp last = 2;
+  google.protobuf.Timestamp next = 3;
+}
+// Warning is something about the server that someone should look at.
+message Warning {
+  WarningKind kind = 1;
+  // device is the name of the one it is about, if any.
+  string device = 2;
+}
+enum WarningKind {
+  WARNING_KIND_UNSPECIFIED = 0;
+  // NO_PASSWORD: devices cannot make critical changes.
+  WARNING_KIND_NO_PASSWORD = 1;
+  // NO_SECOND_FACTOR: every paired device can change everything.
+  WARNING_KIND_NO_SECOND_FACTOR = 2;
+  // NOT_ENCRYPTED: the server for devices leaves encryption to a proxy.
+  WARNING_KIND_NOT_ENCRYPTED = 3;
+  // DEVICE_LOCKED: it gave too many wrong passwords.
+  WARNING_KIND_DEVICE_LOCKED = 4;
+  // BACKUP_FAILED: the last scheduled backup.
+  WARNING_KIND_BACKUP_FAILED = 5;
+}
+
+enum JobKind {
+  JOB_KIND_UNSPECIFIED = 0;
+  JOB_KIND_MAINTAIN = 1;
+  // ROTATE_KEYS replaces the key of every active account. Nobody is asked
+  // anything: an account that needs an answer fails and keeps its key.
+  JOB_KIND_ROTATE_KEYS = 2;
+  // RESTORE is started by uploading a backup.
+  JOB_KIND_RESTORE = 3;
+  // MOVE is started by MoveDatabase.
+  JOB_KIND_MOVE = 4;
+}
+message StartJobRequest {
+  JobKind kind = 1;
+  // key_type is for ROTATE_KEYS; empty keeps the types.
+  string key_type = 2;
+}
+message GetJobRequest {}
+message GetJobResponse { Job job = 1; }
+message CancelJobRequest { int64 id = 1; }
+message Job {
+  int64 id = 1;
+  JobKind kind = 2;
+  string user = 3;
+  google.protobuf.Timestamp started = 4;
+  // ended is unset while it runs.
+  google.protobuf.Timestamp ended = 5;
+  // error is why it failed as a whole.
+  Error error = 6;
+  // total and done count accounts, failed ones included.
+  int64 total = 7;
+  int64 done = 8;
+  repeated JobFailure failures = 9;
+  // saved is the backup the server made before a restore, if it has a folder.
+  string saved = 10;
+}
+message JobFailure {
+  string account = 1;
+  Error error = 2;
+}
+
+message GetDatabaseRequest {}
+message DatabaseStatus {
+  string type = 1;
+  // place is where it is, without credentials.
+  string place = 2;
+  // size is in bytes.
+  int64 size = 3;
+  // migration is the version of its schema.
+  string migration = 4;
+  // response_micros is how long a simple query took.
+  int64 response_micros = 5;
+  // maintained is when it was cleaned up last, unset for never.
+  google.protobuf.Timestamp maintained = 6;
+  // types are those the server can move to.
+  repeated string types = 7;
+  // fixed_by is the flag or variable that names the database. If there is
+  // one, the server cannot move by itself.
+  string fixed_by = 8;
+  // container tells that files outside of volumes do not last.
+  bool container = 9;
+}
+message CheckDatabaseRequest {
+  string type = 1;
+  // dsn may hold a password; no answer repeats it.
+  string dsn = 2;
+}
+message CheckDatabaseResponse {
+  string place = 1;
+  // unused tells that it is empty, so the server can move there.
+  bool unused = 2;
+}
+message MoveDatabaseRequest {
+  string type = 1;
+  string dsn = 2;
+}
+
+message ListLogsRequest {
+  // day is one of the days of an answer, empty for the newest.
+  string day = 1;
+  // level is the least serious one: DEBUG, INFO, WARN or ERROR.
+  string level = 2;
+  // text has to be in the entry, in any case.
+  string text = 3;
+  // before continues a list of the same day, 0 starts with the newest.
+  int64 before = 4;
+  int64 limit = 5;
+}
+message ListLogsResponse {
+  // file is false if the server writes no log file.
+  bool file = 1;
+  string day = 2;
+  repeated string days = 3;
+  repeated LogEntry entries = 4;
+  // next is the before of the rest, 0 if there is none.
+  int64 next = 5;
+}
+message LogEntry {
+  google.protobuf.Timestamp time = 1;
+  string level = 2;
+  string message = 3;
+  repeated LogField fields = 4;
+}
+message LogField {
+  string name = 1;
+  string value = 2;
 }
 
 message ListSettingsRequest {}
@@ -83,6 +254,8 @@ message ListActivityRequest {
   // after continues a list, 0 starts with the newest.
   int64 after = 1;
   int64 limit = 2;
+  // device is 0 for the entries about devices and the server.
+  int64 device = 3;
 }
 message ListActivityResponse {
   repeated AuditLog entries = 1;

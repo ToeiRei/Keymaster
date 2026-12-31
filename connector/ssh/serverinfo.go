@@ -50,6 +50,8 @@ type lastSeen struct {
 	// Probe is what the last host test found; later logins keep it while the
 	// server reports the same version.
 	Probe *probeResult `json:"probe,omitempty"`
+	// KeySources is where else the server takes keys from.
+	KeySources *keySources `json:"key_sources,omitempty"`
 }
 
 // probeResult is what a host test found, see [Connector.ProbeHost]. Key types
@@ -128,6 +130,7 @@ func (s *lastSeen) sanitized() *lastSeen {
 		AuthKeyType:   cleanKeyType(s.AuthKeyType),
 		SigAlgs:       cleanSigAlgs(strings.Split(s.SigAlgs, ",")),
 		Probe:         s.Probe.sanitized(),
+		KeySources:    s.KeySources.sanitized(),
 	}
 }
 
@@ -148,7 +151,13 @@ func (s *lastSeen) listing(algs []string) *lastSeen {
 	return s
 }
 
-// remembering fills in prev's list and test result if the server is the same.
+// taking records where else the target takes keys from.
+func (s *lastSeen) taking(sources *keySources) *lastSeen {
+	s.KeySources = sources.sanitized()
+	return s
+}
+
+// remembering fills in what prev has and s has not, if the server is the same.
 func (s *lastSeen) remembering(prev *lastSeen) *lastSeen {
 	if prev == nil || prev.Addr != s.Addr || prev.ServerVersion != s.ServerVersion {
 		return s
@@ -158,6 +167,13 @@ func (s *lastSeen) remembering(prev *lastSeen) *lastSeen {
 	}
 	if s.Probe == nil {
 		s.Probe = prev.Probe
+	}
+	if s.KeySources == nil {
+		s.KeySources = prev.KeySources
+	} else if s.KeySources.broken && prev.KeySources != nil {
+		known := *prev.KeySources
+		known.Unclear = true
+		s.KeySources = &known
 	}
 	return s
 }
@@ -241,7 +257,7 @@ func (c *cache) Findings(s connector.Secret) []connector.Finding {
 	if _, ok := last.Probe.restriction(); last.Probe != nil && !ok {
 		add(connector.FindingNothingWorks, "")
 	}
-	return found
+	return append(found, last.KeySources.findings()...)
 }
 
 // softwareNames spells known server software, keyed by lower-case-dashed name.
@@ -308,6 +324,7 @@ func (c *cache) HostInfo(s connector.Secret) []connector.HostInfo {
 			infos = append(infos, info("tested_restriction", i18n.Text("connector.ssh.info.tested_none")))
 		}
 	}
+	infos = append(infos, last.KeySources.hostInfo()...)
 	if account, ok := s.(*secret); ok && account != nil {
 		if hint := hardeningHint(last, account.Hardening); hint != nil {
 			infos = append(infos, info("hint", hint))

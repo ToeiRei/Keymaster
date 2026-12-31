@@ -265,8 +265,13 @@ func (k *changeKeeper) prune(ctx context.Context, idb bun.IDB) error {
 		return nil
 	}
 	_, err := idb.NewDelete().Model((*db.AuditChangeModel)(nil)).
-		Where("created_at < ?", now.AddDate(0, 0, -max(k.days, 0)).Unix()).Exec(ctx)
+		Where("created_at < ?", k.keptSince(now).Unix()).Exec(ctx)
 	return err
+}
+
+// keptSince is from when on changes are kept.
+func (k *changeKeeper) keptSince(now time.Time) time.Time {
+	return now.AddDate(0, 0, -max(k.days, 0))
 }
 
 // writeChange is [Core.writeAuditLog] for a change of the rows w watched.

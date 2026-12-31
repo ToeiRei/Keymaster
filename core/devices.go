@@ -141,6 +141,23 @@ func (c *Core) AddDevice(ctx context.Context, name string, publicKey string) (ap
 	return modelToDevice(m), nil
 }
 
+// lockedByHand is more wrong passwords than anyone can give.
+const lockedByHand = 1000
+
+// LockDevice implements [api.Service].
+func (c *Core) LockDevice(ctx context.Context, id api.DeviceId) error {
+	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		m, err := getDevice(ctx, tx, id)
+		if err != nil || !m.IsActive || m.FailedUnlocks >= lockedByHand {
+			return err
+		}
+		if _, err := tx.NewUpdate().Model(&m).Set("failed_unlocks = ?", lockedByHand).WherePK().Exec(ctx); err != nil {
+			return err
+		}
+		return c.writeAuditLog(ctx, tx, "device.lock", deviceAudit(m))
+	})
+}
+
 // UnlockDevice implements [api.Service].
 func (c *Core) UnlockDevice(ctx context.Context, id api.DeviceId) error {
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
@@ -352,7 +369,8 @@ func (c *Core) CheckServerPassword(ctx context.Context, id api.DeviceId, passwor
 			return api.ErrDeviceLocked
 		}
 		m.FailedUnlocks++
-		_, err = tx.NewUpdate().Model(&m).Column("failed_unlocks").WherePK().Exec(ctx)
+		// not the value read above: the device may have been locked since
+		_, err = tx.NewUpdate().Model(&m).Set("failed_unlocks = failed_unlocks + 1").WherePK().Exec(ctx)
 		return err
 	})
 	if err != nil {
@@ -371,15 +389,25 @@ func (c *Core) CheckServerPassword(ctx context.Context, id api.DeviceId, passwor
 		return cmp.Or(err, api.ErrPasswordWrong)
 	}
 	return c.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewUpdate().Model(&m).Set("failed_unlocks = 0").WherePK().Exec(ctx); err != nil {
+		if _, err := tx.NewUpdate().Model(&m).Set("failed_unlocks = 0").WherePK().Where("failed_unlocks < ?", lockedByHand).Exec(ctx); err != nil {
 			return err
+		}
+		// locked by hand while the password was checked
+		if m, err := getDevice(ctx, tx, id); err != nil || m.FailedUnlocks >= lockedByHand {
+			return cmp.Or(err, api.ErrDeviceLocked)
 		}
 		return c.writeAuditLog(ctx, tx, "device.unlock", deviceAudit(m))
 	})
 }
 
-// CheckAdminPassword verifies the password and audits an admin sign-in.
-func (c *Core) CheckAdminPassword(ctx context.Context, password string) error {
+// CheckAdminPassword implements [api.Gate].
+func (c *Core) CheckAdminPassword(ctx context.Context, password string, again bool) error {
+	if again {
+		if err := c.verifyAdminPassword(ctx, password, "server.unlock_failed"); err != nil {
+			return err
+		}
+		return c.writeAuditLog(ctx, c.bun, "server.unlock", nil)
+	}
 	if err := c.VerifyAdminPassword(ctx, password); err != nil {
 		return err
 	}
@@ -389,6 +417,10 @@ func (c *Core) CheckAdminPassword(ctx context.Context, password string) error {
 // VerifyAdminPassword checks the password for an already-authenticated admin
 // action. It audits a wrong password, but does not record a login.
 func (c *Core) VerifyAdminPassword(ctx context.Context, password string) error {
+	return c.verifyAdminPassword(ctx, password, "server.login_failed")
+}
+
+func (c *Core) verifyAdminPassword(ctx context.Context, password, failed string) error {
 	hash, err := setting(ctx, c.bun, passwordSetting)
 	if err != nil {
 		return err
@@ -401,7 +433,7 @@ func (c *Core) VerifyAdminPassword(ctx context.Context, password string) error {
 		return err
 	}
 	if !ok {
-		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, "server.login_failed", nil), api.ErrPasswordWrong)
+		return cmp.Or(c.writeAuditLog(context.WithoutCancel(ctx), c.bun, failed, nil), api.ErrPasswordWrong)
 	}
 	return nil
 }
@@ -439,6 +471,11 @@ func (c *Core) AdminPasskeyChanged(ctx context.Context, name string, added bool)
 		action = "server.passkey_added"
 	}
 	return c.writeAuditLog(ctx, c.bun, action, api.AuditLogDetails{{Key: "name", Value: name}})
+}
+
+// BackupTaken implements [api.Gate].
+func (c *Core) BackupTaken(ctx context.Context) error {
+	return c.writeAuditLog(ctx, c.bun, "server.backup", nil)
 }
 
 func (c *Core) adminLoggedIn(ctx context.Context, with string) error {

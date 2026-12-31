@@ -14,6 +14,7 @@ package ssh
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
@@ -142,13 +143,14 @@ type sigAlgsConn struct {
 // target has to present hostKey and prove it owns it; a list from anyone else
 // is not returned. An error means the question could not be asked, which says
 // nothing about the target's algorithms.
-func probeServerSigAlgs(addr string, hostKey ssh.PublicKey, timeout time.Duration) ([]string, error) {
-	conn, err := net.DialTimeout("tcp", addr, timeout)
+func probeServerSigAlgs(ctx context.Context, addr string, hostKey ssh.PublicKey, timeout time.Duration) ([]string, error) {
+	conn, err := (&net.Dialer{Timeout: timeout}).DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close() //nolint:errcheck // throwaway probe connection
 	_ = conn.SetDeadline(time.Now().Add(timeout))
+	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 	return readServerSigAlgs(conn, hostKey)
 }
 
