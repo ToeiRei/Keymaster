@@ -665,15 +665,30 @@ func (c *Core) ListAccountHealth(ctx context.Context) ([]api.AccountHealth, erro
 	return health, nil
 }
 
-// checkAddress refuses what no account can have: a missing or endless user
-// or host, or a port no SSH server can listen on.
-func checkAddress(username, host string, port int) error {
+// checkAddress returns host as accounts store it, and refuses what no account
+// can have: a missing or endless user or host, or a port no SSH server can
+// listen on.
+func checkAddress(username, host string, port int) (string, error) {
+	host = plainHost(host)
 	for _, part := range []string{username, host} {
-		if strings.Trim(part, " \t[]") == "" || utf8.RuneCountInString(part) > 255 {
-			return i18n.NewError("errors.client.address_invalid")
+		if strings.TrimSpace(part) == "" || utf8.RuneCountInString(part) > 255 {
+			return "", i18n.NewError("errors.client.address_invalid")
 		}
 	}
-	return checkPort(port)
+	if strings.ContainsAny(host, "[]") {
+		return "", i18n.NewError("errors.ssh.no_host", host)
+	}
+	return host, checkPort(port)
+}
+
+// plainHost is host without spaces around it and the brackets of an IPv6
+// address, so that one host cannot have two accounts for the same user.
+func plainHost(host string) string {
+	host = strings.TrimSpace(host)
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = strings.TrimSpace(host[1 : len(host)-1])
+	}
+	return host
 }
 
 func checkPort(port int) error {
@@ -698,7 +713,8 @@ func serializeSecret(connectorKey string, values map[string]string) (string, err
 }
 
 func (c *Core) CreateAccount(ctx context.Context, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (api.Account, error) {
-	if err := checkAddress(username, host, port); err != nil {
+	host, err := checkAddress(username, host, port)
+	if err != nil {
 		return api.Account{}, err
 	}
 	serializedSecret, err := serializeSecret(connectorKey, connectorSecret)
@@ -940,7 +956,8 @@ func (c *Core) ListKeyAccounts(ctx context.Context, publicKeyId api.PublicKeyId,
 }
 
 func (c *Core) UpdateAccount(ctx context.Context, id api.AccountId, username string, host string, port int, description string, connectorKey string, connectorSecret map[string]string) (api.Account, error) {
-	if err := checkAddress(username, host, port); err != nil {
+	host, err := checkAddress(username, host, port)
+	if err != nil {
 		return api.Account{}, err
 	}
 	serializedSecret, err := serializeSecret(connectorKey, connectorSecret)

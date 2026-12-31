@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -501,6 +502,29 @@ func (c *Core) ImportData(ctx context.Context, r io.Reader) error {
 	return apply(ctx, c.bun)
 }
 
+// plainHosts does for the accounts of a backup what migration 17 does for
+// those in the database.
+func plainHosts(accounts []db.AccountModel) {
+	taken := map[string]bool{}
+	for _, a := range accounts {
+		taken[api.Address(a.Username, a.Host, a.Port)] = true
+	}
+	for i := range accounts {
+		a := &accounts[i]
+		if !strings.ContainsAny(a.Host, "[]") {
+			continue
+		}
+		a.ConnectorCache, a.IsDirty = "", true
+		host := plainHost(a.Host)
+		if to := api.Address(a.Username, host, a.Port); taken[to] {
+			a.IsActive = false
+		} else if host != "" && !strings.ContainsAny(host, "[]") {
+			a.Host = host
+			taken[to] = true
+		}
+	}
+}
+
 // checkSnapshot normalizes the tags, tag metadata and rules of snap as the
 // client would have written them, and rejects what it would not have
 // written. A restore keeps ids, so its tags and rules must name keys and
@@ -560,6 +584,7 @@ func checkSnapshot(snap *snapshot) error {
 		}
 		accounts[a.ID] = true
 	}
+	plainHosts(snap.Accounts)
 	for _, t := range snap.PublicKeyTags {
 		if !keys[t.PublicKeyId] {
 			return fmt.Errorf("tag %s names key %d the backup does not have", t.Tag, t.PublicKeyId)

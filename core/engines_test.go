@@ -304,6 +304,73 @@ func TestAnAddressIsNeeded(t *testing.T) {
 	})
 }
 
+func TestAHostHasOneAccountPerUserHoweverItIsWritten(t *testing.T) {
+	onEveryEngine(t, func(t *testing.T, c *core.Core) {
+		secret := map[string]string{"succeed": "true"}
+		if a := mockAccount(t, c, "root", " [2001:db8::1] "); a.Host != "2001:db8::1" {
+			t.Errorf("the host is %q", a.Host)
+		}
+		web := mockAccount(t, c, "root", "web")
+		for _, host := range []string{"2001:db8::1", "[2001:db8::1]", " 2001:db8::1", "[2001:db8::2]:22"} {
+			if _, err := c.CreateAccount(t.Context(), "root", host, 22, "", "mock", secret); err == nil {
+				t.Errorf("created another account on %q", host)
+			}
+			if _, err := c.UpdateAccount(t.Context(), web.Id, "root", host, 22, "", "mock", secret); err == nil {
+				t.Errorf("moved an account to %q", host)
+			}
+			if _, err := c.InspectHost(t.Context(), nil, nil, "mock", host, 22, "root", nil); err == nil {
+				t.Errorf("onboarded %q again", host)
+			}
+		}
+	})
+}
+
+// Keymaster connected to its own machine for a host in brackets, so what it
+// saw there says nothing about the host.
+func TestABackupWithHostsInBracketsIsRestoredWithoutThem(t *testing.T) {
+	onEveryEngine(t, func(t *testing.T, c *core.Core) {
+		ctx := t.Context()
+		web, alone := mockAccount(t, c, "root", "web"), mockAccount(t, c, "root", "alone")
+		real, twin := mockAccount(t, c, "root", "2001:db8::2"), mockAccount(t, c, "root", "twin")
+		progress := make(chan api.ProgressAccounts)
+		go func() {
+			for range progress {
+			}
+		}()
+		err := c.DeployAccounts(ctx, nil, progress, web.Id, alone.Id, real.Id, twin.Id)
+		close(progress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var backup bytes.Buffer
+		if err := c.ExportData(ctx, &backup, api.ExportOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		edited := strings.NewReplacer(`"alone"`, `"[2001:db8::1]"`, `"twin"`, `"[2001:db8::2]"`).Replace(backup.String())
+		if err := c.ImportData(ctx, strings.NewReader(edited)); err != nil {
+			t.Fatal(err)
+		}
+
+		for _, want := range []struct {
+			id            api.AccountId
+			host          string
+			active, dirty bool
+		}{{web.Id, "web", true, false}, {alone.Id, "2001:db8::1", true, true}, {real.Id, "2001:db8::2", true, false}, {twin.Id, "[2001:db8::2]", false, true}} {
+			a, err := c.GetAccount(ctx, want.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dirty, err := c.IsAccountDirty(ctx, want.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.Host != want.host || a.IsActive != want.active || dirty != want.dirty {
+				t.Errorf("%q: active %v, outdated %v; want %+v", a.Host, a.IsActive, dirty, want)
+			}
+		}
+	})
+}
+
 // An account whose connector this program lacks would keep all of them from
 // being listed.
 func TestABackupWithAnUnknownConnectorIsRefused(t *testing.T) {

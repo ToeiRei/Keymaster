@@ -130,6 +130,10 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - An account needs a user and a host, also when a script adds it.
 - **An IPv6 address in brackets as the host of an account**, like `[2001:db8::1]`, connects to
   that address. Until now Keymaster connected to the computer it runs on instead.
+  Such hosts are now stored without the brackets, and their accounts count as
+  outdated, as their keys never got there: deploy to them once. If you already
+  had an account for the same user and address without brackets, the one with
+  brackets is now inactive, so you can delete it.
 
 - `keymaster version` no longer shows `commit: dev` when the commit is
   unknown (`go run`, `go install` of a release). Installs of a branch or
