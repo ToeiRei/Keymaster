@@ -37,7 +37,8 @@ Thank you for helping keep Keymaster secure.
 ## Threat Model of the Server
 
 What `keymaster serve` protects against, and what it does not. How to set it up
-is in the [documentation](DOCUMENTATION.md#keymaster-on-a-server).
+is in the [documentation](DOCUMENTATION.md#keymaster-on-a-server); how we decide such things,
+and what is planned, in the [security model](SECURITY-MODEL.md).
 
 **What is worth protecting:** the database. It holds the private keys that
 reach your hosts, unencrypted. Whoever can read it, its backups, or the memory
