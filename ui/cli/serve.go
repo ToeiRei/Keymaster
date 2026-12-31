@@ -42,9 +42,9 @@ On the device, 'keymaster profile add <name> --server https://...' connects.
 
 The server section of the config, or KEYMASTER_SERVER_... in the environment,
 holds the other settings: tls (self, files or off), tls_cert, tls_key, path,
-second_factor (required or off), rotate_all, trusted_networks, trusted_proxies,
-keep_changes_days, admin_listen, admin_url, admin_passkey_file, and backup.dir,
-backup.every and backup.keep for backups the server makes by itself.`,
+second_factor (required or off), ask_every (such as 8h), rotate_all,
+trusted_networks, trusted_proxies, keep_changes_days, admin_listen, admin_url,
+admin_passkey_file, and backup.dir, backup.every and backup.keep for backups the server makes by itself.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		settings := appConfig.Server
@@ -146,6 +146,11 @@ func newFront(s config.ConfigServer) (*front, error) {
 		f.rules.NoSecondFactor = true
 	default:
 		return nil, fmt.Errorf("server.second_factor is %q: use required or off", s.SecondFactor)
+	}
+	if s.AskEvery != "" {
+		if f.rules.AskEvery, err = time.ParseDuration(s.AskEvery); err != nil || f.rules.AskEvery <= 0 {
+			return nil, fmt.Errorf("server.ask_every is %q: use a time such as 8h or 30m", s.AskEvery)
+		}
 	}
 	if !slices.Contains(config.TLSModes, f.settings.TLS) {
 		return nil, fmt.Errorf("server.tls is %q: use one of %s", s.TLS, strings.Join(config.TLSModes, ", "))

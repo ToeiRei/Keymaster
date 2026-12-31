@@ -41,6 +41,10 @@ var serverOnly = map[string]bool{"ExportData": true, "ImportData": true}
 // rotateAll is another one, except for the devices in [Remote.RotateAll].
 const rotateAll = "RotateAccountKeys"
 
+// setPassword needs the password itself, not only a device that gave it: whoever
+// has a stolen one could shut the others out.
+const setPassword = "SetServerPassword"
+
 // Critical tells whether a call needs more than a paired device; one that
 // nobody decided about does.
 func Critical(call string) bool {

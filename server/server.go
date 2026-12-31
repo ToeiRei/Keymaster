@@ -62,6 +62,10 @@ type Server struct {
 	sessions map[string]*session
 	// numbers name sessions without giving their secret away.
 	numbers int64
+	// unlocked is until when devices need no password for critical calls; locks
+	// counts how often that ended for some, so a check that began before is void.
+	unlocked map[api.DeviceId]time.Time
+	locks    int
 	// admin is the admin UI, nil without one.
 	admin *admin
 	// ending counts sessions being ended, see [Server.Close].
@@ -89,7 +93,7 @@ func Start(options Options) *Server {
 		self.Host, _ = os.Hostname()
 		options.Actor = func(*http.Request) api.Actor { return self }
 	}
-	s := &Server{options: options, ready: make(chan struct{}), sessions: map[string]*session{}}
+	s := &Server{options: options, ready: make(chan struct{}), sessions: map[string]*session{}, unlocked: map[api.DeviceId]time.Time{}}
 	mux := http.NewServeMux()
 	mux.Handle(keymasterv1connect.NewKeymasterServiceHandler(&handler{s},
 		connect.WithInterceptors(sessions{s}), connect.WithReadMaxBytes(maxRequest)))

@@ -27,7 +27,7 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - **Keymaster on a server**: `keymaster serve` offers your database to your other
   computers, so you can roll out accounts from anywhere. Devices log in with an
   SSH key (`keymaster device add`), and giving out access needs a password or
-  PIN as well. On the device, `keymaster profile add home --server https://...`
+  PIN as well, once in 8 hours on each device. On the device, `keymaster profile add home --server https://...`
   connects. See
   [Keymaster on a server](DOCUMENTATION.md#keymaster-on-a-server).
 - **Give access with a few clicks**: in the TUI, press `l` on a key to check the

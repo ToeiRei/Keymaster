@@ -338,9 +338,13 @@ the devices named in `rotate_all` in the [settings](#settings-of-the-server); on
 at a time works for all. The name counts, so take it out of the list when you remove the
 device: another one paired under that name would have the right too.
 
-It has at least 6 characters. Keymaster asks for it when needed, and again after
-15 minutes without such a change. After 10 wrong ones in a row the device is
-locked; `keymaster device unlock <name>` on the server lets it in again.
+It has at least 6 characters. Enter it once and that device is good for 8 hours, in
+the TUI, the GUI and for commands; `ask_every` in the
+[settings](#settings-of-the-server) changes how long. The time counts from when you
+enter it, using the device does not extend it. Setting a new password always asks for the
+current one. Within that time, whoever has the device needs no password for the rest, so [remove a lost one](#a-lost-or-stolen-device) at
+once: that ends it, as do locking the device, a new password and a restart of the server. After 10
+wrong ones in a row the device is locked; `keymaster device unlock <name>` on the server lets it in again.
 Until you set a password, devices cannot make these changes at all.
 
 ### A lost or stolen device
@@ -380,6 +384,7 @@ server:
   tls_cert: ""               # for files; read again when they change
   tls_key: ""
   second_factor: required    # off: no password needed, for protected networks
+  ask_every: 8h              # how long a device needs the password only once
   rotate_all: []             # names of the paired devices that may use rotate-key --all
   trusted_networks: []       # paired devices there need no password
   trusted_proxies: []        # whose X-Forwarded-For counts
