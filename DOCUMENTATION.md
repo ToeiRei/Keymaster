@@ -414,11 +414,11 @@ server:
 
 ### Admin UI
 
-> **Work in progress:** the admin UI is bare bones for now. Its functions work, but it has
-> no design yet, and pages may change.
+> **Work in progress:** the pages **Status**, **Maintenance** and **Database** work, but are
+> bare bones, and all may change.
 
-The server can show a small admin UI in the browser: add, lock, remove and roll back devices,
-see when each did something, who uses the server and what they lock, end sessions, set the
+The server can show a small admin UI in the browser: pair, lock, remove and roll back devices
+(called clients there), see how much each changed over the year, who uses the server and what they lock, end sessions, set the
 password, make and restore backups, rotate all keys, clean up the database or move to another
 one, and look at the settings, the log and what happened. The status page warns, for example
 when a device is locked. Accounts and keys are not in there. It is off until you give it an
@@ -456,8 +456,15 @@ back, stop the server and make its profile, such as `default-old`, the default; 
 since are only in the new one. If a flag or variable such as `KEYMASTER_DATABASE_DSN` names
 the database, as is usual in containers, the server cannot move by itself.
 
-**To undo what a device did**, open its page, pick the day it started, and look at the
-preview. The server undoes exactly that: if anything changed since, it refuses and you look
+**Search everything** with the field at the top, Ctrl K (Cmd K on a Mac) or `/`. It finds
+pages, things to do, clients, sessions, settings and what happened, forgives typos, and knows
+other words for the same: "stolen phone" leads to undoing its changes. The words are compared
+in your browser and on your server; nothing goes anywhere else. A search in the activity looks
+through 5000 entries at a time and goes on with the next page.
+
+**To undo what a device did**, open it under **Clients**, click **Undo changes**, pick the day it
+started, and look at the preview. Hosts change only with the next deploy, which you start in
+the TUI, the GUI or with `keymaster deploy`. The server undoes exactly that: if anything changed since, it refuses and you look
 again. The commands, TUI and GUI are as strict.
 
 **Only browsers on the server itself and in `trusted_networks` get in**, and they have to

@@ -256,10 +256,21 @@ message ListActivityRequest {
   int64 limit = 2;
   // device is 0 for the entries about devices and the server.
   int64 device = 3;
+  // terms all have to match; without any, everything does.
+  repeated ActivityTerm terms = 4;
+  // all lists every entry, not only those about devices and the server.
+  bool all = 5;
+}
+// ActivityTerm matches entries that have the text, in any case, or one of the
+// actions. That way a page can look for what an action is called there.
+message ActivityTerm {
+  string text = 1;
+  repeated string actions = 2;
 }
 message ListActivityResponse {
   repeated AuditLog entries = 1;
-  // next is the after of the rest, 0 if there is none.
+  // next is the after of the rest, 0 if there is none. With terms there can
+  // be a rest although this has fewer entries than the limit.
   int64 next = 2;
 }
 

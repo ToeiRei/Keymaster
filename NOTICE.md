@@ -138,3 +138,5 @@ is included in `third_party_licenses/` of every release archive.
 | [`@vue/runtime-dom`](https://www.npmjs.com/package/@vue/runtime-dom) | MIT |
 | [`@vue/shared`](https://www.npmjs.com/package/@vue/shared) | MIT |
 | [`vue-router`](https://www.npmjs.com/package/vue-router) | MIT |
+
+Its font is [Geist](https://github.com/vercel/geist-font), under the OFL-1.1.

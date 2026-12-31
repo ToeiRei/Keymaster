@@ -5,10 +5,14 @@
 -->
 <script setup lang="ts">
 // Who uses the server now, and what they keep others from changing.
-import { formatTime, type Lock, type Session, t, textOf, timestampDate, useCall } from '@keymaster/shared'
+import { type Lock, type Session, t, textOf, timestampDate, useCall } from '@keymaster/shared'
 import { admin, guarded } from '../api'
+import DataTable from '../DataTable.vue'
 import ErrorNote from '../ErrorNote.vue'
+import { useQuery } from '../query'
 import { byItself, useRefresh } from '../refresh'
+import SearchField from '../SearchField.vue'
+import type { Column } from '../table'
 
 const { data, error, run: load } = useCall(async (options?: typeof byItself) => {
   const [{ sessions }, { locks }] = await Promise.all([guarded(admin.listSessions({}, options)), guarded(admin.listLocks({}, options))])
@@ -25,57 +29,53 @@ async function free(l: Lock) {
   if (!confirm(t('admin.lock_break', textOf(l.what), l.holder))) return
   if (await change.run(() => admin.breakLock({ id: l.id }))) await load()
 }
+
+const query = useQuery()
+// functions, as the texts change with the language
+const sessions = (): Column<Session>[] => [
+  { id: 'user', title: t('admin.user'), value: (s) => s.user },
+  { id: 'address', title: t('admin.address'), value: (s) => s.address },
+  { id: 'program', title: t('admin.program'), value: (s) => s.referer },
+  { id: 'since', title: t('admin.since'), value: (s) => (s.since ? timestampDate(s.since) : undefined) },
+  { id: 'operations', title: t('admin.operations'), value: (s) => Number(s.operations) },
+  { id: 'end', title: '' },
+]
+const locks = (): Column<Lock>[] => [
+  { id: 'what', title: t('admin.lock_what'), value: (l) => textOf(l.what) },
+  { id: 'holder', title: t('admin.lock_holder'), value: (l) => l.holder },
+  { id: 'end', title: '' },
+]
 </script>
 
 <template>
-  <h1>{{ t('admin.sessions') }}</h1>
+  <div class="title"><h1>{{ t('admin.sessions') }}</h1></div>
   <ErrorNote :text="error" />
   <ErrorNote :text="change.error.value" />
-  <table v-if="data">
-    <thead>
-      <tr>
-        <th>{{ t('admin.user') }}</th>
-        <th>{{ t('admin.address') }}</th>
-        <th>{{ t('admin.program') }}</th>
-        <th>{{ t('admin.since') }}</th>
-        <th>{{ t('admin.operations') }}</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr v-for="s in data.sessions" :key="String(s.id)">
-        <td>{{ s.user }}</td>
-        <td>{{ s.address }}</td>
-        <td>{{ s.referer }}</td>
-        <td>{{ s.since ? formatTime(timestampDate(s.since)) : '' }}</td>
-        <td>{{ s.operations }}</td>
-        <td>
-          <span v-if="s.own">{{ t('admin.session_own') }}</span>
-          <button v-else type="button" @click="end(s)">{{ t('admin.end') }}</button>
-        </td>
-      </tr>
-    </tbody>
-  </table>
+  <template v-if="data">
+    <div class="tools"><SearchField v-model="query" :label="t('admin.sessions_find')" /></div>
+    <section class="card">
+      <DataTable :label="t('admin.sessions')" :columns="sessions()" :rows="data.sessions" :row-key="(s) => String(s.id)" :query="query" :empty="t('admin.logs_none')">
+        <template #end="{ row }">
+          <span v-if="row.own" class="badge">{{ t('admin.session_own') }}</span>
+          <button v-else type="button" @click="end(row)">{{ t('admin.end') }}</button>
+        </template>
+      </DataTable>
+    </section>
 
-  <h2>{{ t('admin.locks') }}</h2>
-  <table v-if="data?.locks.length">
-    <thead>
-      <tr>
-        <th>{{ t('admin.lock_what') }}</th>
-        <th>{{ t('admin.lock_holder') }}</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr v-for="l in data.locks" :key="String(l.id)">
-        <td>{{ textOf(l.what) }}</td>
-        <td>{{ l.holder }}</td>
-        <td>
-          <button v-if="l.id" type="button" @click="free(l)">{{ t('admin.end') }}</button>
+    <h2 id="locks" tabindex="-1">{{ t('admin.locks') }}</h2>
+    <section class="card">
+      <DataTable :label="t('admin.locks')" :columns="locks()" :rows="data.locks" :row-key="(l) => `${l.id} ${l.holder} ${textOf(l.what)}`" :query="query" :empty="t(data.locks.length ? 'admin.logs_none' : 'admin.locks_none')">
+        <template #end="{ row }">
+          <button v-if="row.id" type="button" @click="free(row)">{{ t('admin.end') }}</button>
           <span v-else>{{ t('admin.lock_operation') }}</span>
-        </td>
-      </tr>
-    </tbody>
-  </table>
-  <p v-else-if="data">{{ t('admin.locks_none') }}</p>
+        </template>
+      </DataTable>
+    </section>
+  </template>
 </template>
+
+<style scoped>
+h2 {
+  margin: 28px 0 12px;
+}
+</style>

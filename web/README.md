@@ -5,11 +5,13 @@ TypeScript and [Vue 3](https://vuejs.org), built with Vite.
 | Folder | What it is |
 |---|---|
 | `shared/` | what every web frontend needs: the API, its texts and errors, the translations. `src/gen` is generated. |
-| `admin/` | the admin UI of `keymaster serve`: devices, sessions, locks, password, maintenance, database, logs, settings, activity |
+| `admin/` | the admin UI of `keymaster serve`: clients, sessions, locks, password, maintenance, database, logs, settings, activity |
 | `web.go` | embeds `admin/dist` into the program |
 
-The admin UI is work in progress, a bare skeleton: every page works, none is designed.
-`admin/src/style.css` holds the little styling there is, meant to be replaced.
+The admin UI is work in progress. It has the look of the graphical interface; **Status**,
+**Maintenance** and **Database** work, but are still bare.
+`admin/src/style.css` holds the colors and what all pages share; what only one part needs is
+in its `<style scoped>`. A page with `designed` in `router.ts` sets its own distances.
 
 ## Working on it
 
@@ -39,10 +41,18 @@ out of date. After adding a package, run `make notice` as well.
 - **Texts** come from `locales/active.*.yaml`, like those of the other frontends:
   `t('admin.status')`, `t('admin.device_remove', name)`. Add keys to all three files;
   those only for the admin UI start with `admin.`. The server offers them, so restart it.
+- **Texts with a number** that can be one use `tn('admin.changes', n)`, with a second key
+  `admin.changes_one`.
+- **Clients** are what the API calls devices.
 - **Calls** go through `guarded(admin.…)`, which notices when the login is gone.
   `useCall` keeps the result, the error and whether it runs.
 - **What needs the server's password again** goes through `withPassword`, which asks and
   tries once more. Backups are plain requests, with `post`.
+- **Lists** are a `DataTable`, which sorts, searches and pages what it has. If the server
+  has the pages, as for the activity and the log, use `useCursor` with a `Pager`.
+- **Search**: `targets.ts` lists what the search finds. A new page is found by its title in
+  `router.ts`, a new part of a page once it is in `parts` there and has an `id`. Other words
+  for it go into `admin.find_<its text id>`, words that mean the same into `admin.find_same`.
 - **Pages that refresh** use `useRefresh` and pass its options on to their calls, so an open
   page does not keep the browser logged in.
 - **Errors and texts of the server** are rendered here, in the chosen language:
