@@ -37,6 +37,24 @@ func (c *cache) Serialize() (string, error) {
 	return string(raw), nil
 }
 
+// *[cache] implements [connector.Movable]
+var _ connector.Movable = (*cache)(nil)
+
+// Moved keeps what is true of the server for all its users.
+func (c *cache) Moved(sameServer bool) connector.Cache {
+	if !sameServer {
+		return &cache{}
+	}
+	last := c.LastSeen
+	if last != nil && last.KeySources != nil {
+		// where keys come from depends on the user
+		kept := *last
+		kept.KeySources = nil
+		last = &kept
+	}
+	return &cache{KnownHost: c.KnownHost, LastSeen: last}
+}
+
 func (c *Connector) ParseCache(raw string) (connector.Cache, error) {
 	parsed := &cache{}
 	if strings.TrimSpace(raw) == "" {

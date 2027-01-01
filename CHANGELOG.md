@@ -124,6 +124,12 @@ _All notable changes to Keymaster are documented here. This project follows [Kee
 - `keymaster version` no longer shows `commit: dev` when the commit is
   unknown (`go run`, `go install` of a release). Installs of a branch or
   commit show that commit, and all builds show it in short form.
+- An account that you point at another host, user or port now counts as
+  outdated until Keymaster has deployed to it. Before, it was listed as up to date,
+  although old keys could still be on the new host. Keymaster also asks you
+  to confirm the new host's key. If you moved an account with an older version,
+  verify it once. If Keymaster cannot log in to the new host, the account is
+  still listed as up to date, so the failed verify is what counts there.
 
 ## [2.1.0] - 2026-12-16
 

@@ -220,6 +220,9 @@ func diff(before, after rows) []change {
 		if key.kind == accountRow && slices.ContainsFunc(addressFields, func(f string) bool { return c.new[f] != nil }) {
 			// it describes the old host, which a rollback brings back
 			c.old[cacheField] = old[cacheField]
+			for _, f := range addressFields {
+				c.old[f] = old[f]
+			}
 		}
 		if key.kind == accountRow && c.new[secretField] != nil {
 			c.old[serialField] = old[serialField]
@@ -362,7 +365,7 @@ func (c change) shown() []api.AuditChange {
 	var out []api.AuditChange
 	for _, f := range rowFields[c.kind] {
 		before, after := c.old[f.name], c.new[f.name]
-		if string(before) == string(after) {
+		if string(before) == string(after) || c.new != nil && after == nil {
 			continue
 		}
 		shown := api.AuditChange{Record: c.record(), Field: f.detail, Secret: f.secret}

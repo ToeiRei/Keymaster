@@ -530,3 +530,27 @@ func TestDeviceActivityCountsWhatADeviceDid(t *testing.T) {
 		t.Error("an unknown device was active")
 	}
 }
+
+// The old host's state comes back only with the whole old address.
+func TestRollbackOfPartOfAnAddressIsDirty(t *testing.T) {
+	for _, others := range []bool{false, true} {
+		s := newStory(t)
+		ctx, secret := s.Context(), map[string]string{"succeed": "true"}
+		nas := must(s.CreateAccount(ctx, "ops", "nas", 22, "", "mock", secret))(s)
+		s.ok(s.DeployAccount(ctx, nil, make(chan api.ProgressAccount, 64), nas.Id))
+		must(s.UpdateAccount(s.phone, nas.Id, "ops", "nas2", 22, "", "mock", secret))(s)
+		if others {
+			must(s.UpdateAccount(ctx, nas.Id, "root", "nas2", 22, "", "mock", secret))(s)
+		}
+		r := s.rollback()
+		if len(r.Undone) != 1 || r.Undone[0].Field != "host" {
+			t.Errorf("undone %+v", r.Undone)
+		}
+		if a := must(s.GetAccount(ctx, nas.Id))(s); a.Host != "nas" {
+			t.Errorf("the host is %s", a.Host)
+		}
+		if dirty := must(s.IsAccountDirty(ctx, nas.Id))(s); dirty != others {
+			t.Errorf("others changed the user: %v, dirty: %v", others, dirty)
+		}
+	}
+}
